@@ -79,7 +79,7 @@ fn build_oauth_cookie(name: &'static str, value: &str, secure: bool) -> Cookie<'
 }
 
 fn clear_cookie(name: &'static str, secure: bool) -> Cookie<'static> {
-    auth_cookie(name, String::new(), time::Duration::seconds(0), secure)
+    clear_cookie_for_path(name, "/", secure)
 }
 
 fn build_state_cookie(state: &str, secure: bool) -> Cookie<'static> {
