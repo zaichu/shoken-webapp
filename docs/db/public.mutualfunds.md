@@ -24,7 +24,6 @@
 | taxes | numeric |  | false |  |  |  |
 | realized_profit_and_loss_after_tax | numeric |  | false |  |  |  |
 | created_at | timestamp with time zone | now() | false |  |  |  |
-| updated_at | timestamp with time zone | now() | false |  |  |  |
 | content_hash | text |  | false |  |  |  |
 | occurrence_index | integer |  | false |  |  |  |
 
@@ -68,7 +67,6 @@ erDiagram
   numeric taxes
   numeric realized_profit_and_loss_after_tax
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }

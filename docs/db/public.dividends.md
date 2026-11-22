@@ -21,7 +21,6 @@
 | taxes | numeric |  | false |  |  |  |
 | net_amount_received | numeric |  | false |  |  |  |
 | created_at | timestamp with time zone | now() | false |  |  |  |
-| updated_at | timestamp with time zone | now() | false |  |  |  |
 | content_hash | text |  | false |  |  |  |
 | occurrence_index | integer |  | false |  |  |  |
 
@@ -64,7 +63,6 @@ erDiagram
   numeric taxes
   numeric net_amount_received
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }

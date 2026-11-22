@@ -105,7 +105,6 @@ erDiagram
   numeric taxes
   numeric net_amount_received
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }
@@ -127,7 +126,6 @@ erDiagram
   text content_hash
   integer occurrence_index
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
 }
 "public.mutualfunds" {
   uuid id
@@ -146,7 +144,6 @@ erDiagram
   numeric taxes
   numeric realized_profit_and_loss_after_tax
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }
@@ -166,7 +163,6 @@ erDiagram
   numeric csv_current_price
   numeric csv_daily_change
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   varchar_100_ account
 }
 "public.fund_balances" {
@@ -187,7 +183,6 @@ erDiagram
   numeric total_return
   date price_as_of
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
   text normalized_fund_name
 }
 "public.operation_logs" {
