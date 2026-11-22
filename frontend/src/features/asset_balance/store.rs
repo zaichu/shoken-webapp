@@ -63,6 +63,8 @@ pub(crate) async fn fetch_fund_balances() -> Result<LoadedFundBalances, ApiError
 
 pub(crate) type FundSlot = Option<(Generation, Result<LoadedFundBalances, String>)>;
 
+pub(crate) type LoadedSlotValue<T, S> = Option<(Generation, Result<LoadedRows<T, S>, String>)>;
+
 // ファンドは株価・配当の外部取得がなく、一覧取得だけで表示まで完結する
 pub(crate) fn load_fund_balances(
     session: SessionStore,
@@ -70,29 +72,22 @@ pub(crate) fn load_fund_balances(
     funds: RwSignal<FundSlot>,
     data_ops: RwSignal<DataOps>,
 ) {
-    data_ops.update(DataOps::begin_fund_fetch);
+    data_ops.update(|ops| ops.begin_fetch(BalanceKind::Fund));
     let rev = data_ops.with_untracked(|ops| ops.fund_list_rev);
     leptos::task::spawn_local(async move {
         match fetch_fund_balances().await {
             Err(error) => {
-                data_ops.update(|ops| ops.end_fund_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(rev));
                 if session.is_current(generation)
-                    && data_ops.with_untracked(|ops| ops.is_current_fund_list(rev))
+                    && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
                 {
-                    let has_cached = funds.with_untracked(
-                        |slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation),
-                    );
-                    if has_cached {
-                        data_ops.update(|ops| ops.refresh_error = Some(error.message()));
-                    } else {
-                        funds.set(Some((generation, Err(error.message()))));
-                    }
+                    set_slot_error(funds, generation, error.message(), data_ops);
                 }
             }
             Ok(loaded) => {
-                data_ops.update(|ops| ops.end_fund_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(rev));
                 if session.is_current(generation)
-                    && data_ops.with_untracked(|ops| ops.is_current_fund_list(rev))
+                    && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
                 {
                     funds.set(Some((generation, Ok(loaded))));
                 }
@@ -230,6 +225,12 @@ pub(crate) fn filtered_portfolio_views(
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BalanceKind {
+    Stock,
+    Fund,
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DataOps {
     pub(crate) list_rev: u64,
@@ -241,32 +242,25 @@ pub(crate) struct DataOps {
 }
 
 impl DataOps {
-    pub(crate) fn begin_list_fetch(&mut self) {
-        self.list_rev += 1;
-        self.inflight.insert(self.list_rev);
+    pub(crate) fn begin_fetch(&mut self, kind: BalanceKind) {
+        let rev = match kind {
+            BalanceKind::Stock => &mut self.list_rev,
+            BalanceKind::Fund => &mut self.fund_list_rev,
+        };
+        *rev += 1;
+        self.inflight.insert(*rev);
         self.refresh_error = None;
     }
 
-    pub(crate) fn end_list_fetch(&mut self, rev: u64) {
+    pub(crate) fn end_fetch(&mut self, rev: u64) {
         self.inflight.remove(&rev);
     }
 
-    pub(crate) const fn is_current_list(&self, rev: u64) -> bool {
-        self.list_rev == rev
-    }
-
-    pub(crate) fn begin_fund_fetch(&mut self) {
-        self.fund_list_rev += 1;
-        self.inflight.insert(self.fund_list_rev);
-        self.refresh_error = None;
-    }
-
-    pub(crate) fn end_fund_fetch(&mut self, rev: u64) {
-        self.inflight.remove(&rev);
-    }
-
-    pub(crate) const fn is_current_fund_list(&self, rev: u64) -> bool {
-        self.fund_list_rev == rev
+    pub(crate) const fn is_current(&self, kind: BalanceKind, rev: u64) -> bool {
+        match kind {
+            BalanceKind::Stock => self.list_rev == rev,
+            BalanceKind::Fund => self.fund_list_rev == rev,
+        }
     }
 
     pub(crate) const fn next_poll_rev(&mut self) {
@@ -307,20 +301,20 @@ pub(crate) fn load_asset_balances(
     lookup: RwSignal<AssetBalanceLookupStore>,
     data_ops: RwSignal<DataOps>,
 ) {
-    data_ops.update(DataOps::begin_list_fetch);
+    data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
     let rev = data_ops.with_untracked(|ops| ops.list_rev);
     leptos::task::spawn_local(async move {
         match fetch_asset_balances().await {
             Err(error) => {
-                data_ops.update(|ops| ops.end_list_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(rev));
                 if session.is_current(generation) {
                     apply_list_error(generation, rev, error.message(), balances, data_ops);
                 }
             }
             Ok(loaded) => {
-                data_ops.update(|ops| ops.end_list_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(rev));
                 if !session.is_current(generation)
-                    || !data_ops.with_untracked(|ops| ops.is_current_list(rev))
+                    || !data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
                 {
                     return;
                 }
@@ -330,7 +324,8 @@ pub(crate) fn load_asset_balances(
                     leptos::task::spawn_local(async move {
                         for code in missing {
                             if !session.is_current(generation)
-                                || !data_ops.with_untracked(|ops| ops.is_current_list(rev))
+                                || !data_ops
+                                    .with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
                             {
                                 break;
                             }
@@ -339,7 +334,9 @@ pub(crate) fn load_asset_balances(
                                     .await
                             {
                                 if !session.is_current(generation)
-                                    || !data_ops.with_untracked(|ops| ops.is_current_list(rev))
+                                    || !data_ops.with_untracked(|ops| {
+                                        ops.is_current(BalanceKind::Stock, rev)
+                                    })
                                 {
                                     break;
                                 }
@@ -371,16 +368,28 @@ pub(crate) fn apply_list_error(
     balances: RwSignal<BalanceSlot>,
     data_ops: RwSignal<DataOps>,
 ) {
-    if !data_ops.with_untracked(|ops| ops.is_current_list(rev)) {
+    if !data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev)) {
         return;
     }
     // キャッシュ済みの行は残し、エラーだけを出す(キャッシュ済みデータとエラーは別々に扱う)
-    let has_cached = balances
-        .with_untracked(|slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation));
+    set_slot_error(balances, generation, message, data_ops);
+}
+
+fn set_slot_error<T, S>(
+    slot: RwSignal<LoadedSlotValue<T, S>>,
+    generation: Generation,
+    message: String,
+    data_ops: RwSignal<DataOps>,
+) where
+    T: Send + Sync + 'static,
+    S: Send + Sync + 'static,
+{
+    let has_cached =
+        slot.with_untracked(|slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation));
     if has_cached {
         data_ops.update(|ops| ops.refresh_error = Some(message));
     } else {
-        balances.set(Some((generation, Err(message))));
+        slot.set(Some((generation, Err(message))));
     }
 }
 

@@ -1,6 +1,6 @@
 use super::{
     BalanceSlot, DataOps, FundSlot, LoadedAssetBalances, LoadedFundBalances, LoadedRows,
-    load_fund_balances, truncated_list_warning,
+    LoadedSlotValue, load_fund_balances, truncated_list_warning,
 };
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceSummary;
@@ -26,8 +26,6 @@ pub(crate) struct AssetBalanceCsvStore {
     pub(crate) csv_fund: RwSignal<csv_flow::CsvSlot>,
     pub(crate) data_ops: RwSignal<DataOps>,
 }
-
-type LoadedSlotValue<T, S> = Option<(Generation, Result<LoadedRows<T, S>, String>)>;
 
 fn min_max_dates(dates: impl Iterator<Item = String>) -> Option<(String, String)> {
     let dates: Vec<String> = dates.collect();
@@ -128,20 +126,21 @@ impl AssetBalanceCsvStore {
     }
 
     pub(crate) fn list_loading(&self) -> bool {
-        let generation = self.session.generation.get();
-        self.session.user.get().is_some()
-            && (self.data_ops.with(|ops| !ops.inflight.is_empty())
-                || self.balances.with(|slot| {
-                    slot.as_ref()
-                        .is_none_or(|(cached, _)| *cached != generation)
-                }))
+        self.slot_loading(self.balances)
     }
 
     pub(crate) fn fund_list_loading(&self) -> bool {
+        self.slot_loading(self.funds)
+    }
+
+    fn slot_loading<T: Send + Sync + 'static, S: Send + Sync + 'static>(
+        &self,
+        slot: RwSignal<LoadedSlotValue<T, S>>,
+    ) -> bool {
         let generation = self.session.generation.get();
         self.session.user.get().is_some()
             && (self.data_ops.with(|ops| !ops.inflight.is_empty())
-                || self.funds.with(|slot| {
+                || slot.with(|slot| {
                     slot.as_ref()
                         .is_none_or(|(cached, _)| *cached != generation)
                 }))
@@ -163,58 +162,77 @@ impl AssetBalanceCsvStore {
 
     /// 投資信託の基準日範囲(price_as_of)
     pub(crate) fn fund_date_range(&self) -> Option<(String, String)> {
-        let generation = self.session.generation.get();
-        self.funds.with(|slot| {
-            slot.as_ref()
-                .filter(|(cached, _)| *cached == generation)
-                .and_then(|(_, result)| result.as_ref().ok())
-                .and_then(|loaded| {
-                    min_max_dates(loaded.rows.iter().map(|row| row.price_as_of.to_string()))
-                })
+        self.loaded_date_range(self.funds, |loaded| {
+            loaded
+                .rows
+                .iter()
+                .map(|row| row.price_as_of.to_string())
+                .collect()
         })
     }
 
     /// 削除件数の再取得(投資信託側)
     pub(crate) fn refresh_fund_for_delete(&self) {
-        let Some(generation) = self.current_generation() else {
-            return;
-        };
-        self.data_ops.update(|ops| ops.fund_list_rev += 1);
-        load_fund_balances(self.session, generation, self.funds, self.data_ops);
+        let store = *self;
+        self.refresh_in(
+            |ops| ops.fund_list_rev += 1,
+            |generation| load_fund_balances(store.session, generation, store.funds, store.data_ops),
+        );
     }
 
     /// 保存済みデータの基準日範囲(最小・最大)。取得済み行から算出し、未取得なら None
     pub(crate) fn date_range(&self) -> Option<(String, String)> {
+        self.loaded_date_range(self.balances, |loaded| {
+            loaded
+                .rows
+                .iter()
+                .filter_map(|row| row.price_as_of.as_deref().map(str::to_string))
+                .collect()
+        })
+    }
+
+    fn loaded_date_range<T, S>(
+        &self,
+        slot: RwSignal<LoadedSlotValue<T, S>>,
+        dates_of: impl FnOnce(&LoadedRows<T, S>) -> Vec<String>,
+    ) -> Option<(String, String)>
+    where
+        T: Send + Sync + 'static,
+        S: Send + Sync + 'static,
+    {
         let generation = self.session.generation.get();
-        self.balances.with(|slot| {
+        slot.with(|slot| {
             slot.as_ref()
                 .filter(|(cached, _)| *cached == generation)
                 .and_then(|(_, result)| result.as_ref().ok())
-                .and_then(|loaded| {
-                    min_max_dates(
-                        loaded
-                            .rows
-                            .iter()
-                            .filter_map(|row| row.price_as_of.as_deref().map(str::to_string)),
-                    )
-                })
+                .and_then(|loaded| min_max_dates(dates_of(loaded).into_iter()))
         })
     }
 
     /// 削除件数の再取得を要求する(件数取得失敗時の再読み込み用)
     pub(crate) fn refresh_for_delete(&self) {
+        let store = *self;
+        self.refresh_in(
+            |ops| ops.list_rev += 1,
+            |generation| {
+                crate::features::asset_balance::store::load_asset_balances(
+                    store.session,
+                    generation,
+                    store.balances,
+                    store.dividends,
+                    store.lookup,
+                    store.data_ops,
+                );
+            },
+        );
+    }
+
+    fn refresh_in(&self, bump_rev: impl FnOnce(&mut DataOps), reload: impl FnOnce(Generation)) {
         let Some(generation) = self.current_generation() else {
             return;
         };
-        self.data_ops.update(|ops| ops.list_rev += 1);
-        crate::features::asset_balance::store::load_asset_balances(
-            self.session,
-            generation,
-            self.balances,
-            self.dividends,
-            self.lookup,
-            self.data_ops,
-        );
+        self.data_ops.update(bump_rev);
+        reload(generation);
     }
 
     fn current_generation(&self) -> Option<Generation> {
@@ -223,8 +241,7 @@ impl AssetBalanceCsvStore {
     }
 
     pub(crate) fn update_csv(&self, generation: Generation, update: impl FnOnce(&mut CsvTabState)) {
-        self.csv
-            .update(|slot| update(csv_flow::csv_state_mut(slot, generation)));
+        self.update_csv_in(self.csv, generation, update);
     }
 
     pub(crate) fn update_csv_fund(
@@ -232,32 +249,56 @@ impl AssetBalanceCsvStore {
         generation: Generation,
         update: impl FnOnce(&mut CsvTabState),
     ) {
-        self.csv_fund
-            .update(|slot| update(csv_flow::csv_state_mut(slot, generation)));
+        self.update_csv_in(self.csv_fund, generation, update);
+    }
+
+    fn update_csv_in(
+        &self,
+        slot: RwSignal<csv_flow::CsvSlot>,
+        generation: Generation,
+        update: impl FnOnce(&mut CsvTabState),
+    ) {
+        slot.update(|slot| update(csv_flow::csv_state_mut(slot, generation)));
     }
 
     // ---- 投資信託の全件削除(保存済みカードから呼ぶ) ----
 
     pub(crate) fn fund_open_delete_confirm(&self) {
-        if let Some(generation) = self.current_generation() {
+        self.with_current_generation(|generation| {
             self.update_csv_fund(
                 generation,
                 crate::support::csv_flow::CsvTabState::open_delete_confirm,
             );
+        });
+    }
+
+    fn with_current_generation(&self, f: impl FnOnce(Generation)) {
+        if let Some(generation) = self.current_generation() {
+            f(generation);
         }
     }
 
     pub(crate) fn fund_confirm_delete_all(&self) {
-        let Some(generation) = self.try_begin_fund_delete() else {
+        self.confirm_delete_all_in(
+            || self.try_begin_fund_delete(),
+            crate::features::asset_balance::fund::FUND_LIST_PATH,
+            Self::apply_fund_delete_result,
+        );
+    }
+
+    fn confirm_delete_all_in(
+        &self,
+        begin: impl FnOnce() -> Option<Generation>,
+        path: &'static str,
+        apply: fn(&Self, Generation, Result<(), ApiError>),
+    ) {
+        let Some(generation) = begin() else {
             return;
         };
         let store = *self;
         leptos::task::spawn_local(async move {
-            let result = crate::support::csv_flow::delete_all(
-                crate::features::asset_balance::fund::FUND_LIST_PATH,
-            )
-            .await;
-            store.apply_fund_delete_result(generation, result);
+            let result = crate::support::csv_flow::delete_all(path).await;
+            apply(&store, generation, result);
         });
     }
 
@@ -328,23 +369,20 @@ impl AssetBalanceCsvStore {
     }
 
     pub(crate) fn open_delete_confirm(&self) {
-        if let Some(generation) = self.current_generation() {
+        self.with_current_generation(|generation| {
             self.update_csv(
                 generation,
                 crate::support::csv_flow::CsvTabState::open_delete_confirm,
             );
-        }
+        });
     }
 
     pub(crate) fn confirm_delete_all(&self) {
-        let Some(generation) = self.try_begin_delete() else {
-            return;
-        };
-        let store = *self;
-        leptos::task::spawn_local(async move {
-            let result = crate::support::csv_flow::delete_all(csv::LIST_PATH).await;
-            store.apply_delete_result(generation, result);
-        });
+        self.confirm_delete_all_in(
+            || self.try_begin_delete(),
+            csv::LIST_PATH,
+            Self::apply_delete_result,
+        );
     }
 
     pub(crate) fn try_begin_delete(&self) -> Option<Generation> {

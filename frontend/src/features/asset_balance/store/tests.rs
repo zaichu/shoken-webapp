@@ -174,9 +174,9 @@ fn list_error_keeps_cached_rows_and_reports_refresh_error() {
             }),
         )));
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_list_fetch(rev));
+        data_ops.update(|ops| ops.end_fetch(rev));
 
         apply_list_error(
             generation,
@@ -209,9 +209,9 @@ fn list_error_without_cache_sets_error_slot() {
         let generation = Generation::new(1);
         let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_list_fetch(rev));
+        data_ops.update(|ops| ops.end_fetch(rev));
 
         apply_list_error(
             generation,
@@ -236,9 +236,9 @@ fn list_error_from_stale_fetch_is_dropped() {
         let generation = Generation::new(1);
         let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let stale_rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
 
         apply_list_error(
             generation,
@@ -276,11 +276,13 @@ fn list_loading_counts_inflight_fetch() {
             "キャッシュ済みで取得中でなければ false"
         );
 
-        store.data_ops.update(DataOps::begin_list_fetch);
+        store
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = store.data_ops.with_untracked(|ops| ops.list_rev);
         assert!(store.list_loading(), "キャッシュがあっても再取得中は true");
 
-        store.data_ops.update(|ops| ops.end_list_fetch(rev));
+        store.data_ops.update(|ops| ops.end_fetch(rev));
         assert!(!store.list_loading());
     });
 }
@@ -296,7 +298,9 @@ fn begin_delete_invalidates_inflight_list_result() {
             RwSignal::new(None),
             RwSignal::new(DividendMaps::default()),
         );
-        store.data_ops.update(DataOps::begin_list_fetch);
+        store
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let inflight_rev = store.data_ops.with_untracked(|ops| ops.list_rev);
 
         store.open_delete_confirm();
@@ -304,7 +308,7 @@ fn begin_delete_invalidates_inflight_list_result() {
         assert!(
             !store
                 .data_ops
-                .with_untracked(|ops| ops.is_current_list(inflight_rev)),
+                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, inflight_rev)),
             "削除開始で進行中の一覧取得結果は適用されなくなる"
         );
     });
@@ -322,7 +326,9 @@ fn delete_success_invalidates_late_list_and_poll_results() {
             RwSignal::new(None),
             RwSignal::new(DividendMaps::default()),
         );
-        store.data_ops.update(DataOps::begin_list_fetch);
+        store
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let list_rev = store.data_ops.with_untracked(|ops| ops.list_rev);
         store.data_ops.update(DataOps::next_poll_rev);
         let poll_rev = store.data_ops.with_untracked(|ops| ops.poll_rev);
@@ -333,7 +339,7 @@ fn delete_success_invalidates_late_list_and_poll_results() {
         assert!(
             !store
                 .data_ops
-                .with_untracked(|ops| ops.is_current_list(list_rev))
+                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, list_rev))
         );
         assert!(
             !store
@@ -362,17 +368,17 @@ fn stale_list_completion_does_not_clear_inflight_of_current_generation() {
     let owner = Owner::new();
     owner.with(|| {
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let stale_rev = data_ops.with_untracked(|ops| ops.list_rev);
         // ユーザー切替相当のリセット後、旧世代の完了が新世代の取得中を消さない
         data_ops.update(DataOps::reset);
-        data_ops.update(DataOps::begin_list_fetch);
+        data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let current_rev = data_ops.with_untracked(|ops| ops.list_rev);
 
-        data_ops.update(|ops| ops.end_list_fetch(stale_rev));
+        data_ops.update(|ops| ops.end_fetch(stale_rev));
         assert!(data_ops.with_untracked(|ops| !ops.inflight.is_empty()));
 
-        data_ops.update(|ops| ops.end_list_fetch(current_rev));
+        data_ops.update(|ops| ops.end_fetch(current_rev));
         assert!(data_ops.with_untracked(|ops| ops.inflight.is_empty()));
     });
 }
