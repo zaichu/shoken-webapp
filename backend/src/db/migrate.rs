@@ -120,6 +120,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0125_revoke_supabase_roles",
         include_str!("../../migrations/0125_revoke_supabase_roles.sql"),
     ),
+    (
+        "0126_db_stats_monitor",
+        include_str!("../../migrations/0126_db_stats_monitor.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

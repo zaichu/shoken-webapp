@@ -184,6 +184,8 @@ FROM (VALUES ('anon'), ('authenticated'), ('service_role')) AS v(rolname)
 LEFT JOIN pg_catalog.pg_roles r ON r.rolname = v.rolname
 UNION ALL
 SELECT pg_catalog.format('range_check_violations %s', public.range_check_violation_counts_v2())
+UNION ALL
+SELECT pg_catalog.format('db_stats_monitor %s', public.db_stats_monitor_counts_v2())
 ";
 
 /// BulkTimer と同じ方式の計測。wasm では Instant が未対応のため epoch ミリ秒で保持する
@@ -433,6 +435,36 @@ mod tests {
             assert!(
                 !DB_ACCESS_STATE_SQL.contains(fragment),
                 "件数だけを出し値・利用者は出さない: {fragment}"
+            );
+        }
+    }
+
+    #[test]
+    fn db_access_state_reports_db_stats_monitor_without_personal_data() {
+        assert!(
+            DB_ACCESS_STATE_SQL.contains("db_stats_monitor "),
+            "10・11・12 判断用の件数行を出す"
+        );
+        assert!(
+            DB_ACCESS_STATE_SQL.contains("db_stats_monitor_counts_v2()"),
+            "件数の取得は監視用 DEFINER 関数に閉じ込める"
+        );
+        for fragment in [
+            "user_id",
+            "email",
+            "token_hash",
+            "device_hash",
+            "security_code",
+        ] {
+            assert!(
+                !DB_ACCESS_STATE_SQL.contains(fragment),
+                "件数だけを出し値・利用者は出さない: {fragment}"
+            );
+        }
+        for fragment in ["GRANT ", "REVOKE ", "SECURITY DEFINER"] {
+            assert!(
+                !DB_ACCESS_STATE_SQL.contains(fragment),
+                "内訳の取得は読み取りだけで権限は変えない: {fragment}"
             );
         }
     }
