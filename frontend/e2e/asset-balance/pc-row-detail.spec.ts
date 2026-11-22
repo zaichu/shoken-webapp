@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
 
 const STOCKS = [
@@ -87,6 +87,21 @@ async function openTab(page: Page, tab: 'stock' | 'fund' | 'all', tableTestId: s
   await expect(page.getByTestId(tableTestId)).toBeVisible();
 }
 
+async function tabToRow(page: Page, row: Locator) {
+  await page.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  });
+  for (let step = 0; step < 80; step += 1) {
+    if (await row.evaluate((el) => el === document.activeElement)) {
+      return;
+    }
+    await page.keyboard.press('Tab');
+  }
+  await expect(row, 'Tabだけで行に到達できる').toBeFocused();
+}
+
 test('PCの国内株式の表は行を押すとスマホと同じ詳細ダイアログが出る', async ({ page }) => {
   await openTab(page, 'stock', 'asset-holdings-table');
   const row = page
@@ -105,25 +120,45 @@ test('PCの国内株式の表はキーボードでも詳細が開く', async ({ 
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空自動車' });
-  await row.focus();
+  await tabToRow(page, row);
   await page.keyboard.press('Enter');
   const dialog = page.getByTestId('asset-holding-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByTestId('detail-dialog-close').click();
   await expect(dialog).toBeHidden();
-  await row.focus();
+  await expect(row, '閉じたら行にフォーカスが戻る').toBeFocused();
   await page.keyboard.press('Space');
   await expect(dialog).toBeVisible();
+  await dialog.getByTestId('detail-dialog-close').click();
+  await expect(dialog).toBeHidden();
 });
 
 test('PCの国内株式の表は銘柄名のリンクを押しても詳細は開かない', async ({ page }) => {
   await openTab(page, 'stock', 'asset-holdings-table');
+  await expect(page.getByTestId('asset-holding-dialog')).toHaveCount(0);
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空自動車' });
   await row.getByRole('link', { name: '架空自動車' }).click();
   await expect(page).toHaveURL(/\/search\?code=9904/);
   await expect(page.getByTestId('asset-holding-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('search-dialog-backdrop')).toHaveCount(0);
+});
+
+test('PCの国内株式の表は詳細の中の銘柄リンクで検索へ進んでもダイアログが残らない', async ({
+  page,
+}) => {
+  await openTab(page, 'stock', 'asset-holdings-table');
+  const row = page
+    .getByTestId('asset-table-row')
+    .filter({ hasText: '架空自動車' });
+  await row.click();
+  const dialog = page.getByTestId('asset-holding-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('link', { name: /銘柄情報を見る/ }).click();
+  await expect(page).toHaveURL(/\/search\?code=9904/);
+  await expect(page.getByTestId('asset-holding-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('search-dialog-backdrop')).toHaveCount(0);
 });
 
 test('PCの投信の表は行を押すと詳細ダイアログが出る', async ({ page }) => {
@@ -144,7 +179,7 @@ test('PCの投信の表はキーボードでも詳細が開く', async ({ page }
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空バランスファンドA号' });
-  await row.focus();
+  await tabToRow(page, row);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('asset-fund-dialog')).toBeVisible();
 });
@@ -164,7 +199,7 @@ test('PCのすべての表は行を押すと詳細ダイアログが出る', asy
   const fundRow = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空バランスファンドA号' });
-  await fundRow.focus();
+  await tabToRow(page, fundRow);
   await page.keyboard.press('Enter');
   const fundDialog = page.getByTestId('asset-merged-dialog');
   await expect(fundDialog).toBeVisible();

@@ -16,12 +16,10 @@ use crate::urls;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-/// PC表の行を開くキーか。EnterとSpaceで行の詳細ダイアログを開く
 pub(crate) fn is_row_dialog_key(key: &str) -> bool {
     key == "Enter" || key == " "
 }
 
-/// 行の中のリンクやボタンを起点にした操作か。行の詳細を開かず本来の操作に任せる
 pub(crate) fn row_inner_action(target: Option<web_sys::EventTarget>) -> bool {
     target
         .and_then(|target| target.dyn_into::<web_sys::Element>().ok())

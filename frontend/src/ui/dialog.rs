@@ -9,7 +9,14 @@ pub(crate) fn move_root_to_body(root: NodeRef<leptos::html::Div>) {
                 .and_then(|window| window.document())
                 .and_then(|document| document.body())
         {
-            let _ = body.append_child(root.unchecked_ref());
+            let node: web_sys::Node = root.unchecked_into();
+            let _ = body.append_child(&node);
+            // ページ遷移で所有者が破棄されてもbodyに残さないよう、破棄時に取り除く
+            on_cleanup(move || {
+                if let Some(parent) = node.parent_node() {
+                    let _ = parent.remove_child(&node);
+                }
+            });
         }
     });
 }
