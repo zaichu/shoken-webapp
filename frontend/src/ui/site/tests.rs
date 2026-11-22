@@ -40,6 +40,21 @@ fn nav_active_covers_sub_paths() {
 }
 
 #[test]
+fn menu_arrow_down_stops_at_last_item() {
+    assert_eq!(next_menu_index(-1, 4, 1), 0);
+    assert_eq!(next_menu_index(2, 4, 1), 3);
+    assert_eq!(next_menu_index(3, 4, 1), 3);
+    assert_eq!(next_menu_index(0, 1, 1), 0);
+}
+
+#[test]
+fn menu_arrow_up_stops_at_first_item() {
+    assert_eq!(next_menu_index(3, 4, -1), 2);
+    assert_eq!(next_menu_index(0, 4, -1), 0);
+    assert_eq!(next_menu_index(-1, 4, -1), 0);
+    assert_eq!(next_menu_index(0, 1, -1), 0);
+}
+#[test]
 fn initials_prefers_first_and_last_name_part() {
     use crate::ui::avatar;
     assert_eq!(avatar::avatar_initials(Some("Taro Yamada"), None), "TY");

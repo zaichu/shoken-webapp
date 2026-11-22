@@ -234,6 +234,104 @@ pub fn AccountDeleteDialog() -> impl IntoView {
     content.into_any()
 }
 
+fn collect_menu_items(ul: &web_sys::HtmlUListElement) -> Vec<web_sys::HtmlElement> {
+    (0..ul.children().length())
+        .filter_map(|i| ul.children().item(i))
+        .filter_map(|li| li.query_selector("[role=\"menuitem\"]").ok().flatten())
+        .filter_map(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+        .collect()
+}
+
+fn focus_menu_item(items: &[web_sys::HtmlElement], index: usize) {
+    if let Some(item) = items.get(index) {
+        let _ = item.focus();
+    }
+}
+
+fn close_user_menu(
+    menu_open: RwSignal<bool>,
+    focused_index: RwSignal<i32>,
+    trigger: NodeRef<html::Button>,
+) {
+    menu_open.set(false);
+    focused_index.set(-1);
+    if let Some(trigger) = trigger.get() {
+        let _ = trigger.focus();
+    }
+}
+
+fn next_menu_index(current: i32, len: usize, delta: i32) -> i32 {
+    let last = i32::try_from(len).unwrap_or(i32::MAX) - 1;
+    (current + delta).clamp(0, last.max(0))
+}
+
+fn step_menu_focus(items_ref: NodeRef<html::Ul>, focused_index: RwSignal<i32>, delta: i32) {
+    let Some(ul) = items_ref.get() else {
+        return;
+    };
+    let items = collect_menu_items(&ul);
+    if items.is_empty() {
+        return;
+    }
+    let next = next_menu_index(focused_index.get(), items.len(), delta);
+    focused_index.set(next);
+    focus_menu_item(&items, usize::try_from(next).unwrap_or(usize::MAX));
+}
+
+fn cycle_menu_tab(
+    items_ref: NodeRef<html::Ul>,
+    focused_index: RwSignal<i32>,
+    ev: &web_sys::KeyboardEvent,
+) {
+    let Some(ul) = items_ref.get() else {
+        return;
+    };
+    let items = collect_menu_items(&ul);
+    if items.is_empty() {
+        return;
+    }
+    let active = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.active_element())
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
+    let Some(active) = active else {
+        return;
+    };
+    let Some(pos) = items
+        .iter()
+        .position(|item| item.is_same_node(Some(&active)))
+    else {
+        return;
+    };
+    if ev.shift_key() && pos == 0 {
+        ev.prevent_default();
+        if let Some(last) = items.last() {
+            let _ = last.focus();
+            focused_index.set(i32::try_from(items.len() - 1).unwrap_or(i32::MAX));
+        }
+    } else if !ev.shift_key() && pos == items.len() - 1 {
+        ev.prevent_default();
+        let _ = items[0].focus();
+        focused_index.set(0);
+    }
+}
+
+fn press_inside_menu(container: NodeRef<html::Div>, target: Option<web_sys::EventTarget>) -> bool {
+    container
+        .get()
+        .zip(target.and_then(|target| target.dyn_into::<web_sys::Node>().ok()))
+        .is_some_and(|(container, target)| container.contains(Some(&target)))
+}
+
+fn trigger_is_active(trigger: NodeRef<html::Button>) -> bool {
+    trigger.get_untracked().is_some_and(|trigger| {
+        web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.active_element())
+            .is_some_and(|active| active.is_same_node(Some(&trigger)))
+    })
+}
+
 #[component]
 fn UserMenu(
     user: SessionUser,
@@ -248,32 +346,12 @@ fn UserMenu(
     // メニュー開閉の世代番号。開くたびにインクリメントし、古い Effect のフォーカス試行を無効化する
     let menu_generation = RwSignal::new(0u32);
 
-    // メニュー項目（role="menuitem" を持つ要素）を収集するヘルパー関数
-    let collect_menuitems = move |ul: &web_sys::HtmlUListElement| -> Vec<web_sys::HtmlElement> {
-        (0..ul.children().length())
-            .filter_map(|i| ul.children().item(i))
-            .filter_map(|li| li.query_selector("[role=\"menuitem\"]").ok().flatten())
-            .filter_map(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-            .collect()
-    };
-
     let on_pointer_down = window_event_listener(ev::pointerdown, move |ev| {
         if !menu_open.get_untracked() {
             return;
         }
-        let inside = menu_container
-            .get()
-            .zip(
-                ev.target()
-                    .and_then(|target| target.dyn_into::<web_sys::Node>().ok()),
-            )
-            .is_some_and(|(container, target)| container.contains(Some(&target)));
-        if !inside {
-            menu_open.set(false);
-            focused_index.set(-1);
-            if let Some(trigger) = trigger_ref.get() {
-                let _ = trigger.focus();
-            }
+        if !press_inside_menu(menu_container, ev.target()) {
+            close_user_menu(menu_open, focused_index, trigger_ref);
         }
     });
 
@@ -284,66 +362,18 @@ fn UserMenu(
 
         match ev.key().as_str() {
             "Escape" => {
-                menu_open.set(false);
-                focused_index.set(-1);
-                if let Some(trigger) = trigger_ref.get() {
-                    let _ = trigger.focus();
-                }
+                close_user_menu(menu_open, focused_index, trigger_ref);
             }
             "ArrowDown" => {
                 ev.prevent_default();
-                if let Some(ul) = menu_items_ref.get() {
-                    let items = collect_menuitems(&ul);
-                    if !items.is_empty() {
-                        let next = (focused_index.get() + 1)
-                            .min(i32::try_from(items.len()).unwrap_or(i32::MAX) - 1);
-                        focused_index.set(next);
-                        if let Some(item) = items.get(usize::try_from(next).unwrap_or(usize::MAX)) {
-                            let _ = item.focus();
-                        }
-                    }
-                }
+                step_menu_focus(menu_items_ref, focused_index, 1);
             }
             "ArrowUp" => {
                 ev.prevent_default();
-                if let Some(ul) = menu_items_ref.get() {
-                    let items = collect_menuitems(&ul);
-                    if !items.is_empty() {
-                        let next = (focused_index.get() - 1).max(0);
-                        focused_index.set(next);
-                        if let Some(item) = items.get(usize::try_from(next).unwrap_or(usize::MAX)) {
-                            let _ = item.focus();
-                        }
-                    }
-                }
+                step_menu_focus(menu_items_ref, focused_index, -1);
             }
             "Tab" => {
-                if let Some(ul) = menu_items_ref.get() {
-                    let items = collect_menuitems(&ul);
-                    if !items.is_empty() {
-                        let active = web_sys::window()
-                            .and_then(|w| w.document())
-                            .and_then(|d| d.active_element())
-                            .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
-                        if let Some(active) = active
-                            && let Some(pos) =
-                                items.iter().position(|b| b.is_same_node(Some(&active)))
-                        {
-                            if ev.shift_key() && pos == 0 {
-                                ev.prevent_default();
-                                if let Some(last) = items.last() {
-                                    let _ = last.focus();
-                                    focused_index
-                                        .set(i32::try_from(items.len() - 1).unwrap_or(i32::MAX));
-                                }
-                            } else if !ev.shift_key() && pos == items.len() - 1 {
-                                ev.prevent_default();
-                                let _ = items[0].focus();
-                                focused_index.set(0);
-                            }
-                        }
-                    }
-                }
+                cycle_menu_tab(menu_items_ref, focused_index, &ev);
             }
             _ => {}
         }
@@ -367,18 +397,10 @@ fn UserMenu(
                 // 遅延描画の間に利用者が移動したフォーカスを奪わない
                 if menu_open.get_untracked()
                     && menu_generation.get_untracked() == current_gen
-                    && trigger_ref.get_untracked().is_some_and(|trigger| {
-                        web_sys::window()
-                            .and_then(|window| window.document())
-                            .and_then(|document| document.active_element())
-                            .is_some_and(|active| active.is_same_node(Some(&trigger)))
-                    })
+                    && trigger_is_active(trigger_ref)
                     && let Some(ul) = menu_items_ref.get_untracked()
                 {
-                    let items = collect_menuitems(&ul);
-                    if !items.is_empty() {
-                        let _ = items[0].focus();
-                    }
+                    focus_menu_item(&collect_menu_items(&ul), 0);
                 }
             });
         }
