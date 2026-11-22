@@ -385,9 +385,9 @@ function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-// 吹き出しの横配置の検証。1〜6月は点の右、7〜12月は点の左に出て、
-// 選んだ月の点・凡例(上の行)・横軸の文字と重ならず、カード内に収まる
-async function expectSideTip(page: Page, month: number) {
+// 吹き出しの横配置の検証。点の横(PC は 1〜6月が右・7〜12月が左、
+// 狭い画面は 6 月だけ左)に出て、選んだ月の点・凡例(上の行)・横軸の文字と重ならず、カード内に収まる
+async function expectSideTip(page: Page, month: number, side: 'right' | 'left') {
   const dividend = page.getByTestId('home-dividend-card');
   const cardBox = (await dividend.boundingBox())!;
   const chart = dividend.locator('.home-chart').first();
@@ -410,8 +410,8 @@ async function expectSideTip(page: Page, month: number) {
   if (previousBox) {
     expect(overlaps(tipBox, previousBox)).toBe(false);
   }
-  // 点の横に出る: 1〜6月は右、7〜12月は左
-  if (month <= 6) {
+  // 点の横に出る
+  if (side === 'right') {
     expect(tipBox.x).toBeGreaterThanOrEqual(currentBox.x + currentBox.width);
   } else {
     expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(currentBox.x);
@@ -451,7 +451,7 @@ test.describe('PC 1280 吹き出し横配置', () => {
     // 1・6・7・12月: 右/左の境目(6月と7月)を含む
     for (const month of [1, 6, 7, 12]) {
       await plot.hover({ position: { x: xFor(month), y: box!.height / 2 } });
-      await expectSideTip(page, month);
+      await expectSideTip(page, month, month <= 6 ? 'right' : 'left');
     }
   });
 });
@@ -496,12 +496,13 @@ test.describe('タッチ操作', () => {
     const box = await plot.boundingBox();
 
     // 1・6・7・12月: PC と同じ位置の決め方のため、点の横・凡例と横軸の回避・カード収まりを確かめる
+    // 狭い画面の 6 月だけ左に出る(右に出すとカードをはみ出すため)
     for (const month of [1, 6, 7, 12]) {
       await page.touchscreen.tap(
         box!.x + (box!.width * (month - 0.5)) / 12,
         box!.y + box!.height / 2,
       );
-      await expectSideTip(page, month);
+      await expectSideTip(page, month, month === 6 || month >= 7 ? 'left' : 'right');
     }
   });
 });
@@ -524,7 +525,7 @@ test.describe('タッチ操作 360', () => {
         box!.x + (box!.width * (month - 0.5)) / 12,
         box!.y + box!.height / 2,
       );
-      await expectSideTip(page, month);
+      await expectSideTip(page, month, month === 6 || month >= 7 ? 'left' : 'right');
     }
   });
 });

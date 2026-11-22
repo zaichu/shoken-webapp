@@ -115,9 +115,15 @@ pub fn next_selected(current: Option<u32>, month: u32, hover: bool) -> Option<u3
     }
 }
 
-/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す
-pub const fn tip_side(month: u32) -> &'static str {
-    if month <= 6 { "right" } else { "left" }
+/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す。
+/// ただし狭い画面の6月は右に出すとカードをはみ出すため(360pxでCIが検出)、左に出す。
+/// 左側は縦軸の分だけ余白があるためカードに収まる
+pub const fn tip_side(month: u32, narrow: bool) -> &'static str {
+    if month >= 7 || (narrow && month == 6) {
+        "left"
+    } else {
+        "right"
+    }
 }
 
 /// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
@@ -522,7 +528,7 @@ pub fn CumulativeChart(
                         // 縦は点の高さを中心にし、描画域の中に収まるよう上下だけ寄せる。
                         // 点との間は 8px 空ける(CSS 側)
                         let narrow = narrow_screen();
-                        let side = tip_side(month);
+                        let side = tip_side(month, narrow);
                         let plot_height_px = if narrow {
                             PLOT_HEIGHT_NARROW_PX
                         } else {
