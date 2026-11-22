@@ -1,3 +1,4 @@
+pub mod account_blocks;
 pub mod pipeline;
 pub mod stats;
 pub mod util;

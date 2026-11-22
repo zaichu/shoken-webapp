@@ -5,6 +5,7 @@ use crate::models::asset_balance::{
 };
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
+use crate::services::csv::account_blocks::{self, RowKind};
 #[cfg(test)]
 use crate::services::csv::pipeline;
 use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
@@ -44,7 +45,7 @@ impl CsvImport for AssetBalanceDomain {
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
         let rows: Vec<CsvRowView<'_>> = table.rows().collect();
-        let accounts = assign_row_accounts(&rows);
+        let accounts = account_blocks::assign_row_accounts(&rows);
         convert_holding_rows(&rows, &accounts)
     }
 
@@ -197,137 +198,6 @@ pub async fn bulk_create(
     .await
 }
 
-/// 保有銘柄 CSV に混ざる「特定口座合計」などの口座集計行かどうか
-///
-/// 先頭フィールド（銘柄コード）が空の行かつ「口座合計」を含む行のみ集計行とする。
-/// 銘柄名に「口座合計」を含む銘柄を誤判定しないよう、先頭が空であることを条件とする。
-fn is_account_summary_row(row: &CsvRowView<'_>) -> bool {
-    row.cell(csv_columns::SECURITY_CODE).trim().is_empty()
-        && row.values().any(|value| value.contains("口座合計"))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum RowKind {
-    /// 保有行
-    Holding,
-    /// 「○○口座合計」の口座区切り行
-    Separator,
-    /// 「■口座名」のセクション見出し
-    Heading,
-    /// 口座ごとに繰り返される列見出し
-    Structural,
-}
-
-fn classify_row(row: &CsvRowView<'_>) -> RowKind {
-    let code = row.cell(csv_columns::SECURITY_CODE);
-    // ■始まり銘柄名の保有行を欠落させないため、コード空の独立行のみ全列から見出しを探す
-    if code.trim().starts_with('■')
-        || (code.trim().is_empty() && row.values().any(|value| value.trim().starts_with('■')))
-    {
-        RowKind::Heading
-    } else if code == csv_columns::SECURITY_CODE {
-        RowKind::Structural
-    } else if is_account_summary_row(row) {
-        RowKind::Separator
-    } else {
-        RowKind::Holding
-    }
-}
-
-/// 「○○口座合計」の区切り行から口座名を取り出す。名前が取れない区切りは None
-fn separator_account_name(row: &CsvRowView<'_>) -> Option<Account> {
-    let raw = row.values().find(|value| value.contains("口座合計"))?;
-    let name = raw
-        .strip_suffix("口座合計")
-        .or_else(|| raw.strip_suffix("合計"))
-        .unwrap_or(raw)
-        .trim();
-    Account::try_from(name).ok()
-}
-
-/// 「■○○口座」のセクション見出しから口座名を取り出す。口座見出し以外は None
-fn heading_account_name(row: &CsvRowView<'_>) -> Option<Account> {
-    let raw = row.values().find_map(|value| {
-        let trimmed = value.trim();
-        trimmed.strip_prefix('■').map(str::trim)
-    })?;
-    let name = raw.strip_suffix("口座")?.trim();
-    Account::try_from(name).ok()
-}
-
-/// 各行に口座を付ける。区切りが無い・区切りより前の行は口座を持たない(推測しない)
-///
-/// 実際の証券会社 CSV は「■口座名」見出し → 列見出し → 保有行 → 「口座合計」集計行の
-/// ブロック構造なので、見出し・区切りのどちらが出てもその口座名を後続の保有行へ付ける。
-fn assign_row_accounts(rows: &[CsvRowView<'_>]) -> Vec<Option<Account>> {
-    let kinds: Vec<RowKind> = rows.iter().map(classify_row).collect();
-    let mut cursor = AccountCursor::default();
-    let mut accounts: Vec<Option<Account>> = vec![None; rows.len()];
-    for (index, row) in rows.iter().enumerate() {
-        match kinds[index] {
-            RowKind::Heading => cursor.apply_heading(row),
-            RowKind::Separator => {
-                apply_separator(&mut accounts, &kinds, &mut cursor, rows[index], index);
-            }
-            RowKind::Structural => {}
-            RowKind::Holding => accounts[index] = cursor.holding_account(),
-        }
-    }
-    accounts
-}
-
-#[derive(Default)]
-struct AccountCursor {
-    current: Option<Account>,
-}
-
-impl AccountCursor {
-    fn apply_heading(&mut self, row: &CsvRowView<'_>) {
-        self.current = heading_account_name(row);
-    }
-
-    fn holding_account(&self) -> Option<Account> {
-        self.current.clone()
-    }
-}
-
-/// 区切り行を現在口座へ反映する。末尾の区切りは直前の未割当の保有行を閉じる集計行と
-/// みなし、後続ブロック(■見出し・保有行)が続く区切りは前後どちらの区切りか分からない
-/// ため直前の行にはさかのぼって付けない
-fn apply_separator(
-    accounts: &mut [Option<Account>],
-    kinds: &[RowKind],
-    cursor: &mut AccountCursor,
-    row: CsvRowView<'_>,
-    index: usize,
-) {
-    let name = separator_account_name(&row);
-    if is_trailing_summary(kinds, index)
-        && let Some(name) = &name
-    {
-        backfill_unassigned_holdings(accounts, kinds, index, name);
-    }
-    cursor.current = name;
-}
-
-fn is_trailing_summary(kinds: &[RowKind], index: usize) -> bool {
-    matches!(kinds.get(index + 1), None | Some(RowKind::Structural))
-}
-
-fn backfill_unassigned_holdings(
-    accounts: &mut [Option<Account>],
-    kinds: &[RowKind],
-    separator_index: usize,
-    name: &Account,
-) {
-    for i in (0..separator_index).rev() {
-        if kinds[i] != RowKind::Holding || accounts[i].is_some() {
-            break;
-        }
-        accounts[i] = Some(name.clone());
-    }
-}
-
 /// 保有行だけを変換する。行番号は表全体での位置を通す
 fn convert_holding_rows(
     rows: &[CsvRowView<'_>],
@@ -336,7 +206,7 @@ fn convert_holding_rows(
     let mut items = Vec::new();
     let mut errors = Vec::new();
     for (index, (row, account)) in rows.iter().zip(accounts).enumerate() {
-        if classify_row(row) != RowKind::Holding {
+        if account_blocks::classify_row(row) != RowKind::Holding {
             continue;
         }
         let row_num = RowNumber::new(index + 1);
@@ -424,6 +294,7 @@ fn transform_asset_balance_row(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::services::csv::account_blocks::{self, RowKind};
     use crate::services::csv::pipeline::CsvImport;
     use rust_decimal_macros::dec;
 
@@ -819,7 +690,7 @@ mod tests {
         let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let is_summary = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
-            is_account_summary_row(&CsvRowView::new(&record, &index))
+            account_blocks::is_account_summary_row(&CsvRowView::new(&record, &index))
         };
 
         assert!(is_summary("", "特定口座合計"));
@@ -836,7 +707,7 @@ mod tests {
         let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let kind_of = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
-            classify_row(&CsvRowView::new(&record, &index))
+            account_blocks::classify_row(&CsvRowView::new(&record, &index))
         };
 
         assert_eq!(kind_of("■特定口座", ""), RowKind::Heading);
