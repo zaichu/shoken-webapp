@@ -65,7 +65,6 @@ pub struct CreateAssetBalanceRequest {
     #[schema(value_type = String)]
     pub security_code: SecurityCode,
     pub security_name: String,
-    /// 口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は null
     #[schema(value_type = Option<String>)]
     pub account: Option<Account>,
     #[schema(value_type = f64)]
@@ -94,6 +93,9 @@ impl Validate for CreateAssetBalanceRequest {
             Some(1),
             Some(200),
         );
+        if self.account.is_none() {
+            common::validate_length_field(&mut errors, "account", "", Some(1), Some(100));
+        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -184,7 +186,7 @@ mod tests {
         CreateAssetBalanceRequest {
             security_code: "9931".parse().expect("valid code"),
             security_name: "テスト株式会社".to_string(),
-            account: None,
+            account: Some("特定".parse().expect("valid account")),
             shares: dec!(100),
             average_purchase_price: dec!(1500),
             total_purchase_amount: dec!(150000),
@@ -207,6 +209,15 @@ mod tests {
         assert!(
             CreateAssetBalanceRequest {
                 security_name: String::new(),
+                ..base()
+            }
+            .validate()
+            .is_err()
+        );
+
+        assert!(
+            CreateAssetBalanceRequest {
+                account: None,
                 ..base()
             }
             .validate()

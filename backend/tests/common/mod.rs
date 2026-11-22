@@ -120,7 +120,7 @@ pub fn make_asset_item(code: &str) -> CreateAssetBalanceRequest {
     CreateAssetBalanceRequest {
         security_code: code.parse().unwrap(),
         security_name: format!("テスト銘柄{code}"),
-        account: None,
+        account: Some("特定".parse().unwrap()),
         shares: dec!(100),
         average_purchase_price: dec!(1000),
         total_purchase_amount: dec!(100000),
@@ -206,6 +206,8 @@ pub const fn make_domestic_stock_csv() -> &'static str {
 }
 
 pub fn asset_balance_csv(rows: &[&str]) -> String {
+    let mut all = rows.to_vec();
+    all.push(",,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"");
     format!(
         "■現在の評価額合計［円］,,\"1,100,000\"\n\
          ■評価損益合計,前日比［円］,\"10,000\"\n\
@@ -215,7 +217,7 @@ pub fn asset_balance_csv(rows: &[&str]) -> String {
          \n\
          銘柄コード,銘柄名,保有数量［株］,執行中［株］,(内訳　通常数量[株]),(内訳　積立数量[株]),平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］\n\
          {}",
-        rows.join("\n")
+        all.join("\n")
     )
 }
 

@@ -19,12 +19,13 @@
 | csv_daily_change | numeric | 0 | false |  |  | CSV 由来の前日比 |
 | created_at | timestamp with time zone | now() | false |  |  |  |
 | updated_at | timestamp with time zone | now() | false |  |  |  |
-| account | varchar(100) |  | true |  |  |  |
+| account | varchar(100) |  | false |  |  |  |
 
 ## Constraints
 
 | Name | Type | Definition |
 | ---- | ---- | ---------- |
+| asset_balances_account_check | CHECK | CHECK ((account IS NOT NULL)) |
 | asset_balances_user_id_fkey | FOREIGN KEY | FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE |
 | asset_balances_pkey | PRIMARY KEY | PRIMARY KEY (id) |
 

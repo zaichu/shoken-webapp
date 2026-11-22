@@ -382,12 +382,13 @@ async fn asset_balance_same_code_in_different_accounts() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
 
-    // 同一銘柄を口座別(特定/NISA/口座なし)に持てる
     let mut tokutei = make_asset_item("9904");
     tokutei.account = Some("特定".parse().unwrap());
     let mut nisa = make_asset_item("9904");
     nisa.account = Some("NISA".parse().unwrap());
-    let items = vec![tokutei, nisa, make_asset_item("9904")];
+    let mut general = make_asset_item("9904");
+    general.account = Some("一般".parse().unwrap());
+    let items = vec![tokutei, nisa, general];
     asset_balance_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
         .await
         .expect("口座別の同一銘柄は別行で登録できる");
@@ -407,7 +408,7 @@ async fn asset_balance_same_code_in_different_accounts() {
         .collect();
     let accounts: Vec<Option<&str>> = accounts.iter().map(|a| a.as_deref()).collect();
     assert_eq!(accounts.len(), 3, "口座別の行が揃っていない: {accounts:?}");
-    for expected in [Some("特定"), Some("NISA"), None] {
+    for expected in [Some("特定"), Some("NISA"), Some("一般")] {
         assert!(accounts.contains(&expected), "{expected:?} がない");
     }
 }

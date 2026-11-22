@@ -2640,8 +2640,7 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は持たない"
+            ]
           },
           "average_purchase_price": {
             "type": "number",
@@ -2786,8 +2785,7 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は null"
+            ]
           },
           "average_purchase_price": {
             "type": "number",
@@ -3879,8 +3877,7 @@
                   "type": [
                     "string",
                     "null"
-                  ],
-                  "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は持たない"
+                  ]
                 },
                 "average_purchase_price": {
                   "type": "number",
