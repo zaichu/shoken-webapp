@@ -27,10 +27,19 @@ fn band_valuation_signs_matches_rounded_display_value() {
     assert_eq!(super::band_valuation_signs(Some(0.4)), (false, false));
     assert_eq!(super::band_valuation_signs(Some(-0.4)), (false, false));
     assert_eq!(super::band_valuation_signs(Some(1e29)), (false, true));
+    assert_eq!(super::band_valuation_signs(Some(-1e29)), (true, false));
     assert_eq!(
         super::band_valuation_signs(Some(f64::INFINITY)),
         (false, true)
     );
+}
+
+#[test]
+fn band_valuation_signs_treats_rounding_residue_as_neutral() {
+    let residue = 0.1 + 0.2 - 0.3;
+    assert_eq!(super::band_valuation_signs(Some(residue)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(1e-29)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(-1e-29)), (false, false));
 }
 
 #[test]

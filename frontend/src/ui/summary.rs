@@ -1,5 +1,5 @@
 use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::format::f64_to_decimal;
+use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -27,18 +27,19 @@ pub fn band_signs(value: Decimal) -> (bool, bool) {
 }
 
 /// 合計帯の金額の正負(f64 用)。表示は円に丸めるので丸めた表示値で決め、
-/// 欠測・非数値・Decimal に載らない値はそのままの符号で決める
+/// 欠測・非数値は中立にする。Decimal に載らない値は書式と同じ丸めで決める
 pub fn band_valuation_signs(amount: Option<f64>) -> (bool, bool) {
     let Some(value) = amount else {
         return (false, false);
     };
-    if let Some(decimal) = f64_to_decimal(value) {
+    if let Some(decimal) = format::f64_to_decimal(value) {
         return band_signs(decimal);
     }
     if value.is_nan() {
         (false, false)
     } else {
-        (value < 0.0, value > 0.0)
+        let rounded = format::intl_fixed(value, 0);
+        (rounded < 0.0, rounded > 0.0)
     }
 }
 

@@ -23,7 +23,8 @@ fn is_band_profit(label: &str) -> bool {
 pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, bool, bool, SummaryTone) {
     let oriented = if is_band_tax(label) { -value } else { value };
     let (negative, positive) = summary::band_signs(oriented);
-    let body = settings::format_amount(value.abs());
+    let signed = settings::format_amount(oriented);
+    let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
     if is_band_tax(label) || is_band_profit(label) {
         if negative {
             (format!("-{body}"), true, false, SummaryTone::Loss)
@@ -117,13 +118,14 @@ pub fn SummaryStrip(
     let primary_mark = marks.pop().unwrap_or(false);
     let format_signed = |value: Decimal, is_profit: bool| {
         let (negative, positive) = summary::band_signs(value);
-        let body = settings::format_amount(value.abs());
+        let signed = settings::format_amount(value);
+        let body = signed.strip_prefix('-').unwrap_or(&signed);
         if negative {
             format!("-{body}")
         } else if is_profit && positive {
             format!("+{body}")
         } else {
-            body
+            body.to_string()
         }
     };
     let to_breakdown = |(label, value, _): (&'static str, Decimal, StatTone)| {

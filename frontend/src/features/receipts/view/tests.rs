@@ -1362,6 +1362,24 @@ fn band_breakdown_treats_dust_as_neutral() {
 }
 
 #[test]
+fn band_value_keeps_man_decimal_for_dust_loss() {
+    use crate::settings;
+    use crate::settings::AmountUnit;
+    use leptos::prelude::Set;
+    let unit = settings::amount_unit_signal();
+    unit.set(AmountUnit::Man);
+    let (text, negative, positive, _) = band_value(labels::DIVIDEND_AMOUNT, dec!(-99));
+    assert_eq!(text, "-0.0万円");
+    assert!(negative);
+    assert!(!positive);
+    let (text, negative, positive, _) = band_value(labels::DIVIDEND_AMOUNT, dec!(99));
+    assert_eq!(text, "+0万円");
+    assert!(!negative);
+    assert!(positive);
+    unit.set(AmountUnit::Yen);
+}
+
+#[test]
 fn row_group_band_share_after_tax_total() {
     // 行の主役・月見出し・帯はすべて税引後。行を足すと帯に合う
     let mut domestic_row = receipts::domestic().remove(0);
