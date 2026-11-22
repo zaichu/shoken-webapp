@@ -5,7 +5,7 @@ use crate::models::asset_balance::{
 };
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
-use crate::services::csv::account_blocks::{RowKind, assign_row_accounts, classify_row};
+use crate::services::csv::account_blocks::{self, RowKind};
 #[cfg(test)]
 use crate::services::csv::pipeline;
 use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
@@ -45,7 +45,7 @@ impl CsvImport for AssetBalanceDomain {
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
         let rows: Vec<CsvRowView<'_>> = table.rows().collect();
-        let accounts = assign_row_accounts(&rows);
+        let accounts = account_blocks::assign_row_accounts(&rows);
         convert_holding_rows(&rows, &accounts)
     }
 
@@ -206,7 +206,7 @@ fn convert_holding_rows(
     let mut items = Vec::new();
     let mut errors = Vec::new();
     for (index, (row, account)) in rows.iter().zip(accounts).enumerate() {
-        if classify_row(row) != RowKind::Holding {
+        if account_blocks::classify_row(row) != RowKind::Holding {
             continue;
         }
         let row_num = RowNumber::new(index + 1);
@@ -294,7 +294,7 @@ fn transform_asset_balance_row(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
-    use crate::services::csv::account_blocks::{RowKind, classify_row, is_account_summary_row};
+    use crate::services::csv::account_blocks::{self, RowKind};
     use crate::services::csv::pipeline::CsvImport;
     use rust_decimal_macros::dec;
 
@@ -690,7 +690,7 @@ mod tests {
         let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let is_summary = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
-            is_account_summary_row(&CsvRowView::new(&record, &index))
+            account_blocks::is_account_summary_row(&CsvRowView::new(&record, &index))
         };
 
         assert!(is_summary("", "特定口座合計"));
@@ -707,7 +707,7 @@ mod tests {
         let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let kind_of = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
-            classify_row(&CsvRowView::new(&record, &index))
+            account_blocks::classify_row(&CsvRowView::new(&record, &index))
         };
 
         assert_eq!(kind_of("■特定口座", ""), RowKind::Heading);
