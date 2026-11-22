@@ -588,6 +588,21 @@ fn composition_classes_give_each_index_its_own_token() {
     ordered.sort_unstable();
     ordered.dedup();
     assert_eq!(ordered.len(), slices.len());
+    for color in 0..6 {
+        let fill_number: usize = composition_fill_class(color)
+            .rsplit('-')
+            .next()
+            .unwrap_or("")
+            .parse()
+            .unwrap();
+        let slice_number: usize = composition_slice_class(color)
+            .rsplit('-')
+            .next()
+            .unwrap_or("")
+            .parse()
+            .unwrap();
+        assert_eq!(fill_number, slice_number + 1, "{color}");
+    }
 }
 
 #[test]
