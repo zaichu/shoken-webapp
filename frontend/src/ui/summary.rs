@@ -136,9 +136,59 @@ pub struct SummaryBreakdownEntry {
     pub rate_positive: bool,
 }
 
+/// 補助1行(ホーム・資産管理の評価損益と率。取引明細はなし)。
+/// 空のラベルは行なし扱いにする。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AuxLine {
+    pub label: String,
+    pub value: String,
+    pub rate: String,
+    pub rate_negative: bool,
+    pub rate_positive: bool,
+    pub negative: bool,
+    pub positive: bool,
+}
+
+/// 主ラベルの横に小さく出す基準日の注記。
+/// 空の基準日に更新待ちだけある場合も `date_note_text` が注記を作る。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DateNote {
+    pub as_of: String,
+    pub show_pending: bool,
+}
+
+pub const fn aux_visible(aux: &AuxLine) -> bool {
+    !aux.label.is_empty()
+}
+
+pub fn date_note_text(note: &DateNote) -> String {
+    let mut text = note.as_of.clone();
+    if note.show_pending {
+        if !text.is_empty() {
+            text.push('・');
+        }
+        text.push_str(labels::PARTIAL_PENDING_UPDATE);
+    }
+    text
+}
+
+pub fn primary_label_note(primary_sub: &str, as_of_note: &str) -> String {
+    if !primary_sub.is_empty() && !as_of_note.is_empty() {
+        format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, as_of_note)
+    } else if !primary_sub.is_empty() {
+        primary_sub.to_string()
+    } else {
+        as_of_note.to_string()
+    }
+}
+
 /// 集計帯の共通形。主役1つ・補助1行・従項目。
 /// PCは縦線区切りの横並び、スマホはラベル左・数字右端の行を全項目常時表示する。
 #[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
 pub fn SummaryBand(
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
@@ -147,49 +197,25 @@ pub fn SummaryBand(
     /// 主ラベルの下に小さく出す期間(取引明細の帯用。空なら出さない)
     #[prop(optional, into)]
     primary_sub: String,
-    /// 補助1行(ホーム・資産管理の評価損益と率。取引明細はなし)
+    /// 補助1行(ホーム・資産管理の評価損益と率。取引明細は空のまま)
     #[prop(optional, into)]
-    aux_label: String,
-    #[prop(optional, into)] aux_value: String,
-    #[prop(optional, into)] aux_rate: String,
-    #[prop(optional)] aux_rate_negative: bool,
-    #[prop(optional)] aux_rate_positive: bool,
-    #[prop(optional)] aux_negative: bool,
-    #[prop(optional)] aux_positive: bool,
+    aux: AuxLine,
     /// PCの横並びに出す従項目(スマホでは breakdown を出す)
     #[prop(optional, into)]
     pc_items: Vec<SummarySubItem>,
     /// スマホの行に出す従項目
     #[prop(optional, into)]
     breakdown: Vec<SummaryBreakdownEntry>,
-    /// 主ラベルの横に小さく出す基準日(株価・基準価額の最も古い日)。空なら出さない
+    /// 基準日と更新待ちの注記
     #[prop(optional, into)]
-    primary_as_of: String,
-    /// 更新待ちの行があるときの小さな表示
-    #[prop(optional)]
-    show_pending: bool,
+    date_note: DateNote,
     #[prop(optional)] testid_band: Option<&'static str>,
 ) -> impl IntoView {
-    let has_aux = !aux_label.is_empty();
-    let as_of_note = {
-        let mut text = primary_as_of;
-        if show_pending {
-            if !text.is_empty() {
-                text.push('・');
-            }
-            text.push_str(labels::PARTIAL_PENDING_UPDATE);
-        }
-        text
-    };
-    let label_note = if !primary_sub.is_empty() && !as_of_note.is_empty() {
-        format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, as_of_note)
-    } else if !primary_sub.is_empty() {
-        primary_sub
-    } else {
-        as_of_note
-    };
+    let has_aux = aux_visible(&aux);
+    let as_of_note = date_note_text(&date_note);
+    let label_note = primary_label_note(&primary_sub, &as_of_note);
     let primary_tone = tone_of(primary_negative, primary_positive);
-    let aux_tone = tone_of(aux_negative, aux_positive);
+    let aux_tone = tone_of(aux.negative, aux.positive);
     view! {
         <div class="summary-band-grid" data-testid=testid_band>
             <div class="summary-band-pc max-lg:hidden">
@@ -203,11 +229,11 @@ pub fn SummaryBand(
                     />
                     {has_aux.then(|| view! {
                         <SummaryItem
-                            label=aux_label.clone()
-                            value=aux_value.clone()
-                            note=aux_rate.clone()
-                            note_negative=aux_rate_negative
-                            note_positive=aux_rate_positive
+                            label=aux.label.clone()
+                            value=aux.value.clone()
+                            note=aux.rate.clone()
+                            note_negative=aux.rate_negative
+                            note_positive=aux.rate_positive
                             tone=aux_tone
                         />
                     })}
@@ -238,11 +264,11 @@ pub fn SummaryBand(
                 />
                 {has_aux.then(|| view! {
                     <SummaryItem
-                        label=aux_label
-                        value=aux_value
-                        note=aux_rate
-                        note_negative=aux_rate_negative
-                        note_positive=aux_rate_positive
+                        label=aux.label
+                        value=aux.value
+                        note=aux.rate
+                        note_negative=aux.rate_negative
+                        note_positive=aux.rate_positive
                         tone=aux_tone
                     />
                 })}

@@ -10,7 +10,9 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
+use crate::ui::summary::{
+    AuxLine, DateNote, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone,
+};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -305,15 +307,19 @@ pub(crate) fn AssetSummaryBand(
             <SummaryBand
                 primary_label=labels::MARKET_VALUE
                 primary_value=market_text
-                primary_as_of=as_of
-                show_pending=show_pending
-                aux_label=labels::VALUATION_PROFIT_LOSS
-                aux_value=profit_text
-                aux_rate=rate_text
-                aux_rate_negative=profit_rate.is_some_and(|rate| balance_format::is_negative_rate(Some(rate)))
-                aux_rate_positive=profit_rate.is_some_and(|rate| balance_format::is_positive_rate(Some(rate)))
-                aux_negative=profit_negative
-                aux_positive=profit_positive
+                date_note=DateNote {
+                    as_of,
+                    show_pending,
+                }
+                aux=AuxLine {
+                    label: labels::VALUATION_PROFIT_LOSS.to_string(),
+                    value: profit_text,
+                    rate: rate_text,
+                    rate_negative: profit_rate.is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
+                    rate_positive: profit_rate.is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
+                    negative: profit_negative,
+                    positive: profit_positive,
+                }
                 pc_items=pc_items
                 breakdown=breakdown_entries
                 testid_band="portfolio-kpi-grid"

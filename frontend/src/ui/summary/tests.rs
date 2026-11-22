@@ -1,4 +1,4 @@
-use super::{SummaryBreakdownEntry, SummaryTone};
+use super::{AuxLine, DateNote, SummaryBreakdownEntry, SummaryTone};
 use crate::ui::amount::AmountKind;
 
 #[test]
@@ -85,4 +85,65 @@ fn breakdown_keeps_item_order() {
     ];
     let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();
     assert_eq!(labels, ["前日比", "年間予想配当(税引前)", "取得総額"]);
+}
+
+#[test]
+fn aux_visible_follows_label() {
+    let with_label = AuxLine {
+        label: "評価損益".to_string(),
+        ..AuxLine::default()
+    };
+    assert!(super::aux_visible(&with_label));
+    assert!(!super::aux_visible(&AuxLine::default()));
+}
+
+#[test]
+fn date_note_text_combines_as_of_and_pending() {
+    let both = DateNote {
+        as_of: "基準日 2026/01/01".to_string(),
+        show_pending: true,
+    };
+    let text = super::date_note_text(&both);
+    assert_eq!(
+        text,
+        format!(
+            "基準日 2026/01/01・{}",
+            crate::ui::labels::PARTIAL_PENDING_UPDATE
+        )
+    );
+    assert_eq!(
+        super::date_note_text(&DateNote {
+            as_of: String::new(),
+            show_pending: true,
+        }),
+        crate::ui::labels::PARTIAL_PENDING_UPDATE.to_string()
+    );
+    assert_eq!(
+        super::date_note_text(&DateNote {
+            as_of: "基準日 2026/01/01".to_string(),
+            show_pending: false,
+        }),
+        "基準日 2026/01/01"
+    );
+    assert!(super::date_note_text(&DateNote::default()).is_empty());
+}
+
+#[test]
+fn primary_label_note_joins_period_and_date_note() {
+    assert_eq!(
+        super::primary_label_note("2026/01 〜 2026/12", "基準日 2026/01/01"),
+        format!(
+            "2026/01 〜 2026/12{}基準日 2026/01/01",
+            crate::ui::labels::TAG_SEPARATOR
+        )
+    );
+    assert_eq!(
+        super::primary_label_note("2026/01 〜 2026/12", ""),
+        "2026/01 〜 2026/12"
+    );
+    assert_eq!(
+        super::primary_label_note("", "基準日 2026/01/01"),
+        "基準日 2026/01/01"
+    );
+    assert!(super::primary_label_note("", "").is_empty());
 }

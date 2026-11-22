@@ -8,7 +8,8 @@ use crate::session;
 use crate::ui::labels;
 use crate::ui::summary;
 use crate::ui::summary::{
-    SummaryBand as UiSummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone,
+    AuxLine, DateNote, SummaryBand as UiSummaryBand, SummaryBreakdownEntry, SummarySubItem,
+    SummaryTone,
 };
 use leptos::prelude::*;
 
@@ -176,15 +177,19 @@ fn BandTiles(
         <UiSummaryBand
             primary_label=labels::MARKET_VALUE
             primary_value=market_text
-            primary_as_of=as_of
-            show_pending=show_pending
-            aux_label=labels::VALUATION_PROFIT_LOSS
-            aux_value=profit_text
-            aux_rate=profit_rate
-            aux_rate_negative=profit_rate_value.is_some_and(|rate| asset_balance::is_negative_rate(Some(rate)))
-            aux_rate_positive=profit_rate_value.is_some_and(|rate| asset_balance::is_positive_rate(Some(rate)))
-            aux_negative=pnl_negative
-            aux_positive=pnl_positive
+            date_note=DateNote {
+                as_of,
+                show_pending,
+            }
+            aux=AuxLine {
+                label: labels::VALUATION_PROFIT_LOSS.to_string(),
+                value: profit_text,
+                rate: profit_rate,
+                rate_negative: profit_rate_value.is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
+                rate_positive: profit_rate_value.is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
+                negative: pnl_negative,
+                positive: pnl_positive,
+            }
             pc_items=vec![
                 SummarySubItem {
                     label: labels::DAY_CHANGE.to_string(),
