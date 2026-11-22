@@ -240,7 +240,7 @@ fn x_percent_centers_each_month_band() {
     assert!(
         positions
             .windows(2)
-            .all(|pair| pair[1] - pair[0] - 100.0 / 12.0 < 1e-9)
+            .all(|pair| (pair[1] - pair[0] - 100.0 / 12.0).abs() < 1e-9)
     );
 }
 
