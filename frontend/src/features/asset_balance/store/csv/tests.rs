@@ -1,6 +1,6 @@
 use super::*;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
-use crate::features::asset_balance::store::DataOps;
+use crate::features::asset_balance::store::{BalanceKind, DataOps};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::SessionStore;
 use crate::support::csv_flow::CsvTabState;
@@ -206,16 +206,16 @@ fn saved_count_ready_waits_for_inflight_refresh() {
         let balances = RwSignal::new(Some((generation, Ok(loaded))));
         let store = store_with(&session, balances);
         assert!(store.saved_count_ready());
-        store.data_ops.update(DataOps::begin_list_fetch);
+        store
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
         assert!(
             !store.saved_count_ready(),
             "取り直し中はキャッシュの古い件数を未確定として扱う"
         );
 
         // 取り直しが失敗しても古い件数を確定扱いに戻さない
-        store
-            .data_ops
-            .update(|ops| ops.end_list_fetch(ops.list_rev));
+        store.data_ops.update(|ops| ops.end_fetch(ops.list_rev));
         store
             .data_ops
             .update(|ops| ops.refresh_error = Some("error".to_string()));
