@@ -552,7 +552,9 @@ pub(crate) struct TableGroup {
     pub(crate) key: String,
     pub(crate) label: String,
     pub(crate) summary: Vec<String>,
+    pub(crate) summary_values: Vec<Decimal>,
     pub(crate) rows: Vec<(Option<String>, String, Vec<ReceiptCell>)>,
+    pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
 }
 
 // 検索語が銘柄名・口座などに一致したグループはキーが日付形にならない
@@ -635,8 +637,9 @@ fn summarize_groups(
         let group_rows = sorted
             .iter()
             .filter(|row| key(row) == summary.filter)
-            .map(row_tuple)
-            .collect();
+            .collect::<Vec<_>>();
+        let rows = group_rows.iter().map(|row| row_tuple(row)).collect();
+        let row_amounts = group_rows.iter().map(|row| row.summary_amounts()).collect();
         TableGroup {
             key: summary.filter.clone(),
             label: group_label(&summary.filter),
@@ -645,7 +648,9 @@ fn summarize_groups(
                 .iter()
                 .map(|value| settings::format_amount(*value))
                 .collect(),
-            rows: group_rows,
+            summary_values: summary.values.clone(),
+            rows,
+            row_amounts,
         }
     })
     .collect()

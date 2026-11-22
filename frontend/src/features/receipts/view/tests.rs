@@ -579,6 +579,7 @@ fn card_row_data_maps_card_fields() {
         &cells,
         &order,
         ReceiptsTab::Dividend.card_fields(),
+        rows[0].summary_amounts(),
     );
     assert!(matches!(
         &card.name,
@@ -631,7 +632,8 @@ fn card_for(tab: ReceiptsTab, row: ReceiptRow) -> CardRowData {
     let rows = vec![row];
     let cells = rows[0].cells();
     let order = filter::column_order(tab, &rows, "");
-    card_row_data(tab, &cells, &order, tab.card_fields())
+    let amounts = rows[0].summary_amounts();
+    card_row_data(tab, &cells, &order, tab.card_fields(), amounts)
 }
 
 #[test]
@@ -754,6 +756,7 @@ fn card_header_carries_code_badge_value_and_copy_name() {
         &cells,
         &order,
         ReceiptsTab::Dividend.card_fields(),
+        rows[0].summary_amounts(),
     );
     // 銘柄コードは見出しのバッジに出すため明細には入れない
     assert_eq!(card.code.as_deref(), Some("9910"));
@@ -783,6 +786,7 @@ fn card_header_carries_code_badge_value_and_copy_name() {
         &cells,
         &order,
         ReceiptsTab::MutualFund.card_fields(),
+        rows[0].summary_amounts(),
     );
     assert_eq!(card.code, None);
     assert!(matches!(
@@ -806,6 +810,7 @@ fn card_header_carries_code_badge_value_and_copy_name() {
         &cells,
         &order,
         ReceiptsTab::Dividend.card_fields(),
+        rows[0].summary_amounts(),
     );
     assert_eq!(card.code.as_deref(), Some(""));
 }
@@ -940,6 +945,7 @@ fn card_row_data_details_follow_column_reorder() {
         &cells,
         &order,
         ReceiptsTab::Dividend.card_fields(),
+        rows[0].summary_amounts(),
     );
     // 口座は前に出ても見出し側の項目なので明細には入らない
     assert_eq!(card.details[0].label, "商品");
@@ -961,7 +967,13 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
         };
         let cells = rows[0].cells();
         let order = filter::column_order(tab, &rows, "");
-        let card = card_row_data(tab, &cells, &order, tab.card_fields());
+        let card = card_row_data(
+            tab,
+            &cells,
+            &order,
+            tab.card_fields(),
+            rows[0].summary_amounts(),
+        );
         let (left, right) = receipt_detail_cells(tab, &card);
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
         let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
@@ -1373,7 +1385,9 @@ fn group_headline_amount_uses_delta_kind() {
         ("税額", "¥100".to_string()),
         ("税引後", "¥400".to_string()),
     ];
-    let item = group_headline_summary(ReceiptsTab::Dividend, &dividend).expect("見出しがある");
+    let dividend_values = vec![dec!(500), dec!(100), dec!(400)];
+    let item = group_headline_summary(ReceiptsTab::Dividend, &dividend, &dividend_values)
+        .expect("見出しがある");
     assert_eq!(item.label, "配当金");
     assert_eq!(item.value, "+¥400");
     assert_eq!(item.kind, AmountKind::Delta);
@@ -1383,12 +1397,97 @@ fn group_headline_amount_uses_delta_kind() {
         ("税額", "¥203".to_string()),
         ("税引後", "+¥797".to_string()),
     ];
-    let item = group_headline_summary(ReceiptsTab::DomesticStock, &stock).expect("見出しがある");
+    let stock_values = vec![dec!(1000), dec!(203), dec!(797)];
+    let item = group_headline_summary(ReceiptsTab::DomesticStock, &stock, &stock_values)
+        .expect("見出しがある");
     assert_eq!(item.label, "実現損益");
     assert_eq!(item.value, "+¥797");
     assert_eq!(item.kind, AmountKind::Delta);
     assert!(item.positive);
-    assert!(group_headline_summary(ReceiptsTab::Dividend, &[]).is_none());
+    assert!(group_headline_summary(ReceiptsTab::Dividend, &[], &[]).is_none());
+}
+
+#[test]
+fn amount_display_matches_formatted_text_signs() {
+    use crate::settings::format_amount;
+    for value in [
+        dec!(0),
+        dec!(1),
+        dec!(-1),
+        dec!(123456789),
+        dec!(-123456789),
+        dec!(1.5),
+        dec!(-1.5),
+        dec!(0.01),
+        dec!(-0.01),
+    ] {
+        let raw = format_amount(value);
+        let cases = [
+            (
+                ReceiptsTab::Dividend,
+                labels::DIVIDEND_AMOUNT,
+                (value, Decimal::ZERO, Decimal::ZERO),
+            ),
+            (
+                ReceiptsTab::Dividend,
+                labels::AFTER_TAX,
+                (Decimal::ZERO, Decimal::ZERO, value),
+            ),
+            (
+                ReceiptsTab::DomesticStock,
+                labels::REALIZED_PROFIT_LOSS,
+                (value, Decimal::ZERO, Decimal::ZERO),
+            ),
+            (
+                ReceiptsTab::DomesticStock,
+                labels::AFTER_TAX,
+                (Decimal::ZERO, Decimal::ZERO, value),
+            ),
+            (
+                ReceiptsTab::MutualFund,
+                labels::AFTER_TAX,
+                (Decimal::ZERO, Decimal::ZERO, value),
+            ),
+            (
+                ReceiptsTab::Dividend,
+                labels::TAX,
+                (Decimal::ZERO, value, Decimal::ZERO),
+            ),
+            (
+                ReceiptsTab::DomesticStock,
+                labels::TAX,
+                (Decimal::ZERO, value, Decimal::ZERO),
+            ),
+        ];
+        for (tab, label, amounts) in cases {
+            let amount = if label == labels::TAX {
+                amounts.1
+            } else if label == labels::AFTER_TAX {
+                amounts.2
+            } else {
+                amounts.0
+            };
+            let (text, negative, positive, _) = amount_display(tab, label, &raw, Some(amount));
+            assert_eq!(
+                (text.clone(), negative, positive),
+                (
+                    signed_text_for_profit(tab, label, &raw),
+                    is_negative_labeled_value(tab, label, &raw),
+                    is_positive_labeled_value(tab, label, &raw),
+                ),
+                "{tab:?} {label} {value} {raw}",
+            );
+        }
+    }
+    for missing in ["—", "", "ＴＥＬＥ"] {
+        for tab in ReceiptsTab::ALL {
+            let (text, negative, positive, _) =
+                amount_display(tab, labels::AFTER_TAX, missing, None);
+            assert_eq!(text, missing);
+            assert!(!negative);
+            assert!(!positive);
+        }
+    }
 }
 
 #[test]
