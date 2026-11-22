@@ -1815,7 +1815,7 @@
   }
 
   .home-cum-tip {
-    @apply pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 hidden w-max -translate-x-1/2 rounded-lg border border-border bg-surface px-2.5 py-2 text-cell text-text shadow-elevation-2;
+    @apply pointer-events-none absolute z-20 hidden w-max rounded-lg border border-border bg-surface px-2.5 py-2 text-cell text-text shadow-elevation-2;
   }
 
   .home-cum-tip dt {
@@ -1826,16 +1826,22 @@
     @apply block;
   }
 
-  /* 端の月は吹き出しを内側に寄せる(中央の月は点の真上) */
-  .home-cum-col[data-edge="left"] .home-cum-tip {
-    left: 0;
+  /* 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。縦は点の高さを中心にし
+     (Rust 側で style:top に寄せ済み)、点との間は 8px 空ける */
+  .home-cum-col[data-side="right"] .home-cum-tip {
+    right: auto;
+    bottom: auto;
+    left: calc(50% + 8px);
     translate: none;
+    transform: translateY(-50%);
   }
 
-  .home-cum-col[data-edge="right"] .home-cum-tip {
-    right: 0;
+  .home-cum-col[data-side="left"] .home-cum-tip {
+    right: calc(50% + 8px);
+    bottom: auto;
     left: auto;
     translate: none;
+    transform: translateY(-50%);
   }
 
   /* 読み上げ用の表。幅を 1px に固定し、狭い画面で横スクロールを出さない */

@@ -385,60 +385,75 @@ function overlaps(a: Box, b: Box) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
-test('吹き出しは点の近くに出て丸と重ならず横にはみ出さない', async ({ page }) => {
-  await mockDecember(page);
-  await setupHomeMocks(page);
-  await page.goto('/');
-
+// 吹き出しの横配置の検証。1〜6月は点の右、7〜12月は点の左に出て、
+// 選んだ月の点・凡例(上の行)・横軸の文字と重ならず、カード内に収まる
+async function expectSideTip(page: Page, month: number) {
   const dividend = page.getByTestId('home-dividend-card');
+  const cardBox = (await dividend.boundingBox())!;
   const chart = dividend.locator('.home-chart').first();
-  const plot = chart.locator('.home-chart-plot');
-  const summary = dividend.locator('.home-cum-summary');
-  await expect(plot).toHaveAttribute('aria-valuemax', '12');
-  const box = await plot.boundingBox();
-  const xFor = (month: number) => (box!.width * (month - 0.5)) / 12;
-  const summaryBox = (await summary.boundingBox())!;
-
-  // 端の月(1月・12月)と累計が最大の月(6月・12月)。中段の月は点の上下どちらにも
-  // 吹き出しが収まらない配置があり、そのときは下に出して点と上の行を優先する
-  for (const month of [1, 3, 6, 12]) {
-    await plot.hover({ position: { x: xFor(month), y: box!.height / 2 } });
-    const tip = chart.locator('.home-cum-col').nth(month - 1).locator('.home-cum-tip');
-    await expect(tip).toBeVisible();
-    const tipBox = (await tip.boundingBox())!;
-    const plotBox = (await plot.boundingBox())!;
-    const currentBox = (await chart
-      .locator('.home-cum-col')
-      .nth(month - 1)
-      .locator('.home-cum-dot-current')
-      .boundingBox())!;
-    const previousBox = await chart
-      .locator('.home-cum-col')
-      .nth(month - 1)
-      .locator('.home-cum-dot-previous')
-      .boundingBox();
-    // 今年・前年の丸を隠さない
-    expect(overlaps(tipBox, currentBox)).toBe(false);
-    if (previousBox) {
-      expect(overlaps(tipBox, previousBox)).toBe(false);
+  const summaryBox = (await dividend.locator('.home-cum-summary').boundingBox())!;
+  const tip = chart.locator('.home-cum-col').nth(month - 1).locator('.home-cum-tip');
+  await expect(tip).toBeVisible();
+  const tipBox = (await tip.boundingBox())!;
+  const currentBox = (await chart
+    .locator('.home-cum-col')
+    .nth(month - 1)
+    .locator('.home-cum-dot-current')
+    .boundingBox())!;
+  const previousBox = await chart
+    .locator('.home-cum-col')
+    .nth(month - 1)
+    .locator('.home-cum-dot-previous')
+    .boundingBox();
+  // 選んだ月の今年・前年の丸を隠さない(横に 8px 空けるため縦位置によらず重ならない)
+  expect(overlaps(tipBox, currentBox)).toBe(false);
+  if (previousBox) {
+    expect(overlaps(tipBox, previousBox)).toBe(false);
+  }
+  // 点の横に出る: 1〜6月は右、7〜12月は左
+  if (month <= 6) {
+    expect(tipBox.x).toBeGreaterThanOrEqual(currentBox.x + currentBox.width);
+  } else {
+    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(currentBox.x);
+  }
+  // 凡例(上の行)と重ならない
+  expect(overlaps(tipBox, summaryBox)).toBe(false);
+  // 横軸の文字と重ならない
+  const monthLabels = chart.locator('.home-chart-month-label');
+  for (let index = 0; index < await monthLabels.count(); index++) {
+    const labelBox = await monthLabels.nth(index).boundingBox();
+    if (labelBox) {
+      expect(overlaps(tipBox, labelBox)).toBe(false);
     }
-    // 左右はグラフの内側に収める
-    expect(tipBox.x).toBeGreaterThanOrEqual(plotBox.x - 1);
-    expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(plotBox.x + plotBox.width + 1);
-    // 上の「配当金 / 進捗」の行に被せない
-    expect(tipBox.y).toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height - 1);
   }
+  // カード内に収まる
+  expect(tipBox.x).toBeGreaterThanOrEqual(cardBox.x - 1);
+  expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
+  expect(tipBox.y).toBeGreaterThanOrEqual(cardBox.y - 1);
+  expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
+}
 
-  // 端の月は上下もグラフの内側に収まる
-  for (const month of [1, 12]) {
-    await plot.hover({ position: { x: xFor(month), y: box!.height / 2 } });
-    const tip = chart.locator('.home-cum-col').nth(month - 1).locator('.home-cum-tip');
-    await expect(tip).toBeVisible();
-    const tipBox = (await tip.boundingBox())!;
-    const plotBox = (await plot.boundingBox())!;
-    expect(tipBox.y).toBeGreaterThanOrEqual(plotBox.y - 1);
-    expect(tipBox.y + tipBox.height).toBeLessThanOrEqual(plotBox.y + plotBox.height + 1);
-  }
+test.describe('PC 1280 吹き出し横配置', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('吹き出しは点の横に出て凡例・横軸と重ならずカードに収まる', async ({ page }) => {
+    await mockDecember(page);
+    await setupHomeMocks(page);
+    await page.goto('/');
+
+    const dividend = page.getByTestId('home-dividend-card');
+    const chart = dividend.locator('.home-chart').first();
+    const plot = chart.locator('.home-chart-plot');
+    await expect(plot).toHaveAttribute('aria-valuemax', '12');
+    const box = await plot.boundingBox();
+    const xFor = (month: number) => (box!.width * (month - 0.5)) / 12;
+
+    // 1・6・7・12月: 右/左の境目(6月と7月)を含む
+    for (const month of [1, 6, 7, 12]) {
+      await plot.hover({ position: { x: xFor(month), y: box!.height / 2 } });
+      await expectSideTip(page, month);
+    }
+  });
 });
 
 test.describe('タッチ操作', () => {
@@ -470,7 +485,7 @@ test.describe('タッチ操作', () => {
     await expect(tip).toBeHidden();
   });
 
-  test('スマホのタップでも吹き出しは丸と重ならず横にはみ出さない', async ({ page }) => {
+  test('スマホのタップでも吹き出しは点の横に出てカードに収まる', async ({ page }) => {
     await mockDecember(page);
     await setupHomeMocks(page);
     await page.goto('/');
@@ -478,37 +493,38 @@ test.describe('タッチ操作', () => {
     const dividend = page.getByTestId('home-dividend-card');
     const chart = dividend.locator('.home-chart').first();
     const plot = chart.locator('.home-chart-plot');
-    const summary = dividend.locator('.home-cum-summary');
     const box = await plot.boundingBox();
-    const summaryBox = (await summary.boundingBox())!;
 
-    // 端の月(1月・12月)と中段の月(2〜5月)。PC と同じ位置の決め方のため、点の近く・横収まり・上の行回避を確かめる
-    for (const month of [1, 2, 3, 4, 5, 12]) {
+    // 1・6・7・12月: PC と同じ位置の決め方のため、点の横・凡例と横軸の回避・カード収まりを確かめる
+    for (const month of [1, 6, 7, 12]) {
       await page.touchscreen.tap(
         box!.x + (box!.width * (month - 0.5)) / 12,
         box!.y + box!.height / 2,
       );
-      const tip = chart.locator('.home-cum-col').nth(month - 1).locator('.home-cum-tip');
-      await expect(tip).toBeVisible();
-      const tipBox = (await tip.boundingBox())!;
-      const plotBox = (await plot.boundingBox())!;
-      const currentBox = (await chart
-        .locator('.home-cum-col')
-        .nth(month - 1)
-        .locator('.home-cum-dot-current')
-        .boundingBox())!;
-      const previousBox = await chart
-        .locator('.home-cum-col')
-        .nth(month - 1)
-        .locator('.home-cum-dot-previous')
-        .boundingBox();
-      expect(overlaps(tipBox, currentBox)).toBe(false);
-      if (previousBox) {
-        expect(overlaps(tipBox, previousBox)).toBe(false);
-      }
-      expect(tipBox.x).toBeGreaterThanOrEqual(plotBox.x - 1);
-      expect(tipBox.x + tipBox.width).toBeLessThanOrEqual(plotBox.x + plotBox.width + 1);
-      expect(tipBox.y).toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height - 1);
+      await expectSideTip(page, month);
+    }
+  });
+});
+
+test.describe('タッチ操作 360', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
+
+  test('幅360でも吹き出しは点の横に出てカードに収まる', async ({ page }) => {
+    await mockDecember(page);
+    await setupHomeMocks(page);
+    await page.goto('/');
+
+    const dividend = page.getByTestId('home-dividend-card');
+    const chart = dividend.locator('.home-chart').first();
+    const plot = chart.locator('.home-chart-plot');
+    const box = await plot.boundingBox();
+
+    for (const month of [1, 6, 7, 12]) {
+      await page.touchscreen.tap(
+        box!.x + (box!.width * (month - 0.5)) / 12,
+        box!.y + box!.height / 2,
+      );
+      await expectSideTip(page, month);
     }
   });
 });

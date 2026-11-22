@@ -172,30 +172,31 @@ fn click_keeps_hovered_month_but_toggles_on_touch() {
 }
 
 #[test]
-fn tip_goes_below_when_tip_does_not_fit_above() {
-    // デスクトップ(220px): 上に112px以上あれば上に出す
-    assert!(!tip_below(100.0, 220.0));
-    assert!(!tip_below(51.0, 220.0));
-    assert!(tip_below(50.0, 220.0));
-    assert!(tip_below(0.0, 220.0));
-    // スマホ(112px): 下端付近の丸だけ上に出し、それ以外は下に出す
-    assert!(!tip_below(100.0, 112.0));
-    assert!(tip_below(99.0, 112.0));
-    assert!(tip_below(30.0, 112.0));
+fn tip_center_stays_on_dot_and_inside_plot() {
+    // デスクトップ(220px): 点の高さをそのまま中心にする
+    assert_eq!(tip_center_percent(50.0, 220.0), 50.0);
+    // 端に寄りすぎるときは吹き出し(高さ約100px)が描画域に収まる範囲に寄せる
+    let min = 50.0 / 220.0 * 100.0;
+    assert_eq!(tip_center_percent(0.0, 220.0), min);
+    assert_eq!(tip_center_percent(100.0, 220.0), 100.0 - min);
+    // スマホ(112px): 描画域が狭いため寄せの幅が狭い
+    let narrow_min = 50.0 / 112.0 * 100.0;
+    assert_eq!(tip_center_percent(0.0, 112.0), narrow_min);
+    assert_eq!(tip_center_percent(100.0, 112.0), 100.0 - narrow_min);
+    assert_eq!(tip_center_percent(50.0, 112.0), 50.0);
+    // 読めない値は中央に倒す
+    assert_eq!(tip_center_percent(f64::NAN, 220.0), 50.0);
+    assert_eq!(tip_center_percent(50.0, 0.0), 50.0);
 }
 
 #[test]
-fn tip_edge_keeps_tip_inside_on_narrow_screens() {
-    assert_eq!(tip_edge(1, false), "left");
-    assert_eq!(tip_edge(2, false), "");
-    assert_eq!(tip_edge(3, false), "");
-    assert_eq!(tip_edge(10, false), "right");
-    assert_eq!(tip_edge(12, false), "right");
-    assert_eq!(tip_edge(1, true), "left");
-    assert_eq!(tip_edge(2, true), "left");
-    assert_eq!(tip_edge(3, true), "left");
-    assert_eq!(tip_edge(4, true), "");
-    assert_eq!(tip_edge(12, true), "right");
+fn tip_side_puts_tip_beside_dot() {
+    for month in 1..=6 {
+        assert_eq!(tip_side(month), "right");
+    }
+    for month in 7..=12 {
+        assert_eq!(tip_side(month), "left");
+    }
 }
 
 #[test]

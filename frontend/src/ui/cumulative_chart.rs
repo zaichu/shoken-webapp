@@ -115,33 +115,29 @@ pub fn next_selected(current: Option<u32>, month: u32, hover: bool) -> Option<u3
     }
 }
 
-/// 吹き出しの横位置。端の月はグラフの内側に寄せる。
-/// 狭い画面では中央の月でも吹き出しが柱より広いため、左の3か月を左寄せにする。
-/// 640未満は Tailwind の max-sm と同じ境目
-pub const fn tip_edge(month: u32, narrow: bool) -> &'static str {
-    if month == 1 || (narrow && month <= 3) {
-        "left"
-    } else if month >= 10 {
-        "right"
-    } else {
-        ""
-    }
+/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す
+pub const fn tip_side(month: u32) -> &'static str {
+    if month <= 6 { "right" } else { "left" }
 }
 
-/// 吹き出しの高さの概算(px)。上に収まるかの判定に使う。実測で約98px(3行)のため余裕を見て100px
+/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。実測で約98pxのため余裕を見て100px
 const TIP_HEIGHT_PX: f64 = 100.0;
 /// 描画域の高さ(px)。`h-55`(style/input.css)。狭い画面は `max-sm:h-28` で112px
 const PLOT_HEIGHT_PX: f64 = 220.0;
 const PLOT_HEIGHT_NARROW_PX: f64 = 112.0;
-/// 吹き出しの下端から丸までの間隔(px)。`calc(… + 8px)` と `.home-cum-tip` の `mb-2` で計16px。
-/// 上の行との間は `mt-1` の4pxだけなので、丸が `TIP_HEIGHT_PX + 12px` より上にあるときだけ上に収まる
-const TIP_ABOVE_MARGIN_PX: f64 = 12.0;
 
-/// 吹き出しを点の下に出すか。点の少し上を基本にし、上の丸より上に
-/// 吹き出しの高さが入らないときは下の丸の少し下に出す。
-/// 今年・前年の丸をどちらも隠さないよう、上下の丸のうち上の方を基準にする
-pub fn tip_below(anchor_top_percent: f64, plot_height_px: f64) -> bool {
-    anchor_top_percent / 100.0 * plot_height_px < TIP_HEIGHT_PX + TIP_ABOVE_MARGIN_PX
+/// 吹き出しの縦の中心(描画域の上端からの%)。点の高さを中心にし、
+/// 描画域の中に収まるよう上下だけ寄せる
+pub fn tip_center_percent(anchor_top_percent: f64, plot_height_px: f64) -> f64 {
+    if !anchor_top_percent.is_finite() || !plot_height_px.is_finite() || plot_height_px <= 0.0 {
+        return 50.0;
+    }
+    let half = TIP_HEIGHT_PX / 2.0;
+    let min = half / plot_height_px * 100.0;
+    if min >= 100.0 - min {
+        return 50.0;
+    }
+    anchor_top_percent.clamp(min, 100.0 - min)
 }
 
 /// スライダーのキー操作で月を1つ動かす。範囲外は端に寄せる
@@ -517,48 +513,30 @@ pub fn CumulativeChart(
                         let previous_value = previous_cum
                             .as_ref()
                             .and_then(|sums| sums.get(month as usize - 1).copied());
-                        let previous_top = previous_value.map(|value| y_percent(value, top));
                         let current_text = format::format_currency(current_value);
                         let previous_text = previous_value.map(format::format_currency);
                         let month_label = labels::receipt_month_label(month);
                         let current_cell = current_label.clone();
                         let previous_cell = previous_label.clone();
                         let dot_top = y_percent(current_value, top);
-                        // 吹き出しは点の近くに出す。上の丸の少し上を基本にし、
-                        // 上に入らないときは下の丸の少し下に出す。
-                        // 端の月は吹き出しを内側に寄せる
+                        // 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。
+                        // 縦は点の高さを中心にし、描画域の中に収まるよう上下だけ寄せる。
+                        // 点との間は 8px 空ける(CSS 側)
                         let narrow = narrow_screen();
-                        let edge = tip_edge(month, narrow);
-                        let highest_top = previous_top
-                            .map_or(dot_top, |previous| dot_top.min(previous));
+                        let side = tip_side(month);
                         let plot_height_px = if narrow {
                             PLOT_HEIGHT_NARROW_PX
                         } else {
                             PLOT_HEIGHT_PX
                         };
-                        let tip_below = tip_below(highest_top, plot_height_px);
-                        // 上の丸も下の丸も隠さないよう、上下それぞれの丸を基準にする
-                        let tip_anchor = previous_top.map_or(dot_top, |previous| {
-                            if tip_below {
-                                dot_top.max(previous)
-                            } else {
-                                dot_top.min(previous)
-                            }
-                        });
-                        let tip_top =
-                            tip_below.then(|| format!("calc({tip_anchor:.2}% + 12px)"));
-                        let tip_bottom = if tip_below {
-                            "auto".to_string()
-                        } else {
-                            format!("calc({:.2}% + 8px)", 100.0 - tip_anchor)
-                        };
+                        let tip_center = tip_center_percent(dot_top, plot_height_px);
                         let is_current = month == current_month;
                         view! {
                             <div
                                 class="home-cum-col"
                                 data-selected=move || (selected.get() == Some(month)).to_string()
                                 data-current=is_current.to_string()
-                                data-edge=edge
+                                data-side=side
                             >
                                 {previous_dot(month)}
                                 <span
@@ -568,8 +546,7 @@ pub fn CumulativeChart(
                                 <div
                                     class="home-cum-tip"
                                     aria-hidden="true"
-                                    style:top=tip_top
-                                    style:bottom=tip_bottom
+                                    style:top=format!("{tip_center:.2}%")
                                 >
                                     <p class="font-bold text-text">{month_label}</p>
                                     <dl class="mt-1 space-y-0.5">
