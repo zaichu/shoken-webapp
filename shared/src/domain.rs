@@ -238,7 +238,6 @@ pub struct AssetBalance {
     #[serde(deserialize_with = "crate::value::unchecked::security_code")]
     pub security_code: SecurityCode,
     pub security_name: String,
-    /// 口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は持たない
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<String>))]
     #[serde(
         default,

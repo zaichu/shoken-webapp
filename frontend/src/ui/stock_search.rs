@@ -11,6 +11,50 @@ use leptos::prelude::*;
 /// 外部リンクのうち常時出す件数(楽天証券・株探・Yahoo! Finance)。残りは折りたたむ
 const VISIBLE_LINK_COUNT: usize = 3;
 
+pub(crate) const STOCK_LINKS: &[(&str, &str)] = &[
+    (
+        labels::STOCK_LINK_RAKUTEN,
+        "https://www.rakuten-sec.co.jp/web/market/search/quote.html?ric={code}.T",
+    ),
+    (
+        labels::STOCK_LINK_KABUTAN,
+        "https://kabutan.jp/stock/?code={code}",
+    ),
+    (
+        labels::STOCK_LINK_YAHOO,
+        "https://finance.yahoo.co.jp/quote/{code}",
+    ),
+    (
+        labels::STOCK_LINK_SBI,
+        "https://site3.sbisec.co.jp/ETGate/?_ControlID=WPLETsiR001Control&_DataStoreID=DSWPLETsiR001Control&_PageID=WPLETsiR001Ilst10&_ActionID=getDetailOfStockPriceJP&s_rkbn=1&i_stock_sec=%94%43%93%56%93%B0&i_dom_flg=1&i_exchange_code=JPN&i_output_type=0&stock_sec_code_mul={code}",
+    ),
+    (
+        labels::STOCK_LINK_NIKKEI,
+        "https://www.nikkei.com/nkd/company/?scode={code}",
+    ),
+    (
+        labels::STOCK_LINK_BUFFETT,
+        "https://www.buffett-code.com/company/{code}",
+    ),
+    (
+        labels::STOCK_LINK_MINKABU,
+        "https://minkabu.jp/stock/{code}/",
+    ),
+    (labels::STOCK_LINK_IR_BANK, "https://irbank.net/{code}"),
+    (
+        labels::STOCK_LINK_SCOUTER,
+        "https://monex.ifis.co.jp/index.php?sa=report_index&bcode={code}",
+    ),
+    (
+        labels::STOCK_LINK_ZAIMANI,
+        "https://zaimani.com/search/?_sf_s={code}",
+    ),
+    (
+        labels::STOCK_LINK_JPX,
+        "https://jpx-explorer.com/ja-JP/{code}-TSE",
+    ),
+];
+
 #[component]
 pub fn SearchBar(
     stock_code: RwSignal<String>,

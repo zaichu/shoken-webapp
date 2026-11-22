@@ -30,6 +30,8 @@ pub struct CsvParserConfig {
     pub exclude_row_fn: Option<fn(&CsvRowView<'_>) -> bool>,
     /// 設定時は skip_header_rows より優先し、この文字で始まる列を持つ最初の行を見出しとする
     pub header_marker: Option<&'static str>,
+    /// header_marker で切り捨てた前置きの「■○○口座」見出しを見出し直後に戻すか（保有銘柄のみ）
+    pub restore_pre_header_heading: bool,
 }
 
 /// 見出し行の自動検出で走査する先頭からの行数
@@ -41,12 +43,21 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
     }
 
     let content = util::decode_bytes(bytes);
-    let stripped = match config.header_marker {
+    let stripped: std::borrow::Cow<'_, str> = match config.header_marker {
         Some(marker) => match find_header_offset(&content, marker) {
-            Some(offset) => &content[offset..],
+            Some(offset) if config.restore_pre_header_heading => find_pre_header_heading(
+                &content[..offset],
+            )
+            .map_or_else(
+                || std::borrow::Cow::Borrowed(&content[offset..]),
+                |heading| {
+                    std::borrow::Cow::Owned(insert_heading_row(&content[offset..], marker, heading))
+                },
+            ),
+            Some(offset) => std::borrow::Cow::Borrowed(&content[offset..]),
             None => return Err(CsvError::HeaderNotFound(marker).into()),
         },
-        None => strip_header_rows(&content, config.skip_header_rows),
+        None => std::borrow::Cow::Borrowed(strip_header_rows(&content, config.skip_header_rows)),
     };
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
@@ -126,6 +137,45 @@ fn find_header_offset(content: &str, marker: &str) -> Option<usize> {
         offset += line.len();
     }
     None
+}
+
+/// 列見出しより前の最初の口座見出しは見出し検出で切り捨てられるため、見出し直後に戻す。
+fn find_pre_header_heading(prefix: &str) -> Option<&str> {
+    prefix
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .rfind(|line| line.starts_with('■') && line.contains("口座"))
+}
+
+/// 切り捨てで失われた口座見出しを見出し行の直後に挿入する。
+/// 見出しは銘柄コード列に置く。列順を変えた CSV でも口座見出しとして判定されるため。
+fn insert_heading_row(from_header: &str, marker: &str, heading: &str) -> String {
+    let (header_line, rest) = from_header
+        .split_once('\n')
+        .map_or((from_header, ""), |(head, tail)| (head, tail));
+    let mut record = csv::StringRecord::new();
+    let marker_index = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .from_reader(header_line.as_bytes())
+        .read_record(&mut record)
+        .ok()
+        .and_then(|read| {
+            read.then(|| {
+                record
+                    .iter()
+                    .position(|field| field.trim().starts_with(marker))
+            })
+            .flatten()
+        });
+    marker_index.map_or_else(
+        || format!("{header_line}\n{heading}\n{rest}"),
+        |index| {
+            let mut fields = vec![""; record.len()];
+            fields[index] = heading;
+            format!("{header_line}\n{}\n{rest}", fields.join(","))
+        },
+    )
 }
 
 /// 1行を CSV レコードとして読み、marker で始まる列を含むかを返す
@@ -268,11 +318,13 @@ pub trait CsvImport: Send + Sync + 'static {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use shared::csv_columns;
 
     const BASIC_CONFIG: CsvParserConfig = CsvParserConfig {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     fn exclude_total_row(row: &CsvRowView<'_>) -> bool {
@@ -371,6 +423,55 @@ mod tests {
         )
         .unwrap();
         assert_eq!(collect(&table).len(), 1);
+    }
+
+    #[test]
+    fn test_find_pre_header_heading_ignores_non_account_lines() {
+        assert_eq!(find_pre_header_heading("■特定口座\n"), Some("■特定口座"));
+        assert_eq!(find_pre_header_heading("■メモ\n"), None);
+        assert_eq!(
+            find_pre_header_heading("■特定口座\n■メモ\n"),
+            Some("■特定口座")
+        );
+        assert_eq!(
+            find_pre_header_heading("■現在の評価額合計［円］,,\"1\"\n■特定口座\n"),
+            Some("■特定口座")
+        );
+        assert_eq!(find_pre_header_heading("メモ\n\n"), None);
+    }
+
+    #[test]
+    fn test_pre_header_heading_restored_only_when_enabled() {
+        let bytes = "■特定口座\nname,amount\nfoo,100\n".as_bytes();
+        let enabled = CsvParserConfig {
+            header_marker: Some("name"),
+            restore_pre_header_heading: true,
+            ..BASIC_CONFIG
+        };
+        let table = parse_csv_with_config(bytes, &enabled).unwrap();
+        let rows = collect(&table);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].cell("name"), "■特定口座");
+
+        let disabled = CsvParserConfig {
+            header_marker: Some("name"),
+            restore_pre_header_heading: false,
+            ..BASIC_CONFIG
+        };
+        let table = parse_csv_with_config(bytes, &disabled).unwrap();
+        assert_eq!(collect(&table).len(), 1);
+    }
+
+    #[test]
+    fn test_insert_heading_row_targets_marker_column() {
+        assert_eq!(
+            insert_heading_row("銘柄名,銘柄コード\n9901,xxx\n", "銘柄コード", "■特定口座"),
+            "銘柄名,銘柄コード\n,■特定口座\n9901,xxx\n"
+        );
+        assert_eq!(
+            insert_heading_row("銘柄コード,銘柄名\n", "銘柄コード", "■特定口座"),
+            "銘柄コード,銘柄名\n■特定口座,\n"
+        );
     }
 
     #[test]
@@ -483,6 +584,7 @@ mod tests {
                 skip_header_rows,
                 exclude_row_fn: None,
                 header_marker: None,
+                restore_pre_header_heading: false,
             };
             let table = parse_csv_with_config(csv.as_bytes(), &config).unwrap();
 
@@ -543,6 +645,7 @@ mod tests {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     #[test]
@@ -579,6 +682,7 @@ mod tests {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     fn collect_names(table: &CsvTable) -> (Vec<String>, Vec<CsvRowError>) {
@@ -742,21 +846,21 @@ mod tests {
     fn test_domain_preview_csv_delegates() {
         assert_valid_rows::<DividendDomain>(
             &[
-                "入金日,商品,口座,銘柄コード,銘柄,受取通貨,単価[円/現地通貨],数量[株/口],配当・分配金合計（税引前）[円/現地通貨],税額合計[円/現地通貨],受取金額[円/現地通貨]",
+                csv_columns::DIVIDEND_HEADER,
                 "\"2025/12/09\",\"国内株式\",\"特定・一般\",\"9908\",\"架空リース\",\"円\",\"90.00\",\"200\",\"18,000\",\"3,656\",\"14,344\"",
             ],
             1,
         );
         assert_valid_rows::<DomesticStockDomain>(
             &[
-                "約定日,受渡日,銘柄コード,銘柄名,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]",
+                csv_columns::DOMESTIC_STOCK_HEADER,
                 "\"2026/02/09\",\"2026/02/12\",\"9902\",\"架空エネルギーホールディングス\",\"特定\",\"-\",\"売付\",\"100\",\"1,500.0\",\"150,000\",\"1,400.00\",\"10,000\"",
             ],
             1,
         );
         assert_valid_rows::<MutualfundDomain>(
             &[
-                "約定日,受渡日,ファンド名,分配金,口座,取引,数量[口],為替レート［円］,解約単価［円］,解約額［円］,平均取得価額［円］,実現損益［円］",
+                csv_columns::MUTUALFUND_HEADER,
                 "\"2022/10/28\",\"2022/11/2\",\"架空インデックス 米国株式\",\"再投資型\",\"特定\",\"解約\",\"3,000,000\",\"-\",\"12,000\",\"3,600,000\",\"10,000.00\",\"600,000\"",
             ],
             1,
@@ -769,7 +873,7 @@ mod tests {
                 ",評価損益［円］,\"2,200,000\"",
                 "■特定口座",
                 "",
-                "銘柄コード,銘柄名,保有数量［株］,執行中［株］,(内訳　通常数量[株]),(内訳　積立数量[株]),平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］",
+                csv_columns::ASSET_BALANCE_HEADER,
                 "\"9901\",\"架空資源開発\",\"200\",\"0\",\"200\",\"0\",\"2,000.00\",\"400,000\",\"3,000.0\",\"50.0\",\"600,000\",\"50.00\"",
                 "\"9905\",\"架空ゲーム\",\"1,000\",\"0\",\"1,000\",\"0\",\"5,000.00\",\"5,000,000\",\"7,000.0\",\"100.0\",\"7,000,000\",\"40.00\"",
                 ",,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"",

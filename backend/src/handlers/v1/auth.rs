@@ -27,15 +27,13 @@ pub struct SessionResponse {
 }
 
 fn build_account_delete_confirmation_cookie(value: String, secure: bool) -> Cookie<'static> {
-    Cookie::build((ACCOUNT_DELETE_CONFIRMATION_COOKIE_NAME, value))
-        .path("/api/v1/account")
-        .http_only(true)
-        .secure(secure)
-        .same_site(auth_oauth::same_site(secure))
-        .max_age(time::Duration::seconds(
-            ACCOUNT_DELETE_CONFIRMATION_TTL_SECONDS,
-        ))
-        .build()
+    auth_oauth::build_cookie(
+        ACCOUNT_DELETE_CONFIRMATION_COOKIE_NAME,
+        value,
+        "/api/v1/account",
+        time::Duration::seconds(ACCOUNT_DELETE_CONFIRMATION_TTL_SECONDS),
+        secure,
+    )
 }
 
 fn account_delete_confirmation_mac(
@@ -80,13 +78,11 @@ fn verify_account_delete_confirmation(value: &str, session_token: &str, now: i64
 }
 
 fn clear_account_delete_confirmation_cookie(secure: bool) -> Cookie<'static> {
-    Cookie::build((ACCOUNT_DELETE_CONFIRMATION_COOKIE_NAME, ""))
-        .path("/api/v1/account")
-        .http_only(true)
-        .secure(secure)
-        .same_site(auth_oauth::same_site(secure))
-        .max_age(time::Duration::seconds(0))
-        .build()
+    auth_oauth::clear_cookie_for_path(
+        ACCOUNT_DELETE_CONFIRMATION_COOKIE_NAME,
+        "/api/v1/account",
+        secure,
+    )
 }
 
 /// 現在ログイン中のユーザー情報を取得（v1）

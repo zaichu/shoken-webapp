@@ -38,6 +38,7 @@ impl CsvImport for FundBalanceDomain {
         skip_header_rows: 0,
         exclude_row_fn: Some(is_fund_summary_row),
         header_marker: Some("投資信託種別"),
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {

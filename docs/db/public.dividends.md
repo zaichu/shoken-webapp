@@ -40,8 +40,6 @@
 | dividends_pkey | CREATE UNIQUE INDEX dividends_pkey ON public.dividends USING btree (id) |
 | idx_dividends_user_account | CREATE INDEX idx_dividends_user_account ON public.dividends USING btree (user_id, account) |
 | idx_dividends_user_product | CREATE INDEX idx_dividends_user_product ON public.dividends USING btree (user_id, product) |
-| idx_dividends_user_security_code | CREATE INDEX idx_dividends_user_security_code ON public.dividends USING btree (user_id, security_code) |
-| idx_dividends_user_security_name | CREATE INDEX idx_dividends_user_security_name ON public.dividends USING btree (user_id, security_name) |
 | idx_dividends_user_settlement_date_id | CREATE INDEX idx_dividends_user_settlement_date_id ON public.dividends USING btree (user_id, settlement_date DESC, id DESC) |
 | idx_dividends_hash_occurrence | CREATE UNIQUE INDEX idx_dividends_hash_occurrence ON public.dividends USING btree (user_id, content_hash, occurrence_index) |
 
