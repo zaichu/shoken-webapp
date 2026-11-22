@@ -18,42 +18,47 @@ use crate::services::login_event::{self, ClientInfo, PriorLocation};
 
 pub use google_common::{GoogleOAuthClient, create_oauth_client};
 
-/// セッション Cookie の値。内部は UUID v4。
-/// Cookie の文字列表現と DB の `token_hash`(BYTEA) はいずれも
-/// UUID の正準形（小文字ハイフン付き）文字列から導かれる
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SessionToken(uuid::Uuid);
+/// セッション Cookie の値と端末IDの Cookie 値は、いずれも UUID v4 のラッパーで
+/// Cookie の文字列表現と DB のハッシュ照合は UUID の正準形（小文字ハイフン付き）から導かれる
+macro_rules! define_uuid_token {
+    ($name:ident) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct $name(uuid::Uuid);
 
-impl SessionToken {
-    pub fn new() -> Self {
-        Self(uuid::Uuid::new_v4())
-    }
+        impl $name {
+            pub fn new() -> Self {
+                Self(uuid::Uuid::new_v4())
+            }
 
-    /// `sessions.token_hash` と突き合わせるための SHA-256(正準形文字列)
-    pub fn hash(self) -> Vec<u8> {
-        Sha256::digest(self.0.to_string().as_bytes()).to_vec()
-    }
+            pub fn hash(self) -> Vec<u8> {
+                Sha256::digest(self.0.to_string().as_bytes()).to_vec()
+            }
+        }
+
+        impl Default for $name {
+            fn default() -> Self {
+                Self::new()
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                write!(f, "{}", self.0)
+            }
+        }
+
+        impl FromStr for $name {
+            type Err = uuid::Error;
+
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                uuid::Uuid::parse_str(s).map(Self)
+            }
+        }
+    };
 }
 
-impl Default for SessionToken {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl fmt::Display for SessionToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl FromStr for SessionToken {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        uuid::Uuid::parse_str(s).map(Self)
-    }
-}
+define_uuid_token!(SessionToken);
+define_uuid_token!(DeviceToken);
 
 pub const SESSION_COOKIE_NAME: &str = "__Host-session_token";
 pub const LEGACY_SESSION_COOKIE_NAME: &str = "session_token";
@@ -61,40 +66,6 @@ pub const DEVICE_COOKIE_NAME: &str = "device_id";
 pub const OAUTH_STATE_COOKIE_NAME: &str = "oauth_state";
 pub const OAUTH_PKCE_VERIFIER_COOKIE_NAME: &str = "oauth_pkce_verifier";
 pub const OAUTH_NONCE_COOKIE_NAME: &str = "oauth_nonce";
-
-/// 端末IDの Cookie 値。平文をサーバーに保存せず、SHA-256 ハッシュだけを記録する
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DeviceToken(uuid::Uuid);
-
-impl DeviceToken {
-    pub fn new() -> Self {
-        Self(uuid::Uuid::new_v4())
-    }
-
-    pub fn hash(self) -> Vec<u8> {
-        Sha256::digest(self.0.to_string().as_bytes()).to_vec()
-    }
-}
-
-impl Default for DeviceToken {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl fmt::Display for DeviceToken {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-impl FromStr for DeviceToken {
-    type Err = uuid::Error;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        uuid::Uuid::parse_str(s).map(Self)
-    }
-}
 
 /// Google OAuth コードを検証し、ユーザーを upsert してセッショントークンを返す。
 /// ID トークン検証は tokeninfo エンドポイントに委譲する
