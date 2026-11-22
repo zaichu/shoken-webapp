@@ -124,6 +124,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0126_db_stats_monitor",
         include_str!("../../migrations/0126_db_stats_monitor.sql"),
     ),
+    (
+        "0135_drop_updated_at_columns",
+        include_str!("../../migrations/0135_drop_updated_at_columns.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

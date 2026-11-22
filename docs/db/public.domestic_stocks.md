@@ -25,7 +25,6 @@
 | content_hash | text |  | false |  |  |  |
 | occurrence_index | integer |  | false |  |  |  |
 | created_at | timestamp with time zone | now() | false |  |  |  |
-| updated_at | timestamp with time zone | now() | false |  |  |  |
 
 ## Constraints
 
@@ -71,7 +70,6 @@ erDiagram
   text content_hash
   integer occurrence_index
   timestamp_with_time_zone created_at
-  timestamp_with_time_zone updated_at
 }
 "public.users" {
   uuid id
