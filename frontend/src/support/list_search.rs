@@ -148,29 +148,7 @@ pub fn parse_search_tokens(query: &str) -> Vec<String> {
 }
 
 pub(crate) fn is_valid_iso_date(value: &str) -> bool {
-    let bytes = value.as_bytes();
-    if bytes.len() != 10
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !bytes
-            .iter()
-            .enumerate()
-            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
-    {
-        return false;
-    }
-    let year = value[..4].parse::<u32>().unwrap_or(0);
-    let month = value[5..7].parse::<u32>().unwrap_or(0);
-    let day = value[8..].parse::<u32>().unwrap_or(0);
-    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
-    let maximum_day = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        2 => 28,
-        _ => return false,
-    };
-    (1..=maximum_day).contains(&day)
+    shared::format::is_valid_iso_date(value)
 }
 
 fn matches_year(date: &str, query: &str) -> bool {

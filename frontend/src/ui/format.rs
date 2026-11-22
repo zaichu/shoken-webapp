@@ -19,8 +19,6 @@ use shared::format::{
     format_percentage_value as format_percentage_value_decimal, group_integer_digits,
 };
 
-use crate::support::list_search;
-
 /// 1株・1口あたりの金額(取得単価・現在値・基準価額・1株配当)の小数桁の上限
 const UNIT_PRICE_DECIMALS_MAX: u32 = 2;
 
@@ -174,33 +172,12 @@ pub fn format_percentage_value(value: f64) -> String {
 
 /// 基準日("YYYY-MM-DD")を "M/D" にする。想定外の形式はそのまま返す
 pub fn format_price_date(as_of: &str) -> String {
-    match as_of.split_once('-') {
-        Some((year, month_day)) if year.len() == 4 && !month_day.is_empty() => {
-            let (month, day) = match month_day.split_once('-') {
-                Some((month, day)) => (month, day),
-                None => (month_day, ""),
-            };
-            if day.is_empty() {
-                month_day.replace('-', "/")
-            } else {
-                format!(
-                    "{}/{}",
-                    month.trim_start_matches('0'),
-                    day.trim_start_matches('0')
-                )
-            }
-        }
-        _ => as_of.to_string(),
-    }
+    shared::format::format_price_date(as_of)
 }
 
 /// 日付("YYYY-MM-DD")を "YYYY/MM/DD" にする。日付として読めない値は「—」
 pub fn format_iso_date(value: &str) -> String {
-    if list_search::is_valid_iso_date(value) {
-        format!("{}/{}/{}", &value[..4], &value[5..7], &value[8..])
-    } else {
-        "—".to_string()
-    }
+    shared::format::format_iso_date(value)
 }
 
 /// 率(整数%)
@@ -222,90 +199,35 @@ pub fn format_integer_percent(value: f64) -> String {
 
 /// 日付の年月日を取り出す。日付として読めない値は None
 pub fn date_parts(date: &str) -> Option<(i32, u32, u32)> {
-    if !date.is_ascii()
-        || date.len() < 10
-        || date.as_bytes()[4] != b'-'
-        || date.as_bytes()[7] != b'-'
-    {
-        return None;
-    }
-    let year: i32 = date[..4].parse().ok()?;
-    let month: u32 = date[5..7].parse().ok()?;
-    let day: u32 = date[8..10].parse().ok()?;
-    if !(1..=12).contains(&month) || day == 0 {
-        return None;
-    }
-    Some((year, month, day))
-}
-
-const fn days_in_month(year: i32, month: u32) -> u32 {
-    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap => 29,
-        _ => 28,
-    }
+    shared::format::date_parts(date)
 }
 
 /// updated_at(UTC) を JST の取込日として出す。+9h で日付が繰り上がる場合だけ桁を進める
 pub fn jst_date(iso: &str) -> Option<(i32, u32, u32)> {
-    let (mut year, mut month, mut day) = date_parts(iso)?;
-    let hour: u32 = if iso.len() >= 13 && (iso.as_bytes()[10] == b'T' || iso.as_bytes()[10] == b' ')
-    {
-        iso[11..13].parse().ok()?
-    } else {
-        0
-    };
-    if hour + 9 >= 24 {
-        day += 1;
-        if day > days_in_month(year, month) {
-            day = 1;
-            month += 1;
-            if month > 12 {
-                month = 1;
-                year += 1;
-            }
-        }
-    }
-    Some((year, month, day))
+    shared::format::jst_date(iso)
 }
 
 /// 日付("YYYY-MM-DD")を "YYYY/MM/DD"(ゼロ埋め)で書く。
 /// 取引明細の表の日付と同じ書き方。「M/D」は分数に見えるため使わない。
 /// 純粋な関数。日付として読めない値は None
 pub fn compact_iso_date(iso: &str) -> Option<String> {
-    let (year, month, day) = date_parts(iso)?;
-    Some(format!("{year:04}/{month:02}/{day:02}"))
+    shared::format::compact_iso_date(iso)
 }
 
 /// 日付("YYYY-MM-DD")を "M/D" にする(取込日など、桁を詰めて出す画面用)
 pub fn format_short_date(date: &str) -> String {
-    match jst_date(date) {
-        Some((_, month, day)) => format!("{month}/{day}"),
-        None => "—".to_string(),
-    }
+    shared::format::format_short_date(date)
 }
 
 /// updated_at(UTC) を JST の日付 "YYYY/MM/DD"(ゼロ埋め)で書く。
 /// CSV管理の状態列用。+9h で日付が繰り上がる場合もずらす
 pub fn format_full_jst_date(iso: &str) -> String {
-    jst_date(iso).map_or_else(
-        || "—".to_string(),
-        |(year, month, day)| format!("{year:04}/{month:02}/{day:02}"),
-    )
+    shared::format::format_full_jst_date(iso)
 }
 
 /// updated_at(UTC) を JST の時刻 "HH:MM" で出す。日付は jst_date が返す
 pub fn format_jst_time(iso: &str) -> String {
-    let bytes = iso.as_bytes();
-    if bytes.len() < 16 || bytes[13] != b':' {
-        return "—".to_string();
-    }
-    let (Ok(hour), Ok(minute)) = (iso[11..13].parse::<u32>(), iso[14..16].parse::<u32>()) else {
-        return "—".to_string();
-    };
-    format!("{:02}:{:02}", (hour + 9) % 24, minute)
+    shared::format::format_jst_time(iso)
 }
 
 /// 暦日(年・月・日)を「1970-01-01 からの日数」に直す。暦日の差を数えるためだけに使う
