@@ -65,8 +65,8 @@ pub struct CreateAssetBalanceRequest {
     #[schema(value_type = String)]
     pub security_code: SecurityCode,
     pub security_name: String,
-    #[schema(value_type = Option<String>)]
-    pub account: Option<Account>,
+    #[schema(value_type = String)]
+    pub account: Account,
     #[schema(value_type = f64)]
     pub shares: Decimal,
     #[schema(value_type = f64)]
@@ -93,9 +93,6 @@ impl Validate for CreateAssetBalanceRequest {
             Some(1),
             Some(200),
         );
-        if self.account.is_none() {
-            common::validate_length_field(&mut errors, "account", "", Some(1), Some(100));
-        }
         if errors.is_empty() {
             Ok(())
         } else {
@@ -186,7 +183,7 @@ mod tests {
         CreateAssetBalanceRequest {
             security_code: "9931".parse().expect("valid code"),
             security_name: "テスト株式会社".to_string(),
-            account: Some("特定".parse().expect("valid account")),
+            account: "特定".parse().expect("valid account"),
             shares: dec!(100),
             average_purchase_price: dec!(1500),
             total_purchase_amount: dec!(150000),
@@ -216,12 +213,19 @@ mod tests {
         );
 
         assert!(
-            CreateAssetBalanceRequest {
-                account: None,
-                ..base()
-            }
-            .validate()
-            .is_err()
+            serde_json::from_value::<CreateAssetBalanceRequest>(serde_json::json!({
+                "security_code": "9931",
+                "security_name": "テスト株式会社",
+                "shares": 100,
+                "average_purchase_price": 1500,
+                "total_purchase_amount": 150000,
+                "current_price": 1600,
+                "daily_change": 10,
+                "market_value": 160000,
+                "profit_loss_rate": 6.67,
+            }))
+            .is_err(),
+            "account の省略は仕様どおり拒否される"
         );
     }
 

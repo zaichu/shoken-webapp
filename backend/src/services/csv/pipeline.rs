@@ -41,12 +41,27 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
     }
 
     let content = util::decode_bytes(bytes);
-    let stripped = match config.header_marker {
+    let stripped: std::borrow::Cow<'_, str> = match config.header_marker {
         Some(marker) => match find_header_offset(&content, marker) {
-            Some(offset) => &content[offset..],
+            Some(offset) => find_pre_header_heading(&content[..offset]).map_or_else(
+                || std::borrow::Cow::Borrowed(&content[offset..]),
+                |heading| {
+                    let from_header = &content[offset..];
+                    from_header.find('\n').map_or_else(
+                        || std::borrow::Cow::Owned(format!("{from_header}\n{heading}\n")),
+                        |pos| {
+                            std::borrow::Cow::Owned(format!(
+                                "{}{heading}\n{}",
+                                &from_header[..=pos],
+                                &from_header[pos + 1..]
+                            ))
+                        },
+                    )
+                },
+            ),
             None => return Err(CsvError::HeaderNotFound(marker).into()),
         },
-        None => strip_header_rows(&content, config.skip_header_rows),
+        None => std::borrow::Cow::Borrowed(strip_header_rows(&content, config.skip_header_rows)),
     };
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
@@ -126,6 +141,19 @@ fn find_header_offset(content: &str, marker: &str) -> Option<usize> {
         offset += line.len();
     }
     None
+}
+
+/// 見出し検出で切り捨てた前置きに残る最後の「■○○口座」見出しを返す。
+/// 保有銘柄 CSV は「■口座名 → 列見出し → 保有行 → 口座合計」のブロック構造で、
+/// 最初のブロックの口座見出しが列見出しより前にあると切り捨てで失われる。
+/// 失われた見出しを先頭に戻すことで最初のブロックの保有行へ口座を付けられる。
+/// 「■評価額合計」など口座を含まない集計行は対象外とする。
+fn find_pre_header_heading(prefix: &str) -> Option<&str> {
+    prefix
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .rfind(|line| line.starts_with('■') && line.contains("口座"))
 }
 
 /// 1行を CSV レコードとして読み、marker で始まる列を含むかを返す
@@ -371,6 +399,21 @@ mod tests {
         )
         .unwrap();
         assert_eq!(collect(&table).len(), 1);
+    }
+
+    #[test]
+    fn test_find_pre_header_heading_ignores_non_account_lines() {
+        assert_eq!(find_pre_header_heading("■特定口座\n"), Some("■特定口座"));
+        assert_eq!(find_pre_header_heading("■メモ\n"), None);
+        assert_eq!(
+            find_pre_header_heading("■特定口座\n■メモ\n"),
+            Some("■特定口座")
+        );
+        assert_eq!(
+            find_pre_header_heading("■現在の評価額合計［円］,,\"1\"\n■特定口座\n"),
+            Some("■特定口座")
+        );
+        assert_eq!(find_pre_header_heading("メモ\n\n"), None);
     }
 
     #[test]

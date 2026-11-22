@@ -2772,6 +2772,7 @@
         "required": [
           "security_code",
           "security_name",
+          "account",
           "shares",
           "average_purchase_price",
           "total_purchase_amount",
@@ -2782,10 +2783,7 @@
         ],
         "properties": {
           "account": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "average_purchase_price": {
             "type": "number",

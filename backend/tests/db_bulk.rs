@@ -383,11 +383,11 @@ async fn asset_balance_same_code_in_different_accounts() {
     let user_id = create_test_user(&pool).await;
 
     let mut tokutei = make_asset_item("9904");
-    tokutei.account = Some("特定".parse().unwrap());
+    tokutei.account = "特定".parse().unwrap();
     let mut nisa = make_asset_item("9904");
-    nisa.account = Some("NISA".parse().unwrap());
+    nisa.account = "NISA".parse().unwrap();
     let mut general = make_asset_item("9904");
-    general.account = Some("一般".parse().unwrap());
+    general.account = "一般".parse().unwrap();
     let items = vec![tokutei, nisa, general];
     asset_balance_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
         .await

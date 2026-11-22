@@ -120,7 +120,7 @@ pub fn make_asset_item(code: &str) -> CreateAssetBalanceRequest {
     CreateAssetBalanceRequest {
         security_code: code.parse().unwrap(),
         security_name: format!("テスト銘柄{code}"),
-        account: Some("特定".parse().unwrap()),
+        account: "特定".parse().unwrap(),
         shares: dec!(100),
         average_purchase_price: dec!(1000),
         total_purchase_amount: dec!(100000),
