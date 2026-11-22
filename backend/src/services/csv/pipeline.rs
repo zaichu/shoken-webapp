@@ -463,6 +463,18 @@ mod tests {
     }
 
     #[test]
+    fn test_insert_heading_row_targets_marker_column() {
+        assert_eq!(
+            insert_heading_row("銘柄名,銘柄コード\n9901,xxx\n", "銘柄コード", "■特定口座"),
+            "銘柄名,銘柄コード\n,■特定口座\n9901,xxx\n"
+        );
+        assert_eq!(
+            insert_heading_row("銘柄コード,銘柄名\n", "銘柄コード", "■特定口座"),
+            "銘柄コード,銘柄名\n■特定口座,\n"
+        );
+    }
+
+    #[test]
     fn test_parse_csv_header_marker_not_found_is_single_error() {
         let config = CsvParserConfig {
             header_marker: Some("入金日"),

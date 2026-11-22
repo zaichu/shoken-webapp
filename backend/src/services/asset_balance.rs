@@ -220,10 +220,15 @@ enum RowKind {
 }
 
 fn classify_row(row: &CsvRowView<'_>) -> RowKind {
-    // 列順を変えた CSV でも判定できるよう、見出しは全列から探す
-    if row.values().any(|value| value.trim().starts_with('■')) {
+    let code = row.cell(csv_columns::SECURITY_CODE);
+    // 列順を変えた CSV でも判定できるよう、銘柄コードが空の行は全列から探す。
+    // コード入りで銘柄名だけが「■」始まりの保有行を見出しにしないため、
+    // コードがある行は銘柄コード列だけを見る
+    if code.trim().starts_with('■')
+        || (code.trim().is_empty() && row.values().any(|value| value.trim().starts_with('■')))
+    {
         RowKind::Heading
-    } else if row.cell(csv_columns::SECURITY_CODE) == csv_columns::SECURITY_CODE {
+    } else if code == csv_columns::SECURITY_CODE {
         RowKind::Structural
     } else if is_account_summary_row(row) {
         RowKind::Separator
@@ -786,6 +791,26 @@ mod tests {
         assert_eq!(items[0].account.as_str(), "特定");
         assert_eq!(items[1].security_code.as_str(), "9905");
         assert_eq!(items[1].account.as_str(), "NISA");
+    }
+
+    /// 銘柄名が「■」始まりの保有行は見出しにせず、口座を付けて取り込む
+    #[test]
+    fn test_holding_with_heading_like_name_is_imported() {
+        const SEP_TOKUTEI: &str = ",,,,,,特定口座合計,,,,,";
+        const MARKED_NAME_ROW: &str =
+            "9905,■架空ゲーム,1000,0,1000,0,5000,5000000,7000,100,7000000,40.00";
+        let table = pipeline::parse_csv_with_config(
+            format!("{HEADER}\n{TEST_ROW_1}\n{MARKED_NAME_ROW}\n{SEP_TOKUTEI}\n").as_bytes(),
+            &AssetBalanceDomain::CSV_CONFIG,
+        )
+        .unwrap();
+        let (items, errors) = AssetBalanceDomain::transform_rows(&table);
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].security_code.as_str(), "9931");
+        assert_eq!(items[1].security_code.as_str(), "9905");
+        assert_eq!(items[1].security_name, "■架空ゲーム");
+        assert_eq!(items[1].account.as_str(), "特定");
     }
 
     /// 列順を変えた複数口座 CSV でも、復元した口座見出しは銘柄コード列に置くため
