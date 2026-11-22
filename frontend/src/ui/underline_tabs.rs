@@ -11,6 +11,23 @@ use wasm_bindgen::closure::Closure;
 #[cfg(test)]
 mod tests;
 
+pub fn tab_position<T: PartialEq>(all: &[T], current: &T) -> usize {
+    all.iter().position(|item| item == current).unwrap_or(0)
+}
+
+pub fn url_tab_index_in(path: &str, values: &[&str]) -> Option<usize> {
+    let value = crate::urls::tab_query_value(path, "tab")?;
+    values.iter().position(|valid| *valid == value)
+}
+
+pub fn url_tab_index(values: &[&str]) -> Option<usize> {
+    #[cfg(target_arch = "wasm32")]
+    let path = crate::app::current_location();
+    #[cfg(not(target_arch = "wasm32"))]
+    let path = String::new();
+    url_tab_index_in(&path, values)
+}
+
 pub fn next_tab_index(count: usize, current: usize, key: &str) -> Option<usize> {
     if count == 0 {
         return None;
@@ -326,6 +343,24 @@ impl Default for SwipeMotion {
     fn default() -> Self {
         Self::new()
     }
+}
+
+pub fn tab_swipe<T>(
+    all: &'static [T],
+    active: Signal<T>,
+    on_pick: Callback<T>,
+) -> (SwipeMotion, Signal<usize>, Callback<usize>)
+where
+    T: Copy + PartialEq + Send + Sync + 'static,
+{
+    let motion = SwipeMotion::new();
+    let current = Signal::derive(move || tab_position(all, &active.get()));
+    let on_select = Callback::new(move |next: usize| {
+        if let Some(item) = all.get(next) {
+            on_pick.run(*item);
+        }
+    });
+    (motion, current, on_select)
 }
 
 #[derive(Default)]

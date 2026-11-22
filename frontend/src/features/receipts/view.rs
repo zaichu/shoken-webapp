@@ -17,7 +17,7 @@ use crate::session;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
-use crate::ui::underline_tabs::{SwipeArea, SwipeMotion};
+use crate::ui::underline_tabs::{self, SwipeArea};
 use leptos::prelude::*;
 
 #[component]
@@ -46,13 +46,14 @@ pub fn ReceiptsPage() -> impl IntoView {
     });
 
     let active_tab = store.active_tab;
-    let motion = SwipeMotion::new();
-    let current_tab = Signal::derive(move || {
-        ReceiptsTab::ALL
-            .iter()
-            .position(|tab| *tab == active_tab.get())
-            .unwrap_or(0)
-    });
+    let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
+        &ReceiptsTab::ALL,
+        active_tab.into(),
+        Callback::new(move |tab: ReceiptsTab| {
+            store.select_tab(tab);
+            tab.sync_tab_url();
+        }),
+    );
     let tabs_loading = Memo::new(move |_| {
         store.auth_loading() || matches!(store.tab_state(active_tab.get()), TabState::Loading)
     });
@@ -90,11 +91,7 @@ pub fn ReceiptsPage() -> impl IntoView {
                     testid="receipts-workspace"
                     count=Signal::derive(move || ReceiptsTab::ALL.len())
                     current=current_tab
-                    on_select=Callback::new(move |next: usize| {
-                        let tab = ReceiptsTab::ALL[next];
-                        store.select_tab(tab);
-                        tab.sync_tab_url();
-                    })
+                    on_select=on_select
                     motion=motion
                     tabs=tabs
                 >

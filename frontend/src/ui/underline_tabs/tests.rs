@@ -6,6 +6,40 @@ use super::{
 };
 
 #[test]
+fn unknown_tab_falls_back_to_first() {
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"stock"), 1);
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"fund"), 2);
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"bogus"), 0);
+}
+
+#[test]
+fn url_tab_matches_only_listed_values() {
+    let values = ["dividend", "stock", "fund"];
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=stock", &values),
+        Some(1)
+    );
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=dividend", &values),
+        Some(0)
+    );
+    assert_eq!(super::url_tab_index_in("/receipts", &values), None);
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=bogus", &values),
+        None
+    );
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=STOCK", &values),
+        None
+    );
+}
+
+#[test]
+fn url_tab_index_without_window_is_none() {
+    assert_eq!(super::url_tab_index(&["dividend", "stock", "fund"]), None);
+}
+
+#[test]
 fn arrow_keys_cycle_and_home_end_jump() {
     assert_eq!(next_tab_index(3, 0, "ArrowRight"), Some(1));
     assert_eq!(next_tab_index(3, 2, "ArrowRight"), Some(0));

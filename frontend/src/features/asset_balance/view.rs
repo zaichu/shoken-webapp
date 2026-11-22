@@ -37,7 +37,7 @@ use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
-use crate::ui::underline_tabs::{SwipeArea, SwipeMotion, SwipeSlide};
+use crate::ui::underline_tabs::{self, SwipeArea, SwipeSlide};
 use kind_tabs::AssetKindTabs;
 use leptos::prelude::*;
 use main_content::AssetBalanceMainContent;
@@ -287,7 +287,14 @@ pub fn AssetBalancePage() -> impl IntoView {
     let search = state.search;
     let data_ops = state.data_ops;
     let busy_ops = data_ops;
-    let motion = SwipeMotion::new();
+    let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
+        &AssetKind::ALL,
+        state.kind.into(),
+        Callback::new(move |kind: AssetKind| {
+            state.kind.set(kind);
+            kind.sync_kind_url();
+        }),
+    );
     let content = KindContent {
         session,
         balances,
@@ -332,12 +339,6 @@ pub fn AssetBalancePage() -> impl IntoView {
         );
         store::load_fund_balances(session, session.generation.get_untracked(), funds, data_ops);
     }
-    let current_tab = Signal::derive(move || {
-        AssetKind::ALL
-            .iter()
-            .position(|kind| *kind == state.kind.get())
-            .unwrap_or(0)
-    });
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {
@@ -384,11 +385,7 @@ pub fn AssetBalancePage() -> impl IntoView {
                 testid="assetbalance-main-stage"
                 count=Signal::derive(move || AssetKind::ALL.len())
                 current=current_tab
-                on_select=Callback::new(move |next: usize| {
-                    let kind = AssetKind::ALL[next];
-                    state.kind.set(kind);
-                    kind.sync_kind_url();
-                })
+                on_select=on_select
                 motion=motion
                 tabs=tabs
             >
