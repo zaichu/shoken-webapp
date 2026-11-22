@@ -287,7 +287,7 @@ pub fn parse_required_date(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use shared::{normalize::normalize_security_name, tax::compute_taxes};
+    use shared::{csv_columns, normalize::normalize_security_name, tax::compute_taxes};
     use {super::*, rust_decimal_macros::dec};
     fn time_n(label: &str, n: usize, mut f: impl FnMut()) {
         let start = std::time::Instant::now();
@@ -308,16 +308,19 @@ mod tests {
     fn test_cell_error_display() {
         for (error, expected) in [
             (
-                CellError::MissingRequired("銘柄コード".to_string()),
-                "必須列 '銘柄コード' が空または存在しません",
+                CellError::MissingRequired(csv_columns::SECURITY_CODE.to_string()),
+                format!(
+                    "必須列 '{}' が空または存在しません",
+                    csv_columns::SECURITY_CODE
+                ),
             ),
             (
                 CellError::InvalidNumber("abc".to_string()),
-                "数値のパースに失敗しました: 'abc'",
+                "数値のパースに失敗しました: 'abc'".to_string(),
             ),
             (
                 CellError::InvalidDate("2024-13-40".to_string()),
-                "日付のパースに失敗しました: '2024-13-40'",
+                "日付のパースに失敗しました: '2024-13-40'".to_string(),
             ),
         ] {
             assert_eq!(error.to_string(), expected);

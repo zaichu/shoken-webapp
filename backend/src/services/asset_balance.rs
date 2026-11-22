@@ -18,6 +18,7 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
+use shared::csv_columns;
 use shared::normalize::normalize_security_name;
 use shared::value::{Account, SecurityCode, UserId};
 
@@ -38,7 +39,7 @@ impl CsvImport for AssetBalanceDomain {
         // 前置き行数は口座数で変わるため、「銘柄コード」で始まる見出し行を探す。
         // 「■口座名」見出し・「口座合計」区切り・口座ごとの見出し繰り返しも
         // 口座判定の材料になるため、パースでは除かず transform_rows で処理する
-        header_marker: Some("銘柄コード"),
+        header_marker: Some(csv_columns::SECURITY_CODE),
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -201,7 +202,8 @@ pub async fn bulk_create(
 /// 先頭フィールド（銘柄コード）が空の行かつ「口座合計」を含む行のみ集計行とする。
 /// 銘柄名に「口座合計」を含む銘柄を誤判定しないよう、先頭が空であることを条件とする。
 fn is_account_summary_row(row: &CsvRowView<'_>) -> bool {
-    row.cell("銘柄コード").trim().is_empty() && row.values().any(|value| value.contains("口座合計"))
+    row.cell(csv_columns::SECURITY_CODE).trim().is_empty()
+        && row.values().any(|value| value.contains("口座合計"))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,10 +219,10 @@ enum RowKind {
 }
 
 fn classify_row(row: &CsvRowView<'_>) -> RowKind {
-    let first = row.cell("銘柄コード");
+    let first = row.cell(csv_columns::SECURITY_CODE);
     if first.starts_with('■') {
         RowKind::Heading
-    } else if first == "銘柄コード" {
+    } else if first == csv_columns::SECURITY_CODE {
         RowKind::Structural
     } else if is_account_summary_row(row) {
         RowKind::Separator
@@ -242,7 +244,10 @@ fn separator_account_name(row: &CsvRowView<'_>) -> Option<Account> {
 
 /// 「■○○口座」のセクション見出しから口座名を取り出す。口座見出し以外は None
 fn heading_account_name(row: &CsvRowView<'_>) -> Option<Account> {
-    let raw = row.cell("銘柄コード").strip_prefix('■')?.trim();
+    let raw = row
+        .cell(csv_columns::SECURITY_CODE)
+        .strip_prefix('■')?
+        .trim();
     let name = raw.strip_suffix("口座")?.trim();
     Account::try_from(name).ok()
 }
@@ -370,7 +375,7 @@ fn holding_security_code(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
 ) -> Result<Option<SecurityCode>, CsvRowError> {
-    let code_raw = util::parse_optional_string(row, "銘柄コード").replace('"', "");
+    let code_raw = util::parse_optional_string(row, csv_columns::SECURITY_CODE).replace('"', "");
     if code_raw.trim().is_empty() {
         return Ok(None);
     }
@@ -378,7 +383,7 @@ fn holding_security_code(
         .map(Some)
         .map_err(|e| CsvRowError {
             row: row_num.get(),
-            message: format!("銘柄コード: {e}"),
+            message: format!("{}: {e}", csv_columns::SECURITY_CODE),
         })
 }
 
@@ -408,8 +413,11 @@ fn transform_asset_balance_row(
         // 口座は行単位では持たず、区切り行からの付与で transform_rows が上書きする
         account: None,
         security_name: util::check_max_chars(
-            normalize_security_name(&util::parse_optional_string(row, "銘柄名")),
-            "銘柄名",
+            normalize_security_name(&util::parse_optional_string(
+                row,
+                csv_columns::SECURITY_NAME,
+            )),
+            csv_columns::SECURITY_NAME,
             200,
             row_num,
         )?,
@@ -435,7 +443,7 @@ mod tests {
     type ExpectedRow<'a> = (&'a str, Decimal, Decimal, Decimal, Decimal, Decimal);
 
     const HEADER: &str = "銘柄コード,銘柄名,保有数量［株］,執行中［株］,平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
-    const ASSET_BALANCE_CSV_HEADER: &str = "銘柄コード,銘柄名,保有数量［株］,執行中［株］,(内訳　通常数量[株]),(内訳　積立数量[株]),平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
+    const ASSET_BALANCE_CSV_HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
 
     const TEST_ROW_1: &str = "9931,テスト株式会社,100,0,100,0,1500,150000,1600,10,160000,6.67";
     const TEST_ROW_2: &str = "9932,サンプル株式会社,200,0,200,0,1800,360000,1900,15,380000,5.56";
@@ -547,7 +555,7 @@ mod tests {
             // 記号入りの銘柄コードは行エラー(newtype 化後の仕様)
             (
                 "9904-1,テスト,100,-,1500,150000,1600,10,160000,6.67",
-                "銘柄コード",
+                csv_columns::SECURITY_CODE,
             ),
         ] {
             assert_row_error(row, expected_message);
@@ -732,7 +740,7 @@ mod tests {
     fn test_is_account_summary_row() {
         use crate::services::csv::util::HeaderIndex;
 
-        let index = HeaderIndex::new(["銘柄コード", "銘柄名"]);
+        let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let is_summary = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
             is_account_summary_row(&CsvRowView::new(&record, &index))
@@ -749,14 +757,14 @@ mod tests {
     fn test_classify_row() {
         use crate::services::csv::util::HeaderIndex;
 
-        let index = HeaderIndex::new(["銘柄コード", "銘柄名"]);
+        let index = HeaderIndex::new([csv_columns::SECURITY_CODE, csv_columns::SECURITY_NAME]);
         let kind_of = |code: &str, name: &str| {
             let record = csv::StringRecord::from(vec![code, name]);
             classify_row(&CsvRowView::new(&record, &index))
         };
 
         assert_eq!(kind_of("■特定口座", ""), RowKind::Heading);
-        assert_eq!(kind_of("銘柄コード", ""), RowKind::Structural);
+        assert_eq!(kind_of(csv_columns::SECURITY_CODE, ""), RowKind::Structural);
         assert_eq!(kind_of("", "特定口座合計"), RowKind::Separator);
         assert_eq!(kind_of("9901", "架空資源開発"), RowKind::Holding);
         // コード入りで銘柄名に「口座合計」を含めても保有行のまま
