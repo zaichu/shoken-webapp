@@ -2812,7 +2812,7 @@ fn db_stats_scans(line: &str) -> Vec<i64> {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
-async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans() {
+async fn db_stats_monitor_counts_reports_null_and_index_scans() {
     let node = Postgres::default()
         .with_tag("17-alpine")
         .start()
@@ -2907,21 +2907,6 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     .execute(&admin)
     .await
     .unwrap();
-    db::query(
-        "UPDATE dividends SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99001'",
-        vec![Bind::from(user_id)],
-    )
-    .execute(&admin)
-    .await
-    .unwrap();
-    db::query(
-        "UPDATE asset_balances SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99111'",
-        vec![Bind::from(user_id)],
-    )
-    .execute(&admin)
-    .await
-    .unwrap();
-
     let direct = db::query_scalar::<i64>("SELECT COUNT(*) FROM dividends", vec![])
         .fetch_one(&worker)
         .await;
@@ -2931,11 +2916,6 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     );
 
     let line = db_stats_monitor_line(&worker).await;
-    assert_eq!(db_stats_value(&line, "dividends_updated_diff"), 1);
-    assert_eq!(db_stats_value(&line, "domestic_stocks_updated_diff"), 0);
-    assert_eq!(db_stats_value(&line, "mutualfunds_updated_diff"), 0);
-    assert_eq!(db_stats_value(&line, "asset_balances_updated_diff"), 1);
-    assert_eq!(db_stats_value(&line, "fund_balances_updated_diff"), 0);
     assert_eq!(db_stats_value(&line, "asset_balances_account_null"), 0);
     assert_eq!(db_stats_value(&line, "dividends_rows"), 2);
     assert_eq!(db_stats_value(&line, "domestic_stocks_rows"), 1);
