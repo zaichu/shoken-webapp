@@ -120,7 +120,7 @@ pub const fn tip_side(month: u32) -> &'static str {
     if month <= 6 { "right" } else { "left" }
 }
 
-/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。実測で約98pxのため余裕を見て100px
+/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
 const TIP_HEIGHT_PX: f64 = 100.0;
 /// 描画域の高さ(px)。`h-55`(style/input.css)。狭い画面は `max-sm:h-28` で112px
 const PLOT_HEIGHT_PX: f64 = 220.0;
@@ -515,7 +515,6 @@ pub fn CumulativeChart(
                             .and_then(|sums| sums.get(month as usize - 1).copied());
                         let current_text = format::format_currency(current_value);
                         let previous_text = previous_value.map(format::format_currency);
-                        let month_label = labels::receipt_month_label(month);
                         let current_cell = current_label.clone();
                         let previous_cell = previous_label.clone();
                         let dot_top = y_percent(current_value, top);
@@ -548,8 +547,7 @@ pub fn CumulativeChart(
                                     aria-hidden="true"
                                     style:top=format!("{tip_center:.2}%")
                                 >
-                                    <p class="font-bold text-text">{month_label}</p>
-                                    <dl class="mt-1 space-y-0.5">
+                                    <dl class="space-y-0.5">
                                         <div class="flex items-center gap-1.5">
                                             <dt class="text-text-muted">{receipt_label}</dt>
                                             <dd><Amount text=monthly_text /></dd>
