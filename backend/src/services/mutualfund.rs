@@ -17,7 +17,6 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
-use shared::tax::compute_taxes;
 use shared::value::UserId;
 
 /// 投資信託ドメイン
@@ -215,9 +214,8 @@ fn transform_mutualfund_row(
 ) -> Result<CreateMutualfundRequest, CsvRowError> {
     let trade_date = util::parse_required_date(row, "約定日", row_num)?;
     let settlement_date = util::parse_required_date(row, "受渡日", row_num)?;
-    let account = util::parse_required_account(row, "口座", row_num)?;
-    let realized_pnl = util::parse_required_number(row, "実現損益［円］", row_num)?;
-    let tax = compute_taxes(&account, realized_pnl);
+    let (account, realized_pnl, tax) =
+        util::parse_account_pnl_with_taxes(row, "口座", "実現損益［円］", row_num)?;
     let dividends_raw = row.cell("分配金");
     let dividends = if dividends_raw.trim().is_empty() {
         None

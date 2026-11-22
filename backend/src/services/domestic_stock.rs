@@ -17,8 +17,7 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
-use shared::normalize::normalize_security_name;
-use shared::tax::{SPECIFIC_ACCOUNT_KEYWORD, TAX_RATE, compute_taxes};
+use shared::tax::{SPECIFIC_ACCOUNT_KEYWORD, TAX_RATE};
 use shared::value::UserId;
 
 /// 国内株式ドメイン
@@ -240,19 +239,13 @@ fn transform_domestic_stock_row(
 ) -> Result<CreateDomesticStockRequest, CsvRowError> {
     let trade_date = util::parse_required_date(row, "約定日", row_num)?;
     let settlement_date = util::parse_required_date(row, "受渡日", row_num)?;
-    let account = util::parse_required_account(row, "口座", row_num)?;
-    let realized_pnl = util::parse_required_number(row, "実現損益[円]", row_num)?;
-    let tax = compute_taxes(&account, realized_pnl);
+    let (account, realized_pnl, tax) =
+        util::parse_account_pnl_with_taxes(row, "口座", "実現損益[円]", row_num)?;
     Ok(CreateDomesticStockRequest {
         trade_date,
         settlement_date,
         security_code: util::parse_required_security_code(row, "銘柄コード", row_num)?,
-        security_name: util::check_max_chars(
-            normalize_security_name(&util::parse_required_string(row, "銘柄名", row_num)?),
-            "銘柄名",
-            200,
-            row_num,
-        )?,
+        security_name: util::parse_required_normalized_string(row, "銘柄名", 200, row_num)?,
         account,
         shares: util::parse_required_positive_number(row, "数量[株]", row_num)?,
         asked_price: util::parse_required_number(row, "売却/決済単価[円]", row_num)?,
