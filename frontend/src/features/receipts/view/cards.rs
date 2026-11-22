@@ -57,10 +57,7 @@ fn is_positive_amount(value: Decimal) -> bool {
     value > Decimal::ZERO
 }
 
-/// 集計の符号判定は settings::format_amount と同じ丸めで決める。
-/// 丸めで表示がゼロになる正値は符号を付けない（"0.0万円" は旧来どおり中立）。
-/// 丸めで "-0.0" と出る負の小値は負のままにする。行セルは円固定で
-/// 丸めゼロにならないため、この正規化は集計側だけで使う。
+/// format_amount と同じ丸めで表示ゼロになる正値は符号なしにし、-0.0 と出る負値は負のままにする。
 pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
     if value <= Decimal::ZERO {
         return value;
