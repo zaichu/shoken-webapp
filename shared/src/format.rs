@@ -1,6 +1,6 @@
 use rust_decimal::{Decimal, RoundingStrategy};
 
-use crate::login_display::{days_in_month, shift_utc_to_jst};
+use crate::login_display;
 
 /// 整数部の桁区切り。呼び出し側の数値型（Decimal/f64 の表示文字列）によらず使う単一実装
 #[must_use]
@@ -107,7 +107,7 @@ pub fn is_valid_iso_date(value: &str) -> bool {
     if !(1..=12).contains(&month) {
         return false;
     }
-    (1..=days_in_month(year, month)).contains(&day)
+    (1..=login_display::days_in_month(year, month)).contains(&day)
 }
 
 #[must_use]
@@ -137,7 +137,7 @@ pub fn jst_date(iso: &str) -> Option<(i32, u32, u32)> {
     } else {
         0
     };
-    let (year, month, day, _, _) = shift_utc_to_jst(year, month, day, hour, 0);
+    let (year, month, day, _, _) = login_display::shift_utc_to_jst(year, month, day, hour, 0);
     Some((year, month, day))
 }
 
@@ -203,7 +203,11 @@ pub fn format_jst_time(iso: &str) -> String {
     let (Ok(hour), Ok(minute)) = (iso[11..13].parse::<u32>(), iso[14..16].parse::<u32>()) else {
         return "—".to_string();
     };
-    format!("{:02}:{:02}", (hour + 9) % 24, minute)
+    format!(
+        "{:02}:{:02}",
+        (hour + login_display::JST_OFFSET_HOURS) % login_display::HOURS_PER_DAY,
+        minute
+    )
 }
 
 #[cfg(test)]
