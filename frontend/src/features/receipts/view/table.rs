@@ -1,6 +1,6 @@
 use super::cards::{
-    CardRowData, CompactReceiptGroup, MobileCardGroup, amount_kind_for_label, card_row_data,
-    is_negative_labeled_value, is_positive_labeled_value, signed_text_for_profit,
+    CardRowData, CompactReceiptGroup, MobileCardGroup, amount_display, amount_for_label,
+    card_row_data, round_for_summary_display,
 };
 use crate::features::receipts::filter;
 use crate::features::receipts::kind::CardRole;
@@ -99,7 +99,8 @@ pub fn ReceiptTable(
             let cards: Vec<CardRowData> = group
                 .rows
                 .iter()
-                .map(|(_, _, cells)| card_row_data(tab, cells, &order, fields))
+                .zip(group.row_amounts.iter().copied())
+                .map(|((_, _, cells), amounts)| card_row_data(tab, cells, &order, fields, amounts))
                 .collect();
             (
                 group_index,
@@ -107,6 +108,7 @@ pub fn ReceiptTable(
                 group.label.clone(),
                 group.rows.len(),
                 summary,
+                group.summary_values.clone(),
                 cards,
             )
         })
@@ -241,18 +243,17 @@ pub fn ReceiptTable(
                                                     .summary
                                                     .iter()
                                                     .zip(labels.iter())
-                                                    .map(|(value, label)| {
-                                                        let negative = is_negative_labeled_value(
-                                                            tab, label, value,
-                                                        );
-                                                        let positive = is_positive_labeled_value(
-                                                            tab, label, value,
-                                                        );
-                                                        let text =
-                                                            signed_text_for_profit(tab, label, value);
-                                                        let kind = amount_kind_for_label(
-                                                            tab, label, value,
-                                                        );
+                                                    .zip(group.summary_values.iter().copied())
+                                                    .map(|((value, label), amount)| {
+                                                        let (text, negative, positive, kind) =
+                                                            amount_display(
+                                                                tab,
+                                                                label,
+                                                                value,
+                                                                Some(round_for_summary_display(
+                                                                    amount,
+                                                                )),
+                                                            );
                                                         let bold = compact_mobile
                                                             && *label == labels::AFTER_TAX;
                                                         view! {
@@ -278,7 +279,8 @@ pub fn ReceiptTable(
                                             {group
                                                 .rows
                                                 .iter()
-                                                .map(|(_, _, cells)| {
+                                                .zip(group.row_amounts.iter().copied())
+                                                .map(|((_, _, cells), amounts)| {
                                                     view! {
                                                         <tr>
                                                             {desktop_order
@@ -312,22 +314,13 @@ pub fn ReceiptTable(
                                                                         }
                                                                         ReceiptCell::Text(value) => {
                                                                             let header = columns[desktop_order[col_index]].header;
-                                                                            let negative = is_negative_labeled_value(
-                                                                                tab,
-                                                                                header,
-                                                                                &value,
-                                                                            );
-                                                                            let positive = is_positive_labeled_value(
-                                                                                tab,
-                                                                                header,
-                                                                                &value,
-                                                                            );
-                                                                            let text = signed_text_for_profit(
-                                                                                tab, header, &value,
-                                                                            );
-                                                                            let kind = amount_kind_for_label(
-                                                                                tab, header, &value,
-                                                                            );
+                                                                            let (text, negative, positive, kind) =
+                                                                                amount_display(
+                                                                                    tab,
+                                                                                    header,
+                                                                                    &value,
+                                                                                    amount_for_label(header, amounts),
+                                                                                );
                                                                             let is_trio = [
                                                                                 labels::DIVIDEND_AMOUNT,
                                                                                 labels::REALIZED_PROFIT_LOSS,
@@ -408,13 +401,14 @@ pub fn ReceiptTable(
                             <div>
                                 {card_groups
                                     .into_iter()
-                                    .map(|(_, _, label, count, summary, cards)| {
+                                    .map(|(_, _, label, count, summary, summary_values, cards)| {
                                         view! {
                                             <CompactReceiptGroup
                                                 tab=tab
                                                 label=label
                                                 count=count
                                                 summary=summary
+                                                summary_values=summary_values
                                                 cards=cards
                                             />
                                         }
@@ -428,13 +422,14 @@ pub fn ReceiptTable(
                             <ReceiptMobileCardList>
                                 {card_groups
                                     .into_iter()
-                                    .map(|(group_index, key, label, count, summary, cards)| {
+                                    .map(|(group_index, key, label, count, summary, summary_values, cards)| {
                                         view! {
                                             <MobileCardGroup
                                                 tab=tab
                                                 label=label
                                                 count=count
                                                 summary=summary
+                                                summary_values=summary_values
                                                 cards=cards
                                                 id_prefix=format!("receipt-{slug}-group-{group_index}")
                                                 expanded_key=format!("{slug}:g:{key}")

@@ -1,5 +1,6 @@
 use crate::features::receipts::kind::{CardFields, CardRole};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
+use crate::settings;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::{AccountBadge, CodeBadge};
 use crate::ui::button::{Button, ButtonVariant};
@@ -19,6 +20,8 @@ use crate::ui::security_link;
 use crate::ui::security_link::SecurityCodeLink;
 use crate::ui::stat_row::StatRow;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
+use rust_decimal::RoundingStrategy;
 use std::collections::HashSet;
 
 // 税引前(配当金・実現損益・ダイアログの税引前)と税引後はお金の出入りとして Delta。
@@ -44,6 +47,139 @@ pub(crate) fn tax_signed_text(raw: &str) -> String {
     } else {
         raw.to_string()
     }
+}
+
+fn is_negative_amount(value: Decimal) -> bool {
+    value < Decimal::ZERO
+}
+
+fn is_positive_amount(value: Decimal) -> bool {
+    value > Decimal::ZERO
+}
+
+/// format_amount と同じ丸めで表示ゼロになる正値は符号なしにし、-0.0 と出る負値は負のままにする。
+pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
+    if value <= Decimal::ZERO {
+        return value;
+    }
+    let rounded = match settings::current_amount_unit() {
+        settings::AmountUnit::Yen => {
+            value.round_dp_with_strategy(15, RoundingStrategy::MidpointAwayFromZero)
+        }
+        unit => (value / unit.divisor())
+            .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero),
+    };
+    if rounded.is_zero() {
+        Decimal::ZERO
+    } else {
+        value
+    }
+}
+
+pub(crate) fn amount_for_label(
+    label: &str,
+    amounts: (Decimal, Decimal, Decimal),
+) -> Option<Decimal> {
+    if label == labels::TAX {
+        Some(amounts.1)
+    } else if label == labels::AFTER_TAX {
+        Some(amounts.2)
+    } else if label == labels::DIVIDEND_AMOUNT
+        || label == labels::REALIZED_PROFIT_LOSS
+        || label == labels::BEFORE_TAX
+    {
+        Some(amounts.0)
+    } else {
+        None
+    }
+}
+
+pub(crate) fn is_negative_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
+    if is_tax_label(label) {
+        return is_positive_amount(amount);
+    }
+    is_profit_label(tab, label) && is_negative_amount(amount)
+}
+
+pub(crate) fn is_positive_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
+    if is_tax_label(label) {
+        return is_negative_amount(amount);
+    }
+    is_profit_label(tab, label) && is_positive_amount(amount)
+}
+
+fn tax_signed_text_amount(raw: &str, amount: Decimal) -> String {
+    if is_positive_amount(amount) {
+        format!("-{raw}")
+    } else if is_negative_amount(amount) {
+        format!("+{}", raw.trim_start_matches('-'))
+    } else {
+        raw.to_string()
+    }
+}
+
+pub(crate) fn signed_text_for_profit_amount(
+    tab: ReceiptsTab,
+    label: &str,
+    value: &str,
+    amount: Decimal,
+) -> String {
+    if is_tax_label(label) {
+        return tax_signed_text_amount(value, amount);
+    }
+    if is_profit_label(tab, label)
+        && is_positive_amount(amount)
+        && !value.trim_start().starts_with('+')
+    {
+        format!("+{value}")
+    } else {
+        value.to_string()
+    }
+}
+
+pub(crate) fn amount_kind_for_label_amount(
+    tab: ReceiptsTab,
+    label: &str,
+    amount: Decimal,
+) -> AmountKind {
+    if is_tax_label(label) {
+        if is_positive_amount(amount) || is_negative_amount(amount) {
+            return AmountKind::Delta;
+        }
+        return AmountKind::Plain;
+    }
+    if is_profit_label(tab, label) {
+        return AmountKind::Delta;
+    }
+    AmountKind::Plain
+}
+
+pub(crate) fn amount_display(
+    tab: ReceiptsTab,
+    label: &str,
+    raw: &str,
+    amount: Option<Decimal>,
+) -> (String, bool, bool, AmountKind) {
+    amount
+        .filter(|_| is_profit_label(tab, label) || is_tax_label(label))
+        .map_or_else(
+            || {
+                (
+                    signed_text_for_profit(tab, label, raw),
+                    is_negative_labeled_value(tab, label, raw),
+                    is_positive_labeled_value(tab, label, raw),
+                    amount_kind_for_label(tab, label, raw),
+                )
+            },
+            |value| {
+                (
+                    signed_text_for_profit_amount(tab, label, raw, value),
+                    is_negative_amount_for_label(tab, label, value),
+                    is_positive_amount_for_label(tab, label, value),
+                    amount_kind_for_label_amount(tab, label, value),
+                )
+            },
+        )
 }
 
 fn stripped_amount_text(value: &str) -> String {
@@ -169,6 +305,7 @@ pub(crate) fn card_detail_value(
     label: &str,
     index: usize,
     cells: &[ReceiptCell],
+    amount: Option<Decimal>,
 ) -> CardDetailValue {
     if let Some(ReceiptCell::InstrumentName { name, code }) = cells.get(index) {
         let trimmed = name.trim();
@@ -187,10 +324,10 @@ pub(crate) fn card_detail_value(
         let raw = cells
             .get(index)
             .map_or_default(|cell| cell.text().to_string());
-        let text = signed_text_for_profit(tab, label, &raw);
+        let (text, negative, positive, _) = amount_display(tab, label, &raw, amount);
         CardDetailValue::Text {
-            negative: is_negative_labeled_value(tab, label, &raw),
-            positive: is_positive_labeled_value(tab, label, &raw),
+            negative,
+            positive,
             is_profit: is_profit_label(tab, label),
             text,
         }
@@ -204,6 +341,7 @@ pub(crate) fn card_row_data(
     cells: &[ReceiptCell],
     order: &[usize],
     fields: CardFields,
+    amounts: (Decimal, Decimal, Decimal),
 ) -> CardRowData {
     let columns = tab.columns();
     let text = |index: usize| {
@@ -212,7 +350,7 @@ pub(crate) fn card_row_data(
             .map_or_default(|cell| cell.text().to_string())
     };
     CardRowData {
-        name: card_detail_value(tab, columns[fields.name].header, fields.name, cells),
+        name: card_detail_value(tab, columns[fields.name].header, fields.name, cells, None),
         // コード列を持つタブでは空コードも欠損値として見出しに出す
         code: fields
             .code
@@ -224,7 +362,13 @@ pub(crate) fn card_row_data(
             .filter(|&&i| columns[i].card_role == CardRole::None)
             .map(|&i| CardDetail {
                 label: columns[i].header.to_string(),
-                value: card_detail_value(tab, columns[i].header, i, cells),
+                value: card_detail_value(
+                    tab,
+                    columns[i].header,
+                    i,
+                    cells,
+                    amount_for_label(columns[i].header, amounts),
+                ),
             })
             .collect(),
     }
@@ -548,16 +692,42 @@ pub(crate) fn single_row_headline(cards: &[CardRowData]) -> Vec<(&'static str, S
 pub(crate) fn group_headline_summary(
     tab: ReceiptsTab,
     summary: &[(&'static str, String)],
+    values: &[Decimal],
 ) -> Option<GroupSummary> {
     let raw = group_headline_value(summary);
     if raw.is_empty() {
         return None;
     }
-    let text = if is_positive_text(raw) && !raw.trim_start().starts_with('+') {
-        format!("+{raw}")
-    } else {
-        raw.to_string()
-    };
+    let amount = summary
+        .iter()
+        .position(|(label, _)| *label == labels::AFTER_TAX)
+        .and_then(|index| values.get(index).copied())
+        .or_else(|| values.last().copied())
+        .map(round_for_summary_display);
+    let (text, negative, positive) = amount.map_or_else(
+        || {
+            (
+                if is_positive_text(raw) && !raw.trim_start().starts_with('+') {
+                    format!("+{raw}")
+                } else {
+                    raw.to_string()
+                },
+                is_negative_labeled_value(tab, labels::AFTER_TAX, raw),
+                is_positive_labeled_value(tab, labels::AFTER_TAX, raw),
+            )
+        },
+        |value| {
+            (
+                if is_positive_amount(value) && !raw.trim_start().starts_with('+') {
+                    format!("+{raw}")
+                } else {
+                    raw.to_string()
+                },
+                is_negative_amount_for_label(tab, labels::AFTER_TAX, value),
+                is_positive_amount_for_label(tab, labels::AFTER_TAX, value),
+            )
+        },
+    );
     let label = tab.headline_label();
     Some(GroupSummary {
         label: label.to_string(),
@@ -567,8 +737,8 @@ pub(crate) fn group_headline_summary(
         } else {
             AmountKind::Plain
         },
-        negative: is_negative_labeled_value(tab, labels::AFTER_TAX, raw),
-        positive: is_positive_labeled_value(tab, labels::AFTER_TAX, raw),
+        negative,
+        positive,
     })
 }
 
@@ -582,15 +752,18 @@ pub(crate) fn CompactReceiptGroup(
     label: String,
     count: usize,
     summary: Vec<(&'static str, String)>,
+    summary_values: Vec<Decimal>,
     cards: Vec<CardRowData>,
 ) -> impl IntoView {
     // 単発の日は集計が無いのでその行の税引後を見出しに出す
-    let summary: Vec<(&'static str, String)> = if summary.is_empty() {
+    let single = summary.is_empty();
+    let values: Vec<Decimal> = if single { Vec::new() } else { summary_values };
+    let summary: Vec<(&'static str, String)> = if single {
         single_row_headline(&cards)
     } else {
         summary
     };
-    let headline = group_headline_summary(tab, &summary);
+    let headline = group_headline_summary(tab, &summary, &values);
     view! {
         <section data-testid="receipt-card-group">
             <ListGroupHeader label=labels::group_count(&label, count) summary=headline />
@@ -667,6 +840,7 @@ pub(crate) fn MobileCardGroup(
     label: String,
     count: usize,
     summary: Vec<(&'static str, String)>,
+    summary_values: Vec<Decimal>,
     cards: Vec<CardRowData>,
     id_prefix: String,
     expanded_key: String,
@@ -698,11 +872,30 @@ pub(crate) fn MobileCardGroup(
         .into_any();
     }
     let (_, primary_raw) = summary.last().cloned().unwrap_or_default();
+    let primary_amount = summary_values
+        .last()
+        .copied()
+        .map(round_for_summary_display);
     let primary_label: &'static str = tab.headline_label();
-    let primary_negative = is_negative_labeled_value(tab, primary_label, &primary_raw);
-    let primary_positive = is_positive_labeled_value(tab, primary_label, &primary_raw);
-    let primary_value = signed_text_for_profit(tab, primary_label, &primary_raw);
-    let primary_kind = amount_kind_for_label(tab, primary_label, &primary_raw);
+    let (primary_negative, primary_positive, primary_value, primary_kind) = primary_amount
+        .map_or_else(
+            || {
+                (
+                    is_negative_labeled_value(tab, primary_label, &primary_raw),
+                    is_positive_labeled_value(tab, primary_label, &primary_raw),
+                    signed_text_for_profit(tab, primary_label, &primary_raw),
+                    amount_kind_for_label(tab, primary_label, &primary_raw),
+                )
+            },
+            |amount| {
+                (
+                    is_negative_amount_for_label(tab, primary_label, amount),
+                    is_positive_amount_for_label(tab, primary_label, amount),
+                    signed_text_for_profit_amount(tab, primary_label, &primary_raw, amount),
+                    amount_kind_for_label_amount(tab, primary_label, amount),
+                )
+            },
+        );
     let aria_label = format!(
         "{} {} {} {}",
         label,
@@ -752,6 +945,7 @@ pub(crate) fn MobileCardGroup(
                 >
                     {move || {
                         let summary = summary.clone();
+                        let summary_values = summary_values.clone();
                         expanded
                             .get()
                             .then(|| {
@@ -759,15 +953,47 @@ pub(crate) fn MobileCardGroup(
                                     <ReceiptGroupBreakdown>
                                         {summary
                                             .iter()
-                                            .map(|(label, value)| {
-                                                let negative =
-                                                    is_negative_labeled_value(tab, label, value);
-                                                let positive =
-                                                    is_positive_labeled_value(tab, label, value);
-                                                let text =
-                                                    signed_text_for_profit(tab, label, value);
-                                                let kind =
-                                                    amount_kind_for_label(tab, label, value);
+                                            .enumerate()
+                                            .map(|(index, (label, value))| {
+                                                let amount = summary_values
+                                                    .get(index)
+                                                    .copied()
+                                                    .map(round_for_summary_display);
+                                                let (negative, positive, text, kind) =
+                                                    amount.map_or_else(
+                                                        || {
+                                                            (
+                                                                is_negative_labeled_value(
+                                                                    tab, label, value,
+                                                                ),
+                                                                is_positive_labeled_value(
+                                                                    tab, label, value,
+                                                                ),
+                                                                signed_text_for_profit(
+                                                                    tab, label, value,
+                                                                ),
+                                                                amount_kind_for_label(
+                                                                    tab, label, value,
+                                                                ),
+                                                            )
+                                                        },
+                                                        |amount| {
+                                                            (
+                                                                is_negative_amount_for_label(
+                                                                    tab, label, amount,
+                                                                ),
+                                                                is_positive_amount_for_label(
+                                                                    tab, label, amount,
+                                                                ),
+                                                                signed_text_for_profit_amount(
+                                                                    tab, label, value, amount,
+                                                                ),
+                                                                amount_kind_for_label_amount(
+                                                                    tab, label, amount,
+                                                                ),
+                                                            )
+                                                        },
+                                                    );
                                                 view! {
                                                     <StatRow
                                                         label=label.to_string()
