@@ -308,7 +308,7 @@ mod integration_tests {
         let item = || crate::models::asset_balance::CreateAssetBalanceRequest {
             security_code: "1111".parse().expect("security code"),
             security_name: "銘柄_1111".to_string(),
-            account: Some("特定".parse().expect("account")),
+            account: "特定".parse().expect("account"),
             shares: dec!(10),
             average_purchase_price: dec!(100),
             total_purchase_amount: dec!(1000),

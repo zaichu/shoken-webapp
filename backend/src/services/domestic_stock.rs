@@ -57,6 +57,7 @@ impl CsvImport for DomesticStockDomain {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {

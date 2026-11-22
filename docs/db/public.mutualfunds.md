@@ -41,9 +41,6 @@
 | Name | Definition |
 | ---- | ---------- |
 | mutualfunds_pkey | CREATE UNIQUE INDEX mutualfunds_pkey ON public.mutualfunds USING btree (id) |
-| idx_mutualfunds_user_account | CREATE INDEX idx_mutualfunds_user_account ON public.mutualfunds USING btree (user_id, account) |
-| idx_mutualfunds_user_dividends | CREATE INDEX idx_mutualfunds_user_dividends ON public.mutualfunds USING btree (user_id, dividends) |
-| idx_mutualfunds_user_fund_name | CREATE INDEX idx_mutualfunds_user_fund_name ON public.mutualfunds USING btree (user_id, fund_name) |
 | idx_mutualfunds_user_trade_date_id | CREATE INDEX idx_mutualfunds_user_trade_date_id ON public.mutualfunds USING btree (user_id, trade_date DESC, id DESC) |
 | idx_mutualfunds_hash_occurrence | CREATE UNIQUE INDEX idx_mutualfunds_hash_occurrence ON public.mutualfunds USING btree (user_id, content_hash, occurrence_index) |
 

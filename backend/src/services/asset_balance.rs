@@ -40,6 +40,7 @@ impl CsvImport for AssetBalanceDomain {
         // 「■口座名」見出し・「口座合計」区切り・口座ごとの見出し繰り返しも
         // 口座判定の材料になるため、パースでは除かず transform_rows で処理する
         header_marker: Some(csv_columns::SECURITY_CODE),
+        restore_pre_header_heading: true,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -160,9 +161,9 @@ pub async fn bulk_create(
     // ビューで優先採用されるため、CSV 再取込では共有行に触れない
     let current_prices: Vec<Decimal> = items.iter().map(|i| i.current_price).collect();
     let daily_changes: Vec<Decimal> = items.iter().map(|i| i.daily_change).collect();
-    let accounts: Vec<Option<String>> = items
+    let accounts: Vec<String> = items
         .iter()
-        .map(|i| i.account.as_ref().map(|a| a.as_str().to_owned()))
+        .map(|i| i.account.as_str().to_owned())
         .collect();
 
     bulk::bulk_replace::<AssetBalanceDomain>(
@@ -219,10 +220,13 @@ enum RowKind {
 }
 
 fn classify_row(row: &CsvRowView<'_>) -> RowKind {
-    let first = row.cell(csv_columns::SECURITY_CODE);
-    if first.starts_with('■') {
+    let code = row.cell(csv_columns::SECURITY_CODE);
+    // ■始まり銘柄名の保有行を欠落させないため、コード空の独立行のみ全列から見出しを探す
+    if code.trim().starts_with('■')
+        || (code.trim().is_empty() && row.values().any(|value| value.trim().starts_with('■')))
+    {
         RowKind::Heading
-    } else if first == csv_columns::SECURITY_CODE {
+    } else if code == csv_columns::SECURITY_CODE {
         RowKind::Structural
     } else if is_account_summary_row(row) {
         RowKind::Separator
@@ -244,10 +248,10 @@ fn separator_account_name(row: &CsvRowView<'_>) -> Option<Account> {
 
 /// 「■○○口座」のセクション見出しから口座名を取り出す。口座見出し以外は None
 fn heading_account_name(row: &CsvRowView<'_>) -> Option<Account> {
-    let raw = row
-        .cell(csv_columns::SECURITY_CODE)
-        .strip_prefix('■')?
-        .trim();
+    let raw = row.values().find_map(|value| {
+        let trimmed = value.trim();
+        trimmed.strip_prefix('■').map(str::trim)
+    })?;
     let name = raw.strip_suffix("口座")?.trim();
     Account::try_from(name).ok()
 }
@@ -336,11 +340,16 @@ fn convert_holding_rows(
         if classify_row(row) != RowKind::Holding {
             continue;
         }
-        match transform_asset_balance_row(row, RowNumber::new(index + 1)) {
-            Ok(Some(item)) => items.push(CreateAssetBalanceRequest {
-                account: account.clone(),
-                ..item
-            }),
+        let row_num = RowNumber::new(index + 1);
+        let Some(account) = account.clone() else {
+            errors.push(CsvRowError {
+                row: row_num.get(),
+                message: "口座が特定できません（口座合計・■口座名が必要です）".to_string(),
+            });
+            continue;
+        };
+        match transform_asset_balance_row(row, row_num, account) {
+            Ok(Some(item)) => items.push(item),
             Ok(None) => {}
             Err(error) => errors.push(error),
         }
@@ -396,6 +405,7 @@ fn holding_security_code(
 fn transform_asset_balance_row(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
+    account: Account,
 ) -> Result<Option<CreateAssetBalanceRequest>, CsvRowError> {
     // 必須の数値を先に検証し、銘柄コードが空でも不正な行はエラーとして報告する
     let shares = required_amount(row, "保有数量［株］", row_num)?;
@@ -410,8 +420,7 @@ fn transform_asset_balance_row(
     };
     Ok(Some(CreateAssetBalanceRequest {
         security_code,
-        // 口座は行単位では持たず、区切り行からの付与で transform_rows が上書きする
-        account: None,
+        account,
         security_name: util::check_max_chars(
             normalize_security_name(&util::parse_optional_string(
                 row,
@@ -455,11 +464,12 @@ mod tests {
 
     fn parse_row_csv(row: &str) -> (Vec<CreateAssetBalanceRequest>, Vec<CsvRowError>) {
         let table = pipeline::parse_csv_with_config(
-            format!("{HEADER}\n{row}\n").as_bytes(),
+            format!("{HEADER}\n{row}\n{ACCOUNT_SUMMARY_ROW}\n").as_bytes(),
             &CsvParserConfig {
                 skip_header_rows: 0,
                 exclude_row_fn: None,
                 header_marker: None,
+                restore_pre_header_heading: false,
             },
         )
         .unwrap();
@@ -585,7 +595,7 @@ mod tests {
 
         for (rows, expected_codes) in [
             (
-                &[TEST_ROW_1, ",,,,,,,,,,,", TEST_ROW_2][..],
+                &[TEST_ROW_1, ",,,,,,,,,,,", TEST_ROW_2, ACCOUNT_SUMMARY_ROW][..],
                 &["9931", "9932"][..],
             ),
             (
@@ -660,7 +670,6 @@ mod tests {
         const SEP_NISA: &str = ",,,,,,NISA口座合計,,,,,";
         const SEP_NISA_GROWTH: &str = ",,,,,,NISA成長投資枠口座合計,,,,,";
 
-        let acc = |s: Option<&str>| s.map(str::to_string);
         let accounts_of = |lines: &[&str]| {
             let table = pipeline::parse_csv_with_config(
                 format!("{HEADER}\n{}", lines.join("\n")).as_bytes(),
@@ -671,36 +680,53 @@ mod tests {
             assert!(errors.is_empty(), "unexpected errors: {errors:?}");
             items
                 .iter()
-                .map(|item| item.account.as_ref().map(|a| a.as_str().to_string()))
+                .map(|item| item.account.as_str().to_string())
                 .collect::<Vec<_>>()
+        };
+        let transform = |lines: &[&str]| {
+            let table = pipeline::parse_csv_with_config(
+                format!("{HEADER}\n{}", lines.join("\n")).as_bytes(),
+                &AssetBalanceDomain::CSV_CONFIG,
+            )
+            .unwrap();
+            AssetBalanceDomain::transform_rows(&table)
         };
 
         // 区切りが1つ: 区切りに続く保有に口座を付ける
         assert_eq!(
             accounts_of(&[SEP_TOKUTEI, TEST_ROW_1, TEST_ROW_2]),
-            [acc(Some("特定")), acc(Some("特定"))]
+            ["特定", "特定"]
         );
         // 区切りが複数: 各区切りに続く保有にそれぞれ付ける
         assert_eq!(
             accounts_of(&[SEP_TOKUTEI, TEST_ROW_1, SEP_NISA, TEST_ROW_2]),
-            [acc(Some("特定")), acc(Some("NISA"))]
+            ["特定", "NISA"]
         );
-        // 区切りが無い: どの行にも口座を付けない
-        assert_eq!(accounts_of(&[TEST_ROW_1, TEST_ROW_2]), [None, None]);
-        // 区切りより前の行には口座を付けない
+        // 区切りが無い: 口座不明として行エラーになる
+        let (items, errors) = transform(&[TEST_ROW_1, TEST_ROW_2]);
+        assert!(items.is_empty());
+        assert_eq!(errors.len(), 2);
+        assert_eq!([errors[0].row, errors[1].row], [1, 2]);
+        // 区切りより前の行は口座不明として行エラーになり、区切り後は取り込める
+        let (items, errors) = transform(&[TEST_ROW_1, SEP_TOKUTEI, TEST_ROW_2]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 1);
         assert_eq!(
-            accounts_of(&[TEST_ROW_1, SEP_TOKUTEI, TEST_ROW_2]),
-            [acc(None), acc(Some("特定"))]
+            items
+                .iter()
+                .map(|item| item.account.as_str().to_string())
+                .collect::<Vec<_>>(),
+            ["特定"]
         );
         // 実際のCSV形式: 「口座合計」がブロック末尾の集計行のときは直前の保有に付く
         assert_eq!(
             accounts_of(&[TEST_ROW_1, TEST_ROW_2, SEP_TOKUTEI]),
-            [acc(Some("特定")), acc(Some("特定"))]
+            ["特定", "特定"]
         );
         // 「■口座名」見出し: 見出しに続く保有に口座を付ける
         assert_eq!(
             accounts_of(&["■特定口座", HEADER, TEST_ROW_1, TEST_ROW_2]),
-            [acc(Some("特定")), acc(Some("特定"))]
+            ["特定", "特定"]
         );
         // 実際のCSV形式・複数口座: 「■口座名」見出しごとに口座が切り替わる
         assert_eq!(
@@ -714,18 +740,25 @@ mod tests {
                 TEST_ROW_2,
                 SEP_NISA
             ]),
-            [acc(Some("特定")), acc(Some("NISA"))]
+            ["特定", "NISA"]
         );
         // 区切りの直後に別の口座ブロック(■見出し)が続くときは、前後どちらの区切りか
-        // 分からないため直前の行には口座を付けない
+        // 分からないため直前の行は口座不明として行エラーになる
+        let (items, errors) =
+            transform(&[TEST_ROW_1, SEP_TOKUTEI, "■NISA口座", HEADER, TEST_ROW_2]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 1);
         assert_eq!(
-            accounts_of(&[TEST_ROW_1, SEP_TOKUTEI, "■NISA口座", HEADER, TEST_ROW_2]),
-            [acc(None), acc(Some("NISA"))]
+            items
+                .iter()
+                .map(|item| item.account.as_str().to_string())
+                .collect::<Vec<_>>(),
+            ["NISA"]
         );
         // 「○○口座合計」以外の区切り名も取り出せる
         assert_eq!(
             accounts_of(&[SEP_NISA_GROWTH, TEST_ROW_1]),
-            [acc(Some("NISA成長投資枠"))]
+            ["NISA成長投資枠"]
         );
         // 区切り行自体は取り込み行にならない
         let table = pipeline::parse_csv_with_config(
@@ -734,6 +767,71 @@ mod tests {
         )
         .unwrap();
         assert_eq!(AssetBalanceDomain::transform_rows(&table).0.len(), 1);
+    }
+
+    /// 先頭の口座見出しが列見出しより前にある複数口座 CSV でも、
+    /// パーサーの見出し検出で見出しを落とさず両口座を取り込める
+    #[test]
+    fn test_multi_account_csv_keeps_first_heading() {
+        let csv = format!(
+            "■特定口座\n{ASSET_BALANCE_CSV_HEADER}\n{SYN_RESOURCE_ROW}\n\
+             ,,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"\n\
+             ■NISA口座\n{ASSET_BALANCE_CSV_HEADER}\n{SYN_GAME_ROW}\n\
+             ,,,,,,NISA口座合計,\"5,000,000\",,,\"7,000,000\",\"40.00\"\n"
+        );
+        let table =
+            pipeline::parse_csv_with_config(csv.as_bytes(), &AssetBalanceDomain::CSV_CONFIG)
+                .unwrap();
+        let (items, errors) = AssetBalanceDomain::transform_rows(&table);
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].security_code.as_str(), "9901");
+        assert_eq!(items[0].account.as_str(), "特定");
+        assert_eq!(items[1].security_code.as_str(), "9905");
+        assert_eq!(items[1].account.as_str(), "NISA");
+    }
+
+    /// 銘柄名が「■」始まりの保有行は見出しにせず、口座を付けて取り込む
+    #[test]
+    fn test_holding_with_heading_like_name_is_imported() {
+        const SEP_TOKUTEI: &str = ",,,,,,特定口座合計,,,,,";
+        const MARKED_NAME_ROW: &str =
+            "9905,■架空ゲーム,1000,0,1000,0,5000,5000000,7000,100,7000000,40.00";
+        let table = pipeline::parse_csv_with_config(
+            format!("{HEADER}\n{TEST_ROW_1}\n{MARKED_NAME_ROW}\n{SEP_TOKUTEI}\n").as_bytes(),
+            &AssetBalanceDomain::CSV_CONFIG,
+        )
+        .unwrap();
+        let (items, errors) = AssetBalanceDomain::transform_rows(&table);
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].security_code.as_str(), "9931");
+        assert_eq!(items[1].security_code.as_str(), "9905");
+        assert_eq!(items[1].security_name, "■架空ゲーム");
+        assert_eq!(items[1].account.as_str(), "特定");
+    }
+
+    /// 列順を変えた複数口座 CSV でも、復元した口座見出しは銘柄コード列に置くため
+    /// 口座見出しとして判定され、両口座を取り込める
+    #[test]
+    fn test_multi_account_csv_with_reordered_columns() {
+        const HEADER_SWAPPED: &str = "銘柄名,銘柄コード,保有数量［株］,執行中［株］,(内訳　通常数量[株]),(内訳　積立数量[株]),平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
+        let csv = format!(
+            "■特定口座\n{HEADER_SWAPPED}\n\"架空資源開発\",\"9901\",\"200\",\"0\",\"200\",\"0\",\"2000\",\"400000\",\"3000\",\"50\",\"600000\",\"50.00\"\n\
+             ,,,,,,特定口座合計,\"400000\",,,\"600000\",\"50.00\"\n\
+             ■NISA口座\n{HEADER_SWAPPED}\n\"架空ゲーム\",\"9905\",\"1000\",\"0\",\"1000\",\"0\",\"5000\",\"5000000\",\"7000\",\"100\",\"7000000\",\"40.00\"\n\
+             ,,,,,,NISA口座合計,\"5000000\",,,\"7000000\",\"40.00\"\n"
+        );
+        let table =
+            pipeline::parse_csv_with_config(csv.as_bytes(), &AssetBalanceDomain::CSV_CONFIG)
+                .unwrap();
+        let (items, errors) = AssetBalanceDomain::transform_rows(&table);
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].security_code.as_str(), "9901");
+        assert_eq!(items[0].account.as_str(), "特定");
+        assert_eq!(items[1].security_code.as_str(), "9905");
+        assert_eq!(items[1].account.as_str(), "NISA");
     }
 
     #[test]
@@ -793,7 +891,7 @@ mod tests {
                     .map(|item| {
                         (
                             item.security_code.as_str().to_string(),
-                            item.account.as_ref().map(|a| a.as_str().to_string()),
+                            item.account.as_str().to_string(),
                         )
                     })
                     .collect::<Vec<_>>(),
@@ -814,8 +912,8 @@ mod tests {
         assert_eq!(
             items,
             [
-                ("9931".to_string(), Some("特定".to_string())),
-                ("9932".to_string(), Some("特定".to_string())),
+                ("9931".to_string(), "特定".to_string()),
+                ("9932".to_string(), "特定".to_string()),
             ]
         );
 
@@ -826,26 +924,20 @@ mod tests {
         assert_eq!(
             items,
             [
-                ("9931".to_string(), Some("特定".to_string())),
-                ("9932".to_string(), Some("特定".to_string())),
+                ("9931".to_string(), "特定".to_string()),
+                ("9932".to_string(), "特定".to_string()),
             ]
         );
 
-        // 口座名の取れない見出しは現在口座をリセットする
+        // 口座名の取れない見出しは現在口座をリセットするため、後続行は口座不明の行エラーになる
         let (items, errors) =
             accounts_and_errors(&["■特定口座", HEADER, TEST_ROW_1, "■メモ", HEADER, TEST_ROW_2]);
-        assert_eq!(errors, 0);
-        assert_eq!(
-            items,
-            [
-                ("9931".to_string(), Some("特定".to_string())),
-                ("9932".to_string(), None),
-            ]
-        );
+        assert_eq!(errors, 1);
+        assert_eq!(items, [("9931".to_string(), "特定".to_string()),]);
 
         // 見出し直後の列見出し繰り返しは取り込み行にならない
         let (items, errors) = accounts_and_errors(&["■特定口座", HEADER, HEADER, TEST_ROW_1]);
         assert_eq!(errors, 0);
-        assert_eq!(items, [("9931".to_string(), Some("特定".to_string())),]);
+        assert_eq!(items, [("9931".to_string(), "特定".to_string()),]);
     }
 }
