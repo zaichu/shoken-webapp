@@ -224,8 +224,7 @@ async fn rotate_session_via_function(
     device_hash: Option<&[u8]>,
 ) -> Result<SessionToken, DbError> {
     let token = SessionToken::new();
-    let device_bind =
-        device_hash.map_or_else(|| Bind::Null, |hash| Bind::Bytes(hash.to_vec()));
+    let device_bind = device_hash.map_or_else(|| Bind::Null, |hash| Bind::Bytes(hash.to_vec()));
     crate::db::query(
         "SELECT auth_rotate_session($1, $2, $3)",
         vec![Bind::from(user_id), Bind::Bytes(token.hash()), device_bind],
