@@ -17,7 +17,7 @@ fn dividend(code: &str, name: &str) -> ReceiptRow {
         taxes: dec!(609),
         net_amount_received: dec!(2391),
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     })
 }
 
@@ -179,7 +179,7 @@ fn investment_amount_is_price_times_shares() {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(dec!(2550)),
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     };
     assert_eq!(investment_amount(&row), 250_000.0);
 }

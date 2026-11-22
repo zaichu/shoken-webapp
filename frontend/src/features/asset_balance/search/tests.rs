@@ -48,7 +48,7 @@ fn balance(row: &Row) -> AssetBalance {
         price_as_of: None,
         prev_close: None,
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     }
 }
 

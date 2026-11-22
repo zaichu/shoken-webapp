@@ -7,7 +7,6 @@ const LAST_YEAR = THIS_YEAR - 1;
 const HAS_PREV_CLOSE = {
   id: 'asset-balance-1',
   created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-  updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   security_code: '9904',
   security_name: '架空自動車',
   shares: 100,
@@ -22,7 +21,6 @@ const HAS_PREV_CLOSE = {
 const NO_PREV_CLOSE = {
   id: 'asset-balance-2',
   created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-  updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   security_code: '9914',
   security_name: '架空エレクトロニクス',
   shares: 50,

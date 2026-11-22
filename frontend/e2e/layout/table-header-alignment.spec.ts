@@ -17,7 +17,6 @@ const STOCK_NAMES = [
 const STOCKS = Array.from({ length: 12 }, (_, i) => ({
   id: `asset-balance-${i}`,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: String(9900 + i),
   security_name: `${STOCK_NAMES[i % STOCK_NAMES.length]}${i}号`,
   shares: 100 * (i + 1),
@@ -33,7 +32,6 @@ const STOCKS = Array.from({ length: 12 }, (_, i) => ({
 const FUNDS = Array.from({ length: 8 }, (_, i) => ({
   id: `fund-${i}`,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   fund_name: '架空インデックス 全世界株式（オール・ワールド）投信ファンド第3号',
   account: i % 2 === 0 ? '特定・一般' : 'NISA',
   dividends_course: '再投資型',
@@ -67,7 +65,6 @@ const DIVIDENDS = Array.from({ length: 12 }, (_, i) => ({
   taxes: 609 + i * 250,
   net_amount_received: 2391 + i * 984,
   created_at: '2024-03-01T00:00:00Z',
-  updated_at: '2024-03-01T00:00:00Z',
 }));
 
 const DOMESTIC_STOCKS = Array.from({ length: 12 }, (_, i) => ({
@@ -85,7 +82,6 @@ const DOMESTIC_STOCKS = Array.from({ length: 12 }, (_, i) => ({
   taxes: 6090 - i * 400,
   realized_profit_and_loss_after_tax: 23910 - i * 2100,
   created_at: '2024-05-10T00:00:00Z',
-  updated_at: '2024-05-10T00:00:00Z',
 }));
 
 const MUTUALFUNDS = Array.from({ length: 12 }, (_, i) => ({
@@ -104,7 +100,6 @@ const MUTUALFUNDS = Array.from({ length: 12 }, (_, i) => ({
   taxes: 6090 - i * 350,
   realized_profit_and_loss_after_tax: 23910 - i * 1450,
   created_at: '2024-04-02T00:00:00Z',
-  updated_at: '2024-04-02T00:00:00Z',
 }));
 
 async function mockApi(page: Page) {

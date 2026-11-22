@@ -7,7 +7,6 @@ test.use({ viewport: { width: 390, height: 844 } });
 const SYN_GAME = {
   id: 'asset-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9905',
   security_name: '架空ゲーム株式会社',
   shares: 1000,
@@ -21,7 +20,6 @@ const SYN_GAME = {
 const BALANCES = Array.from({ length: 32 }, (_, i) => ({
   id: `asset-balance-${i + 1}`,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: String(9930 + i),
   security_name: `架空ホールディングス${i + 1}号長期運用ファンド`,
   shares: 100 + i * 37,
@@ -44,7 +42,6 @@ const DIVIDENDS = Array.from({ length: 30 }, (_, i) => ({
   taxes: 609 + i * 20,
   net_amount_received: 2391 + i * 80,
   created_at: '2026-03-01T00:00:00Z',
-  updated_at: '2026-03-01T00:00:00Z',
 }));
 
 async function mockBase(page: Page) {

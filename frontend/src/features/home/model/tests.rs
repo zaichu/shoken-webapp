@@ -14,8 +14,7 @@ fn stock(code: &str, name: &str, shares: i64, price: i64, purchase: i64) -> Asse
         "daily_change": 0,
         "price_as_of": "2026-10-17",
         "prev_close": price,
-        "created_at": "",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": ""
     }))
     .unwrap()
 }
@@ -37,8 +36,7 @@ fn fund(name: &str, account: &str, market: i64, pnl: i64) -> FundBalance {
         "profit_loss_rate": 5.5,
         "total_return": null,
         "price_as_of": "2026-10-17",
-        "created_at": "",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": ""
     }))
     .unwrap()
 }
@@ -60,8 +58,7 @@ fn dividend_with_tax(date: &str, net: i64, before: i64, tax: i64) -> Dividend {
         "dividends_before_tax": before,
         "taxes": tax,
         "net_amount_received": net,
-        "created_at": "",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": ""
     }))
     .unwrap()
 }

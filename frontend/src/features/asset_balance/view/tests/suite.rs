@@ -879,7 +879,6 @@ fn fund_saved_row(
         "nav_is_latest": latest,
         "expected_nav_date": null,
         "created_at": "2026-10-17T00:00:00Z",
-        "updated_at": "2026-10-18T00:00:00Z",
     }))
     .unwrap()
 }

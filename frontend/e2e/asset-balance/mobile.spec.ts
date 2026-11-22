@@ -5,7 +5,6 @@ import { csvRow } from '../support/csv-page';
 const SYN_AUTO = {
   id: 'asset-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9904',
   security_name: '架空自動車',
   shares: 100,
@@ -18,7 +17,6 @@ const SYN_AUTO = {
 const SYN_ELECTRONICS = {
   id: 'asset-balance-2',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9914',
   security_name: '架空エレクトロニクス',
   shares: 50,
@@ -31,7 +29,6 @@ const SYN_ELECTRONICS = {
 const SYN_TELECOM = {
   id: 'asset-balance-3',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9910',
   security_name: '架空電信電話',
   shares: 200,

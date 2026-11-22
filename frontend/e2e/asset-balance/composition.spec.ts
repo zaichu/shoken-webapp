@@ -5,7 +5,6 @@ function holding(index: number, purchase: number) {
   return {
     id: `asset-balance-${index}`,
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: `99${String(index).padStart(2, '0')}`,
     security_name: `銘柄${String(index).padStart(2, '0')}`,
     shares: 100,
@@ -128,7 +127,6 @@ function groupFund(
   return {
     id,
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name,
     dividends_course: '再投資型',
     account,

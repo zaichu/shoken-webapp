@@ -28,7 +28,6 @@ const DIVIDEND_ROW = {
   taxes: '609',
   net_amount_received: '2391',
   created_at: '2024-03-01T00:00:00Z',
-  updated_at: '2024-03-01T00:00:00Z',
 };
 
 const NEGATIVE_DOMESTIC_ROW = {
@@ -46,13 +45,11 @@ const NEGATIVE_DOMESTIC_ROW = {
   taxes: 0,
   realized_profit_and_loss_after_tax: -8000,
   created_at: '2024-02-01T00:00:00Z',
-  updated_at: '2024-02-01T00:00:00Z',
 };
 
 const ASSET_ROW = {
   id: 'asset-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9904',
   security_name: '架空自動車',
   shares: 100,
@@ -67,7 +64,6 @@ const ASSET_ROW = {
 const FUND_ROW = {
   id: 'fund-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   fund_name: '架空バランスファンド',
   account: '特定',
   dividends_course: '受取型',

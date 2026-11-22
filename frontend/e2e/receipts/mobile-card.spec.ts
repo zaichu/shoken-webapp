@@ -17,7 +17,6 @@ const DIVIDEND = {
   taxes: 609,
   net_amount_received: 2391,
   created_at: '2024-03-01T00:00:00Z',
-  updated_at: '2024-03-01T00:00:00Z',
 };
 
 const FUND = {
@@ -35,7 +34,6 @@ const FUND = {
   taxes: 406,
   realized_profit_and_loss_after_tax: 1594,
   created_at: '2024-02-01T00:00:00Z',
-  updated_at: '2024-02-01T00:00:00Z',
 };
 
 const DOMESTIC = {
@@ -53,7 +51,6 @@ const DOMESTIC = {
   taxes: 1015,
   realized_profit_and_loss_after_tax: 3985,
   created_at: '2024-02-01T00:00:00Z',
-  updated_at: '2024-02-01T00:00:00Z',
 };
 
 async function mockApi(page: Page) {

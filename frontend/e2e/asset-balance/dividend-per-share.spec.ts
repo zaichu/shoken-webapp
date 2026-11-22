@@ -5,7 +5,6 @@ import { expect, test, json, mockSession } from '../support/test';
 const WITH_DIVIDEND = {
   id: 'asset-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9904',
   security_name: '架空自動車',
   account: '特定',

@@ -6,7 +6,6 @@ const FUND_NAME = '架空・世界革新テクノロジー株式インデック�
 const STOCK = {
   id: 'asset-balance-detail',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9901',
   security_name: STOCK_NAME,
   account: '特定',
@@ -20,7 +19,6 @@ const STOCK = {
 const FUND = {
   id: 'fund-balance-detail',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   fund_name: FUND_NAME,
   account: '特定',
   dividends_course: '再投資型',
@@ -55,7 +53,6 @@ const RECEIPT_STOCK = {
   taxes: 427217,
   realized_profit_and_loss_after_tax: 1675971.52,
   created_at: '2026-11-20T00:00:00Z',
-  updated_at: '2026-11-20T00:00:00Z',
 };
 
 const RECEIPT_FUND = {
@@ -72,7 +69,6 @@ const RECEIPT_FUND = {
   taxes: 42722,
   realized_profit_and_loss_after_tax: 167596.85,
   created_at: '2026-11-20T00:00:00Z',
-  updated_at: '2026-11-20T00:00:00Z',
 };
 
 async function mockDetails(page: Page) {

@@ -31,7 +31,7 @@ impl crate::db::FromRow for AssetBalance {
                 .try_get::<_, Option<crate::db::Numeric>>("prev_close")?
                 .map(|n| n.0),
             created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
+            updated_at: Some(row.try_get("updated_at")?),
         })
     }
 }

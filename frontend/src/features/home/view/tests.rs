@@ -45,8 +45,7 @@ fn test_dividend(code: &str, net: i64, before: i64, tax: i64) -> Dividend {
         "dividends_before_tax": before,
         "taxes": tax,
         "net_amount_received": net,
-        "created_at": "",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": ""
     }))
     .unwrap()
 }

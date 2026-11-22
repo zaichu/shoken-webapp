@@ -7,7 +7,6 @@ const STOCKS = [
   {
     id: 'asset-balance-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9904',
     security_name: '架空自動車',
     shares: 100,
@@ -32,7 +31,6 @@ const DIVIDENDS = [
     taxes: 609,
     net_amount_received: 2391,
     created_at: '2024-03-01T00:00:00Z',
-    updated_at: '2024-03-01T00:00:00Z',
   },
 ];
 

@@ -15,7 +15,7 @@ fn row(code: &str) -> AssetBalance {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(dec!(2550)),
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     }
 }
 

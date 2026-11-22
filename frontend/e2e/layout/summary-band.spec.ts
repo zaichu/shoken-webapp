@@ -4,7 +4,6 @@ import { expect, test, json, paginated, MOCK_USER, mockSession } from '../suppor
 const STOCKS = Array.from({ length: 30 }, (_, i) => ({
   id: `asset-balance-${i}`,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: `99${String(10 + i).padStart(2, '0')}`,
   security_name: `架空商事株式会社${i + 1}`,
   shares: 100,
@@ -21,7 +20,6 @@ const STOCKS = Array.from({ length: 30 }, (_, i) => ({
 const FUNDS = Array.from({ length: 30 }, (_, i) => ({
   id: `fund-balance-${i}`,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   fund_name: '架空インデックス全世界株式ファンド（オール・ワールド）',
   dividends_course: null,
   account: '特定',
@@ -56,7 +54,6 @@ const DOMESTIC = Array.from({ length: 30 }, (_, i) => ({
   taxes: 7432000,
   realized_profit_and_loss_after_tax: 22145000,
   created_at: '2026-05-10T00:00:00Z',
-  updated_at: '2026-05-10T00:00:00Z',
 }));
 
 const MUTUALFUNDS = Array.from({ length: 30 }, (_, i) => ({
@@ -75,7 +72,6 @@ const MUTUALFUNDS = Array.from({ length: 30 }, (_, i) => ({
   taxes: 7432000,
   realized_profit_and_loss_after_tax: 22145000,
   created_at: '2026-04-02T00:00:00Z',
-  updated_at: '2026-04-02T00:00:00Z',
 }));
 
 const DIVIDENDS = Array.from({ length: 30 }, (_, i) => ({
@@ -92,7 +88,6 @@ const DIVIDENDS = Array.from({ length: 30 }, (_, i) => ({
   taxes: 3143575,
   net_amount_received: 9430725,
   created_at: '2026-03-01T00:00:00Z',
-  updated_at: '2026-03-01T00:00:00Z',
 }));
 
 async function mockApi(context: BrowserContext) {

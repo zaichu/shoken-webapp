@@ -877,7 +877,7 @@ fn domestic(
         taxes,
         realized_profit_and_loss_after_tax: profit - taxes,
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     }
 }
 
@@ -899,7 +899,7 @@ fn dividend(
         taxes,
         net_amount_received: net,
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     }
 }
 
@@ -934,7 +934,7 @@ fn mutual_fund(
         realized_profit_and_loss_after_tax: after_tax,
         dividends: None,
         created_at: String::new(),
-        updated_at: String::new(),
+        updated_at: None,
     }
 }
 

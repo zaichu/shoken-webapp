@@ -278,8 +278,7 @@ fn decimal_precision_without_user_id() {
                 "realized_profit_and_loss": 10000.1,
                 "taxes": 2031.5,
                 "realized_profit_and_loss_after_tax": 7968.6,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
+                "created_at": "2024-01-15T01:23:45Z"
             }],
             "total": 1,
             "page": 1,
@@ -347,8 +346,7 @@ fn other_endpoints_deserialize_numbers() {
                 "dividends_before_tax": 3000,
                 "taxes": 609,
                 "net_amount_received": 2391,
-                "created_at": "2024-03-01T00:00:00Z",
-                "updated_at": "2024-03-01T00:00:00Z"
+                "created_at": "2024-03-01T00:00:00Z"
             }],
             "total": 1,
             "page": 1,
@@ -376,8 +374,7 @@ fn other_endpoints_deserialize_numbers() {
                 "realized_profit_and_loss": 12000,
                 "taxes": 2437,
                 "realized_profit_and_loss_after_tax": 9563,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
+                "created_at": "2024-01-15T01:23:45Z"
             }],
             "total": 1,
             "page": 1,
@@ -400,8 +397,7 @@ fn other_endpoints_deserialize_numbers() {
                 "total_purchase_amount": 500050,
                 "current_price": 6000,
                 "daily_change": 100.25,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
+                "created_at": "2024-01-15T01:23:45Z"
             }],
             "total": 1,
             "page": 1,

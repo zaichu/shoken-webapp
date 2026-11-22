@@ -478,8 +478,7 @@ fn dividend_cells_match_columns_and_formatting() {
         "dividends_before_tax": 3000,
         "taxes": 609,
         "net_amount_received": 2391,
-        "created_at": "2024-03-01T00:00:00Z",
-        "updated_at": "2024-03-01T00:00:00Z"
+        "created_at": "2024-03-01T00:00:00Z"
     }))
     .expect("deserialize");
     let cells = ReceiptItem::Dividend(row).cells();

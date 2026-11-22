@@ -2632,8 +2632,7 @@
           "total_purchase_amount",
           "current_price",
           "daily_change",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -2693,8 +2692,12 @@
             "format": "double"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3033,8 +3036,7 @@
           "dividends_before_tax",
           "taxes",
           "net_amount_received",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3082,8 +3084,12 @@
             "format": "double"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3202,8 +3208,7 @@
           "realized_profit_and_loss",
           "taxes",
           "realized_profit_and_loss_after_tax",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3260,8 +3265,12 @@
             "format": "date"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3361,8 +3370,7 @@
           "profit_loss_rate",
           "total_return",
           "price_as_of",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3454,8 +3462,12 @@
             "format": "double"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3650,8 +3662,7 @@
           "realized_profit_and_loss",
           "taxes",
           "realized_profit_and_loss_after_tax",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3715,8 +3726,12 @@
             "format": "date"
           },
           "updated_at": {
-            "type": "string",
-            "format": "date-time"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3867,8 +3882,7 @@
                 "total_purchase_amount",
                 "current_price",
                 "daily_change",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -3928,8 +3942,12 @@
                   "format": "double"
                 },
                 "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4020,8 +4038,7 @@
                 "dividends_before_tax",
                 "taxes",
                 "net_amount_received",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4069,8 +4086,12 @@
                   "format": "double"
                 },
                 "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4151,8 +4172,7 @@
                 "realized_profit_and_loss",
                 "taxes",
                 "realized_profit_and_loss_after_tax",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4209,8 +4229,12 @@
                   "format": "date"
                 },
                 "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4292,8 +4316,7 @@
                 "profit_loss_rate",
                 "total_return",
                 "price_as_of",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4385,8 +4408,12 @@
                   "format": "double"
                 },
                 "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4481,8 +4508,7 @@
                 "realized_profit_and_loss",
                 "taxes",
                 "realized_profit_and_loss_after_tax",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4546,8 +4572,12 @@
                   "format": "date"
                 },
                 "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
