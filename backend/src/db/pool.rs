@@ -1,10 +1,10 @@
-use super::error::{DbError, DbFuture, Executor, db_err, db_future, typed_params};
+use super::error::{self, DbError, DbFuture, Executor};
 use super::rtt::{DbRttConfig, DbRttContext, DbRttOrigin, DbTimer};
-use super::tag::query_tag;
+use super::tag;
 #[cfg(not(target_arch = "wasm32"))]
-use super::tls::{build_tls_connector, tls_mode_from_url};
+use super::tls;
 #[cfg(not(target_arch = "wasm32"))]
-use super::url::{sanitize_database_url, validate_database_url};
+use super::url;
 use std::sync::Arc;
 
 /// コネクションプール（ホスト）/ 共有クライアント（wasm）のハンドル。
@@ -39,13 +39,13 @@ pub(crate) enum DbInner {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn connect_pool_lazy(database_url: &str, max_connections: u32) -> Result<Db, String> {
     let database_url = database_url.trim();
-    validate_database_url(database_url)?;
-    let tls_mode = tls_mode_from_url(database_url)?;
-    let sanitized_url = sanitize_database_url(database_url)?;
+    url::validate_database_url(database_url)?;
+    let tls_mode = tls::tls_mode_from_url(database_url)?;
+    let sanitized_url = url::sanitize_database_url(database_url)?;
     let config = sanitized_url
         .parse::<tokio_postgres::Config>()
         .map_err(|e| format!("DB 接続設定の解析に失敗しました: {e}"))?;
-    let tls = build_tls_connector(&tls_mode)?;
+    let tls = tls::build_tls_connector(&tls_mode)?;
     let manager = deadpool_postgres::Manager::from_config(
         config,
         tls,
@@ -97,7 +97,8 @@ impl Db {
 
 #[cfg(target_arch = "wasm32")]
 mod worker_db {
-    use super::{DbError, WorkerDb, db_err};
+    use super::super::error::{self, DbError};
+    use super::WorkerDb;
     use std::rc::Rc;
     use tokio_postgres::Client;
 
@@ -116,10 +117,10 @@ mod worker_db {
         let (client, connection) = config
             .connect_raw(socket, worker::postgres_tls::PassthroughTls)
             .await
-            .map_err(|e| db_err("connect", "", e))?;
+            .map_err(|e| error::db_err("connect", "", e))?;
         wasm_bindgen_futures::spawn_local(async move {
             if let Err(e) = connection.await {
-                db_err("connection", "", e);
+                error::db_err("connection", "", e);
             }
         });
         Ok(client)
@@ -165,7 +166,7 @@ impl Executor for Db {
         sql: &'a str,
         params: &'a [super::bind::Bind],
     ) -> DbFuture<'a, Result<Vec<tokio_postgres::Row>, DbError>> {
-        db_future(async move {
+        error::db_future(async move {
             let sample_every = self.rtt.sample_every;
             let rtt_context = self.rtt_context;
             // 計時は接続取得の後に開始する。Worker の Db はリクエストごとに作られ、
@@ -180,10 +181,10 @@ impl Executor for Db {
                         .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
                     let timer = DbTimer::start();
                     let out = obj
-                        .query_typed(sql, &typed_params(params))
+                        .query_typed(sql, &error::typed_params(params))
                         .await
-                        .map_err(|e| db_err("query", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("query", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -191,10 +192,10 @@ impl Executor for Db {
                     let client = db.client().await?;
                     let timer = DbTimer::start();
                     let out = client
-                        .query_typed(sql, &typed_params(params))
+                        .query_typed(sql, &error::typed_params(params))
                         .await
-                        .map_err(|e| db_err("query", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("query", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
             }
@@ -206,7 +207,7 @@ impl Executor for Db {
         sql: &'a str,
         params: &'a [super::bind::Bind],
     ) -> DbFuture<'a, Result<u64, DbError>> {
-        db_future(async move {
+        error::db_future(async move {
             let sample_every = self.rtt.sample_every;
             let rtt_context = self.rtt_context;
             match &*self.inner {
@@ -218,10 +219,10 @@ impl Executor for Db {
                         .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
                     let timer = DbTimer::start();
                     let out = obj
-                        .execute_typed(sql, &typed_params(params))
+                        .execute_typed(sql, &error::typed_params(params))
                         .await
-                        .map_err(|e| db_err("execute", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("execute", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -229,10 +230,10 @@ impl Executor for Db {
                     let client = db.client().await?;
                     let timer = DbTimer::start();
                     let out = client
-                        .execute_typed(sql, &typed_params(params))
+                        .execute_typed(sql, &error::typed_params(params))
                         .await
-                        .map_err(|e| db_err("execute", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("execute", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
             }
@@ -240,7 +241,7 @@ impl Executor for Db {
     }
 
     fn batch_execute<'a>(&'a self, sql: &'a str) -> DbFuture<'a, Result<(), DbError>> {
-        db_future(async move {
+        error::db_future(async move {
             let sample_every = self.rtt.sample_every;
             let rtt_context = self.rtt_context;
             match &*self.inner {
@@ -254,8 +255,8 @@ impl Executor for Db {
                     let out = obj
                         .batch_execute(sql)
                         .await
-                        .map_err(|e| db_err("batch", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("batch", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -265,8 +266,8 @@ impl Executor for Db {
                     let out = client
                         .batch_execute(sql)
                         .await
-                        .map_err(|e| db_err("batch", sql, e));
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                        .map_err(|e| error::db_err("batch", sql, e));
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 }
             }

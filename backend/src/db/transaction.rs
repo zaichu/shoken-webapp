@@ -1,9 +1,9 @@
 use super::bind::Bind;
-use super::error::{DbError, DbFuture, Executor, db_err, db_future, typed_params};
+use super::error::{self, DbError, DbFuture, Executor};
 use super::pool::{Db, DbInner};
-use super::query::query;
+use super::query;
 use super::rtt::{DbRttConfig, DbRttContext, DbTimer};
-use super::tag::query_tag;
+use super::tag;
 
 impl Db {
     /// トランザクションを開始する。`BEGIN` は batch_execute で送り、
@@ -91,12 +91,12 @@ impl TxConn {
             Self::Native(obj) => obj
                 .batch_execute(sql)
                 .await
-                .map_err(|e| db_err("batch", sql, e)),
+                .map_err(|e| error::db_err("batch", sql, e)),
             #[cfg(target_arch = "wasm32")]
             Self::Wasm(client) => client
                 .batch_execute(sql)
                 .await
-                .map_err(|e| db_err("batch", sql, e)),
+                .map_err(|e| error::db_err("batch", sql, e)),
         }
     }
 
@@ -110,7 +110,7 @@ impl TxConn {
                 if let Ok(handle) = tokio::runtime::Handle::try_current() {
                     handle.spawn(async move {
                         if let Err(e) = obj.batch_execute("ROLLBACK").await {
-                            db_err("rollback", "ROLLBACK", e);
+                            error::db_err("rollback", "ROLLBACK", e);
                         }
                         drop(obj);
                     });
@@ -122,7 +122,7 @@ impl TxConn {
             Self::Wasm(client) => {
                 wasm_bindgen_futures::spawn_local(async move {
                     if let Err(e) = client.batch_execute("ROLLBACK").await {
-                        db_err("rollback", "ROLLBACK", e);
+                        error::db_err("rollback", "ROLLBACK", e);
                     }
                     drop(client);
                 });
@@ -145,7 +145,7 @@ impl Tx {
         &mut self,
         user_id: shared::value::UserId,
     ) -> Result<(), DbError> {
-        query("SELECT app_enter($1)", vec![Bind::from(user_id)])
+        query::query("SELECT app_enter($1)", vec![Bind::from(user_id)])
             .execute(&mut *self)
             .await?;
         Ok(())
@@ -155,7 +155,7 @@ impl Tx {
         &mut self,
         user_id: shared::value::UserId,
     ) -> Result<(), DbError> {
-        query(
+        query::query(
             "SELECT set_config('app.current_user_id', $1, true)",
             vec![Bind::from(user_id.to_string())],
         )
@@ -165,7 +165,7 @@ impl Tx {
     }
 
     pub(crate) async fn set_local_restricted(&mut self) -> Result<(), DbError> {
-        query("SELECT app_enter(NULL::uuid)", vec![])
+        query::query("SELECT app_enter(NULL::uuid)", vec![])
             .execute(&mut *self)
             .await?;
         Ok(())
@@ -207,7 +207,7 @@ macro_rules! impl_executor_for_tx {
                 sql: &'a str,
                 params: &'a [Bind],
             ) -> DbFuture<'a, Result<Vec<tokio_postgres::Row>, DbError>> {
-                db_future(async move {
+                error::db_future(async move {
                     let timer = DbTimer::start();
                     let sample_every = self.rtt.sample_every;
                     let rtt_context = (**self).rtt_context;
@@ -217,16 +217,16 @@ macro_rules! impl_executor_for_tx {
                     let out = match conn {
                         #[cfg(not(target_arch = "wasm32"))]
                         TxConn::Native(obj) => obj
-                            .query_typed(sql, &typed_params(params))
+                            .query_typed(sql, &error::typed_params(params))
                             .await
-                            .map_err(|e| db_err("query", sql, e)),
+                            .map_err(|e| error::db_err("query", sql, e)),
                         #[cfg(target_arch = "wasm32")]
                         TxConn::Wasm(client) => client
-                            .query_typed(sql, &typed_params(params))
+                            .query_typed(sql, &error::typed_params(params))
                             .await
-                            .map_err(|e| db_err("query", sql, e)),
+                            .map_err(|e| error::db_err("query", sql, e)),
                     };
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 })
             }
@@ -236,7 +236,7 @@ macro_rules! impl_executor_for_tx {
                 sql: &'a str,
                 params: &'a [Bind],
             ) -> DbFuture<'a, Result<u64, DbError>> {
-                db_future(async move {
+                error::db_future(async move {
                     let timer = DbTimer::start();
                     let sample_every = self.rtt.sample_every;
                     let rtt_context = (**self).rtt_context;
@@ -246,22 +246,22 @@ macro_rules! impl_executor_for_tx {
                     let out = match conn {
                         #[cfg(not(target_arch = "wasm32"))]
                         TxConn::Native(obj) => obj
-                            .execute_typed(sql, &typed_params(params))
+                            .execute_typed(sql, &error::typed_params(params))
                             .await
-                            .map_err(|e| db_err("execute", sql, e)),
+                            .map_err(|e| error::db_err("execute", sql, e)),
                         #[cfg(target_arch = "wasm32")]
                         TxConn::Wasm(client) => client
-                            .execute_typed(sql, &typed_params(params))
+                            .execute_typed(sql, &error::typed_params(params))
                             .await
-                            .map_err(|e| db_err("execute", sql, e)),
+                            .map_err(|e| error::db_err("execute", sql, e)),
                     };
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 })
             }
 
             fn batch_execute<'a>(&'a self, sql: &'a str) -> DbFuture<'a, Result<(), DbError>> {
-                db_future(async move {
+                error::db_future(async move {
                     let timer = DbTimer::start();
                     let sample_every = self.rtt.sample_every;
                     let rtt_context = (**self).rtt_context;
@@ -269,7 +269,7 @@ macro_rules! impl_executor_for_tx {
                         return Err(DbError::TransactionUnavailable);
                     };
                     let out = conn.batch_execute(sql).await;
-                    timer.finish(query_tag(sql), sample_every, rtt_context);
+                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
                     out
                 })
             }

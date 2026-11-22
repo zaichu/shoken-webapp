@@ -1,5 +1,5 @@
 use super::bind::Bind;
-use super::tag::query_tag;
+use super::tag;
 use postgres_types::{ToSql, Type};
 use std::pin::Pin;
 
@@ -126,7 +126,7 @@ impl DbError {
             .map_or("-", tokio_postgres::error::SqlState::code);
         let constraint = pg.and_then(|e| e.constraint()).unwrap_or("-");
         let routine = pg.and_then(|e| e.routine()).unwrap_or("-");
-        let statement = query_tag(sql);
+        let statement = tag::query_tag(sql);
         #[cfg(target_arch = "wasm32")]
         worker::console_error!(
             "DB {op} 失敗 kind={kind} sqlstate={sqlstate} constraint={constraint} routine={routine} statement={statement}"
