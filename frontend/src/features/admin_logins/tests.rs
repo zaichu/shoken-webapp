@@ -1,4 +1,5 @@
 use super::*;
+use crate::support::pagination::{has_more_by_total as can_load_more, loaded_count_is_below_total};
 
 #[test]
 fn more_button_needs_successful_first_load_and_remaining_rows() {

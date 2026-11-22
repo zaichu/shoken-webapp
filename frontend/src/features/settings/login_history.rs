@@ -2,6 +2,7 @@ use crate::api::{ApiClient, ApiError};
 #[cfg(test)]
 mod tests;
 use crate::session;
+use crate::support::pagination::{fetch_data_vec, page_is_full};
 use crate::ui::badge::{Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::confirm_modal::ConfirmDeleteModal;
@@ -26,12 +27,6 @@ struct LoginHistoryEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct LoginHistoryListResponse {
-    #[serde(default)]
-    data: Vec<LoginHistoryEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct DeviceEntry {
     id: String,
     last_used_at: String,
@@ -43,23 +38,11 @@ struct DeviceEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct DeviceListResponse {
-    #[serde(default)]
-    data: Vec<DeviceEntry>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct OperationLogEntry {
     occurred_at: String,
     operation: String,
     target: String,
     count: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-struct OperationLogListResponse {
-    #[serde(default)]
-    data: Vec<OperationLogEntry>,
 }
 
 fn result_badge_variant(result: &str) -> BadgeVariant {
@@ -114,26 +97,25 @@ pub(crate) fn format_datetime(occurred_at: &str) -> String {
 const HISTORY_PAGE_SIZE: i64 = 10;
 const HISTORY_MAX_TOTAL: usize = 500;
 
+fn history_page_size() -> usize {
+    usize::try_from(HISTORY_PAGE_SIZE).unwrap_or(usize::MAX)
+}
+
 async fn fetch_history_page(limit: i64, offset: i64) -> Result<Vec<LoginHistoryEntry>, ApiError> {
     let limit_value = limit.to_string();
     let offset_value = offset.to_string();
-    ApiClient::read_client()
-        .get_json::<LoginHistoryListResponse>(
-            "/api/v1/login-history",
-            &[
-                ("limit", limit_value.as_str()),
-                ("offset", offset_value.as_str()),
-            ],
-        )
-        .await
-        .map(|response| response.data)
+    fetch_data_vec(
+        "/api/v1/login-history",
+        &[
+            ("limit", limit_value.as_str()),
+            ("offset", offset_value.as_str()),
+        ],
+    )
+    .await
 }
 
 async fn fetch_devices() -> Result<Vec<DeviceEntry>, ApiError> {
-    ApiClient::read_client()
-        .get_json::<DeviceListResponse>("/api/v1/devices", &[])
-        .await
-        .map(|response| response.data)
+    fetch_data_vec("/api/v1/devices", &[]).await
 }
 
 async fn fetch_operation_log_page(
@@ -142,16 +124,14 @@ async fn fetch_operation_log_page(
 ) -> Result<Vec<OperationLogEntry>, ApiError> {
     let limit_value = limit.to_string();
     let offset_value = offset.to_string();
-    ApiClient::read_client()
-        .get_json::<OperationLogListResponse>(
-            "/api/v1/operation-logs",
-            &[
-                ("limit", limit_value.as_str()),
-                ("offset", offset_value.as_str()),
-            ],
-        )
-        .await
-        .map(|response| response.data)
+    fetch_data_vec(
+        "/api/v1/operation-logs",
+        &[
+            ("limit", limit_value.as_str()),
+            ("offset", offset_value.as_str()),
+        ],
+    )
+    .await
 }
 
 fn operation_label(operation: &str) -> &'static str {
@@ -189,7 +169,7 @@ pub fn SectionOperationLog() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match fetch_operation_log_page(HISTORY_PAGE_SIZE, 0).await {
                 Ok(rows) => {
-                    has_more.set(usize::try_from(HISTORY_PAGE_SIZE) == Ok(rows.len()));
+                    has_more.set(page_is_full(rows.len(), history_page_size()));
                     entries.set(rows);
                     initial.set(Some(Ok(())));
                 }
@@ -207,7 +187,7 @@ pub fn SectionOperationLog() -> impl IntoView {
             let offset = i64::try_from(entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
             match fetch_operation_log_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
-                    has_more.set(usize::try_from(HISTORY_PAGE_SIZE) == Ok(rows.len()));
+                    has_more.set(page_is_full(rows.len(), history_page_size()));
                     entries.update(|all| all.extend(rows));
                 }
                 Err(error) => more_error.set(Some(error.user_message())),
@@ -318,8 +298,7 @@ pub fn SectionLoginHistory() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match fetch_history_page(HISTORY_PAGE_SIZE, 0).await {
                 Ok(rows) => {
-                    has_more
-                        .set(i64::try_from(rows.len()).unwrap_or(i64::MAX) == HISTORY_PAGE_SIZE);
+                    has_more.set(page_is_full(rows.len(), history_page_size()));
                     entries.set(rows);
                     initial.set(Some(Ok(())));
                 }
@@ -337,8 +316,7 @@ pub fn SectionLoginHistory() -> impl IntoView {
             let offset = i64::try_from(entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
             match fetch_history_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
-                    let exhausted =
-                        i64::try_from(rows.len()).unwrap_or(i64::MAX) != HISTORY_PAGE_SIZE;
+                    let exhausted = !page_is_full(rows.len(), history_page_size());
                     entries.update(|all| {
                         all.extend(rows);
                         all.truncate(HISTORY_MAX_TOTAL);

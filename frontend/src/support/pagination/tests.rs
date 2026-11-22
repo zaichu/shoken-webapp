@@ -120,3 +120,21 @@ fn huge_total_saturates_instead_of_truncating() {
     );
     assert!(page.truncated);
 }
+
+#[test]
+fn full_page_means_more_for_limit_offset_lists() {
+    assert!(page_is_full(10, 10));
+    assert!(!page_is_full(9, 10));
+    assert!(!page_is_full(0, 10));
+}
+
+#[test]
+fn total_based_more_button_needs_successful_first_load_and_remaining_rows() {
+    assert!(!has_more_by_total(false, 50, Some(64)));
+    assert!(!has_more_by_total(true, 50, None));
+    assert!(has_more_by_total(true, 50, Some(64)));
+    assert!(!has_more_by_total(true, 64, Some(64)));
+    assert!(!has_more_by_total(true, 70, Some(64)));
+    assert!(!has_more_by_total(true, usize::MAX, Some(i64::MAX)));
+    assert!(!loaded_count_is_below_total(i128::MAX, i64::MAX));
+}
