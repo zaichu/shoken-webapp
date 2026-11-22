@@ -11,7 +11,7 @@ use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
 use crate::services::domain::bulk::RowLimit;
-use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
+use crate::services::domain::facets::{FacetKind, FacetOrder, FacetSlot, FacetSpec, GroupField};
 use crate::services::domain::search::{AggregateResult, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
@@ -75,12 +75,79 @@ const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(dividends_before_tax), 0) AS tota
      COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received \
      FROM dividends";
 
-const AGGREGATE_SELECT_SQL: &str = "SELECT slot, value, value AS label, count, total_dividends_before_tax, total_taxes, total_net_amount_received FROM (SELECT CASE WHEN GROUPING(product) = 0 THEN 0 WHEN GROUPING(account) = 0 THEN 1 WHEN GROUPING(security_code) = 0 THEN 2 WHEN GROUPING(EXTRACT(YEAR FROM settlement_date)::integer::text) = 0 THEN 3 WHEN GROUPING(TO_CHAR(settlement_date, 'YYYY-MM')) = 0 THEN 4 ELSE 5 END AS slot, COALESCE(product, account, security_code, EXTRACT(YEAR FROM settlement_date)::integer::text, TO_CHAR(settlement_date, 'YYYY-MM')) AS value, COUNT(*) AS count, COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, COALESCE(SUM(taxes), 0) AS total_taxes, COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received FROM dividends";
+const SLOT_PRODUCTS: i32 = 0;
+const SLOT_ACCOUNTS: i32 = 1;
+const SLOT_SECURITIES: i32 = 2;
+const SLOT_YEARS: i32 = 3;
+const SLOT_YEAR_MONTHS: i32 = 4;
+const SLOT_TOTAL: i32 = 5;
 
-const AGGREGATE_GROUP_SQL: &str = " GROUP BY GROUPING SETS ((product), (account), (security_code), (EXTRACT(YEAR FROM settlement_date)::integer::text), (TO_CHAR(settlement_date, 'YYYY-MM')), ())";
+impl DividendDomain {
+    const fn aggregate_group_expr(spec: &FacetSpec) -> &'static str {
+        match spec.kind {
+            FacetKind::Group { field, .. } => field.as_sql_expr(),
+            FacetKind::Security { .. } => "security_code",
+        }
+    }
 
-const AGGREGATE_ORDER_SQL: &str =
-    " ) AS aggregates ORDER BY slot, CASE WHEN slot IN (3, 4) THEN value END DESC, value ASC";
+    const fn aggregate_slot(slot: FacetSlot) -> Option<i32> {
+        match slot {
+            FacetSlot::Products => Some(SLOT_PRODUCTS),
+            FacetSlot::Accounts => Some(SLOT_ACCOUNTS),
+            FacetSlot::Securities => Some(SLOT_SECURITIES),
+            FacetSlot::Years => Some(SLOT_YEARS),
+            FacetSlot::YearMonths => Some(SLOT_YEAR_MONTHS),
+            FacetSlot::Funds => None,
+        }
+    }
+
+    fn aggregate_select_sql() -> String {
+        let mut cases = String::new();
+        for spec in <Self as Search>::FACETS {
+            if let Some(slot) = Self::aggregate_slot(spec.slot) {
+                let expr = Self::aggregate_group_expr(spec);
+                cases.push_str(&format!("WHEN GROUPING({expr}) = 0 THEN {slot} "));
+            }
+        }
+        let values: Vec<&str> = <Self as Search>::FACETS
+            .iter()
+            .map(Self::aggregate_group_expr)
+            .collect();
+        format!(
+            "SELECT slot, value, value AS label, count, total_dividends_before_tax, total_taxes, total_net_amount_received FROM (SELECT CASE {cases}ELSE {SLOT_TOTAL} END AS slot, COALESCE({}) AS value, COUNT(*) AS count, COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, COALESCE(SUM(taxes), 0) AS total_taxes, COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received FROM dividends",
+            values.join(", ")
+        )
+    }
+
+    fn aggregate_group_sql() -> String {
+        let mut sets: Vec<String> = <Self as Search>::FACETS
+            .iter()
+            .map(|spec| format!("({})", Self::aggregate_group_expr(spec)))
+            .collect();
+        sets.push("()".to_string());
+        format!(" GROUP BY GROUPING SETS ({})", sets.join(", "))
+    }
+
+    fn aggregate_order_sql() -> String {
+        let mut desc = Vec::new();
+        for spec in <Self as Search>::FACETS {
+            if matches!(
+                spec.kind,
+                FacetKind::Group {
+                    order: FacetOrder::Desc,
+                    ..
+                }
+            ) && let Some(slot) = Self::aggregate_slot(spec.slot)
+            {
+                desc.push(slot.to_string());
+            }
+        }
+        format!(
+            " ) AS aggregates ORDER BY slot, CASE WHEN slot IN ({}) THEN value END DESC, value ASC",
+            desc.join(", ")
+        )
+    }
+}
 
 /// 銘柄 facet の最新名だけを取る問い合わせ。集計とは別に DISTINCT ON で最新行を選ぶ
 const LATEST_SECURITY_NAME_SQL: &str =
@@ -175,9 +242,9 @@ impl Search for DividendDomain {
             let total: i64 = count_qb.build_query_scalar().fetch_one(&mut *tx).await?;
             return Ok((total, None, None));
         }
-        let mut aggregate_qb = Self::filtered_query(AGGREGATE_SELECT_SQL, user_id, filter);
-        aggregate_qb.push(AGGREGATE_GROUP_SQL);
-        aggregate_qb.push(AGGREGATE_ORDER_SQL);
+        let mut aggregate_qb = Self::filtered_query(Self::aggregate_select_sql(), user_id, filter);
+        aggregate_qb.push(Self::aggregate_group_sql());
+        aggregate_qb.push(Self::aggregate_order_sql());
         let mut rows = aggregate_qb
             .build_query_as::<DividendAggregateRow>()
             .fetch_all(&mut *tx)
@@ -196,7 +263,7 @@ impl Search for DividendDomain {
                 .map(|(code, name)| (code.as_str(), name.as_str()))
                 .collect();
             for row in &mut rows {
-                if row.slot == 2
+                if row.slot == SLOT_SECURITIES
                     && let Some(value) = row.value.as_deref()
                     && let Some(name) = latest.get(value)
                 {
@@ -212,7 +279,7 @@ impl Search for DividendDomain {
         let mut years = Vec::new();
         let mut year_months = Vec::new();
         for row in rows {
-            if row.slot == 5 {
+            if row.slot == SLOT_TOTAL {
                 total = row.count;
                 if include_summary {
                     summary = Some(DividendSummary {
@@ -228,11 +295,11 @@ impl Search for DividendDomain {
                     count: Some(row.count),
                 };
                 match row.slot {
-                    0 => products.push(option),
-                    1 => accounts.push(option),
-                    2 => securities.push(option),
-                    3 => years.push(option),
-                    4 => year_months.push(option),
+                    SLOT_PRODUCTS => products.push(option),
+                    SLOT_ACCOUNTS => accounts.push(option),
+                    SLOT_SECURITIES => securities.push(option),
+                    SLOT_YEARS => years.push(option),
+                    SLOT_YEAR_MONTHS => year_months.push(option),
                     _ => {}
                 }
             }
@@ -399,6 +466,40 @@ mod tests {
     use crate::services::csv::pipeline::CsvImport;
 
     const HEADER: &str = csv_columns::DIVIDEND_HEADER;
+
+    #[test]
+    fn test_aggregate_sql_matches_legacy_grouping_sets() {
+        assert_eq!(
+            DividendDomain::aggregate_select_sql(),
+            "SELECT slot, value, value AS label, count, total_dividends_before_tax, total_taxes, total_net_amount_received FROM (SELECT CASE WHEN GROUPING(product) = 0 THEN 0 WHEN GROUPING(account) = 0 THEN 1 WHEN GROUPING(security_code) = 0 THEN 2 WHEN GROUPING(EXTRACT(YEAR FROM settlement_date)::integer::text) = 0 THEN 3 WHEN GROUPING(TO_CHAR(settlement_date, 'YYYY-MM')) = 0 THEN 4 ELSE 5 END AS slot, COALESCE(product, account, security_code, EXTRACT(YEAR FROM settlement_date)::integer::text, TO_CHAR(settlement_date, 'YYYY-MM')) AS value, COUNT(*) AS count, COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, COALESCE(SUM(taxes), 0) AS total_taxes, COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received FROM dividends"
+        );
+        assert_eq!(
+            DividendDomain::aggregate_group_sql(),
+            " GROUP BY GROUPING SETS ((product), (account), (security_code), (EXTRACT(YEAR FROM settlement_date)::integer::text), (TO_CHAR(settlement_date, 'YYYY-MM')), ())"
+        );
+        assert_eq!(
+            DividendDomain::aggregate_order_sql(),
+            " ) AS aggregates ORDER BY slot, CASE WHEN slot IN (3, 4) THEN value END DESC, value ASC"
+        );
+    }
+
+    #[test]
+    fn test_aggregate_slots_follow_facet_declaration() {
+        let slots: Vec<Option<i32>> = <DividendDomain as Search>::FACETS
+            .iter()
+            .map(|spec| DividendDomain::aggregate_slot(spec.slot))
+            .collect();
+        assert_eq!(
+            slots,
+            [
+                Some(SLOT_PRODUCTS),
+                Some(SLOT_ACCOUNTS),
+                Some(SLOT_SECURITIES),
+                Some(SLOT_YEARS),
+                Some(SLOT_YEAR_MONTHS)
+            ]
+        );
+    }
 
     fn preview_from_lines(lines: &[&str]) -> CsvPreviewResponse<CreateDividendRequest> {
         DividendDomain::preview_csv(lines.join("\n").as_bytes()).unwrap()
