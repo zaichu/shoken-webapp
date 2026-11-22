@@ -80,8 +80,7 @@ pub fn format_currency_with_options(
     }
 }
 
-/// 明細の行の金額(配当金・税額・税引後など)。整数はそのまま出し、
-/// 小数を持つ値は小数第2位まで0埋めして同じ列で桁がそろうようにする。
+/// 明細の行の金額。小数を持つ値は小数第2位まで0埋めして同じ列で桁をそろえる。
 #[must_use]
 pub fn format_row_amount(value: Decimal) -> String {
     if value.fract().is_zero() {

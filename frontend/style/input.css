@@ -2180,7 +2180,8 @@
   }
 
   /* ログイン履歴のスマホ行。日時は1行に保ち、場所は詰めずに1行で残す。
-     ブラウザ名側だけが縮んで折り返すが、単語の途中では割らない */
+     ブラウザ名側は内容幅を保ち、横に並ばなければ2行目全体に送る。
+     どちらでも単語の途中では割らない */
   .login-history-compact .list-row-name {
     @apply whitespace-nowrap;
   }
@@ -2194,7 +2195,7 @@
   }
 
   .login-history-compact .list-row-secondary {
-    @apply min-w-0 flex-1 text-right;
+    @apply flex-auto text-right;
     white-space: normal;
     overflow-wrap: break-word;
     word-break: keep-all;
