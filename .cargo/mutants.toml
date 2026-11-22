@@ -68,6 +68,10 @@ exclude_re = [
     "spawn_background_refresh",
     "fetch_and_cache",
     "update_cache_error",
+    # 待機時間そのものは単体テストで観測不可(本体を空にしても戻り値・型は変わらない)。
+    # 呼び出し自体は acquire_rate_slot の waited_seconds 経由で
+    # tests/db_price.rs::dividend_cache_persistence_and_rate_slot(Docker)で検証済み
+    "replace sleep_millis with",
     # 等価 mutant(演算子置換のみに限定し、関数全体の置換は対象に残す)
     # JWKS TTL ちょうどの境界(Instant::elapsed が正確に TTL に一致する時刻は作れない)
     "replace < with <= in GoogleJwksCache::get",

@@ -241,7 +241,7 @@ pub async fn refresh_stock_prices(pool: &Db, base_url: Option<String>) -> Result
     let mut failed = 0;
     for (i, code) in codes.iter().enumerate() {
         if i > 0 {
-            crate::services::dividend_cache::sleep_millis(price_cron::FETCH_GAP_MS).await;
+            price_cron::sleep_millis(price_cron::FETCH_GAP_MS).await;
         }
         match fetch_close_price(&base_url, code, latest).await {
             Ok(price) => {
