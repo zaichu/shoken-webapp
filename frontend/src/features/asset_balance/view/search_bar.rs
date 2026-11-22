@@ -4,9 +4,7 @@
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::support::list_search::SearchOption;
-use crate::ui::asset_balance::{
-    AssetDialogField, AssetDialogStack, AssetSearchLinks, AssetSearchMetaRow,
-};
+use crate::ui::asset_balance::{AssetDialogField, AssetDialogStack, AssetSearchLinks};
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
@@ -15,8 +13,8 @@ use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, SearchBox,
     SearchCount, SearchTag, SearchTextInput,
 };
-use crate::ui::search_dialog::SearchDialog;
-use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
+use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
+use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
 use crate::ui::select::Select;
 use leptos::prelude::*;
 
@@ -130,6 +128,23 @@ fn AssetConditionPopover(
     }
 }
 
+/// 文字列の選択肢を表示名付きの検索選択肢に変える。口座・分配金コースで使う
+fn search_options(
+    options: Memo<Vec<String>>,
+    to_label: fn(&str) -> &str,
+) -> Memo<Vec<SearchOption>> {
+    Memo::new(move |_| {
+        options
+            .get()
+            .into_iter()
+            .map(|value| SearchOption {
+                label: to_label(&value).to_string(),
+                value,
+            })
+            .collect()
+    })
+}
+
 /// 検索欄(タグ入力+条件を足す)。PC・スマホ共通。
 /// 条件ボタンは `conditions` に挙げた条件だけ出す
 #[component]
@@ -156,20 +171,8 @@ pub(crate) fn AssetSearchBar(
     let on_clear_all = move || search.update(|s| *s = AssetSearch::default());
     let input_value = move || search.with(|s| s.text.clone());
     let on_input = move |value: String| search.update(|s| s.text = value);
-    let to_options = |options: Memo<Vec<String>>, to_label: fn(&str) -> &str| {
-        Memo::new(move |_| {
-            options
-                .get()
-                .into_iter()
-                .map(|value| SearchOption {
-                    label: to_label(&value).to_string(),
-                    value,
-                })
-                .collect()
-        })
-    };
-    let account_options = to_options(account_options, badge::account_display_name);
-    let course_options = to_options(course_options, |value| value);
+    let account_options = search_options(account_options, badge::account_display_name);
+    let course_options = search_options(course_options, |value| value);
     let placeholder_pc = placeholder;
 
     let condition_button = move |kind: ConditionKind, node_ref: NodeRef<leptos::html::Button>| {
@@ -310,6 +313,8 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
     };
     let sheet_placeholder = placeholder;
     let sort_summary = Signal::derive(sort_summary);
+    let account_search_options = search_options(account_options, badge::account_display_name);
+    let course_search_options = search_options(course_options, |value| value);
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
@@ -331,7 +336,7 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
                 value=courses_tag
                 on_clear=move || search.update(|s| s.courses.clear())
             />
-            <AssetSearchMetaRow>
+            <SearchMetaRow>
                 <SearchCount
                     filtered=move || search_count.get().0
                     total=move || search_count.get().1
@@ -353,7 +358,7 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
                         testid="asset-csv-link".to_string()
                     />
                 </AssetSearchLinks>
-            </AssetSearchMetaRow>
+            </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {
             let sheet_text = sheet_placeholder.clone();
@@ -386,8 +391,8 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
                                 key_value=key_value
                                 key_from_value=key_from_value
                                 conditions=conditions
-                                account_options=account_options
-                                course_options=course_options
+                                account_options=account_search_options
+                                course_options=course_search_options
                                 placeholder=sheet_text.clone()
                                 on_search=do_search
                             />
@@ -409,32 +414,23 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
     key_value: fn(K) -> &'static str,
     key_from_value: fn(&str) -> Option<K>,
     conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<String>>,
-    course_options: Memo<Vec<String>>,
+    account_options: Memo<Vec<SearchOption>>,
+    course_options: Memo<Vec<SearchOption>>,
     #[prop(into)] placeholder: String,
     on_search: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let draft_text = move || draft.with(|s| s.text.clone());
     let set_draft_text = move |value: String| draft.update(|s| s.text = value);
     let search_callback = Callback::new(move |()| on_search());
-    let hint = placeholder.clone();
     view! {
         <AssetDialogStack>
-            <section aria-label=labels::SEARCH>
-                <p class="search-dialog-section-title">{labels::SEARCH}</p>
-                <div class="search-dialog-field">
-                    <SearchBox>
-                        <SearchTextInput
-                            placeholder=placeholder.clone()
-                            testid="asset-search-input"
-                            value=draft_text
-                            on_input=set_draft_text
-                            on_enter=search_callback
-                        />
-                    </SearchBox>
-                    <p class="search-dialog-hint">{hint}</p>
-                </div>
-            </section>
+            <SearchDialogQuerySection
+                placeholder=placeholder.clone()
+                testid="asset-search-input"
+                value=draft_text
+                on_input=set_draft_text
+                on_enter=search_callback
+            />
             {(!conditions.is_empty())
                 .then(|| {
                     view! {
@@ -454,51 +450,27 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
                                             ConditionKind::Course => dialog_single_value(&s.courses),
                                         })
                                     });
-                                    let label = kind.label();
                                     let testid = match kind {
                                         ConditionKind::Account => "asset-dialog-account",
                                         ConditionKind::Course => "asset-dialog-course",
                                     };
-                                    let to_label: fn(&str) -> &str = match kind {
-                                        ConditionKind::Account => badge::account_display_name,
-                                        ConditionKind::Course => |v| v,
-                                    };
                                     view! {
-                                        <div class="search-dialog-field">
-                                            <AssetDialogField label=label>
-                                                <Select
-                                                    value=Signal::derive(move || value.get())
-                                                    aria_label=label.to_string()
-                                                    testid=testid
-                                                    class="search-dialog-select".to_string()
-                                                    on_change=move |next: String| {
-                                                        draft.update(|s| match kind {
-                                                            ConditionKind::Account => {
-                                                                set_dialog_single(&mut s.accounts, next);
-                                                            }
-                                                            ConditionKind::Course => {
-                                                                set_dialog_single(&mut s.courses, next);
-                                                            }
-                                                        });
+                                        <SearchDialogSelectField
+                                            label=kind.label()
+                                            testid=testid
+                                            value=value
+                                            options=options
+                                            on_select=move |next: String| {
+                                                draft.update(|s| match kind {
+                                                    ConditionKind::Account => {
+                                                        set_dialog_single(&mut s.accounts, next);
                                                     }
-                                                >
-                                                    <option value="">{labels::ALL}</option>
-                                                    {move || {
-                                                        options
-                                                            .get()
-                                                            .into_iter()
-                                                            .map(|item| {
-                                                                let item_label = to_label(&item).to_string();
-                                                                let item_value = item.clone();
-                                                                view! {
-                                                                    <option value=item_value.clone()>{item_label}</option>
-                                                                }
-                                                            })
-                                                            .collect_view()
-                                                    }}
-                                                </Select>
-                                            </AssetDialogField>
-                                        </div>
+                                                    ConditionKind::Course => {
+                                                        set_dialog_single(&mut s.courses, next);
+                                                    }
+                                                });
+                                            }
+                                        />
                                     }
                                 })
                                 .collect_view()}

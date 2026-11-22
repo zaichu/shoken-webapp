@@ -110,11 +110,6 @@ pub fn ReceiptDialogStack(children: Children) -> impl IntoView {
 }
 
 #[component]
-pub fn ReceiptDialogFooter(children: Children) -> impl IntoView {
-    view! { <div class="flex w-full items-center justify-between gap-2">{children()}</div> }
-}
-
-#[component]
 pub fn PeriodOptionWrap(children: Children) -> impl IntoView {
     view! { <div class="mt-2 flex flex-wrap gap-1.5">{children()}</div> }
 }

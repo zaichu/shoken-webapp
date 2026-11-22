@@ -1,6 +1,9 @@
+use crate::support::list_search::SearchOption;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
 use crate::ui::labels;
+use crate::ui::search_controls::{SearchBox, SearchTextInput};
+use crate::ui::select::Select;
 use leptos::prelude::*;
 
 #[component]
@@ -47,5 +50,70 @@ pub fn SearchDialog(
                 </span>
             </div>
         </DialogShell>
+    }
+}
+
+/// ダイアログの中のキーワード入力の段。資産管理と取引明細で同じ段にする
+#[component]
+pub fn SearchDialogQuerySection(
+    #[prop(into)] placeholder: String,
+    #[prop(optional)] testid: Option<&'static str>,
+    value: impl Fn() -> String + Copy + 'static + Send + Sync,
+    on_input: impl Fn(String) + Copy + 'static + Send + Sync,
+    on_enter: Callback<()>,
+) -> impl IntoView {
+    let hint = placeholder.clone();
+    view! {
+        <section aria-label=labels::SEARCH>
+            <p class="search-dialog-section-title">{labels::SEARCH}</p>
+            <div class="search-dialog-field">
+                <SearchBox>
+                    <SearchTextInput
+                        placeholder=placeholder
+                        testid=testid.unwrap_or("")
+                        value=value
+                        on_input=on_input
+                        on_enter=on_enter
+                    />
+                </SearchBox>
+                <p class="search-dialog-hint">{hint}</p>
+            </div>
+        </section>
+    }
+}
+
+/// ダイアログの中の単一選択の段。資産管理と取引明細で同じ段にする
+#[component]
+pub fn SearchDialogSelectField(
+    label: &'static str,
+    #[prop(optional)] testid: Option<&'static str>,
+    #[prop(into)] value: Signal<String>,
+    #[prop(into)] options: Signal<Vec<SearchOption>>,
+    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    view! {
+        <div class="search-dialog-field">
+            <label class="mb-1 block text-label font-bold text-text-deep">
+                {label}
+                <Select
+                    value=value
+                    aria_label=label.to_string()
+                    testid=testid.unwrap_or("")
+                    class="search-dialog-select".to_string()
+                    on_change=on_select
+                >
+                    <option value="">{labels::ALL}</option>
+                    {move || {
+                        options
+                            .get()
+                            .into_iter()
+                            .map(|item| {
+                                view! { <option value={item.value}>{item.label}</option> }
+                            })
+                            .collect_view()
+                    }}
+                </Select>
+            </label>
+        </div>
     }
 }
