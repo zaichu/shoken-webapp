@@ -125,8 +125,7 @@ pub async fn upsert_user_rotate_session_with_login_event(
         region: region.as_deref(),
     });
     let outcome = login_event::classify_login(prior, client);
-    let session_token =
-        rotate_session_for_device_via_function(&mut tx, user.id, &device_hash).await?;
+    let session_token = rotate_session_via_function(&mut tx, user.id, Some(&device_hash)).await?;
     login_event::insert_login_event_in_tx(&mut tx, user.id, outcome, device_hash, client).await?;
     tx.commit().await?;
 
@@ -166,7 +165,7 @@ pub async fn upsert_user_and_rotate_session(
     let mut tx = pool.begin_restricted().await?;
     let user_id = upsert_user_id_via_function(&mut tx, user_info).await?;
     tx.set_local_user_id(user_id).await?;
-    let session_token = rotate_session_via_function(&mut tx, user_id).await?;
+    let session_token = rotate_session_via_function(&mut tx, user_id, None).await?;
     tx.commit().await?;
 
     Ok(session_token)
@@ -222,31 +221,14 @@ async fn upsert_user_id_via_function(
 async fn rotate_session_via_function(
     tx: &mut Tx,
     user_id: UserId,
+    device_hash: Option<&[u8]>,
 ) -> Result<SessionToken, DbError> {
     let token = SessionToken::new();
+    let device_bind =
+        device_hash.map_or_else(|| Bind::Null, |hash| Bind::Bytes(hash.to_vec()));
     crate::db::query(
         "SELECT auth_rotate_session($1, $2, $3)",
-        vec![Bind::from(user_id), Bind::Bytes(token.hash()), Bind::Null],
-    )
-    .execute(&mut *tx)
-    .await?;
-
-    Ok(token)
-}
-
-async fn rotate_session_for_device_via_function(
-    tx: &mut Tx,
-    user_id: UserId,
-    device_hash: &[u8],
-) -> Result<SessionToken, DbError> {
-    let token = SessionToken::new();
-    crate::db::query(
-        "SELECT auth_rotate_session($1, $2, $3)",
-        vec![
-            Bind::from(user_id),
-            Bind::Bytes(token.hash()),
-            Bind::Bytes(device_hash.to_vec()),
-        ],
+        vec![Bind::from(user_id), Bind::Bytes(token.hash()), device_bind],
     )
     .execute(&mut *tx)
     .await?;
