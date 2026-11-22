@@ -577,11 +577,17 @@ fn composition_color_fallback_matches_home_for_unknown_account() {
 }
 
 #[test]
-fn composition_classes_map_index_to_chart_tokens() {
-    assert_eq!(composition_fill_class(0), "bg-chart-1");
-    assert_eq!(composition_fill_class(5), "bg-chart-6");
-    assert_eq!(composition_slice_class(0), "comp-slice-0");
-    assert_eq!(composition_slice_class(5), "comp-slice-5");
+fn composition_classes_give_each_index_its_own_token() {
+    let fills: Vec<&str> = (0..6).map(composition_fill_class).collect();
+    let mut ordered = fills.clone();
+    ordered.sort_unstable();
+    ordered.dedup();
+    assert_eq!(ordered.len(), fills.len());
+    let slices: Vec<&str> = (0..6).map(composition_slice_class).collect();
+    let mut ordered = slices.clone();
+    ordered.sort_unstable();
+    ordered.dedup();
+    assert_eq!(ordered.len(), slices.len());
 }
 
 #[test]

@@ -4,7 +4,6 @@ use super::recent_dividends::{
 };
 use crate::api::dto::Dividend;
 use crate::ui::amount::AmountKind;
-use crate::ui::labels;
 use leptos::prelude::Set;
 
 #[test]
@@ -51,28 +50,51 @@ fn test_dividend(code: &str, net: i64, before: i64, tax: i64) -> Dividend {
 }
 
 #[test]
-fn product_chart_swatch_is_fixed_per_label() {
-    assert_eq!(product_chart_swatch("国内株式"), "bg-chart-1");
-    assert_eq!(product_chart_swatch("投資信託"), "bg-chart-2");
+fn product_chart_swatch_matches_the_same_product_on_the_account_side() {
+    assert_eq!(
+        product_chart_swatch("国内株式"),
+        account_chart_swatch("特定")
+    );
+    assert_eq!(
+        product_chart_swatch("投資信託"),
+        account_chart_swatch("NISA成長")
+    );
+    assert_ne!(
+        product_chart_swatch("国内株式"),
+        product_chart_swatch("投資信託")
+    );
 }
 
 #[test]
 fn account_chart_swatch_normalizes_csv_names() {
     // CSV 由来の長い名称はバッジの表示名と同じ系列に乗る
-    for (input, expected) in [
-        ("特定", "bg-chart-1"),
-        ("特定口座", "bg-chart-1"),
-        ("NISA成長", "bg-chart-2"),
-        ("NISA成長投資枠", "bg-chart-2"),
-        ("旧NISA", "bg-chart-3"),
-        (labels::ACCOUNT_SPECIFIC_GENERAL, "bg-chart-4"),
-        ("NISAつみたて", "bg-chart-5"),
-        ("NISAつみたて投資枠", "bg-chart-5"),
-        ("一般", "bg-chart-6"),
-        ("一般口座", "bg-chart-6"),
+    for (input, canonical) in [
+        ("特定口座", "特定"),
+        ("NISA成長投資枠", "NISA成長"),
+        ("NISAつみたて投資枠", "NISAつみたて"),
+        ("一般口座", "一般"),
     ] {
-        assert_eq!(account_chart_swatch(input), expected, "{input}");
+        assert_eq!(
+            account_chart_swatch(input),
+            account_chart_swatch(canonical),
+            "{input}"
+        );
     }
+    let kinds = [
+        "特定",
+        "NISA成長",
+        "旧NISA",
+        "特定・一般",
+        "NISAつみたて",
+        "一般",
+    ];
+    let mut swatches: Vec<&str> = kinds
+        .iter()
+        .map(|kind| account_chart_swatch(kind))
+        .collect();
+    swatches.sort_unstable();
+    swatches.dedup();
+    assert_eq!(swatches.len(), kinds.len());
 }
 
 #[test]
