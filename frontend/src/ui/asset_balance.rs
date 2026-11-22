@@ -183,16 +183,6 @@ pub fn FundDetailBody(children: Children) -> impl IntoView {
     view! { <div class="p-4">{children()}</div> }
 }
 
-/// スマホの件数と入口の行
-#[component]
-pub fn AssetSearchMetaRow(children: Children) -> impl IntoView {
-    view! {
-        <div class="flex w-full items-center justify-between gap-2">
-            {children()}
-        </div>
-    }
-}
-
 /// スマホの件数の横の入口の並び
 #[component]
 pub fn AssetSearchLinks(children: Children) -> impl IntoView {

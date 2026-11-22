@@ -94,6 +94,16 @@ pub fn SearchCountAndClear(
     }
 }
 
+/// スマホの件数と入口の行。資産管理と取引明細で同じ並びにする
+#[component]
+pub fn SearchMetaRow(children: Children) -> impl IntoView {
+    view! {
+        <div class="flex w-full items-center justify-between gap-2">
+            {children()}
+        </div>
+    }
+}
+
 /// 一覧の末尾の「もっと見る」。設定のログイン履歴と管理者の一覧で同じ文言・同じ配置にする
 #[component]
 pub fn ShowMoreButton(

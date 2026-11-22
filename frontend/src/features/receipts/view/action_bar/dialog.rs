@@ -5,10 +5,9 @@ use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
-use crate::ui::receipts::{ReceiptDialogFooter, ReceiptDialogLabel, ReceiptDialogStack};
-use crate::ui::search_controls::{SearchBox, SearchTextInput};
-use crate::ui::search_dialog::SearchDialog;
-use crate::ui::search_entry::MobileSearchEntryShell;
+use crate::ui::receipts::{ReceiptDialogLabel, ReceiptDialogStack};
+use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
+use crate::ui::search_entry::{MobileSearchEntryShell, SearchMetaRow};
 use crate::ui::select::Select;
 use leptos::prelude::*;
 
@@ -24,68 +23,6 @@ pub(crate) const fn receipt_date_label(tab: ReceiptsTab) -> &'static str {
     match tab {
         ReceiptsTab::Dividend => labels::PAYMENT_DATE,
         ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => labels::TRADE_DATE,
-    }
-}
-
-#[component]
-fn DialogFieldSelect(
-    label: &'static str,
-    testid: &'static str,
-    #[prop(into)] value: Signal<String>,
-    #[prop(into)] options: Signal<Vec<SearchOption>>,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
-) -> impl IntoView {
-    view! {
-        <div class="search-dialog-field">
-            <ReceiptDialogLabel>
-                {label}
-                <Select
-                    value=value
-                    aria_label=label.to_string()
-                    testid=testid
-                    class="search-dialog-select".to_string()
-                    on_change=on_select
-                >
-                    <option value="">{labels::ALL}</option>
-                    {move || {
-                        options
-                            .get()
-                            .into_iter()
-                            .map(|item| {
-                                view! { <option value={item.value}>{item.label}</option> }
-                            })
-                            .collect_view()
-                    }}
-                </Select>
-            </ReceiptDialogLabel>
-        </div>
-    }
-}
-
-#[component]
-fn DialogSearchSection(
-    draft: RwSignal<ReceiptSearch>,
-    on_search: impl Fn() + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    let draft_text = move || draft.with(|s| s.selected_queries.securities.clone());
-    let set_draft_text = move |value: String| draft.update(|s| s.set_securities_query(value));
-    let search_callback = Callback::new(move |()| on_search());
-    view! {
-        <section aria-label=labels::SEARCH>
-            <p class="search-dialog-section-title">{labels::SEARCH}</p>
-            <div class="search-dialog-field">
-                <SearchBox>
-                    <SearchTextInput
-                        placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
-                        testid="receipts-search-input"
-                        value=draft_text
-                        on_input=set_draft_text
-                        on_enter=search_callback
-                    />
-                </SearchBox>
-                <p class="search-dialog-hint">{labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)}</p>
-            </div>
-        </section>
     }
 }
 
@@ -116,7 +53,7 @@ fn DialogConditionSection(
     view! {
         <section aria-label=labels::CONDITION>
             <p class="search-dialog-section-title">{labels::CONDITION}</p>
-            <DialogFieldSelect
+            <SearchDialogSelectField
                 label=labels::PERIOD
                 testid="receipts-dialog-period"
                 value=period_value
@@ -137,7 +74,7 @@ fn DialogConditionSection(
                 (!accounts.get().is_empty())
                     .then(|| {
                         view! {
-                            <DialogFieldSelect
+                            <SearchDialogSelectField
                                 label=labels::ACCOUNT
                                 testid="receipts-dialog-account"
                                 value=account_value
@@ -160,7 +97,7 @@ fn DialogConditionSection(
                 (!products.get().is_empty())
                     .then(|| {
                         view! {
-                            <DialogFieldSelect
+                            <SearchDialogSelectField
                                 label=labels::PRODUCT
                                 testid="receipts-dialog-product"
                                 value=product_value
@@ -242,9 +179,18 @@ fn ReceiptDialogFields(
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
     on_search: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
+    let draft_text = move || draft.with(|s| s.selected_queries.securities.clone());
+    let set_draft_text = move |value: String| draft.update(|s| s.set_securities_query(value));
+    let search_callback = Callback::new(move |()| on_search());
     view! {
         <ReceiptDialogStack>
-            <DialogSearchSection draft=draft on_search=on_search />
+            <SearchDialogQuerySection
+                placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
+                testid="receipts-search-input"
+                value=draft_text
+                on_input=set_draft_text
+                on_enter=search_callback
+            />
             <DialogConditionSection
                 draft=draft
                 years=years
@@ -335,14 +281,14 @@ pub fn ReceiptsMobileSearchEntry(store: ReceiptsStore) -> impl IntoView {
             open=open
         >
             <ConditionTags search=search has_years=has_years />
-            <ReceiptDialogFooter>
+            <SearchMetaRow>
                 <ReceiptSearchCount store=store tab=tab />
                 <MoreLink
                     href="/csv".to_string()
                     label=labels::CSV_MANAGE_TITLE.to_string()
                     testid="receipts-csv-link".to_string()
                 />
-            </ReceiptDialogFooter>
+            </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {
             open.get()
