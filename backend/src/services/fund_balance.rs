@@ -18,6 +18,7 @@ use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::domain::FundNavStatus;
+use shared::normalize::normalize_security_name;
 use shared::value::{Account, UserId};
 use time::OffsetDateTime;
 
@@ -282,16 +283,8 @@ fn transform_fund_balance_row(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
 ) -> Result<Option<CreateFundBalanceRequest>, CsvRowError> {
-    let required_num = |col: &str| -> Result<Decimal, CsvRowError> {
-        util::parse_required_strict_number(row, col, row_num)
-    };
-    let optional_num = |col: &str| -> Result<Option<Decimal>, CsvRowError> {
-        util::parse_optional_dash_number(row, col, row_num)
-    };
-    let optional_str = |col: &str| -> String { util::parse_optional_dash_string(row, col) };
-
     let fund_name = util::check_max_chars(
-        shared::normalize::normalize_security_name(&optional_str("ファンド")),
+        normalize_security_name(&util::parse_optional_dash_string(row, "ファンド")),
         "ファンド",
         200,
         row_num,
@@ -299,7 +292,7 @@ fn transform_fund_balance_row(
     if fund_name.is_empty() {
         return Ok(None);
     }
-    let account_raw = optional_str("口座区分");
+    let account_raw = util::parse_optional_dash_string(row, "口座区分");
     let account = Account::try_from(account_raw.as_str()).map_err(|e| CsvRowError {
         row: row_num.get(),
         message: format!("口座区分: {e}"),
@@ -308,19 +301,31 @@ fn transform_fund_balance_row(
         fund_name,
         account,
         dividends_course: {
-            let course = optional_str("分配金コース");
+            let course = util::parse_optional_dash_string(row, "分配金コース");
             (!course.is_empty()).then_some(course)
         },
-        shares: required_num("保有数量[口]")?,
-        average_purchase_price: required_num("平均取得価額[円]")?,
-        total_purchase_amount: required_num("取得総額[円]")?,
-        base_price: required_num("基準価額[円]")?,
-        base_price_day_change: optional_num("基準価額(前日比)[円]")?,
-        base_price_month_change: optional_num("基準価額(前月比)[円]")?,
-        market_value: required_num("時価評価額[円]")?,
-        profit_loss: required_num("評価損益[円]")?,
-        profit_loss_rate: optional_num("評価損益[％]")?,
-        total_return: optional_num("トータルリターン[円]")?,
+        shares: util::parse_required_strict_number(row, "保有数量[口]", row_num)?,
+        average_purchase_price: util::parse_required_strict_number(
+            row,
+            "平均取得価額[円]",
+            row_num,
+        )?,
+        total_purchase_amount: util::parse_required_strict_number(row, "取得総額[円]", row_num)?,
+        base_price: util::parse_required_strict_number(row, "基準価額[円]", row_num)?,
+        base_price_day_change: util::parse_optional_dash_number(
+            row,
+            "基準価額(前日比)[円]",
+            row_num,
+        )?,
+        base_price_month_change: util::parse_optional_dash_number(
+            row,
+            "基準価額(前月比)[円]",
+            row_num,
+        )?,
+        market_value: util::parse_required_strict_number(row, "時価評価額[円]", row_num)?,
+        profit_loss: util::parse_required_strict_number(row, "評価損益[円]", row_num)?,
+        profit_loss_rate: util::parse_optional_dash_number(row, "評価損益[％]", row_num)?,
+        total_return: util::parse_optional_dash_number(row, "トータルリターン[円]", row_num)?,
     }))
 }
 

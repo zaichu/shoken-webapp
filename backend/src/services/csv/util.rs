@@ -287,48 +287,44 @@ pub fn parse_required_date(
     parse_date(raw).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
 }
 
-/// 必須数値を取得する。空・"-" は値なしエラーにする
 pub fn parse_required_strict_number(
     row: &CsvRowView<'_>,
     col: &str,
     row_num: RowNumber,
 ) -> Result<Decimal, CsvRowError> {
-    let trimmed = parse_optional_string(row, col).trim().to_string();
+    let trimmed = row.cell(col);
     if trimmed.is_empty() || trimmed == "-" {
         return Err(cell_error(
             row_num,
             format!("必須列 '{col}' が空または値なし"),
         ));
     }
-    parse_number(&trimmed).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
+    parse_number(trimmed).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
 }
 
-/// 任意数値を取得する。空・"-"・列なしは None、パース失敗はエラー
 pub fn parse_optional_dash_number(
     row: &CsvRowView<'_>,
     col: &str,
     row_num: RowNumber,
 ) -> Result<Option<Decimal>, CsvRowError> {
-    let trimmed = parse_optional_string(row, col).trim().to_string();
+    let trimmed = row.cell(col);
     if trimmed.is_empty() || trimmed == "-" {
         return Ok(None);
     }
-    parse_number(&trimmed)
+    parse_number(trimmed)
         .map(Some)
         .map_err(|e| cell_error(row_num, format!("{col}: {e}")))
 }
 
-/// 任意文字列を取得する。空・"-"・列なしは空文字、前後空白除去
 pub fn parse_optional_dash_string(row: &CsvRowView<'_>, col: &str) -> String {
-    let trimmed = parse_optional_string(row, col).trim().to_string();
+    let trimmed = row.cell(col);
     if trimmed.is_empty() || trimmed == "-" {
         String::new()
     } else {
-        trimmed
+        trimmed.to_string()
     }
 }
 
-/// 必須の銘柄名を取得する。正規化＋上限検証まで行う
 pub fn parse_required_normalized_string(
     row: &CsvRowView<'_>,
     col: &str,
@@ -343,7 +339,6 @@ pub fn parse_required_normalized_string(
     )
 }
 
-/// 任意の銘柄名を取得する。正規化＋上限検証まで行う
 pub fn parse_optional_normalized_string(
     row: &CsvRowView<'_>,
     col: &str,
@@ -358,7 +353,6 @@ pub fn parse_optional_normalized_string(
     )
 }
 
-/// 口座・実現損益・税導出を一括取得する
 pub fn parse_account_pnl_with_taxes(
     row: &CsvRowView<'_>,
     account_col: &str,
@@ -371,7 +365,6 @@ pub fn parse_account_pnl_with_taxes(
     Ok((account, realized_pnl, tax))
 }
 
-/// 税額合計列があれば必須数値で読み、なければ外国税・国内税の和を取る
 pub fn parse_tax_total_or_parts(
     row: &CsvRowView<'_>,
     total_col: &str,
