@@ -1,6 +1,8 @@
 use crate::models::csv_import::CsvRowError;
 use encoding_rs::SHIFT_JIS;
 use rust_decimal::Decimal;
+use shared::normalize::normalize_security_name;
+use shared::tax::{TaxBreakdown, compute_taxes};
 use shared::value::{Account, SecurityCode};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -284,6 +286,111 @@ pub fn parse_required_date(
     let raw = row.cell(col);
     parse_date(raw).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
 }
+
+/// 必須数値を取得する。空・"-" は値なしエラーにする
+pub fn parse_required_strict_number(
+    row: &CsvRowView<'_>,
+    col: &str,
+    row_num: RowNumber,
+) -> Result<Decimal, CsvRowError> {
+    let trimmed = parse_optional_string(row, col).trim().to_string();
+    if trimmed.is_empty() || trimmed == "-" {
+        return Err(cell_error(
+            row_num,
+            format!("必須列 '{col}' が空または値なし"),
+        ));
+    }
+    parse_number(&trimmed).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
+}
+
+/// 任意数値を取得する。空・"-"・列なしは None、パース失敗はエラー
+pub fn parse_optional_dash_number(
+    row: &CsvRowView<'_>,
+    col: &str,
+    row_num: RowNumber,
+) -> Result<Option<Decimal>, CsvRowError> {
+    let trimmed = parse_optional_string(row, col).trim().to_string();
+    if trimmed.is_empty() || trimmed == "-" {
+        return Ok(None);
+    }
+    parse_number(&trimmed)
+        .map(Some)
+        .map_err(|e| cell_error(row_num, format!("{col}: {e}")))
+}
+
+/// 任意文字列を取得する。空・"-"・列なしは空文字、前後空白除去
+pub fn parse_optional_dash_string(row: &CsvRowView<'_>, col: &str) -> String {
+    let trimmed = parse_optional_string(row, col).trim().to_string();
+    if trimmed.is_empty() || trimmed == "-" {
+        String::new()
+    } else {
+        trimmed
+    }
+}
+
+/// 必須の銘柄名を取得する。正規化＋上限検証まで行う
+pub fn parse_required_normalized_string(
+    row: &CsvRowView<'_>,
+    col: &str,
+    max: usize,
+    row_num: RowNumber,
+) -> Result<String, CsvRowError> {
+    check_max_chars(
+        normalize_security_name(&parse_required_string(row, col, row_num)?),
+        col,
+        max,
+        row_num,
+    )
+}
+
+/// 任意の銘柄名を取得する。正規化＋上限検証まで行う
+pub fn parse_optional_normalized_string(
+    row: &CsvRowView<'_>,
+    col: &str,
+    max: usize,
+    row_num: RowNumber,
+) -> Result<String, CsvRowError> {
+    check_max_chars(
+        normalize_security_name(&parse_optional_string(row, col)),
+        col,
+        max,
+        row_num,
+    )
+}
+
+/// 口座・実現損益・税導出を一括取得する
+pub fn parse_account_pnl_with_taxes(
+    row: &CsvRowView<'_>,
+    account_col: &str,
+    pnl_col: &str,
+    row_num: RowNumber,
+) -> Result<(Account, Decimal, TaxBreakdown), CsvRowError> {
+    let account = parse_required_account(row, account_col, row_num)?;
+    let realized_pnl = parse_required_number(row, pnl_col, row_num)?;
+    let tax = compute_taxes(&account, realized_pnl);
+    Ok((account, realized_pnl, tax))
+}
+
+/// 税額合計列があれば必須数値で読み、なければ外国税・国内税の和を取る
+pub fn parse_tax_total_or_parts(
+    row: &CsvRowView<'_>,
+    total_col: &str,
+    foreign_col: &str,
+    domestic_col: &str,
+    row_num: RowNumber,
+) -> Result<Decimal, CsvRowError> {
+    if row.has_column(total_col) {
+        return parse_required_number(row, total_col, row_num);
+    }
+    if !row.has_column(foreign_col) && !row.has_column(domestic_col) {
+        return Err(cell_error(
+            row_num,
+            CellError::MissingRequired(total_col.to_string()).to_string(),
+        ));
+    }
+    Ok(parse_optional_number(row, foreign_col, row_num)?
+        + parse_optional_number(row, domestic_col, row_num)?)
+}
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
@@ -513,6 +620,31 @@ mod tests {
                 .row,
             3
         );
+    }
+
+    #[test]
+    fn test_parse_tax_total_or_parts() {
+        let total = |pairs: &[(&str, &str)]| {
+            let (record, index) = make_row(pairs);
+            let row = CsvRowView::new(&record, &index);
+            parse_tax_total_or_parts(&row, "税額合計", "外国税", "国内税", RowNumber::new(1))
+        };
+        assert_eq!(
+            total(&[
+                ("税額合計", "3,656"),
+                ("外国税", "500"),
+                ("国内税", "2,031")
+            ]),
+            Ok(dec!(3656))
+        );
+        assert_eq!(
+            total(&[("外国税", "500"), ("国内税", "2,031")]),
+            Ok(dec!(2531))
+        );
+        assert_eq!(total(&[("外国税", "500")]), Ok(dec!(500)));
+        assert_eq!(total(&[("国内税", "2,031")]), Ok(dec!(2031)));
+        let err = total(&[("数量", "100")]).unwrap_err();
+        assert_eq!((err.row, err.message.contains("税額合計")), (1, true));
     }
 
     #[test]

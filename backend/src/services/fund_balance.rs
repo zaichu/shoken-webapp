@@ -18,7 +18,6 @@ use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::domain::FundNavStatus;
-use shared::normalize::normalize_security_name;
 use shared::value::{Account, UserId};
 use time::OffsetDateTime;
 
@@ -284,44 +283,15 @@ fn transform_fund_balance_row(
     row_num: RowNumber,
 ) -> Result<Option<CreateFundBalanceRequest>, CsvRowError> {
     let required_num = |col: &str| -> Result<Decimal, CsvRowError> {
-        let raw = util::parse_optional_string(row, col);
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed == "-" {
-            return Err(CsvRowError {
-                row: row_num.get(),
-                message: format!("必須列 '{col}' が空または値なし"),
-            });
-        }
-        util::parse_number(trimmed).map_err(|e| CsvRowError {
-            row: row_num.get(),
-            message: format!("{col}: {e}"),
-        })
+        util::parse_required_strict_number(row, col, row_num)
     };
     let optional_num = |col: &str| -> Result<Option<Decimal>, CsvRowError> {
-        let raw = util::parse_optional_string(row, col);
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed == "-" {
-            return Ok(None);
-        }
-        util::parse_number(trimmed)
-            .map(Some)
-            .map_err(|e| CsvRowError {
-                row: row_num.get(),
-                message: format!("{col}: {e}"),
-            })
+        util::parse_optional_dash_number(row, col, row_num)
     };
-    let optional_str = |col: &str| -> String {
-        let raw = util::parse_optional_string(row, col);
-        let trimmed = raw.trim();
-        if trimmed.is_empty() || trimmed == "-" {
-            String::new()
-        } else {
-            trimmed.to_string()
-        }
-    };
+    let optional_str = |col: &str| -> String { util::parse_optional_dash_string(row, col) };
 
     let fund_name = util::check_max_chars(
-        normalize_security_name(&optional_str("ファンド")),
+        shared::normalize::normalize_security_name(&optional_str("ファンド")),
         "ファンド",
         200,
         row_num,
