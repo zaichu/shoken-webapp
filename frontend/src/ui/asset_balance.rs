@@ -188,20 +188,3 @@ pub fn FundDetailBody(children: Children) -> impl IntoView {
 pub fn AssetSearchLinks(children: Children) -> impl IntoView {
     view! { <span class="flex items-center gap-4">{children()}</span> }
 }
-
-/// ダイアログの中の段の重ね
-#[component]
-pub fn AssetDialogStack(children: Children) -> impl IntoView {
-    view! { <div class="flex flex-col gap-4">{children()}</div> }
-}
-
-/// ダイアログの中の1項目の見出し。操作は children に渡す
-#[component]
-pub fn AssetDialogField(label: &'static str, children: Children) -> impl IntoView {
-    view! {
-        <label class="mb-1 block text-label font-bold text-text-deep">
-            {label}
-            {children()}
-        </label>
-    }
-}

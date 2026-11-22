@@ -3,9 +3,9 @@ use super::search_row::{ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{DateSegment, ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
+use crate::ui::dialog::{DialogField, DialogStack};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
-use crate::ui::receipts::{ReceiptDialogLabel, ReceiptDialogStack};
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchMetaRow};
 use crate::ui::select::Select;
@@ -131,8 +131,7 @@ fn DialogSortSection(
             <p class="search-dialog-section-title">{labels::SORT_BY}</p>
             <div class="search-dialog-sort-row">
                 <div>
-                    <ReceiptDialogLabel>
-                        {labels::SORT_TARGET}
+                    <DialogField label=labels::SORT_TARGET>
                         <Select
                             value=Signal::derive(move || "date".to_string())
                             aria_label=labels::SORT_TARGET.to_string()
@@ -142,11 +141,10 @@ fn DialogSortSection(
                         >
                             <option value="date">{date_label}</option>
                         </Select>
-                    </ReceiptDialogLabel>
+                    </DialogField>
                 </div>
                 <div>
-                    <ReceiptDialogLabel>
-                        {labels::SORT_ORDER_LABEL}
+                    <DialogField label=labels::SORT_ORDER_LABEL>
                         <Select
                             value=Signal::derive(move || draft_order.get().value().to_string())
                             aria_label=labels::SORT_ORDER_LABEL.to_string()
@@ -161,7 +159,7 @@ fn DialogSortSection(
                             <option value="newest">{labels::SORT_NEWEST_FIRST}</option>
                             <option value="oldest">{labels::SORT_OLDEST_FIRST}</option>
                         </Select>
-                    </ReceiptDialogLabel>
+                    </DialogField>
                 </div>
             </div>
         </section>
@@ -183,7 +181,7 @@ fn ReceiptDialogFields(
     let set_draft_text = move |value: String| draft.update(|s| s.set_securities_query(value));
     let search_callback = Callback::new(move |()| on_search());
     view! {
-        <ReceiptDialogStack>
+        <DialogStack>
             <SearchDialogQuerySection
                 placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
                 testid="receipts-search-input"
@@ -199,7 +197,7 @@ fn ReceiptDialogFields(
                 has_years=has_years
             />
             <DialogSortSection draft_order=draft_order tab=tab />
-        </ReceiptDialogStack>
+        </DialogStack>
     }
 }
 

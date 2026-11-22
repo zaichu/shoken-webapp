@@ -112,6 +112,23 @@ pub(crate) fn use_page_scroll_lock() {
 }
 
 #[component]
+pub fn DialogStack(children: Children) -> impl IntoView {
+    view! { <div class="flex flex-col gap-4">{children()}</div> }
+}
+
+/// ダイアログの中の1項目の見出し。操作は children に渡す。
+/// 資産管理と取引明細の検索ダイアログで同じ段にする
+#[component]
+pub fn DialogField(label: &'static str, children: Children) -> impl IntoView {
+    view! {
+        <label class="mb-1 block text-label font-bold text-text-deep">
+            {label}
+            {children()}
+        </label>
+    }
+}
+
+#[component]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"

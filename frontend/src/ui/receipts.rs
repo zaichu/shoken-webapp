@@ -100,16 +100,6 @@ pub fn DividendSummaryBody(expanded: RwSignal<bool>, children: Children) -> impl
 }
 
 #[component]
-pub fn ReceiptDialogLabel(children: Children) -> impl IntoView {
-    view! { <label class="mb-1 block text-label font-bold text-text-deep">{children()}</label> }
-}
-
-#[component]
-pub fn ReceiptDialogStack(children: Children) -> impl IntoView {
-    view! { <div class="flex flex-col gap-4">{children()}</div> }
-}
-
-#[component]
 pub fn PeriodOptionWrap(children: Children) -> impl IntoView {
     view! { <div class="mt-2 flex flex-wrap gap-1.5">{children()}</div> }
 }

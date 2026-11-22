@@ -4,9 +4,10 @@
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::support::list_search::SearchOption;
-use crate::ui::asset_balance::{AssetDialogField, AssetDialogStack, AssetSearchLinks};
+use crate::ui::asset_balance::AssetSearchLinks;
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
+use crate::ui::dialog::{DialogField, DialogStack};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_controls::{
@@ -423,7 +424,7 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
     let set_draft_text = move |value: String| draft.update(|s| s.text = value);
     let search_callback = Callback::new(move |()| on_search());
     view! {
-        <AssetDialogStack>
+        <DialogStack>
             <SearchDialogQuerySection
                 placeholder=placeholder.clone()
                 testid="asset-search-input"
@@ -481,7 +482,7 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
                 <p class="search-dialog-section-title">{labels::SORT_BY}</p>
                 <div class="search-dialog-sort-row">
                     <div>
-                        <AssetDialogField label=labels::SORT_TARGET>
+                        <DialogField label=labels::SORT_TARGET>
                             <Select
                                 value=Signal::derive(move || key_value(draft_key.get()).to_string())
                                 aria_label=labels::SORT_TARGET.to_string()
@@ -502,10 +503,10 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
                                     })
                                     .collect_view()}
                             </Select>
-                        </AssetDialogField>
+                        </DialogField>
                     </div>
                     <div>
-                        <AssetDialogField label=labels::SORT_ORDER_LABEL>
+                        <DialogField label=labels::SORT_ORDER_LABEL>
                             <Select
                                 value=Signal::derive(move || draft_order.get().value().to_string())
                                 aria_label=labels::SORT_ORDER_LABEL.to_string()
@@ -520,10 +521,10 @@ fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
                                 <option value="desc">{labels::SORT_HIGH_TO_LOW}</option>
                                 <option value="asc">{labels::SORT_LOW_TO_HIGH}</option>
                             </Select>
-                        </AssetDialogField>
+                        </DialogField>
                     </div>
                 </div>
             </section>
-        </AssetDialogStack>
+        </DialogStack>
     }
 }
