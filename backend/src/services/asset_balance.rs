@@ -697,9 +697,11 @@ mod tests {
         let (items, errors) = transform(&[TEST_ROW_1, TEST_ROW_2]);
         assert!(items.is_empty());
         assert_eq!(errors.len(), 2);
+        assert_eq!([errors[0].row, errors[1].row], [1, 2]);
         // 区切りより前の行は口座不明として行エラーになり、区切り後は取り込める
         let (items, errors) = transform(&[TEST_ROW_1, SEP_TOKUTEI, TEST_ROW_2]);
         assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 1);
         assert_eq!(
             items
                 .iter()
@@ -736,6 +738,7 @@ mod tests {
         let (items, errors) =
             transform(&[TEST_ROW_1, SEP_TOKUTEI, "■NISA口座", HEADER, TEST_ROW_2]);
         assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 1);
         assert_eq!(
             items
                 .iter()
