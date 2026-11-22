@@ -59,6 +59,7 @@ test-ignored:
 	$(CARGO) test --test db_migration -- --ignored
 	$(CARGO) test --test db_price -- --ignored
 	$(CARGO) test --test db_rls -- --ignored
+	$(CARGO) test --test db_rls_privilege -- --ignored
 	$(CARGO) test --test login_rls -- --ignored
 	$(CARGO) test --test db_backup -- --ignored
 	$(CARGO) test --lib -- --ignored --skip real_api --skip timing_csv_util
