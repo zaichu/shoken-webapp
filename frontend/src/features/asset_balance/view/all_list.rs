@@ -22,6 +22,7 @@ pub fn AssetMergedTable(
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
     let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);
+    let selected = RwSignal::new(None::<UnifiedRow>);
     let sorted = Memo::new(move |_| {
         asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get())
             .into_iter()
@@ -54,8 +55,30 @@ pub fn AssetMergedTable(
                                 } else {
                                     None
                                 };
+                                let open_row = row.clone();
+                                let key_row = row.clone();
                                 view! {
-                                    <tr>
+                                    <tr
+                                        tabindex="0"
+                                        class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+                                        data-testid="asset-table-row"
+                                        on:click=move |event| {
+                                            if asset_columns::row_inner_action(event.target()) {
+                                                return;
+                                            }
+                                            selected.set(Some(open_row.clone()));
+                                        }
+                                        on:keydown=move |event| {
+                                            if !asset_columns::is_row_dialog_key(&event.key()) {
+                                                return;
+                                            }
+                                            if asset_columns::row_inner_action(event.target()) {
+                                                return;
+                                            }
+                                            event.prevent_default();
+                                            selected.set(Some(key_row.clone()));
+                                        }
+                                    >
                                         <td class="col-text">
                                             <TableSecurityCode
                                                 code=row.code.clone().unwrap_or_default()
@@ -158,6 +181,27 @@ pub fn AssetMergedTable(
                     }}
                 </tbody>
             </table>
+            {move || {
+                selected.get().map(|dialog| {
+                    let (left, right) = asset_columns::unified_detail_cells(&dialog);
+                    let name = dialog.name.clone();
+                    let code = dialog.code.clone().unwrap_or_default();
+                    let account = dialog.account.clone().unwrap_or_default();
+                    let link_code = dialog.code.clone().unwrap_or_default();
+                    view! {
+                        <DetailDialog
+                            name=name
+                            code=code
+                            account=account
+                            left=left
+                            right=right
+                            on_close=move || selected.set(None)
+                            testid="asset-merged-dialog"
+                            link_code=link_code
+                        />
+                    }
+                })
+            }}
         </div>
     }
 }

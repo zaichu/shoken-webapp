@@ -10,6 +10,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::{AssetMarker, AssetRateAmount};
 use crate::ui::badge::AccountBadge;
+use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
@@ -43,6 +44,7 @@ pub fn AssetHoldingsTable(
             )
         })
         .collect();
+    let selected = RwSignal::new(None::<HoldingView>);
     view! {
         <div data-testid="asset-holdings-table">
             <table class="asset-table">
@@ -82,8 +84,30 @@ pub fn AssetHoldingsTable(
                             } else {
                                 None
                             };
+                            let open_view = view.clone();
+                            let key_view = view.clone();
                             view! {
-                                <tr>
+                                <tr
+                                    tabindex="0"
+                                    class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+                                    data-testid="asset-table-row"
+                                    on:click=move |event| {
+                                        if asset_columns::row_inner_action(event.target()) {
+                                            return;
+                                        }
+                                        selected.set(Some(open_view.clone()));
+                                    }
+                                    on:keydown=move |event| {
+                                        if !asset_columns::is_row_dialog_key(&event.key()) {
+                                            return;
+                                        }
+                                        if asset_columns::row_inner_action(event.target()) {
+                                            return;
+                                        }
+                                        event.prevent_default();
+                                        selected.set(Some(key_view.clone()));
+                                    }
+                                >
                                     <td class="col-text">
                                         <TableSecurityCode code=view.code.clone() />
                                     </td>
@@ -184,6 +208,28 @@ pub fn AssetHoldingsTable(
                         .collect_view()}
                 </tbody>
             </table>
+            {move || {
+                selected.get().map(|dialog| {
+                    let (left, right) =
+                        asset_columns::holding_detail_cells(&dialog, &dividends.get());
+                    let name = dialog.name.clone();
+                    let code = dialog.code.clone();
+                    let account = dialog.account.clone().unwrap_or_default();
+                    let link_code = dialog.code.clone();
+                    view! {
+                        <DetailDialog
+                            name=name
+                            code=code
+                            account=account
+                            left=left
+                            right=right
+                            on_close=move || selected.set(None)
+                            testid="asset-holding-dialog"
+                            link_code=link_code
+                        />
+                    }
+                })
+            }}
         </div>
     }
 }
