@@ -5,9 +5,8 @@
 use crate::db::{Bind, Db};
 use crate::errors::{ApiError, UpstreamError};
 use crate::services::price_cron;
-use rust_decimal::{Decimal, prelude::Signed};
+use rust_decimal::Decimal;
 use serde::Deserialize;
-use std::str::FromStr;
 use time::{Date, OffsetDateTime, Weekday};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -69,17 +68,6 @@ struct MufgNavDataset {
     percentage_change: Option<serde_json::Value>,
 }
 
-fn as_decimal(v: Option<&serde_json::Value>) -> Option<Decimal> {
-    match v? {
-        serde_json::Value::Number(n) => n
-            .as_i64()
-            .map(Decimal::from)
-            .or_else(|| n.as_f64().and_then(Decimal::from_f64_retain)),
-        serde_json::Value::String(s) => Decimal::from_str(s.trim()).ok(),
-        _ => None,
-    }
-}
-
 /// 応答を検証して保存可能な基準価額にする。検証に通らない応答は一部だけでも
 /// 保存しない(別出どころの値の混在・異常値の表示を防ぐ)。規則:
 /// nav は正、base_date は日付として解釈できる、cmp_prev_day は符号付き数値、
@@ -102,10 +90,8 @@ pub fn parse_mufg_nav(body: &str) -> Result<Option<FundNav>, ApiError> {
         .and_then(|d| d.first())
         .ok_or_else(|| reject("datasets が無いか空"))?;
 
-    let nav = as_decimal(dataset.nav.as_ref()).ok_or_else(|| reject("nav が数値でない"))?;
-    if nav <= Decimal::ZERO {
-        return Err(reject("nav が 0 以下"));
-    }
+    let nav =
+        price_cron::json_decimal(dataset.nav.as_ref()).ok_or_else(|| reject("nav が数値でない"))?;
     let date_str = dataset
         .base_date
         .as_ref()
@@ -120,15 +106,12 @@ pub fn parse_mufg_nav(body: &str) -> Result<Option<FundNav>, ApiError> {
         time::macros::format_description!("[year][month][day]"),
     )
     .map_err(|_| reject("base_date が日付でない"))?;
-    let prev_day_change = as_decimal(dataset.cmp_prev_day.as_ref())
+    let prev_day_change = price_cron::json_decimal(dataset.cmp_prev_day.as_ref())
         .ok_or_else(|| reject("cmp_prev_day が数値でない"))?;
-    let percentage_change = as_decimal(dataset.percentage_change.as_ref())
+    let percentage_change = price_cron::json_decimal(dataset.percentage_change.as_ref())
         .ok_or_else(|| reject("percentage_change が数値でない"))?;
-    if prev_day_change.signum() != percentage_change.signum() {
-        return Err(reject("cmp_prev_day と percentage_change の符号が不一致"));
-    }
-    if prev_day_change.abs() > nav * Decimal::new(2, 1) {
-        return Err(reject("前日比が nav の 20% を超える"));
+    if let Some(reason) = price_cron::check_nav_change(nav, prev_day_change, percentage_change) {
+        return Err(reject(reason));
     }
     Ok(Some(FundNav {
         nav,
