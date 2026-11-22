@@ -2771,3 +2771,211 @@ async fn supabase_roles_revoked_as_superuser_including_unhandled_owner() {
         .unwrap();
     apply_revoke_migration(&admin).await;
 }
+
+async fn db_stats_monitor_line(pool: &Db) -> String {
+    db::query(cron_log::DB_ACCESS_STATE_SQL, vec![])
+        .fetch_all::<(String,), _>(pool)
+        .await
+        .expect("app_worker から接続状態を読める")
+        .into_iter()
+        .map(|(line,)| line)
+        .find(|line| line.starts_with("db_stats_monitor "))
+        .expect("db_stats_monitor の件数行がある")
+}
+
+fn db_stats_value(line: &str, key: &str) -> i64 {
+    line.split(' ')
+        .find_map(|part| {
+            let (k, v) = part.split_once('=')?;
+            (k == key).then(|| v.parse::<i64>().expect("件数は数値"))
+        })
+        .unwrap_or_else(|| panic!("{key} が db_stats_monitor にある: {line}"))
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres 17 container"]
+async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans() {
+    let node = Postgres::default()
+        .with_tag("17-alpine")
+        .start()
+        .await
+        .unwrap();
+    let port = node.get_host_port_ipv4(5432).await.unwrap();
+    let admin = connect_pool_lazy(
+        &format!("postgres://postgres:postgres@127.0.0.1:{port}/postgres"),
+        1,
+    )
+    .unwrap();
+    run_migrations(&admin)
+        .await
+        .expect("Postgres 17 に migration を適用");
+    admin
+        .batch_execute("ALTER ROLE app_worker PASSWORD 'test'")
+        .await
+        .unwrap();
+    let worker = connect_pool_lazy(
+        &format!("postgres://app_worker:test@127.0.0.1:{port}/postgres"),
+        1,
+    )
+    .unwrap();
+
+    for (role, executable) in [("app_worker", true), ("public", false)] {
+        let granted = db::query_scalar::<bool>(
+            "SELECT has_function_privilege($1, 'public.db_stats_monitor_counts_v2()', 'EXECUTE')",
+            vec![Bind::from(role)],
+        )
+        .fetch_one(&admin)
+        .await
+        .unwrap();
+        assert_eq!(
+            granted, executable,
+            "db_stats_monitor_counts_v2 の {role} の実行可否"
+        );
+    }
+
+    let user_id = UserId::from(uuid::Uuid::new_v4());
+    db::query(
+        "INSERT INTO users (id, google_id, email) VALUES ($1, $2, $3)",
+        vec![
+            Bind::from(user_id),
+            Bind::from("db-stats-probe"),
+            Bind::from("db-stats-probe@example.com"),
+        ],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    for (code, hash) in [("99001", "db-stats-div-1"), ("99002", "db-stats-div-2")] {
+        db::query(
+            "INSERT INTO dividends (user_id, settlement_date, product, account, security_code, security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, content_hash, occurrence_index) VALUES ($1, CURRENT_DATE, '国内株式', '特定口座', $2, '架空の検証銘柄', 10, 100, 1000, 200, 800, $3, 0)",
+            vec![Bind::from(user_id), Bind::from(code), Bind::from(hash)],
+        )
+        .execute(&admin)
+        .await
+        .unwrap();
+    }
+    db::query(
+        "INSERT INTO domestic_stocks (user_id, trade_date, settlement_date, security_code, security_name, account, shares, asked_price, proceeds, purchase_price, realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, content_hash, occurrence_index) VALUES ($1, CURRENT_DATE, CURRENT_DATE, '99411', '架空の検証株式', '特定口座', 10, 1000, 10000, 9000, 1000, 203, 797, 'db-stats-dom-1', 0)",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO mutualfunds (user_id, trade_date, settlement_date, fund_name, dividends, account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, average_acquisition_price_yen, realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, content_hash, occurrence_index) VALUES ($1, CURRENT_DATE, CURRENT_DATE, '架空の検証投信', '一般', '特定口座', 1000, 1, 12000, 12000000, 10000, 2000000, 406060, 1593940, 'db-stats-mf-1', 0)",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount, account) VALUES ($1, '99111', '架空の検証残高', 100, 1000, 100000, '特定口座')",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount) VALUES ($1, '99112', '架空の旧残高', 100, 1000, 100000)",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO fund_balances (user_id, fund_name, account, shares, average_purchase_price, total_purchase_amount, base_price, market_value, profit_loss, price_as_of) VALUES ($1, '架空の検証残高投信', '特定口座', 10000, 10000, 100000, 11000, 110000, 10000, CURRENT_DATE)",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE dividends SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99001'",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE asset_balances SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99111'",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+
+    let direct = db::query_scalar::<i64>("SELECT COUNT(*) FROM dividends", vec![])
+        .fetch_one(&worker)
+        .await;
+    assert!(
+        direct.is_err(),
+        "app_worker 直では個人表を読めず監視関数経由だけにする: {direct:?}"
+    );
+
+    let line = db_stats_monitor_line(&worker).await;
+    assert_eq!(db_stats_value(&line, "dividends_updated_diff"), 1);
+    assert_eq!(db_stats_value(&line, "domestic_stocks_updated_diff"), 0);
+    assert_eq!(db_stats_value(&line, "mutualfunds_updated_diff"), 0);
+    assert_eq!(db_stats_value(&line, "asset_balances_updated_diff"), 1);
+    assert_eq!(db_stats_value(&line, "fund_balances_updated_diff"), 0);
+    assert_eq!(db_stats_value(&line, "asset_balances_account_null"), 1);
+    assert_eq!(db_stats_value(&line, "dividends_rows"), 2);
+    assert_eq!(db_stats_value(&line, "domestic_stocks_rows"), 1);
+    assert_eq!(db_stats_value(&line, "mutualfunds_rows"), 1);
+    for key in [
+        "idx_dividends_user_account_scan",
+        "idx_dividends_user_product_scan",
+        "idx_dividends_user_security_code_scan",
+        "idx_dividends_user_security_name_scan",
+        "idx_domestic_stocks_user_account_scan",
+        "idx_domestic_stocks_user_security_code_scan",
+        "idx_domestic_stocks_user_security_name_scan",
+        "idx_mutualfunds_user_account_scan",
+        "idx_mutualfunds_user_dividends_scan",
+        "idx_mutualfunds_user_fund_name_scan",
+    ] {
+        let scan = db_stats_value(&line, key);
+        assert!(scan >= 0, "{key} は索引の走査回数か欠番(-1): {line}");
+    }
+
+    admin
+        .batch_execute("SET enable_seqscan = off")
+        .await
+        .unwrap();
+    db::query(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND account = '特定口座'",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i64,), _>(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND product = '国内株式'",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i64,), _>(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND security_code = '99001'",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i64,), _>(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND security_name = '架空の検証銘柄'",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i64,), _>(&admin)
+    .await
+    .unwrap();
+    admin.batch_execute("RESET enable_seqscan").await.unwrap();
+
+    let after = db_stats_monitor_line(&worker).await;
+    assert!(
+        db_stats_value(&after, "idx_dividends_user_account_scan") >= 0
+            && db_stats_value(&after, "idx_dividends_user_product_scan") >= 0,
+        "走査回数の出方が分かる: {after}"
+    );
+}
