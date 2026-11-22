@@ -116,8 +116,7 @@ fn BandTiles(
     let pnl_amount = valuation
         .as_ref()
         .and_then(|valuation| valuation.profit_loss.amount);
-    let pnl_negative = asset_balance::is_negative_valuation(pnl_amount);
-    let pnl_positive = asset_balance::is_positive_valuation(pnl_amount);
+    let (pnl_negative, pnl_positive) = summary::band_valuation_signs(pnl_amount);
     let profit_text = if loading {
         labels::MISSING.to_string()
     } else {
@@ -144,8 +143,7 @@ fn BandTiles(
         daily_rate_value
             .map_or_default(|rate| asset_balance::format_signed_valuation_rate(Some(rate), 1))
     };
-    let daily_negative = asset_balance::is_negative_valuation(daily_value);
-    let daily_positive = asset_balance::is_positive_valuation(daily_value);
+    let (daily_negative, daily_positive) = summary::band_valuation_signs(daily_value);
     let purchase_value = merged
         .as_ref()
         .map(|summary| asset_balance::dec_to_f64(&summary.total_purchase_amount));

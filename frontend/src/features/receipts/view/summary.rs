@@ -4,7 +4,7 @@ use crate::settings;
 use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
+use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -21,35 +21,25 @@ fn is_band_profit(label: &str) -> bool {
 /// 帯の内訳の表示値・正負・PC用の種別。税額は出ていくお金として符号を反転する。
 /// 反転後の表示(納税「-」・還付「+」)に合わせて正負と色の種類も付ける
 pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, bool, bool, SummaryTone) {
-    let text = settings::format_amount(value);
-    if is_band_tax(label) {
-        if value > Decimal::ZERO {
-            (format!("-{text}"), true, false, SummaryTone::Loss)
-        } else if value < Decimal::ZERO {
-            (
-                format!("+{}", settings::format_amount(-value)),
-                false,
-                true,
-                SummaryTone::Gain,
-            )
+    let oriented = if is_band_tax(label) { -value } else { value };
+    let (negative, positive) = summary::band_signs(oriented);
+    let signed = settings::format_amount(oriented);
+    let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
+    if is_band_tax(label) || is_band_profit(label) {
+        if negative {
+            (format!("-{body}"), true, false, SummaryTone::Loss)
+        } else if positive {
+            (format!("+{body}"), false, true, SummaryTone::Gain)
         } else {
-            (text, false, false, SummaryTone::Neutral)
-        }
-    } else if is_band_profit(label) {
-        if value > Decimal::ZERO {
-            (format!("+{text}"), false, true, SummaryTone::Gain)
-        } else if value < Decimal::ZERO {
-            (text, true, false, SummaryTone::Loss)
-        } else {
-            (text, false, false, SummaryTone::Neutral)
+            (body, false, false, SummaryTone::Neutral)
         }
     } else {
-        (text, false, false, SummaryTone::Neutral)
+        (body, false, false, SummaryTone::Neutral)
     }
 }
 
 pub(crate) fn value_signs(value: Decimal) -> (bool, bool) {
-    (value < Decimal::ZERO, value > Decimal::ZERO)
+    summary::band_signs(value)
 }
 
 pub fn profit_tone(value: Decimal) -> StatTone {
@@ -127,11 +117,15 @@ pub fn SummaryStrip(
     let primary = secondary.pop();
     let primary_mark = marks.pop().unwrap_or(false);
     let format_signed = |value: Decimal, is_profit: bool| {
-        let text = settings::format_amount(value);
-        if is_profit && value > Decimal::ZERO {
-            format!("+{text}")
+        let (negative, positive) = summary::band_signs(value);
+        let signed = settings::format_amount(value);
+        let body = signed.strip_prefix('-').unwrap_or(&signed);
+        if negative {
+            format!("-{body}")
+        } else if is_profit && positive {
+            format!("+{body}")
         } else {
-            text
+            body.to_string()
         }
     };
     let to_breakdown = |(label, value, _): (&'static str, Decimal, StatTone)| {

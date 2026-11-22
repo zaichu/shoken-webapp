@@ -1,4 +1,5 @@
 use crate::ui::format;
+use crate::ui::summary;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use shared::format::format_currency as format_currency_decimal;
@@ -34,24 +35,12 @@ pub(crate) fn format_amount(value: f64) -> String {
     )
 }
 
-fn round_to_yen(value: f64) -> f64 {
-    format::f64_to_decimal(value).map_or_else(
-        || format::intl_fixed(value, 0),
-        |value| {
-            value
-                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                .to_f64()
-                .unwrap_or(0.0)
-        },
-    )
-}
-
 pub(crate) fn is_negative_valuation(amount: Option<f64>) -> bool {
-    amount.is_some_and(|value| round_to_yen(value) < 0.0)
+    summary::band_valuation_signs(amount).0
 }
 
 pub(crate) fn is_positive_valuation(amount: Option<f64>) -> bool {
-    amount.is_some_and(|value| round_to_yen(value) > 0.0)
+    summary::band_valuation_signs(amount).1
 }
 
 /// 率の正負判定。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
@@ -150,7 +139,7 @@ pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String 
 
 fn format_signed_with(amount: Option<f64>, format: fn(Option<f64>) -> String) -> String {
     match amount {
-        Some(value) if value.is_finite() && round_to_yen(value) > 0.0 => {
+        Some(value) if value.is_finite() && summary::band_valuation_signs(Some(value)).1 => {
             format!("+{}", format(amount))
         }
         _ => format(amount),
