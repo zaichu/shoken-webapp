@@ -1,18 +1,16 @@
 -- contract: dividends・domestic_stocks・mutualfunds・asset_balances・fund_balances の updated_at を落とす。
--- #2166 で frontend が読まなくなり、#2167 で backend が読まず送らなくなって本番に展開済みのため、
--- デプロイ中の旧 Worker がこの列を参照することはない。ビュー(asset_balances_view・fund_balances_view)の
--- 出力から updated_at を外しても backend の SELECT が使う列は残る。監視ログの updated_diff は列と一緒にやめる。
--- CREATE OR REPLACE VIEW では出力列を減らせないため DROP して作り直す。GRANT と COMMENT は作り直し後に戻す。
+-- ビューは出力列を減らせないため DROP して作り直す。GRANT と COMMENT は作り直し後に戻す。
+-- 監視ログの updated_diff は列と一緒にやめる。
 SET LOCAL lock_timeout = '5s';
 
 DROP VIEW public.asset_balances_view;
 DROP VIEW public.fund_balances_view;
 
+ALTER TABLE public.asset_balances DROP COLUMN updated_at;
+ALTER TABLE public.fund_balances DROP COLUMN updated_at;
 ALTER TABLE public.dividends DROP COLUMN updated_at;
 ALTER TABLE public.domestic_stocks DROP COLUMN updated_at;
 ALTER TABLE public.mutualfunds DROP COLUMN updated_at;
-ALTER TABLE public.asset_balances DROP COLUMN updated_at;
-ALTER TABLE public.fund_balances DROP COLUMN updated_at;
 
 CREATE VIEW public.asset_balances_view WITH (security_invoker = true) AS
  SELECT ab.id,
