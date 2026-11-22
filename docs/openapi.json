@@ -2697,7 +2697,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3089,7 +3089,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3270,7 +3270,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3467,7 +3467,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3731,7 +3731,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3947,7 +3947,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4091,7 +4091,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4234,7 +4234,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4413,7 +4413,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4577,7 +4577,7 @@
                     "null"
                   ],
                   "format": "date-time",
-                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
+                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }

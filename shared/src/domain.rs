@@ -104,8 +104,7 @@ pub struct DomesticStock {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 旧backendが送っていた取込時刻。段階移行中の両対応のため任意。
-    /// backendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。
+    /// 段階移行中のため任意。frontendは読まない。
     #[cfg(feature = "typed")]
     #[serde(
         default,
@@ -168,8 +167,7 @@ pub struct Dividend {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 旧backendが送っていた取込時刻。段階移行中の両対応のため任意。
-    /// backendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。
+    /// 段階移行中のため任意。frontendは読まない。
     #[cfg(feature = "typed")]
     #[serde(
         default,
@@ -235,8 +233,7 @@ pub struct Mutualfund {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 旧backendが送っていた取込時刻。段階移行中の両対応のため任意。
-    /// backendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。
+    /// 段階移行中のため任意。frontendは読まない。
     #[cfg(feature = "typed")]
     #[serde(
         default,
@@ -304,8 +301,7 @@ pub struct AssetBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 旧backendが送っていた取込時刻。段階移行中の両対応のため任意。
-    /// backendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。
+    /// 段階移行中のため任意。frontendは読まない。
     #[cfg(feature = "typed")]
     #[serde(
         default,
@@ -420,8 +416,7 @@ pub struct FundBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 旧backendが送っていた取込時刻。段階移行中の両対応のため任意。
-    /// backendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。
+    /// 段階移行中のため任意。frontendは読まない。
     #[cfg(feature = "typed")]
     #[serde(
         default,
