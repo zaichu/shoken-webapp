@@ -40,7 +40,8 @@ fn compact_tier(header: &str) -> ColumnTier {
     match header {
         s if s == labels::SELLING_AMOUNT
             || s == labels::REDEMPTION_AMOUNT
-            || s == labels::ACQUISITION_PRICE =>
+            || s == labels::ACQUISITION_PRICE
+            || s == labels::AVERAGE_PRICE_PER_10K =>
         {
             ColumnTier::Wide
         }

@@ -60,6 +60,8 @@ pub const REDEMPTION_AMOUNT: &str = "解約額(合計)";
 pub const QUANTITY: &str = "数量";
 /// 税額
 pub const TAX: &str = "税額";
+/// 税の還付(税額が戻った場合に値の横に添える)
+pub const TAX_REFUND: &str = "還付";
 /// 税引後
 pub const AFTER_TAX: &str = "税引後";
 /// 実現損益(売却・解約の損益)

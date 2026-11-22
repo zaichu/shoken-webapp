@@ -43,7 +43,7 @@ pub(crate) fn tax_signed_text(raw: &str) -> String {
     if is_positive_text(raw) {
         format!("-{raw}")
     } else if is_negative_text(raw) {
-        format!("+{}", raw.trim_start_matches('-'))
+        tax_refund_text(&format!("+{}", raw.trim_start_matches('-')))
     } else {
         raw.to_string()
     }
@@ -103,16 +103,20 @@ pub(crate) fn is_negative_amount_for_label(tab: ReceiptsTab, label: &str, amount
 
 pub(crate) fn is_positive_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
     if is_tax_label(label) {
-        return is_negative_amount(amount);
+        return false;
     }
     is_profit_label(tab, label) && is_positive_amount(amount)
+}
+
+fn tax_refund_text(signed: &str) -> String {
+    format!("{signed} {}", labels::TAX_REFUND)
 }
 
 fn tax_signed_text_amount(raw: &str, amount: Decimal) -> String {
     if is_positive_amount(amount) {
         format!("-{raw}")
     } else if is_negative_amount(amount) {
-        format!("+{}", raw.trim_start_matches('-'))
+        tax_refund_text(&format!("+{}", raw.trim_start_matches('-')))
     } else {
         raw.to_string()
     }
@@ -143,7 +147,10 @@ pub(crate) fn amount_kind_for_label_amount(
     amount: Decimal,
 ) -> AmountKind {
     if is_tax_label(label) {
-        if is_positive_amount(amount) || is_negative_amount(amount) {
+        if is_negative_amount(amount) {
+            return AmountKind::Plain;
+        }
+        if is_positive_amount(amount) {
             return AmountKind::Delta;
         }
         return AmountKind::Plain;
@@ -237,7 +244,7 @@ pub(crate) fn is_positive_text(value: &str) -> bool {
 
 pub(crate) fn is_positive_labeled_value(tab: ReceiptsTab, label: &str, value: &str) -> bool {
     if is_tax_label(label) {
-        return is_negative_text(value);
+        return false;
     }
     is_profit_label(tab, label) && is_positive_text(value)
 }
@@ -260,7 +267,10 @@ pub(crate) fn signed_text_for_profit(tab: ReceiptsTab, label: &str, value: &str)
 
 pub(crate) fn amount_kind_for_label(tab: ReceiptsTab, label: &str, value: &str) -> AmountKind {
     if is_tax_label(label) {
-        if is_positive_text(value) || is_negative_text(value) {
+        if is_negative_text(value) {
+            return AmountKind::Plain;
+        }
+        if is_positive_text(value) {
             return AmountKind::Delta;
         }
         return AmountKind::Plain;
@@ -522,9 +532,14 @@ pub(crate) fn receipt_detail_cells(
         (left, right)
     } else {
         let amount_label = tab.amount_label().unwrap_or(labels::REDEMPTION_AMOUNT);
+        let cost_label = if tab == ReceiptsTab::MutualFund {
+            labels::AVERAGE_PRICE_PER_10K
+        } else {
+            labels::ACQUISITION_PRICE
+        };
         let (qty, _, _, _) = detail_text(&card.details, labels::QUANTITY);
         let (amount, _, _, _) = detail_text(&card.details, amount_label);
-        let (cost, _, _, _) = detail_text(&card.details, labels::ACQUISITION_PRICE);
+        let (cost, _, _, _) = detail_text(&card.details, cost_label);
         let (pnl, pnl_neg, pnl_pos, _) = detail_text(&card.details, labels::REALIZED_PROFIT_LOSS);
         let (tax, tax_neg, tax_pos, _) = detail_text(&card.details, labels::TAX);
         let (net, net_neg, net_pos, _) = detail_text(&card.details, labels::AFTER_TAX);
@@ -532,7 +547,7 @@ pub(crate) fn receipt_detail_cells(
             DetailCell::plain(date_label.to_string(), date_text),
             DetailCell::plain(labels::QUANTITY.to_string(), qty),
             DetailCell::plain(amount_label.to_string(), amount),
-            DetailCell::plain(labels::ACQUISITION_PRICE.to_string(), cost),
+            DetailCell::plain(cost_label.to_string(), cost),
         ];
         let right = vec![
             DetailCell {
