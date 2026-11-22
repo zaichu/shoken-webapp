@@ -16,7 +16,6 @@ const STOCKS = [
     daily_change: 50,
     price_as_of: `${THIS_YEAR}-01-10`,
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   },
   {
     id: 'asset-balance-2',
@@ -29,7 +28,6 @@ const STOCKS = [
     daily_change: -20,
     price_as_of: `${THIS_YEAR}-01-10`,
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   },
 ];
 
@@ -59,7 +57,6 @@ const FUNDS = [
     total_return: null,
     price_as_of: `${THIS_YEAR}-01-10`,
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   },
 ];
 
@@ -83,7 +80,6 @@ function dividend(id: string, settlementDate: string, net: number, name: string)
     taxes: net * 0.25,
     net_amount_received: net,
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   };
 }
 
@@ -592,11 +588,9 @@ test('取込の状態によらず取り込み日は出さず、株価の日付�
 
   const freshStocks = STOCKS.map((row) => ({
     ...row,
-    updated_at: `${THIS_YEAR}-01-10T00:00:00Z`,
   }));
   const freshFunds = FUNDS.map((row) => ({
     ...row,
-    updated_at: `${THIS_YEAR}-01-10T00:00:00Z`,
   }));
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json(paginated(freshStocks, { summary: STOCK_SUMMARY }))),

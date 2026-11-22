@@ -13,7 +13,6 @@ const FUND_ROWS = [
   {
     id: 'fund-1',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     fund_name: '架空バランスファンドA号',
     account: '特定',
     dividends_course: '受取型',
@@ -35,7 +34,6 @@ const FUND_ROWS = [
   {
     id: 'fund-2',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     fund_name: '架空インデックスファンドB号',
     account: 'NISA',
     dividends_course: '再投資型',

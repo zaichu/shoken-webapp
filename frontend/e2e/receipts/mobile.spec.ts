@@ -24,7 +24,6 @@ const DIVIDENDS = [
     taxes: 609,
     net_amount_received: 2391,
     created_at: '2024-03-01T00:00:00Z',
-    updated_at: '2024-03-01T00:00:00Z',
   },
   {
     id: '00000000-0000-0000-0000-000000000002',
@@ -39,7 +38,6 @@ const DIVIDENDS = [
     taxes: 406,
     net_amount_received: 1594,
     created_at: '2024-03-15T00:00:00Z',
-    updated_at: '2024-03-15T00:00:00Z',
   },
   {
     id: '00000000-0000-0000-0000-000000000003',
@@ -54,7 +52,6 @@ const DIVIDENDS = [
     taxes: 203,
     net_amount_received: 797,
     created_at: '2024-02-10T00:00:00Z',
-    updated_at: '2024-02-10T00:00:00Z',
   },
 ];
 
@@ -73,7 +70,6 @@ const DOMESTIC = {
   taxes: 1015,
   realized_profit_and_loss_after_tax: 3985,
   created_at: '2024-02-01T00:00:00Z',
-  updated_at: '2024-02-01T00:00:00Z',
 };
 
 const FUND = {
@@ -91,7 +87,6 @@ const FUND = {
   taxes: 406,
   realized_profit_and_loss_after_tax: 1594,
   created_at: '2024-02-01T00:00:00Z',
-  updated_at: '2024-02-01T00:00:00Z',
 };
 
 async function mockApi(page: Page) {

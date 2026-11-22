@@ -87,7 +87,7 @@ impl Search for MutualfundDomain {
     const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, fund_name, dividends, \
         account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, \
         average_acquisition_price_yen, realized_profit_and_loss, taxes, \
-        realized_profit_and_loss_after_tax, created_at, updated_at";
+        realized_profit_and_loss_after_tax, created_at";
     const ORDER_BY: &'static str = " ORDER BY trade_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("trade_date");
     const FILTER_FIELDS: &'static [FilterField] = &[

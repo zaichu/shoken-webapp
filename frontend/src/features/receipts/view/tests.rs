@@ -795,7 +795,7 @@ fn card_header_carries_code_badge_value_and_copy_name() {
         "id": "no-code", "settlement_date": "2024-06-21", "product": "投資信託",
         "account": "特定", "security_code": "", "security_name": "コードなし銘柄",
         "unit_price": 5, "shares": 100, "dividends_before_tax": 500, "taxes": 100,
-        "net_amount_received": 400, "created_at": "", "updated_at": ""
+        "net_amount_received": 400, "created_at": ""
     }))
     .unwrap();
     let rows = vec![ReceiptItem::Dividend(row)];
@@ -1005,7 +1005,7 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
 #[test]
 fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
     use crate::api::dto::DomesticStock;
-    let row: DomesticStock = serde_json::from_value(serde_json::json!({"id":"single", "trade_date":"2024-03-18", "settlement_date":"2024-03-18", "security_code":"9905", "security_name":"架空ゲーム", "account":"特定口座", "shares":10, "asked_price":5500, "proceeds":55000, "purchase_price":5000, "realized_profit_and_loss":5000, "taxes":1015, "realized_profit_and_loss_after_tax":3985, "created_at":"", "updated_at":""})).unwrap();
+    let row: DomesticStock = serde_json::from_value(serde_json::json!({"id":"single", "trade_date":"2024-03-18", "settlement_date":"2024-03-18", "security_code":"9905", "security_name":"架空ゲーム", "account":"特定口座", "shares":10, "asked_price":5500, "proceeds":55000, "purchase_price":5000, "realized_profit_and_loss":5000, "taxes":1015, "realized_profit_and_loss_after_tax":3985, "created_at":""})).unwrap();
     let rows = vec![ReceiptItem::DomesticStock(row)];
     let query = "9905";
     let filtered = filter::filter_receipts(ReceiptsTab::DomesticStock, &rows, query);

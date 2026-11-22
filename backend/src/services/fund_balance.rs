@@ -161,7 +161,7 @@ impl Search for FundBalanceDomain {
     const COLUMNS: &'static str = "id, user_id, fund_name, account, dividends_course, shares, \
         average_purchase_price, total_purchase_amount, base_price, base_price_day_change, \
         base_price_month_change, market_value, profit_loss, profit_loss_rate, total_return, \
-        price_as_of, price_source, nav_is_latest, expected_nav_date, created_at, updated_at";
+        price_as_of, price_source, nav_is_latest, expected_nav_date, created_at";
     const ORDER_BY: &'static str = " ORDER BY fund_name ASC, account ASC, id ASC";
     const DATE_COLUMN: Option<&'static str> = None;
     const FILTER_FIELDS: &'static [FilterField] = &[FilterField::FundName, FilterField::Account];

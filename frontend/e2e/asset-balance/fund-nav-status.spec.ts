@@ -7,7 +7,6 @@ const FUND_ROWS = [
   {
     id: 'fund-1',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     fund_name: '架空バランスファンドA号',
     account: '特定',
     dividends_course: '受取型',
@@ -77,7 +76,6 @@ test('帯の下の注記は出さず、基準日の時点だけを帯のラベ�
   page,
 }) => {
   await setupMocks(page, {
-    updated_at: '2026-10-20 23:02',
     fetched_count: 2,
     failed_count: 0,
     fund_count: 2,
@@ -106,7 +104,6 @@ test('更新待ちのファンドがあるときは帯に一部更新待ちを�
   await setupMocks(
     page,
     {
-      updated_at: '2026-10-20 23:02',
       fetched_count: 0,
       failed_count: 2,
       fund_count: 2,

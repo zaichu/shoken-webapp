@@ -2632,8 +2632,7 @@
           "total_purchase_amount",
           "current_price",
           "daily_change",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -2692,10 +2691,6 @@
           "total_purchase_amount": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -3037,8 +3032,7 @@
           "dividends_before_tax",
           "taxes",
           "net_amount_received",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3084,10 +3078,6 @@
           "unit_price": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -3206,8 +3196,7 @@
           "realized_profit_and_loss",
           "taxes",
           "realized_profit_and_loss_after_tax",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3262,10 +3251,6 @@
           "trade_date": {
             "type": "string",
             "format": "date"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -3365,8 +3350,7 @@
           "profit_loss_rate",
           "total_return",
           "price_as_of",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3456,10 +3440,6 @@
           "total_return": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -3654,8 +3634,7 @@
           "realized_profit_and_loss",
           "taxes",
           "realized_profit_and_loss_after_tax",
-          "created_at",
-          "updated_at"
+          "created_at"
         ],
         "properties": {
           "account": {
@@ -3717,10 +3696,6 @@
           "trade_date": {
             "type": "string",
             "format": "date"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
           }
         }
       },
@@ -3871,8 +3846,7 @@
                 "total_purchase_amount",
                 "current_price",
                 "daily_change",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -3931,10 +3905,6 @@
                 "total_purchase_amount": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
                 }
               }
             }
@@ -4025,8 +3995,7 @@
                 "dividends_before_tax",
                 "taxes",
                 "net_amount_received",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4072,10 +4041,6 @@
                 "unit_price": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
                 }
               }
             }
@@ -4156,8 +4121,7 @@
                 "realized_profit_and_loss",
                 "taxes",
                 "realized_profit_and_loss_after_tax",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4212,10 +4176,6 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
-                },
-                "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
                 }
               }
             }
@@ -4297,8 +4257,7 @@
                 "profit_loss_rate",
                 "total_return",
                 "price_as_of",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4388,10 +4347,6 @@
                 "total_return": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
                 }
               }
             }
@@ -4486,8 +4441,7 @@
                 "realized_profit_and_loss",
                 "taxes",
                 "realized_profit_and_loss_after_tax",
-                "created_at",
-                "updated_at"
+                "created_at"
               ],
               "properties": {
                 "account": {
@@ -4549,10 +4503,6 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
-                },
-                "updated_at": {
-                  "type": "string",
-                  "format": "date-time"
                 }
               }
             }

@@ -93,7 +93,6 @@ test.describe('資産管理のタブと URL', () => {
       {
         id: 'asset-a',
         created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-01T00:00:00Z',
         security_code: '9901',
         security_name: '架空自動車A',
         account: '特定',
@@ -108,7 +107,6 @@ test.describe('資産管理のタブと URL', () => {
       {
         id: 'asset-b',
         created_at: '2026-01-01T00:00:00Z',
-        updated_at: '2026-01-01T00:00:00Z',
         security_code: '9902',
         security_name: '架空自動車B',
         account: 'NISA',

@@ -139,7 +139,6 @@ fn saved(prev_close: Option<rust_decimal::Decimal>) -> AssetBalanceRow {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close,
         created_at: String::new(),
-        updated_at: String::new(),
     }
 }
 

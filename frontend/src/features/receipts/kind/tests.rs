@@ -17,8 +17,7 @@ fn saved_dividend_row() -> ReceiptRow {
             "dividends_before_tax": 5000,
             "taxes": 1000,
             "net_amount_received": 4000,
-            "created_at": "2024-06-15T00:00:00Z",
-            "updated_at": "2024-06-15T00:00:00Z"
+            "created_at": "2024-06-15T00:00:00Z"
         }))
         .expect("dividend"),
     )
@@ -40,8 +39,7 @@ fn saved_domestic_row() -> ReceiptRow {
             "realized_profit_and_loss": 50000.00,
             "taxes": 10000.00,
             "realized_profit_and_loss_after_tax": 40000.00,
-            "created_at": "2024-06-15T00:00:00Z",
-            "updated_at": "2024-06-15T00:00:00Z"
+            "created_at": "2024-06-15T00:00:00Z"
         }))
         .expect("domestic stock"),
     )
@@ -64,8 +62,7 @@ fn saved_mutualfund_row() -> ReceiptRow {
             "realized_profit_and_loss": 100000,
             "taxes": 20000,
             "realized_profit_and_loss_after_tax": 80000,
-            "created_at": "2024-06-15T00:00:00Z",
-            "updated_at": "2024-06-15T00:00:00Z"
+            "created_at": "2024-06-15T00:00:00Z"
         }))
         .expect("mutualfund"),
     )
@@ -185,8 +182,7 @@ fn dividend_totals_keeps_signed_amounts_and_empty_totals() {
                 "dividends_before_tax": before_tax,
                 "taxes": taxes,
                 "net_amount_received": net,
-                "created_at": "2024-06-15T00:00:00Z",
-                "updated_at": "2024-06-15T00:00:00Z"
+                "created_at": "2024-06-15T00:00:00Z"
             }))
             .expect("dividend"),
         )
@@ -225,8 +221,7 @@ fn receipt_item_delegates_all_accessors() {
             "dividends_before_tax": 50.00,
             "taxes": 10.00,
             "net_amount_received": 40.00,
-            "created_at": "2024-06-15T00:00:00Z",
-            "updated_at": "2024-06-15T00:00:00Z"
+            "created_at": "2024-06-15T00:00:00Z"
         }))
         .expect("deserialize"),
     );
@@ -307,8 +302,7 @@ fn mutualfund_item_delegates_all_accessors() {
             "realized_profit_and_loss": 100000,
             "taxes": 20000,
             "realized_profit_and_loss_after_tax": 80000,
-            "created_at": "2024-06-15T00:00:00Z",
-            "updated_at": "2024-06-15T00:00:00Z"
+            "created_at": "2024-06-15T00:00:00Z"
         }))
         .expect("deserialize"),
     );

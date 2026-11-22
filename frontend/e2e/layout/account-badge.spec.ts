@@ -24,7 +24,6 @@ const DIVIDENDS = ROWS.map((row, index) => ({
   taxes: 1000,
   net_amount_received: 4000,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
 }));
 
 async function mockApi(page: Page) {

@@ -225,7 +225,6 @@ async function mockSyncApis(
       id: `00000000-0000-0000-0000-${String(seq).padStart(12, '0')}`,
       ...row,
       created_at: '2026-10-01T00:00:00Z',
-      updated_at: '2026-10-01T00:00:00Z',
     };
   };
   const db = new Map<string, unknown[]>(SYNC_KINDS.map(({ kind }) => [kind, []]));

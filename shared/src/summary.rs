@@ -174,16 +174,6 @@ mod tests {
                     "1970-01-01T00:00:00Z".to_string()
                 }
             },
-            updated_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
         }
     }
 
@@ -248,16 +238,6 @@ mod tests {
                     "1970-01-01T00:00:00Z".to_string()
                 }
             },
-            updated_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
         }
     }
 
@@ -298,16 +278,6 @@ mod tests {
             taxes,
             realized_profit_and_loss_after_tax: pnl - taxes,
             created_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
-            updated_at: {
                 #[cfg(feature = "typed")]
                 {
                     OffsetDateTime::UNIX_EPOCH

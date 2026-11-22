@@ -14,8 +14,7 @@ fn dividend(fields: &serde_json::Value) -> Dividend {
         "dividends_before_tax": 3000,
         "taxes": 609,
         "net_amount_received": 2391,
-        "created_at": "2024-03-01T00:00:00Z",
-        "updated_at": "2024-03-01T00:00:00Z"
+        "created_at": "2024-03-01T00:00:00Z"
     });
     base.as_object_mut()
         .unwrap()
@@ -38,8 +37,7 @@ fn stock(fields: &serde_json::Value) -> DomesticStock {
         "realized_profit_and_loss": 25025,
         "taxes": 5082,
         "realized_profit_and_loss_after_tax": 19943,
-        "created_at": "2024-04-10T00:00:00Z",
-        "updated_at": "2024-04-10T00:00:00Z"
+        "created_at": "2024-04-10T00:00:00Z"
     });
     base.as_object_mut()
         .unwrap()
@@ -63,8 +61,7 @@ fn fund(fields: &serde_json::Value) -> Mutualfund {
         "realized_profit_and_loss": 15240,
         "taxes": 3095,
         "realized_profit_and_loss_after_tax": 12145,
-        "created_at": "2024-05-20T00:00:00Z",
-        "updated_at": "2024-05-20T00:00:00Z"
+        "created_at": "2024-05-20T00:00:00Z"
     });
     base.as_object_mut()
         .unwrap()
@@ -83,8 +80,7 @@ fn balance(fields: &serde_json::Value) -> AssetBalance {
         "current_price": 2500,
         "daily_change": 15,
         "price_as_of": "2024-06-01",
-        "created_at": "2024-06-01T00:00:00Z",
-        "updated_at": "2024-06-01T00:00:00Z"
+        "created_at": "2024-06-01T00:00:00Z"
     });
     base.as_object_mut()
         .unwrap()

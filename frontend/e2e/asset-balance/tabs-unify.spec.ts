@@ -8,7 +8,6 @@ const STOCK_ROWS = [
   {
     id: 'asset-1',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     security_code: '9901',
     security_name: '架空自動車',
     account: '特定',
@@ -23,7 +22,6 @@ const STOCK_ROWS = [
   {
     id: 'asset-2',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     security_code: '9902',
     security_name: '架空精密機器',
     account: '一般',
@@ -41,7 +39,6 @@ const FUND_ROWS = [
   {
     id: 'fund-1',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     fund_name: '架空バランスファンドA号',
     account: '特定',
     dividends_course: '受取型',
@@ -63,7 +60,6 @@ const FUND_ROWS = [
   {
     id: 'fund-2',
     created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-    updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
     fund_name: '架空インデックスファンドB号',
     account: '一般',
     dividends_course: '再投資型',
@@ -110,7 +106,6 @@ async function setupMocks(page: Page) {
           latest_nav_count: FUND_ROWS.length,
           has_missing_daily_change: false,
           nav_status: {
-            updated_at: '2026-10-20 18:05',
             fetched_count: 1,
             failed_count: 0,
             fund_count: FUND_ROWS.length,

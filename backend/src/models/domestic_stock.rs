@@ -31,7 +31,6 @@ impl crate::db::FromRow for DomesticStock {
                 .try_get::<_, crate::db::Numeric>("realized_profit_and_loss_after_tax")?
                 .0,
             created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
         })
     }
 }

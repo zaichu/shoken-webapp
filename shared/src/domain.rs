@@ -104,11 +104,6 @@ pub struct DomesticStock {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    #[cfg(feature = "typed")]
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[cfg(not(feature = "typed"))]
-    pub updated_at: String,
 }
 
 /// 国内株式取引 検索条件全体の集計
@@ -161,11 +156,6 @@ pub struct Dividend {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    #[cfg(feature = "typed")]
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[cfg(not(feature = "typed"))]
-    pub updated_at: String,
 }
 
 /// 配当金 検索条件全体の集計
@@ -221,11 +211,6 @@ pub struct Mutualfund {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    #[cfg(feature = "typed")]
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[cfg(not(feature = "typed"))]
-    pub updated_at: String,
 }
 
 /// 投資信託 検索条件全体の集計
@@ -284,11 +269,6 @@ pub struct AssetBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    #[cfg(feature = "typed")]
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[cfg(not(feature = "typed"))]
-    pub updated_at: String,
 }
 
 /// 保有銘柄 検索条件全体の集計
@@ -393,11 +373,6 @@ pub struct FundBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    #[cfg(feature = "typed")]
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
-    #[cfg(not(feature = "typed"))]
-    pub updated_at: String,
 }
 
 /// 基準価額の自動更新(共有値の取得)の状態。
@@ -503,8 +478,7 @@ mod tests {
             "current_price": 1,
             "daily_change": 0,
             "prev_close": null,
-            "created_at": "2024-01-15T00:00:00Z",
-            "updated_at": "2024-01-15T00:00:00Z"
+            "created_at": "2024-01-15T00:00:00Z"
         });
 
         let balance: AssetBalance = serde_json::from_value(value).expect("missing date accepted");
@@ -529,8 +503,7 @@ mod tests {
                 "realized_profit_and_loss": 10000.1,
                 "taxes": 2031.5,
                 "realized_profit_and_loss_after_tax": 7968.6,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
+                "created_at": "2024-01-15T01:23:45Z"
             }"#,
         )
         .expect("deserialize DTO with ISO dates");
@@ -539,7 +512,6 @@ mod tests {
         assert_eq!(json["trade_date"], "2024-01-15");
         assert_eq!(json["settlement_date"], "2024-01-17");
         assert_eq!(json["created_at"], "2024-01-15T01:23:45Z");
-        assert_eq!(json["updated_at"], "2024-01-16T01:23:45Z");
     }
 
     #[test]
@@ -559,8 +531,7 @@ mod tests {
                 "realized_profit_and_loss": 10000.1,
                 "taxes": 2031.5,
                 "realized_profit_and_loss_after_tax": 7968.6,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
+                "created_at": "2024-01-15T01:23:45Z"
             }"#,
         )
         .expect("deserialize");
@@ -569,7 +540,6 @@ mod tests {
         assert!(json.get("user_id").is_none());
         assert_eq!(json["trade_date"], "2024-01-15");
         assert_eq!(json["created_at"], "2024-01-15T01:23:45Z");
-        assert_eq!(json["updated_at"], "2024-01-16T01:23:45Z");
         assert_eq!(json["settlement_date"], "2024-01-17");
         assert_eq!(json["id"], "550e8400-e29b-41d4-a716-446655440000");
     }
