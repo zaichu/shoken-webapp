@@ -15,7 +15,6 @@ async function mockApi(page: Page) {
 const ASSET_ROW = {
   id: 'asset-balance-1',
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
   security_code: '9904',
   security_name: '架空自動車',
   shares: 100,

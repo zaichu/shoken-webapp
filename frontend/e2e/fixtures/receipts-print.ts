@@ -1,7 +1,6 @@
 // 印刷検査用のモック。12桁の長い金額を複数列に並べ、印字幅に収まることを確かめる。
 export function domesticStocksFixture(userId: string) {
   const created_at = '2024-03-01T00:00:00Z';
-  const updated_at = '2024-03-01T00:00:00Z';
   return [
     {
       id: 'domestic-print',
@@ -19,7 +18,6 @@ export function domesticStocksFixture(userId: string) {
       taxes: 0,
       realized_profit_and_loss_after_tax: -123456789,
       created_at,
-      updated_at,
     },
     {
       id: 'domestic-print-long',
@@ -37,7 +35,6 @@ export function domesticStocksFixture(userId: string) {
       taxes: 12345678901,
       realized_profit_and_loss_after_tax: -765432109876,
       created_at,
-      updated_at,
     },
   ];
 }
@@ -48,7 +45,6 @@ export const LONG_FUND_NAME =
 
 export function mutualFundsFixture(userId: string) {
   const created_at = '2024-03-01T00:00:00Z';
-  const updated_at = '2024-03-01T00:00:00Z';
   return [
     {
       id: 'mutual-fund-print',
@@ -67,7 +63,6 @@ export function mutualFundsFixture(userId: string) {
       taxes: '0',
       realized_profit_and_loss_after_tax: '-123456789',
       created_at,
-      updated_at,
     },
     {
       id: 'mutual-fund-print-long',
@@ -86,7 +81,6 @@ export function mutualFundsFixture(userId: string) {
       taxes: '1234567890',
       realized_profit_and_loss_after_tax: '-234567890123',
       created_at,
-      updated_at,
     },
   ];
 }

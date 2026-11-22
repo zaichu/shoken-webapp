@@ -141,7 +141,6 @@ function holdingRow(id: string, account: string | null, shares = 100) {
   return {
     id,
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9905',
     security_name: '架空ゲーム',
     account,

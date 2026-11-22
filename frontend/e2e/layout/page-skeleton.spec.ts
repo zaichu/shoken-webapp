@@ -5,7 +5,6 @@ const STOCKS = [
   {
     id: 'asset-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9901',
     security_name: '架空自動車',
     account: '特定',
@@ -20,7 +19,6 @@ const STOCKS = [
   {
     id: 'asset-2',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9902',
     security_name: '架空精密機器',
     account: '一般',
@@ -38,7 +36,6 @@ const FUNDS = [
   {
     id: 'fund-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空バランスファンドA号',
     account: '特定',
     dividends_course: '受取型',
@@ -60,7 +57,6 @@ const FUNDS = [
   {
     id: 'fund-2',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空インデックスファンドB号',
     account: '一般',
     dividends_course: '再投資型',
@@ -95,7 +91,6 @@ const DIVIDENDS = Array.from({ length: 30 }, (_, i) => ({
   taxes: '2345',
   net_amount_received: '10000',
   created_at: '2026-03-01T00:00:00Z',
-  updated_at: '2026-03-01T00:00:00Z',
 }));
 
 async function setupMocks(page: Page) {
@@ -124,7 +119,6 @@ async function setupMocks(page: Page) {
           latest_nav_count: FUNDS.length,
           pending_nav_count: 0,
           nav_status: {
-            updated_at: '2026-10-20 18:05',
             fetched_count: 1,
             failed_count: 0,
             fund_count: FUNDS.length,

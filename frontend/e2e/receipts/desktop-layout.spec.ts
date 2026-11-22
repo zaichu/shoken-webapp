@@ -33,7 +33,6 @@ const DIVIDENDS = Array.from({ length: 39 }, (_, i) => {
     taxes: String(2345678 + i * 1234),
     net_amount_received: String(9876543 + i * 5678),
     created_at: '2024-03-01T00:00:00Z',
-    updated_at: '2024-03-01T00:00:00Z',
   };
 });
 

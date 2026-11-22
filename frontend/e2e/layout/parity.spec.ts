@@ -32,7 +32,6 @@ const DIVIDENDS = Array.from({ length: 18 }, (_, i) => {
     taxes: 609 + i * 250,
     net_amount_received: 2391 + i * 984,
     created_at: '2024-03-01T00:00:00Z',
-    updated_at: '2024-03-01T00:00:00Z',
   };
 });
 
@@ -55,7 +54,6 @@ const DOMESTIC_STOCKS = Array.from({ length: 15 }, (_, i) => {
     taxes: 6090 - i * 400,
     realized_profit_and_loss_after_tax: 23910 - i * 2100,
     created_at: '2024-05-10T00:00:00Z',
-    updated_at: '2024-05-10T00:00:00Z',
   };
 });
 
@@ -81,7 +79,6 @@ const MUTUALFUNDS = Array.from({ length: 12 }, (_, i) => {
     taxes: 6090 - i * 350,
     realized_profit_and_loss_after_tax: 23910 - i * 1450,
     created_at: '2024-04-02T00:00:00Z',
-    updated_at: '2024-04-02T00:00:00Z',
   };
 });
 
@@ -90,7 +87,6 @@ const ASSET_BALANCES = Array.from({ length: 8 }, (_, i) => {
   return {
     id: `asset-balance-${i}`,
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: code,
     security_name: name,
     shares: 100 * (i + 1),
@@ -336,7 +332,6 @@ const PARITY_FUNDS = [
   {
     id: 'fund-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空インデックス全世界株式オールワールド長期保有テストファンド',
     account: '特定',
     dividends_course: '受取型',
@@ -358,7 +353,6 @@ const PARITY_FUNDS = [
   {
     id: 'fund-2',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空バランスファンドA号',
     account: '一般',
     dividends_course: '再投資型',
@@ -398,7 +392,6 @@ async function setupParityMocks(page: Page) {
           latest_nav_count: PARITY_FUNDS.length,
           pending_nav_count: 0,
           nav_status: {
-            updated_at: '2026-10-20 18:05',
             fetched_count: 1,
             failed_count: 0,
             fund_count: PARITY_FUNDS.length,
@@ -517,7 +510,6 @@ test.describe('資産管理と取引明細の上部 parity', () => {
     const longStocks = Array.from({ length: 30 }, (_, i) => ({
       id: `asset-long-${i}`,
       created_at: '2026-01-01T00:00:00Z',
-      updated_at: '2026-01-01T00:00:00Z',
       security_code: '9904',
       security_name: '架空自動車ホールディングスインターナショナルグループ株式会社',
       shares: 100 * (i + 1),

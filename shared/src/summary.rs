@@ -174,16 +174,7 @@ mod tests {
                     "1970-01-01T00:00:00Z".to_string()
                 }
             },
-            updated_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
+            updated_at: None,
         }
     }
 
@@ -248,16 +239,7 @@ mod tests {
                     "1970-01-01T00:00:00Z".to_string()
                 }
             },
-            updated_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
+            updated_at: None,
         }
     }
 
@@ -307,16 +289,7 @@ mod tests {
                     "1970-01-01T00:00:00Z".to_string()
                 }
             },
-            updated_at: {
-                #[cfg(feature = "typed")]
-                {
-                    OffsetDateTime::UNIX_EPOCH
-                }
-                #[cfg(not(feature = "typed"))]
-                {
-                    "1970-01-01T00:00:00Z".to_string()
-                }
-            },
+            updated_at: None,
         }
     }
 

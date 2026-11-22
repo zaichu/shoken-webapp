@@ -6,7 +6,6 @@ const THIS_YEAR = new Date().getFullYear();
 const SYN_AUTO = {
   id: 'asset-balance-1',
   created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-  updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   security_code: '9904',
   security_name: '架空自動車',
   shares: 100,
@@ -19,7 +18,6 @@ const SYN_AUTO = {
 const SYN_ELECTRONICS = {
   id: 'asset-balance-2',
   created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
-  updated_at: `${THIS_YEAR}-01-01T00:00:00Z`,
   security_code: '9914',
   security_name: '架空エレクトロニクス',
   shares: 50,
@@ -137,7 +135,6 @@ test('取込の状態によらず帯に取込の行を出さない', async ({ pa
           {
             ...SYN_AUTO,
             price_as_of: `${THIS_YEAR}-01-10`,
-            updated_at: `${THIS_YEAR}-01-10T00:00:00Z`,
           },
         ],
         total: 1,

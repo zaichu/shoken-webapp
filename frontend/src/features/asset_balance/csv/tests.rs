@@ -24,7 +24,7 @@ fn asset_balance_row_saved_delegates_current_price() {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(dec!(2550)),
         created_at: "2024-01-01T00:00:00Z".to_string(),
-        updated_at: "2024-01-01T00:00:00Z".to_string(),
+        updated_at: None,
     };
     let row: AssetBalanceRow = balance;
 
@@ -46,7 +46,7 @@ fn asset_balance_saved_row_current_price_field() {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(dec!(2850)),
         created_at: "2024-01-01T00:00:00Z".to_string(),
-        updated_at: "2024-01-01T00:00:00Z".to_string(),
+        updated_at: None,
     };
 
     assert_eq!(row.current_price, dec!(2900));

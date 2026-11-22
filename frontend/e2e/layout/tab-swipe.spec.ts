@@ -5,7 +5,6 @@ const STOCK_ROWS = [
   {
     id: 'asset-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9901',
     security_name: '架空自動車',
     account: '特定',
@@ -23,7 +22,6 @@ const FUND_ROWS = [
   {
     id: 'fund-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空バランスファンドA号',
     account: '特定',
     dividends_course: '受取型',
@@ -85,7 +83,6 @@ const RICH_DIVIDENDS = Array.from({ length: 35 }, (_, i) => ({
   taxes: '609',
   net_amount_received: '2391',
   created_at: '2024-03-01T00:00:00Z',
-  updated_at: '2024-03-01T00:00:00Z',
 }));
 
 async function setupReceiptRichMocks(page: Page) {
@@ -119,7 +116,6 @@ async function setupReceiptRichMocks(page: Page) {
             taxes: 4058,
             realized_profit_and_loss_after_tax: 15942,
             created_at: row.created_at,
-            updated_at: row.updated_at,
           })),
         ),
       ),
@@ -148,7 +144,6 @@ async function setupReceiptRichMocks(page: Page) {
             taxes: '0',
             realized_profit_and_loss_after_tax: '123456',
             created_at: '2024-03-01T00:00:00Z',
-            updated_at: '2024-03-01T00:00:00Z',
           })),
         ),
       ),

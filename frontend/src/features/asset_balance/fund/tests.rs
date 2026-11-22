@@ -31,8 +31,7 @@ fn saved_row(
         "price_source": "csv",
         "nav_is_latest": true,
         "expected_nav_date": null,
-        "created_at": "2026-10-17T00:00:00Z",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": "2026-10-17T00:00:00Z"
     }))
     .unwrap()
 }
@@ -134,8 +133,7 @@ fn totals_weight_daily_change_by_shares() {
         "price_source": "api",
         "nav_is_latest": true,
         "expected_nav_date": null,
-        "created_at": "2026-10-17T00:00:00Z",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": "2026-10-17T00:00:00Z"
     }))
     .unwrap();
     // 前日比を持たない行は合計に混ぜない
@@ -158,8 +156,7 @@ fn totals_weight_daily_change_by_shares() {
         "price_source": "csv",
         "nav_is_latest": false,
         "expected_nav_date": null,
-        "created_at": "2026-10-17T00:00:00Z",
-        "updated_at": "2026-10-18T00:00:00Z"
+        "created_at": "2026-10-17T00:00:00Z"
     }))
     .unwrap();
     let rows = [row_a, row_b];
@@ -212,7 +209,6 @@ fn saved_fund(
         "nav_is_latest": nav_is_latest,
         "expected_nav_date": expected_nav_date,
         "created_at": "2026-10-17T00:00:00Z",
-        "updated_at": "2026-10-18T00:00:00Z",
     }))
     .unwrap()
 }

@@ -21,7 +21,6 @@ const DIVIDENDS = [
   taxes: 200,
   net_amount_received: 800,
   created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
 }));
 
 const STOCKS = [
@@ -36,7 +35,6 @@ const STOCKS = [
     daily_change: 50,
     price_as_of: '2026-12-31',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-12-31T00:00:00Z',
   },
 ];
 

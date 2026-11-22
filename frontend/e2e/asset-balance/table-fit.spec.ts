@@ -7,7 +7,6 @@ const STOCK_ROWS = [
   {
     id: 'asset-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9901',
     security_name: '架空ニフティ indexed-abate Cable-technology-Leading',
     account: '特定・一般',
@@ -22,7 +21,6 @@ const STOCK_ROWS = [
   {
     id: 'asset-2',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     security_code: '9902',
     security_name: '架空半導體 International-High-Dividend-Blue-Chip',
     account: 'NISA成長投資枠',
@@ -40,7 +38,6 @@ const FUND_ROWS = [
   {
     id: 'fund-1',
     created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-01T00:00:00Z',
     fund_name: '架空全世界株式インデックスファンド 長期成長型',
     account: '特定・一般',
     dividends_course: '再投資型',
