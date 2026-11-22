@@ -221,9 +221,7 @@ enum RowKind {
 
 fn classify_row(row: &CsvRowView<'_>) -> RowKind {
     let code = row.cell(csv_columns::SECURITY_CODE);
-    // 列順を変えた CSV でも判定できるよう、銘柄コードが空の行は全列から探す。
-    // コード入りで銘柄名だけが「■」始まりの保有行を見出しにしないため、
-    // コードがある行は銘柄コード列だけを見る
+    // ■始まり銘柄名の保有行を欠落させないため、コード空の独立行のみ全列から見出しを探す
     if code.trim().starts_with('■')
         || (code.trim().is_empty() && row.values().any(|value| value.trim().starts_with('■')))
     {
