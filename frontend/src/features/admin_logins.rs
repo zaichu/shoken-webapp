@@ -64,21 +64,6 @@ const SORT_COLUMNS: [(&str, &str); 4] = [
     ("place", labels::LOGIN_HISTORY_COL_PLACE),
 ];
 
-#[component]
-fn LoginSortButton(
-    column: &'static str,
-    label: &'static str,
-    query: RwSignal<ListQuery>,
-    reload: impl Fn() + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    view! {
-        <SortColumnButton label=label
-            active=Signal::derive(move || query.with(|query| query.sort_by == column))
-            descending=Signal::derive(move || query.with(|query| query.descending))
-            on_click=move || { query.update(|query| query.select_sort(column)); reload(); } />
-    }
-}
-
 fn sort_label(sort_by: &str) -> &'static str {
     SORT_COLUMNS
         .iter()
@@ -103,23 +88,6 @@ fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
     } else {
         ascending_label
     }
-}
-
-/// 「もっと見る」を出せるか。初回取得が成功して一覧が出ているときだけ、
-/// 読み込み済み件数が総件数より少なければ出す。絞り込み直後の読み込み中・
-/// 失敗中は旧結果の件数で出さない(押すと新条件の続きを旧一覧に混ぜるため)
-fn can_load_more(ready: bool, loaded: usize, total: Option<i64>) -> bool {
-    ready
-        && total.is_some_and(|total| {
-            i128::try_from(loaded).is_ok_and(|loaded| loaded_count_is_below_total(loaded, total))
-        })
-}
-
-fn loaded_count_is_below_total(loaded: i128, total: i64) -> bool {
-    usize::try_from(loaded).map_or_else(
-        |_| false,
-        |loaded| i64::try_from(loaded).unwrap_or(i64::MAX) < total,
-    )
 }
 
 /// スマホのダイアログの中身。キーワードの入力と並べ替えの選択を
@@ -314,7 +282,7 @@ pub fn AdminLoginsPage() -> impl IntoView {
     });
     let has_more = move || {
         let ready = initial.with(|state| matches!(state, Some(Ok(()))));
-        can_load_more(ready, entries.with(Vec::len), total.get_untracked())
+        pagination::has_more_by_total(ready, entries.with(Vec::len), total.get_untracked())
     };
     let email_tag = Memo::new(move |_| query.with(|query| query.email.clone()));
     let place_tag = Memo::new(move |_| query.with(|query| query.place.clone()));
@@ -471,7 +439,10 @@ fn LoginEntries(
                 <thead><tr>
                     {SORT_COLUMNS.map(|(column, label)| view! {
                         <th scope="col" aria-sort=move || query.with(|query| (query.sort_by == column).then_some(if query.descending { "descending" } else { "ascending" }))>
-                            <LoginSortButton column=column label=label query=query reload=reload />
+                            <SortColumnButton label=label
+                                active=Signal::derive(move || query.with(|query| query.sort_by == column))
+                                descending=Signal::derive(move || query.with(|query| query.descending))
+                                on_click=move || { query.update(|query| query.select_sort(column)); reload(); } />
                         </th>
                         // 注意は結果から派生するため並べ替えは結果の列に寄せる
                         {(column == "result").then(|| view! {
@@ -523,6 +494,7 @@ use crate::api::{ApiClient, ApiError};
 use crate::features::settings;
 use crate::features::settings::ResultBadge;
 use crate::session;
+use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::empty_state::EmptyState;

@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::api::dto::PaginatedSearchResponse;
@@ -77,6 +78,45 @@ pub async fn fetch_all_pages_filtered<E: ListEndpoint>(
         }
     })
     .await
+}
+
+/// limit/offset 形式の一覧 API の `{ data }` だけを取り出す。
+pub async fn fetch_data_vec<T: DeserializeOwned>(
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<Vec<T>, ApiError> {
+    #[derive(Deserialize)]
+    #[serde(bound = "T: Deserialize<'de>")]
+    struct DataVec<T> {
+        #[serde(default)]
+        data: Vec<T>,
+    }
+    ApiClient::read_client()
+        .get_json::<DataVec<T>>(path, query)
+        .await
+        .map(|response| response.data)
+}
+
+/// 返却件数がページいっぱいなら次があるとみなす。
+pub const fn page_is_full(len: usize, page_size: usize) -> bool {
+    len == page_size
+}
+
+/// 読み込み済み件数が総件数より少ないときだけ出す。
+/// 絞り込み直後の読み込み中・失敗中は旧結果の件数で出さない
+/// (押すと新条件の続きを旧一覧に混ぜるため)。
+pub fn has_more_by_total(ready: bool, loaded: usize, total: Option<i64>) -> bool {
+    ready
+        && total.is_some_and(|total| {
+            i128::try_from(loaded).is_ok_and(|loaded| loaded_count_is_below_total(loaded, total))
+        })
+}
+
+pub(crate) fn loaded_count_is_below_total(loaded: i128, total: i64) -> bool {
+    usize::try_from(loaded).map_or_else(
+        |_| false,
+        |loaded| i64::try_from(loaded).unwrap_or(i64::MAX) < total,
+    )
 }
 
 /// ページ取得を差し替えられる `fetch_all_pages` の心臓部。
