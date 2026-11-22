@@ -40,6 +40,7 @@ impl CsvImport for AssetBalanceDomain {
         // 「■口座名」見出し・「口座合計」区切り・口座ごとの見出し繰り返しも
         // 口座判定の材料になるため、パースでは除かず transform_rows で処理する
         header_marker: Some(csv_columns::SECURITY_CODE),
+        restore_pre_header_heading: true,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -219,10 +220,10 @@ enum RowKind {
 }
 
 fn classify_row(row: &CsvRowView<'_>) -> RowKind {
-    let first = row.cell(csv_columns::SECURITY_CODE);
-    if first.starts_with('■') {
+    // 列順を変えた CSV でも判定できるよう、見出しは全列から探す
+    if row.values().any(|value| value.trim().starts_with('■')) {
         RowKind::Heading
-    } else if first == csv_columns::SECURITY_CODE {
+    } else if row.cell(csv_columns::SECURITY_CODE) == csv_columns::SECURITY_CODE {
         RowKind::Structural
     } else if is_account_summary_row(row) {
         RowKind::Separator
@@ -244,10 +245,10 @@ fn separator_account_name(row: &CsvRowView<'_>) -> Option<Account> {
 
 /// 「■○○口座」のセクション見出しから口座名を取り出す。口座見出し以外は None
 fn heading_account_name(row: &CsvRowView<'_>) -> Option<Account> {
-    let raw = row
-        .cell(csv_columns::SECURITY_CODE)
-        .strip_prefix('■')?
-        .trim();
+    let raw = row.values().find_map(|value| {
+        let trimmed = value.trim();
+        trimmed.strip_prefix('■').map(str::trim)
+    })?;
     let name = raw.strip_suffix("口座")?.trim();
     Account::try_from(name).ok()
 }
@@ -416,7 +417,6 @@ fn transform_asset_balance_row(
     };
     Ok(Some(CreateAssetBalanceRequest {
         security_code,
-        // 口座は見出し・区切り行から付与されるため引数で受け取る
         account,
         security_name: util::check_max_chars(
             normalize_security_name(&util::parse_optional_string(
@@ -466,6 +466,7 @@ mod tests {
                 skip_header_rows: 0,
                 exclude_row_fn: None,
                 header_marker: None,
+                restore_pre_header_heading: false,
             },
         )
         .unwrap();
@@ -774,6 +775,29 @@ mod tests {
              ,,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"\n\
              ■NISA口座\n{ASSET_BALANCE_CSV_HEADER}\n{SYN_GAME_ROW}\n\
              ,,,,,,NISA口座合計,\"5,000,000\",,,\"7,000,000\",\"40.00\"\n"
+        );
+        let table =
+            pipeline::parse_csv_with_config(csv.as_bytes(), &AssetBalanceDomain::CSV_CONFIG)
+                .unwrap();
+        let (items, errors) = AssetBalanceDomain::transform_rows(&table);
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].security_code.as_str(), "9901");
+        assert_eq!(items[0].account.as_str(), "特定");
+        assert_eq!(items[1].security_code.as_str(), "9905");
+        assert_eq!(items[1].account.as_str(), "NISA");
+    }
+
+    /// 列順を変えた複数口座 CSV でも、復元した口座見出しは銘柄コード列に置くため
+    /// 口座見出しとして判定され、両口座を取り込める
+    #[test]
+    fn test_multi_account_csv_with_reordered_columns() {
+        const HEADER_SWAPPED: &str = "銘柄名,銘柄コード,保有数量［株］,執行中［株］,(内訳　通常数量[株]),(内訳　積立数量[株]),平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
+        let csv = format!(
+            "■特定口座\n{HEADER_SWAPPED}\n\"架空資源開発\",\"9901\",\"200\",\"0\",\"200\",\"0\",\"2000\",\"400000\",\"3000\",\"50\",\"600000\",\"50.00\"\n\
+             ,,,,,,特定口座合計,\"400000\",,,\"600000\",\"50.00\"\n\
+             ■NISA口座\n{HEADER_SWAPPED}\n\"架空ゲーム\",\"9905\",\"1000\",\"0\",\"1000\",\"0\",\"5000\",\"5000000\",\"7000\",\"100\",\"7000000\",\"40.00\"\n\
+             ,,,,,,NISA口座合計,\"5000000\",,,\"7000000\",\"40.00\"\n"
         );
         let table =
             pipeline::parse_csv_with_config(csv.as_bytes(), &AssetBalanceDomain::CSV_CONFIG)

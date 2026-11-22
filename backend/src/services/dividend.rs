@@ -54,6 +54,7 @@ impl CsvImport for DividendDomain {
         exclude_row_fn: None,
         // 証券会社の新形式は表題行が先頭に付くため、見出しは列名で検出する
         header_marker: Some(csv_columns::PAYMENT_DATE),
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
