@@ -38,20 +38,10 @@ impl ReceiptsTab {
         }
     }
 
-    /// `?tab=` の値からタブを決める。知らない値・値なしは最初のタブ(配当金)
-    #[cfg(test)]
-    pub fn from_query(value: &str) -> Self {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|tab| tab.kind_param() == value)
-            .unwrap_or(Self::Dividend)
-    }
-
     /// 開いている URL の `?tab=` が有効なときだけタブを返す。
     /// 再読み込み・共有・戻る/進むで同じタブを開くために使う
     pub(crate) fn url_tab() -> Option<Self> {
-        let values: [&str; 3] = std::array::from_fn(|index| Self::ALL[index].kind_param());
+        let values = Self::ALL.map(Self::kind_param);
         crate::ui::underline_tabs::url_tab_index(&values).map(|index| Self::ALL[index])
     }
 

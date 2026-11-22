@@ -48,20 +48,10 @@ impl AssetKind {
         }
     }
 
-    /// `?tab=` の値からタブを決める。知らない値・値なしは最初のタブ(すべて)
-    #[cfg(test)]
-    pub(crate) fn from_query(value: &str) -> Self {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|kind| kind.value() == value)
-            .unwrap_or(Self::All)
-    }
-
     /// 開いている URL の `?tab=` が有効なときだけタブを返す。
     /// 再読み込み・共有・戻る/進むで同じタブを開くために使う
     pub(crate) fn url_kind() -> Option<Self> {
-        let values: [&str; 3] = std::array::from_fn(|index| Self::ALL[index].value());
+        let values = Self::ALL.map(Self::value);
         crate::ui::underline_tabs::url_tab_index(&values).map(|index| Self::ALL[index])
     }
 

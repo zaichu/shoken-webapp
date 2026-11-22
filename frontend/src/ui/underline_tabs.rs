@@ -15,13 +15,17 @@ pub fn tab_position<T: PartialEq>(all: &[T], current: &T) -> usize {
     all.iter().position(|item| item == current).unwrap_or(0)
 }
 
+pub fn url_tab_index_in(path: &str, values: &[&str]) -> Option<usize> {
+    let value = crate::urls::tab_query_value(path, "tab")?;
+    values.iter().position(|valid| *valid == value)
+}
+
 pub fn url_tab_index(values: &[&str]) -> Option<usize> {
     #[cfg(target_arch = "wasm32")]
     let path = crate::app::current_location();
     #[cfg(not(target_arch = "wasm32"))]
     let path = String::new();
-    let value = crate::urls::tab_query_value(&path, "tab")?;
-    values.iter().position(|valid| *valid == value)
+    url_tab_index_in(&path, values)
 }
 
 pub fn next_tab_index(count: usize, current: usize, key: &str) -> Option<usize> {

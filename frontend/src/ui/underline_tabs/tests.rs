@@ -2,19 +2,41 @@ use super::{
     SWIPE_EDGE_GUARD_PX, SWIPE_SETTLE_GUARD_MS, SWIPE_SETTLE_MS, clamp_drag_offset, is_edge_start,
     next_swipe_index, next_tab_index, swipe_can_advance, swipe_commit_index, swipe_lock_allowed,
     swipe_progress, swipe_settle_offset, swipe_should_ignore_input, swipe_should_ignore_touchstart,
-    swipe_step, swipe_velocity, tab_position, url_tab_index,
+    swipe_step, swipe_velocity,
 };
 
 #[test]
 fn unknown_tab_falls_back_to_first() {
-    assert_eq!(tab_position(&["all", "stock", "fund"], &"stock"), 1);
-    assert_eq!(tab_position(&["all", "stock", "fund"], &"fund"), 2);
-    assert_eq!(tab_position(&["all", "stock", "fund"], &"bogus"), 0);
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"stock"), 1);
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"fund"), 2);
+    assert_eq!(super::tab_position(&["all", "stock", "fund"], &"bogus"), 0);
+}
+
+#[test]
+fn url_tab_matches_only_listed_values() {
+    let values = ["dividend", "stock", "fund"];
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=stock", &values),
+        Some(1)
+    );
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=dividend", &values),
+        Some(0)
+    );
+    assert_eq!(super::url_tab_index_in("/receipts", &values), None);
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=bogus", &values),
+        None
+    );
+    assert_eq!(
+        super::url_tab_index_in("/receipts?tab=STOCK", &values),
+        None
+    );
 }
 
 #[test]
 fn url_tab_index_without_window_is_none() {
-    assert_eq!(url_tab_index(&["dividend", "stock", "fund"]), None);
+    assert_eq!(super::url_tab_index(&["dividend", "stock", "fund"]), None);
 }
 
 #[test]
