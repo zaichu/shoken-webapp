@@ -104,17 +104,6 @@ pub struct DomesticStock {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 段階移行中のため任意。frontendは読まない。
-    #[cfg(feature = "typed")]
-    #[serde(
-        default,
-        with = "time::serde::rfc3339::option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub updated_at: Option<OffsetDateTime>,
-    #[cfg(not(feature = "typed"))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
 }
 
 /// 国内株式取引 検索条件全体の集計
@@ -167,17 +156,6 @@ pub struct Dividend {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 段階移行中のため任意。frontendは読まない。
-    #[cfg(feature = "typed")]
-    #[serde(
-        default,
-        with = "time::serde::rfc3339::option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub updated_at: Option<OffsetDateTime>,
-    #[cfg(not(feature = "typed"))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
 }
 
 /// 配当金 検索条件全体の集計
@@ -233,17 +211,6 @@ pub struct Mutualfund {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 段階移行中のため任意。frontendは読まない。
-    #[cfg(feature = "typed")]
-    #[serde(
-        default,
-        with = "time::serde::rfc3339::option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub updated_at: Option<OffsetDateTime>,
-    #[cfg(not(feature = "typed"))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
 }
 
 /// 投資信託 検索条件全体の集計
@@ -301,17 +268,6 @@ pub struct AssetBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 段階移行中のため任意。frontendは読まない。
-    #[cfg(feature = "typed")]
-    #[serde(
-        default,
-        with = "time::serde::rfc3339::option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub updated_at: Option<OffsetDateTime>,
-    #[cfg(not(feature = "typed"))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
 }
 
 /// 保有銘柄 検索条件全体の集計
@@ -416,17 +372,6 @@ pub struct FundBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
-    /// 段階移行中のため任意。frontendは読まない。
-    #[cfg(feature = "typed")]
-    #[serde(
-        default,
-        with = "time::serde::rfc3339::option",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub updated_at: Option<OffsetDateTime>,
-    #[cfg(not(feature = "typed"))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub updated_at: Option<String>,
 }
 
 /// 基準価額の自動更新(共有値の取得)の状態。
@@ -596,53 +541,5 @@ mod tests {
         assert_eq!(json["created_at"], "2024-01-15T01:23:45Z");
         assert_eq!(json["settlement_date"], "2024-01-17");
         assert_eq!(json["id"], "550e8400-e29b-41d4-a716-446655440000");
-    }
-
-    #[test]
-    fn updated_at_accepts_present_and_missing_for_staged_rollout() {
-        let without: DomesticStock = serde_json::from_str(
-            r#"{
-                "id": "550e8400-e29b-41d4-a716-446655440000",
-                "trade_date": "2024-01-15",
-                "settlement_date": "2024-01-17",
-                "security_code": "1301",
-                "security_name": "極洋",
-                "account": "特定",
-                "shares": 100,
-                "asked_price": 1500.5,
-                "proceeds": 150050,
-                "purchase_price": 1400.25,
-                "realized_profit_and_loss": 10000.1,
-                "taxes": 2031.5,
-                "realized_profit_and_loss_after_tax": 7968.6,
-                "created_at": "2024-01-15T01:23:45Z"
-            }"#,
-        )
-        .expect("新Workerの応答(なし)を読む");
-        assert!(without.updated_at.is_none());
-        let without_json = serde_json::to_value(&without).expect("serialize");
-        assert!(without_json.get("updated_at").is_none());
-
-        let with: DomesticStock = serde_json::from_str(
-            r#"{
-                "id": "550e8400-e29b-41d4-a716-446655440000",
-                "trade_date": "2024-01-15",
-                "settlement_date": "2024-01-17",
-                "security_code": "1301",
-                "security_name": "極洋",
-                "account": "特定",
-                "shares": 100,
-                "asked_price": 1500.5,
-                "proceeds": 150050,
-                "purchase_price": 1400.25,
-                "realized_profit_and_loss": 10000.1,
-                "taxes": 2031.5,
-                "realized_profit_and_loss_after_tax": 7968.6,
-                "created_at": "2024-01-15T01:23:45Z",
-                "updated_at": "2024-01-16T01:23:45Z"
-            }"#,
-        )
-        .expect("旧Workerの応答(あり)を読む");
-        assert!(with.updated_at.is_some());
     }
 }

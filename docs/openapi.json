@@ -2690,14 +2690,6 @@
           "total_purchase_amount": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3082,14 +3074,6 @@
           "unit_price": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3263,14 +3247,6 @@
           "trade_date": {
             "type": "string",
             "format": "date"
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3460,14 +3436,6 @@
           "total_return": {
             "type": "number",
             "format": "double"
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3724,14 +3692,6 @@
           "trade_date": {
             "type": "string",
             "format": "date"
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "description": "段階移行中のため任意。frontendは読まない。"
           }
         }
       },
@@ -3940,14 +3900,6 @@
                 "total_purchase_amount": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time",
-                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4084,14 +4036,6 @@
                 "unit_price": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time",
-                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4227,14 +4171,6 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time",
-                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4406,14 +4342,6 @@
                 "total_return": {
                   "type": "number",
                   "format": "double"
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time",
-                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }
@@ -4570,14 +4498,6 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
-                },
-                "updated_at": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "format": "date-time",
-                  "description": "段階移行中のため任意。frontendは読まない。"
                 }
               }
             }

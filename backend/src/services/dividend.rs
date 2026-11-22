@@ -118,7 +118,7 @@ impl Search for DividendDomain {
 
     const COLUMNS: &'static str = "id, user_id, settlement_date, product, account, security_code, \
         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
-        created_at, updated_at";
+        created_at";
     const ORDER_BY: &'static str = " ORDER BY settlement_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("settlement_date");
     const FILTER_FIELDS: &'static [FilterField] = &[

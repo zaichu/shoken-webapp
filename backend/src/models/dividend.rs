@@ -29,7 +29,6 @@ impl crate::db::FromRow for Dividend {
                 .try_get::<_, crate::db::Numeric>("net_amount_received")?
                 .0,
             created_at: row.try_get("created_at")?,
-            updated_at: Some(row.try_get("updated_at")?),
         })
     }
 }

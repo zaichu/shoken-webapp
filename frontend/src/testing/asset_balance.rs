@@ -31,7 +31,6 @@ pub(crate) fn balance_row(id: usize) -> AssetBalance {
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(rust_decimal_macros::dec!(2550)),
         created_at: String::new(),
-        updated_at: None,
     }
 }
 
