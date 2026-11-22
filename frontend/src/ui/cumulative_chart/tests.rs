@@ -162,6 +162,52 @@ fn step_month_moves_within_this_year() {
 }
 
 #[test]
+fn click_keeps_hovered_month_but_toggles_on_touch() {
+    assert_eq!(next_selected(Some(3), 3, true), Some(3));
+    assert_eq!(next_selected(None, 3, true), Some(3));
+    assert_eq!(next_selected(Some(2), 3, true), Some(3));
+    assert_eq!(next_selected(Some(3), 3, false), None);
+    assert_eq!(next_selected(None, 3, false), Some(3));
+    assert_eq!(next_selected(Some(2), 3, false), Some(3));
+}
+
+#[test]
+fn tip_center_stays_on_dot_and_inside_plot() {
+    // デスクトップ(220px): 点の高さをそのまま中心にする
+    assert_eq!(tip_center_percent(50.0, 220.0), 50.0);
+    // 端に寄りすぎるときは吹き出し(高さ約100px)が描画域に収まる範囲に寄せる
+    let min = 50.0 / 220.0 * 100.0;
+    assert_eq!(tip_center_percent(0.0, 220.0), min);
+    assert_eq!(tip_center_percent(100.0, 220.0), 100.0 - min);
+    // スマホ(112px): 描画域が狭いため寄せの幅が狭い
+    let narrow_min = 50.0 / 112.0 * 100.0;
+    assert_eq!(tip_center_percent(0.0, 112.0), narrow_min);
+    assert_eq!(tip_center_percent(100.0, 112.0), 100.0 - narrow_min);
+    assert_eq!(tip_center_percent(50.0, 112.0), 50.0);
+    // 読めない値は中央に倒す
+    assert_eq!(tip_center_percent(f64::NAN, 220.0), 50.0);
+    assert_eq!(tip_center_percent(50.0, 0.0), 50.0);
+}
+
+#[test]
+fn tip_side_puts_tip_beside_dot() {
+    for month in 1..=6 {
+        assert_eq!(tip_side(month, false), "right");
+    }
+    for month in 7..=12 {
+        assert_eq!(tip_side(month, false), "left");
+    }
+    for month in 1..=5 {
+        assert_eq!(tip_side(month, true), "right");
+    }
+    for month in 7..=12 {
+        assert_eq!(tip_side(month, true), "left");
+    }
+    // 狭い画面の6月だけ右に出すとカードをはみ出すため左に出す
+    assert_eq!(tip_side(6, true), "left");
+}
+
+#[test]
 fn table_monthly_text_hides_future_months() {
     let monthly = [
         0.0, 0.0, 5_000.0, 0.0, 0.0, 0.0, 0.0, 3_000.0, 0.0, 0.0, 0.0, 0.0,

@@ -102,6 +102,50 @@ pub fn month_for_position(x: f64, width: f64, current_month: u32) -> u32 {
         .unwrap_or(max)
 }
 
+/// クリック後の選択。ホバー可能なPCではホバーが既に同じ月を選んでいるため、
+/// 同じ月のクリックでも表示を維持する。タッチでは同月タップで開閉する
+pub fn next_selected(current: Option<u32>, month: u32, hover: bool) -> Option<u32> {
+    if hover {
+        return Some(month);
+    }
+    if current == Some(month) {
+        None
+    } else {
+        Some(month)
+    }
+}
+
+/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す。
+/// ただし狭い画面の6月は右に出すとカードをはみ出すため(360pxでCIが検出)、左に出す。
+/// 左側は縦軸の分だけ余白があるためカードに収まる
+pub const fn tip_side(month: u32, narrow: bool) -> &'static str {
+    if month >= 7 || (narrow && month == 6) {
+        "left"
+    } else {
+        "right"
+    }
+}
+
+/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
+const TIP_HEIGHT_PX: f64 = 100.0;
+/// 描画域の高さ(px)。`h-55`(style/input.css)。狭い画面は `max-sm:h-28` で112px
+const PLOT_HEIGHT_PX: f64 = 220.0;
+const PLOT_HEIGHT_NARROW_PX: f64 = 112.0;
+
+/// 吹き出しの縦の中心(描画域の上端からの%)。点の高さを中心にし、
+/// 描画域の中に収まるよう上下だけ寄せる
+pub fn tip_center_percent(anchor_top_percent: f64, plot_height_px: f64) -> f64 {
+    if !anchor_top_percent.is_finite() || !plot_height_px.is_finite() || plot_height_px <= 0.0 {
+        return 50.0;
+    }
+    let half = TIP_HEIGHT_PX / 2.0;
+    let min = half / plot_height_px * 100.0;
+    if min >= 100.0 - min {
+        return 50.0;
+    }
+    anchor_top_percent.clamp(min, 100.0 - min)
+}
+
 /// スライダーのキー操作で月を1つ動かす。範囲外は端に寄せる
 pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
     let max = current_month.clamp(1, 12);
@@ -119,6 +163,25 @@ pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
 // 線と丸も同じ帯中心から出す(全幅に広げると端で半月ずれる)
 fn x_percent(month: u32) -> f64 {
     (f64::from(month.saturating_sub(1)) + 0.5) / 12.0 * 100.0
+}
+
+fn hover_capable() -> bool {
+    web_sys::window()
+        .and_then(|window| {
+            window
+                .match_media("(hover: hover) and (pointer: fine)")
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|query| query.matches())
+}
+
+// Tailwind の max-sm と同じ境目(640px 未満)で吹き出しの寄せを切り替える
+fn narrow_screen() -> bool {
+    web_sys::window()
+        .and_then(|window| window.inner_width().ok())
+        .and_then(|width| width.as_f64())
+        .is_some_and(|width| width < 640.0)
 }
 
 fn y_percent(value: f64, top: f64) -> f64 {
@@ -333,9 +396,32 @@ pub fn CumulativeChart(
                             rect.width(),
                             current_month,
                         );
+                        let hover = hover_capable();
                         selected.update(|state| {
-                            *state = if *state == Some(month) { None } else { Some(month) };
+                            *state = next_selected(*state, month, hover);
                         });
+                    }
+                    on:pointermove=move |event| {
+                        if !hover_capable() {
+                            return;
+                        }
+                        let Some(plot) = plot_ref.get() else { return };
+                        let rect = plot.get_bounding_client_rect();
+                        let month = month_for_position(
+                            f64::from(event.client_x()) - rect.left(),
+                            rect.width(),
+                            current_month,
+                        );
+                        selected.update(|state| {
+                            if *state != Some(month) {
+                                *state = Some(month);
+                            }
+                        });
+                    }
+                    on:pointerleave=move |_| {
+                        if hover_capable() {
+                            dismiss();
+                        }
                     }
                     on:keydown=move |event| {
                         let key = event.key();
@@ -435,27 +521,27 @@ pub fn CumulativeChart(
                             .and_then(|sums| sums.get(month as usize - 1).copied());
                         let current_text = format::format_currency(current_value);
                         let previous_text = previous_value.map(format::format_currency);
-                        let month_label = labels::receipt_month_label(month);
                         let current_cell = current_label.clone();
                         let previous_cell = previous_label.clone();
                         let dot_top = y_percent(current_value, top);
-                        // 端の月は吹き出しを内側に寄せ、点より上にあるときは
-                        // 直接ラベルに被せないよう点の下に出す
-                        let edge = if month == 1 {
-                            "left"
-                        } else if month >= 10 {
-                            "right"
+                        // 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。
+                        // 縦は点の高さを中心にし、描画域の中に収まるよう上下だけ寄せる。
+                        // 点との間は 8px 空ける(CSS 側)
+                        let narrow = narrow_screen();
+                        let side = tip_side(month, narrow);
+                        let plot_height_px = if narrow {
+                            PLOT_HEIGHT_NARROW_PX
                         } else {
-                            ""
+                            PLOT_HEIGHT_PX
                         };
-                        let tip_below = dot_top < 50.0;
+                        let tip_center = tip_center_percent(dot_top, plot_height_px);
                         let is_current = month == current_month;
                         view! {
                             <div
                                 class="home-cum-col"
                                 data-selected=move || (selected.get() == Some(month)).to_string()
                                 data-current=is_current.to_string()
-                                data-edge=edge
+                                data-side=side
                             >
                                 {previous_dot(month)}
                                 <span
@@ -465,12 +551,9 @@ pub fn CumulativeChart(
                                 <div
                                     class="home-cum-tip"
                                     aria-hidden="true"
-                                    style:top=tip_below
-                                        .then(|| format!("calc({dot_top}% + 12px)"))
-                                    style:bottom=tip_below.then(|| "auto".to_string())
+                                    style:top=format!("{tip_center:.2}%")
                                 >
-                                    <p class="font-bold text-text">{month_label}</p>
-                                    <dl class="mt-1 space-y-0.5">
+                                    <dl class="space-y-0.5">
                                         <div class="flex items-center gap-1.5">
                                             <dt class="text-text-muted">{receipt_label}</dt>
                                             <dd><Amount text=monthly_text /></dd>
