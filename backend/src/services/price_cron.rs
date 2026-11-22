@@ -1,9 +1,43 @@
 use crate::db::{Bind, Db};
 use crate::errors::{ApiError, UpstreamError};
+use rust_decimal::{Decimal, prelude::Signed};
+use std::str::FromStr;
 use std::time::Duration;
 use time::{Date, OffsetDateTime};
 
 pub const FETCH_GAP_MS: u64 = 500;
+
+pub fn json_decimal(v: Option<&serde_json::Value>) -> Option<Decimal> {
+    match v? {
+        serde_json::Value::Number(n) => n
+            .as_i64()
+            .map(Decimal::from)
+            .or_else(|| n.as_f64().and_then(Decimal::from_f64_retain)),
+        serde_json::Value::String(s) => Decimal::from_str(s.trim()).ok(),
+        _ => None,
+    }
+}
+
+pub fn f64_price(v: f64) -> Option<Decimal> {
+    Decimal::from_f64_retain(v).map(|d| d.round_dp(2).normalize())
+}
+
+pub fn check_nav_change(
+    nav: Decimal,
+    prev_day_change: Decimal,
+    percentage_change: Decimal,
+) -> Option<&'static str> {
+    if nav <= Decimal::ZERO {
+        return Some("nav が 0 以下");
+    }
+    if prev_day_change.signum() != percentage_change.signum() {
+        return Some("cmp_prev_day と percentage_change の符号が不一致");
+    }
+    if prev_day_change.abs() > nav * Decimal::new(2, 1) {
+        return Some("前日比が nav の 20% を超える");
+    }
+    None
+}
 
 #[cfg(any(target_arch = "wasm32", test))]
 pub fn upstream_status_error(status: u16, body: String) -> ApiError {
@@ -95,6 +129,38 @@ pub(crate) async fn sleep_millis(ms: u64) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use rust_decimal_macros::dec;
+
+    #[test]
+    fn json_decimal_reads_number_and_string() {
+        assert_eq!(
+            json_decimal(Some(&serde_json::Value::from(44943))),
+            Some(dec!(44943))
+        );
+        assert_eq!(
+            json_decimal(Some(&serde_json::Value::from(" 44943 "))),
+            Some(dec!(44943))
+        );
+        assert_eq!(json_decimal(Some(&serde_json::Value::from("abc"))), None);
+        assert_eq!(json_decimal(Some(&serde_json::Value::Null)), None);
+        assert_eq!(json_decimal(None), None);
+    }
+
+    #[test]
+    fn f64_price_rounds_float_error_to_two_decimals() {
+        assert_eq!(f64_price(716.5999755859375), Some(dec!(716.6)));
+        assert_eq!(f64_price(3000.0), Some(dec!(3000)));
+    }
+
+    #[test]
+    fn check_nav_change_matches_fund_rules() {
+        assert!(check_nav_change(dec!(0), dec!(369), dec!(0.8)).is_some());
+        assert!(check_nav_change(dec!(-10), dec!(369), dec!(0.8)).is_some());
+        assert!(check_nav_change(dec!(44943), dec!(369), dec!(-0.8)).is_some());
+        assert!(check_nav_change(dec!(44943), dec!(9000), dec!(20.0)).is_some());
+        assert!(check_nav_change(dec!(44943), dec!(8988.6), dec!(20.0)).is_none());
+        assert!(check_nav_change(dec!(44943), dec!(0), dec!(0)).is_none());
+    }
 
     #[test]
     fn upstream_status_error_maps_429_for_both_feeds() {

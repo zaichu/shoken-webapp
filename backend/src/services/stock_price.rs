@@ -111,11 +111,14 @@ pub fn parse_chart_close(body: &str, max_as_of: Date) -> Result<ClosePrice, ApiE
         .filter(|(as_of, _)| *as_of <= max_as_of)
         .collect();
     let (as_of, close) = bars.last().ok_or_else(no_data)?;
-    let to_price = |v: f64| Decimal::from_f64_retain(v).map(|d| d.round_dp(2).normalize());
     Ok(ClosePrice {
-        close: to_price(*close).ok_or_else(no_data)?,
+        close: price_cron::f64_price(*close).ok_or_else(no_data)?,
         as_of: *as_of,
-        prev_close: bars.iter().rev().nth(1).and_then(|(_, c)| to_price(*c)),
+        prev_close: bars
+            .iter()
+            .rev()
+            .nth(1)
+            .and_then(|(_, c)| price_cron::f64_price(*c)),
     })
 }
 
