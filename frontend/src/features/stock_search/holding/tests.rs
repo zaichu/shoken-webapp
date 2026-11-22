@@ -168,7 +168,7 @@ fn select_holding_code_falls_back_to_url_only_for_matching_input() {
         select_holding_code(None, "9901".to_string(), "9901"),
         "9901"
     );
-    assert_eq!(select_holding_code(None, "9901".to_string(), "7203"), "");
+    assert_eq!(select_holding_code(None, "9901".to_string(), "9921"), "");
     assert_eq!(select_holding_code(None, String::new(), ""), "");
 }
 
@@ -180,7 +180,7 @@ fn find_holding_group_matches_code_and_rejects_empty() {
         find_holding_group(&views, "9904").map(|found| found.code),
         Some("9904".to_string())
     );
-    assert!(find_holding_group(&views, "7203").is_none());
+    assert!(find_holding_group(&views, "9921").is_none());
     assert!(find_holding_group(&views, "").is_none());
 }
 
@@ -211,7 +211,7 @@ fn balance_error_message_shows_only_current_generation_failure() {
 
 #[test]
 fn stock_link_urls_embed_code_in_all_templates() {
-    let links = stock_link_urls("7203");
+    let links = stock_link_urls("9921");
     assert_eq!(links.len(), 11);
     let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
     assert_eq!(
@@ -224,7 +224,7 @@ fn stock_link_urls_embed_code_in_all_templates() {
     );
     for (name, url) in &links {
         assert_ne!(*name, "");
-        assert!(url.contains("7203"), "{url}");
+        assert!(url.contains("9921"), "{url}");
         assert!(!url.contains(&format!("{{{}}}", "code")), "{url}");
         assert!(url.starts_with("https://"), "{url}");
     }

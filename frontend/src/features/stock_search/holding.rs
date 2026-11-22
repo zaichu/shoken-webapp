@@ -1,9 +1,6 @@
+use crate::features::asset_balance;
 use crate::features::asset_balance::{
-    HoldingGroup, HoldingView, LoadedAssetBalances, ValuationInput, format_dividend_annual,
-    format_dividend_per_share, format_dividend_yield, format_row_valuation_amount,
-    format_signed_row_valuation_amount, format_signed_valuation_rate, group_holdings_by_code,
-    holding_dividend, holding_valuation, is_negative_rate, is_negative_valuation, is_no_dividend,
-    is_positive_rate, is_positive_valuation,
+    HoldingGroup, HoldingView, LoadedAssetBalances, ValuationInput,
 };
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
@@ -30,12 +27,11 @@ pub(crate) fn select_holding_code(
         })
 }
 
-/// 保有一覧の表示用まとめから指定コードの銘柄を探す。空コードは探さない
 pub(crate) fn find_holding_group(views: &[HoldingView], code: &str) -> Option<HoldingGroup> {
     if code.is_empty() {
         return None;
     }
-    group_holdings_by_code(views)
+    asset_balance::group_holdings_by_code(views)
         .into_iter()
         .find(|group| group.code == code)
 }
@@ -51,8 +47,7 @@ pub(crate) fn balance_error_message(
     }
 }
 
-/// 結果カードの外部リンクを作る。表は表示側(`ui::stock_search`)に置き、
-/// ここではコードの埋め込みだけする
+/// 表は表示側(`ui::stock_search`)に置き、ここではコードの埋め込みだけする
 pub(crate) fn stock_link_urls(code: &str) -> Vec<(&'static str, String)> {
     crate::ui::stock_search::STOCK_LINKS
         .iter()
@@ -95,38 +90,43 @@ pub(crate) struct HoldingTilesData {
 
 impl HoldingTilesData {
     fn of(input: TileInput<'_>) -> Self {
-        let valuation = holding_valuation(&ValuationInput {
+        let valuation = asset_balance::holding_valuation(&ValuationInput {
             current_price: input.current_price,
             shares: input.shares,
             total_purchase_amount: input.purchase,
         });
-        let dividend = holding_dividend(input.code, input.shares, input.average_basis, input.maps);
+        let dividend = asset_balance::holding_dividend(
+            input.code,
+            input.shares,
+            input.average_basis,
+            input.maps,
+        );
         Self {
-            market: format_row_valuation_amount(valuation.market_value),
-            pnl: format_signed_row_valuation_amount(valuation.profit_loss.amount),
-            pnl_rate: format_signed_valuation_rate(valuation.profit_loss.rate, 1),
-            pnl_negative: is_negative_valuation(valuation.profit_loss.amount),
-            pnl_positive: is_positive_valuation(valuation.profit_loss.amount),
-            pnl_rate_negative: is_negative_rate(valuation.profit_loss.rate),
-            pnl_rate_positive: is_positive_rate(valuation.profit_loss.rate),
+            market: asset_balance::format_row_valuation_amount(valuation.market_value),
+            pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
+            pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
+            pnl_negative: asset_balance::is_negative_valuation(valuation.profit_loss.amount),
+            pnl_positive: asset_balance::is_positive_valuation(valuation.profit_loss.amount),
+            pnl_rate_negative: asset_balance::is_negative_rate(valuation.profit_loss.rate),
+            pnl_rate_positive: asset_balance::is_positive_rate(valuation.profit_loss.rate),
             current_price: format::format_currency(input.current_price),
             price_as_of: labels::stock_price_point_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&format::format_number_value(input.shares)),
             average_price: input.average_tile.map(format::format_currency),
             purchase: format::format_currency(input.purchase),
-            no_dividend: is_no_dividend(&dividend),
-            per_share: format_dividend_per_share(
+            no_dividend: asset_balance::is_no_dividend(&dividend),
+            per_share: asset_balance::format_dividend_per_share(
                 &dividend,
                 format::unit_price_decimals(dividend.per_share.into_iter()),
             ),
             per_share_negative: dividend.per_share.is_some_and(|value| value < 0.0),
             per_share_positive: dividend.per_share.is_some_and(|value| value > 0.0),
-            annual: format_dividend_annual(&dividend),
+            annual: asset_balance::format_dividend_annual(&dividend),
             annual_negative: dividend.annual.is_some_and(|value| value < 0.0),
             annual_positive: dividend.annual.is_some_and(|value| value > 0.0),
-            yield_text: format_dividend_yield(&dividend),
-            yield_negative: is_negative_rate(dividend.yield_value),
-            yield_positive: is_positive_rate(dividend.yield_value),
+            yield_text: asset_balance::format_dividend_yield(&dividend),
+            yield_negative: asset_balance::is_negative_rate(dividend.yield_value),
+            yield_positive: asset_balance::is_positive_rate(dividend.yield_value),
             account: input.account,
             show_common: input.show_common,
         }

@@ -11,7 +11,6 @@ use leptos::prelude::*;
 /// 外部リンクのうち常時出す件数(楽天証券・株探・Yahoo! Finance)。残りは折りたたむ
 const VISIBLE_LINK_COUNT: usize = 3;
 
-/// 銘柄の外部リンク表。コードの埋め込みは呼び出し側でし、ここでは表だけ持つ
 pub(crate) const STOCK_LINKS: &[(&str, &str)] = &[
     (
         labels::STOCK_LINK_RAKUTEN,
