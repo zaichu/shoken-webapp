@@ -18,7 +18,7 @@
 ## 画面の用語と書式
 
 - 画面の用語(ラベル)と書式(金額・率・日付)は 1 か所で定義し、全画面がそれを使う
-- 用語は `frontend/src/ui/labels.rs`、書式は `frontend/src/ui/format.rs` に置く
+- 用語は `frontend/src/ui/labels.rs`、書式は `shared::format` に置き、`frontend/src/ui/format.rs` は薄い呼び出しにする
 - 新しい文言は用語集に足してから使う。画面側に同じ意味の文言を書かない
 - 規則の詳細は `docs/ui-design.md` の「用語と書式(全画面の共通ルール)」
 - 部品(`Card`・`ListRow`・`SummaryBand`・`PageTab`・`SearchField`・`ShowMoreButton`・`EmptyState`・`Badge`・`Amount`)の見た目は `frontend/src/ui` の部品の中だけで決め、`features/` では部品の内側の性質(余白・文字の大きさ・色・枠)を変えるクラスを付けない。外余白だけ部品の props で渡す

@@ -311,8 +311,8 @@ pub fn format_agent(browser: Option<&str>, os: Option<&str>) -> String {
     truncate_with_ellipsis(&combined, MAX_CHARS)
 }
 
-const JST_OFFSET_HOURS: u32 = 9;
-const HOURS_PER_DAY: u32 = 24;
+pub const JST_OFFSET_HOURS: u32 = 9;
+pub const HOURS_PER_DAY: u32 = 24;
 
 const fn is_leap_year(year: i32) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0

@@ -1,5 +1,7 @@
 use rust_decimal::{Decimal, RoundingStrategy};
 
+use crate::login_display;
+
 /// 整数部の桁区切り。呼び出し側の数値型（Decimal/f64 の表示文字列）によらず使う単一実装
 #[must_use]
 pub fn group_integer_digits(digits: &str) -> String {
@@ -86,6 +88,128 @@ pub fn format_percentage_value(value: Decimal, decimals: u32) -> String {
     )
 }
 
+#[must_use]
+pub fn is_valid_iso_date(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+    let year: i32 = value[..4].parse().unwrap_or(0);
+    let month: u32 = value[5..7].parse().unwrap_or(0);
+    let day: u32 = value[8..].parse().unwrap_or(0);
+    if !(1..=12).contains(&month) {
+        return false;
+    }
+    (1..=login_display::days_in_month(year, month)).contains(&day)
+}
+
+#[must_use]
+pub fn date_parts(date: &str) -> Option<(i32, u32, u32)> {
+    if !date.is_ascii()
+        || date.len() < 10
+        || date.as_bytes()[4] != b'-'
+        || date.as_bytes()[7] != b'-'
+    {
+        return None;
+    }
+    let year: i32 = date[..4].parse().ok()?;
+    let month: u32 = date[5..7].parse().ok()?;
+    let day: u32 = date[8..10].parse().ok()?;
+    if !(1..=12).contains(&month) || day == 0 {
+        return None;
+    }
+    Some((year, month, day))
+}
+
+#[must_use]
+pub fn jst_date(iso: &str) -> Option<(i32, u32, u32)> {
+    let (year, month, day) = date_parts(iso)?;
+    let hour: u32 = if iso.len() >= 13 && (iso.as_bytes()[10] == b'T' || iso.as_bytes()[10] == b' ')
+    {
+        iso[11..13].parse().ok()?
+    } else {
+        0
+    };
+    let (year, month, day, _, _) = login_display::shift_utc_to_jst(year, month, day, hour, 0);
+    Some((year, month, day))
+}
+
+#[must_use]
+pub fn format_iso_date(value: &str) -> String {
+    if is_valid_iso_date(value) {
+        format!("{}/{}/{}", &value[..4], &value[5..7], &value[8..])
+    } else {
+        "—".to_string()
+    }
+}
+
+#[must_use]
+pub fn compact_iso_date(iso: &str) -> Option<String> {
+    let (year, month, day) = date_parts(iso)?;
+    Some(format!("{year:04}/{month:02}/{day:02}"))
+}
+
+#[must_use]
+pub fn format_price_date(as_of: &str) -> String {
+    match as_of.split_once('-') {
+        Some((year, month_day)) if year.len() == 4 && !month_day.is_empty() => {
+            let (month, day) = match month_day.split_once('-') {
+                Some((month, day)) => (month, day),
+                None => (month_day, ""),
+            };
+            if day.is_empty() {
+                month_day.replace('-', "/")
+            } else {
+                format!(
+                    "{}/{}",
+                    month.trim_start_matches('0'),
+                    day.trim_start_matches('0')
+                )
+            }
+        }
+        _ => as_of.to_string(),
+    }
+}
+
+#[must_use]
+pub fn format_short_date(date: &str) -> String {
+    match jst_date(date) {
+        Some((_, month, day)) => format!("{month}/{day}"),
+        None => "—".to_string(),
+    }
+}
+
+#[must_use]
+pub fn format_full_jst_date(iso: &str) -> String {
+    jst_date(iso).map_or_else(
+        || "—".to_string(),
+        |(year, month, day)| format!("{year:04}/{month:02}/{day:02}"),
+    )
+}
+
+#[must_use]
+pub fn format_jst_time(iso: &str) -> String {
+    let bytes = iso.as_bytes();
+    if bytes.len() < 16 || bytes[13] != b':' {
+        return "—".to_string();
+    }
+    let (Ok(hour), Ok(minute)) = (iso[11..13].parse::<u32>(), iso[14..16].parse::<u32>()) else {
+        return "—".to_string();
+    };
+    format!(
+        "{:02}:{:02}",
+        (hour + login_display::JST_OFFSET_HOURS) % login_display::HOURS_PER_DAY,
+        minute
+    )
+}
+
 #[cfg(test)]
 #[cfg(not(target_arch = "wasm32"))]
 mod tests {
@@ -136,6 +260,78 @@ mod tests {
         assert_eq!(format_percentage_value(dec!(-33.333), 1), "-33.3%");
         assert_eq!(format_percentage_value(dec!(1234.5), 1), "1234.5%");
         assert_eq!(format_percentage_value(dec!(0), 2), "0.00%");
+    }
+
+    #[test]
+    fn iso_date_accepts_only_calendar_dates() {
+        assert!(is_valid_iso_date("2023-12-25"));
+        assert!(is_valid_iso_date("2024-02-29"));
+        assert!(is_valid_iso_date("2026-11-19"));
+        assert!(!is_valid_iso_date("2023-02-29"));
+        assert!(!is_valid_iso_date("2024-02-30"));
+        assert!(!is_valid_iso_date("2024-12-31T00:00:00Z"));
+        assert!(!is_valid_iso_date("2026-13-01"));
+        assert!(!is_valid_iso_date("2023/12/25"));
+        assert!(!is_valid_iso_date("2023/12-25"));
+        assert!(!is_valid_iso_date("2023-12/25"));
+        assert!(!is_valid_iso_date("not-a-date"));
+        assert_eq!(format_iso_date("2023-12-25"), "2023/12/25");
+        assert_eq!(format_iso_date("2024-02-29"), "2024/02/29");
+        assert_eq!(format_iso_date("2023-02-29"), "—");
+        assert_eq!(
+            compact_iso_date("2026-11-19").as_deref(),
+            Some("2026/11/19")
+        );
+        assert_eq!(
+            compact_iso_date("2025-12-31").as_deref(),
+            Some("2025/12/31")
+        );
+        assert_eq!(compact_iso_date("not-a-date"), None);
+    }
+
+    #[test]
+    fn price_date_drops_zero_padding() {
+        assert_eq!(format_price_date("2026-10-21"), "10/21");
+        assert_eq!(format_price_date("2026-01-05"), "1/5");
+        assert_eq!(format_price_date("2026/10/21"), "2026/10/21");
+        assert_eq!(format_price_date("24-10-10"), "24-10-10");
+        assert_eq!(format_price_date("-10-10"), "-10-10");
+        assert_eq!(format_price_date("2025-"), "2025-");
+        assert_eq!(format_price_date("不明"), "不明");
+    }
+
+    #[test]
+    fn date_parts_rejects_non_calendar_shapes() {
+        assert_eq!(date_parts("2026-10-18"), Some((2026, 10, 18)));
+        assert_eq!(date_parts("2026-10-18あ"), None);
+        assert_eq!(date_parts("2026-10-"), None);
+        assert_eq!(date_parts("2024/03/01"), None);
+        assert_eq!(date_parts("2024/12-25"), None);
+        assert_eq!(date_parts("2024-03-00"), None);
+        assert_eq!(date_parts("2024-13-05"), None);
+        assert_eq!(date_parts("not-a-date"), None);
+    }
+
+    #[test]
+    fn jst_helpers_roll_over_at_midnight() {
+        assert_eq!(jst_date("2026-10-17T15:00:00Z"), Some((2026, 10, 18)));
+        assert_eq!(jst_date("2026-10-17T14:59:59Z"), Some((2026, 10, 17)));
+        assert_eq!(jst_date("2026-10-31T20:00:00Z"), Some((2026, 11, 1)));
+        assert_eq!(jst_date("2025-12-31T18:30:00Z"), Some((2026, 1, 1)));
+        assert_eq!(jst_date("2024-02-28T15:00:00Z"), Some((2024, 2, 29)));
+        assert_eq!(jst_date("2024-02-29T15:00:00Z"), Some((2024, 3, 1)));
+        assert_eq!(jst_date("2026-10-18 15:00:00"), Some((2026, 10, 19)));
+        assert_eq!(jst_date("2026-10-18"), Some((2026, 10, 18)));
+        assert_eq!(jst_date("not-a-date"), None);
+        assert_eq!(format_full_jst_date("2026-10-31T16:00:00Z"), "2026/11/01");
+        assert_eq!(format_full_jst_date("2025-12-31T15:00:00Z"), "2026/01/01");
+        assert_eq!(format_full_jst_date("not-a-date"), "—");
+        assert_eq!(format_jst_time("2026-10-25T12:39"), "21:39");
+        assert_eq!(format_jst_time("2026-10-25T20:05:00Z"), "05:05");
+        assert_eq!(format_jst_time("2026-10-25T12-39"), "—");
+        assert_eq!(format_jst_time("not-a-timestamp"), "—");
+        assert_eq!(format_short_date("2026-10-09"), "10/9");
+        assert_eq!(format_short_date("not-a-date"), "—");
     }
 
     fn arb_decimal() -> impl proptest::strategy::Strategy<Value = Decimal> {
