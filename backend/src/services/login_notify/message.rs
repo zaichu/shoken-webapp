@@ -1,4 +1,4 @@
-use crate::services::encoding::base64_encode;
+use crate::services::encoding;
 
 pub fn header_value_safe(value: &str) -> bool {
     !value.is_empty() && !value.bytes().any(|b| b == b'\r' || b == b'\n')
@@ -19,7 +19,10 @@ fn encode_subject(subject: &str) -> String {
     if subject.is_ascii() {
         subject.to_string()
     } else {
-        format!("=?UTF-8?B?{}?=", base64_encode(subject.as_bytes()))
+        format!(
+            "=?UTF-8?B?{}?=",
+            encoding::base64_encode(subject.as_bytes())
+        )
     }
 }
 

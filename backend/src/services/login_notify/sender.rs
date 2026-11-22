@@ -1,7 +1,5 @@
 #[cfg(target_arch = "wasm32")]
-use super::message::reply_code;
-#[cfg(target_arch = "wasm32")]
-use crate::services::encoding::base64_encode;
+use crate::services::encoding;
 #[cfg(any(target_arch = "wasm32", test))]
 use futures_util::future::{self, Either};
 #[cfg(any(target_arch = "wasm32", test))]
@@ -91,7 +89,7 @@ async fn send_via_gmail(
             }
             let last = buf.trim_end().to_string();
             if last.len() >= 4 && last.as_bytes()[3] == b' ' {
-                return reply_code(&last)
+                return super::message::reply_code(&last)
                     .as_ref()
                     .is_some_and(|code| (200..400).contains(code))
                     .then_some(last)
@@ -136,7 +134,7 @@ async fn send_via_gmail(
     }
     write_cmd(
         &mut stream,
-        &format!("{}\r\n", base64_encode(smtp_user.as_bytes())),
+        &format!("{}\r\n", encoding::base64_encode(smtp_user.as_bytes())),
     )
     .await?;
     let user_reply = read_reply(&mut stream).await?;
@@ -145,7 +143,7 @@ async fn send_via_gmail(
     }
     write_cmd(
         &mut stream,
-        &format!("{}\r\n", base64_encode(smtp_pass.as_bytes())),
+        &format!("{}\r\n", encoding::base64_encode(smtp_pass.as_bytes())),
     )
     .await?;
     let pass_reply = read_reply(&mut stream).await?;
@@ -179,12 +177,13 @@ async fn send_via_gmail(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use super::super::message::build_message;
+    use super::super::message;
     use super::*;
 
     #[tokio::test]
     async fn noop_sender_accepts_valid_message() {
-        let message = build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
+        let message =
+            message::build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
         NoopSender
             .send_raw("a@example.com", "b@example.com", &message)
             .await
@@ -193,7 +192,8 @@ mod tests {
 
     #[tokio::test]
     async fn failing_sender_reports_error_without_panic() {
-        let message = build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
+        let message =
+            message::build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
         assert!(
             FailingSender
                 .send_raw("a@example.com", "b@example.com", &message)
@@ -212,7 +212,7 @@ mod tests {
 
     #[tokio::test]
     async fn send_timeout_fires_before_hanging_sender_resolves() {
-        let err = send_with_timeout(
+        let err = super::send_with_timeout(
             HangingSender.send_raw("a@example.com", "b@example.com", "hi"),
             futures_util::future::ready(()),
         )
@@ -223,15 +223,16 @@ mod tests {
 
     #[tokio::test]
     async fn send_result_passes_through_when_sender_responds_first() {
-        let message = build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
-        send_with_timeout(
+        let message =
+            message::build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
+        super::send_with_timeout(
             NoopSender.send_raw("a@example.com", "b@example.com", &message),
             futures_util::future::pending(),
         )
         .await
         .expect("応答した送信は成功すること");
         assert!(
-            send_with_timeout(
+            super::send_with_timeout(
                 FailingSender.send_raw("a@example.com", "b@example.com", &message),
                 futures_util::future::pending(),
             )

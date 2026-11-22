@@ -36,22 +36,17 @@ pub async fn maybe_notify_on_login(
 ) {
     #[cfg(target_arch = "wasm32")]
     {
-        use super::message::{
-            build_message, email_safe, login_notification_body, login_notification_subject,
-            logout_url,
-        };
-        use super::sender::{MailSender, WorkerSmtpSender, send_with_timeout};
-        use super::tokens::{get_setting, issue_token, recent_send_count};
-        use super::{MAX_SENDS_PER_HOUR, SEND_TIMEOUT_SECS};
-
+        use super::sender::MailSender;
         if outcome == LoginOutcome::Success {
             return;
         }
-        let enabled = get_setting(pool, user.id).await.unwrap_or(true);
+        let enabled = super::tokens::get_setting(pool, user.id)
+            .await
+            .unwrap_or(true);
         if !enabled {
             return;
         }
-        if !email_safe(&user.email) {
+        if !super::message::email_safe(&user.email) {
             worker::console_error!("login_notify skip: 宛先の形式が不正です");
             return;
         }
@@ -59,8 +54,8 @@ pub async fn maybe_notify_on_login(
             worker::console_log!("login_notify skip: 送信設定がありません");
             return;
         };
-        match recent_send_count(pool, user.id).await {
-            Ok(count) if count >= MAX_SENDS_PER_HOUR => {
+        match super::tokens::recent_send_count(pool, user.id).await {
+            Ok(count) if count >= super::MAX_SENDS_PER_HOUR => {
                 worker::console_log!("login_notify skip: 頻度の上限に達しました");
                 return;
             }
@@ -70,7 +65,7 @@ pub async fn maybe_notify_on_login(
             }
             _ => {}
         }
-        let token = match issue_token(pool, user.id).await {
+        let token = match super::tokens::issue_token(pool, user.id).await {
             Ok(token) => token,
             Err(e) => {
                 worker::console_error!("login_notify skip: トークンの発行に失敗: {e}");
@@ -78,28 +73,37 @@ pub async fn maybe_notify_on_login(
             }
         };
         let occurred = format_occurred_jst(time::OffsetDateTime::now_utc());
-        let body = login_notification_body(
+        let body = super::message::login_notification_body(
             &occurred,
             &display_place(client),
             &display_agent(client),
-            &logout_url(frontend_url, &token),
+            &super::message::logout_url(frontend_url, &token),
         );
-        let message =
-            match build_message(smtp_user, &user.email, login_notification_subject(), &body) {
-                Ok(message) => message,
-                Err(e) => {
-                    worker::console_error!("login_notify skip: 送信内容の組み立てに失敗: {e}");
-                    return;
-                }
-            };
-        let sender = WorkerSmtpSender {
+        let message = match super::message::build_message(
+            smtp_user,
+            &user.email,
+            super::message::login_notification_subject(),
+            &body,
+        ) {
+            Ok(message) => message,
+            Err(e) => {
+                worker::console_error!("login_notify skip: 送信内容の組み立てに失敗: {e}");
+                return;
+            }
+        };
+        let sender = super::sender::WorkerSmtpSender {
             smtp_user: smtp_user.to_string(),
             smtp_pass: smtp_pass.to_string(),
         };
         let timeout = worker::send::SendFuture::new(worker::Delay::from(
-            std::time::Duration::from_secs(SEND_TIMEOUT_SECS),
+            std::time::Duration::from_secs(super::SEND_TIMEOUT_SECS),
         ));
-        match send_with_timeout(sender.send_raw(smtp_user, &user.email, &message), timeout).await {
+        match super::sender::send_with_timeout(
+            sender.send_raw(smtp_user, &user.email, &message),
+            timeout,
+        )
+        .await
+        {
             Ok(()) => worker::console_log!("login_notify sent"),
             Err(e) => worker::console_error!("login_notify failed: {e}"),
         }
