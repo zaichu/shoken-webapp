@@ -1,8 +1,9 @@
 use super::{
     CompositionBasis, CompositionGroup, CompositionProduct, CompositionSource, SortInput, SortKey,
     SortOrder, combine_missing_causes, composition_color, composition_entries,
-    composition_entries_with_causes, composition_legend_split, composition_percentages,
-    composition_rows, composition_sources, sort_holdings,
+    composition_entries_with_causes, composition_fill_class, composition_legend_split,
+    composition_percentages, composition_rows, composition_slice_class, composition_sources,
+    sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance::fund::FundView;
@@ -569,11 +570,18 @@ fn composition_color_stays_with_item_key() {
 
 #[test]
 fn composition_color_fallback_matches_home_for_unknown_account() {
-    // ホーム内訳帯の chart_color と同じハッシュ・同じ除外色で、同じキーは同じ色になる
     assert_eq!(composition_color("NISA"), 2);
     for key in ["NISA", "外国株式", "9920", "テスト口座"] {
         assert_ne!(composition_color(key), 3, "{key}");
     }
+}
+
+#[test]
+fn composition_classes_map_index_to_chart_tokens() {
+    assert_eq!(composition_fill_class(0), "bg-chart-1");
+    assert_eq!(composition_fill_class(5), "bg-chart-6");
+    assert_eq!(composition_slice_class(0), "comp-slice-0");
+    assert_eq!(composition_slice_class(5), "comp-slice-5");
 }
 
 #[test]

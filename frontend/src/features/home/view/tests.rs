@@ -1,4 +1,4 @@
-use super::composition_card::{account_chart_index, product_chart_index};
+use super::composition_card::{account_chart_swatch, product_chart_swatch};
 use super::recent_dividends::{
     home_dividend_dialog_cells, home_dividend_row_texts, signed_gross_text, signed_tax_text,
 };
@@ -51,30 +51,28 @@ fn test_dividend(code: &str, net: i64, before: i64, tax: i64) -> Dividend {
 }
 
 #[test]
-fn product_chart_index_is_fixed_per_label() {
-    assert_eq!(product_chart_index("国内株式"), Some(0));
-    assert_eq!(product_chart_index("投資信託"), Some(1));
-    assert_eq!(product_chart_index("外国株式"), None);
+fn product_chart_swatch_is_fixed_per_label() {
+    assert_eq!(product_chart_swatch("国内株式"), "bg-chart-1");
+    assert_eq!(product_chart_swatch("投資信託"), "bg-chart-2");
 }
 
 #[test]
-fn account_chart_index_normalizes_csv_names() {
+fn account_chart_swatch_normalizes_csv_names() {
     // CSV 由来の長い名称はバッジの表示名と同じ系列に乗る
     for (input, expected) in [
-        ("特定", 0),
-        ("特定口座", 0),
-        ("NISA成長", 1),
-        ("NISA成長投資枠", 1),
-        ("旧NISA", 2),
-        (labels::ACCOUNT_SPECIFIC_GENERAL, 3),
-        ("NISAつみたて", 4),
-        ("NISAつみたて投資枠", 4),
-        ("一般", 5),
-        ("一般口座", 5),
+        ("特定", "bg-chart-1"),
+        ("特定口座", "bg-chart-1"),
+        ("NISA成長", "bg-chart-2"),
+        ("NISA成長投資枠", "bg-chart-2"),
+        ("旧NISA", "bg-chart-3"),
+        (labels::ACCOUNT_SPECIFIC_GENERAL, "bg-chart-4"),
+        ("NISAつみたて", "bg-chart-5"),
+        ("NISAつみたて投資枠", "bg-chart-5"),
+        ("一般", "bg-chart-6"),
+        ("一般口座", "bg-chart-6"),
     ] {
-        assert_eq!(account_chart_index(input), Some(expected), "{input}");
+        assert_eq!(account_chart_swatch(input), expected, "{input}");
     }
-    assert_eq!(account_chart_index("NISA"), None);
 }
 
 #[test]

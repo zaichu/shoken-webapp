@@ -14,51 +14,14 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use leptos::prelude::*;
 
-// 商品別の積み上げ帯と口座別の系列で使う現行チャートトークン。
-pub(super) const CHART_COLORS: &[(&str, &str)] = &[
-    ("var(--color-chart-1)", "bg-chart-1"),
-    ("var(--color-chart-2)", "bg-chart-2"),
-    ("var(--color-chart-3)", "bg-chart-3"),
-    ("var(--color-chart-4)", "bg-chart-4"),
-    ("var(--color-chart-5)", "bg-chart-5"),
-    ("var(--color-chart-6)", "bg-chart-6"),
-];
-const NON_AQUA_CHART_COLORS: [usize; 5] = [0, 1, 2, 4, 5];
-
-/// 商品名に固定で対応させ、並べ替えで色が変わらないようにする
-pub(super) fn product_chart_index(label: &str) -> Option<usize> {
-    match label {
-        labels::DOMESTIC_STOCK => Some(0),
-        labels::MUTUAL_FUND => Some(1),
-        _ => None,
-    }
+pub(super) fn product_chart_swatch(label: &str) -> &'static str {
+    asset_balance::composition_fill_class(asset_balance::composition_color(label))
 }
 
-/// 口座別の系列番号。口座名はバッジと同じ表示名に正規化してから対応表に当てる
-pub(super) fn account_chart_index(label: &str) -> Option<usize> {
-    match badge::account_display_name(label) {
-        labels::ACCOUNT_SPECIFIC => Some(0),
-        labels::ACCOUNT_NISA_GROWTH => Some(1),
-        labels::ACCOUNT_OLD_NISA => Some(2),
-        labels::ACCOUNT_SPECIFIC_GENERAL => Some(3),
-        labels::ACCOUNT_NISA_TSUMITATE => Some(4),
-        labels::ACCOUNT_GENERAL => Some(5),
-        _ => None,
-    }
-}
-
-pub(super) fn chart_color(
-    label: &str,
-    fixed: impl Fn(&str) -> Option<usize>,
-) -> (&'static str, &'static str) {
-    if let Some(index) = fixed(label) {
-        return CHART_COLORS[index % CHART_COLORS.len()];
-    }
-    let index = label.bytes().fold(2_166_136_261_u32, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
-    }) as usize
-        % NON_AQUA_CHART_COLORS.len();
-    CHART_COLORS[NON_AQUA_CHART_COLORS[index]]
+pub(super) fn account_chart_swatch(label: &str) -> &'static str {
+    asset_balance::composition_fill_class(asset_balance::composition_color(
+        badge::account_display_name(label),
+    ))
 }
 
 #[component]
@@ -138,7 +101,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
             view! {
                 <CompositionRow
                     label=slice.label.clone()
-                    swatch=chart_color(&slice.label, product_chart_index).1
+                    swatch=product_chart_swatch(&slice.label)
                     amount=slice.amount
                     detail_rate=pct
                     detail_suffix=labels::count(slice.item_count)
@@ -150,7 +113,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
         .iter()
         .map(|slice| {
             let width = slice.amount / product_total * 100.0;
-            let class = chart_color(&slice.label, product_chart_index).1;
+            let class = product_chart_swatch(&slice.label);
             view! {
                 <span
                     class=format!("block h-full {class}")
@@ -180,7 +143,7 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>) -> impl IntoView {
         .iter()
         .map(|slice| {
             let width = slice.amount / account_total * 100.0;
-            let class = chart_color(&slice.label, account_chart_index).1;
+            let class = account_chart_swatch(&slice.label);
             view! {
                 <span
                     class=format!("block h-full {class}")
@@ -203,7 +166,7 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>) -> impl IntoView {
             view! {
                 <CompositionRow
                     label=slice.label.clone()
-                    swatch=chart_color(&slice.label, account_chart_index).1
+                    swatch=account_chart_swatch(&slice.label)
                     amount=slice.amount
                     detail_rate=pct
                     detail_suffix=String::new()
