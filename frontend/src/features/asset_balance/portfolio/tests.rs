@@ -1,8 +1,9 @@
 use super::{
     CompositionBasis, CompositionGroup, CompositionProduct, CompositionSource, SortInput, SortKey,
     SortOrder, combine_missing_causes, composition_color, composition_entries,
-    composition_entries_with_causes, composition_legend_split, composition_percentages,
-    composition_rows, composition_sources, sort_holdings,
+    composition_entries_with_causes, composition_fill_class, composition_legend_split,
+    composition_percentages, composition_rows, composition_slice_class, composition_sources,
+    sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance::fund::FundView;
@@ -569,10 +570,38 @@ fn composition_color_stays_with_item_key() {
 
 #[test]
 fn composition_color_fallback_matches_home_for_unknown_account() {
-    // ホーム内訳帯の chart_color と同じハッシュ・同じ除外色で、同じキーは同じ色になる
     assert_eq!(composition_color("NISA"), 2);
     for key in ["NISA", "外国株式", "9920", "テスト口座"] {
         assert_ne!(composition_color(key), 3, "{key}");
+    }
+}
+
+#[test]
+fn composition_classes_give_each_index_its_own_token() {
+    let fills: Vec<&str> = (0..6).map(composition_fill_class).collect();
+    let mut ordered = fills.clone();
+    ordered.sort_unstable();
+    ordered.dedup();
+    assert_eq!(ordered.len(), fills.len());
+    let slices: Vec<&str> = (0..6).map(composition_slice_class).collect();
+    let mut ordered = slices.clone();
+    ordered.sort_unstable();
+    ordered.dedup();
+    assert_eq!(ordered.len(), slices.len());
+    for color in 0..6 {
+        let fill_number: usize = composition_fill_class(color)
+            .rsplit('-')
+            .next()
+            .unwrap_or("")
+            .parse()
+            .unwrap();
+        let slice_number: usize = composition_slice_class(color)
+            .rsplit('-')
+            .next()
+            .unwrap_or("")
+            .parse()
+            .unwrap();
+        assert_eq!(fill_number, slice_number + 1, "{color}");
     }
 }
 

@@ -1,10 +1,9 @@
-use super::composition_card::{account_chart_index, product_chart_index};
+use super::composition_card::{account_chart_swatch, product_chart_swatch};
 use super::recent_dividends::{
     home_dividend_dialog_cells, home_dividend_row_texts, signed_gross_text, signed_tax_text,
 };
 use crate::api::dto::Dividend;
 use crate::ui::amount::AmountKind;
-use crate::ui::labels;
 use leptos::prelude::Set;
 
 #[test]
@@ -51,30 +50,51 @@ fn test_dividend(code: &str, net: i64, before: i64, tax: i64) -> Dividend {
 }
 
 #[test]
-fn product_chart_index_is_fixed_per_label() {
-    assert_eq!(product_chart_index("国内株式"), Some(0));
-    assert_eq!(product_chart_index("投資信託"), Some(1));
-    assert_eq!(product_chart_index("外国株式"), None);
+fn product_chart_swatch_matches_the_same_product_on_the_account_side() {
+    assert_eq!(
+        product_chart_swatch("国内株式"),
+        account_chart_swatch("特定")
+    );
+    assert_eq!(
+        product_chart_swatch("投資信託"),
+        account_chart_swatch("NISA成長")
+    );
+    assert_ne!(
+        product_chart_swatch("国内株式"),
+        product_chart_swatch("投資信託")
+    );
 }
 
 #[test]
-fn account_chart_index_normalizes_csv_names() {
+fn account_chart_swatch_normalizes_csv_names() {
     // CSV 由来の長い名称はバッジの表示名と同じ系列に乗る
-    for (input, expected) in [
-        ("特定", 0),
-        ("特定口座", 0),
-        ("NISA成長", 1),
-        ("NISA成長投資枠", 1),
-        ("旧NISA", 2),
-        (labels::ACCOUNT_SPECIFIC_GENERAL, 3),
-        ("NISAつみたて", 4),
-        ("NISAつみたて投資枠", 4),
-        ("一般", 5),
-        ("一般口座", 5),
+    for (input, canonical) in [
+        ("特定口座", "特定"),
+        ("NISA成長投資枠", "NISA成長"),
+        ("NISAつみたて投資枠", "NISAつみたて"),
+        ("一般口座", "一般"),
     ] {
-        assert_eq!(account_chart_index(input), Some(expected), "{input}");
+        assert_eq!(
+            account_chart_swatch(input),
+            account_chart_swatch(canonical),
+            "{input}"
+        );
     }
-    assert_eq!(account_chart_index("NISA"), None);
+    let kinds = [
+        "特定",
+        "NISA成長",
+        "旧NISA",
+        "特定・一般",
+        "NISAつみたて",
+        "一般",
+    ];
+    let mut swatches: Vec<&str> = kinds
+        .iter()
+        .map(|kind| account_chart_swatch(kind))
+        .collect();
+    swatches.sort_unstable();
+    swatches.dedup();
+    assert_eq!(swatches.len(), kinds.len());
 }
 
 #[test]

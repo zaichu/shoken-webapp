@@ -101,22 +101,6 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
     }
 }
 
-/// 区分の色に対応する塗りクラス
-fn color_fill_class(color: usize) -> String {
-    format!("bg-chart-{}", color + 1)
-}
-
-const fn color_slice_class(color: usize) -> &'static str {
-    match color {
-        0 => "comp-slice-0",
-        1 => "comp-slice-1",
-        2 => "comp-slice-2",
-        3 => "comp-slice-3",
-        4 => "comp-slice-4",
-        _ => "comp-slice-5",
-    }
-}
-
 #[component]
 pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
@@ -344,7 +328,7 @@ fn CompositionContent(
                                     .into_iter()
                                     .enumerate()
                                     .map(|(index, row)| {
-                                        let fill = color_fill_class(row.color);
+                                        let fill = portfolio::composition_fill_class(row.color);
                                         let static_computable = row.computable;
                                         let static_percentage = display_percents
                                             .get(index)
@@ -404,7 +388,7 @@ fn CompositionContent(
                                             row.missing,
                                             static_percentage,
                                         );
-                                        let static_fill = color_fill_class(row.color);
+                                        let static_fill = portfolio::composition_fill_class(row.color);
                                         let static_bar_width = if static_computable {
                                             format!("{}%", static_percentage.min(100.0))
                                         } else {
@@ -504,7 +488,7 @@ fn CompositionDonut(rows: Vec<CompositionRow>, center: String) -> impl IntoView 
                         .iter()
                         .filter(|(row, _)| row.percentage > 0.0)
                         .map(|(row, start)| {
-                            let slice_class = color_slice_class(row.color);
+                            let slice_class = portfolio::composition_slice_class(row.color);
                             view! {
                                 <g data-testid="comp-slice">
                                     <circle
@@ -567,7 +551,7 @@ fn CompositionDonut(rows: Vec<CompositionRow>, center: String) -> impl IntoView 
                     .take(visible)
                     .enumerate()
                     .map(|(index, row)| {
-                        let fill = color_fill_class(row.color);
+                        let fill = portfolio::composition_fill_class(row.color);
                         let display_percent =
                             display.get(index).copied().unwrap_or(row.percentage);
                         let rate = if row.computable {

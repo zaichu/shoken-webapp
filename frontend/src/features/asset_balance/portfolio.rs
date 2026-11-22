@@ -425,8 +425,7 @@ pub fn composition_percentages(values: &[Option<f64>]) -> (f64, Vec<Option<f64>>
 /// 残りは「ほか N 件」にまとめる
 pub const COMPOSITION_LEGEND_MAX: usize = 5;
 
-/// 区分色は商品・口座名、または保有商品の識別子に固定する
-/// 表外はホーム内訳帯のフォールバックとそろえ、同じキーなら同じ色にする
+/// 並べ替えで色が変わらないよう識別子に固定する
 const FALLBACK_CHART_COLORS: [usize; 5] = [0, 1, 2, 4, 5];
 pub fn composition_color(key: &str) -> usize {
     match key {
@@ -443,6 +442,28 @@ pub fn composition_color(key: &str) -> usize {
                 % FALLBACK_CHART_COLORS.len();
             FALLBACK_CHART_COLORS[index]
         }
+    }
+}
+
+pub const fn composition_fill_class(color: usize) -> &'static str {
+    match color {
+        0 => "bg-chart-1",
+        1 => "bg-chart-2",
+        2 => "bg-chart-3",
+        3 => "bg-chart-4",
+        4 => "bg-chart-5",
+        _ => "bg-chart-6",
+    }
+}
+
+pub const fn composition_slice_class(color: usize) -> &'static str {
+    match color {
+        0 => "comp-slice-0",
+        1 => "comp-slice-1",
+        2 => "comp-slice-2",
+        3 => "comp-slice-3",
+        4 => "comp-slice-4",
+        _ => "comp-slice-5",
     }
 }
 
