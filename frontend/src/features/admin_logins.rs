@@ -282,11 +282,7 @@ pub fn AdminLoginsPage() -> impl IntoView {
     });
     let has_more = move || {
         let ready = initial.with(|state| matches!(state, Some(Ok(()))));
-        crate::support::pagination::has_more_by_total(
-            ready,
-            entries.with(Vec::len),
-            total.get_untracked(),
-        )
+        pagination::has_more_by_total(ready, entries.with(Vec::len), total.get_untracked())
     };
     let email_tag = Memo::new(move |_| query.with(|query| query.email.clone()));
     let place_tag = Memo::new(move |_| query.with(|query| query.place.clone()));
@@ -498,6 +494,7 @@ use crate::api::{ApiClient, ApiError};
 use crate::features::settings;
 use crate::features::settings::ResultBadge;
 use crate::session;
+use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::empty_state::EmptyState;

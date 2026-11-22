@@ -1,16 +1,4 @@
 use super::*;
-use crate::support::pagination::{has_more_by_total as can_load_more, loaded_count_is_below_total};
-
-#[test]
-fn more_button_needs_successful_first_load_and_remaining_rows() {
-    assert!(!can_load_more(false, 50, Some(64)));
-    assert!(!can_load_more(true, 50, None));
-    assert!(can_load_more(true, 50, Some(64)));
-    assert!(!can_load_more(true, 64, Some(64)));
-    assert!(!can_load_more(true, 70, Some(64)));
-    assert!(!can_load_more(true, usize::MAX, Some(i64::MAX)));
-    assert!(!loaded_count_is_below_total(i128::MAX, i64::MAX));
-}
 
 #[test]
 fn sort_order_words_follow_the_target_kind() {

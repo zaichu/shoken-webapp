@@ -2,7 +2,7 @@ use crate::api::{ApiClient, ApiError};
 #[cfg(test)]
 mod tests;
 use crate::session;
-use crate::support::pagination::{fetch_data_vec, page_is_full};
+use crate::support::pagination;
 use crate::ui::badge::{Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::confirm_modal::ConfirmDeleteModal;
@@ -104,7 +104,7 @@ fn history_page_size() -> usize {
 async fn fetch_history_page(limit: i64, offset: i64) -> Result<Vec<LoginHistoryEntry>, ApiError> {
     let limit_value = limit.to_string();
     let offset_value = offset.to_string();
-    fetch_data_vec(
+    pagination::fetch_data_vec(
         "/api/v1/login-history",
         &[
             ("limit", limit_value.as_str()),
@@ -115,7 +115,7 @@ async fn fetch_history_page(limit: i64, offset: i64) -> Result<Vec<LoginHistoryE
 }
 
 async fn fetch_devices() -> Result<Vec<DeviceEntry>, ApiError> {
-    fetch_data_vec("/api/v1/devices", &[]).await
+    pagination::fetch_data_vec("/api/v1/devices", &[]).await
 }
 
 async fn fetch_operation_log_page(
@@ -124,7 +124,7 @@ async fn fetch_operation_log_page(
 ) -> Result<Vec<OperationLogEntry>, ApiError> {
     let limit_value = limit.to_string();
     let offset_value = offset.to_string();
-    fetch_data_vec(
+    pagination::fetch_data_vec(
         "/api/v1/operation-logs",
         &[
             ("limit", limit_value.as_str()),
@@ -169,7 +169,7 @@ pub fn SectionOperationLog() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match fetch_operation_log_page(HISTORY_PAGE_SIZE, 0).await {
                 Ok(rows) => {
-                    has_more.set(page_is_full(rows.len(), history_page_size()));
+                    has_more.set(pagination::page_is_full(rows.len(), history_page_size()));
                     entries.set(rows);
                     initial.set(Some(Ok(())));
                 }
@@ -187,7 +187,7 @@ pub fn SectionOperationLog() -> impl IntoView {
             let offset = i64::try_from(entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
             match fetch_operation_log_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
-                    has_more.set(page_is_full(rows.len(), history_page_size()));
+                    has_more.set(pagination::page_is_full(rows.len(), history_page_size()));
                     entries.update(|all| all.extend(rows));
                 }
                 Err(error) => more_error.set(Some(error.user_message())),
@@ -298,7 +298,7 @@ pub fn SectionLoginHistory() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match fetch_history_page(HISTORY_PAGE_SIZE, 0).await {
                 Ok(rows) => {
-                    has_more.set(page_is_full(rows.len(), history_page_size()));
+                    has_more.set(pagination::page_is_full(rows.len(), history_page_size()));
                     entries.set(rows);
                     initial.set(Some(Ok(())));
                 }
@@ -316,7 +316,7 @@ pub fn SectionLoginHistory() -> impl IntoView {
             let offset = i64::try_from(entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
             match fetch_history_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
-                    let exhausted = !page_is_full(rows.len(), history_page_size());
+                    let exhausted = !pagination::page_is_full(rows.len(), history_page_size());
                     entries.update(|all| {
                         all.extend(rows);
                         all.truncate(HISTORY_MAX_TOTAL);
