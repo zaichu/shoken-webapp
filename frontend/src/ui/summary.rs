@@ -1,6 +1,8 @@
 use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::format::f64_to_decimal;
 use crate::ui::labels;
 use leptos::prelude::*;
+use rust_decimal::{Decimal, RoundingStrategy};
 
 #[cfg(test)]
 mod tests;
@@ -13,6 +15,31 @@ pub enum SummarySize {
     /// 従
     #[default]
     Secondary,
+}
+
+/// 合計帯の金額の正負。円に丸めた表示値で決める。
+/// 丸めると 0 になる小さな値は中立にし、3画面の帯で同じ決めを使う
+pub fn band_signs(value: Decimal) -> (bool, bool) {
+    let rounded = value
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+        .normalize();
+    (rounded < Decimal::ZERO, rounded > Decimal::ZERO)
+}
+
+/// 合計帯の金額の正負(f64 用)。表示は円に丸めるので丸めた表示値で決め、
+/// 欠測・非数値・Decimal に載らない値はそのままの符号で決める
+pub fn band_valuation_signs(amount: Option<f64>) -> (bool, bool) {
+    let Some(value) = amount else {
+        return (false, false);
+    };
+    if let Some(decimal) = f64_to_decimal(value) {
+        return band_signs(decimal);
+    }
+    if value.is_nan() {
+        (false, false)
+    } else {
+        (value < 0.0, value > 0.0)
+    }
 }
 
 /// 前日比の率。前日時点の評価額(当日評価額−前日比)を分母にする。

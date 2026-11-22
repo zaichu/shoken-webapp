@@ -1,5 +1,37 @@
 use super::{AuxLine, DateNote, SummaryBreakdownEntry, SummaryTone};
 use crate::ui::amount::AmountKind;
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
+
+#[test]
+fn band_signs_uses_rounded_display_value() {
+    assert_eq!(super::band_signs(Decimal::ZERO), (false, false));
+    assert_eq!(super::band_signs(dec!(1200)), (false, true));
+    assert_eq!(super::band_signs(dec!(-1200)), (true, false));
+    assert_eq!(super::band_signs(dec!(0.4)), (false, false));
+    assert_eq!(super::band_signs(dec!(-0.4)), (false, false));
+    assert_eq!(super::band_signs(dec!(0.5)), (false, true));
+    assert_eq!(super::band_signs(dec!(-0.5)), (true, false));
+    assert_eq!(super::band_signs(dec!(2.5)), (false, true));
+    assert_eq!(super::band_signs(dec!(-2.5)), (true, false));
+}
+
+#[test]
+fn band_valuation_signs_matches_rounded_display_value() {
+    assert_eq!(super::band_valuation_signs(None), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(f64::NAN)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(0.0)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(-0.0)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(60000.0)), (false, true));
+    assert_eq!(super::band_valuation_signs(Some(-100.0)), (true, false));
+    assert_eq!(super::band_valuation_signs(Some(0.4)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(-0.4)), (false, false));
+    assert_eq!(super::band_valuation_signs(Some(1e29)), (false, true));
+    assert_eq!(
+        super::band_valuation_signs(Some(f64::INFINITY)),
+        (false, true)
+    );
+}
 
 #[test]
 fn daily_rate_uses_previous_market_as_denominator() {

@@ -210,10 +210,8 @@ pub(crate) fn AssetSummaryBand(
     let daily_rate_value = summary::daily_rate(market, daily_change);
     let daily_rate_text = daily_rate_value
         .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
-    let profit_negative = balance_format::is_negative_valuation(profit);
-    let profit_positive = balance_format::is_positive_valuation(profit);
-    let daily_negative = balance_format::is_negative_valuation(daily_change);
-    let daily_positive = balance_format::is_positive_valuation(daily_change);
+    let (profit_negative, profit_positive) = summary::band_valuation_signs(profit);
+    let (daily_negative, daily_positive) = summary::band_valuation_signs(daily_change);
     let purchase_text = balance_format::format_valuation_amount(purchase);
     let pc_items: Vec<SummarySubItem> = {
         let mut items = vec![SummarySubItem {

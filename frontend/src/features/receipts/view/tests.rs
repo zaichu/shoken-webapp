@@ -1335,6 +1335,33 @@ fn band_breakdown_signs_match_detail_dialog() {
 }
 
 #[test]
+fn band_breakdown_treats_dust_as_neutral() {
+    use crate::ui::summary::SummaryTone;
+    let (text, negative, positive, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(0.4));
+    assert_eq!(text, "¥0.4");
+    assert!(!negative);
+    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
+    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-0.4));
+    assert_eq!(text, "¥0.4");
+    assert!(!negative);
+    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
+    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(0.4));
+    assert_eq!(text, "¥0.4");
+    assert!(!negative);
+    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
+    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(-0.4));
+    assert_eq!(text, "¥0.4");
+    assert!(!negative);
+    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
+    assert_eq!(value_signs(dec!(0.4)), (false, false));
+    assert_eq!(value_signs(dec!(-0.4)), (false, false));
+}
+
+#[test]
 fn row_group_band_share_after_tax_total() {
     // 行の主役・月見出し・帯はすべて税引後。行を足すと帯に合う
     let mut domestic_row = receipts::domestic().remove(0);
