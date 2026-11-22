@@ -7,8 +7,8 @@ fn stale_status_uses_same_text_as_fresh_and_differs_only_by_key() {
     for days in 1..=7 {
         let stale = dated_status(CsvKind::AssetStock, days, "2026/10/20", "12:00");
         let fresh = dated_status(CsvKind::Dividend, days, "2026/10/20", "12:00");
-        assert_eq!(stale.0, fresh.0);
-        assert_ne!(stale.2, fresh.2);
+        assert_eq!(stale.text, fresh.text);
+        assert_ne!(stale.key, fresh.key);
     }
 }
 
@@ -22,15 +22,15 @@ fn dated_status_key_marks_fresh_and_stale_by_kind() {
         (CsvKind::MutualFund, 40, "stale", true),
     ] {
         let status = dated_status(kind, days, "2026/10/20", "12:00");
-        assert_eq!(status.2, key);
-        assert!(!status.0.contains("要更新"));
+        assert_eq!(status.key, key);
+        assert!(!status.text.contains("要更新"));
         assert!(
-            status.0.contains(labels::CSV_MANAGE_IMPORTED_PREFIX),
+            status.text.contains(labels::CSV_MANAGE_IMPORTED_PREFIX),
             "状態は最終取り込みだけを出す"
         );
         // 色の区別は値の一致でなく新旧の違いで確かめる(見た目の固定化を避ける)
-        let fresh_class = dated_status(CsvKind::Dividend, 0, "2026/10/20", "12:00").1;
-        assert_eq!(status.1 == fresh_class, !stale);
+        let fresh_class = dated_status(CsvKind::Dividend, 0, "2026/10/20", "12:00").class;
+        assert_eq!(status.class == fresh_class, !stale);
     }
 }
 
@@ -44,16 +44,16 @@ fn compute_status_key_distinguishes_failure_unknown_and_never() {
         &None,
         true,
     );
-    assert_eq!(failed.4, "failed");
-    assert!(failed.2);
+    assert_eq!(failed.key, "failed");
+    assert!(failed.has_error_detail);
 
     let unknown = compute_status(CsvKind::Dividend, &None, &None, false);
-    assert_eq!(unknown.4, "unknown");
-    assert!(!unknown.2);
+    assert_eq!(unknown.key, "unknown");
+    assert!(!unknown.has_error_detail);
 
     let never = compute_status(CsvKind::Dividend, &None, &None, true);
-    assert_eq!(never.4, "never");
-    assert!(!never.2);
+    assert_eq!(never.key, "never");
+    assert!(!never.has_error_detail);
 }
 
 #[test]
