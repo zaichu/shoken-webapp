@@ -197,7 +197,6 @@ fn tip_side_puts_tip_beside_dot() {
     for month in 7..=12 {
         assert_eq!(tip_side(month, false), "left");
     }
-    // 狭い画面でも7〜12月は左、1〜5月は右のまま
     for month in 1..=5 {
         assert_eq!(tip_side(month, true), "right");
     }
