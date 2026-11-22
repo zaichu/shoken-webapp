@@ -157,12 +157,10 @@ pub struct DateNote {
     pub show_pending: bool,
 }
 
-/// 補助の行を出すか。ラベルが空なら出さない。
 pub const fn aux_visible(aux: &AuxLine) -> bool {
     !aux.label.is_empty()
 }
 
-/// 基準日と更新待ちを1つの注記にまとめる。
 pub fn date_note_text(note: &DateNote) -> String {
     let mut text = note.as_of.clone();
     if note.show_pending {
@@ -174,7 +172,6 @@ pub fn date_note_text(note: &DateNote) -> String {
     text
 }
 
-/// 主ラベルの横の注記。期間と基準日の注記をタグ区切りでつなぐ。
 pub fn primary_label_note(primary_sub: &str, as_of_note: &str) -> String {
     if !primary_sub.is_empty() && !as_of_note.is_empty() {
         format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, as_of_note)

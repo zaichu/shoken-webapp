@@ -104,8 +104,13 @@ fn date_note_text_combines_as_of_and_pending() {
         show_pending: true,
     };
     let text = super::date_note_text(&both);
-    assert!(text.contains("2026/01/01"));
-    assert!(text.contains(crate::ui::labels::PARTIAL_PENDING_UPDATE));
+    assert_eq!(
+        text,
+        format!(
+            "基準日 2026/01/01・{}",
+            crate::ui::labels::PARTIAL_PENDING_UPDATE
+        )
+    );
     assert_eq!(
         super::date_note_text(&DateNote {
             as_of: String::new(),
