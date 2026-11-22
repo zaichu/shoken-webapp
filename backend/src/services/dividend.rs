@@ -8,7 +8,7 @@ use crate::models::dividend::{
 use crate::services::csv::pipeline;
 use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
 use crate::services::csv::util;
-use crate::services::csv::util::{CellError, CsvRowView, RowNumber};
+use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
 use crate::services::domain::bulk::RowLimit;
 use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
@@ -18,7 +18,6 @@ use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::csv_columns;
-use shared::normalize::normalize_security_name;
 use shared::value::UserId;
 
 /// 配当金ドメイン
@@ -362,12 +361,8 @@ fn transform_dividend_row(
             10,
             row_num,
         )?,
-        security_name: util::check_max_chars(
-            normalize_security_name(&util::parse_required_string(
-                row,
-                csv_columns::SECURITY,
-                row_num,
-            )?),
+        security_name: util::parse_required_normalized_string(
+            row,
             csv_columns::SECURITY,
             200,
             row_num,
@@ -387,17 +382,13 @@ fn transform_dividend_row(
 /// 税額。新形式では外国・国内の2列に分かれるため、税額合計が無いときは2列の和を取る
 /// (いずれの列も無いファイルは税額合計の必須列エラーとする)
 fn parse_taxes(row: &CsvRowView<'_>, row_num: RowNumber) -> Result<Decimal, CsvRowError> {
-    if row.has_column(COL_TAX_TOTAL) {
-        return util::parse_required_number(row, COL_TAX_TOTAL, row_num);
-    }
-    if !row.has_column(COL_TAX_FOREIGN) && !row.has_column(COL_TAX_DOMESTIC) {
-        return Err(CsvRowError {
-            row: row_num.get(),
-            message: CellError::MissingRequired(COL_TAX_TOTAL.to_string()).to_string(),
-        });
-    }
-    Ok(util::parse_optional_number(row, COL_TAX_FOREIGN, row_num)?
-        + util::parse_optional_number(row, COL_TAX_DOMESTIC, row_num)?)
+    util::parse_tax_total_or_parts(
+        row,
+        COL_TAX_TOTAL,
+        COL_TAX_FOREIGN,
+        COL_TAX_DOMESTIC,
+        row_num,
+    )
 }
 
 #[cfg(test)]

@@ -19,7 +19,6 @@ use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::csv_columns;
-use shared::normalize::normalize_security_name;
 use shared::value::{Account, SecurityCode, UserId};
 
 /// 資産残高（保有銘柄）ドメイン
@@ -357,25 +356,6 @@ fn convert_holding_rows(
     (items, errors)
 }
 
-fn required_amount(
-    row: &CsvRowView<'_>,
-    col: &str,
-    row_num: RowNumber,
-) -> Result<Decimal, CsvRowError> {
-    let raw = util::parse_optional_string(row, col);
-    let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed == "-" {
-        return Err(CsvRowError {
-            row: row_num.get(),
-            message: format!("必須列 '{col}' が空または値なし"),
-        });
-    }
-    util::parse_number(trimmed).map_err(|e| CsvRowError {
-        row: row_num.get(),
-        message: format!("{col}: {e}"),
-    })
-}
-
 fn fallback_amount(row: &CsvRowView<'_>, col: &str) -> Decimal {
     util::parse_number(&util::parse_optional_string(row, col)).unwrap_or(Decimal::ZERO)
 }
@@ -408,11 +388,12 @@ fn transform_asset_balance_row(
     account: Account,
 ) -> Result<Option<CreateAssetBalanceRequest>, CsvRowError> {
     // 必須の数値を先に検証し、銘柄コードが空でも不正な行はエラーとして報告する
-    let shares = required_amount(row, "保有数量［株］", row_num)?;
-    let average_purchase_price = required_amount(row, "平均取得価額［円］", row_num)?;
-    let total_purchase_amount = required_amount(row, "取得総額［円］", row_num)?;
-    let current_price = required_amount(row, "現在値［円］", row_num)?;
-    let market_value = required_amount(row, "時価評価額［円］", row_num)?;
+    let shares = util::parse_required_strict_number(row, "保有数量［株］", row_num)?;
+    let average_purchase_price =
+        util::parse_required_strict_number(row, "平均取得価額［円］", row_num)?;
+    let total_purchase_amount = util::parse_required_strict_number(row, "取得総額［円］", row_num)?;
+    let current_price = util::parse_required_strict_number(row, "現在値［円］", row_num)?;
+    let market_value = util::parse_required_strict_number(row, "時価評価額［円］", row_num)?;
 
     // 銘柄コードが空の行（「口座合計」以外の集計・罫線行）は取り込み対象外
     let Some(security_code) = holding_security_code(row, row_num)? else {
@@ -421,11 +402,8 @@ fn transform_asset_balance_row(
     Ok(Some(CreateAssetBalanceRequest {
         security_code,
         account,
-        security_name: util::check_max_chars(
-            normalize_security_name(&util::parse_optional_string(
-                row,
-                csv_columns::SECURITY_NAME,
-            )),
+        security_name: util::parse_optional_normalized_string(
+            row,
             csv_columns::SECURITY_NAME,
             200,
             row_num,
