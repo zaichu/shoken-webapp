@@ -1,3 +1,4 @@
+mod holding;
 mod view;
 
 pub(crate) use view::StockSearchPage;
