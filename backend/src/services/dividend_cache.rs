@@ -7,10 +7,10 @@ use crate::db::{Bind, Db};
 use crate::errors::{ApiError, UpstreamError};
 use crate::models::dividend_cache::{DividendCache, DividendPerShareItem};
 use crate::services::jquants::JQuantsClient;
+use crate::services::price_cron;
 use rust_decimal::prelude::ToPrimitive;
 use shared::dividend_per_share::DividendCacheStatus;
 use shared::value::SecurityCode;
-use std::time::Duration;
 use time::OffsetDateTime;
 
 use logic::compute_is_stale;
@@ -320,20 +320,12 @@ pub async fn acquire_rate_slot(pool: &Db) -> Result<u64, ApiError> {
             let wait_ms = u64::try_from((slot_time - now).whole_milliseconds().max(0)).unwrap_or(0);
             if wait_ms > 0 {
                 waited_ms = wait_ms;
-                sleep_millis(wait_ms).await;
+                price_cron::sleep_millis(wait_ms).await;
             }
         }
     }
 
     Ok(waited_ms.div_ceil(1000))
-}
-
-/// ホストは tokio タイマー、wasm は worker::Delay（ランタイム提供のタイマー）で待機する
-pub(crate) async fn sleep_millis(ms: u64) {
-    #[cfg(not(target_arch = "wasm32"))]
-    tokio::time::sleep(Duration::from_millis(ms)).await;
-    #[cfg(target_arch = "wasm32")]
-    worker::Delay::from(Duration::from_millis(ms)).await;
 }
 
 /// 429 発生時に market_data_provider_rate_control.next_available_at を少なくとも cooldown 分先へ延ばす

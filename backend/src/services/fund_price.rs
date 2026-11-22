@@ -285,7 +285,7 @@ pub async fn refresh_fund_prices(pool: &Db, base_url: Option<String>) -> Result<
     let mut failed = 0;
     for (i, code) in codes.iter().enumerate() {
         if i > 0 {
-            crate::services::dividend_cache::sleep_millis(price_cron::FETCH_GAP_MS).await;
+            price_cron::sleep_millis(price_cron::FETCH_GAP_MS).await;
         }
         match fetch_fund_nav(&base_url, code).await {
             Ok(Some(nav)) => {

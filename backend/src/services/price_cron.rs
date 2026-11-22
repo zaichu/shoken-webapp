@@ -1,5 +1,6 @@
 use crate::db::{Bind, Db};
 use crate::errors::{ApiError, UpstreamError};
+use std::time::Duration;
 use time::{Date, OffsetDateTime};
 
 pub const FETCH_GAP_MS: u64 = 500;
@@ -81,6 +82,13 @@ pub async fn clear_failure(pool: &Db, clear_sql: &str, label: &str, code: &str) 
 
 pub const fn none_succeeded(total: usize, succeeded: usize) -> bool {
     total > 0 && succeeded == 0
+}
+
+pub(crate) async fn sleep_millis(ms: u64) {
+    #[cfg(not(target_arch = "wasm32"))]
+    tokio::time::sleep(Duration::from_millis(ms)).await;
+    #[cfg(target_arch = "wasm32")]
+    worker::Delay::from(Duration::from_millis(ms)).await;
 }
 
 #[cfg(test)]
