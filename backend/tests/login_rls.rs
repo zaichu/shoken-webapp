@@ -2792,6 +2792,24 @@ fn db_stats_value(line: &str, key: &str) -> i64 {
         .unwrap_or_else(|| panic!("{key} が db_stats_monitor にある: {line}"))
 }
 
+fn db_stats_scans(line: &str) -> Vec<i64> {
+    [
+        "idx_dividends_user_account_scan",
+        "idx_dividends_user_product_scan",
+        "idx_dividends_user_security_code_scan",
+        "idx_dividends_user_security_name_scan",
+        "idx_domestic_stocks_user_account_scan",
+        "idx_domestic_stocks_user_security_code_scan",
+        "idx_domestic_stocks_user_security_name_scan",
+        "idx_mutualfunds_user_account_scan",
+        "idx_mutualfunds_user_dividends_scan",
+        "idx_mutualfunds_user_fund_name_scan",
+    ]
+    .into_iter()
+    .map(|key| db_stats_value(line, key))
+    .collect()
+}
+
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
 async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans() {
@@ -2922,21 +2940,38 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     assert_eq!(db_stats_value(&line, "dividends_rows"), 2);
     assert_eq!(db_stats_value(&line, "domestic_stocks_rows"), 1);
     assert_eq!(db_stats_value(&line, "mutualfunds_rows"), 1);
-    for key in [
-        "idx_dividends_user_account_scan",
-        "idx_dividends_user_product_scan",
-        "idx_dividends_user_security_code_scan",
-        "idx_dividends_user_security_name_scan",
-        "idx_domestic_stocks_user_account_scan",
-        "idx_domestic_stocks_user_security_code_scan",
-        "idx_domestic_stocks_user_security_name_scan",
-        "idx_mutualfunds_user_account_scan",
-        "idx_mutualfunds_user_dividends_scan",
-        "idx_mutualfunds_user_fund_name_scan",
-    ] {
-        let scan = db_stats_value(&line, key);
-        assert!(scan >= 0, "{key} は索引の走査回数か欠番(-1): {line}");
+
+    db::query(
+        "INSERT INTO dividends (user_id, settlement_date, product, account, security_code, security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, content_hash, occurrence_index) SELECT $1, CURRENT_DATE, '国内株式', '特定口座', '99' || lpad(g::text, 3, '0'), '架空の検証銘柄', 10, 100, 1000, 200, 800, md5(g::text), 0 FROM generate_series(1, 30000) g",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+
+    admin
+        .batch_execute(
+            "VACUUM ANALYZE public.dividends, public.domestic_stocks, public.mutualfunds",
+        )
+        .await
+        .unwrap();
+    let before = db_stats_scans(&db_stats_monitor_line(&worker).await);
+    assert!(
+        before.iter().all(|scan| *scan >= 0),
+        "対象の10索引は欠番なく走査回数が出る: {before:?}"
+    );
+    for _ in 0..3 {
+        db_stats_monitor_line(&worker).await;
     }
+    admin
+        .batch_execute("SELECT pg_stat_force_next_flush()")
+        .await
+        .unwrap();
+    let unmoved = db_stats_scans(&db_stats_monitor_line(&worker).await);
+    assert_eq!(
+        unmoved, before,
+        "監視だけでは対象の走査回数は進まない: {unmoved:?} vs {before:?}"
+    );
 
     admin
         .batch_execute("SET enable_seqscan = off")
@@ -2971,11 +3006,21 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     .await
     .unwrap();
     admin.batch_execute("RESET enable_seqscan").await.unwrap();
+    admin
+        .batch_execute("SELECT pg_stat_force_next_flush()")
+        .await
+        .unwrap();
 
-    let after = db_stats_monitor_line(&worker).await;
-    assert!(
-        db_stats_value(&after, "idx_dividends_user_account_scan") >= 0
-            && db_stats_value(&after, "idx_dividends_user_product_scan") >= 0,
-        "走査回数の出方が分かる: {after}"
+    let after = db_stats_scans(&db_stats_monitor_line(&worker).await);
+    for (index, (moved, stayed)) in after.iter().take(4).zip(before.iter().take(4)).enumerate() {
+        assert!(
+            moved > stayed,
+            "使った dividends の索引{index}は走査回数が進む: {after:?} vs {before:?}"
+        );
+    }
+    assert_eq!(
+        after.len(),
+        before.len(),
+        "対象の10索引の件数行は欠けない: {after:?}"
     );
 }
