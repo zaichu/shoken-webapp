@@ -29,6 +29,14 @@ impl CsvKindRowData {
     }
 }
 
+pub(crate) struct CsvRowStatus {
+    pub text: String,
+    pub class: String,
+    pub has_error_detail: bool,
+    pub error_detail: String,
+    pub key: &'static str,
+}
+
 /// CSV 管理画面の取得カード
 #[component]
 pub(crate) fn CsvManageFetchCard(
@@ -123,8 +131,13 @@ fn CsvKindRow(
     let latest_imported_at = row_data.latest_imported_at;
     let sync_status = row_data.sync_status;
 
-    let (status_text, status_class, has_error_detail, error_detail, status_key) =
-        compute_status(kind, &sync_status, &latest_imported_at, count_ready);
+    let CsvRowStatus {
+        text: status_text,
+        class: status_class,
+        has_error_detail,
+        error_detail,
+        key: status_key,
+    } = compute_status(kind, &sync_status, &latest_imported_at, count_ready);
     let row_failed = status_key == "failed";
     let is_stale = status_key == "stale";
 
@@ -565,54 +578,54 @@ fn compute_status(
     sync_status: &Option<KindStatus>,
     latest_imported_at: &Option<String>,
     count_ready: bool,
-) -> (String, String, bool, String, &'static str) {
+) -> CsvRowStatus {
     // 取得中・取り込み中の状態を最優先
     if let Some(status) = sync_status {
         match status {
             KindStatus::Fetching => {
-                return (
-                    labels::CSV_MANAGE_FETCH_RUNNING.to_string(),
-                    "text-accent-vivid".to_string(),
-                    false,
-                    String::new(),
-                    "fetching",
-                );
+                return CsvRowStatus {
+                    text: labels::CSV_MANAGE_FETCH_RUNNING.to_string(),
+                    class: "text-accent-vivid".to_string(),
+                    has_error_detail: false,
+                    error_detail: String::new(),
+                    key: "fetching",
+                };
             }
             KindStatus::Importing => {
-                return (
-                    labels::CSV_STATUS_IMPORTING.to_string(),
-                    "text-accent-vivid".to_string(),
-                    false,
-                    String::new(),
-                    "importing",
-                );
+                return CsvRowStatus {
+                    text: labels::CSV_STATUS_IMPORTING.to_string(),
+                    class: "text-accent-vivid".to_string(),
+                    has_error_detail: false,
+                    error_detail: String::new(),
+                    key: "importing",
+                };
             }
             KindStatus::Confirming => {
-                return (
-                    labels::CSV_STATUS_CONFIRMING.to_string(),
-                    "text-accent-vivid".to_string(),
-                    false,
-                    String::new(),
-                    "confirming",
-                );
+                return CsvRowStatus {
+                    text: labels::CSV_STATUS_CONFIRMING.to_string(),
+                    class: "text-accent-vivid".to_string(),
+                    has_error_detail: false,
+                    error_detail: String::new(),
+                    key: "confirming",
+                };
             }
             KindStatus::Failed { reason } => {
-                return (
-                    labels::CSV_MANAGE_STATUS_FAILED.to_string(),
-                    "text-negative-vivid".to_string(),
-                    true,
-                    reason.clone(),
-                    "failed",
-                );
+                return CsvRowStatus {
+                    text: labels::CSV_MANAGE_STATUS_FAILED.to_string(),
+                    class: "text-negative-vivid".to_string(),
+                    has_error_detail: true,
+                    error_detail: reason.clone(),
+                    key: "failed",
+                };
             }
             KindStatus::Skipped { reason } => {
-                return (
-                    labels::csv_manage_status_skipped(reason.label()),
-                    "text-text-muted".to_string(),
-                    false,
-                    String::new(),
-                    "skipped",
-                );
+                return CsvRowStatus {
+                    text: labels::csv_manage_status_skipped(reason.label()),
+                    class: "text-text-muted".to_string(),
+                    has_error_detail: false,
+                    error_detail: String::new(),
+                    key: "skipped",
+                };
             }
             // 成功時は最終取込日時で判断する
             KindStatus::Imported { .. } | KindStatus::Done { .. } | KindStatus::Waiting => {}
@@ -620,58 +633,62 @@ fn compute_status(
     }
 
     if !count_ready {
-        return (
-            labels::MISSING.to_string(),
-            "text-text-muted".to_string(),
-            false,
-            String::new(),
-            "unknown",
-        );
+        return CsvRowStatus {
+            text: labels::MISSING.to_string(),
+            class: "text-text-muted".to_string(),
+            has_error_detail: false,
+            error_detail: String::new(),
+            key: "unknown",
+        };
     }
 
     // 最終取込日時から状態を判定する。日時は日本時間の YYYY/MM/DD HH:MM で出す
     if let Some(ts) = latest_imported_at
         && let Some(days_ago) = format::days_since_jst_date(ts)
     {
-        let date = format::format_full_jst_date(ts);
-        let (text, class, key) = dated_status(kind, days_ago, &date, &format::format_jst_time(ts));
-        return (text, class.to_string(), false, String::new(), key);
+        return dated_status(
+            kind,
+            days_ago,
+            &format::format_full_jst_date(ts),
+            &format::format_jst_time(ts),
+        );
     }
 
-    (
-        labels::CSV_MANAGE_STATUS_NEVER.to_string(),
-        "text-text-muted".to_string(),
-        false,
-        String::new(),
-        "never",
-    )
+    CsvRowStatus {
+        text: labels::CSV_MANAGE_STATUS_NEVER.to_string(),
+        class: "text-text-muted".to_string(),
+        has_error_detail: false,
+        error_detail: String::new(),
+        key: "never",
+    }
 }
 
 /// 取込日からの経過日数による状態。残高は当日だけ緑、明細は7日以内が緑
-fn dated_status(
-    kind: CsvKind,
-    days_ago: i64,
-    date: &str,
-    time: &str,
-) -> (String, &'static str, &'static str) {
+fn dated_status(kind: CsvKind, days_ago: i64, date: &str, time: &str) -> CsvRowStatus {
     if days_ago <= 0 {
-        (
-            labels::csv_manage_status_updated_today(date, time),
-            "text-positive-vivid",
-            "fresh",
-        )
+        CsvRowStatus {
+            text: labels::csv_manage_status_updated_today(date, time),
+            class: "text-positive-vivid".to_string(),
+            has_error_detail: false,
+            error_detail: String::new(),
+            key: "fresh",
+        }
     } else if kind.is_fresh(days_ago) {
-        (
-            labels::csv_manage_status_updated_days_ago(days_ago, date, time),
-            "text-positive-vivid",
-            "fresh",
-        )
+        CsvRowStatus {
+            text: labels::csv_manage_status_updated_days_ago(days_ago, date, time),
+            class: "text-positive-vivid".to_string(),
+            has_error_detail: false,
+            error_detail: String::new(),
+            key: "fresh",
+        }
     } else {
-        (
-            labels::csv_manage_status_updated_days_ago(days_ago, date, time),
-            "text-warn-ink",
-            "stale",
-        )
+        CsvRowStatus {
+            text: labels::csv_manage_status_updated_days_ago(days_ago, date, time),
+            class: "text-warn-ink".to_string(),
+            has_error_detail: false,
+            error_detail: String::new(),
+            key: "stale",
+        }
     }
 }
 
