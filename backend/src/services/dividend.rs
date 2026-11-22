@@ -83,14 +83,10 @@ const SLOT_YEAR_MONTHS: i32 = 4;
 const SLOT_TOTAL: i32 = 5;
 
 impl DividendDomain {
-    const fn aggregate_group_expr(slot: FacetSlot) -> Option<&'static str> {
-        match slot {
-            FacetSlot::Products => Some(GroupField::Product.as_sql_expr()),
-            FacetSlot::Accounts => Some(GroupField::Account.as_sql_expr()),
-            FacetSlot::Securities => Some("security_code"),
-            FacetSlot::Years => Some(GroupField::SettlementDateYear.as_sql_expr()),
-            FacetSlot::YearMonths => Some(GroupField::SettlementDateYearMonth.as_sql_expr()),
-            FacetSlot::Funds => None,
+    const fn aggregate_group_expr(spec: &FacetSpec) -> &'static str {
+        match spec.kind {
+            FacetKind::Group { field, .. } => field.as_sql_expr(),
+            FacetKind::Security { .. } => "security_code",
         }
     }
 
@@ -108,19 +104,15 @@ impl DividendDomain {
     fn aggregate_select_sql() -> String {
         let mut cases = String::new();
         for spec in <Self as Search>::FACETS {
-            if let (Some(expr), Some(slot)) = (
-                Self::aggregate_group_expr(spec.slot),
-                Self::aggregate_slot(spec.slot),
-            ) {
+            if let Some(slot) = Self::aggregate_slot(spec.slot) {
+                let expr = Self::aggregate_group_expr(spec);
                 cases.push_str(&format!("WHEN GROUPING({expr}) = 0 THEN {slot} "));
             }
         }
-        let mut values = Vec::new();
-        for spec in <Self as Search>::FACETS {
-            if let Some(expr) = Self::aggregate_group_expr(spec.slot) {
-                values.push(expr);
-            }
-        }
+        let values: Vec<&str> = <Self as Search>::FACETS
+            .iter()
+            .map(Self::aggregate_group_expr)
+            .collect();
         format!(
             "SELECT slot, value, value AS label, count, total_dividends_before_tax, total_taxes, total_net_amount_received FROM (SELECT CASE {cases}ELSE {SLOT_TOTAL} END AS slot, COALESCE({}) AS value, COUNT(*) AS count, COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, COALESCE(SUM(taxes), 0) AS total_taxes, COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received FROM dividends",
             values.join(", ")
@@ -128,12 +120,10 @@ impl DividendDomain {
     }
 
     fn aggregate_group_sql() -> String {
-        let mut sets = Vec::new();
-        for spec in <Self as Search>::FACETS {
-            if let Some(expr) = Self::aggregate_group_expr(spec.slot) {
-                sets.push(format!("({expr})"));
-            }
-        }
+        let mut sets: Vec<String> = <Self as Search>::FACETS
+            .iter()
+            .map(|spec| format!("({})", Self::aggregate_group_expr(spec)))
+            .collect();
         sets.push("()".to_string());
         format!(" GROUP BY GROUPING SETS ({})", sets.join(", "))
     }
@@ -495,7 +485,6 @@ mod tests {
 
     #[test]
     fn test_aggregate_slots_follow_facet_declaration() {
-        use crate::services::domain::facets::FacetKind;
         let slots: Vec<Option<i32>> = <DividendDomain as Search>::FACETS
             .iter()
             .map(|spec| DividendDomain::aggregate_slot(spec.slot))
@@ -510,18 +499,6 @@ mod tests {
                 Some(SLOT_YEAR_MONTHS)
             ]
         );
-        for spec in <DividendDomain as Search>::FACETS {
-            match spec.kind {
-                FacetKind::Group { field, .. } => assert_eq!(
-                    DividendDomain::aggregate_group_expr(spec.slot),
-                    Some(field.as_sql_expr())
-                ),
-                FacetKind::Security { .. } => assert_eq!(
-                    DividendDomain::aggregate_group_expr(spec.slot),
-                    Some("security_code")
-                ),
-            }
-        }
     }
 
     fn preview_from_lines(lines: &[&str]) -> CsvPreviewResponse<CreateDividendRequest> {
