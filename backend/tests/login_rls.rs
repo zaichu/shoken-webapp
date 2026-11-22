@@ -2963,6 +2963,10 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     for _ in 0..3 {
         db_stats_monitor_line(&worker).await;
     }
+    worker
+        .batch_execute("SELECT pg_stat_force_next_flush()")
+        .await
+        .unwrap();
     admin
         .batch_execute("SELECT pg_stat_force_next_flush()")
         .await
