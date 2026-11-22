@@ -1,6 +1,6 @@
 use super::cards::{
     CardRowData, CompactReceiptGroup, MobileCardGroup, amount_display, amount_for_label,
-    card_row_data,
+    card_row_data, round_for_summary_display,
 };
 use crate::features::receipts::filter;
 use crate::features::receipts::kind::CardRole;
@@ -246,7 +246,14 @@ pub fn ReceiptTable(
                                                     .zip(group.summary_values.iter().copied())
                                                     .map(|((value, label), amount)| {
                                                         let (text, negative, positive, kind) =
-                                                            amount_display(tab, label, value, Some(amount));
+                                                            amount_display(
+                                                                tab,
+                                                                label,
+                                                                value,
+                                                                Some(round_for_summary_display(
+                                                                    amount,
+                                                                )),
+                                                            );
                                                         let bold = compact_mobile
                                                             && *label == labels::AFTER_TAX;
                                                         view! {

@@ -1,5 +1,6 @@
 use crate::features::receipts::kind::{CardFields, CardRole};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
+use crate::settings;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::{AccountBadge, CodeBadge};
 use crate::ui::button::{Button, ButtonVariant};
@@ -20,6 +21,7 @@ use crate::ui::security_link::SecurityCodeLink;
 use crate::ui::stat_row::StatRow;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
+use rust_decimal::RoundingStrategy;
 use std::collections::HashSet;
 
 // 税引前(配当金・実現損益・ダイアログの税引前)と税引後はお金の出入りとして Delta。
@@ -53,6 +55,28 @@ fn is_negative_amount(value: Decimal) -> bool {
 
 fn is_positive_amount(value: Decimal) -> bool {
     value > Decimal::ZERO
+}
+
+/// 集計の符号判定は settings::format_amount と同じ丸めで決める。
+/// 丸めで表示がゼロになる正値は符号を付けない（"0.0万円" は旧来どおり中立）。
+/// 丸めで "-0.0" と出る負の小値は負のままにする。行セルは円固定で
+/// 丸めゼロにならないため、この正規化は集計側だけで使う。
+pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
+    if value <= Decimal::ZERO {
+        return value;
+    }
+    let rounded = match settings::current_amount_unit() {
+        settings::AmountUnit::Yen => {
+            value.round_dp_with_strategy(15, RoundingStrategy::MidpointAwayFromZero)
+        }
+        unit => (value / unit.divisor())
+            .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero),
+    };
+    if rounded.is_zero() {
+        Decimal::ZERO
+    } else {
+        value
+    }
 }
 
 pub(crate) fn amount_for_label(
@@ -681,7 +705,8 @@ pub(crate) fn group_headline_summary(
         .iter()
         .position(|(label, _)| *label == labels::AFTER_TAX)
         .and_then(|index| values.get(index).copied())
-        .or_else(|| values.last().copied());
+        .or_else(|| values.last().copied())
+        .map(round_for_summary_display);
     let (text, negative, positive) = amount.map_or_else(
         || {
             (
@@ -850,7 +875,10 @@ pub(crate) fn MobileCardGroup(
         .into_any();
     }
     let (_, primary_raw) = summary.last().cloned().unwrap_or_default();
-    let primary_amount = summary_values.last().copied();
+    let primary_amount = summary_values
+        .last()
+        .copied()
+        .map(round_for_summary_display);
     let primary_label: &'static str = tab.headline_label();
     let (primary_negative, primary_positive, primary_value, primary_kind) = primary_amount
         .map_or_else(
@@ -930,7 +958,10 @@ pub(crate) fn MobileCardGroup(
                                             .iter()
                                             .enumerate()
                                             .map(|(index, (label, value))| {
-                                                let amount = summary_values.get(index).copied();
+                                                let amount = summary_values
+                                                    .get(index)
+                                                    .copied()
+                                                    .map(round_for_summary_display);
                                                 let (negative, positive, text, kind) =
                                                     amount.map_or_else(
                                                         || {

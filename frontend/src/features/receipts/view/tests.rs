@@ -1409,7 +1409,7 @@ fn group_headline_amount_uses_delta_kind() {
 
 #[test]
 fn amount_display_matches_formatted_text_signs() {
-    use crate::settings::format_amount;
+    use crate::settings;
     for value in [
         dec!(0),
         dec!(1),
@@ -1421,7 +1421,7 @@ fn amount_display_matches_formatted_text_signs() {
         dec!(0.01),
         dec!(-0.01),
     ] {
-        let raw = format_amount(value);
+        let raw = settings::format_amount(value);
         let cases = [
             (
                 ReceiptsTab::Dividend,
@@ -1488,6 +1488,71 @@ fn amount_display_matches_formatted_text_signs() {
             assert!(!positive);
         }
     }
+}
+
+#[test]
+fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
+    use crate::settings::AmountUnit;
+    use leptos::prelude::Set;
+    let unit = crate::settings::amount_unit_signal();
+    let prev = crate::settings::current_amount_unit();
+    for (amount_unit, tiny, visible) in [
+        (AmountUnit::Sen, dec!(40), dec!(400)),
+        (AmountUnit::Man, dec!(400), dec!(4000)),
+    ] {
+        unit.set(amount_unit);
+        // 表示がゼロに丸まる正値は符号なし・中立のまま
+        let raw = crate::settings::format_amount(tiny);
+        assert!(
+            raw.starts_with("0"),
+            "{amount_unit:?} {tiny} {raw}: 丸めゼロの表示のはず"
+        );
+        let zero = group_headline_summary(
+            ReceiptsTab::Dividend,
+            &[
+                ("配当金", raw.clone()),
+                ("税額", raw.clone()),
+                ("税引後", raw.clone()),
+            ],
+            &[tiny, tiny, tiny],
+        )
+        .expect("見出しがある");
+        assert_eq!(zero.value, raw, "{amount_unit:?} {tiny}");
+        assert!(!zero.negative);
+        assert!(!zero.positive);
+        // 同じ丸めでも負値は "-0.0" と出て負のまま
+        let raw = crate::settings::format_amount(-tiny);
+        assert!(raw.starts_with("-0"), "{amount_unit:?} {raw}");
+        let loss = group_headline_summary(
+            ReceiptsTab::Dividend,
+            &[
+                ("配当金", raw.clone()),
+                ("税額", raw.clone()),
+                ("税引後", raw.clone()),
+            ],
+            &[-tiny, -tiny, -tiny],
+        )
+        .expect("見出しがある");
+        assert_eq!(loss.value, raw, "{amount_unit:?}");
+        assert!(loss.negative);
+        assert!(!loss.positive);
+        // "0.4" と残る値は符号を保つ
+        let raw = crate::settings::format_amount(visible);
+        assert!(raw.starts_with("0.4"), "{amount_unit:?} {raw}");
+        let kept = group_headline_summary(
+            ReceiptsTab::Dividend,
+            &[
+                ("配当金", raw.clone()),
+                ("税額", raw.clone()),
+                ("税引後", raw.clone()),
+            ],
+            &[visible, visible, visible],
+        )
+        .expect("見出しがある");
+        assert_eq!(kept.value, format!("+{raw}"));
+        assert!(kept.positive);
+    }
+    unit.set(prev);
 }
 
 #[test]
