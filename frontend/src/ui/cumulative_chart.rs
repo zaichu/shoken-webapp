@@ -55,7 +55,18 @@ pub fn cumulative_sums(monthly: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-fn area_points(cumulative: &[f64], top: f64) -> String {
+/// 目盛りの上限の材料になる最大値。今年は今月まで、前年は12か月すべてを見る
+pub fn chart_max(current_cum: &[f64], previous_cum: Option<&[f64]>, current_month: u32) -> f64 {
+    let months = current_month.clamp(1, 12) as usize;
+    current_cum
+        .iter()
+        .take(months)
+        .chain(previous_cum.iter().flat_map(|sums| sums.iter()))
+        .filter(|value| value.is_finite())
+        .fold(0.0f64, |a, b| a.max(*b))
+}
+
+pub fn area_points(cumulative: &[f64], top: f64) -> String {
     if cumulative.is_empty() {
         return String::new();
     }
@@ -161,7 +172,7 @@ pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
 
 // 月の x 座標。押せる帯・目盛りの文字は12等分の帯の中心にいるため、
 // 線と丸も同じ帯中心から出す(全幅に広げると端で半月ずれる)
-fn x_percent(month: u32) -> f64 {
+pub fn x_percent(month: u32) -> f64 {
     (f64::from(month.saturating_sub(1)) + 0.5) / 12.0 * 100.0
 }
 
@@ -184,14 +195,22 @@ fn narrow_screen() -> bool {
         .is_some_and(|width| width < 640.0)
 }
 
-fn y_percent(value: f64, top: f64) -> f64 {
+pub fn tick_top_percent(tick: f64, top: f64) -> f64 {
+    if top > 0.0 {
+        (1.0 - tick / top) * 100.0
+    } else {
+        100.0
+    }
+}
+
+pub fn y_percent(value: f64, top: f64) -> f64 {
     if top <= 0.0 || !value.is_finite() {
         return 100.0;
     }
     ((1.0 - value / top) * 100.0).clamp(0.0, 100.0)
 }
 
-fn line_points(cumulative: &[f64], top: f64) -> String {
+pub fn line_points(cumulative: &[f64], top: f64) -> String {
     cumulative
         .iter()
         .enumerate()
@@ -222,12 +241,7 @@ pub fn CumulativeChart(
     let current_month = current_month.clamp(1, 12);
     let current_cum = cumulative_sums(&current);
     let previous_cum = previous.as_ref().map(|monthly| cumulative_sums(monthly));
-    let max = current_cum
-        .iter()
-        .take(current_month as usize)
-        .chain(previous_cum.iter().flat_map(|sums| sums.iter()))
-        .filter(|value| value.is_finite())
-        .fold(0.0f64, |a, b| a.max(*b));
+    let max = chart_max(&current_cum, previous_cum.as_deref(), current_month);
     let ticks = axis_ticks(max);
     let top = ticks.last().copied().unwrap_or(0.0);
     let selected = RwSignal::new(None::<u32>);
@@ -355,7 +369,7 @@ pub fn CumulativeChart(
                         .iter()
                         .rev()
                         .map(|tick| {
-                            let position = if top > 0.0 { (1.0 - tick / top) * 100.0 } else { 100.0 };
+                            let position = tick_top_percent(*tick, top);
                             view! {
                                 <span class="home-cum-tick" style:top=format!("{position}%")>
                                     {labels::axis_yen_short(*tick)}
@@ -464,11 +478,7 @@ pub fn CumulativeChart(
                         .iter()
                         .rev()
                         .map(|tick| {
-                            let position = if top > 0.0 {
-                                (1.0 - tick / top) * 100.0
-                            } else {
-                                100.0
-                            };
+                            let position = tick_top_percent(*tick, top);
                             view! {
                                 <span class="home-chart-grid-line" style:top=format!("{position}%") />
                             }
