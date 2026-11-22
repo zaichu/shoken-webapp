@@ -45,6 +45,11 @@ fn rounding_display_locked_before_unification() {
     assert_eq!(format_fixed_percent(0.0, 2), "0.00%");
     assert_eq!(format_currency(0.0), "¥0");
     assert_eq!(format_currency(-0.0), "¥0");
+    assert_eq!(format_currency(-0.5), "-¥0.5");
+    assert_eq!(
+        format_currency(999_999_999_999_999.5),
+        "¥999,999,999,999,999.5"
+    );
     assert_eq!(
         format_currency(1e29),
         "¥100,000,000,000,000,000,000,000,000,000"
@@ -161,6 +166,9 @@ fn iso_date_formats_and_rejects_invalid_values() {
     assert_eq!(format_iso_date("2023-12-25"), "2023/12/25");
     assert_eq!(format_iso_date("2023-02-29"), "—");
     assert_eq!(format_iso_date("string"), "—");
+    assert_eq!(format_iso_date("2024-02-29"), "2024/02/29");
+    assert_eq!(format_iso_date("2024-02-30"), "—");
+    assert_eq!(format_iso_date("2024-12-31T00:00:00Z"), "—");
     // ハイフン位置だけが違う10桁文字列も日付としては受理しない
     for malformed in [
         "2024-03001",
@@ -212,6 +220,9 @@ fn jst_date_rolls_over_at_nine_am_boundary() {
     assert_eq!(jst_date("2026-10-17T14:59:59Z"), Some((2026, 10, 17)));
     assert_eq!(jst_date("2026-10-31T20:00:00Z"), Some((2026, 11, 1)));
     assert_eq!(jst_date("2025-12-31T18:30:00Z"), Some((2026, 1, 1)));
+    assert_eq!(jst_date("2024-02-29T15:00:00Z"), Some((2024, 3, 1)));
+    assert_eq!(jst_date("2023-02-28T15:00:00Z"), Some((2023, 3, 1)));
+    assert_eq!(jst_date("2024-02-28T15:00:00Z"), Some((2024, 2, 29)));
     assert_eq!(jst_date("2026-10-18"), Some((2026, 10, 18)));
     assert_eq!(jst_date("not-a-date"), None);
     assert_eq!(jst_date(""), None);
