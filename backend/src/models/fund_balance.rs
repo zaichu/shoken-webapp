@@ -46,6 +46,7 @@ impl crate::db::FromRow for FundBalance {
             nav_is_latest: row.try_get("nav_is_latest")?,
             expected_nav_date: row.try_get("expected_nav_date")?,
             created_at: row.try_get("created_at")?,
+            updated_at: Some(row.try_get("updated_at")?),
         })
     }
 }

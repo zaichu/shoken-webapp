@@ -81,7 +81,8 @@ impl Search for DomesticStockDomain {
 
     const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, security_code, \
         security_name, account, shares, asked_price, proceeds, purchase_price, \
-        realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, created_at";
+        realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, created_at, \
+        updated_at";
     const ORDER_BY: &'static str = " ORDER BY trade_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("trade_date");
     const FILTER_FIELDS: &'static [FilterField] = &[

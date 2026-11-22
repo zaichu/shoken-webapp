@@ -102,7 +102,7 @@ impl Search for AssetBalanceDomain {
 
     const COLUMNS: &'static str = "id, user_id, security_code, security_name, account, shares, \
         average_purchase_price, total_purchase_amount, current_price, \
-        daily_change, price_as_of, prev_close, created_at";
+        daily_change, price_as_of, prev_close, created_at, updated_at";
     /// 価格列は共有の security_prices から読むため JOIN 済みビューを使う
     const FROM: &'static str = "asset_balances_view";
     const ORDER_BY: &'static str = " ORDER BY security_code ASC, id ASC";

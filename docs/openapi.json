@@ -2690,6 +2690,14 @@
           "total_purchase_amount": {
             "type": "number",
             "format": "double"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
           }
         }
       },
@@ -3074,6 +3082,14 @@
           "unit_price": {
             "type": "number",
             "format": "double"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
           }
         }
       },
@@ -3247,6 +3263,14 @@
           "trade_date": {
             "type": "string",
             "format": "date"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
           }
         }
       },
@@ -3436,6 +3460,14 @@
           "total_return": {
             "type": "number",
             "format": "double"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
           }
         }
       },
@@ -3692,6 +3724,14 @@
           "trade_date": {
             "type": "string",
             "format": "date"
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
           }
         }
       },
@@ -3900,6 +3940,14 @@
                 "total_purchase_amount": {
                   "type": "number",
                   "format": "double"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
                 }
               }
             }
@@ -4036,6 +4084,14 @@
                 "unit_price": {
                   "type": "number",
                   "format": "double"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
                 }
               }
             }
@@ -4171,6 +4227,14 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
                 }
               }
             }
@@ -4342,6 +4406,14 @@
                 "total_return": {
                   "type": "number",
                   "format": "double"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
                 }
               }
             }
@@ -4498,6 +4570,14 @@
                 "trade_date": {
                   "type": "string",
                   "format": "date"
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "旧backendが送っていた取込時刻。段階移行中の両対応のため任意。\nbackendは当面送り続け、frontendは読まない。次PRでbackendの送出を止める。"
                 }
               }
             }
