@@ -27,6 +27,7 @@ CREATE VIEW fund_balances_view AS (
             fb.total_return,
             fb.price_as_of,
             fb.created_at,
+            fb.updated_at,
             fp.nav AS shared_nav,
             fp.prev_day_change AS shared_day_change,
             fp.price_as_of AS shared_as_of,
@@ -79,6 +80,7 @@ CREATE VIEW fund_balances_view AS (
             ELSE price_as_of
         END AS price_as_of,
     created_at,
+    updated_at,
         CASE
             WHEN use_shared THEN 'api'::text
             ELSE 'csv'::text
@@ -115,6 +117,7 @@ CREATE VIEW fund_balances_view AS (
 | total_return | numeric |  | true |  |  |  |
 | price_as_of | date |  | true |  |  |  |
 | created_at | timestamp with time zone |  | true |  |  |  |
+| updated_at | timestamp with time zone |  | true |  |  |  |
 | price_source | text |  | true |  |  |  |
 | nav_is_latest | boolean |  | true |  |  |  |
 | expected_nav_date | date |  | true |  |  |  |
@@ -123,7 +126,7 @@ CREATE VIEW fund_balances_view AS (
 
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
-| [public.fund_balances](public.fund_balances.md) | 18 | 投資信託の保有残高(現在値) | BASE TABLE |
+| [public.fund_balances](public.fund_balances.md) | 19 | 投資信託の保有残高(現在値) | BASE TABLE |
 | [public.fund_codes](public.fund_codes.md) | 3 | ファンド名と投信協会コードの対応表(共有) | BASE TABLE |
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
 
@@ -151,6 +154,7 @@ erDiagram
   numeric total_return
   date price_as_of
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text price_source
   boolean nav_is_latest
   date expected_nav_date

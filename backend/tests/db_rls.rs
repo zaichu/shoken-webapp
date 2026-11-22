@@ -689,8 +689,8 @@ async fn trading_tables_rls_isolates_restricted_role() {
     .expect("自分の行の書き込みは通るはず");
     db::query(
         "INSERT INTO asset_balances (user_id, security_code, security_name, shares, \
-         average_purchase_price, total_purchase_amount) \
-         VALUES ($1, '9911', '架空自己残高', 100, 1000, 100000)",
+         average_purchase_price, total_purchase_amount, account) \
+         VALUES ($1, '9911', '架空自己残高', 100, 1000, 100000, '特定')",
         vec![Bind::from(user_a)],
     )
     .execute(&mut tx)
@@ -745,8 +745,8 @@ async fn trading_tables_rls_isolates_restricted_role() {
             "asset_balances",
             vec![Bind::from(user_b)],
             "INSERT INTO asset_balances (user_id, security_code, security_name, shares, \
-             average_purchase_price, total_purchase_amount) \
-             VALUES ($1, '9912', '架空他人残高', 100, 1000, 100000)",
+             average_purchase_price, total_purchase_amount, account) \
+             VALUES ($1, '9912', '架空他人残高', 100, 1000, 100000, '特定')",
         ),
         (
             "fund_balances",

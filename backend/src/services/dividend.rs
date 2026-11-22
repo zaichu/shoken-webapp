@@ -17,6 +17,7 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
+use shared::csv_columns;
 use shared::normalize::normalize_security_name;
 use shared::value::UserId;
 
@@ -52,7 +53,8 @@ impl CsvImport for DividendDomain {
         skip_header_rows: 0,
         exclude_row_fn: None,
         // 証券会社の新形式は表題行が先頭に付くため、見出しは列名で検出する
-        header_marker: Some("入金日"),
+        header_marker: Some(csv_columns::PAYMENT_DATE),
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -314,16 +316,16 @@ pub async fn bulk_create(
 }
 
 // 証券会社CSVの新旧形式で表記が違う列の別名候補。先頭は欠落時エラーの正名
-const COL_DATE: &[&str] = &["入金日", "入金日(受渡日)"];
-const COL_SHARES: &[&str] = &["数量[株/口]", "数量[株/口/額面]"];
-const COL_BEFORE_TAX: &[&str] = &[
-    "配当・分配金合計（税引前）[円/現地通貨]",
-    "配当金・分配金・利金合計(税引前)[円/現地通貨]",
+const COL_DATE: &[&str] = &[csv_columns::PAYMENT_DATE, csv_columns::PAYMENT_DATE_ALT];
+const COL_SHARES: &[&str] = &[
+    csv_columns::SHARES_DIVIDEND,
+    csv_columns::SHARES_DIVIDEND_ALT,
 ];
-const COL_NET: &[&str] = &["受取金額[円/現地通貨]", "受取金額(税引後)[円/現地通貨]"];
-const COL_TAX_TOTAL: &str = "税額合計[円/現地通貨]";
-const COL_TAX_FOREIGN: &str = "外国税額[円]";
-const COL_TAX_DOMESTIC: &str = "国内税額合計[円]";
+const COL_BEFORE_TAX: &[&str] = &[csv_columns::BEFORE_TAX, csv_columns::BEFORE_TAX_ALT];
+const COL_NET: &[&str] = &[csv_columns::NET, csv_columns::NET_ALT];
+const COL_TAX_TOTAL: &str = csv_columns::TAX_TOTAL;
+const COL_TAX_FOREIGN: &str = csv_columns::TAX_FOREIGN;
+const COL_TAX_DOMESTIC: &str = csv_columns::TAX_DOMESTIC;
 
 fn transform_dividend_row(
     row: &CsvRowView<'_>,
@@ -331,7 +333,7 @@ fn transform_dividend_row(
 ) -> Result<CreateDividendRequest, CsvRowError> {
     // 円限定の現仕様: 受取通貨が円以外の行は明示的な行エラーとして拒否する
     // 「円」「日本円」など表記ゆれを許容するため contains で判定する
-    let received_currency = row.cell("受取通貨").trim();
+    let received_currency = row.cell(csv_columns::CURRENCY).trim();
     if received_currency.is_empty() {
         return Err(CsvRowError {
             row: row_num.get(),
@@ -348,25 +350,29 @@ fn transform_dividend_row(
     Ok(CreateDividendRequest {
         settlement_date: util::parse_required_date(row, row.resolve_col(COL_DATE), row_num)?,
         product: util::check_max_chars(
-            util::parse_required_string(row, "商品", row_num)?,
-            "商品",
+            util::parse_required_string(row, csv_columns::PRODUCT, row_num)?,
+            csv_columns::PRODUCT,
             100,
             row_num,
         )?,
-        account: util::parse_required_account(row, "口座", row_num)?,
+        account: util::parse_required_account(row, csv_columns::ACCOUNT, row_num)?,
         security_code: util::check_max_chars(
-            util::parse_optional_string(row, "銘柄コード"),
-            "銘柄コード",
+            util::parse_optional_string(row, csv_columns::SECURITY_CODE),
+            csv_columns::SECURITY_CODE,
             10,
             row_num,
         )?,
         security_name: util::check_max_chars(
-            normalize_security_name(&util::parse_required_string(row, "銘柄", row_num)?),
-            "銘柄",
+            normalize_security_name(&util::parse_required_string(
+                row,
+                csv_columns::SECURITY,
+                row_num,
+            )?),
+            csv_columns::SECURITY,
             200,
             row_num,
         )?,
-        unit_price: util::parse_required_number(row, "単価[円/現地通貨]", row_num)?,
+        unit_price: util::parse_required_number(row, csv_columns::UNIT_PRICE, row_num)?,
         shares: util::parse_required_positive_number(row, row.resolve_col(COL_SHARES), row_num)?,
         dividends_before_tax: util::parse_required_number(
             row,
@@ -401,7 +407,7 @@ mod tests {
     use crate::models::csv_import::CsvPreviewResponse;
     use crate::services::csv::pipeline::CsvImport;
 
-    const HEADER: &str = "入金日,商品,口座,銘柄コード,銘柄,受取通貨,単価[円/現地通貨],数量[株/口],配当・分配金合計（税引前）[円/現地通貨],税額合計[円/現地通貨],受取金額[円/現地通貨]";
+    const HEADER: &str = csv_columns::DIVIDEND_HEADER;
 
     fn preview_from_lines(lines: &[&str]) -> CsvPreviewResponse<CreateDividendRequest> {
         DividendDomain::preview_csv(lines.join("\n").as_bytes()).unwrap()
@@ -446,12 +452,12 @@ mod tests {
             (
                 "入金日,商品,口座,銘柄コード,受取通貨,単価[円/現地通貨],数量[株/口],配当・分配金合計（税引前）[円/現地通貨],税額合計[円/現地通貨],受取金額[円/現地通貨]",
                 "\"2025/12/09\",\"国内株式\",\"特定・一般\",\"9908\",\"円\",\"90.00\",\"200\",\"18,000\",\"3,656\",\"14,344\"",
-                "銘柄",
+                csv_columns::SECURITY,
             ),
             (
                 HEADER,
                 "\"2025/13/09\",\"国内株式\",\"特定・一般\",\"9908\",\"架空リース\",\"円\",\"90.00\",\"200\",\"18000\",\"3656\",\"14344\"",
-                "入金日",
+                csv_columns::PAYMENT_DATE,
             ),
         ] {
             let preview = preview_from_lines(&[header, row]);

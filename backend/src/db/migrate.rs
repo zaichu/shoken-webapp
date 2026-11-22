@@ -125,8 +125,36 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         include_str!("../../migrations/0126_db_stats_monitor.sql"),
     ),
     (
-        "0135_drop_updated_at_columns",
-        include_str!("../../migrations/0135_drop_updated_at_columns.sql"),
+        "0127_asset_balances_account_not_null",
+        include_str!("../../migrations/0127_asset_balances_account_not_null.sql"),
+    ),
+    (
+        "0128_drop_idx_dividends_user_security_code",
+        include_str!("../../migrations/0128_drop_idx_dividends_user_security_code.sql"),
+    ),
+    (
+        "0129_drop_idx_dividends_user_security_name",
+        include_str!("../../migrations/0129_drop_idx_dividends_user_security_name.sql"),
+    ),
+    (
+        "0130_drop_idx_domestic_stocks_user_security_code",
+        include_str!("../../migrations/0130_drop_idx_domestic_stocks_user_security_code.sql"),
+    ),
+    (
+        "0131_drop_idx_domestic_stocks_user_security_name",
+        include_str!("../../migrations/0131_drop_idx_domestic_stocks_user_security_name.sql"),
+    ),
+    (
+        "0132_drop_idx_mutualfunds_user_account",
+        include_str!("../../migrations/0132_drop_idx_mutualfunds_user_account.sql"),
+    ),
+    (
+        "0133_drop_idx_mutualfunds_user_dividends",
+        include_str!("../../migrations/0133_drop_idx_mutualfunds_user_dividends.sql"),
+    ),
+    (
+        "0134_drop_idx_mutualfunds_user_fund_name",
+        include_str!("../../migrations/0134_drop_idx_mutualfunds_user_fund_name.sql"),
     ),
 ];
 

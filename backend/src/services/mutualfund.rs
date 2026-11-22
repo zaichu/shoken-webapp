@@ -58,6 +58,7 @@ impl CsvImport for MutualfundDomain {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -257,9 +258,9 @@ mod tests {
 
     #[test]
     fn test_preview_csv_basic() {
-        let csv = concat!(
-            "約定日,受渡日,ファンド名,分配金,口座,取引,数量[口],為替レート［円］,解約単価［円］,解約額［円］,平均取得価額［円］,実現損益［円］\n",
-            "\"2022/10/28\",\"2022/11/2\",\"架空インデックス 米国株式\",\"再投資型\",\"特定\",\"解約\",\"3,000,000\",\"-\",\"12,000\",\"3,600,000\",\"10,000.00\",\"600,000\""
+        let csv = format!(
+            "{}\n\"2022/10/28\",\"2022/11/2\",\"架空インデックス 米国株式\",\"再投資型\",\"特定\",\"解約\",\"3,000,000\",\"-\",\"12,000\",\"3,600,000\",\"10,000.00\",\"600,000\"",
+            shared::csv_columns::MUTUALFUND_HEADER
         );
         let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
         assert_eq!(
@@ -272,9 +273,9 @@ mod tests {
             ),
             (1, 1, 1, true, true)
         );
-        let csv = concat!(
-            "約定日,受渡日,ファンド名,分配金,口座,取引,数量[口],為替レート［円］,解約単価［円］,解約額［円］,平均取得価額［円］,実現損益［円］\n",
-            "\"2022/10/28\",\"2022/11/2\",\"架空インデックス\",\"\",\"特定\",\"解約\",\"1000\",\"1\",\"12000\",\"12000000\",\"10000\",\"600000\""
+        let csv = format!(
+            "{}\n\"2022/10/28\",\"2022/11/2\",\"架空インデックス\",\"\",\"特定\",\"解約\",\"1000\",\"1\",\"12000\",\"12000000\",\"10000\",\"600000\"",
+            shared::csv_columns::MUTUALFUND_HEADER
         );
         let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
         assert_eq!(
@@ -289,8 +290,8 @@ mod tests {
         // (一括登録全体の失敗にせず原因の行番号を返す)
         for shares in ["0", "-5"] {
             let csv = format!(
-                "約定日,受渡日,ファンド名,分配金,口座,取引,数量[口],為替レート［円］,解約単価［円］,解約額［円］,平均取得価額［円］,実現損益［円］\n\
-                 \"2022/10/28\",\"2022/11/2\",\"架空インデックス 米国株式\",\"再投資型\",\"特定\",\"解約\",\"{shares}\",\"1\",\"12000\",\"12000000\",\"10000\",\"600000\""
+                "{}\n\"2022/10/28\",\"2022/11/2\",\"架空インデックス 米国株式\",\"再投資型\",\"特定\",\"解約\",\"{shares}\",\"1\",\"12000\",\"12000000\",\"10000\",\"600000\"",
+                shared::csv_columns::MUTUALFUND_HEADER
             );
             let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
             assert_eq!(

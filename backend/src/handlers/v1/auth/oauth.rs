@@ -35,14 +35,15 @@ fn google_oauth_client(state: &AppState) -> Result<&GoogleOAuthClient, ApiError>
     })
 }
 
-fn auth_cookie(
+pub fn build_cookie(
     name: &'static str,
     value: String,
+    path: &'static str,
     max_age: time::Duration,
     secure: bool,
 ) -> Cookie<'static> {
     Cookie::build((name, value))
-        .path("/")
+        .path(path)
         .http_only(true)
         .secure(secure)
         .same_site(same_site(secure))
@@ -50,12 +51,35 @@ fn auth_cookie(
         .build()
 }
 
+pub fn clear_cookie_for_path(
+    name: &'static str,
+    path: &'static str,
+    secure: bool,
+) -> Cookie<'static> {
+    build_cookie(
+        name,
+        String::new(),
+        path,
+        time::Duration::seconds(0),
+        secure,
+    )
+}
+
+fn auth_cookie(
+    name: &'static str,
+    value: String,
+    max_age: time::Duration,
+    secure: bool,
+) -> Cookie<'static> {
+    build_cookie(name, value, "/", max_age, secure)
+}
+
 fn build_oauth_cookie(name: &'static str, value: &str, secure: bool) -> Cookie<'static> {
     auth_cookie(name, value.to_string(), time::Duration::minutes(10), secure)
 }
 
 fn clear_cookie(name: &'static str, secure: bool) -> Cookie<'static> {
-    auth_cookie(name, String::new(), time::Duration::seconds(0), secure)
+    clear_cookie_for_path(name, "/", secure)
 }
 
 fn build_state_cookie(state: &str, secure: bool) -> Cookie<'static> {

@@ -1,11 +1,10 @@
 use crate::api::dto::Stock;
 use crate::features::asset_balance;
-use crate::features::asset_balance::{HoldingGroup, HoldingView, ValuationInput};
+use crate::features::asset_balance::HoldingGroup;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::AccountBadge;
-use crate::ui::format;
 use crate::ui::holding_tiles::{
     HoldingDetailItem, HoldingDetails, HoldingSummary, HoldingSummaryItem,
 };
@@ -15,50 +14,6 @@ use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSke
 use crate::ui::stock_search;
 use leptos::prelude::*;
 use shared::normalize;
-
-const STOCK_LINKS: &[(&str, &str)] = &[
-    (
-        labels::STOCK_LINK_RAKUTEN,
-        "https://www.rakuten-sec.co.jp/web/market/search/quote.html?ric={code}.T",
-    ),
-    (
-        labels::STOCK_LINK_KABUTAN,
-        "https://kabutan.jp/stock/?code={code}",
-    ),
-    (
-        labels::STOCK_LINK_YAHOO,
-        "https://finance.yahoo.co.jp/quote/{code}",
-    ),
-    (
-        labels::STOCK_LINK_SBI,
-        "https://site3.sbisec.co.jp/ETGate/?_ControlID=WPLETsiR001Control&_DataStoreID=DSWPLETsiR001Control&_PageID=WPLETsiR001Ilst10&_ActionID=getDetailOfStockPriceJP&s_rkbn=1&i_stock_sec=%94%43%93%56%93%B0&i_dom_flg=1&i_exchange_code=JPN&i_output_type=0&stock_sec_code_mul={code}",
-    ),
-    (
-        labels::STOCK_LINK_NIKKEI,
-        "https://www.nikkei.com/nkd/company/?scode={code}",
-    ),
-    (
-        labels::STOCK_LINK_BUFFETT,
-        "https://www.buffett-code.com/company/{code}",
-    ),
-    (
-        labels::STOCK_LINK_MINKABU,
-        "https://minkabu.jp/stock/{code}/",
-    ),
-    (labels::STOCK_LINK_IR_BANK, "https://irbank.net/{code}"),
-    (
-        labels::STOCK_LINK_SCOUTER,
-        "https://monex.ifis.co.jp/index.php?sa=report_index&bcode={code}",
-    ),
-    (
-        labels::STOCK_LINK_ZAIMANI,
-        "https://zaimani.com/search/?_sf_s={code}",
-    ),
-    (
-        labels::STOCK_LINK_JPX,
-        "https://jpx-explorer.com/ja-JP/{code}-TSE",
-    ),
-];
 
 #[component]
 pub(crate) fn StockSearchPage() -> impl IntoView {
@@ -96,23 +51,14 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     };
 
     // 持っている銘柄だけ、結果カードの上に保有情報を出す。
-    // 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す。
-    // ただし別名の検索失敗に前の銘柄を流用しないよう、フォールバックは
-    // 入力がそのコードのとき(コード検索・URL直開き)だけ使う
+    // 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す
     let holding_group = Memo::new(move |_| {
         session.user.get()?;
-        let code = stock_search
-            .stock_data()
-            .map(|stock| stock.code)
-            .filter(|code| !code.is_empty())
-            .unwrap_or_else(|| {
-                let url = super::url_stock_code();
-                if !url.is_empty() && stock_search.stock_code.get() == url {
-                    url
-                } else {
-                    String::new()
-                }
-            });
+        let code = super::holding::select_holding_code(
+            stock_search.stock_data().map(|stock| stock.code),
+            super::url_stock_code(),
+            &stock_search.stock_code.get(),
+        );
         if code.is_empty() {
             return None;
         }
@@ -121,9 +67,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
             asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
         })?;
         let views = asset_balance::all_portfolio_views(&rows, lookup, generation);
-        asset_balance::group_holdings_by_code(&views)
-            .into_iter()
-            .find(|group| group.code == code)
+        super::holding::find_holding_group(&views, &code)
     });
     let has_holding = Memo::new(move |_| holding_group.get().is_some());
 
@@ -131,10 +75,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let balance_error = Memo::new(move |_| {
         session.user.get()?;
         let generation = session.generation.get();
-        balances.with(|slot| match slot {
-            Some((cached, Err(message))) if *cached == generation => Some(message.clone()),
-            _ => None,
-        })
+        balances.with(|slot| super::holding::balance_error_message(slot.as_ref(), generation))
     });
     let refresh_error = Memo::new(move |_| data_ops.with(|ops| ops.refresh_error.clone()));
     let reload_balances = move || {
@@ -441,15 +382,7 @@ fn StockInfo(stock: Stock) -> impl IntoView {
         ),
     ];
     let name = normalize::normalize_display_name(&stock.name);
-    let links = self::STOCK_LINKS
-        .iter()
-        .map(|(name, template)| {
-            (
-                *name,
-                template.replace(&format!("{{{}}}", "code"), stock.code.as_str()),
-            )
-        })
-        .collect();
+    let links = super::holding::stock_link_urls(&stock.code);
     view! {
         <stock_search::StockInfoCard name=name code=stock.code meta=meta links=links />
     }
@@ -466,12 +399,12 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
             {move || {
                 // 配当は保有一覧より遅れて届くため、ここで読み直してタイルを作り直す
                 let maps = dividends.get();
-                let total = HoldingTilesData::total(&group, &maps);
+                let total = super::holding::HoldingTilesData::total(&group, &maps);
                 if multi {
                     let accounts = group
                         .rows
                         .iter()
-                        .map(|row| HoldingTilesData::account(row, &group, &maps))
+                        .map(|row| super::holding::HoldingTilesData::account(row, &group, &maps))
                         .zip(badges.clone())
                         .map(|(data, badge)| {
                             view! {
@@ -497,158 +430,8 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
     }
 }
 
-/// タイルに載せる文言の集まり。表示の組み立て(`HoldingTilesView`)と分けて
-/// 挙動の単体テストができるようにする
-#[derive(Clone, Debug, PartialEq)]
-struct HoldingTilesData {
-    market: String,
-    pnl: String,
-    pnl_rate: String,
-    pnl_negative: bool,
-    pnl_positive: bool,
-    pnl_rate_negative: bool,
-    pnl_rate_positive: bool,
-    current_price: String,
-    price_as_of: String,
-    quantity: String,
-    average_price: Option<String>,
-    purchase: String,
-    /// 無配のときだけ真。1株配当・年間予想配当(税引前)・取得額利回りの3項目を
-    /// 「無配」の1項目にまとめる(値はどれも無配と出るため)
-    no_dividend: bool,
-    per_share: String,
-    per_share_negative: bool,
-    per_share_positive: bool,
-    annual: String,
-    annual_negative: bool,
-    annual_positive: bool,
-    yield_text: String,
-    yield_negative: bool,
-    yield_positive: bool,
-    account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか。合計だけに出し、口座ごとには出さない
-    show_common: bool,
-}
-
-impl HoldingTilesData {
-    fn of(input: TileInput<'_>) -> Self {
-        let valuation = asset_balance::holding_valuation(&ValuationInput {
-            current_price: input.current_price,
-            shares: input.shares,
-            total_purchase_amount: input.purchase,
-        });
-        let dividend = asset_balance::holding_dividend(
-            input.code,
-            input.shares,
-            input.average_basis,
-            input.maps,
-        );
-        Self {
-            market: asset_balance::format_row_valuation_amount(valuation.market_value),
-            pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
-            pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
-            pnl_negative: asset_balance::is_negative_valuation(valuation.profit_loss.amount),
-            pnl_positive: asset_balance::is_positive_valuation(valuation.profit_loss.amount),
-            pnl_rate_negative: asset_balance::is_negative_rate(valuation.profit_loss.rate),
-            pnl_rate_positive: asset_balance::is_positive_rate(valuation.profit_loss.rate),
-            current_price: format::format_currency(input.current_price),
-            price_as_of: labels::stock_price_point_value(input.price_as_of.as_deref()),
-            quantity: labels::stock_shares_label(&format::format_number_value(input.shares)),
-            average_price: input.average_tile.map(format::format_currency),
-            purchase: format::format_currency(input.purchase),
-            no_dividend: asset_balance::is_no_dividend(&dividend),
-            per_share: asset_balance::format_dividend_per_share(
-                &dividend,
-                format::unit_price_decimals(dividend.per_share.into_iter()),
-            ),
-            per_share_negative: dividend.per_share.is_some_and(|value| value < 0.0),
-            per_share_positive: dividend.per_share.is_some_and(|value| value > 0.0),
-            annual: asset_balance::format_dividend_annual(&dividend),
-            annual_negative: dividend.annual.is_some_and(|value| value < 0.0),
-            annual_positive: dividend.annual.is_some_and(|value| value > 0.0),
-            yield_text: asset_balance::format_dividend_yield(&dividend),
-            yield_negative: asset_balance::is_negative_rate(dividend.yield_value),
-            yield_positive: asset_balance::is_positive_rate(dividend.yield_value),
-            account: input.account,
-            show_common: input.show_common,
-        }
-    }
-
-    fn total(group: &HoldingGroup, maps: &DividendMaps) -> Self {
-        let single = group.rows.len() == 1;
-        let account = single
-            .then(|| group.rows.first().and_then(|row| row.account.clone()))
-            .flatten();
-        Self::of(TileInput {
-            code: &group.code,
-            current_price: group.current_price,
-            price_as_of: group.price_as_of.clone(),
-            shares: group.total_shares,
-            average_tile: single.then(|| group.average_price()),
-            average_basis: group.average_price(),
-            purchase: group.total_purchase,
-            maps,
-            account,
-            show_common: true,
-        })
-    }
-
-    fn account(row: &HoldingView, group: &HoldingGroup, maps: &DividendMaps) -> Self {
-        Self::of(TileInput {
-            code: &group.code,
-            current_price: row.current_price,
-            price_as_of: group.price_as_of.clone(),
-            shares: row.shares,
-            average_tile: Some(row.average_price),
-            average_basis: row.average_price,
-            purchase: row.purchase,
-            maps,
-            account: row.account.clone(),
-            show_common: false,
-        })
-    }
-}
-
-/// `HoldingTilesData::of` への入力。引数が増えすぎないよう1つにまとめる
-struct TileInput<'a> {
-    code: &'a str,
-    current_price: f64,
-    price_as_of: Option<String>,
-    shares: f64,
-    /// 取得単価のタイルに出す値。合計では出さないため None
-    average_tile: Option<f64>,
-    /// 配当利回りの分母。合計では加重平均を使う
-    average_basis: f64,
-    purchase: f64,
-    maps: &'a DividendMaps,
-    account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか
-    show_common: bool,
-}
-
-/// 詳細が奇数項目だと末尾が1つ残るため利回りだけ全幅にする。
-/// 無配で畳んだ分(合計は2項目・口座ごとは1項目)も引いて数える
-fn detail_item_count(
-    show_common: bool,
-    has_average: bool,
-    has_account: bool,
-    collapsed: bool,
-) -> usize {
-    let count = 4
-        + usize::from(show_common) * 3
-        + usize::from(has_average)
-        + usize::from(show_common && has_account);
-    count - usize::from(collapsed) * if show_common { 2 } else { 1 }
-}
-
-/// 末尾が1つだけ残る段を作らないよう、利回り/無配の項目を全幅にする条件。
-/// 2列(スマホ)は奇数、4列(PC)は4で割って1余るとき。戻り値は(スマホ, PC)
-const fn dividend_tile_spans(count: usize) -> (bool, bool) {
-    (count % 2 == 1, count % 4 == 1)
-}
-
 #[component]
-fn HoldingTilesView(data: HoldingTilesData) -> impl IntoView {
+fn HoldingTilesView(data: super::holding::HoldingTilesData) -> impl IntoView {
     let summary = data.clone();
     view! {
         <HoldingSummaryTiles data=summary />
@@ -657,7 +440,7 @@ fn HoldingTilesView(data: HoldingTilesData) -> impl IntoView {
 }
 
 #[component]
-fn HoldingSummaryTiles(data: HoldingTilesData) -> impl IntoView {
+fn HoldingSummaryTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
     view! {
         <HoldingSummary>
             <HoldingSummaryItem label=labels::MARKET_VALUE.to_string()>
@@ -704,16 +487,17 @@ fn PerShareDetailTile(per_share: String, negative: bool, positive: bool) -> impl
 }
 
 #[component]
-fn HoldingDetailTiles(data: HoldingTilesData) -> impl IntoView {
+fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
     let show_common = data.show_common;
     let show_account = show_common && data.account.is_some();
     let collapsed = data.no_dividend;
-    let (wide_dividend, wide_dividend_lg) = dividend_tile_spans(detail_item_count(
-        show_common,
-        data.average_price.is_some(),
-        data.account.is_some(),
-        collapsed,
-    ));
+    let (wide_dividend, wide_dividend_lg) =
+        super::holding::dividend_tile_spans(super::holding::detail_item_count(
+            show_common,
+            data.average_price.is_some(),
+            data.account.is_some(),
+            collapsed,
+        ));
     let price_tiles = show_common.then(|| {
         view! {
             <CommonDetailTiles

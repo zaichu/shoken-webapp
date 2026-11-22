@@ -13,9 +13,9 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.login_events](public.login_events.md) | 9 | ログインの記録(端末IDはハッシュのみ。IPは保存しない) | BASE TABLE |
 | [public.admin_login_views](public.admin_login_views.md) | 3 | 管理者によるログイン一覧の閲覧監査（閲覧者と日時のみ） | BASE TABLE |
 | [public.login_notify_tokens](public.login_notify_tokens.md) | 6 | ログイン通知メール内の全端末ログアウト用使い捨てトークン(平文は保存しない) | BASE TABLE |
-| [public.dividends](public.dividends.md) | 15 | 配当・分配金の受取明細(CSV 取込) | BASE TABLE |
-| [public.domestic_stocks](public.domestic_stocks.md) | 17 | 国内株式の売買明細(CSV 取込) | BASE TABLE |
-| [public.mutualfunds](public.mutualfunds.md) | 18 | 投資信託の取引明細(CSV 取込) | BASE TABLE |
+| [public.dividends](public.dividends.md) | 16 | 配当・分配金の受取明細(CSV 取込) | BASE TABLE |
+| [public.domestic_stocks](public.domestic_stocks.md) | 18 | 国内株式の売買明細(CSV 取込) | BASE TABLE |
+| [public.mutualfunds](public.mutualfunds.md) | 19 | 投資信託の取引明細(CSV 取込) | BASE TABLE |
 | [public.csv_import_history](public.csv_import_history.md) | 3 | ユーザー・CSV種類ごとの最終取り込み成功時刻 | BASE TABLE |
 | [public.stock](public.stock.md) | 7 | 上場銘柄のマスタ(共有) | BASE TABLE |
 | [public.security_prices](public.security_prices.md) | 5 | 銘柄ごとの共有株価 | BASE TABLE |
@@ -23,11 +23,11 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
 | [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 9 | 1株配当のキャッシュ(共有) | BASE TABLE |
 | [public.market_data_provider_rate_control](public.market_data_provider_rate_control.md) | 2 | 外部APIの呼び出し間隔(全インスタンス共有) | BASE TABLE |
-| [public.asset_balances](public.asset_balances.md) | 11 | 国内株式の保有残高(現在値) | BASE TABLE |
-| [public.fund_balances](public.fund_balances.md) | 18 | 投資信託の保有残高(現在値) | BASE TABLE |
+| [public.asset_balances](public.asset_balances.md) | 12 | 国内株式の保有残高(現在値) | BASE TABLE |
+| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先 | VIEW |
+| [public.fund_balances](public.fund_balances.md) | 19 | 投資信託の保有残高(現在値) | BASE TABLE |
+| [public.fund_balances_view](public.fund_balances_view.md) | 21 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
 | [public.operation_logs](public.operation_logs.md) | 6 | 重要な操作の記録。金額・銘柄・IP の生の値は保存しない | BASE TABLE |
-| [public.asset_balances_view](public.asset_balances_view.md) | 13 | 保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先 | VIEW |
-| [public.fund_balances_view](public.fund_balances_view.md) | 20 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
 
 ## Relations
 
@@ -103,6 +103,7 @@ erDiagram
   numeric taxes
   numeric net_amount_received
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }
@@ -124,6 +125,7 @@ erDiagram
   text content_hash
   integer occurrence_index
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
 }
 "public.mutualfunds" {
   uuid id
@@ -142,6 +144,7 @@ erDiagram
   numeric taxes
   numeric realized_profit_and_loss_after_tax
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text content_hash
   integer occurrence_index
 }
@@ -206,6 +209,23 @@ erDiagram
   numeric csv_current_price
   numeric csv_daily_change
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
+  varchar_100_ account
+}
+"public.asset_balances_view" {
+  uuid id
+  uuid user_id
+  varchar_10_ security_code
+  varchar_200_ security_name
+  numeric shares
+  numeric average_purchase_price
+  numeric total_purchase_amount
+  numeric current_price
+  numeric daily_change
+  date price_as_of
+  timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
+  numeric prev_close
   varchar_100_ account
 }
 "public.fund_balances" {
@@ -226,30 +246,8 @@ erDiagram
   numeric total_return
   date price_as_of
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text normalized_fund_name
-}
-"public.operation_logs" {
-  bigint id
-  uuid user_id FK
-  text operation
-  text target
-  bigint count
-  timestamp_with_time_zone occurred_at
-}
-"public.asset_balances_view" {
-  uuid id
-  uuid user_id
-  varchar_10_ security_code
-  varchar_200_ security_name
-  numeric shares
-  numeric average_purchase_price
-  numeric total_purchase_amount
-  numeric current_price
-  numeric daily_change
-  date price_as_of
-  timestamp_with_time_zone created_at
-  numeric prev_close
-  varchar_100_ account
 }
 "public.fund_balances_view" {
   uuid id
@@ -269,9 +267,18 @@ erDiagram
   numeric total_return
   date price_as_of
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text price_source
   boolean nav_is_latest
   date expected_nav_date
+}
+"public.operation_logs" {
+  bigint id
+  uuid user_id FK
+  text operation
+  text target
+  bigint count
+  timestamp_with_time_zone occurred_at
 }
 ```
 

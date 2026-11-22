@@ -25,6 +25,7 @@
 | total_return | numeric |  | true |  |  |  |  |
 | price_as_of | date |  | false |  |  |  | CSV の基準価額の基準日 |
 | created_at | timestamp with time zone | now() | false |  |  |  |  |
+| updated_at | timestamp with time zone | now() | false |  |  |  |  |
 | normalized_fund_name | text |  | true | GENERATED ALWAYS AS fund_name_normalize((fund_name)::text) STORED |  |  | 照合用に正規化したファンド名 |
 
 ## Constraints
@@ -67,6 +68,7 @@ erDiagram
   numeric total_return
   date price_as_of
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
   text normalized_fund_name
 }
 "public.users" {

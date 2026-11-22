@@ -57,6 +57,7 @@ impl CsvImport for DomesticStockDomain {
         skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
+        restore_pre_header_heading: false,
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
@@ -271,10 +272,11 @@ mod tests {
     use crate::services::csv::pipeline::CsvImport;
     use crate::services::domain::search;
     use rust_decimal_macros::dec;
+    use shared::csv_columns;
     use time::Date;
     use uuid::Uuid;
 
-    const HEADER: &str = "約定日,受渡日,銘柄コード,銘柄名,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]";
+    const HEADER: &str = csv_columns::DOMESTIC_STOCK_HEADER;
     const BASIC_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9902\",\"架空エネルギーホールディングス\",\"特定\",\"-\",\"売付\",\"100\",\"1,500.0\",\"150,000\",\"1,400.00\",\"10,000\"";
     const NISA_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9911\",\"A B C D\",\"NISA\",\"-\",\"売付\",\"100\",\"1500.0\",\"150000\",\"1400.00\",\"10000\"";
     const MISSING_NAME_HEADER: &str = "約定日,受渡日,銘柄コード,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]";
@@ -368,7 +370,7 @@ mod tests {
         assert_preview_error(
             HEADER,
             &BASIC_ROW.replace("\"9902\"", "\"9904-1\""),
-            "銘柄コード",
+            csv_columns::SECURITY_CODE,
         );
     }
 

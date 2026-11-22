@@ -2639,8 +2639,7 @@
             "type": [
               "string",
               "null"
-            ],
-            "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は持たない"
+            ]
           },
           "average_purchase_price": {
             "type": "number",
@@ -2768,6 +2767,7 @@
         "required": [
           "security_code",
           "security_name",
+          "account",
           "shares",
           "average_purchase_price",
           "total_purchase_amount",
@@ -2778,11 +2778,7 @@
         ],
         "properties": {
           "account": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は null"
+            "type": "string"
           },
           "average_purchase_price": {
             "type": "number",
@@ -3853,8 +3849,7 @@
                   "type": [
                     "string",
                     "null"
-                  ],
-                  "description": "口座区分。CSV の「口座合計」区切りが無い・区切りより前の行は持たない"
+                  ]
                 },
                 "average_purchase_price": {
                   "type": "number",

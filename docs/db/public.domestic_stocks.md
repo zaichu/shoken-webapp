@@ -25,6 +25,7 @@
 | content_hash | text |  | false |  |  |  |
 | occurrence_index | integer |  | false |  |  |  |
 | created_at | timestamp with time zone | now() | false |  |  |  |
+| updated_at | timestamp with time zone | now() | false |  |  |  |
 
 ## Constraints
 
@@ -41,8 +42,6 @@
 | domestic_stocks_pkey | CREATE UNIQUE INDEX domestic_stocks_pkey ON public.domestic_stocks USING btree (id) |
 | idx_domestic_stocks_hash_occurrence | CREATE UNIQUE INDEX idx_domestic_stocks_hash_occurrence ON public.domestic_stocks USING btree (user_id, content_hash, occurrence_index) |
 | idx_domestic_stocks_user_account | CREATE INDEX idx_domestic_stocks_user_account ON public.domestic_stocks USING btree (user_id, account) |
-| idx_domestic_stocks_user_security_code | CREATE INDEX idx_domestic_stocks_user_security_code ON public.domestic_stocks USING btree (user_id, security_code) |
-| idx_domestic_stocks_user_security_name | CREATE INDEX idx_domestic_stocks_user_security_name ON public.domestic_stocks USING btree (user_id, security_name) |
 | idx_domestic_stocks_user_trade_date_id | CREATE INDEX idx_domestic_stocks_user_trade_date_id ON public.domestic_stocks USING btree (user_id, trade_date DESC, id DESC) |
 
 ## Relations
@@ -70,6 +69,7 @@ erDiagram
   text content_hash
   integer occurrence_index
   timestamp_with_time_zone created_at
+  timestamp_with_time_zone updated_at
 }
 "public.users" {
   uuid id

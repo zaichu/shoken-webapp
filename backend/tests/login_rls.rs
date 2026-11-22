@@ -601,7 +601,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
     .await
     .unwrap();
     db::query(
-        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount) VALUES ($1, '99999', '架空のFORCE検証銘柄', 1, 1, 1)",
+        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount, account) VALUES ($1, '99999', '架空のFORCE検証銘柄', 1, 1, 1, '特定')",
         vec![Bind::from(user_id)],
     )
     .execute(&pool)
@@ -2894,7 +2894,7 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     .await
     .unwrap();
     db::query(
-        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount) VALUES ($1, '99112', '架空の旧残高', 100, 1000, 100000)",
+        "INSERT INTO asset_balances (user_id, security_code, security_name, shares, average_purchase_price, total_purchase_amount, account) VALUES ($1, '99112', '架空の旧残高', 100, 1000, 100000, '特定口座')",
         vec![Bind::from(user_id)],
     )
     .execute(&admin)
@@ -2902,6 +2902,20 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     .unwrap();
     db::query(
         "INSERT INTO fund_balances (user_id, fund_name, account, shares, average_purchase_price, total_purchase_amount, base_price, market_value, profit_loss, price_as_of) VALUES ($1, '架空の検証残高投信', '特定口座', 10000, 10000, 100000, 11000, 110000, 10000, CURRENT_DATE)",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE dividends SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99001'",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&admin)
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE asset_balances SET updated_at = created_at + INTERVAL '1 second' WHERE user_id = $1 AND security_code = '99111'",
         vec![Bind::from(user_id)],
     )
     .execute(&admin)
@@ -2917,12 +2931,12 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     );
 
     let line = db_stats_monitor_line(&worker).await;
-    assert_eq!(db_stats_value(&line, "dividends_updated_diff"), 0);
+    assert_eq!(db_stats_value(&line, "dividends_updated_diff"), 1);
     assert_eq!(db_stats_value(&line, "domestic_stocks_updated_diff"), 0);
     assert_eq!(db_stats_value(&line, "mutualfunds_updated_diff"), 0);
-    assert_eq!(db_stats_value(&line, "asset_balances_updated_diff"), 0);
+    assert_eq!(db_stats_value(&line, "asset_balances_updated_diff"), 1);
     assert_eq!(db_stats_value(&line, "fund_balances_updated_diff"), 0);
-    assert_eq!(db_stats_value(&line, "asset_balances_account_null"), 1);
+    assert_eq!(db_stats_value(&line, "asset_balances_account_null"), 0);
     assert_eq!(db_stats_value(&line, "dividends_rows"), 2);
     assert_eq!(db_stats_value(&line, "domestic_stocks_rows"), 1);
     assert_eq!(db_stats_value(&line, "mutualfunds_rows"), 1);
@@ -2942,10 +2956,14 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
         .await
         .unwrap();
     let before = db_stats_scans(&db_stats_monitor_line(&worker).await);
-    assert!(
-        before.iter().all(|scan| *scan >= 0),
-        "対象の10索引は欠番なく走査回数が出る: {before:?}"
-    );
+    for (index, scan) in before.iter().enumerate() {
+        let kept = matches!(index, 0 | 1 | 4);
+        if kept {
+            assert!(*scan >= 0, "使う索引{index}の走査回数が出る: {before:?}");
+        } else {
+            assert_eq!(*scan, -1, "外した索引{index}は欠番で -1: {before:?}");
+        }
+    }
     for _ in 0..3 {
         db_stats_monitor_line(&worker).await;
     }
@@ -2981,20 +2999,6 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
     .fetch_all::<(i64,), _>(&admin)
     .await
     .unwrap();
-    db::query(
-        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND security_code = '99001'",
-        vec![Bind::from(user_id)],
-    )
-    .fetch_all::<(i64,), _>(&admin)
-    .await
-    .unwrap();
-    db::query(
-        "SELECT COUNT(*) FROM dividends WHERE user_id = $1 AND security_name = '架空の検証銘柄'",
-        vec![Bind::from(user_id)],
-    )
-    .fetch_all::<(i64,), _>(&admin)
-    .await
-    .unwrap();
     admin.batch_execute("RESET enable_seqscan").await.unwrap();
     admin
         .batch_execute("SELECT pg_stat_force_next_flush()")
@@ -3002,11 +3006,20 @@ async fn db_stats_monitor_counts_reports_null_and_updated_diff_and_index_scans()
         .unwrap();
 
     let after = db_stats_scans(&db_stats_monitor_line(&worker).await);
-    for (index, (moved, stayed)) in after.iter().take(4).zip(before.iter().take(4)).enumerate() {
-        assert!(
-            moved > stayed,
-            "使った dividends の索引{index}は走査回数が進む: {after:?} vs {before:?}"
-        );
+    for (index, (moved, stayed)) in after.iter().zip(before.iter()).enumerate() {
+        if matches!(index, 0 | 1) {
+            assert!(
+                moved > stayed,
+                "使った dividends の索引{index}は走査回数が進む: {after:?} vs {before:?}"
+            );
+        } else if matches!(index, 4) {
+            assert!(
+                moved >= stayed,
+                "使う domestic の索引{index}は減らない: {after:?} vs {before:?}"
+            );
+        } else {
+            assert_eq!(*moved, -1, "外した索引{index}は -1 のまま: {after:?}");
+        }
     }
     assert_eq!(
         after.len(),
