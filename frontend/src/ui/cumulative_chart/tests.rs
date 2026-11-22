@@ -208,6 +208,69 @@ fn tip_side_puts_tip_beside_dot() {
 }
 
 #[test]
+fn chart_max_uses_this_year_through_current_month_and_all_previous() {
+    let current = cumulative_sums(&[
+        10_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 5_000.0, 0.0, 0.0, 0.0, 0.0, 20_000.0,
+    ]);
+    let previous = cumulative_sums(&[
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50_000.0,
+    ]);
+    assert_eq!(chart_max(&current, Some(&previous), 6), 50_000.0);
+    assert_eq!(chart_max(&current, None, 6), 10_000.0);
+    assert_eq!(chart_max(&current, None, 12), 35_000.0);
+    assert_eq!(chart_max(&[], None, 6), 0.0);
+    assert_eq!(chart_max(&[f64::NAN], None, 6), 0.0);
+}
+
+#[test]
+fn tick_top_percent_matches_line_scale() {
+    assert_eq!(tick_top_percent(0.0, 2_000_000.0), 100.0);
+    assert_eq!(tick_top_percent(2_000_000.0, 2_000_000.0), 0.0);
+    assert_eq!(tick_top_percent(1_000_000.0, 2_000_000.0), 50.0);
+    assert_eq!(tick_top_percent(500_000.0, 0.0), 100.0);
+}
+
+#[test]
+fn x_percent_centers_each_month_band() {
+    let first = x_percent(1);
+    let last = x_percent(12);
+    assert!((first - 100.0 / 24.0).abs() < 1e-9);
+    assert!((last - (100.0 - 100.0 / 24.0)).abs() < 1e-9);
+    let positions: Vec<f64> = (1..=12).map(x_percent).collect();
+    assert!(
+        positions
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] - 100.0 / 12.0 < 1e-9)
+    );
+}
+
+#[test]
+fn y_percent_scales_to_top() {
+    assert_eq!(y_percent(0.0, 2_000_000.0), 100.0);
+    assert_eq!(y_percent(2_000_000.0, 2_000_000.0), 0.0);
+    assert_eq!(y_percent(1_000_000.0, 2_000_000.0), 50.0);
+    assert_eq!(y_percent(3_000_000.0, 2_000_000.0), 0.0);
+    assert_eq!(y_percent(1_000.0, 0.0), 100.0);
+    assert_eq!(y_percent(f64::NAN, 2_000_000.0), 100.0);
+}
+
+#[test]
+fn line_points_joins_month_centers() {
+    assert_eq!(line_points(&[0.0, 100.0], 100.0), "4.17,100.00 12.50,0.00");
+    assert!(line_points(&[], 100.0).is_empty());
+    let points = line_points(&[0.0; 12], 10_000.0);
+    assert_eq!(points.split(' ').count(), 12);
+}
+
+#[test]
+fn area_points_closes_shape_along_bottom() {
+    assert!(area_points(&[], 10_000.0).is_empty());
+    let area = area_points(&[0.0; 12], 10_000.0);
+    assert!(area.starts_with(&line_points(&[0.0; 12], 10_000.0)));
+    assert!(area.ends_with("95.83,100.00 0.00,100.00"));
+}
+
+#[test]
 fn table_monthly_text_hides_future_months() {
     let monthly = [
         0.0, 0.0, 5_000.0, 0.0, 0.0, 0.0, 0.0, 3_000.0, 0.0, 0.0, 0.0, 0.0,
