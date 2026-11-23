@@ -227,8 +227,7 @@ pub struct CompositionSource {
 }
 
 /// 国内株式と投資信託の保有行を構成比の入力にそろえる。
-/// 株は銘柄コード、投信は分配金コース(銘柄名だけでは区別できない行があるため)。
-/// 投信のコースが無い行は取得不能と出し、同じ種類で空と値が混ざらないようにする
+/// 投資信託の sub は分配金コース(銘柄名だけでは区別できない行があるため)
 pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<CompositionSource> {
     views
         .iter()
