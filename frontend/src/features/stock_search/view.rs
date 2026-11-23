@@ -100,16 +100,6 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                 view! {
                     <PageFrame
                         title=labels::STOCK_SEARCH_TITLE
-                        action_bar=view! {
-                            <stock_search::SearchBar
-                                stock_code=stock_search.stock_code
-                                loading=loading.into()
-                                mobile=true
-                                on_submit=on_submit
-                            />
-                        }
-                            .into_any()
-                        action_bar_mobile_only=true
                         back_href="/assetbalance"
                         back_label=labels::ASSET_BALANCE_BACK
                     >
@@ -129,19 +119,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                     .into_any()
             } else {
                 view! {
-                    <PageFrame
-                        title=labels::STOCK_SEARCH_TITLE
-                        action_bar=view! {
-                            <stock_search::SearchBar
-                                stock_code=stock_search.stock_code
-                                loading=loading.into()
-                                mobile=true
-                                on_submit=on_submit
-                            />
-                        }
-                            .into_any()
-                        action_bar_mobile_only=true
-                    >
+                    <PageFrame title=labels::STOCK_SEARCH_TITLE>
                         <SearchPageBody
                             stock_search=stock_search
                             loading=loading
