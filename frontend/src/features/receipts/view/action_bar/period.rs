@@ -60,7 +60,7 @@ fn PeriodSegmentButtons(
             };
             view! {
                 <Button
-                    variant=ButtonVariant::ConditionSegment
+                    variant=ButtonVariant::Segmented
                     aria_pressed=Signal::derive(move || is_selected().to_string())
                     on_click=move |_| {
                         draft.update(|s| {

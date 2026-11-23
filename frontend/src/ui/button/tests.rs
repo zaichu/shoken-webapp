@@ -5,6 +5,8 @@ fn button_classes_preserves_variant_and_extra_input() {
     for variant in [
         ButtonVariant::Primary(ButtonSize::Md),
         ButtonVariant::Secondary(ButtonSize::Xs),
+        ButtonVariant::SecondaryNoWrap(ButtonSize::Sm),
+        ButtonVariant::SecondaryDanger(ButtonSize::Sm),
         ButtonVariant::Header(ButtonSize::Sm),
         ButtonVariant::DangerSolid(ButtonSize::Sm),
         ButtonVariant::Ghost,
@@ -17,7 +19,6 @@ fn button_classes_preserves_variant_and_extra_input() {
         ButtonVariant::SearchClear,
         ButtonVariant::PageTab,
         ButtonVariant::Segmented,
-        ButtonVariant::ConditionSegment,
         ButtonVariant::YearOption,
         ButtonVariant::MenuItem,
         ButtonVariant::MenuItemDanger,
@@ -30,11 +31,4 @@ fn button_classes_preserves_variant_and_extra_input() {
             format!("{base} custom-a custom-b")
         );
     }
-}
-#[test]
-fn segmented_variants_share_single_class() {
-    assert_eq!(
-        ButtonVariant::Segmented.classes(),
-        ButtonVariant::ConditionSegment.classes()
-    );
 }

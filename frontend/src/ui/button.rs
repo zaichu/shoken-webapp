@@ -5,6 +5,10 @@ use leptos::prelude::*;
 /// 誤った組み合わせを型で防ぐ。見た目の変更は各 variant のクラスで行う。
 /// 操作ボタンは主(Primary=紺塗り)・通常(Secondary=白地に線)・危険(DangerSolid=白地に赤の線と赤文字)の3種。
 /// いずれも高さ 44px 以上(min-h-11)を保つ。無効は disabled prop で表す(薄い・押せない)。
+///
+/// variant は「見た目」(大きさ付きの色・枠) と「用途」(既存 CSS クラスを
+/// そのまま使うもの) の2群に分かれる。`classes` は見た目群を `tone_classes`、
+/// 用途群を `purpose_class` に振り分け、どちらも同じ文字列を返す。
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonVariant {
@@ -38,12 +42,11 @@ pub enum ButtonVariant {
     YearOption,
     /// 検索条件の一括解除(「条件をクリア」)
     SearchClear,
-    /// 設定画面の少数択一(金額単位・自動ログアウト)。aria-pressed で選択中を示す
+    /// 少数択一・期間切替の選択肢。aria-pressed で選択中を示す。
+    /// 取引明細の期間切替もこの見た目を使う
     Segmented,
     /// 種別切り替えのタブ(資産管理・取引明細・構成比で同じ作り)。role="tab" と一緒に使う
     PageTab,
-    /// 期間の5種類(すべて/年/年月/日/範囲)の切り替え。aria-pressed で選択中を示す
-    ConditionSegment,
     /// メニュー内の危険な項目(削除)。role="menuitem" と一緒に使う
     MenuItemDanger,
     /// 取引明細・ホームの配当入金の行全体ボタン(2行の ListRow を包む)
@@ -68,6 +71,14 @@ fn sized(variant: &'static str, size: ButtonSize) -> String {
 
 impl ButtonVariant {
     fn classes(self) -> String {
+        if let Some(class) = self.purpose_class() {
+            return class.to_string();
+        }
+        self.tone_classes()
+    }
+
+    /// 見た目群(大きさ付きの色・枠)のクラス組み立て
+    fn tone_classes(self) -> String {
         match self {
             Self::Primary(size) => sized(
                 "border border-brand bg-brand text-text-inverse shadow-edge-lit hover:bg-brand-deep active:bg-brand-deep",
@@ -81,38 +92,67 @@ impl ButtonVariant {
                 "border border-border-strong bg-surface text-text hover:border-border-bold hover:bg-surface-sunken",
                 size,
             ),
-            Self::SecondaryNoWrap(size) => format!("{} whitespace-nowrap", Self::Secondary(size).classes()),
-            Self::SecondaryDanger(size) => format!("{} shrink-0 whitespace-nowrap text-negative border-negative-border hover:bg-negative/10", Self::Secondary(size).classes()),
+            Self::SecondaryNoWrap(size) => {
+                format!("{} whitespace-nowrap", Self::Secondary(size).classes())
+            }
+            Self::SecondaryDanger(size) => format!(
+                "{} shrink-0 whitespace-nowrap text-negative border-negative-border hover:bg-negative/10",
+                Self::Secondary(size).classes()
+            ),
             Self::DangerSolid(size) => sized(
                 // 危険は白地に赤の線と赤文字(見本の削除ボタン)。塗りは使わない
                 "border border-negative bg-surface text-negative-vivid hover:bg-negative-soft",
                 size,
             ),
-            Self::Ghost => "text-body text-text-deep hover:underline".to_string(),
-            Self::Retry => {
-                "inline-flex min-h-11 shrink-0 items-center justify-center px-3 text-body font-bold text-accent-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright/50 focus-visible:ring-offset-2".to_string()
-            }
+            Self::Ghost
+            | Self::Retry
+            | Self::MenuItem
+            | Self::CopyName
+            | Self::AssetSortColumn
+            | Self::ConditionChip
+            | Self::AddCondition
+            | Self::ConditionOption
+            | Self::YearOption
+            | Self::SearchClear
+            | Self::Segmented
+            | Self::PageTab
+            | Self::MenuItemDanger
+            | Self::RowButton => unreachable!("用途群は purpose_class で返す"),
+        }
+    }
+
+    /// 用途群(既存 CSS クラスをそのまま使うもの)のクラス名。
+    /// 見た目群は None を返し、tone_classes が組み立てる
+    const fn purpose_class(self) -> Option<&'static str> {
+        match self {
+            Self::Ghost => Some("text-body text-text-deep hover:underline"),
+            Self::Retry => Some(
+                "inline-flex min-h-11 shrink-0 items-center justify-center px-3 text-body font-bold text-accent-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright/50 focus-visible:ring-offset-2",
+            ),
             Self::MenuItem => {
-                "w-full px-3 py-2 text-left text-body font-bold hover:bg-surface-raised"
-                    .to_string()
+                Some("w-full px-3 py-2 text-left text-body font-bold hover:bg-surface-raised")
             }
-            Self::CopyName => "copyable-name".to_string(),
-            Self::AssetSortColumn => "asset-th-sort hit-area-44-y".to_string(),
-            Self::ConditionChip => "active-condition-chip".to_string(),
-            Self::AddCondition => "add-condition-button".to_string(),
-            Self::ConditionOption => "condition-option".to_string(),
-            Self::YearOption => "year-option".to_string(),
-            Self::SearchClear => "receipts-search-clear hit-area-44-y".to_string(),
-            Self::Segmented => "segment-option".to_string(),
-            Self::PageTab => "page-tab".to_string(),
-            Self::ConditionSegment => "segment-option".to_string(),
-            Self::MenuItemDanger => {
-                "w-full px-3 py-2 text-left text-body font-bold text-negative hover:bg-negative/10 disabled:opacity-50 disabled:hover:bg-transparent"
-                    .to_string()
-            }
+            Self::CopyName => Some("copyable-name"),
+            Self::AssetSortColumn => Some("asset-th-sort hit-area-44-y"),
+            Self::ConditionChip => Some("active-condition-chip"),
+            Self::AddCondition => Some("add-condition-button"),
+            Self::ConditionOption => Some("condition-option"),
+            Self::YearOption => Some("year-option"),
+            Self::SearchClear => Some("receipts-search-clear hit-area-44-y"),
+            Self::Segmented => Some("segment-option"),
+            Self::PageTab => Some("page-tab"),
+            Self::MenuItemDanger => Some(
+                "w-full px-3 py-2 text-left text-body font-bold text-negative hover:bg-negative/10 disabled:opacity-50 disabled:hover:bg-transparent",
+            ),
             Self::RowButton => {
-                "list-row-action border-0 bg-transparent cursor-pointer text-left".to_string()
+                Some("list-row-action border-0 bg-transparent cursor-pointer text-left")
             }
+            Self::Primary(_)
+            | Self::Header(_)
+            | Self::Secondary(_)
+            | Self::SecondaryNoWrap(_)
+            | Self::SecondaryDanger(_)
+            | Self::DangerSolid(_) => None,
         }
     }
 }
