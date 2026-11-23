@@ -227,7 +227,8 @@ pub struct CompositionSource {
 }
 
 /// 国内株式と投資信託の保有行を構成比の入力にそろえる。
-/// 投資信託の sub は分配金コース(銘柄名だけでは区別できない行があるため)
+/// 株は銘柄コード、投信は分配金コース(銘柄名だけでは区別できない行があるため)。
+/// 投信のコースが無い行は取得不能と出し、同じ種類で空と値が混ざらないようにする
 pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<CompositionSource> {
     views
         .iter()
@@ -238,12 +239,17 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             product: CompositionProduct::Stock,
             href: Some(holdings::holding_stock_href(&view.code)),
         })
-        .chain(funds.iter().map(|view| CompositionSource {
-            name: view.name.clone(),
-            sub: view.course.clone().unwrap_or_default(),
-            account: Some(view.account.clone()),
-            product: CompositionProduct::Fund,
-            href: view.id.as_ref().map(urls::fund_holding_href),
+        .chain(funds.iter().map(|view| {
+            CompositionSource {
+                name: view.name.clone(),
+                sub: view
+                    .course
+                    .clone()
+                    .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string()),
+                account: Some(view.account.clone()),
+                product: CompositionProduct::Fund,
+                href: view.id.as_ref().map(urls::fund_holding_href),
+            }
         }))
         .collect()
 }
