@@ -11,6 +11,26 @@ fn pending_max_retries_saturates_for_huge_holdings() {
 }
 
 #[test]
+fn dividend_poll_budget_stops_when_settled_or_exhausted() {
+    let mut budget = DividendPollBudget::new(1);
+    assert!(budget.finish_batch(false));
+    let mut budget = DividendPollBudget::new(1);
+    for _ in 0..dividend_pending_max_retries(1) {
+        assert!(!budget.finish_batch(true));
+    }
+    assert!(budget.finish_batch(true));
+}
+
+#[test]
+fn dividend_poll_budget_stops_after_network_retries() {
+    let mut budget = DividendPollBudget::new(1);
+    for _ in 0..DIVIDEND_NETWORK_MAX_RETRIES {
+        assert!(!budget.finish_network_error());
+    }
+    assert!(budget.finish_network_error());
+}
+
+#[test]
 fn fetch_dividend_batch_uses_shared_request_without_changing_wire_codes() {
     let codes = vec![
         "9904".to_string(),

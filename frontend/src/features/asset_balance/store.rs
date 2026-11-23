@@ -140,9 +140,7 @@ pub(crate) async fn poll_dividend_maps(
         session.is_current(generation)
             && data_ops.with_untracked(|ops| ops.is_current_poll(poll_rev))
     };
-    let max_pending = dividend_per_share::dividend_pending_max_retries(codes.len());
-    let mut pending_used = 0u32;
-    let mut network_used = 0u32;
+    let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
     let mut succeeded = false;
     loop {
         if !is_current() {
@@ -159,17 +157,15 @@ pub(crate) async fn poll_dividend_maps(
                 apply_dividend_maps(&balances, &dividends, generation, maps);
                 succeeded = true;
             }
-            if !has_pending || pending_used >= max_pending {
+            if budget.finish_batch(has_pending) {
                 break;
             }
-            pending_used += 1;
         } else {
-            if network_used >= dividend_per_share::DIVIDEND_NETWORK_MAX_RETRIES {
+            if budget.finish_network_error() {
                 break;
             }
-            network_used += 1;
         }
-        gloo_timers::future::TimeoutFuture::new(dividend_per_share::DIVIDEND_RETRY_DELAY_MS).await;
+        dividend_per_share::wait_dividend_retry().await;
     }
     // 一度も応答が無いまま打ち切ったときは欠測として残す(取得中のままにしない)。
     // 途中で応答済みの値は消さない

@@ -80,6 +80,42 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
     (maps, has_pending)
 }
 
+pub(crate) struct DividendPollBudget {
+    pending_used: u32,
+    network_used: u32,
+    max_pending: u32,
+}
+
+impl DividendPollBudget {
+    pub(crate) fn new(code_count: usize) -> Self {
+        Self {
+            pending_used: 0,
+            network_used: 0,
+            max_pending: dividend_pending_max_retries(code_count),
+        }
+    }
+
+    pub(crate) const fn finish_batch(&mut self, has_pending: bool) -> bool {
+        if !has_pending || self.pending_used >= self.max_pending {
+            return true;
+        }
+        self.pending_used += 1;
+        false
+    }
+
+    pub(crate) const fn finish_network_error(&mut self) -> bool {
+        if self.network_used >= DIVIDEND_NETWORK_MAX_RETRIES {
+            return true;
+        }
+        self.network_used += 1;
+        false
+    }
+}
+
+pub(crate) async fn wait_dividend_retry() {
+    gloo_timers::future::TimeoutFuture::new(DIVIDEND_RETRY_DELAY_MS).await;
+}
+
 /// 本番の HTTP 実行。実ネットワーク境界のため mutation 評価は除外する
 pub(crate) async fn post_dividend_batch(
     request: DividendPerShareBatchRequest,

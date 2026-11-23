@@ -152,9 +152,7 @@ impl DividendInfoStore {
     /// pending（バックエンド処理待ち）と通信失敗は別カウンタで打ち切る
     async fn poll_dividend(&self, generation: Generation, revision: u64, code: String) {
         let codes = vec![code.clone()];
-        let max_pending = dividend_per_share::dividend_pending_max_retries(1);
-        let mut pending_used = 0u32;
-        let mut network_used = 0u32;
+        let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
         loop {
             if !self.is_poll_active(generation, revision, &code) {
                 return;
@@ -172,22 +170,19 @@ impl DividendInfoStore {
                 }
                 self.per_share.set(maps.per_share.get(&code).copied());
                 self.per_share_loading.set(false);
-                if !has_pending || pending_used >= max_pending {
+                if budget.finish_batch(has_pending) {
                     return;
                 }
-                pending_used += 1;
             } else {
                 if !self.is_poll_active(generation, revision, &code) {
                     return;
                 }
                 self.per_share_loading.set(false);
-                if network_used >= dividend_per_share::DIVIDEND_NETWORK_MAX_RETRIES {
+                if budget.finish_network_error() {
                     return;
                 }
-                network_used += 1;
             }
-            gloo_timers::future::TimeoutFuture::new(dividend_per_share::DIVIDEND_RETRY_DELAY_MS)
-                .await;
+            dividend_per_share::wait_dividend_retry().await;
         }
     }
 }

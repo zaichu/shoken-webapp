@@ -343,9 +343,7 @@ fn load_estimates(
     let estimates = data.estimates;
     let fetch_state = data.fetch_state;
     leptos::task::spawn_local(async move {
-        let max_pending = dividend_per_share::dividend_pending_max_retries(codes.len());
-        let mut pending_used = 0u32;
-        let mut network_used = 0u32;
+        let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
         let mut received_any = false;
         loop {
             match dividend_per_share::fetch_dividend_batch(
@@ -361,24 +359,21 @@ fn load_estimates(
                     let (maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
                     received_any = true;
                     estimates.set(Some((generation, Some(maps))));
-                    if !has_pending || pending_used >= max_pending {
+                    if budget.finish_batch(has_pending) {
                         break;
                     }
-                    pending_used += 1;
                 }
                 Err(error) => {
                     if error.is_unauthorized() {
                         session.mark_unauthenticated();
                         return;
                     }
-                    if network_used >= dividend_per_share::DIVIDEND_NETWORK_MAX_RETRIES {
+                    if budget.finish_network_error() {
                         break;
                     }
-                    network_used += 1;
                 }
             }
-            gloo_timers::future::TimeoutFuture::new(dividend_per_share::DIVIDEND_RETRY_DELAY_MS)
-                .await;
+            dividend_per_share::wait_dividend_retry().await;
         }
         let is_current = fetch_state
             .try_update(|map| finish_summary_fetch(map, generation, SummaryKind::Estimates, rev))
