@@ -121,17 +121,12 @@ impl ApiError {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
             Self::Upstream(e) => e.status(),
-            Self::Database(e) => {
-                if matches!(e, crate::db::DbError::RowNotFound) {
-                    StatusCode::NOT_FOUND
-                } else if e.is_unique_violation() {
-                    StatusCode::CONFLICT
-                } else if e.is_foreign_key_violation() {
-                    StatusCode::BAD_REQUEST
-                } else {
-                    StatusCode::INTERNAL_SERVER_ERROR
-                }
-            }
+            Self::Database(e) => match e.kind() {
+                crate::db::DbErrorKind::NotFound => StatusCode::NOT_FOUND,
+                crate::db::DbErrorKind::UniqueViolation => StatusCode::CONFLICT,
+                crate::db::DbErrorKind::ForeignKeyViolation => StatusCode::BAD_REQUEST,
+                crate::db::DbErrorKind::Other => StatusCode::INTERNAL_SERVER_ERROR,
+            },
         }
     }
 
@@ -146,17 +141,12 @@ impl ApiError {
             Self::Forbidden => "FORBIDDEN",
             Self::OAuth(_) => "OAUTH_ERROR",
             Self::Upstream(e) => e.code(),
-            Self::Database(e) => {
-                if matches!(e, crate::db::DbError::RowNotFound) {
-                    "NOT_FOUND"
-                } else if e.is_unique_violation() {
-                    "DUPLICATE_ENTRY"
-                } else if e.is_foreign_key_violation() {
-                    "FOREIGN_KEY_VIOLATION"
-                } else {
-                    "DATABASE_ERROR"
-                }
-            }
+            Self::Database(e) => match e.kind() {
+                crate::db::DbErrorKind::NotFound => "NOT_FOUND",
+                crate::db::DbErrorKind::UniqueViolation => "DUPLICATE_ENTRY",
+                crate::db::DbErrorKind::ForeignKeyViolation => "FOREIGN_KEY_VIOLATION",
+                crate::db::DbErrorKind::Other => "DATABASE_ERROR",
+            },
             Self::Config(_) => "CONFIGURATION_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
         }
@@ -178,17 +168,14 @@ impl ApiError {
                 }
                 _ => "外部サービスとの通信に失敗しました".to_string(),
             },
-            Self::Database(e) => {
-                if matches!(e, crate::db::DbError::RowNotFound) {
-                    "Resource not found".to_string()
-                } else if e.is_unique_violation() {
-                    "Duplicate entry".to_string()
-                } else if e.is_foreign_key_violation() {
+            Self::Database(e) => match e.kind() {
+                crate::db::DbErrorKind::NotFound => "Resource not found".to_string(),
+                crate::db::DbErrorKind::UniqueViolation => "Duplicate entry".to_string(),
+                crate::db::DbErrorKind::ForeignKeyViolation => {
                     "Foreign key constraint violation".to_string()
-                } else {
-                    "Database error occurred".to_string()
                 }
-            }
+                crate::db::DbErrorKind::Other => "Database error occurred".to_string(),
+            },
             Self::Config(_) => "Configuration error".to_string(),
             Self::Internal(_) => "Internal server error".to_string(),
         }
@@ -410,26 +397,41 @@ mod tests {
     fn test_database_error_kind_maps_to_status_and_code() {
         for (db_error, expected) in [
             (
+                DbError::RowNotFound,
+                (StatusCode::NOT_FOUND, "NOT_FOUND", "Resource not found"),
+            ),
+            (
                 DbError::State {
                     state: SqlState::UNIQUE_VIOLATION,
                     message: "db error".to_string(),
                 },
-                (StatusCode::CONFLICT, "DUPLICATE_ENTRY"),
+                (StatusCode::CONFLICT, "DUPLICATE_ENTRY", "Duplicate entry"),
             ),
             (
                 DbError::State {
                     state: SqlState::FOREIGN_KEY_VIOLATION,
                     message: "db error".to_string(),
                 },
-                (StatusCode::BAD_REQUEST, "FOREIGN_KEY_VIOLATION"),
+                (
+                    StatusCode::BAD_REQUEST,
+                    "FOREIGN_KEY_VIOLATION",
+                    "Foreign key constraint violation",
+                ),
             ),
             (
                 DbError::Other("db error".to_string()),
-                (StatusCode::INTERNAL_SERVER_ERROR, "DATABASE_ERROR"),
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "DATABASE_ERROR",
+                    "Database error occurred",
+                ),
             ),
         ] {
             let error = ApiError::Database(db_error);
-            assert_eq!((error.status(), error.code()), (expected.0, expected.1));
+            assert_eq!(
+                (error.status(), error.code(), error.response_message()),
+                (expected.0, expected.1, expected.2.to_string())
+            );
         }
     }
 }

@@ -19,7 +19,7 @@ mod url;
 
 pub use bind::Bind;
 pub use builder::QueryBuilder;
-pub use error::{DbError, Executor};
+pub use error::{DbError, DbErrorKind, Executor};
 #[cfg(not(target_arch = "wasm32"))]
 pub use migrate::run_migrations;
 pub use numeric::Numeric;
