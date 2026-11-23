@@ -566,6 +566,22 @@ fn UserMenu(
                                 <span>{labels::USER_MENU_LOGOUT}</span>
                             </Button>
                         </li>
+                        <li role="none">
+                            <Button
+                                variant=ButtonVariant::MenuItem
+                                attr:role="menuitem"
+                                testid="user-menu-close"
+                                class="w-full min-h-11 flex items-center gap-3"
+                                on_click=move |_| {
+                                    close_user_menu(menu_open, focused_index, trigger_ref);
+                                }
+                            >
+                                <svg class="shrink-0 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                                <span>{labels::DIALOG_CLOSE}</span>
+                            </Button>
+                        </li>
                     </ul>
                 </Show>
             </div>
