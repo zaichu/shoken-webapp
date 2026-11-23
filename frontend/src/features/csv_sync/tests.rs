@@ -1,6 +1,7 @@
 use super::port::{Event, ProgressState};
 use super::*;
 use crate::features::receipts::ReceiptsTab;
+use crate::ui::labels;
 
 #[test]
 fn kind_table_covers_all_kinds_in_order() {
@@ -31,10 +32,18 @@ fn kind_table_routes_receipts_kinds() {
 #[test]
 fn kind_table_wires_format_hint_of_each_kind() {
     let content = "123,456\n789,012\n";
-    for kind in CsvKind::ALL {
+    let expected = [
+        (CsvKind::AssetBalance, labels::CSV_FORMAT_ASSET_BALANCE),
+        (CsvKind::FundBalance, labels::CSV_FORMAT_FUND_BALANCE),
+        (CsvKind::Dividend, labels::CSV_FORMAT_DIVIDEND),
+        (CsvKind::DomesticStock, labels::CSV_FORMAT_DOMESTIC_STOCK),
+        (CsvKind::MutualFund, labels::CSV_FORMAT_MUTUAL_FUND),
+    ];
+    assert_eq!(expected.len(), CsvKind::ALL.len());
+    for (kind, hint) in expected {
         assert_eq!(guard::inspect(kind, content), Some(SkipReason::Columns));
         assert!(
-            import::columns_failure_reason(kind, content).contains("対応形式"),
+            import::columns_failure_reason(kind, content).contains(hint),
             "{kind:?}"
         );
     }
