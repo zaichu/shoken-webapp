@@ -265,6 +265,16 @@ fn next_menu_index(current: i32, len: usize, delta: i32) -> i32 {
     (current + delta).clamp(0, last.max(0))
 }
 
+fn focused_menu_position(items: &[web_sys::HtmlElement]) -> Option<usize> {
+    let active = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.active_element())
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())?;
+    items
+        .iter()
+        .position(|item| item.is_same_node(Some(&active)))
+}
+
 fn step_menu_focus(items_ref: NodeRef<html::Ul>, focused_index: RwSignal<i32>, delta: i32) {
     let Some(ul) = items_ref.get() else {
         return;
@@ -273,7 +283,10 @@ fn step_menu_focus(items_ref: NodeRef<html::Ul>, focused_index: RwSignal<i32>, d
     if items.is_empty() {
         return;
     }
-    let next = next_menu_index(focused_index.get(), items.len(), delta);
+    let start = focused_menu_position(&items)
+        .and_then(|pos| i32::try_from(pos).ok())
+        .unwrap_or_else(|| focused_index.get());
+    let next = next_menu_index(start, items.len(), delta);
     focused_index.set(next);
     focus_menu_item(&items, usize::try_from(next).unwrap_or(usize::MAX));
 }
@@ -290,17 +303,7 @@ fn cycle_menu_tab(
     if items.is_empty() {
         return;
     }
-    let active = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.active_element())
-        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
-    let Some(active) = active else {
-        return;
-    };
-    let Some(pos) = items
-        .iter()
-        .position(|item| item.is_same_node(Some(&active)))
-    else {
+    let Some(pos) = focused_menu_position(&items) else {
         return;
     };
     if ev.shift_key() && pos == 0 {
@@ -564,6 +567,22 @@ fn UserMenu(
                                     <line x1="21" y1="12" x2="9" y2="12"/>
                                 </svg>
                                 <span>{labels::USER_MENU_LOGOUT}</span>
+                            </Button>
+                        </li>
+                        <li role="none">
+                            <Button
+                                variant=ButtonVariant::MenuItem
+                                attr:role="menuitem"
+                                testid="user-menu-close"
+                                class="w-full min-h-11 flex items-center gap-3"
+                                on_click=move |_| {
+                                    close_user_menu(menu_open, focused_index, trigger_ref);
+                                }
+                            >
+                                <svg class="shrink-0 w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                    <path d="M6 18L18 6M6 6l12 12"/>
+                                </svg>
+                                <span>{labels::DIALOG_CLOSE}</span>
                             </Button>
                         </li>
                     </ul>
