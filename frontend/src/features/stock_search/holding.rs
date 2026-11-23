@@ -1,3 +1,4 @@
+use crate::api::dto::Stock;
 use crate::features::asset_balance;
 use crate::features::asset_balance::{
     HoldingGroup, HoldingView, LoadedAssetBalances, ValuationInput,
@@ -6,6 +7,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::format;
 use crate::ui::labels;
+use shared::normalize;
 
 /// 検索結果・URL・入力から保有を探す銘柄コードを決める。銘柄マスタに無い
 /// 保有銘柄も URL のコードから解決し、検索結果と独立して出す。
@@ -53,6 +55,70 @@ pub(crate) fn stock_link_urls(code: &str) -> Vec<(&'static str, String)> {
         .iter()
         .map(|(name, template)| (*name, template.replace(&format!("{{{}}}", "code"), code)))
         .collect()
+}
+
+/// 空表示の見出しに対応する説明。器(`ui::stock_search::EmptySearch`)へ渡す文言の対応表
+pub(crate) fn empty_search_description(title: &str) -> &'static str {
+    if title == labels::STOCK_SEARCH_INITIAL_TITLE {
+        labels::STOCK_SEARCH_INITIAL_HINT
+    } else {
+        labels::STOCK_SEARCH_NO_RESULT_HINT
+    }
+}
+
+/// 銘柄カードの表示名。全角英数字を半角にそろえる
+pub(crate) fn stock_display_name(stock: &Stock) -> String {
+    normalize::normalize_display_name(&stock.name)
+}
+
+/// 銘柄カードの4項目(市場・業種33・業種17・規模)。器(`ui::stock_search::StockInfoCard`)へ渡す
+pub(crate) fn stock_meta(stock: &Stock) -> [(&'static str, String); 4] {
+    [
+        (
+            labels::STOCK_SEARCH_META_MARKET,
+            stock.market_category.clone(),
+        ),
+        (
+            labels::STOCK_SEARCH_META_INDUSTRY_33,
+            stock.industry_category_33.clone().unwrap_or_default(),
+        ),
+        (
+            labels::STOCK_SEARCH_META_INDUSTRY_17,
+            stock.industry_category_17.clone().unwrap_or_default(),
+        ),
+        (
+            labels::STOCK_SEARCH_META_SIZE,
+            stock.size_category.clone().unwrap_or_default(),
+        ),
+    ]
+}
+
+/// 保有情報の組み立てに要るもの。合計と口座ごとのタイル文言、複数口座かの別れ。
+/// 器(`ui::stock_search`)へ渡す形に整え、表示の組み立て(view)は持たない
+pub(crate) struct HoldingSectionData {
+    pub(crate) multi: bool,
+    pub(crate) total: HoldingTilesData,
+    pub(crate) accounts: Vec<(Option<String>, HoldingTilesData)>,
+}
+
+pub(crate) fn holding_section_data(
+    group: &HoldingGroup,
+    maps: &DividendMaps,
+) -> HoldingSectionData {
+    HoldingSectionData {
+        multi: group.rows.len() > 1,
+        total: HoldingTilesData::total(group, maps),
+        accounts: group
+            .rows
+            .iter()
+            .map(|row| {
+                (
+                    row.account.clone(),
+                    HoldingTilesData::account(row, group, maps),
+                )
+            })
+            .collect(),
+    }
 }
 
 /// タイルに載せる文言の集まり。表示の組み立て(`HoldingTilesView`)と分けて

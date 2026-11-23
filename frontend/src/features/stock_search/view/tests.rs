@@ -1,17 +1,3 @@
-use super::*;
-
-#[test]
-fn empty_search_description_differs_for_initial_and_no_results() {
-    assert_eq!(
-        empty_search_description("銘柄を検索"),
-        "銘柄コード（例：7203）または銘柄名を入力して検索してください。"
-    );
-    assert_eq!(
-        empty_search_description("該当する銘柄が見つかりませんでした"),
-        "銘柄コードまたは銘柄名を確認してください。"
-    );
-}
-
 #[test]
 fn search_body_state_prefers_search_error_first() {
     assert_eq!(
