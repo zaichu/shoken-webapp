@@ -2361,6 +2361,17 @@
   }
 }
 
+/* 国内株式の表の取得単価・1株配当は明細の Wider 段と同じ 1650px から出す */
+.asset-tier-wider {
+  @apply hidden print:table-cell;
+}
+
+@media (min-width: 1650px) {
+  .asset-tier-wider {
+    display: table-cell;
+  }
+}
+
 /* 表の中ではコードバッジを詰める(等幅数字に 0.16em の字間は要らない) */
 .receipt-table .badge-code {
   @apply px-1 tracking-normal;

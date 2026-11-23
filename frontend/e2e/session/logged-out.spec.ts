@@ -97,7 +97,7 @@ test('資産管理と取引明細の検索欄も「〇〇で検索」の型', as
 
   await page.goto('/assetbalance');
   await expect(
-    page.getByRole('searchbox', { name: '銘柄・ファンド名・コード・口座で検索' }),
+    page.getByRole('searchbox', { name: '銘柄名・コード・口座で検索' }),
   ).toBeVisible();
 
   await page.goto('/receipts');

@@ -209,7 +209,7 @@ pub const SORT_OLDEST_FIRST: &str = "古い順";
 pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
 /// 並べ替えの向き(文字の列の選択肢)
 pub const SORT_ALPHA_LAST: &str = "逆順";
-pub const ASSET_SEARCH_TARGET: &str = "銘柄・ファンド名・コード・口座";
+pub const ASSET_SEARCH_TARGET: &str = "銘柄名・コード・口座";
 pub const RECEIPT_SEARCH_TARGET: &str = "銘柄名・コード";
 /// 絞り込み中の表示(注記の行に出す)
 pub const FILTERING: &str = "絞り込み中";
