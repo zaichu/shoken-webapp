@@ -102,7 +102,7 @@ fn AdminDialogFields(
     let draft_text = move || draft.with(|query| query.q.clone());
     let set_draft_text = move |value: String| draft.update(|query| query.q = value);
     view! {
-        <admin_logins_ui::AdminDialogStack>
+        <DialogStack>
             <section aria-label=labels::SEARCH>
                 <p class="search-dialog-section-title">{labels::SEARCH}</p>
                 <div class="search-dialog-field">
@@ -122,7 +122,7 @@ fn AdminDialogFields(
                 <p class="search-dialog-section-title">{labels::SORT_BY}</p>
                 <div class="search-dialog-sort-row">
                     <div>
-                        <admin_logins_ui::AdminDialogField label=labels::SORT_TARGET>
+                        <DialogField label=labels::SORT_TARGET>
                             <Select
                                 value=Signal::derive(move || draft.with(|query| query.sort_by.to_string()))
                                 aria_label=labels::SORT_TARGET.to_string()
@@ -143,10 +143,10 @@ fn AdminDialogFields(
                                     })
                                     .collect_view()}
                             </Select>
-                        </admin_logins_ui::AdminDialogField>
+                        </DialogField>
                     </div>
                     <div>
-                        <admin_logins_ui::AdminDialogField label=labels::SORT_ORDER_LABEL>
+                        <DialogField label=labels::SORT_ORDER_LABEL>
                             <Select
                                 value=Signal::derive(move || if draft.with(|query| query.descending) { "desc".to_string() } else { "asc".to_string() })
                                 aria_label=labels::SORT_ORDER_LABEL.to_string()
@@ -166,11 +166,11 @@ fn AdminDialogFields(
                                     {move || order_labels(draft.with(|query| query.sort_by)).1}
                                 </option>
                             </Select>
-                        </admin_logins_ui::AdminDialogField>
+                        </DialogField>
                     </div>
                 </div>
             </section>
-        </admin_logins_ui::AdminDialogStack>
+        </DialogStack>
     }
 }
 
@@ -497,6 +497,7 @@ use crate::session;
 use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
+use crate::ui::dialog::{DialogField, DialogStack};
 use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowStatic;

@@ -1,6 +1,6 @@
 use crate::support::list_search::SearchOption;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::dialog::DialogShell;
+use crate::ui::dialog::{DialogField, DialogShell};
 use crate::ui::labels;
 use crate::ui::search_controls::{SearchBox, SearchTextInput};
 use crate::ui::select::Select;
@@ -93,8 +93,7 @@ pub fn SearchDialogSelectField(
 ) -> impl IntoView {
     view! {
         <div class="search-dialog-field">
-            <label class="mb-1 block text-label font-bold text-text-deep">
-                {label}
+            <DialogField label=label>
                 <Select
                     value=value
                     aria_label=label.to_string()
@@ -113,7 +112,7 @@ pub fn SearchDialogSelectField(
                             .collect_view()
                     }}
                 </Select>
-            </label>
+            </DialogField>
         </div>
     }
 }
