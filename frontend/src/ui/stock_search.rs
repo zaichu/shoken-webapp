@@ -59,19 +59,12 @@ pub(crate) const STOCK_LINKS: &[(&str, &str)] = &[
 pub fn SearchBar(
     stock_code: RwSignal<String>,
     loading: Signal<bool>,
-    #[prop(optional)] mobile: bool,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + 'static,
 ) -> impl IntoView {
-    let class = if mobile {
-        "py-2"
-    } else {
-        "hidden lg:block lg:pb-4"
-    };
-    let icon_size = if mobile { "h-5 w-5" } else { "h-4 w-4" };
     view! {
-        <div class=class role="search" aria-label=labels::STOCK_SEARCH_TITLE>
+        <div class="py-2 lg:py-0 lg:pb-4" role="search" aria-label=labels::STOCK_SEARCH_TITLE>
             <form on:submit=on_submit class="w-full">
-                <search_controls::SearchBox icon_size=icon_size>
+                <search_controls::SearchBox icon_size="h-5 w-5 lg:h-4 lg:w-4">
                     <search_controls::SearchTextInput
                         placeholder=labels::search_placeholder(labels::STOCK_SEARCH_TARGET)
                         disabled=Signal::derive(move || loading.get())
