@@ -12,6 +12,7 @@
 //! 1株・1口あたりの金額は列ごとに `unit_price_decimals` で桁をそろえ、
 //! `format_unit_price` で出す(整数のみの列は0桁、最大2桁)。
 
+use crate::ui::labels;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use shared::format::{
@@ -75,7 +76,7 @@ pub fn format_abs_number(value: f64) -> Option<String> {
 /// 数量などの数値(小数2桁・桁区切り)
 pub fn format_number_value(value: f64) -> String {
     match format_abs_number(intl_fixed(value, 2)) {
-        None => "—".to_string(),
+        None => labels::MISSING.to_string(),
         Some(body) if value < 0.0 => format!("-{body}"),
         Some(body) => body,
     }
@@ -93,7 +94,7 @@ pub fn format_currency_beyond_decimal(value: f64) -> String {
     match format_abs_number(intl_fixed(value, 0)) {
         Some(body) if value < 0.0 => format!("-¥{body}"),
         Some(body) => format!("¥{body}"),
-        None => "—".to_string(),
+        None => labels::MISSING.to_string(),
     }
 }
 
@@ -135,7 +136,7 @@ pub fn format_unit_price(value: f64, decimals: u32) -> String {
 fn format_unit_price_beyond_decimal(value: f64, decimals: u32) -> String {
     let rounded = intl_fixed(value, decimals);
     let Some(body) = format_abs_number(rounded) else {
-        return "—".to_string();
+        return labels::MISSING.to_string();
     };
     let (integer, fraction) = body
         .split_once('.')
@@ -151,7 +152,7 @@ fn format_unit_price_beyond_decimal(value: f64, decimals: u32) -> String {
 /// 率(%)
 pub fn format_fixed_percent(value: f64, decimals: u32) -> String {
     if !value.is_finite() {
-        return "—".to_string();
+        return labels::MISSING.to_string();
     }
     f64_to_decimal(value).map_or_else(
         || {
