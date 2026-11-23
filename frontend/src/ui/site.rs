@@ -265,6 +265,16 @@ fn next_menu_index(current: i32, len: usize, delta: i32) -> i32 {
     (current + delta).clamp(0, last.max(0))
 }
 
+fn focused_menu_position(items: &[web_sys::HtmlElement]) -> Option<usize> {
+    let active = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.active_element())
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())?;
+    items
+        .iter()
+        .position(|item| item.is_same_node(Some(&active)))
+}
+
 fn step_menu_focus(items_ref: NodeRef<html::Ul>, focused_index: RwSignal<i32>, delta: i32) {
     let Some(ul) = items_ref.get() else {
         return;
@@ -273,7 +283,10 @@ fn step_menu_focus(items_ref: NodeRef<html::Ul>, focused_index: RwSignal<i32>, d
     if items.is_empty() {
         return;
     }
-    let next = next_menu_index(focused_index.get(), items.len(), delta);
+    let start = focused_menu_position(&items)
+        .and_then(|pos| i32::try_from(pos).ok())
+        .unwrap_or_else(|| focused_index.get());
+    let next = next_menu_index(start, items.len(), delta);
     focused_index.set(next);
     focus_menu_item(&items, usize::try_from(next).unwrap_or(usize::MAX));
 }
@@ -290,17 +303,7 @@ fn cycle_menu_tab(
     if items.is_empty() {
         return;
     }
-    let active = web_sys::window()
-        .and_then(|w| w.document())
-        .and_then(|d| d.active_element())
-        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok());
-    let Some(active) = active else {
-        return;
-    };
-    let Some(pos) = items
-        .iter()
-        .position(|item| item.is_same_node(Some(&active)))
-    else {
+    let Some(pos) = focused_menu_position(&items) else {
         return;
     };
     if ev.shift_key() && pos == 0 {
