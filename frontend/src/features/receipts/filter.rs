@@ -277,9 +277,7 @@ pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Ve
         .collect()
 }
 
-/// ピッカーで選んだ口座は行の口座と完全一致で絞る。query に混ぜた bare token は
-/// ファンド名などの部分一致でも通るため、選択中はここで厳密に落とす。
-/// 自由入力の検索語の振る舞いは変えない
+/// ピッカーの口座選択は行と完全一致で絞る(query の部分一致での混入を防ぐ)
 pub fn filter_by_account_selection(rows: &[ReceiptRow], account: &str) -> Vec<ReceiptRow> {
     let wanted = normalize_display_name(account.trim_matches('"')).to_lowercase();
     if wanted.is_empty() {

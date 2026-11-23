@@ -425,8 +425,7 @@ fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<Fun
         .collect()
 }
 
-/// 「すべて」タブの口座選択肢。株と投信で口座の表記が違う
-/// (株は「特定」、投信は「特定口座」など)ため、表示名で1つにまとめる
+/// 株と投信で表記が違う口座を選択肢の表示名で1つにまとめる
 fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for account in accounts {
@@ -438,7 +437,7 @@ fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<S
     out
 }
 
-/// 「すべて」タブの口座一致。表記違いは同じ選択肢にまとめて比べる
+/// 表記違いの口座も選択肢の表示名で比べる
 fn all_account_matches(account: Option<&str>, selected: &[String]) -> bool {
     account.is_some_and(|account| {
         let display = badge::account_display_name(account);
@@ -475,9 +474,7 @@ fn AllContent(
     let stock_rows_for_filter = stock_rows_for_search.clone();
     let fund_rows_for_filter = fund_rows_for_search.clone();
     let build_rows = move |search: &AssetSearch| -> Vec<UnifiedRow> {
-        // 「すべて」はテキストと口座で絞る。株と投信で口座の表記が違う
-        // (株は「特定」、投信は「特定口座」など)ため、口座は表示名で比べる。
-        // コースの語彙はタブごとに違うためコースの選択条件だけ落とす
+        // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
         let scoped = fund::text_only_search(search);
         let views =
             store::filtered_portfolio_views(&stock_rows_for_filter, &scoped, lookup, generation);
