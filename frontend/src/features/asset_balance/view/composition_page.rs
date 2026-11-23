@@ -15,8 +15,9 @@ use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::amount::Amount;
-use crate::ui::asset_balance::{AssetPageEmpty, AssetPageError, CompositionFrame};
+use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
+use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
@@ -184,7 +185,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                                 .map(fund::fund_view)
                                 .collect();
                             if views.is_empty() && fund_views.is_empty() {
-                                return view! { <AssetPageEmpty title=labels::NO_DATA /> }
+                                return view! { <EmptyPanel title=labels::NO_DATA /> }
                                     .into_any();
                             }
                             view! {
@@ -315,7 +316,7 @@ fn CompositionContent(
                         {labels::COMPOSITION_NOTE_SUFFIX}
                     </SkeletonNote>
                     {if total <= 0.0 {
-                        view! { <AssetPageEmpty title=labels::COMPOSITION_UNAVAILABLE /> }
+                        view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }
                             .into_any()
                     } else {
                         view! {

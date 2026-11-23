@@ -2,7 +2,7 @@
 
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::button::{Button, ButtonVariant};
-use crate::ui::empty_state::EmptyState;
+use crate::ui::empty_state::{EmptyPanel, EmptyState};
 use crate::ui::labels;
 use crate::ui::state::{Alert, AlertVariant, BannerPad, ErrorBanner};
 use leptos::prelude::*;
@@ -43,29 +43,18 @@ pub fn AssetPageError(message: String) -> impl IntoView {
 #[component]
 pub fn AssetEmptyPanel() -> impl IntoView {
     view! {
-        <div class="px-4 py-4 lg:px-0">
-            <EmptyState
-                title=labels::ASSET_EMPTY_TITLE
-                description=labels::ASSET_EMPTY_DESCRIPTION
+        <EmptyPanel
+            title=labels::ASSET_EMPTY_TITLE
+            description=labels::ASSET_EMPTY_DESCRIPTION
+            class="lg:px-0"
+        >
+            <a
+                href="/csv"
+                class="mt-4 inline-flex items-center justify-center rounded-md border border-border-strong bg-surface px-4 py-2 text-body font-bold text-text no-underline hover:border-border-bold hover:bg-surface-sunken"
             >
-                <a
-                    href="/csv"
-                    class="mt-4 inline-flex items-center justify-center rounded-md border border-border-strong bg-surface px-4 py-2 text-body font-bold text-text no-underline hover:border-border-bold hover:bg-surface-sunken"
-                >
-                    {labels::CSV_IMPORT}
-                </a>
-            </EmptyState>
-        </div>
-    }
-}
-
-/// 下層ページが空のとき
-#[component]
-pub fn AssetPageEmpty(title: &'static str) -> impl IntoView {
-    view! {
-        <div class="px-4 py-4">
-            <EmptyState title=title />
-        </div>
+                {labels::CSV_IMPORT}
+            </a>
+        </EmptyPanel>
     }
 }
 

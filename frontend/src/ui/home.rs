@@ -1,7 +1,6 @@
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::card::{Card, CardVariant};
-use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
 use crate::ui::login_prompt::LoginPrompt;
 use crate::ui::more_link::MoreLink;
@@ -56,26 +55,6 @@ pub fn HomeCardError(#[prop(into)] message: String) -> impl IntoView {
             pad=RetryPad::Card
             on_retry=move || session.generation.update(|generation| *generation = generation.next())
         />
-    }
-}
-
-#[component]
-pub fn HomeCardEmpty(
-    #[prop(into)] title: String,
-    #[prop(into, optional)] description: Option<String>,
-    #[prop(optional)] children: Option<Children>,
-) -> impl IntoView {
-    let extra: AnyView = children.map_or_else(|| ().into_any(), |children| children());
-    view! {
-        <div class="px-4 py-4">
-            {match description {
-                Some(description) => view! {
-                    <EmptyState title=title description=description>{extra}</EmptyState>
-                }
-                    .into_any(),
-                None => view! { <EmptyState title=title>{extra}</EmptyState> }.into_any(),
-            }}
-        </div>
     }
 }
 
