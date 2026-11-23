@@ -484,7 +484,7 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
     };
     let price_text = row
         .current_price
-        .map_or_else(|| "—".to_string(), format::format_currency);
+        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let (day_text, day_negative, day_positive) = if row.nav_pending {
         (labels::PENDING_UPDATE.to_string(), false, false)
     } else {
@@ -497,10 +497,10 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
     };
     let average_text = row
         .average_price
-        .map_or_else(|| "—".to_string(), format::format_currency);
+        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let purchase_text = row
         .purchase
-        .map_or_else(|| "—".to_string(), format::format_currency);
+        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let market_text = balance_format::format_row_valuation_amount(row.market);
     let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
     let pnl_rate = balance_format::format_signed_valuation_rate(row.rate, 1);

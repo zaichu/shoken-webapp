@@ -100,7 +100,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                                         }
                                             .into_any()
                                     } else {
-                                        view! { "—" }.into_any()
+                                        view! { {labels::MISSING} }.into_any()
                                     }}
                                 }
                             />
