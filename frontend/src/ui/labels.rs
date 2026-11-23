@@ -354,10 +354,10 @@ pub const CSV_MANAGE_FETCH_BUTTON: &str = "すべて取得";
 pub const CSV_MANAGE_FETCH_RUNNING: &str = "取得中…";
 /// CSV管理: 表ヘッダー「データの種類」
 pub const CSV_MANAGE_COL_KIND: &str = "データの種類";
-/// CSV管理: 表ヘッダー「保存済み（行数)」。件数は5表の COUNT(*) で、
-/// 資産管理は銘柄×口座ごと1件、取引明細は明細1件ごと1件の行数
+/// CSV管理: 表ヘッダー「保存済み(件数)」。件数は5表の COUNT(*) で、
+/// 資産管理は銘柄×口座ごと1件、取引明細は明細1件ごと1件
 /// (backend/src/services/csv/stats.rs の STATS_SQL)
-pub const CSV_MANAGE_COL_COUNT: &str = "保存済み（行数）";
+pub const CSV_MANAGE_COL_COUNT: &str = "保存済み(件数)";
 /// CSV管理: 表ヘッダー「状態」
 pub const CSV_MANAGE_COL_STATUS: &str = "状態";
 /// CSV管理: 表ヘッダーと行のボタンの表示「操作」。押すと再取得・取り込み・
@@ -377,9 +377,9 @@ pub fn csv_manage_status_updated_days_ago(days: i64, date: &str, time: &str) -> 
 /// CSV管理: 古い行に付く読み上げ用の区切り付き「、更新が必要」。
 /// 色だけに頼らないよう、画面外の文字(sr-only)で状態の文面の後に置く
 pub const CSV_MANAGE_STATUS_STALE_SR: &str = "、更新が必要";
-/// CSV管理: 表の下に出す更新目安の注記。残高は当日だけ新しく、
-/// 明細は7日以内が新しい (frontend/src/features/csv_page.rs の CsvKind::is_fresh)
-pub const CSV_MANAGE_FRESHNESS_NOTE: &str = "目安：残高は毎日、明細は7日以内に更新";
+/// CSV管理: 表の下に出す更新目安の注記。資産管理は当日だけ新しく、
+/// 取引明細は7日以内が新しい (frontend/src/features/csv_page.rs の CsvKind::is_fresh)
+pub const CSV_MANAGE_FRESHNESS_NOTE: &str = "目安：資産管理は毎日、取引明細は7日以内に更新";
 /// CSV管理: 状態「取得できず・楽天証券のタブを再読み込みしてください」(赤)
 pub const CSV_MANAGE_STATUS_FAILED: &str = "取得できず・楽天証券のタブを再読み込みしてください";
 /// CSV管理: 状態「取り込まなかった(理由)」(薄い色)
@@ -423,8 +423,8 @@ pub fn csv_manage_delete_confirm_button(total: usize) -> String {
 
 /// ログイン履歴: 設定内の履歴セクションの見出し
 pub const LOGIN_HISTORY_SECTION: &str = "ログイン履歴";
-pub const OPERATION_LOG_SECTION: &str = "操作の記録";
-pub const OPERATION_LOG_EMPTY: &str = "操作の記録はまだありません";
+pub const OPERATION_LOG_SECTION: &str = "削除・ログアウトの記録";
+pub const OPERATION_LOG_EMPTY: &str = "削除・ログアウトの記録はまだありません";
 pub const OPERATION_LOG_CSV_DELETE: &str = "CSVデータの削除";
 pub const OPERATION_LOG_LOGOUT_ALL: &str = "全端末のログアウト";
 pub const OPERATION_LOG_DEVICE_REVOKE: &str = "端末の解除";
@@ -436,7 +436,13 @@ pub const OPERATION_LOG_TARGET_FUND_BALANCES: &str = "保有投資信託";
 pub const OPERATION_LOG_TARGET_ACCOUNT: &str = "アカウント";
 pub const OPERATION_LOG_TARGET_SESSIONS: &str = "すべての端末";
 pub const OPERATION_LOG_TARGET_DEVICE: &str = "端末";
-pub const OPERATION_LOG_COUNT: &str = "件";
+pub fn operation_log_count(operation: &str, count: i64) -> String {
+    match operation {
+        "logout_all" => format!("{count}件をログアウト"),
+        "device_revoke" => format!("{count}件を解除"),
+        _ => format!("{count}行を削除"),
+    }
+}
 /// ログイン履歴: 登録した端末セクションの見出し
 pub const REGISTERED_DEVICES_SECTION: &str = "登録した端末";
 /// ログイン履歴: Cookie を消すと新しい端末になる旨の注意書き
