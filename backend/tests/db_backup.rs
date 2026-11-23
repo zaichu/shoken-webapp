@@ -1,19 +1,21 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use backend::db::{self, Bind, Db, Executor, connect_pool_lazy, run_migrations};
+use backend::db::{self, Bind, Db, Executor, run_migrations};
 use shared::value::UserId;
 use std::fs;
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
 use testcontainers::{ImageExt, runners::AsyncRunner};
 use testcontainers_modules::postgres::Postgres;
 use time::Date;
-use tokio::time::{sleep, timeout};
 use uuid::Uuid;
+
+mod common;
+
+use common::*;
 
 struct Workdir {
     path: PathBuf,
@@ -74,22 +76,6 @@ fn generate_recipient(workdir: &Workdir) -> PathBuf {
     let recipient = workdir.file("recipient.txt");
     fs::write(&recipient, format!("{public_key}\n")).unwrap();
     recipient
-}
-
-async fn connect_with_retry(database_url: &str) -> Db {
-    let pool = connect_pool_lazy(database_url, 4).expect("プールの作成に失敗");
-    for _ in 0..20 {
-        let attempt = timeout(
-            Duration::from_secs(2),
-            db::query("SELECT 1", vec![]).execute(&pool),
-        )
-        .await;
-        if matches!(attempt, Ok(Ok(_))) {
-            return pool;
-        }
-        sleep(Duration::from_millis(500)).await;
-    }
-    panic!("Postgres に接続できませんでした");
 }
 
 async fn seed_dummy(pool: &Db) -> Uuid {
