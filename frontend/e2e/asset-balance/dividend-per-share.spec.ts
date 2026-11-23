@@ -121,7 +121,7 @@ async function columnIndex(table: Locator, label: string) {
 
 test('国内株式の表に1株配当の列があり、1株配当と年間予想配当が整合する', async ({ page }) => {
   await setupMocks(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1680, height: 900 });
   await page.goto('/assetbalance');
   await page.getByTestId('asset-kind-tab-stock').click();
 
@@ -192,7 +192,7 @@ test('「すべて」タブの株式行にも1株配当が出る', async ({ page
 
 test('推定の初回レスポンス後に配当値が表示される(PC)', async ({ page }) => {
   await mockSession(page);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1680, height: 900 });
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ data: STOCKS.slice(0, 1), total: 1, page: 1, per_page: 1000 })),
   );

@@ -189,6 +189,7 @@ test.describe('資産管理のタブ', () => {
   });
 
   test('同じ列の金額は同じ小数桁でそろえる', async ({ page }) => {
+    await page.setViewportSize({ width: 1680, height: 900 });
     await setupMocks(page);
     await page.goto('/assetbalance?tab=stock');
 

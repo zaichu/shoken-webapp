@@ -70,6 +70,24 @@ test.beforeEach(async ({ page }) => {
   await setupAssetBalanceMocks(page);
 });
 
+test('360px では検索欄の案内が切れずに読める', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await gotoAssetBalance(page);
+
+  const fits = await page.getByTestId('asset-search-input-inline').evaluate(
+    (element: HTMLInputElement) => {
+      const style = getComputedStyle(element);
+      const context = document.createElement('canvas').getContext('2d');
+      if (!context) return false;
+      context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const available =
+        element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return context.measureText(element.placeholder).width <= available;
+    },
+  );
+  expect(fits).toBe(true);
+});
+
 test('390px では検索入力とCSV管理へのリンクにそのまま届く', async ({
   page,
 }) => {

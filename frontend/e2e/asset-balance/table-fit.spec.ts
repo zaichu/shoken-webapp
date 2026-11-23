@@ -109,3 +109,56 @@ for (const width of [1024, 1280, 1440, 1920]) {
     }
   });
 }
+
+test('1280px で取得額利回りの見出しと値が切れずに読める', async ({ page }) => {
+  await setupMocks(page);
+  await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
+    route.fulfill(
+      json({
+        items: [
+          {
+            security_code: STOCK_ROWS[0].security_code,
+            dividend_per_share: 22000,
+            status: 'ok',
+          },
+        ],
+      }),
+    ),
+  );
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/assetbalance');
+
+  const table = page.getByTestId('asset-holdings-table');
+  await expect(table).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: '取得額利回り' })).toBeVisible();
+  await expectTableFit(page);
+
+  const geometry = await page.evaluate(() => {
+    const element = document.querySelector('[data-testid="asset-holdings-table"] table')!;
+    const wrapper = element.parentElement!;
+    const header = element.querySelector('thead th:last-child')!;
+    const value = element.querySelector('tbody tr:first-child td:last-child')!;
+    return {
+      boundary: wrapper.getBoundingClientRect().right,
+      headerRight: header.getBoundingClientRect().right,
+      valueRight: value.getBoundingClientRect().right,
+      headerClipped: header.scrollWidth > header.clientWidth + 1,
+      valueClipped: value.scrollWidth > value.clientWidth + 1,
+    };
+  });
+  expect(geometry.headerRight).toBeLessThanOrEqual(geometry.boundary + 1);
+  expect(geometry.valueRight).toBeLessThanOrEqual(geometry.boundary + 1);
+  expect(geometry.headerClipped).toBe(false);
+  expect(geometry.valueClipped).toBe(false);
+  await expect(table.locator('tbody tr').first().locator('td').last()).toContainText('%');
+});
+
+test('取得単価と1株配当の列は広い画面で現れる', async ({ page }) => {
+  await setupMocks(page);
+  await page.setViewportSize({ width: 1680, height: 900 });
+  await page.goto('/assetbalance');
+
+  await expect(page.getByRole('columnheader', { name: '取得単価' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: '1株配当' })).toBeVisible();
+  await expectTableFit(page);
+});
