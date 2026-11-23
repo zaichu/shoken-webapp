@@ -29,6 +29,7 @@ use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::asset_balance::{AssetEmptyPanel, AssetFilteredEmpty};
+use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{FilteredCount, SkeletonNote, SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
@@ -424,6 +425,26 @@ fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<Fun
         .collect()
 }
 
+/// 株と投信で表記が違う口座を選択肢の表示名で1つにまとめる
+fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for account in accounts {
+        let display = badge::account_display_name(account).to_string();
+        if !out.iter().any(|item| item == &display) {
+            out.push(display);
+        }
+    }
+    out
+}
+
+/// 表記違いの口座も選択肢の表示名で比べる
+fn all_account_matches(account: Option<&str>, selected: &[String]) -> bool {
+    account.is_some_and(|account| {
+        let display = badge::account_display_name(account);
+        selected.iter().any(|item| item == display)
+    })
+}
+
 #[component]
 fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,
@@ -448,30 +469,33 @@ fn AllContent(
         let dates = stock_price_dates(&stock_rows_for_search);
         format::price_date_representative(dates.into_iter()).map(str::to_string)
     };
+    let stock_rows_for_options = stock_rows_for_search.clone();
+    let fund_rows_for_options = fund_rows_for_search.clone();
+    let stock_rows_for_filter = stock_rows_for_search.clone();
+    let fund_rows_for_filter = fund_rows_for_search.clone();
     let build_rows = move |search: &AssetSearch| -> Vec<UnifiedRow> {
-        // 「すべて」はテキストのみ。口座・コースの選択条件はタブごとに語彙が
-        // 違うためここでは使わない(テキストは株の口座・ファンド口座も部分一致する)
-        let text_search = fund::text_only_search(search);
-        let views = store::filtered_portfolio_views(
-            &stock_rows_for_search,
-            &text_search,
-            lookup,
-            generation,
-        );
+        // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
+        let scoped = fund::text_only_search(search);
+        let views =
+            store::filtered_portfolio_views(&stock_rows_for_filter, &scoped, lookup, generation);
         let dividend_maps = dividends.get();
         let mut rows: Vec<UnifiedRow> = views
             .iter()
             .map(|view| asset_columns::unified_from_stock(view, &dividend_maps))
             .collect();
         asset_columns::mark_stock_date_outliers(&mut rows, stock_date_rep.as_deref());
-        let fund_rows: Vec<UnifiedRow> =
-            fund::filter_fund_rows(&fund_rows_for_search, &text_search)
-                .into_iter()
-                .map(fund::fund_view)
-                .map(|view| asset_columns::unified_from_fund(&view))
-                .collect();
+        let fund_rows: Vec<UnifiedRow> = fund::filter_fund_rows(&fund_rows_for_filter, &scoped)
+            .into_iter()
+            .map(fund::fund_view)
+            .map(|view| asset_columns::unified_from_fund(&view))
+            .collect();
         rows.extend(fund_rows);
-        rows
+        if search.accounts.is_empty() {
+            return rows;
+        }
+        rows.into_iter()
+            .filter(|row| all_account_matches(row.account.as_deref(), &search.accounts))
+            .collect()
     };
     let initial = build_rows(&search.get_untracked());
     search_count.set((initial.len(), total_count));
@@ -518,7 +542,11 @@ fn AllContent(
     let profit_rate = profit_rate(profit, purchase);
     let empty = total_count == 0;
     let filtered_count = filtered_count(search, search_count);
-    let account_options = Memo::new(|_| Vec::<String>::new());
+    let account_options = Memo::new(move |_| {
+        let mut accounts = search::stock_accounts(&stock_rows_for_options);
+        accounts.extend(fund::fund_accounts(&fund_rows_for_options));
+        all_account_options(accounts.iter().map(String::as_str))
+    });
     let course_options = Memo::new(|_| Vec::<String>::new());
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -543,7 +571,7 @@ fn AllContent(
                     search=search
                     search_count=search_count
                     placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[]
+                    conditions=&[ConditionKind::Account]
                     account_options=account_options
                     course_options=course_options
                 />
@@ -551,7 +579,7 @@ fn AllContent(
                     search=search
                     search_count=search_count
                     placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[]
+                    conditions=&[ConditionKind::Account]
                     account_options=account_options
                     course_options=course_options
                     sort_options=&FundSortKey::MERGED
@@ -700,6 +728,25 @@ mod tests {
         assert_eq!(apply_order(&rows, vec![2, 0]), vec!["c", "a"]);
         let empty: Vec<String> = Vec::new();
         assert!(apply_order(&empty, Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn all_account_options_merges_stock_and_fund_spellings() {
+        assert_eq!(
+            all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
+            ["特定".to_string(), "NISA".to_string()]
+        );
+        assert!(all_account_options([]).is_empty());
+    }
+
+    #[test]
+    fn all_account_matches_uses_display_name() {
+        let selected = ["特定".to_string()];
+        assert!(all_account_matches(Some("特定"), &selected));
+        assert!(all_account_matches(Some("特定口座"), &selected));
+        assert!(!all_account_matches(Some("NISA"), &selected));
+        assert!(!all_account_matches(None, &selected));
+        assert!(!all_account_matches(Some("特定"), &[]));
     }
 
     #[test]

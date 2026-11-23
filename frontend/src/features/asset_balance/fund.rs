@@ -172,7 +172,7 @@ impl AssetSearch {
 }
 
 /// テキストだけの検索条件。口座・コースの選択肢はタブごとに語彙が違うため、
-/// 「すべて」の絞り込みやタブ切替の直後はテキストのみ引き継ぐ
+/// タブ切替の直後はテキストのみ引き継ぐ
 pub(crate) fn text_only_search(search: &AssetSearch) -> AssetSearch {
     AssetSearch {
         text: search.text.clone(),

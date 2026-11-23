@@ -145,7 +145,7 @@ fn tab_filters_keep_distinct_amount_and_category_rules() {
             }
         );
         assert_eq!(tab.product_category(), tab == ReceiptsTab::Dividend);
-        assert_eq!(tab.account_category(), tab != ReceiptsTab::MutualFund);
+        assert!(tab.account_category());
         assert!(
             config.year_search
                 && config.year_month_search

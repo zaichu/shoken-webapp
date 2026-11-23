@@ -78,12 +78,13 @@ pub(crate) fn ReceiptSearchCount(
 ) -> impl IntoView {
     let count = Memo::new(move |_| match store.tab_state(tab.get()) {
         TabState::Ready(data) => {
-            let query = store.search.with(|s| s.query.clone());
+            let (query, account) = store
+                .search
+                .with(|s| (s.query.clone(), s.selected_queries.accounts.clone()));
+            let rows = filter::filter_receipts(tab.get(), &data.rows, &query);
+            let rows = filter::filter_by_account_selection(&rows, &account);
             let total = data.total.unwrap_or(data.rows.len());
-            Some((
-                filter::filter_receipts(tab.get(), &data.rows, &query).len(),
-                total,
-            ))
+            Some((rows.len(), total))
         }
         _ => None,
     });

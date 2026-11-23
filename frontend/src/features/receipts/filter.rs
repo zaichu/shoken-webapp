@@ -277,6 +277,18 @@ pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Ve
         .collect()
 }
 
+/// ピッカーの口座選択は行と完全一致で絞る(query の部分一致での混入を防ぐ)
+pub fn filter_by_account_selection(rows: &[ReceiptRow], account: &str) -> Vec<ReceiptRow> {
+    let wanted = normalize_display_name(account.trim_matches('"')).to_lowercase();
+    if wanted.is_empty() {
+        return rows.to_vec();
+    }
+    rows.iter()
+        .filter(|row| normalize_display_name(row.account()).to_lowercase() == wanted)
+        .cloned()
+        .collect()
+}
+
 pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategories {
     let mut sorted = rows.to_vec();
     sorted.sort_by(|a, b| b.date().cmp(a.date()));

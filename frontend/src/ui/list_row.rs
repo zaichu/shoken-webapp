@@ -25,6 +25,26 @@ fn row_body(
     }
 }
 
+fn row_chevron() -> impl IntoView {
+    view! {
+        <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
+    }
+}
+
+fn tappable_row(
+    name: impl IntoView + 'static,
+    primary: impl IntoView + 'static,
+    meta: impl IntoView + 'static,
+    secondary: Option<impl IntoView + 'static>,
+) -> impl IntoView {
+    view! {
+        <span class="flex min-w-0 items-center gap-2">
+            <span class="min-w-0 flex-1">{row_body(name, primary, meta, secondary)}</span>
+            {row_chevron()}
+        </span>
+    }
+}
+
 #[component]
 pub fn ListRow(
     name: impl IntoView + 'static,
@@ -51,7 +71,7 @@ pub fn ListRowButton(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {row_body(name, primary, meta, Some(secondary))}
+            {tappable_row(name, primary, meta, Some(secondary))}
         </Button>
     }
 }
@@ -71,7 +91,7 @@ pub fn ListRowButtonWithoutSecondary(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {row_body(name, primary, meta, None::<()>)}
+            {tappable_row(name, primary, meta, None::<()>)}
         </Button>
     }
 }
@@ -86,7 +106,7 @@ pub fn ListRowLink(
 ) -> impl IntoView {
     view! {
         <a class="list-row-action" href=href>
-            {row_body(name, primary, meta, Some(secondary))}
+            {tappable_row(name, primary, meta, Some(secondary))}
         </a>
     }
 }
