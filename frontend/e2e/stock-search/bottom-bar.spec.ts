@@ -86,15 +86,22 @@ test('スマホで検索は銘柄結果より上に1つだけある', async ({ p
   expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(stockBox!.y);
 
   const topmost = await page.evaluate(() => {
-    const nav = document.querySelector('nav[aria-label="メインナビゲーション"]');
-    const navTop = nav?.getBoundingClientRect().top ?? window.innerHeight;
+    const nav = [...document.querySelectorAll('nav[aria-label="メインナビゲーション"]')].find(
+      (el) => el.getBoundingClientRect().height > 0,
+    );
+    if (!nav) return { found: false, nullHit: false, inSearch: false, overlaid: false };
+    const navTop = nav.getBoundingClientRect().top;
     const el = document.elementFromPoint(window.innerWidth / 2, navTop - 2);
-    if (el === null) return { inSearch: false, overlaid: false };
+    if (el === null) return { found: true, nullHit: true, inSearch: false, overlaid: false };
     return {
+      found: true,
+      nullHit: false,
       inSearch: el.closest('[role="search"]') !== null,
       overlaid: getComputedStyle(el).position === 'sticky' || getComputedStyle(el).position === 'fixed',
     };
   });
+  expect(topmost.found).toBe(true);
+  expect(topmost.nullHit).toBe(false);
   expect(topmost.inSearch).toBe(false);
   expect(topmost.overlaid).toBe(false);
 });
