@@ -13,7 +13,6 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use leptos::prelude::*;
-use shared::normalize;
 
 #[component]
 pub(crate) fn StockSearchPage() -> impl IntoView {
@@ -266,7 +265,15 @@ fn SearchPageBody(
                         .into_any()
                 }
                 SearchBodyState::Initial => {
-                    view! { <EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE /> }.into_any()
+                    view! {
+                        <stock_search::EmptySearch
+                            title=labels::STOCK_SEARCH_INITIAL_TITLE
+                            description=super::holding::empty_search_description(
+                                labels::STOCK_SEARCH_INITIAL_TITLE,
+                            )
+                        />
+                    }
+                        .into_any()
                 }
                 SearchBodyState::Loading => {
                     view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
@@ -299,7 +306,13 @@ fn BalanceFailedBody(
 ) -> impl IntoView {
     view! {
         <stock_search::BalanceError message=message on_retry=on_retry_balances />
-        {stock.map(|stock| view! { <StockInfo stock=stock /> })}
+        {stock.map(|stock| {
+            let name = super::holding::stock_display_name(&stock);
+            let meta = super::holding::stock_meta(&stock);
+            let links = super::holding::stock_link_urls(&stock.code);
+            let code = stock.code;
+            view! { <stock_search::StockInfoCard name=name code=code meta=meta links=links /> }
+        })}
     }
 }
 
@@ -309,8 +322,12 @@ fn FoundBody(
     holding: Option<HoldingGroup>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
+    let name = super::holding::stock_display_name(&stock);
+    let meta = super::holding::stock_meta(&stock);
+    let links = super::holding::stock_link_urls(&stock.code);
+    let code = stock.code;
     view! {
-        <StockInfo stock=stock />
+        <stock_search::StockInfoCard name=name code=code meta=meta links=links />
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
     }
 }
@@ -319,89 +336,47 @@ fn FoundBody(
 fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     view! {
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
-        <EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
-    }
-}
-
-fn empty_search_description(title: &str) -> &'static str {
-    if title == labels::STOCK_SEARCH_INITIAL_TITLE {
-        labels::STOCK_SEARCH_INITIAL_HINT
-    } else {
-        labels::STOCK_SEARCH_NO_RESULT_HINT
-    }
-}
-
-#[component]
-fn EmptySearch(title: &'static str) -> impl IntoView {
-    let description = empty_search_description(title);
-    view! {
-        <stock_search::EmptySearch title=title description=description />
-    }
-}
-
-#[component]
-fn StockInfo(stock: Stock) -> impl IntoView {
-    let meta = [
-        (
-            labels::STOCK_SEARCH_META_MARKET,
-            stock.market_category.clone(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_INDUSTRY_33,
-            stock.industry_category_33.clone().unwrap_or_default(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_INDUSTRY_17,
-            stock.industry_category_17.clone().unwrap_or_default(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_SIZE,
-            stock.size_category.clone().unwrap_or_default(),
-        ),
-    ];
-    let name = normalize::normalize_display_name(&stock.name);
-    let links = super::holding::stock_link_urls(&stock.code);
-    view! {
-        <stock_search::StockInfoCard name=name code=stock.code meta=meta links=links />
+        <stock_search::EmptySearch
+            title=labels::STOCK_SEARCH_NOT_FOUND_TITLE
+            description=super::holding::empty_search_description(
+                labels::STOCK_SEARCH_NOT_FOUND_TITLE,
+            )
+        />
     }
 }
 
 /// 結果カードの上に出す保有情報。口座が複数ある銘柄は合計の下に口座ごとを並べる。
-/// 取得単価は口座ごとにだけ出す
+/// 取得単価は口座ごとにだけ出す。タイル文言の組み立ては `super::holding` が持ち、
+/// ここでは器(`ui::stock_search`・タイル)への並べ方だけ決める
 #[component]
 fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> impl IntoView {
-    let multi = group.rows.len() > 1;
-    let badges: Vec<Option<String>> = group.rows.iter().map(|row| row.account.clone()).collect();
     view! {
         <stock_search::HoldingSection>
             {move || {
                 // 配当は保有一覧より遅れて届くため、ここで読み直してタイルを作り直す
-                let maps = dividends.get();
-                let total = super::holding::HoldingTilesData::total(&group, &maps);
-                if multi {
-                    let accounts = group
-                        .rows
-                        .iter()
-                        .map(|row| super::holding::HoldingTilesData::account(row, &group, &maps))
-                        .zip(badges.clone())
-                        .map(|(data, badge)| {
+                let data = super::holding::holding_section_data(&group, &dividends.get());
+                if data.multi {
+                    let accounts = data
+                        .accounts
+                        .into_iter()
+                        .map(|(account, tiles)| {
                             view! {
-                                <stock_search::HoldingAccount account=badge>
-                                    <HoldingTilesView data=data />
+                                <stock_search::HoldingAccount account=account>
+                                    <HoldingTilesView data=tiles />
                                 </stock_search::HoldingAccount>
                             }
                         })
                         .collect_view();
                     view! {
                         <stock_search::HoldingTotalHeading />
-                        <HoldingTilesView data=total />
+                        <HoldingTilesView data=data.total />
                         <stock_search::HoldingAccounts>
                             {accounts}
                         </stock_search::HoldingAccounts>
                     }
                         .into_any()
                 } else {
-                    view! { <HoldingTilesView data=total /> }.into_any()
+                    view! { <HoldingTilesView data=data.total /> }.into_any()
                 }
             }}
         </stock_search::HoldingSection>
