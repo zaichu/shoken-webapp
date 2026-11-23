@@ -1,5 +1,44 @@
 use super::port::{Event, ProgressState};
 use super::*;
+use crate::features::receipts::ReceiptsTab;
+
+#[test]
+fn kind_table_covers_all_kinds_in_order() {
+    assert_eq!(CsvKind::ALL.len(), 5);
+    for (position, kind) in CsvKind::ALL.into_iter().enumerate() {
+        assert_eq!(kind.index(), position);
+    }
+}
+
+#[test]
+fn kind_table_routes_receipts_kinds() {
+    assert_eq!(import::receipts_tab_of(CsvKind::AssetBalance), None);
+    assert_eq!(import::receipts_tab_of(CsvKind::FundBalance), None);
+    assert_eq!(
+        import::receipts_tab_of(CsvKind::Dividend),
+        Some(ReceiptsTab::Dividend)
+    );
+    assert_eq!(
+        import::receipts_tab_of(CsvKind::DomesticStock),
+        Some(ReceiptsTab::DomesticStock)
+    );
+    assert_eq!(
+        import::receipts_tab_of(CsvKind::MutualFund),
+        Some(ReceiptsTab::MutualFund)
+    );
+}
+
+#[test]
+fn kind_table_wires_format_hint_of_each_kind() {
+    let content = "123,456\n789,012\n";
+    for kind in CsvKind::ALL {
+        assert_eq!(guard::inspect(kind, content), Some(SkipReason::Columns));
+        assert!(
+            import::columns_failure_reason(kind, content).contains("対応形式"),
+            "{kind:?}"
+        );
+    }
+}
 
 #[test]
 fn kind_round_trip() {
