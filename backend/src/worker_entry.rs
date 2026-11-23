@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::sync::Arc;
 
 use axum::{Router, http::StatusCode, http::header, middleware, routing::get};
@@ -239,6 +240,15 @@ fn log_cron_outcome(
     }
 }
 
+async fn run_cron_step<Fut>(step: CronStep, label: &str, ran: &mut bool, task: Fut)
+where
+    Fut: Future<Output = Result<Option<usize>, Error>>,
+{
+    let timer = CronTimer::start();
+    let outcome = task.await;
+    *ran |= log_cron_outcome(step, label, outcome, timer.elapsed_ms());
+}
+
 // 同じ分の cron は1回にまとまって届くため振り分けない
 #[event(scheduled)]
 async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
@@ -259,89 +269,57 @@ async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
         log_db_access_state(&state).await;
     }
     let mut ran = false;
-    {
-        let timer = CronTimer::start();
-        let outcome = drain_dividend_cache(&state).await;
-        ran |= log_cron_outcome(
-            CronStep::DividendCache,
-            "配当キャッシュ消化",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome: Result<Option<usize>, Error> =
-            if stock_price::should_refresh_at(event.schedule()) {
-                refresh_stock_prices(&env, &state).await.map(Some)
-            } else {
-                Ok(None)
-            };
-        ran |= log_cron_outcome(
-            CronStep::StockPrice,
-            "現在値更新",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome: Result<Option<usize>, Error> =
-            if fund_price::should_fund_refresh_at(event.schedule()) {
-                refresh_fund_prices(&env, &state).await.map(Some)
-            } else {
-                Ok(None)
-            };
-        ran |= log_cron_outcome(
-            CronStep::FundPrice,
-            "基準価額更新",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome = refresh_stock_master(&state, event.schedule()).await;
-        ran |= log_cron_outcome(
-            CronStep::StockMaster,
-            "銘柄マスタ更新",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome = prune_login_events(&state).await;
-        ran |= log_cron_outcome(
-            CronStep::LoginEvents,
-            "ログイン履歴削除",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome = prune_login_notify_views(&state).await;
-        ran |= log_cron_outcome(
-            CronStep::LoginNotifyViews,
-            "通知トークン・閲覧記録削除",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
-    {
-        let timer = CronTimer::start();
-        let outcome = crate::services::operation_log::prune(&state.pool)
+    run_cron_step(
+        CronStep::DividendCache,
+        "配当キャッシュ消化",
+        &mut ran,
+        drain_dividend_cache(&state),
+    )
+    .await;
+    run_cron_step(CronStep::StockPrice, "現在値更新", &mut ran, async {
+        if stock_price::should_refresh_at(event.schedule()) {
+            refresh_stock_prices(&env, &state).await.map(Some)
+        } else {
+            Ok(None)
+        }
+    })
+    .await;
+    run_cron_step(CronStep::FundPrice, "基準価額更新", &mut ran, async {
+        if fund_price::should_fund_refresh_at(event.schedule()) {
+            refresh_fund_prices(&env, &state).await.map(Some)
+        } else {
+            Ok(None)
+        }
+    })
+    .await;
+    run_cron_step(
+        CronStep::StockMaster,
+        "銘柄マスタ更新",
+        &mut ran,
+        refresh_stock_master(&state, event.schedule()),
+    )
+    .await;
+    run_cron_step(
+        CronStep::LoginEvents,
+        "ログイン履歴削除",
+        &mut ran,
+        prune_login_events(&state),
+    )
+    .await;
+    run_cron_step(
+        CronStep::LoginNotifyViews,
+        "通知トークン・閲覧記録削除",
+        &mut ran,
+        prune_login_notify_views(&state),
+    )
+    .await;
+    run_cron_step(CronStep::OperationLogs, "操作記録削除", &mut ran, async {
+        crate::services::operation_log::prune(&state.pool)
             .await
             .map(|count| Some(usize::try_from(count).unwrap_or(usize::MAX)))
-            .map_err(|e| Error::RustError(e.to_string()));
-        ran |= log_cron_outcome(
-            CronStep::OperationLogs,
-            "操作記録削除",
-            outcome,
-            timer.elapsed_ms(),
-        );
-    }
+            .map_err(|e| Error::RustError(e.to_string()))
+    })
+    .await;
     if !ran {
         console_log!("{}", cron_log::format_cron_noop(total.elapsed_ms()));
     }
