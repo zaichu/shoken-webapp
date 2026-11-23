@@ -80,28 +80,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      checks: write
-      issues: write
     steps:
       # SHA pin: actions/checkout@v7
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - name: Read ignored advisories
-        id: ignore
-        run: |
-          echo "backend=$(grep -oE 'RUSTSEC-[0-9]{4}-[0-9]{4}' .cargo/audit.toml | paste -sd, -)" >> "$GITHUB_OUTPUT"
-          echo "frontend=$(grep -oE 'RUSTSEC-[0-9]{4}-[0-9]{4}' frontend/.cargo/audit.toml | paste -sd, -)" >> "$GITHUB_OUTPUT"
+      # SHA pin: actions-rust-lang/setup-rust-toolchain@v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+      - name: Install cargo-audit
+        run: cargo install --locked cargo-audit
+      # 素の cargo audit は脆弱性があるときだけ非ゼロ終了し、unmaintained 等の警告では
+      # 終了コード 0 のまま通す。audit.toml の ignore 指定は自動で読まれる。
       - name: Run cargo audit (backend)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0 https://github.com/rustsec/audit-check/releases/tag/v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: .
-          ignore: ${{ steps.ignore.outputs.backend }}
+        run: cargo audit
       - name: Run cargo audit (frontend)
-        uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0 https://github.com/rustsec/audit-check/releases/tag/v2.0.0
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          working-directory: frontend
-          ignore: ${{ steps.ignore.outputs.frontend }}
+        working-directory: frontend
+        run: cargo audit
 
   npm-audit:
     name: npm audit (Node.js)
