@@ -242,6 +242,34 @@ fn composition_sources_map_stock_and_fund_rows() {
 }
 
 #[test]
+fn composition_sources_keep_fixed_sub_per_product() {
+    let views = vec![composition_stock(
+        "9936",
+        "架空食品",
+        Some("特定"),
+        Some("1"),
+    )];
+    let funds = vec![
+        composition_fund("ファンドA", "特定", Some("再投資型")),
+        composition_fund("ファンドB", "特定", None),
+    ];
+    let sources = composition_sources(&views, &funds);
+    assert_eq!(sources[0].sub, "9936");
+    assert_eq!(sources[1].sub, "再投資型");
+    assert_eq!(sources[2].sub, crate::ui::labels::FETCH_UNAVAILABLE);
+    assert!(!sources[2].sub.is_empty());
+}
+
+#[test]
+fn composition_amounts_use_integer_yen_like_other_totals() {
+    let total = crate::features::asset_balance::format_valuation_amount(Some(51_387_875.56));
+    assert!(!total.contains('.'));
+    assert!(total.contains("51,387,876"));
+    let row = crate::features::asset_balance::format_row_valuation_amount(Some(12_345.67));
+    assert!(!row.contains('.'));
+}
+
+#[test]
 fn composition_entries_group_by_product_type_not_by_code() {
     let (sources, basis) = mixed_sources();
     let product = composition_entries(&sources, CompositionGroup::Product, &basis);

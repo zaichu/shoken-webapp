@@ -311,7 +311,7 @@ fn CompositionContent(
                 };
                 view! {
                     <SkeletonNote note=labels::composition_basis_note(current_basis.label())>
-                        <Amount text=balance_format::format_amount(total) />
+                        <Amount text=balance_format::format_valuation_amount(Some(total)) />
                         {labels::COMPOSITION_NOTE_SUFFIX}
                     </SkeletonNote>
                     {if total <= 0.0 {
@@ -355,7 +355,7 @@ fn CompositionContent(
                                                     || view! { {missing_primary.clone()} }.into_any(),
                                                     |value| view! {
                                                         <Amount
-                                                            text=format::format_currency(value)
+                                                            text=balance_format::format_row_valuation_amount(Some(value))
                                                         />
                                                     }.into_any(),
                                                 )
@@ -406,7 +406,7 @@ fn CompositionContent(
                                                                 || view! { {static_primary_missing.clone()} }.into_any(),
                                                                 |value| view! {
                                                                     <Amount
-                                                                        text=format::format_currency(value)
+                                                                        text=balance_format::format_row_valuation_amount(Some(value))
                                                                     />
                                                                 }.into_any(),
                                                             )
