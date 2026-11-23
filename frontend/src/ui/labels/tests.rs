@@ -340,6 +340,36 @@ fn collect_japanese_entries() -> Vec<String> {
     entries
 }
 
+fn collect_missing_entries() -> Vec<String> {
+    let mut files = Vec::new();
+    collect_rs_files(&source_root(), &mut files);
+    files.sort();
+    let mut entries = Vec::new();
+    for file in files {
+        if is_glossary_file(&file) || is_csv_input_file(&file) {
+            continue;
+        }
+        let relative = file.trim_prefix(source_root());
+        if is_test_code_path(relative) {
+            continue;
+        }
+        let source = std::fs::read_to_string(&file).expect("ソースを読める");
+        let blanked = blank_cfg_test_regions(&source);
+        for (literal, _) in string_literals_with_lines(&blanked) {
+            if !literal.contains(MISSING) {
+                continue;
+            }
+            entries.push(format!(
+                "{}\t{}",
+                relative.to_string_lossy().replace('\\', "/"),
+                literal
+            ));
+        }
+    }
+    entries.sort();
+    entries
+}
+
 /// 禁止語の当たり判定。「受取」は分配金コースの「受取型」を除く。
 /// 「損益」は単独だけを止め評価損益・実現損益の複合語は通す
 fn is_forbidden_hit(literal: &str, term: &str) -> bool {
@@ -472,6 +502,16 @@ fn no_japanese_literals_outside_glossary() {
     assert!(
         actual.is_empty(),
         "用語集の外に日本語の直書きがあります。ui/labels.rs に移してください:\n{}",
+        actual.join("\n")
+    );
+}
+
+#[test]
+fn no_missing_placeholder_outside_glossary() {
+    let actual = collect_missing_entries();
+    assert!(
+        actual.is_empty(),
+        "値なし表示は labels::MISSING を使ってください:\n{}",
         actual.join("\n")
     );
 }

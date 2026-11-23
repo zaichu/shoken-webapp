@@ -136,7 +136,7 @@ pub fn StockInfoCard(
                             .into_iter()
                             .map(|(label, value)| {
                                 let display = if value.is_empty() {
-                                    "—".to_string()
+                                    labels::MISSING.to_string()
                                 } else {
                                     value
                                 };
