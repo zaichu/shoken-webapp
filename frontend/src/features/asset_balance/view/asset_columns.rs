@@ -5,7 +5,8 @@ use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
-use crate::features::asset_balance::portfolio::{SortKey, SortOrder, compare_sort_values};
+use crate::features::asset_balance::portfolio;
+use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::DayChangeNote;
@@ -300,7 +301,7 @@ pub(crate) fn sort_unified(rows: &[UnifiedRow], key: FundSortKey, order: SortOrd
     };
     let mut indexed: Vec<usize> = (0..rows.len()).collect();
     indexed.sort_by(|&a, &b| {
-        compare_sort_values(
+        portfolio::compare_sort_values(
             value(&rows[a]),
             value(&rows[b]),
             order,

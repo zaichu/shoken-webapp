@@ -1,8 +1,8 @@
 //! 投資信託の保有残高。国内株式(資産残高)と同じ画面に乗せるため、
 //! 行の読み出し・絞り込み・並べ替え・合計はここにまとめる
 
+use super::portfolio;
 use super::portfolio::SortOrder;
-use super::portfolio::compare_sort_values;
 use crate::api::dto::{FundBalance, FundPriceSource};
 use crate::features::asset_balance::format;
 use crate::support::csv_flow::CsvChunking;
@@ -307,7 +307,7 @@ pub(crate) fn sort_fund_views(
 ) -> Vec<usize> {
     let mut indexed: Vec<usize> = (0..views.len()).collect();
     indexed.sort_by(|&a, &b| {
-        compare_sort_values(
+        portfolio::compare_sort_values(
             Some(sort_key_value(&views[a], key)),
             Some(sort_key_value(&views[b], key)),
             order,
