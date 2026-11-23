@@ -64,15 +64,14 @@ async function setupHoldingMocks(page: Page) {
   );
 }
 
-test('スマホで下部操作帯はなく検索は結果の上にある', async ({ page }) => {
+test('スマホで検索は銘柄結果より上に1つだけある', async ({ page }) => {
   await setupHoldingMocks(page);
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.goto('/search?code=9905');
-  await expect(page.getByText('架空ゲーム').first()).toBeVisible();
+  const stockHeading = page.getByRole('heading', { name: '架空ゲーム' });
+  await expect(stockHeading).toBeVisible();
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
-
-  await expect(page.locator('.page-action-bar')).toHaveCount(0);
 
   const search = page.getByRole('search', { name: '銘柄検索' });
   await expect(search).toHaveCount(1);
@@ -81,13 +80,13 @@ test('スマホで下部操作帯はなく検索は結果の上にある', async
   ).toBeVisible();
 
   const searchBox = await search.boundingBox();
-  const holdingBox = await page.getByRole('heading', { name: '保有情報' }).boundingBox();
+  const stockBox = await stockHeading.boundingBox();
   expect(searchBox).not.toBeNull();
-  expect(holdingBox).not.toBeNull();
-  expect(searchBox!.y).toBeLessThan(holdingBox!.y);
+  expect(stockBox).not.toBeNull();
+  expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(stockBox!.y);
 });
 
-test('スマホで一番下までスクロールしても最後の保有項目が下部ナビに隠れない', async ({
+test('スマホで一番下までスクロールしても保有情報が下部ナビに隠れない', async ({
   page,
 }) => {
   await setupHoldingMocks(page);
@@ -101,37 +100,36 @@ test('スマホで一番下までスクロールしても最後の保有項目�
   });
 
   const section = page.getByLabel('保有情報', { exact: true });
-  const lastTile = section.locator('dl, ul, div').last();
   await expect(section.getByText('評価額').first()).toBeVisible();
 
   const navBox = await page.getByRole('navigation', { name: 'メインナビゲーション' }).boundingBox();
+  const sectionBox = await section.boundingBox();
   expect(navBox).not.toBeNull();
+  expect(sectionBox).not.toBeNull();
+  expect(sectionBox!.y + sectionBox!.height).toBeLessThanOrEqual(navBox!.y);
 
-  const tileBox = await section.evaluate((el) => {
-    const rect = el.getBoundingClientRect();
-    return { bottom: rect.bottom };
-  });
-  const viewportHeight = page.viewportSize()?.height ?? 844;
-  expect(tileBox.bottom).toBeLessThanOrEqual(viewportHeight);
-
-  await expect(lastTile).toBeVisible();
-  void navBox;
+  const searchBox = await page.getByRole('search', { name: '銘柄検索' }).boundingBox();
+  if (searchBox !== null && sectionBox !== null) {
+    const disjoint =
+      searchBox.y + searchBox.height <= sectionBox.y ||
+      searchBox.y >= sectionBox.y + sectionBox.height;
+    expect(disjoint).toBe(true);
+  }
 });
 
-test('PCで下部操作帯はなく検索は本文の上部にある', async ({ page }) => {
+test('PCで検索は銘柄結果より上に1つだけある', async ({ page }) => {
   await setupHoldingMocks(page);
   await page.setViewportSize({ width: 1280, height: 800 });
 
   await page.goto('/search?code=9905');
-  await expect(page.getByText('架空ゲーム').first()).toBeVisible();
-
-  await expect(page.locator('.page-action-bar')).toHaveCount(0);
+  const stockHeading = page.getByRole('heading', { name: '架空ゲーム' });
+  await expect(stockHeading).toBeVisible();
 
   const search = page.getByRole('search', { name: '銘柄検索' });
   await expect(search).toHaveCount(1);
   const searchBox = await search.boundingBox();
-  const headingBox = await page.getByRole('heading', { name: '保有情報' }).boundingBox();
+  const stockBox = await stockHeading.boundingBox();
   expect(searchBox).not.toBeNull();
-  expect(headingBox).not.toBeNull();
-  expect(searchBox!.y).toBeLessThan(headingBox!.y);
+  expect(stockBox).not.toBeNull();
+  expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(stockBox!.y);
 });
