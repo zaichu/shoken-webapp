@@ -7,6 +7,7 @@ pub mod domain;
 pub mod domestic_stock;
 pub mod encoding;
 pub mod fund_balance;
+pub mod fund_balance_summary;
 pub mod fund_price;
 pub mod jquants;
 pub mod login_event;

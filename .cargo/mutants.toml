@@ -50,6 +50,16 @@ exclude_re = [
     # 国内株式の集計 SQL は services/domestic_stock.rs の
     # test_search_summary_matches_frontend_daily_tax_calculation(Docker)で値を検証済み
     "backend/src/services/domestic_stock\\.rs.*fetch_summary",
+    # 投信残高の集計 SQL は services/fund_balance_summary.rs に移しただけで中身は不変。
+    # DB 境界(結合テストは #[ignore] のため --lib 評価では観測不可。
+    # 集計値・件数は tests/db_price.rs::fund_summary_sums_only_latest_rows、
+    # 自動更新の状態は fund_nav_status_counts_fetched_failed_and_pending /
+    # fund_nav_status_without_failure_has_no_reason /
+    # fund_nav_status_failure_reason_prefers_latest_and_isolates_users(Docker)で検証済み。
+    # Search 側は委譲だけのため本体側の除外と合わせて fund_balance.rs も除外する)
+    "backend/src/services/fund_balance_summary\\.rs.*fetch_summary",
+    "backend/src/services/fund_balance_summary\\.rs.*fetch_nav_status",
+    "backend/src/services/fund_balance\\.rs.*fetch_summary",
     # 配当の集計 fetch_aggregates は DB 境界(結合テストは #[ignore] のため --lib 評価では観測不可。
     # ARRAY_AGG 除去後の DISTINCT ON 分割の等価性は使い捨て DB での新旧 SQL 比較と
     # tests/db_bulk.rs::search_facets_group_by_domain_fields(Docker)で検証済み)
