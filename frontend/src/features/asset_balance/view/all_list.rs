@@ -171,7 +171,7 @@ pub fn AssetMergedTable(
                                                 }
                                                     .into_any()
                                             } else {
-                                                view! { "—" }.into_any()
+                                                view! { {labels::MISSING} }.into_any()
                                             }}
                                         </td>
                                     </tr>
@@ -286,7 +286,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                         }
                                             .into_any()
                                     } else {
-                                        view! { "—" }.into_any()
+                                        view! { {labels::MISSING} }.into_any()
                                     }}
                                 }
                             />
