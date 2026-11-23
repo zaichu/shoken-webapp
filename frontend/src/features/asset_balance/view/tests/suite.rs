@@ -946,7 +946,12 @@ fn oldest_combined_as_of_picks_oldest_across_stock_and_fund() {
 #[test]
 fn band_labels_show_total_and_tab_specific_point() {
     // 帯の前日比は保有全体の合計と分かる語にし、3タブでそろえる
-    assert_eq!(labels::DAY_CHANGE_TOTAL, "前日比(合計)");
+    // (文言自体の固定は labels の用語集テストに任せ、ここでは帯がその語を使うことを確かめる)
+    let total = labels::DAY_CHANGE_TOTAL.to_string();
+    // 行の単位あたり表示とは別の語を使う(帯が合計だと分かるため)
+    assert_ne!(total, labels::DAY_CHANGE);
+    assert_ne!(total, labels::BASE_PRICE_DAY_CHANGE);
+    assert_ne!(total, labels::DAY_CHANGE_RATE);
     // 国内株式タブは株価のまま
     let stocks = vec![balance_row(9904)];
     let stock_note =

@@ -159,10 +159,11 @@ test.describe('資産管理のタブ', () => {
       const band = page.getByTestId('asset-portfolio-summary');
       await expect(band).toBeVisible();
 
-      // 帯の主要3項目(評価額・損益・前日比(合計))が2タブで同じ
+      // 帯の主要3項目の見出し(評価額・損益・前日比(合計))が2タブで同じ。
+      // 時点の注記はタブで変えるため、注記を含まない見出し部分だけ比べる
       bandLabels.push(
         (await band
-          .locator('.summary-band-pc .summary-item dt')
+          .locator('.summary-band-pc .summary-item dt .summary-label-text')
           .allTextContents()).slice(0, 3),
       );
 
