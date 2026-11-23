@@ -156,30 +156,6 @@ async function readColumns(table: Locator): Promise<Column[]> {
     const cells = dataRow
       ? (Array.from(dataRow.children) as HTMLTableCellElement[])
       : [];
-    // sr-only の中の文字は見た目の位置を持たないので、見える文字だけを取る
-    const visibleText = (node: Element) => {
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      let current: Node | null = null;
-      let text = '';
-      while ((current = walker.nextNode())) {
-        if ((current.textContent ?? '').trim().length === 0) {
-          continue;
-        }
-        let ancestor = current.parentElement;
-        let hidden = false;
-        while (ancestor && ancestor !== node) {
-          if (ancestor.classList.contains('sr-only')) {
-            hidden = true;
-            break;
-          }
-          ancestor = ancestor.parentElement;
-        }
-        if (!hidden) {
-          text += current.textContent ?? '';
-        }
-      }
-      return text.trim();
-    };
     // 並べ替えの矢印は別の要素なので、文字は最後の本文ノードで取る
     const textBox = (node: Element) => {
       const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
@@ -198,26 +174,24 @@ async function readColumns(table: Locator): Promise<Column[]> {
       const rect = range.getBoundingClientRect();
       return { left: rect.left, right: rect.right };
     };
-    return ths
-      .map((th, index) => ({ th, cell: cells[index] ?? null }))
-      .filter(({ th }) => visibleText(th).length > 0)
-      .map(({ th, cell }) => {
-        const cellStyle = cell ? getComputedStyle(cell) : null;
-        const cellRect = cell?.getBoundingClientRect() ?? null;
-        return {
-          header: (th.textContent ?? '').trim(),
-          headerAlign: getComputedStyle(th).textAlign,
-          cellAlign: cell ? cellStyle!.textAlign : null,
-          headerText: textBox(th),
-          cellContent:
-            cellRect && cellStyle
-              ? {
-                  left: cellRect.left + parseFloat(cellStyle.paddingLeft),
-                  right: cellRect.right - parseFloat(cellStyle.paddingRight),
-                }
-              : null,
-        };
-      });
+    return ths.map((th, index) => {
+      const cell = cells[index] ?? null;
+      const cellStyle = cell ? getComputedStyle(cell) : null;
+      const cellRect = cell?.getBoundingClientRect() ?? null;
+      return {
+        header: (th.textContent ?? '').trim(),
+        headerAlign: getComputedStyle(th).textAlign,
+        cellAlign: cell ? cellStyle!.textAlign : null,
+        headerText: textBox(th),
+        cellContent:
+          cellRect && cellStyle
+            ? {
+                left: cellRect.left + parseFloat(cellStyle.paddingLeft),
+                right: cellRect.right - parseFloat(cellStyle.paddingRight),
+              }
+            : null,
+      };
+    });
   });
 }
 

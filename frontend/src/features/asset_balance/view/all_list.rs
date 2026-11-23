@@ -173,8 +173,8 @@ pub fn AssetMergedTable(
                                             } else {
                                                 view! { "—" }.into_any()
                                             }}
+                                            <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                         </td>
-                                        <td aria-hidden="true" class="col-num text-text-muted">{"›"}</td>
                                     </tr>
                                 }
                             })

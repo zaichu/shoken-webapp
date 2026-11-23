@@ -128,8 +128,8 @@ pub fn FundHoldingsTable(
                                             negative=rate_negative
                                             positive=rate_positive
                                         />
+                                        <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                     </td>
-                                    <td aria-hidden="true" class="col-num text-text-muted">{"›"}</td>
                                 </tr>
                             }
                         })
