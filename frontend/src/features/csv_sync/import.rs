@@ -5,8 +5,6 @@
 use super::{CsvKind, CsvSyncStore, KindStatus, ReceivedCsv, SkipReason, guard};
 use crate::api::ApiClient;
 use crate::api::dto::{CsvPreviewResponse, CsvUploadResponse, PaginatedSearchResponse};
-use crate::features::asset_balance;
-use crate::features::receipts;
 use crate::features::receipts::ReceiptsTab;
 use crate::support::csv_flow;
 use crate::support::csv_flow::CsvChunking;
@@ -30,43 +28,20 @@ struct ImportPlan {
 }
 
 const fn plan_of(kind: CsvKind) -> ImportPlan {
-    match kind {
-        CsvKind::AssetBalance => ImportPlan {
-            preview_path: asset_balance::PREVIEW_PATH,
-            import_path: asset_balance::IMPORT_PATH,
-            count_path: Some(asset_balance::LIST_PATH),
-            chunking: asset_balance::CSV_CHUNKING,
-            replace: true,
-            receipts_tab: None,
-        },
-        CsvKind::FundBalance => ImportPlan {
-            preview_path: asset_balance::FUND_PREVIEW_PATH,
-            import_path: asset_balance::FUND_IMPORT_PATH,
-            count_path: Some(asset_balance::FUND_LIST_PATH),
-            chunking: asset_balance::FUND_CSV_CHUNKING,
-            replace: true,
-            receipts_tab: None,
-        },
-        CsvKind::Dividend => receipt_plan(ReceiptsTab::Dividend),
-        CsvKind::DomesticStock => receipt_plan(ReceiptsTab::DomesticStock),
-        CsvKind::MutualFund => receipt_plan(ReceiptsTab::MutualFund),
+    let def = kind.def();
+    ImportPlan {
+        preview_path: def.preview_path,
+        import_path: def.import_path,
+        count_path: def.count_path,
+        chunking: def.chunking,
+        replace: def.replace,
+        receipts_tab: def.receipts_tab,
     }
 }
 
 /// 取り込み後に再取得する明細タブ(保有残高は別の一覧を持つので None)
 pub(crate) const fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
     plan_of(kind).receipts_tab
-}
-
-const fn receipt_plan(tab: ReceiptsTab) -> ImportPlan {
-    ImportPlan {
-        preview_path: tab.preview_path(),
-        import_path: tab.import_path(),
-        count_path: None,
-        chunking: receipts::chunking_for(tab),
-        replace: false,
-        receipts_tab: Some(tab),
-    }
 }
 
 /// 種類ごとの取り込み結果
@@ -276,13 +251,7 @@ pub(crate) fn columns_failure_reason(kind: CsvKind, content: &str) -> String {
 
 /// 形式が合わないときに理由へ添える対応形式。成功前の案内には出さない
 const fn format_hint(kind: CsvKind) -> &'static str {
-    match kind {
-        CsvKind::AssetBalance => labels::CSV_FORMAT_ASSET_BALANCE,
-        CsvKind::FundBalance => labels::CSV_FORMAT_FUND_BALANCE,
-        CsvKind::Dividend => labels::CSV_FORMAT_DIVIDEND,
-        CsvKind::DomesticStock => labels::CSV_FORMAT_DOMESTIC_STOCK,
-        CsvKind::MutualFund => labels::CSV_FORMAT_MUTUAL_FUND,
-    }
+    kind.def().format
 }
 
 /// 行で選んだ1件を同じ安全装置で取り込む。結果はその種類の状態に残す

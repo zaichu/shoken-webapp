@@ -2,7 +2,6 @@
 //! 取り込むかどうかの判定だけを持ち、通信・画面には触れない
 
 use super::{CsvKind, SkipReason};
-use crate::csv_input;
 use crate::support::csv_flow;
 
 /// 種類ごとの見出しの見つけ方と、形式を見分ける必須の列。
@@ -16,47 +15,10 @@ struct KindSpec {
 }
 
 const fn spec_of(kind: CsvKind) -> KindSpec {
-    match kind {
-        CsvKind::AssetBalance => KindSpec {
-            marker: Some(csv_input::COLUMN_SECURITY_CODE),
-            required: &[
-                csv_input::COLUMN_SECURITY_CODE,
-                csv_input::COLUMN_SECURITY_NAME,
-                csv_input::COLUMN_HOLDING_QUANTITY,
-            ],
-        },
-        CsvKind::FundBalance => KindSpec {
-            marker: Some(csv_input::COLUMN_FUND_KIND),
-            required: &[
-                csv_input::COLUMN_FUND_KIND,
-                csv_input::COLUMN_FUND,
-                csv_input::COLUMN_HOLDING_QUANTITY,
-            ],
-        },
-        CsvKind::Dividend => KindSpec {
-            marker: Some(csv_input::COLUMN_PAYMENT_DATE),
-            required: &[
-                csv_input::COLUMN_PAYMENT_DATE,
-                csv_input::COLUMN_ACCOUNT,
-                csv_input::COLUMN_SECURITY,
-            ],
-        },
-        CsvKind::DomesticStock => KindSpec {
-            marker: None,
-            required: &[
-                csv_input::COLUMN_TRADE_DATE,
-                csv_input::COLUMN_SECURITY_CODE,
-                csv_input::COLUMN_ACCOUNT,
-            ],
-        },
-        CsvKind::MutualFund => KindSpec {
-            marker: None,
-            required: &[
-                csv_input::COLUMN_TRADE_DATE,
-                csv_input::COLUMN_FUND_NAME,
-                csv_input::COLUMN_ACCOUNT,
-            ],
-        },
+    let def = kind.def();
+    KindSpec {
+        marker: def.marker,
+        required: def.required,
     }
 }
 

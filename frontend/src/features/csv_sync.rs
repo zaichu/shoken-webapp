@@ -8,6 +8,10 @@ mod view;
 pub(crate) use import::with_csv_extension;
 pub(crate) use view::CsvSyncBody;
 
+use crate::csv_input;
+use crate::features::asset_balance;
+use crate::features::receipts::{self, ReceiptsTab};
+use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
 use leptos::prelude::*;
 
@@ -15,45 +19,146 @@ use leptos::prelude::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CsvKind {
     /// 国内株式の保有残高
-    AssetBalance,
+    AssetBalance = 0,
     /// 投資信託の保有残高
-    FundBalance,
+    FundBalance = 1,
     /// 配当金・分配金
-    Dividend,
+    Dividend = 2,
     /// 国内株式の取引履歴
-    DomesticStock,
+    DomesticStock = 3,
     /// 投資信託の取引履歴
-    MutualFund,
+    MutualFund = 4,
 }
+
+#[derive(Clone, Copy)]
+struct CsvKindDef {
+    kind: CsvKind,
+    request: &'static str,
+    label: &'static str,
+    marker: Option<&'static str>,
+    required: &'static [&'static str],
+    format: &'static str,
+    preview_path: &'static str,
+    import_path: &'static str,
+    count_path: Option<&'static str>,
+    chunking: CsvChunking,
+    replace: bool,
+    receipts_tab: Option<ReceiptsTab>,
+}
+
+const CSV_KIND_TABLE: [CsvKindDef; 5] = [
+    CsvKindDef {
+        kind: CsvKind::AssetBalance,
+        request: "assetbalance",
+        label: labels::CSV_KIND_STOCK_BALANCE,
+        marker: Some(csv_input::COLUMN_SECURITY_CODE),
+        required: &[
+            csv_input::COLUMN_SECURITY_CODE,
+            csv_input::COLUMN_SECURITY_NAME,
+            csv_input::COLUMN_HOLDING_QUANTITY,
+        ],
+        format: labels::CSV_FORMAT_ASSET_BALANCE,
+        preview_path: asset_balance::PREVIEW_PATH,
+        import_path: asset_balance::IMPORT_PATH,
+        count_path: Some(asset_balance::LIST_PATH),
+        chunking: asset_balance::CSV_CHUNKING,
+        replace: true,
+        receipts_tab: None,
+    },
+    CsvKindDef {
+        kind: CsvKind::FundBalance,
+        request: "fundbalance",
+        label: labels::CSV_KIND_FUND_BALANCE,
+        marker: Some(csv_input::COLUMN_FUND_KIND),
+        required: &[
+            csv_input::COLUMN_FUND_KIND,
+            csv_input::COLUMN_FUND,
+            csv_input::COLUMN_HOLDING_QUANTITY,
+        ],
+        format: labels::CSV_FORMAT_FUND_BALANCE,
+        preview_path: asset_balance::FUND_PREVIEW_PATH,
+        import_path: asset_balance::FUND_IMPORT_PATH,
+        count_path: Some(asset_balance::FUND_LIST_PATH),
+        chunking: asset_balance::FUND_CSV_CHUNKING,
+        replace: true,
+        receipts_tab: None,
+    },
+    CsvKindDef {
+        kind: CsvKind::Dividend,
+        request: "dividend",
+        label: labels::DIVIDEND_AMOUNT,
+        marker: Some(csv_input::COLUMN_PAYMENT_DATE),
+        required: &[
+            csv_input::COLUMN_PAYMENT_DATE,
+            csv_input::COLUMN_ACCOUNT,
+            csv_input::COLUMN_SECURITY,
+        ],
+        format: labels::CSV_FORMAT_DIVIDEND,
+        preview_path: ReceiptsTab::Dividend.preview_path(),
+        import_path: ReceiptsTab::Dividend.import_path(),
+        count_path: None,
+        chunking: receipts::chunking_for(ReceiptsTab::Dividend),
+        replace: false,
+        receipts_tab: Some(ReceiptsTab::Dividend),
+    },
+    CsvKindDef {
+        kind: CsvKind::DomesticStock,
+        request: "domesticstock",
+        label: labels::CSV_KIND_STOCK_TRADE,
+        marker: None,
+        required: &[
+            csv_input::COLUMN_TRADE_DATE,
+            csv_input::COLUMN_SECURITY_CODE,
+            csv_input::COLUMN_ACCOUNT,
+        ],
+        format: labels::CSV_FORMAT_DOMESTIC_STOCK,
+        preview_path: ReceiptsTab::DomesticStock.preview_path(),
+        import_path: ReceiptsTab::DomesticStock.import_path(),
+        count_path: None,
+        chunking: receipts::chunking_for(ReceiptsTab::DomesticStock),
+        replace: false,
+        receipts_tab: Some(ReceiptsTab::DomesticStock),
+    },
+    CsvKindDef {
+        kind: CsvKind::MutualFund,
+        request: "mutualfund",
+        label: labels::CSV_KIND_FUND_TRADE,
+        marker: None,
+        required: &[
+            csv_input::COLUMN_TRADE_DATE,
+            csv_input::COLUMN_FUND_NAME,
+            csv_input::COLUMN_ACCOUNT,
+        ],
+        format: labels::CSV_FORMAT_MUTUAL_FUND,
+        preview_path: ReceiptsTab::MutualFund.preview_path(),
+        import_path: ReceiptsTab::MutualFund.import_path(),
+        count_path: None,
+        chunking: receipts::chunking_for(ReceiptsTab::MutualFund),
+        replace: false,
+        receipts_tab: Some(ReceiptsTab::MutualFund),
+    },
+];
 
 impl CsvKind {
     /// 依頼する順序(Issue の5種類)
     pub(crate) const ALL: [Self; 5] = [
-        Self::AssetBalance,
-        Self::FundBalance,
-        Self::Dividend,
-        Self::DomesticStock,
-        Self::MutualFund,
+        CSV_KIND_TABLE[0].kind,
+        CSV_KIND_TABLE[1].kind,
+        CSV_KIND_TABLE[2].kind,
+        CSV_KIND_TABLE[3].kind,
+        CSV_KIND_TABLE[4].kind,
     ];
 
+    const fn def(self) -> CsvKindDef {
+        CSV_KIND_TABLE[self as usize]
+    }
+
     pub const fn request_value(self) -> &'static str {
-        match self {
-            Self::AssetBalance => "assetbalance",
-            Self::FundBalance => "fundbalance",
-            Self::Dividend => "dividend",
-            Self::DomesticStock => "domesticstock",
-            Self::MutualFund => "mutualfund",
-        }
+        self.def().request
     }
 
     const fn label(self) -> &'static str {
-        match self {
-            Self::AssetBalance => labels::CSV_KIND_STOCK_BALANCE,
-            Self::FundBalance => labels::CSV_KIND_FUND_BALANCE,
-            Self::Dividend => labels::DIVIDEND_AMOUNT,
-            Self::DomesticStock => labels::CSV_KIND_STOCK_TRADE,
-            Self::MutualFund => labels::CSV_KIND_FUND_TRADE,
-        }
+        self.def().label
     }
 
     fn from_request_value(value: &str) -> Option<Self> {
@@ -63,12 +168,8 @@ impl CsvKind {
     }
 
     /// ALL 内の位置。進行表示の配列添字に使う
-    pub fn index(self) -> usize {
-        #[expect(clippy::expect_used, reason = "ALL contains every CsvKind variant")]
-        Self::ALL
-            .iter()
-            .position(|kind| *kind == self)
-            .expect("ALL はすべての CsvKind を含む")
+    pub const fn index(self) -> usize {
+        self as usize
     }
 }
 
