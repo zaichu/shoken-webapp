@@ -176,8 +176,11 @@ async function readColumns(table: Locator): Promise<Column[]> {
     };
     return ths.flatMap((th, index) => {
       const cell = cells[index] ?? null;
-      // 非表示の列にはレイアウトボックスがなく、見出しとデータの位置を比べられない
-      if (th.getClientRects().length === 0 || (cell && cell.getClientRects().length === 0)) {
+      // 両方が非表示の列だけを除く。片方だけが非表示なら不整合として検出する
+      if (
+        th.getClientRects().length === 0 &&
+        cell?.getClientRects().length === 0
+      ) {
         return [];
       }
       const cellStyle = cell ? getComputedStyle(cell) : null;
