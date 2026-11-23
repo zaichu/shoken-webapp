@@ -882,22 +882,26 @@
   }
 
   .condition-option[aria-pressed="true"] {
-    @apply border-accent bg-accent text-text-inverse;
+    @apply border-brand bg-brand font-bold text-text-inverse;
   }
 
-  /* 年・月の選択肢。枠線の色で選択中を示し、塗りは変えない */
+  /* 年・月の選択肢。選択中は上の段と同じ紺塗り・白文字で示す */
   .year-option {
     @apply inline-flex items-center rounded-full border border-border-strong bg-surface px-3 py-1.5 text-sm font-bold text-text-soft transition-colors hover:bg-surface-sunken max-sm:min-h-11;
   }
 
   .year-option[aria-pressed="true"] {
-    @apply border-brand-text text-text-deep;
+    @apply border-brand bg-brand text-text-inverse;
   }
 
   /* ダークでは紺の選択色が面に溶けるため、segment-option と同じ
      明るい塗り+反転文字で選択状態を示す */
   @media screen {
     :root[data-theme="dark"] .condition-option[aria-pressed="true"] {
+      @apply border-accent bg-accent text-page;
+    }
+
+    :root[data-theme="dark"] .year-option[aria-pressed="true"] {
       @apply border-accent bg-accent text-page;
     }
   }

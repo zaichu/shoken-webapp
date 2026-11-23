@@ -34,7 +34,7 @@ pub enum ButtonVariant {
     AddCondition,
     /// 条件小窓の選択肢(aria-pressed で選択中を示す)
     ConditionOption,
-    /// 年・月の選択肢(枠線で選択中を示す)。aria-pressed で選択中を示す
+    /// 年・月の選択肢。aria-pressed で選択中を示す
     YearOption,
     /// 検索条件の一括解除(「条件をクリア」)
     SearchClear,
