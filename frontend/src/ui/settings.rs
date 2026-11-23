@@ -2,6 +2,7 @@ use crate::ui::avatar::UserAvatar;
 use crate::ui::badge::{Badge, BadgeVariant};
 use crate::ui::card::{Card, CardVariant};
 use crate::ui::labels;
+use crate::ui::state::{RetryFrame, RetryPad};
 use leptos::prelude::*;
 
 #[component]
@@ -143,7 +144,7 @@ pub fn SettingsNotificationActions(children: Children) -> impl IntoView {
 
 #[component]
 pub fn SettingsRetry(children: Children) -> impl IntoView {
-    view! { <div class="mt-4">{children()}</div> }
+    view! { <RetryFrame pad=RetryPad::More>{children()}</RetryFrame> }
 }
 
 #[component]
