@@ -108,8 +108,21 @@ fn sort_value(input: &SortInput<'_>, key: SortKey) -> Option<f64> {
 /// 並べ替えの方向に従って比較する。
 /// 算出不能値は昇降どちらでも末尾。同値はコード順。
 fn compare_sort(a: &SortInput<'_>, b: &SortInput<'_>, key: SortKey, order: SortOrder) -> Ordering {
-    let (a_value, b_value) = (sort_value(a, key), sort_value(b, key));
-    let ordering = match (a_value, b_value) {
+    compare_sort_values(
+        sort_value(a, key),
+        sort_value(b, key),
+        order,
+        a.code.cmp(b.code),
+    )
+}
+
+pub(crate) fn compare_sort_values(
+    a: Option<f64>,
+    b: Option<f64>,
+    order: SortOrder,
+    tie: Ordering,
+) -> Ordering {
+    let ordering = match (a, b) {
         (Some(a), Some(b)) => {
             let ordering = b.total_cmp(&a);
             match order {
@@ -117,13 +130,12 @@ fn compare_sort(a: &SortInput<'_>, b: &SortInput<'_>, key: SortKey, order: SortO
                 SortOrder::Asc => ordering.reverse(),
             }
         }
-        // 算出不能は昇降どちらでも末尾に置くため方向を反転しない
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
     };
     if ordering == Ordering::Equal {
-        a.code.cmp(b.code)
+        tie
     } else {
         ordering
     }
