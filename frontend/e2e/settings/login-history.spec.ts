@@ -83,7 +83,7 @@ test('操作の記録は10件ずつ増え、残りが無くなると「もっと
   await page.goto('/settings#operation-log');
 
   const section = page.locator('#operation-log');
-  await expect(section.getByText('操作の記録')).toBeVisible();
+  await expect(section.getByText('削除・ログアウトの記録')).toBeVisible();
   await expect(section.locator('li')).toHaveCount(10);
   const more = page.getByTestId('operation-log-more');
   await more.click();

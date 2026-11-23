@@ -527,3 +527,35 @@ fn excludes_test_and_delivery_noise() {
         .collect();
     assert_eq!(found, vec!["表示".to_string()]);
 }
+
+#[test]
+fn csv_manage_count_uses_same_unit_as_saved_cells() {
+    assert!(CSV_MANAGE_COL_COUNT.contains("件"));
+    assert!(!CSV_MANAGE_COL_COUNT.contains("行数"));
+    assert!(count(22).contains("件"));
+}
+
+#[test]
+fn csv_manage_freshness_note_uses_row_names() {
+    assert!(CSV_MANAGE_FRESHNESS_NOTE.contains("資産管理"));
+    assert!(CSV_MANAGE_FRESHNESS_NOTE.contains("取引明細"));
+}
+
+#[test]
+fn operation_log_section_names_delete_and_logout() {
+    assert!(OPERATION_LOG_SECTION.contains("削除"));
+    assert!(OPERATION_LOG_SECTION.contains("ログアウト"));
+    assert!(OPERATION_LOG_EMPTY.contains(OPERATION_LOG_SECTION));
+}
+
+#[test]
+fn operation_log_count_shows_what_was_affected() {
+    assert!(operation_log_count("csv_delete", 22).contains("削除"));
+    assert!(operation_log_count("csv_delete", 22).contains("行"));
+    assert!(operation_log_count("logout_all", 3).contains("ログアウト"));
+    assert!(operation_log_count("device_revoke", 1).contains("解除"));
+    assert_ne!(
+        operation_log_count("csv_delete", 22),
+        operation_log_count("logout_all", 22)
+    );
+}
