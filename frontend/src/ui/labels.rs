@@ -759,6 +759,8 @@ pub const ASSET_EMPTY_DESCRIPTION: &str =
 pub const ASSET_FUND_NOT_FOUND: &str = "ファンドが見つかりません";
 /// 資産管理: 銘柄が無いときの空表示
 pub const ASSET_HOLDING_NOT_FOUND: &str = "銘柄が見つかりません";
+/// 資産管理: 行を押すと詳細が開くことの読み上げ文言
+pub const ASSET_TABLE_ROW_DETAIL: &str = "詳細を開く";
 /// 注意表示の頭に付ける文言
 pub const WARNING_PREFIX: &str = "注意:";
 /// 構成比: 算出できないときの表示

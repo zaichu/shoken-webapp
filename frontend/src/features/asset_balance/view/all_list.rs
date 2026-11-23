@@ -174,6 +174,7 @@ pub fn AssetMergedTable(
                                                 view! { "—" }.into_any()
                                             }}
                                             <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
+                                            <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
                                         </td>
                                     </tr>
                                 }

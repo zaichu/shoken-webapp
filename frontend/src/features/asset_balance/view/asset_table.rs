@@ -202,6 +202,7 @@ pub fn AssetHoldingsTable(
                                             |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
                                         )}
                                         <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
+                                        <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
                                     </td>
                                 </tr>
                             }
