@@ -14,6 +14,18 @@ use crate::ui::format;
 use crate::ui::labels;
 use crate::urls;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+
+pub(crate) fn is_row_dialog_key(key: &str) -> bool {
+    key == "Enter" || key == " "
+}
+
+pub(crate) fn row_inner_action(target: Option<web_sys::EventTarget>) -> bool {
+    target
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|element| element.closest("a[href],button").ok().flatten())
+        .is_some()
+}
 
 pub(crate) fn stock_table_decimals(
     views: &[HoldingView],
@@ -627,4 +639,18 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
         as_of,
     ));
     (left, right)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_row_dialog_key;
+
+    #[test]
+    fn dialog_key_accepts_enter_and_space() {
+        assert!(is_row_dialog_key("Enter"));
+        assert!(is_row_dialog_key(" "));
+        assert!(!is_row_dialog_key("Escape"));
+        assert!(!is_row_dialog_key("Tab"));
+        assert!(!is_row_dialog_key("a"));
+    }
 }

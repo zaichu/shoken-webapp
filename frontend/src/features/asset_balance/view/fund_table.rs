@@ -22,6 +22,7 @@ pub fn FundHoldingsTable(
 ) -> impl IntoView {
     // 列の中の小数桁をそろえる(整数円の値しかない列は .00 を付けない)
     let base_price_decimals = asset_columns::fund_base_price_decimals(&views);
+    let selected = RwSignal::new(None::<FundView>);
     view! {
         <div data-testid="asset-fund-table">
             <table class="asset-table">
@@ -53,8 +54,30 @@ pub fn FundHoldingsTable(
                                 view.base_price,
                                 base_price_decimals,
                             );
+                            let open_view = view.clone();
+                            let key_view = view.clone();
                             view! {
-                                <tr>
+                                <tr
+                                    tabindex="0"
+                                    class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+                                    data-testid="asset-table-row"
+                                    on:click=move |event| {
+                                        if asset_columns::row_inner_action(event.target()) {
+                                            return;
+                                        }
+                                        selected.set(Some(open_view.clone()));
+                                    }
+                                    on:keydown=move |event| {
+                                        if !asset_columns::is_row_dialog_key(&event.key()) {
+                                            return;
+                                        }
+                                        if asset_columns::row_inner_action(event.target()) {
+                                            return;
+                                        }
+                                        event.prevent_default();
+                                        selected.set(Some(key_view.clone()));
+                                    }
+                                >
                                     <td class="asset-name-cell col-text" title=view.name.clone()>
                                         <TableNameLink href=href name=view.name.clone() />
                                     </td>
@@ -112,6 +135,23 @@ pub fn FundHoldingsTable(
                         .collect_view()}
                 </tbody>
             </table>
+            {move || {
+                selected.get().map(|dialog| {
+                    let (left, right) = asset_columns::fund_detail_cells(&dialog);
+                    let name = dialog.name.clone();
+                    let account = dialog.account.clone();
+                    view! {
+                        <DetailDialog
+                            name=name
+                            account=account
+                            left=left
+                            right=right
+                            on_close=move || selected.set(None)
+                            testid="asset-fund-dialog"
+                        />
+                    }
+                })
+            }}
         </div>
     }
 }
