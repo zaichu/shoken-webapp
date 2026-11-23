@@ -52,7 +52,7 @@
 |---|---|
 | 種別タブ本体 | input.css:601 `.page-tab-list`、612 `.page-tab`、618 選択状態 |
 | タブの入口(Button 経由) | button.rs:103 `PageTab => "page-tab"`。同じ見た目を Rust 側の対応表でも持つ |
-| 少数択一 | input.css:471 `.segmented`、477 `.segment-option`。button.rs:100 `Segmented`/`ConditionSegment` も同じ文字列を返す二重管理 |
+| 少数択一 | input.css:471 `.segmented`、477 `.segment-option`。button.rs:129 `Segmented => "segment-option"`(旧 `ConditionSegment` は統合済み) |
 | 条件パネルの5択 | input.css:828 `.condition-segment`(中は `.segment-option` を流用) |
 | 年の選択肢 | input.css:851 `.year-option`。`.condition-option`(842)と役割が近い(丸い選択肢)が別定義 |
 | 構成比の区分タブ | input.css:1798 `.comp-tab-row`(スマホで全幅化)。タブ本体は `.page-tab-list` を流用(composition_page.rs:204-207) |

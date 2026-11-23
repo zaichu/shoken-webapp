@@ -140,7 +140,7 @@ src/
 
 | 部品 | 役割 | 主な variant |
 | --- | --- | --- |
-| `Button`(`ui/button.rs`) | すべての `<button>` | 大きさを持つ variant は `Primary(ButtonSize)`・`Secondary(ButtonSize)`・`Header(ButtonSize)`・`DangerSolid(ButtonSize)`。それ以外は Ghost・Retry・MenuItem・MenuItemDanger・CopyName・AssetSortColumn・ConditionChip・AddCondition・ConditionOption・YearOption・SearchClear・Segmented・PageTab・ConditionSegment・RowButton(size は持たない) |
+| `Button`(`ui/button.rs`) | すべての `<button>` | 大きさを持つ variant は `Primary(ButtonSize)`・`Secondary(ButtonSize)`・`Header(ButtonSize)`・`DangerSolid(ButtonSize)`。それ以外は Ghost・Retry・MenuItem・MenuItemDanger・CopyName・AssetSortColumn・ConditionChip・AddCondition・ConditionOption・YearOption・SearchClear・Segmented・PageTab・RowButton(size は持たない) |
 | `LinkButton`(同) | ボタンの見た目の遷移リンク(`<a>`) | ButtonVariant を共有 |
 | `TabButton`(同) | `role="tab"` のタブ | 見た目は `PageTab`。矢印キー移動は呼び出し側の `on_keydown` が担う |
 | `Switch`(同) | ON/OFF の切替 | `role="switch"` と `aria-checked` で状態を伝える |

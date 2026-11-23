@@ -104,7 +104,20 @@ impl ButtonVariant {
                 "border border-negative bg-surface text-negative-vivid hover:bg-negative-soft",
                 size,
             ),
-            _ => unreachable!("用途群は purpose_class で返す"),
+            Self::Ghost
+            | Self::Retry
+            | Self::MenuItem
+            | Self::CopyName
+            | Self::AssetSortColumn
+            | Self::ConditionChip
+            | Self::AddCondition
+            | Self::ConditionOption
+            | Self::YearOption
+            | Self::SearchClear
+            | Self::Segmented
+            | Self::PageTab
+            | Self::MenuItemDanger
+            | Self::RowButton => unreachable!("用途群は purpose_class で返す"),
         }
     }
 
@@ -134,7 +147,12 @@ impl ButtonVariant {
             Self::RowButton => {
                 Some("list-row-action border-0 bg-transparent cursor-pointer text-left")
             }
-            _ => None,
+            Self::Primary(_)
+            | Self::Header(_)
+            | Self::Secondary(_)
+            | Self::SecondaryNoWrap(_)
+            | Self::SecondaryDanger(_)
+            | Self::DangerSolid(_) => None,
         }
     }
 }

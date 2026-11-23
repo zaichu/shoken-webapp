@@ -5,6 +5,8 @@ fn button_classes_preserves_variant_and_extra_input() {
     for variant in [
         ButtonVariant::Primary(ButtonSize::Md),
         ButtonVariant::Secondary(ButtonSize::Xs),
+        ButtonVariant::SecondaryNoWrap(ButtonSize::Sm),
+        ButtonVariant::SecondaryDanger(ButtonSize::Sm),
         ButtonVariant::Header(ButtonSize::Sm),
         ButtonVariant::DangerSolid(ButtonSize::Sm),
         ButtonVariant::Ghost,
