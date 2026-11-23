@@ -5,7 +5,7 @@ use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
-use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
+use crate::features::asset_balance::portfolio::{SortKey, SortOrder, compare_sort_values};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::DayChangeNote;
@@ -300,23 +300,12 @@ pub(crate) fn sort_unified(rows: &[UnifiedRow], key: FundSortKey, order: SortOrd
     };
     let mut indexed: Vec<usize> = (0..rows.len()).collect();
     indexed.sort_by(|&a, &b| {
-        let ordering = match (value(&rows[a]), value(&rows[b])) {
-            (Some(a), Some(b)) => {
-                let ordering = b.total_cmp(&a);
-                match order {
-                    SortOrder::Desc => ordering,
-                    SortOrder::Asc => ordering.reverse(),
-                }
-            }
-            (None, None) => std::cmp::Ordering::Equal,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (Some(_), None) => std::cmp::Ordering::Less,
-        };
-        if ordering == std::cmp::Ordering::Equal {
-            rows[a].name.cmp(&rows[b].name)
-        } else {
-            ordering
-        }
+        compare_sort_values(
+            value(&rows[a]),
+            value(&rows[b]),
+            order,
+            rows[a].name.cmp(&rows[b].name),
+        )
     });
     indexed
 }
