@@ -1,4 +1,5 @@
 use super::*;
+use crate::api::dto::Stock;
 use crate::features::asset_balance::HoldingGroup;
 use crate::features::asset_balance::HoldingView;
 use crate::session::Generation;
@@ -49,6 +50,72 @@ fn ok_maps(code: &str, per_share: f64) -> DividendMaps {
     maps.status.insert(code.to_string(), "ok".to_string());
     maps.per_share.insert(code.to_string(), per_share);
     maps
+}
+
+fn stock(code: &str) -> Stock {
+    Stock {
+        code: code.to_string(),
+        name: "ＴＥＳＴテスト".to_string(),
+        date: String::new(),
+        market_category: "プライム".to_string(),
+        industry_category_33: Some("情報・通信業".to_string()),
+        industry_category_17: None,
+        size_category: None,
+    }
+}
+
+#[test]
+fn empty_search_description_differs_for_initial_and_no_results() {
+    assert_eq!(
+        super::empty_search_description("銘柄を検索"),
+        "銘柄コード（例：7203）または銘柄名を入力して検索してください。"
+    );
+    assert_eq!(
+        super::empty_search_description("該当する銘柄が見つかりませんでした"),
+        "銘柄コードまたは銘柄名を確認してください。"
+    );
+}
+
+#[test]
+fn stock_card_parts_come_from_stock_master() {
+    let master = stock("9904");
+    assert_eq!(super::stock_display_name(&master), "TESTテスト");
+    let meta = super::stock_meta(&master);
+    assert_eq!(
+        meta[0],
+        (labels::STOCK_SEARCH_META_MARKET, "プライム".to_string())
+    );
+    assert_eq!(
+        meta[1],
+        (
+            labels::STOCK_SEARCH_META_INDUSTRY_33,
+            "情報・通信業".to_string()
+        )
+    );
+    assert_eq!(meta[2].1, String::new());
+    assert_eq!(meta[3].1, String::new());
+    assert_eq!(meta.len(), 4);
+}
+
+#[test]
+fn holding_section_data_splits_total_and_accounts() {
+    let single = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let one = super::holding_section_data(&single, &DividendMaps::default());
+    assert!(!one.multi);
+    assert_eq!(one.accounts.len(), 1);
+    assert_eq!(one.accounts[0].0.as_deref(), Some("特定"));
+    assert!(one.total.market.contains("260,000"));
+
+    let group = tile_group(vec![
+        tile_row("特定", 100.0, 250_000.0),
+        tile_row("NISA成長", 50.0, 130_000.0),
+    ]);
+    let multi = super::holding_section_data(&group, &DividendMaps::default());
+    assert!(multi.multi);
+    assert_eq!(multi.accounts.len(), 2);
+    assert_eq!(multi.accounts[0].0.as_deref(), Some("特定"));
+    assert_eq!(multi.accounts[1].0.as_deref(), Some("NISA成長"));
+    assert!(multi.total.market.contains("390,000"));
 }
 
 #[test]
