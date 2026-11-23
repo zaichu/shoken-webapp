@@ -84,6 +84,19 @@ test('スマホで検索は銘柄結果より上に1つだけある', async ({ p
   expect(searchBox).not.toBeNull();
   expect(stockBox).not.toBeNull();
   expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(stockBox!.y);
+
+  const topmost = await page.evaluate(() => {
+    const nav = document.querySelector('nav[aria-label="メインナビゲーション"]');
+    const navTop = nav?.getBoundingClientRect().top ?? window.innerHeight;
+    const el = document.elementFromPoint(window.innerWidth / 2, navTop - 2);
+    if (el === null) return { inSearch: false, overlaid: false };
+    return {
+      inSearch: el.closest('[role="search"]') !== null,
+      overlaid: getComputedStyle(el).position === 'sticky' || getComputedStyle(el).position === 'fixed',
+    };
+  });
+  expect(topmost.inSearch).toBe(false);
+  expect(topmost.overlaid).toBe(false);
 });
 
 test('スマホで一番下までスクロールしても保有情報が下部ナビに隠れない', async ({

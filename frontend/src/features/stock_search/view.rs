@@ -170,7 +170,7 @@ const fn resolve_search_body_state(
         SearchBodyState::Loading
     }
 }
-/// 検索欄(PC の本文直上)・結果・保有情報をまとめた本文。戻りの有無で枠を
+/// 検索欄(本文直上)・結果・保有情報をまとめた本文。戻りの有無で枠を
 /// 作り分けても中身は同じものを使う
 #[component]
 fn SearchPageBody(
