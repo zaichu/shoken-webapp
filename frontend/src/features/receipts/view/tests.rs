@@ -651,8 +651,8 @@ fn tax_outflow_uses_inverted_sign() {
     assert!(detail_negative(&card, "実現損益"));
     assert!(!detail_negative(&card, "税額"));
     let (refund_text, _, refund_positive, _) = detail_value(&card, "税額");
-    assert_eq!(refund_text, "+¥203");
-    assert!(refund_positive);
+    assert_eq!(refund_text, format!("+¥203 {}", labels::TAX_REFUND));
+    assert!(!refund_positive);
 
     stock.taxes = rust_decimal::Decimal::from(203);
     let card = card_for(
@@ -729,7 +729,10 @@ fn negative_labeled_value_requires_profit_label_and_negative_text() {
 #[test]
 fn tax_signed_text_inverts_outflow() {
     assert_eq!(tax_signed_text("¥1,234"), "-¥1,234");
-    assert_eq!(tax_signed_text("-¥1,234"), "+¥1,234");
+    assert_eq!(
+        tax_signed_text("-¥1,234"),
+        format!("+¥1,234 {}", labels::TAX_REFUND)
+    );
     assert_eq!(tax_signed_text("¥0"), "¥0");
     assert_eq!(tax_signed_text("—"), "—");
     assert_eq!(
@@ -979,16 +982,48 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
         let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
         match tab {
             ReceiptsTab::Dividend => {
-                assert_eq!(left_labels, ["入金日", "数量", "1株配当"]);
-                assert_eq!(right_labels, ["税引前", "税額", "税引後"]);
+                assert_eq!(
+                    left_labels,
+                    [
+                        labels::PAYMENT_DATE,
+                        labels::QUANTITY,
+                        labels::PER_SHARE_DIVIDEND
+                    ]
+                );
+                assert_eq!(
+                    right_labels,
+                    [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
+                );
             }
             ReceiptsTab::DomesticStock => {
-                assert_eq!(left_labels, ["約定日", "数量", "売却額(合計)", "取得単価"]);
-                assert_eq!(right_labels, ["税引前", "税額", "税引後"]);
+                assert_eq!(
+                    left_labels,
+                    [
+                        labels::TRADE_DATE,
+                        labels::QUANTITY,
+                        labels::SELLING_AMOUNT,
+                        labels::ACQUISITION_PRICE
+                    ]
+                );
+                assert_eq!(
+                    right_labels,
+                    [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
+                );
             }
             ReceiptsTab::MutualFund => {
-                assert_eq!(left_labels, ["約定日", "数量", "解約額(合計)", "取得単価"]);
-                assert_eq!(right_labels, ["税引前", "税額", "税引後"]);
+                assert_eq!(
+                    left_labels,
+                    [
+                        labels::TRADE_DATE,
+                        labels::QUANTITY,
+                        labels::REDEMPTION_AMOUNT,
+                        labels::AVERAGE_PRICE_PER_10K
+                    ]
+                );
+                assert_eq!(
+                    right_labels,
+                    [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
+                );
             }
         }
         assert!(right[2].bold, "{tab:?}: 税引後は太字");
@@ -1181,10 +1216,14 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     );
     let (refund_text, refund_negative, refund_positive, refund_profit) =
         detail_value(&card, "税額");
-    assert_eq!(refund_text, "+¥100");
+    assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
     assert!(!refund_negative);
-    assert!(refund_positive);
+    assert!(!refund_positive);
     assert!(!refund_profit);
+    assert_eq!(
+        amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "-¥100"),
+        AmountKind::Plain
+    );
 }
 
 #[test]
@@ -1323,10 +1362,10 @@ fn band_breakdown_signs_match_detail_dialog() {
     assert!(!positive);
     assert_eq!(tone, SummaryTone::Loss);
     let (text, negative, positive, tone) = band_value(labels::TAX, dec!(-100));
-    assert_eq!(text, "+¥100");
+    assert_eq!(text, format!("+¥100 {}", labels::TAX_REFUND));
     assert!(!negative);
-    assert!(positive);
-    assert_eq!(tone, SummaryTone::Gain);
+    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
     let (text, negative, positive, tone) = band_value(labels::TAX, Decimal::ZERO);
     assert_eq!(text, "¥0");
     assert!(!negative);
@@ -1353,7 +1392,7 @@ fn band_breakdown_treats_dust_as_neutral() {
     assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
     let (text, negative, positive, tone) = band_value(labels::TAX, dec!(-0.4));
-    assert_eq!(text, "¥0.4");
+    assert_eq!(text, format!("¥0.4 {}", labels::TAX_REFUND));
     assert!(!negative);
     assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
@@ -1710,4 +1749,71 @@ fn date_tag_text_splits_range_ends_into_parts() {
     assert_ne!(until, from);
     assert!(date_tag_text("2024").contains("2024"));
     assert_eq!(date_tag_text(""), "");
+}
+
+#[test]
+fn fund_acquisition_uses_per_10k_label_everywhere() {
+    let columns: Vec<&str> = ReceiptsTab::MutualFund
+        .columns()
+        .iter()
+        .map(|c| c.header)
+        .collect();
+    assert!(columns.contains(&labels::AVERAGE_PRICE_PER_10K));
+    assert!(!columns.contains(&labels::ACQUISITION_PRICE));
+    let compact = ReceiptsTab::MutualFund.compact_headers();
+    assert!(compact.contains(&labels::AVERAGE_PRICE_PER_10K));
+    let rows = receipts::funds();
+    let cells = rows[0].cells();
+    let order = filter::column_order(ReceiptsTab::MutualFund, &rows, "");
+    let card = card_row_data(
+        ReceiptsTab::MutualFund,
+        &cells,
+        &order,
+        ReceiptsTab::MutualFund.card_fields(),
+        rows[0].summary_amounts(),
+    );
+    assert!(
+        card.details
+            .iter()
+            .any(|d| d.label == labels::AVERAGE_PRICE_PER_10K)
+    );
+    let (left, _) = receipt_detail_cells(ReceiptsTab::MutualFund, &card);
+    assert!(
+        left.iter()
+            .any(|c| c.label == labels::AVERAGE_PRICE_PER_10K)
+    );
+    assert!(
+        ReceiptsTab::DomesticStock
+            .columns()
+            .iter()
+            .any(|c| c.header == labels::ACQUISITION_PRICE)
+    );
+}
+
+#[test]
+fn tax_refund_shows_refund_word_and_stays_neutral() {
+    let (text, negative, positive, kind) = amount_display(
+        ReceiptsTab::DomesticStock,
+        labels::TAX,
+        "-¥100",
+        Some(Decimal::from(-100)),
+    );
+    assert!(text.contains(labels::TAX_REFUND));
+    assert!(!negative);
+    assert!(!positive);
+    assert_eq!(kind, AmountKind::Plain);
+    let (band_text, band_negative, band_positive, band_tone) = band_value(labels::TAX, dec!(-100));
+    assert!(band_text.contains(labels::TAX_REFUND));
+    assert!(!band_negative);
+    assert!(!band_positive);
+    assert_eq!(band_tone, crate::ui::summary::SummaryTone::Neutral);
+    let (paid_text, paid_negative, _, paid_kind) = amount_display(
+        ReceiptsTab::DomesticStock,
+        labels::TAX,
+        "¥100",
+        Some(Decimal::from(100)),
+    );
+    assert!(!paid_text.contains(labels::TAX_REFUND));
+    assert!(paid_negative);
+    assert_eq!(paid_kind, AmountKind::Delta);
 }

@@ -284,7 +284,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
                 ColumnAlign::Right,
             ),
             col(
-                labels::ACQUISITION_PRICE,
+                labels::AVERAGE_PRICE_PER_10K,
                 ColumnTier::Wider,
                 ColumnAlign::Right,
             ),
@@ -312,7 +312,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             labels::ACCOUNT,
             labels::QUANTITY,
             labels::REDEMPTION_AMOUNT,
-            labels::ACQUISITION_PRICE,
+            labels::AVERAGE_PRICE_PER_10K,
             labels::REALIZED_PROFIT_LOSS,
             labels::TAX,
             labels::AFTER_TAX,

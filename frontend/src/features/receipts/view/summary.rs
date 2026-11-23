@@ -25,6 +25,14 @@ pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, bool, 
     let (negative, positive) = summary::band_signs(oriented);
     let signed = settings::format_amount(oriented);
     let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
+    if is_band_tax(label) && value < Decimal::ZERO {
+        let text = if positive {
+            format!("+{body} {}", labels::TAX_REFUND)
+        } else {
+            format!("{body} {}", labels::TAX_REFUND)
+        };
+        return (text, false, false, SummaryTone::Neutral);
+    }
     if is_band_tax(label) || is_band_profit(label) {
         if negative {
             (format!("-{body}"), true, false, SummaryTone::Loss)
