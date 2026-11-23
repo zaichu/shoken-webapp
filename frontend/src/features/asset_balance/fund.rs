@@ -180,16 +180,6 @@ pub(crate) fn text_only_search(search: &AssetSearch) -> AssetSearch {
     }
 }
 
-/// 「すべて」タブの検索条件。テキストと口座は株・投信で語彙をそろえて
-/// 使えるため引き継ぎ、コースだけ落とす
-pub(crate) fn all_tab_search(search: &AssetSearch) -> AssetSearch {
-    AssetSearch {
-        text: search.text.clone(),
-        accounts: search.accounts.clone(),
-        ..Default::default()
-    }
-}
-
 /// ファンド名・口座の部分一致と、口座・分配金コースの選択条件で絞る
 pub(crate) fn filter_fund_rows<'a>(
     rows: &'a [FundBalanceRow],

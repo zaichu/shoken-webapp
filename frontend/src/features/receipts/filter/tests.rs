@@ -407,6 +407,46 @@ fn tab_column_rules_use_whole_query_not_tokens() {
 }
 
 #[test]
+fn fund_account_selection_excludes_name_matches_in_other_accounts() {
+    let mut rows = receipts::funds();
+    let mut other = match &rows[0] {
+        ReceiptItem::MutualFund(row) => row.clone(),
+        _ => panic!("fund row"),
+    };
+    other.id = "fund-other".to_string().into();
+    other.fund_name = "NISA専用インデックスファンド".into();
+    other.account = "特定".parse().unwrap();
+    rows.push(ReceiptItem::MutualFund(other));
+
+    // query だけではファンド名の部分一致で別口座の行も通る
+    assert_eq!(
+        filter_receipts(ReceiptsTab::MutualFund, &rows, "NISA").len(),
+        2
+    );
+
+    // ピッカーの選択は行の口座と完全一致で絞る
+    assert_eq!(filter_by_account_selection(&rows, "NISA").len(), 1);
+    assert_eq!(
+        filter_by_account_selection(
+            &filter_receipts(ReceiptsTab::MutualFund, &rows, "NISA"),
+            "NISA"
+        )
+        .len(),
+        1
+    );
+    assert_eq!(filter_by_account_selection(&rows, "").len(), rows.len());
+
+    // ピッカー操作の query でも別口座の行は落ちる
+    let mut state = ReceiptSearch::new(true);
+    state.select_quick(SearchKey::Accounts, "NISA".into());
+    let filtered = filter_receipts(ReceiptsTab::MutualFund, &rows, &state.query);
+    assert_eq!(
+        filter_by_account_selection(&filtered, &state.selected_queries.accounts).len(),
+        1
+    );
+}
+
+#[test]
 fn fund_account_filter_matches_and_promotes_account_column() {
     let rows = receipts::funds();
     assert!(ReceiptsTab::MutualFund.account_category());

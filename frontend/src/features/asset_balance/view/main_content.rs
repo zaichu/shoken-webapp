@@ -29,6 +29,7 @@ use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::asset_balance::{AssetEmptyPanel, AssetFilteredEmpty};
+use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{FilteredCount, SkeletonNote, SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
@@ -424,6 +425,27 @@ fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<Fun
         .collect()
 }
 
+/// 「すべて」タブの口座選択肢。株と投信で口座の表記が違う
+/// (株は「特定」、投信は「特定口座」など)ため、表示名で1つにまとめる
+fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for account in accounts {
+        let display = badge::account_display_name(account).to_string();
+        if !out.iter().any(|item| item == &display) {
+            out.push(display);
+        }
+    }
+    out
+}
+
+/// 「すべて」タブの口座一致。表記違いは同じ選択肢にまとめて比べる
+fn all_account_matches(account: Option<&str>, selected: &[String]) -> bool {
+    account.is_some_and(|account| {
+        let display = badge::account_display_name(account);
+        selected.iter().any(|item| item == display)
+    })
+}
+
 #[component]
 fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,
@@ -453,9 +475,10 @@ fn AllContent(
     let stock_rows_for_filter = stock_rows_for_search.clone();
     let fund_rows_for_filter = fund_rows_for_search.clone();
     let build_rows = move |search: &AssetSearch| -> Vec<UnifiedRow> {
-        // 「すべて」はテキストと口座で絞る。コースの語彙はタブごとに違うため
-        // コースの選択条件だけ落とす(テキストは株の口座・ファンド口座も部分一致する)
-        let scoped = fund::all_tab_search(search);
+        // 「すべて」はテキストと口座で絞る。株と投信で口座の表記が違う
+        // (株は「特定」、投信は「特定口座」など)ため、口座は表示名で比べる。
+        // コースの語彙はタブごとに違うためコースの選択条件だけ落とす
+        let scoped = fund::text_only_search(search);
         let views =
             store::filtered_portfolio_views(&stock_rows_for_filter, &scoped, lookup, generation);
         let dividend_maps = dividends.get();
@@ -470,7 +493,12 @@ fn AllContent(
             .map(|view| asset_columns::unified_from_fund(&view))
             .collect();
         rows.extend(fund_rows);
-        rows
+        if search.accounts.is_empty() {
+            return rows;
+        }
+        rows.into_iter()
+            .filter(|row| all_account_matches(row.account.as_deref(), &search.accounts))
+            .collect()
     };
     let initial = build_rows(&search.get_untracked());
     search_count.set((initial.len(), total_count));
@@ -518,13 +546,9 @@ fn AllContent(
     let empty = total_count == 0;
     let filtered_count = filtered_count(search, search_count);
     let account_options = Memo::new(move |_| {
-        let mut out = search::stock_accounts(&stock_rows_for_options);
-        for account in fund::fund_accounts(&fund_rows_for_options) {
-            if !out.iter().any(|item| item == &account) {
-                out.push(account);
-            }
-        }
-        out
+        let mut accounts = search::stock_accounts(&stock_rows_for_options);
+        accounts.extend(fund::fund_accounts(&fund_rows_for_options));
+        all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
     view! {
@@ -707,6 +731,25 @@ mod tests {
         assert_eq!(apply_order(&rows, vec![2, 0]), vec!["c", "a"]);
         let empty: Vec<String> = Vec::new();
         assert!(apply_order(&empty, Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn all_account_options_merges_stock_and_fund_spellings() {
+        assert_eq!(
+            all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
+            ["特定".to_string(), "NISA".to_string()]
+        );
+        assert!(all_account_options([]).is_empty());
+    }
+
+    #[test]
+    fn all_account_matches_uses_display_name() {
+        let selected = ["特定".to_string()];
+        assert!(all_account_matches(Some("特定"), &selected));
+        assert!(all_account_matches(Some("特定口座"), &selected));
+        assert!(!all_account_matches(Some("NISA"), &selected));
+        assert!(!all_account_matches(None, &selected));
+        assert!(!all_account_matches(Some("特定"), &[]));
     }
 
     #[test]

@@ -277,6 +277,20 @@ pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Ve
         .collect()
 }
 
+/// ピッカーで選んだ口座は行の口座と完全一致で絞る。query に混ぜた bare token は
+/// ファンド名などの部分一致でも通るため、選択中はここで厳密に落とす。
+/// 自由入力の検索語の振る舞いは変えない
+pub fn filter_by_account_selection(rows: &[ReceiptRow], account: &str) -> Vec<ReceiptRow> {
+    let wanted = normalize_display_name(account.trim_matches('"')).to_lowercase();
+    if wanted.is_empty() {
+        return rows.to_vec();
+    }
+    rows.iter()
+        .filter(|row| normalize_display_name(row.account()).to_lowercase() == wanted)
+        .cloned()
+        .collect()
+}
+
 pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategories {
     let mut sorted = rows.to_vec();
     sorted.sort_by(|a, b| b.date().cmp(a.date()));

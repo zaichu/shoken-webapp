@@ -51,9 +51,13 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
     // 判定・集計・期間・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
     let filtered_rows = Memo::new(move |_| {
-        let query = search.with(|state| state.query.clone());
+        let (query, account) =
+            search.with(|state| (state.query.clone(), state.selected_queries.accounts.clone()));
         tab_state.with(|state| match state {
-            TabState::Ready(data) => filter::filter_receipts(tab, &data.rows, &query),
+            TabState::Ready(data) => filter::filter_by_account_selection(
+                &filter::filter_receipts(tab, &data.rows, &query),
+                &account,
+            ),
             _ => Vec::new(),
         })
     });
