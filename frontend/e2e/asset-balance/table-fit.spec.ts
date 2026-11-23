@@ -133,6 +133,8 @@ test('1280px で取得額利回りの見出しと値が切れずに読める', a
   await expect(table).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '取得額利回り' })).toBeVisible();
   await expectTableFit(page);
+  // 配当の取得中に測ると読み込み表示の幅を測ってしまう
+  await expect(table.locator('tbody tr').first().locator('td').last()).toContainText('%');
 
   const geometry = await page.evaluate(() => {
     const element = document.querySelector('[data-testid="asset-holdings-table"] table')!;
@@ -151,7 +153,6 @@ test('1280px で取得額利回りの見出しと値が切れずに読める', a
   expect(geometry.valueRight).toBeLessThanOrEqual(geometry.boundary + 1);
   expect(geometry.headerClipped).toBe(false);
   expect(geometry.valueClipped).toBe(false);
-  await expect(table.locator('tbody tr').first().locator('td').last()).toContainText('%');
 });
 
 test('取得単価と1株配当の列は広い画面で現れる', async ({ page }) => {
