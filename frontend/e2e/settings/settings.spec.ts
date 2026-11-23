@@ -258,16 +258,16 @@ test('危険な操作の5つのボタンは押す対象が名前で区別でき�
   await page.goto('/settings');
 
   const danger = page.locator('#danger');
-  const names = await danger
-    .getByRole('button')
-    .evaluateAll((elements) =>
-      elements.map((element) => element.textContent?.trim() ?? ''),
-    );
-  const linkNames = await danger
-    .getByRole('link')
-    .evaluateAll((elements) =>
-      elements.map((element) => element.textContent?.trim() ?? ''),
-    );
+  const buttons = danger.getByRole('button', { name: '削除' });
+  const links = danger.getByRole('link', { name: '削除' });
+  await expect(buttons).toHaveCount(1);
+  await expect(links).toHaveCount(4);
+  const names = await buttons.evaluateAll((elements) =>
+    elements.map((element) => element.textContent?.trim() ?? ''),
+  );
+  const linkNames = await links.evaluateAll((elements) =>
+    elements.map((element) => element.textContent?.trim() ?? ''),
+  );
   const all = [...names, ...linkNames].filter((name) => name.length > 0);
   expect(all).toHaveLength(5);
   for (const name of all) {
