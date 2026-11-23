@@ -5,7 +5,7 @@ use crate::ui::disclosure::ChevronIcon;
 use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
 use crate::ui::search_controls;
-use crate::ui::state::{self, AlertVariant};
+use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
 use leptos::prelude::*;
 
 /// 外部リンクのうち常時出す件数(楽天証券・株探・Yahoo! Finance)。残りは折りたたむ
@@ -85,15 +85,7 @@ pub fn SearchBar(
 
 #[component]
 pub fn RefreshError(message: String) -> impl IntoView {
-    view! {
-        <div class="no-print mb-3">
-            <state::Alert variant=AlertVariant::Danger>
-                <strong>{labels::ERROR_PREFIX}</strong>
-                " "
-                {message}
-            </state::Alert>
-        </div>
-    }
+    view! { <ErrorBanner message=message pad=BannerPad::Flat /> }
 }
 
 #[component]
@@ -101,11 +93,7 @@ pub fn BalanceError(
     message: String,
     on_retry: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
-    view! {
-        <div class="mb-3">
-            <state::ListLoadError message=message on_retry=on_retry />
-        </div>
-    }
+    view! { <LoadRetry message=message pad=RetryPad::Tight on_retry=on_retry /> }
 }
 
 #[component]
@@ -148,7 +136,7 @@ pub fn StockInfoCard(
                             .into_iter()
                             .map(|(label, value)| {
                                 let display = if value.is_empty() {
-                                    "—".to_string()
+                                    labels::MISSING.to_string()
                                 } else {
                                     value
                                 };

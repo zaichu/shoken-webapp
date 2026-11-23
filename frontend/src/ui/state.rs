@@ -130,6 +130,85 @@ pub fn ListLoadError(
     }
 }
 
+/// 失敗の帯の外側の余白。全面は左右に溝を空け、枠なしも選べる。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BannerPad {
+    #[default]
+    Flat,
+    Gutter,
+    Bare,
+}
+
+impl BannerPad {
+    const fn outer(self) -> Option<&'static str> {
+        match self {
+            Self::Bare => None,
+            Self::Flat => Some("no-print mb-3"),
+            Self::Gutter => Some("no-print mb-3 px-4 lg:px-0"),
+        }
+    }
+}
+
+/// 失敗の帯1種。文言は変えず、外側の余白だけ引数で切り替える。
+#[component]
+pub fn ErrorBanner(message: String, #[prop(optional)] pad: BannerPad) -> impl IntoView {
+    let body = view! {
+        <Alert variant=AlertVariant::Danger>
+            <strong>{labels::ERROR_PREFIX}</strong>
+            " "
+            {message}
+        </Alert>
+    };
+    match pad.outer() {
+        Some(outer) => view! { <div class=outer>{body}</div> }.into_any(),
+        None => body.into_any(),
+    }
+}
+
+/// 再試行の行の外側の余白。帯なしは枠なしにする。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RetryPad {
+    #[default]
+    Bare,
+    Card,
+    More,
+    Tight,
+}
+
+impl RetryPad {
+    const fn outer(self) -> Option<&'static str> {
+        match self {
+            Self::Bare => None,
+            Self::Card => Some("px-4 py-3"),
+            Self::More => Some("mt-4"),
+            Self::Tight => Some("mb-3"),
+        }
+    }
+}
+
+/// 再試行の外枠だけが必要なときの器。外側の余白はここに寄せる。
+#[component]
+pub fn RetryFrame(pad: RetryPad, children: Children) -> impl IntoView {
+    match pad.outer() {
+        Some(outer) => view! { <div class=outer>{children()}</div> }.into_any(),
+        None => children().into_any(),
+    }
+}
+
+/// 再試行1種。文言と再試行の処理だけ残し、外側の余白は引数で切り替える。
+#[component]
+pub fn LoadRetry(
+    message: String,
+    on_retry: impl Fn() + Send + Sync + 'static,
+    #[prop(optional)] pad: RetryPad,
+) -> impl IntoView {
+    view! {
+        <RetryFrame pad=pad>
+            <ListLoadError message=message on_retry=on_retry />
+        </RetryFrame>
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListSkeletonVariant {
     Cards,

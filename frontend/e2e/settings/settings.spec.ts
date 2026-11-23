@@ -253,6 +253,29 @@ test.describe('設定の目次(PC)', () => {
   });
 });
 
+test('危険な操作の5つのボタンは押す対象が名前で区別できる', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  await page.goto('/settings');
+
+  const danger = page.locator('#danger');
+  const buttons = danger.getByRole('button', { name: '削除' });
+  const links = danger.getByRole('link', { name: '削除' });
+  await expect(buttons).toHaveCount(1);
+  await expect(links).toHaveCount(4);
+  const names = await buttons.evaluateAll((elements) =>
+    elements.map((element) => element.textContent?.trim() ?? ''),
+  );
+  const linkNames = await links.evaluateAll((elements) =>
+    elements.map((element) => element.textContent?.trim() ?? ''),
+  );
+  const all = [...names, ...linkNames].filter((name) => name.length > 0);
+  expect(all).toHaveLength(5);
+  for (const name of all) {
+    expect(name).toContain('削除');
+  }
+  expect(new Set(all).size).toBe(all.length);
+});
+
 test('配当金のCSVエクスポートがダウンロードされ内容に個人情報を含まない', async ({ page }) => {
   await mockAuthorizedAuth(page);
   await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>

@@ -4,7 +4,7 @@ use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
-use crate::ui::state::{Alert, AlertVariant};
+use crate::ui::state::{Alert, AlertVariant, BannerPad, ErrorBanner};
 use leptos::prelude::*;
 
 /// 一覧の上の CSV・構成比への入口。`PageFrame` の links に渡す
@@ -16,15 +16,7 @@ pub fn AssetPageLinks(children: Children) -> impl IntoView {
 /// 一覧(全面)の帯の知らせ。全面のため左右に溝を空ける
 #[component]
 pub fn AssetWorkspaceError(message: String) -> impl IntoView {
-    view! {
-        <div class="no-print mb-3 px-4 lg:px-0">
-            <Alert variant=AlertVariant::Danger>
-                <strong>{labels::ERROR_PREFIX}</strong>
-                " "
-                {message}
-            </Alert>
-        </div>
-    }
+    view! { <ErrorBanner message=message pad=BannerPad::Gutter /> }
 }
 
 /// 一覧(全面)の取りこぼしの知らせ。全面のため左右に溝を空ける
@@ -44,15 +36,7 @@ pub fn AssetWorkspaceWarning(message: String, testid: &'static str) -> impl Into
 /// 下層ページの帯の知らせ。本文に溝があるため足さない
 #[component]
 pub fn AssetPageError(message: String) -> impl IntoView {
-    view! {
-        <div class="no-print mb-3">
-            <Alert variant=AlertVariant::Danger>
-                <strong>{labels::ERROR_PREFIX}</strong>
-                " "
-                {message}
-            </Alert>
-        </div>
-    }
+    view! { <ErrorBanner message=message pad=BannerPad::Flat /> }
 }
 
 /// 一覧が空のとき。CSV 取り込みへの入口を持つ

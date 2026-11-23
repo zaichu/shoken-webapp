@@ -1,7 +1,7 @@
 //! 管理者のログイン一覧の配置。余白はこの部品の中で決め、features/ 側には置かない。
 
 use crate::ui::labels;
-use crate::ui::state::ListLoadError;
+use crate::ui::state::{LoadRetry, RetryPad};
 use leptos::prelude::*;
 
 /// スマホの検索ダイアログの中身の縦並び
@@ -39,11 +39,7 @@ pub fn AdminListMoreError(
     #[prop(into)] message: String,
     on_retry: impl Fn() + Send + Sync + 'static,
 ) -> impl IntoView {
-    view! {
-        <div class="mt-4">
-            <ListLoadError message=message on_retry=on_retry />
-        </div>
-    }
+    view! { <LoadRetry message=message pad=RetryPad::More on_retry=on_retry /> }
 }
 
 /// 表の上の凡例の1行。設定の SettingsNote と同じ文字の見た目にする

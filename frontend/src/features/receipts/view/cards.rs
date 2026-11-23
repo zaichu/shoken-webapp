@@ -320,7 +320,7 @@ pub(crate) fn card_detail_value(
     if let Some(ReceiptCell::InstrumentName { name, code }) = cells.get(index) {
         let trimmed = name.trim();
         let display = if trimmed.is_empty() {
-            "—".to_string()
+            labels::MISSING.to_string()
         } else {
             trimmed.to_string()
         };

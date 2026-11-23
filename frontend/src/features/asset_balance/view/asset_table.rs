@@ -160,7 +160,7 @@ pub fn AssetHoldingsTable(
                                             }
                                                 .into_any()
                                         } else {
-                                            view! { "—" }.into_any()
+                                            view! { {labels::MISSING} }.into_any()
                                         }}
                                     </td>
                                     <td class="col-num asset-tier-wider">
@@ -201,6 +201,8 @@ pub fn AssetHoldingsTable(
                                             }.into_any(),
                                             |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
                                         )}
+                                        <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
+                                        <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
                                     </td>
                                 </tr>
                             }
