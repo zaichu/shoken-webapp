@@ -102,6 +102,26 @@ async function tabToRow(page: Page, row: Locator) {
   await expect(row, 'Tabだけで行に到達できる').toBeFocused();
 }
 
+test('PCの3つの表は行末に詳細へ進む目印を出す', async ({ page }) => {
+  await openTab(page, 'stock', 'asset-holdings-table');
+  const stockRow = page
+    .getByTestId('asset-table-row')
+    .filter({ hasText: '架空自動車' });
+  await expect(stockRow.getByText('›')).toBeVisible();
+
+  await openTab(page, 'fund', 'asset-fund-table');
+  const fundRow = page
+    .getByTestId('asset-table-row')
+    .filter({ hasText: '架空バランスファンドA号' });
+  await expect(fundRow.getByText('›')).toBeVisible();
+
+  await openTab(page, 'all', 'asset-merged-table');
+  const mergedRow = page
+    .getByTestId('asset-table-row')
+    .filter({ hasText: '架空自動車' });
+  await expect(mergedRow.getByText('›')).toBeVisible();
+});
+
 test('PCの国内株式の表は行を押すとスマホと同じ詳細ダイアログが出る', async ({ page }) => {
   await openTab(page, 'stock', 'asset-holdings-table');
   const row = page

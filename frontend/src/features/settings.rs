@@ -511,9 +511,8 @@ fn SectionDanger() -> impl IntoView {
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                             href="/csv"
                             class="no-print"
-                            aria_label=labels::SETTINGS_DELETE_DIVIDEND_ACTION
                         >
-                            {labels::SETTINGS_DELETE}
+                            {labels::SETTINGS_DELETE_DIVIDEND_ACTION}
                         </LinkButton>
                     </settings_ui::SettingsDangerRow>
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_STOCK note=labels::SETTINGS_DELETE_STOCK_NOTE>
@@ -521,9 +520,8 @@ fn SectionDanger() -> impl IntoView {
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                             href="/csv"
                             class="no-print"
-                            aria_label=labels::SETTINGS_DELETE_STOCK_ACTION
                         >
-                            {labels::SETTINGS_DELETE}
+                            {labels::SETTINGS_DELETE_STOCK_ACTION}
                         </LinkButton>
                     </settings_ui::SettingsDangerRow>
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_FUND note=labels::SETTINGS_DELETE_FUND_NOTE>
@@ -531,9 +529,8 @@ fn SectionDanger() -> impl IntoView {
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                             href="/csv"
                             class="no-print"
-                            aria_label=labels::SETTINGS_DELETE_FUND_ACTION
                         >
-                            {labels::SETTINGS_DELETE}
+                            {labels::SETTINGS_DELETE_FUND_ACTION}
                         </LinkButton>
                     </settings_ui::SettingsDangerRow>
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_ASSETS note=labels::SETTINGS_DELETE_ASSETS_NOTE>
@@ -541,18 +538,16 @@ fn SectionDanger() -> impl IntoView {
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                             href="/csv"
                             class="no-print"
-                            aria_label=labels::SETTINGS_DELETE_ASSETS_ACTION
                         >
-                            {labels::SETTINGS_DELETE}
+                            {labels::SETTINGS_DELETE_ASSETS_ACTION}
                         </LinkButton>
                     </settings_ui::SettingsDangerRow>
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_ACCOUNT note=labels::SETTINGS_DELETE_ACCOUNT_NOTE>
                         <Button
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                             on_click=move |_| delete_confirm_open.set(true)
-                            aria_label=labels::SETTINGS_DELETE_ACCOUNT_ACTION
                         >
-                            {labels::SETTINGS_DELETE}
+                            {labels::SETTINGS_DELETE_ACCOUNT_ACTION}
                         </Button>
                     </settings_ui::SettingsDangerRow>
                 </settings_ui::SettingsDangerRows>
