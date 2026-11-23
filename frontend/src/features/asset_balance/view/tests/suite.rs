@@ -932,12 +932,52 @@ fn oldest_combined_as_of_picks_oldest_across_stock_and_fund() {
             warning: None,
             fallback_totals: None,
         };
-        // 株 1/16 より投信 10/17 が新しいので、株の日付を出す
+        // すべてタブは株と投信の両方の日付が分かる形で出す
         let stock = balance_row(9904);
         assert_eq!(stock.price_as_of.as_deref(), Some("2024-01-16"));
         let as_of = super::summary::oldest_combined_as_of(&[stock], &fund).expect("as_of");
+        assert!(as_of.contains("株価"), "{as_of}");
         assert!(as_of.contains("1/16"), "{as_of}");
+        assert!(as_of.contains("基準価額"), "{as_of}");
+        assert!(as_of.contains("10/17"), "{as_of}");
     });
+}
+
+#[test]
+fn band_labels_show_total_and_tab_specific_point() {
+    // 帯の前日比は保有全体の合計と分かる語にし、3タブでそろえる
+    assert_eq!(labels::DAY_CHANGE_TOTAL, "前日比(合計)");
+    // 国内株式タブは株価のまま
+    let stocks = vec![balance_row(9904)];
+    let stock_note =
+        super::summary::date_notes(super::summary::oldest_stock_price_iso(&stocks).as_deref());
+    assert!(stock_note.starts_with(labels::STOCK_PRICE), "{stock_note}");
+    // 投信タブは基準価額に切り替える
+    let fund_view = ResolvedFundBalance {
+        rows: vec![fund_saved_row(
+            "ファンドA",
+            "api",
+            true,
+            Some(100),
+            "2026-10-17",
+        )],
+        warning: None,
+        fallback_totals: None,
+    };
+    let fund_note = super::summary::fund_date_notes(
+        super::summary::oldest_fund_price_iso(&fund_view).as_deref(),
+    );
+    assert!(
+        fund_note.starts_with(labels::BASE_PRICE_POINT),
+        "{fund_note}"
+    );
+    // すべてタブは両方の日付を出す
+    let combined = super::summary::combined_date_notes(
+        super::summary::oldest_stock_price_iso(&stocks).as_deref(),
+        super::summary::oldest_fund_price_iso(&fund_view).as_deref(),
+    );
+    assert!(combined.contains(labels::STOCK_PRICE), "{combined}");
+    assert!(combined.contains(labels::BASE_PRICE_POINT), "{combined}");
 }
 
 #[test]

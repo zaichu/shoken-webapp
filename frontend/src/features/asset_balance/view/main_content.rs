@@ -5,7 +5,7 @@ use super::fund_table::{FundHoldingsList, FundHoldingsTable};
 use super::holdings_list::HoldingsList;
 use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
 use super::summary::{
-    AssetSummaryBand, date_notes, fund_has_pending, oldest_combined_price_iso,
+    AssetSummaryBand, combined_date_notes, date_notes, fund_date_notes, fund_has_pending,
     oldest_fund_price_iso, oldest_stock_price_iso, purchase_summary_tag, stock_pending_from_parts,
     stock_price_dates, stock_summary_values,
 };
@@ -338,7 +338,7 @@ fn FundContent(
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
     let price_iso = oldest_fund_price_iso(&resolved);
-    let as_of = date_notes(price_iso.as_deref());
+    let as_of = fund_date_notes(price_iso.as_deref());
     let pending = asset_balance::valuation_has_pending(false, fund_has_pending(&resolved));
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -508,8 +508,9 @@ fn AllContent(
         stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
         fund_has_pending(&fund_resolved),
     );
-    let price_iso = oldest_combined_price_iso(&stock_rows, &fund_resolved);
-    let as_of = date_notes(price_iso.as_deref());
+    let price_iso = oldest_stock_price_iso(&stock_rows);
+    let fund_iso = oldest_fund_price_iso(&fund_resolved);
+    let as_of = combined_date_notes(price_iso.as_deref(), fund_iso.as_deref());
     let stock_profit = stock_market - stock_purchase;
     let market = stock_market + fund_market;
     let purchase = stock_purchase + fund_purchase;

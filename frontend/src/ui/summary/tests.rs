@@ -97,7 +97,7 @@ fn tone_of_maps_sign_and_zero() {
 fn breakdown_keeps_item_order() {
     let entries = [
         SummaryBreakdownEntry {
-            label: "前日比".to_string(),
+            label: "前日比(合計)".to_string(),
             value: "+¥100".to_string(),
             negative: false,
             positive: true,
@@ -125,7 +125,7 @@ fn breakdown_keeps_item_order() {
         },
     ];
     let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();
-    assert_eq!(labels, ["前日比", "年間予想配当(税引前)", "取得総額"]);
+    assert_eq!(labels, ["前日比(合計)", "年間予想配当(税引前)", "取得総額"]);
 }
 
 #[test]

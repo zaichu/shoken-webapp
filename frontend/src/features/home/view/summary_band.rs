@@ -190,7 +190,7 @@ fn BandTiles(
             }
             pc_items=vec![
                 SummarySubItem {
-                    label: labels::DAY_CHANGE.to_string(),
+                    label: labels::DAY_CHANGE_TOTAL.to_string(),
                     value: daily_text.clone(),
                     note: daily_rate_text.clone(),
                     tone: if daily_negative {
@@ -227,7 +227,7 @@ fn BandTiles(
             ]
             breakdown=vec![
                 SummaryBreakdownEntry {
-                    label: labels::DAY_CHANGE.to_string(),
+                    label: labels::DAY_CHANGE_TOTAL.to_string(),
                     value: daily_text,
                     negative: daily_negative,
                     positive: daily_positive,

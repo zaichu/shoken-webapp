@@ -572,18 +572,18 @@ test('一部の取得が失敗しても、取れた集計で帯とカードを�
   await expect(composition).toContainText('国内株式');
 });
 
-test('評価額のそばは株価の日付だけを出し、取り込み日は出さない', async ({ page }) => {
+test('評価額のそばは株価と基準価額の日付だけを出し、取り込み日は出さない', async ({ page }) => {
   await setupHomeMocks(page);
   await page.goto('/');
 
   const band = page.getByTestId('home-overview');
-  await expect(band).toContainText(`株価 ${THIS_YEAR}/01/10 時点`);
+  await expect(band).toContainText(`株価・基準価額 ${THIS_YEAR}/01/10 時点`);
   await expect(band).not.toContainText('取り込み');
   await expect(band).not.toContainText('（');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
 });
 
-test('取込の状態によらず取り込み日は出さず、株価の日付だけ出す', async ({ page }) => {
+test('取込の状態によらず取り込み日は出さず、株価と基準価額の日付だけ出す', async ({ page }) => {
   await mockSession(page);
 
   const freshStocks = STOCKS.map((row) => ({
@@ -617,7 +617,7 @@ test('取込の状態によらず取り込み日は出さず、株価の日付�
   await page.goto('/');
 
   const band = page.getByTestId('home-overview');
-  await expect(band).toContainText(`株価 ${THIS_YEAR}/01/10 時点`);
+  await expect(band).toContainText(`株価・基準価額 ${THIS_YEAR}/01/10 時点`);
   await expect(band).not.toContainText('取り込み');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
 });

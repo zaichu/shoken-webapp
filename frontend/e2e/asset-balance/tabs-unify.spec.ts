@@ -145,7 +145,7 @@ async function columnDecimals(page: Page, columnName: string): Promise<number[]>
 test.describe('資産管理のタブ', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('国内株式と投資信託は同じ用語・同じ検索欄・同じ時点の出し方で出す', async ({
+  test('国内株式と投資信託は同じ項目・同じ検索欄で出し、時点は種類に合った語で出す', async ({
     page,
   }) => {
     await setupMocks(page);
@@ -159,7 +159,7 @@ test.describe('資産管理のタブ', () => {
       const band = page.getByTestId('asset-portfolio-summary');
       await expect(band).toBeVisible();
 
-      // 帯の主要3項目(評価額・損益・前日比)が2タブで同じ
+      // 帯の主要3項目(評価額・損益・前日比(合計))が2タブで同じ
       bandLabels.push(
         (await band
           .locator('.summary-band-pc .summary-item dt')
@@ -171,10 +171,14 @@ test.describe('資産管理のタブ', () => {
         await page.getByTestId('asset-search-input-pc').getAttribute('placeholder'),
       );
 
-      // 注記行は出さず、時点だけを帯のラベル横に出す
+      // 注記行は出さず、時点だけを帯のラベル横に出す(投信は基準価額の語で出す)
       await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
       await expect(page.getByText('計算基準を見る')).toHaveCount(0);
-      await expect(band).toContainText(`株価 ${THIS_YEAR}/10/20 時点`);
+      await expect(band).toContainText(
+        tab === 'stock'
+          ? `株価 ${THIS_YEAR}/10/20 時点`
+          : `基準価額 ${THIS_YEAR}/10/20 時点`,
+      );
     }
 
     // タブを跨いで帯の主要項目・検索欄の文言がそろう
