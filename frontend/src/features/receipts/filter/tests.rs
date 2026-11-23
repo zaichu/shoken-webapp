@@ -383,6 +383,17 @@ fn year_segment_ignores_leftover_month_input() {
 }
 
 #[test]
+fn year_chip_selection_replaces_previous_year() {
+    let mut state = ReceiptSearch::new(true);
+    state.select_year("2025".into());
+    assert_eq!(state.date_inputs.year_value, "2025");
+    assert_eq!(state.query, "2025");
+    state.select_year("2026".into());
+    assert_eq!(state.date_inputs.year_value, "2026");
+    assert_eq!(state.query, "2026");
+}
+
+#[test]
 fn tab_column_rules_use_whole_query_not_tokens() {
     assert_eq!(
         column_order(ReceiptsTab::Dividend, &receipts::dividends(), "特定"),
