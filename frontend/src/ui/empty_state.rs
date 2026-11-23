@@ -25,7 +25,6 @@ impl EmptyStateIcon {
     }
 }
 
-/// データが空のときの定型(外側の余白 + [`EmptyState`] + 任意の操作部)。
 /// 絞り込み空の面だけは外枠が異なるため対象外。
 #[component]
 pub fn EmptyPanel(
