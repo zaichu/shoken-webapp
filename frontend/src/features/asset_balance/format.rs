@@ -1,4 +1,5 @@
 use crate::ui::format;
+use crate::ui::labels;
 use crate::ui::summary;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -20,7 +21,7 @@ fn format_amount_beyond_decimal(value: f64) -> String {
             match format::format_abs_number(format::intl_fixed(scaled, 1)) {
                 Some(body) if scaled < 0.0 => format!("-{body}{}", unit.label()),
                 Some(body) => format!("{body}{}", unit.label()),
-                None => "—".to_string(),
+                None => labels::MISSING.to_string(),
             }
         }
     }
@@ -97,7 +98,7 @@ fn format_valuation_with(
     format_beyond: fn(f64) -> String,
 ) -> String {
     match amount {
-        Some(value) if !value.is_finite() => "—".to_string(),
+        Some(value) if !value.is_finite() => labels::MISSING.to_string(),
         Some(value) => format::f64_to_decimal(value).map_or_else(
             || format_beyond(value),
             |value| {
@@ -108,7 +109,7 @@ fn format_valuation_with(
                 )
             },
         ),
-        None => "—".to_string(),
+        None => labels::MISSING.to_string(),
     }
 }
 
@@ -131,9 +132,9 @@ pub(crate) fn format_row_valuation_amount(amount: Option<f64>) -> String {
 
 pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String {
     match rate {
-        Some(value) if value.is_nan() => "—".to_string(),
+        Some(value) if value.is_nan() => labels::MISSING.to_string(),
         Some(value) => format::format_fixed_percent(value, decimals),
-        None => "—".to_string(),
+        None => labels::MISSING.to_string(),
     }
 }
 

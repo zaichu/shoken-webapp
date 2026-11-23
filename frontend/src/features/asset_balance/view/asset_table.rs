@@ -160,7 +160,7 @@ pub fn AssetHoldingsTable(
                                             }
                                                 .into_any()
                                         } else {
-                                            view! { "—" }.into_any()
+                                            view! { {labels::MISSING} }.into_any()
                                         }}
                                     </td>
                                     <td class="col-num hidden xl:table-cell print:table-cell">
