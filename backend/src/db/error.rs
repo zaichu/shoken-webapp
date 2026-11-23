@@ -37,6 +37,14 @@ pub enum DbError {
     TransactionUnavailable,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DbErrorKind {
+    NotFound,
+    UniqueViolation,
+    ForeignKeyViolation,
+    Other,
+}
+
 impl DbError {
     pub fn sql_state(&self) -> Option<tokio_postgres::error::SqlState> {
         match self {
@@ -46,14 +54,28 @@ impl DbError {
         }
     }
 
+    pub fn kind(&self) -> DbErrorKind {
+        if matches!(self, Self::RowNotFound) {
+            DbErrorKind::NotFound
+        } else {
+            match self.sql_state() {
+                Some(s) if s == tokio_postgres::error::SqlState::UNIQUE_VIOLATION => {
+                    DbErrorKind::UniqueViolation
+                }
+                Some(s) if s == tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION => {
+                    DbErrorKind::ForeignKeyViolation
+                }
+                _ => DbErrorKind::Other,
+            }
+        }
+    }
+
     pub fn is_unique_violation(&self) -> bool {
-        self.sql_state()
-            .is_some_and(|s| s == tokio_postgres::error::SqlState::UNIQUE_VIOLATION)
+        matches!(self.kind(), DbErrorKind::UniqueViolation)
     }
 
     pub fn is_foreign_key_violation(&self) -> bool {
-        self.sql_state()
-            .is_some_and(|s| s == tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION)
+        matches!(self.kind(), DbErrorKind::ForeignKeyViolation)
     }
 }
 
@@ -154,6 +176,65 @@ pub(crate) fn db_err(op: &'static str, sql: &str, e: tokio_postgres::Error) -> D
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::db::DbErrorKind;
+
+    #[test]
+    fn db_error_kind_classifies_four_categories() {
+        let other_state = DbError::State {
+            state: tokio_postgres::error::SqlState::NOT_NULL_VIOLATION,
+            message: "db error".to_string(),
+        };
+        for (error, expected) in [
+            (DbError::RowNotFound, DbErrorKind::NotFound),
+            (
+                DbError::State {
+                    state: tokio_postgres::error::SqlState::UNIQUE_VIOLATION,
+                    message: "db error".to_string(),
+                },
+                DbErrorKind::UniqueViolation,
+            ),
+            (
+                DbError::State {
+                    state: tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION,
+                    message: "db error".to_string(),
+                },
+                DbErrorKind::ForeignKeyViolation,
+            ),
+            (other_state, DbErrorKind::Other),
+            (DbError::Other("db error".to_string()), DbErrorKind::Other),
+            (DbError::TransactionUnavailable, DbErrorKind::Other),
+        ] {
+            assert_eq!(error.kind(), expected);
+        }
+    }
+
+    #[test]
+    fn db_error_violation_predicates_match_kind() {
+        let unique = DbError::State {
+            state: tokio_postgres::error::SqlState::UNIQUE_VIOLATION,
+            message: "db error".to_string(),
+        };
+        assert!(unique.is_unique_violation());
+        assert!(!unique.is_foreign_key_violation());
+        let foreign_key = DbError::State {
+            state: tokio_postgres::error::SqlState::FOREIGN_KEY_VIOLATION,
+            message: "db error".to_string(),
+        };
+        assert!(!foreign_key.is_unique_violation());
+        assert!(foreign_key.is_foreign_key_violation());
+        for error in [
+            DbError::RowNotFound,
+            DbError::Other("db error".to_string()),
+            DbError::TransactionUnavailable,
+            DbError::State {
+                state: tokio_postgres::error::SqlState::NOT_NULL_VIOLATION,
+                message: "db error".to_string(),
+            },
+        ] {
+            assert!(!error.is_unique_violation());
+            assert!(!error.is_foreign_key_violation());
+        }
+    }
 
     #[derive(Clone, Default)]
     struct LogCapture(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
