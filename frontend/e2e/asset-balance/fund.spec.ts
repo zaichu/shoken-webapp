@@ -245,7 +245,7 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   // 注記行は出さず、時点と更新待ちだけを帯のラベル横に出す
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   const bandText = page.getByTestId('asset-portfolio-summary');
-  await expect(bandText).toContainText(`株価 ${THIS_YEAR}/01/01 時点`);
+  await expect(bandText).toContainText(`基準価額 ${THIS_YEAR}/01/01 時点`);
   await expect(bandText).toContainText('一部更新待ち');
 
   // 「すべて」タブでも更新待ちの行は前日比を出さない
@@ -263,9 +263,9 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   await expect(page.getByText(/前日比が最新/)).toHaveCount(0);
   await expect(page.getByText(/更新待ち \d件/)).toHaveCount(0);
 
-  // 「すべて」タブも、時点と更新待ちを帯のラベル横に出す
+  // 「すべて」タブも、時点と更新待ちを帯のラベル横に出す(株なしのため基準価額だけ)
   const allBand = page.getByTestId('asset-portfolio-summary');
-  await expect(allBand).toContainText(`株価 ${THIS_YEAR}/01/01 時点`);
+  await expect(allBand).toContainText(`基準価額 ${THIS_YEAR}/01/01 時点`);
   await expect(allBand).toContainText('一部更新待ち');
 
   // 「すべて」タブでは株と投信が混ざるため前日比は騰落率(%)で出す。

@@ -4,11 +4,7 @@ use super::asset_table::AssetHoldingsTable;
 use super::fund_table::{FundHoldingsList, FundHoldingsTable};
 use super::holdings_list::HoldingsList;
 use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
-use super::summary::{
-    AssetSummaryBand, date_notes, fund_has_pending, oldest_combined_price_iso,
-    oldest_fund_price_iso, oldest_stock_price_iso, purchase_summary_tag, stock_pending_from_parts,
-    stock_price_dates, stock_summary_values,
-};
+use super::summary::{self, AssetSummaryBand};
 use crate::api::dto::{AssetBalanceSummary, FundBalanceSummary};
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
@@ -183,7 +179,7 @@ fn StockContent(
     });
     // 見出しの基準日と同じ代表を表の日付出し分けにも使う(絞り込み前の全行で決める)
     let date_rep = {
-        let dates = stock_price_dates(&rows);
+        let dates = summary::stock_price_dates(&rows);
         format::price_date_representative(dates.into_iter()).map(str::to_string)
     };
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
@@ -192,8 +188,9 @@ fn StockContent(
     // 集計は絞り込み前の全保有分で求める(検索中も全件のまま)
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let (values, tags) = all_views
-            .with(|views| stock_summary_values(views, summary_fallback.as_ref(), &dividends.get()));
+        let (values, tags) = all_views.with(|views| {
+            summary::stock_summary_values(views, summary_fallback.as_ref(), &dividends.get())
+        });
         let purchase = summary_fallback
             .as_ref()
             .map(|summary| {
@@ -213,10 +210,10 @@ fn StockContent(
             {move || {
                 (!empty).then(|| {
                     let (values, tags, purchase) = summary.get();
-                    let price_iso = oldest_stock_price_iso(&rows);
-                    let as_of = date_notes(price_iso.as_deref());
+                    let price_iso = summary::oldest_stock_price_iso(&rows);
+                    let as_of = summary::date_notes(price_iso.as_deref());
                     let pending = asset_balance::valuation_has_pending(
-                        stock_pending_from_parts(&rows, fallback_totals.as_ref()),
+                        summary::stock_pending_from_parts(&rows, fallback_totals.as_ref()),
                         false,
                     );
                     view! {
@@ -338,9 +335,9 @@ fn FundContent(
     let profit_rate = profit_rate(profit, purchase);
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
-    let price_iso = oldest_fund_price_iso(&resolved);
-    let as_of = date_notes(price_iso.as_deref());
-    let pending = asset_balance::valuation_has_pending(false, fund_has_pending(&resolved));
+    let price_iso = summary::oldest_fund_price_iso(&resolved);
+    let as_of = summary::fund_date_notes(price_iso.as_deref());
+    let pending = asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved));
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
         <section id="assetbalance-fund-list">
@@ -352,7 +349,7 @@ fn FundContent(
                     profit=Some(profit)
                     profit_rate=profit_rate
                     daily_change=daily
-                    tags=vec![purchase_summary_tag(purchase)]
+                    tags=vec![summary::purchase_summary_tag(purchase)]
                     purchase=Some(purchase)
                     as_of=as_of
                     show_pending=pending
@@ -466,7 +463,7 @@ fn AllContent(
     // 株の見出しと同じ代表を行の日付出し分けに使う(絞り込み前の全行)。
     // 投信の行は日付を出さない(基準日は title にだけ入れる)
     let stock_date_rep = {
-        let dates = stock_price_dates(&stock_rows_for_search);
+        let dates = summary::stock_price_dates(&stock_rows_for_search);
         format::price_date_representative(dates.into_iter()).map(str::to_string)
     };
     let stock_rows_for_options = stock_rows_for_search.clone();
@@ -529,11 +526,12 @@ fn AllContent(
     let (fund_market, fund_purchase, fund_profit, fund_daily) =
         fund_summary(&fund_views, fund_resolved.fallback_totals.as_ref());
     let pending = asset_balance::valuation_has_pending(
-        stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
-        fund_has_pending(&fund_resolved),
+        summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
+        summary::fund_has_pending(&fund_resolved),
     );
-    let price_iso = oldest_combined_price_iso(&stock_rows, &fund_resolved);
-    let as_of = date_notes(price_iso.as_deref());
+    let price_iso = summary::oldest_stock_price_iso(&stock_rows);
+    let fund_iso = summary::oldest_fund_price_iso(&fund_resolved);
+    let as_of = summary::combined_date_notes(price_iso.as_deref(), fund_iso.as_deref());
     let stock_profit = stock_market - stock_purchase;
     let market = stock_market + fund_market;
     let purchase = stock_purchase + fund_purchase;
@@ -559,7 +557,7 @@ fn AllContent(
                     profit=Some(profit)
                     profit_rate=profit_rate
                     daily_change=daily
-                    tags=vec![purchase_summary_tag(purchase)]
+                    tags=vec![summary::purchase_summary_tag(purchase)]
                     purchase=Some(purchase)
                     as_of=as_of
                     show_pending=pending

@@ -32,12 +32,22 @@ pub(crate) fn oldest_stock_price_iso(rows: &[AssetBalanceRow]) -> Option<String>
     dates.into_iter().next().map(str::to_string)
 }
 
-/// 旧表示用の帯の注記。テストの互換のために残す
+/// 国内株式タブの帯の注記(テスト用)。`date_notes` と同じ値になる
 #[cfg(test)]
 pub(crate) fn oldest_stock_as_of(rows: &[AssetBalanceRow]) -> Option<String> {
     oldest_stock_price_iso(rows)
         .as_deref()
         .map(labels::valuation_point_label)
+}
+
+/// 投信の帯の注記(投信タブ用)
+pub(crate) fn fund_date_notes(price_iso: Option<&str>) -> String {
+    price_iso.map_or_else(String::new, labels::fund_valuation_point_label)
+}
+
+/// 株と投信を合わせた帯の注記(すべてタブ用)。両方の日付が分かる形で書く
+pub(crate) fn combined_date_notes(stock_iso: Option<&str>, fund_iso: Option<&str>) -> String {
+    labels::combined_valuation_point_label(stock_iso, fund_iso)
 }
 
 /// 投信の最古の基準日(YYYY-MM-DD)。比較用の素の日付
@@ -51,37 +61,25 @@ pub(crate) fn oldest_fund_price_iso(view: &ResolvedFundBalance) -> Option<String
     dates.into_iter().next()
 }
 
-/// 旧表示用の帯の注記。テストの互換のために残す
+/// 投信タブの帯の注記(テスト用)。`fund_date_notes` と同じ値になる
 #[cfg(test)]
 pub(crate) fn oldest_fund_as_of(view: &ResolvedFundBalance) -> Option<String> {
     oldest_fund_price_iso(view)
         .as_deref()
-        .map(labels::valuation_point_label)
+        .map(labels::fund_valuation_point_label)
 }
 
-/// 株と投信を合わせた最古の日(YYYY-MM-DD)。比較用の素の日付
-pub(crate) fn oldest_combined_price_iso(
-    stock_rows: &[AssetBalanceRow],
-    fund_view: &ResolvedFundBalance,
-) -> Option<String> {
-    let mut dates: Vec<String> = stock_price_dates(stock_rows)
-        .into_iter()
-        .map(str::to_string)
-        .collect();
-    dates.extend(fund_view.rows.iter().map(|row| row.price_as_of.clone()));
-    dates.sort();
-    dates.into_iter().next()
-}
-
-/// 旧表示用の帯の注記。テストの互換のために残す
+/// すべてタブの帯の注記(テスト用)。株と投信の両方の日付が分かる形で書く
 #[cfg(test)]
 pub(crate) fn oldest_combined_as_of(
     stock_rows: &[AssetBalanceRow],
     fund_view: &ResolvedFundBalance,
 ) -> Option<String> {
-    oldest_combined_price_iso(stock_rows, fund_view)
-        .as_deref()
-        .map(labels::valuation_point_label)
+    let label = labels::combined_valuation_point_label(
+        oldest_stock_price_iso(stock_rows).as_deref(),
+        oldest_fund_price_iso(fund_view).as_deref(),
+    );
+    (!label.is_empty()).then_some(label)
 }
 
 /// 帯の注記。価格の注記はラベルの横に出す
@@ -215,7 +213,7 @@ pub(crate) fn AssetSummaryBand(
     let purchase_text = balance_format::format_valuation_amount(purchase);
     let pc_items: Vec<SummarySubItem> = {
         let mut items = vec![SummarySubItem {
-            label: labels::DAY_CHANGE.to_string(),
+            label: labels::DAY_CHANGE_TOTAL.to_string(),
             value: daily_text.clone(),
             note: daily_rate_text.clone(),
             tone: if daily_negative {
@@ -259,7 +257,7 @@ pub(crate) fn AssetSummaryBand(
         items
     };
     let mut breakdown_entries = vec![SummaryBreakdownEntry {
-        label: labels::DAY_CHANGE.to_string(),
+        label: labels::DAY_CHANGE_TOTAL.to_string(),
         value: daily_text,
         negative: daily_negative,
         positive: daily_positive,

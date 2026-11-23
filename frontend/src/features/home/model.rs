@@ -88,29 +88,26 @@ pub(crate) fn merged_daily_change(
     }
 }
 
-/// ホーム帯の時点。株と投信を合わせ、最も古い日を出す(嘘の新しさを見せない)。
+/// ホーム帯の時点。株と投信を合わせ、両方の日付が分かる形で出す。
 /// 価格なし株は時点と結びつかないため除く
 pub(crate) fn oldest_home_as_of(stocks: &[AssetBalance], funds: &[FundBalance]) -> Option<String> {
-    oldest_home_price_iso(stocks, funds)
-        .as_deref()
-        .map(labels::valuation_point_label)
-        .filter(|label| !label.is_empty())
-}
-
-/// ホーム帯の最古の価格日(YYYY-MM-DD)。比較用に素の日付を返す
-pub(crate) fn oldest_home_price_iso(
-    stocks: &[AssetBalance],
-    funds: &[FundBalance],
-) -> Option<String> {
-    let mut dates: Vec<String> = stocks
+    let mut stock_dates: Vec<String> = stocks
         .iter()
         .filter(|row| row.current_price > Decimal::ZERO)
         .filter_map(|row| row.price_as_of.clone())
         .map(|date| date.to_string())
         .collect();
-    dates.extend(funds.iter().map(|row| row.price_as_of.to_string()));
-    dates.sort();
-    dates.into_iter().next()
+    stock_dates.sort();
+    let mut fund_dates: Vec<String> = funds
+        .iter()
+        .map(|row| row.price_as_of.to_string())
+        .collect();
+    fund_dates.sort();
+    let label = labels::combined_valuation_point_label(
+        stock_dates.first().map(String::as_str),
+        fund_dates.first().map(String::as_str),
+    );
+    (!label.is_empty()).then_some(label)
 }
 
 /// ホーム帯の更新待ち。評価額の計算に使う価格が無い株か基準価額が古い投信があれば true

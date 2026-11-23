@@ -431,6 +431,41 @@ fn valuation_point_writes_year_month_day() {
 }
 
 #[test]
+fn fund_valuation_point_uses_base_price() {
+    assert_eq!(
+        fund_valuation_point_label("2026-10-20"),
+        "基準価額 2026/10/20 時点"
+    );
+    assert_eq!(fund_valuation_point_label("not-a-date"), "");
+    assert_eq!(DAY_CHANGE_TOTAL, "前日比(合計)");
+}
+
+#[test]
+fn combined_valuation_point_shows_both_dates() {
+    assert_eq!(
+        combined_valuation_point_label(Some("2026-10-17"), Some("2026-10-17")),
+        "株価・基準価額 2026/10/17 時点"
+    );
+    assert_eq!(
+        combined_valuation_point_label(Some("2026-10-20"), Some("2026-10-17")),
+        "株価 2026/10/20・基準価額 2026/10/17 時点"
+    );
+    assert_eq!(
+        combined_valuation_point_label(Some("2026-10-20"), None),
+        "株価 2026/10/20 時点"
+    );
+    assert_eq!(
+        combined_valuation_point_label(None, Some("2026-10-17")),
+        "基準価額 2026/10/17 時点"
+    );
+    assert_eq!(combined_valuation_point_label(None, None), "");
+    assert_eq!(
+        combined_valuation_point_label(Some("not-a-date"), Some("not-a-date")),
+        ""
+    );
+}
+
+#[test]
 fn no_japanese_literals_outside_glossary() {
     let mut actual = collect_japanese_entries();
     actual.sort();

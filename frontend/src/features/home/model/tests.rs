@@ -355,8 +355,35 @@ fn home_as_of_uses_oldest_priced_date() {
     unpriced.price_as_of = Some("2026-10-10".to_string());
     let fund = fund("F", "特定", 100_000, 5_000);
     let as_of = oldest_home_as_of(&[newer, older, unpriced], &[fund]);
-    assert_eq!(as_of.as_deref(), Some("株価 2026/10/17 時点"));
+    assert_eq!(as_of.as_deref(), Some("株価・基準価額 2026/10/17 時点"));
     assert!(oldest_home_as_of(&[], &[]).is_none());
+}
+
+#[test]
+fn home_as_of_shows_both_dates_when_stock_and_fund_differ() {
+    let mut stock_row = stock("1111", "A", 100, 200, 20_000);
+    stock_row.price_as_of = Some("2026-10-20".to_string());
+    let mut fund_row = fund("F", "特定", 100_000, 5_000);
+    fund_row.price_as_of = "2026-10-17".to_string();
+    let as_of = oldest_home_as_of(&[stock_row], &[fund_row]).expect("as_of");
+    assert!(as_of.contains("株価 2026/10/20"), "{as_of}");
+    assert!(as_of.contains("基準価額 2026/10/17"), "{as_of}");
+}
+
+#[test]
+fn home_as_of_shows_single_side_when_only_one_kind_exists() {
+    let mut stock_row = stock("1111", "A", 100, 200, 20_000);
+    stock_row.price_as_of = Some("2026-10-20".to_string());
+    assert_eq!(
+        oldest_home_as_of(&[stock_row], &[]).as_deref(),
+        Some("株価 2026/10/20 時点")
+    );
+    let mut fund_row = fund("F", "特定", 100_000, 5_000);
+    fund_row.price_as_of = "2026-10-17".to_string();
+    assert_eq!(
+        oldest_home_as_of(&[], &[fund_row]).as_deref(),
+        Some("基準価額 2026/10/17 時点")
+    );
 }
 
 #[test]
