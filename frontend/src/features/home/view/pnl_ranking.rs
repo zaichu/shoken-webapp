@@ -4,7 +4,8 @@ use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::home::{HomeCardEmpty, HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
+use crate::ui::empty_state::EmptyPanel;
+use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
 use crate::ui::labels;
 use crate::ui::list_row::{ListGroupHeader, ListRowLink};
 use leptos::prelude::*;
@@ -38,7 +39,7 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
                 let fund_rows = funds_of(&funds).unwrap_or(&[]);
                 if stocks.is_empty() && fund_rows.is_empty() {
                     return view! {
-                        <HomeCardEmpty title=labels::HOME_NO_STOCKS />
+                        <EmptyPanel title=labels::HOME_NO_STOCKS />
                     }
                         .into_any();
                 }
@@ -67,7 +68,7 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
                             .collect_view()}
                     </ul>
                     {if gains.is_empty() && losses.is_empty() {
-                        view! { <HomeCardEmpty title=labels::HOME_NO_PNL /> }
+                        view! { <EmptyPanel title=labels::HOME_NO_PNL /> }
                             .into_any()
                     } else {
                         ().into_any()

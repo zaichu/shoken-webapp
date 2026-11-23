@@ -25,6 +25,33 @@ impl EmptyStateIcon {
     }
 }
 
+/// データが空のときの定型(外側の余白 + [`EmptyState`] + 任意の操作部)。
+/// 絞り込み空の面だけは外枠が異なるため対象外。
+#[component]
+pub fn EmptyPanel(
+    #[prop(into)] title: String,
+    #[prop(into, optional)] description: Option<String>,
+    #[prop(optional)] class: Option<&'static str>,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
+    let extra: AnyView = children.map_or_else(|| ().into_any(), |children| children());
+    let outer = class.map_or_else(
+        || "px-4 py-4".to_string(),
+        |class| format!("px-4 py-4 {class}"),
+    );
+    view! {
+        <div class=outer>
+            {match description {
+                Some(description) => view! {
+                    <EmptyState title=title description=description>{extra}</EmptyState>
+                }
+                    .into_any(),
+                None => view! { <EmptyState title=title>{extra}</EmptyState> }.into_any(),
+            }}
+        </div>
+    }
+}
+
 /// データが空の画面の見せ方を1種類にまとめる。
 /// 見本の空行の型: 1行目に見出し、2行目に補足(灰)。次の行動(children)は行の下に出る。
 /// icon は渡されたときだけ行頭に小さく出す。見出しの要素(h1/h3)は変えない。
