@@ -11,7 +11,9 @@ use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
 use crate::ui::empty_state::{EmptyState, EmptyStateIcon};
 use crate::ui::labels;
 use crate::ui::page_skeleton::{FilteredCount, SkeletonNote, SkeletonSearch, SkeletonSummary};
-use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
+use crate::ui::state::{
+    Alert, AlertVariant, BannerPad, ErrorBanner, ListSkeleton, ListSkeletonVariant, LoadRetry,
+};
 use leptos::ev;
 use leptos::prelude::*;
 
@@ -164,13 +166,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             let Some(message) = store.refresh_error(tab) else {
                 return ().into_any();
             };
-            view! {
-                <Alert variant=AlertVariant::Danger>
-                    <strong>{labels::ERROR_PREFIX}</strong>
-                    " "
-                    {message}
-                </Alert>
-            }
+            view! { <ErrorBanner message=message pad=BannerPad::Bare /> }
                 .into_any()
         }}
         // 件数上限の警告は表の上に出す
@@ -255,7 +251,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                     let retry_store = store;
                     let message = message.clone();
                     view! {
-                        <ListLoadError message=message on_retry=move || retry_store.reload(tab) />
+                        <LoadRetry message=message on_retry=move || retry_store.reload(tab) />
                     }
                         .into_any()
                 }
