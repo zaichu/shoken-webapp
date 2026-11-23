@@ -335,7 +335,60 @@ mod tests {
     }
 
     #[test]
-    fn db_access_state_tolerates_missing_postgres_role() {
+    fn db_access_state_output_row_kinds() {
+        for fragment in [
+            "session current_user=",
+            "relrowsecurity=",
+            "function ",
+            "owner_bypassrls=",
+            "event_triggers count=",
+            "role_memberships roles=",
+            "table_owner ",
+            "role_owner ",
+            "default_privilege_grants",
+            "function_leftover_grants",
+            "owners=",
+            "names=",
+            "range_check_violations",
+            "db_stats_monitor ",
+        ] {
+            assert!(
+                DB_ACCESS_STATE_SQL.contains(fragment),
+                "出力行の種類を保つ: {fragment}"
+            );
+        }
+        for role in ["anon", "authenticated", "service_role"] {
+            assert!(
+                DB_ACCESS_STATE_SQL.contains(role),
+                "ロールごとに件数を出す: {role}"
+            );
+        }
+        for kind in ["table=", "view=", "function=", "sequence="] {
+            assert!(
+                DB_ACCESS_STATE_SQL.contains(kind),
+                "種類ごとに件数を出す: {kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn db_access_state_carries_no_personal_data() {
+        for fragment in [
+            "user_id",
+            "email",
+            "token_hash",
+            "device_hash",
+            "security_code",
+        ] {
+            assert!(
+                !DB_ACCESS_STATE_SQL.contains(fragment),
+                "件数だけを出し値・利用者は出さない: {fragment}"
+            );
+        }
+    }
+
+    #[test]
+    fn db_access_state_sql_implementation_gate() {
         assert!(
             !DB_ACCESS_STATE_SQL.contains("pg_has_role(current_user, 'postgres'"),
             "名前指定の pg_has_role はロール不在で例外になるため pg_roles 経由で解決する"
@@ -356,109 +409,17 @@ mod tests {
                 "名前指定の has_* はロール不在で例外になるため pg_roles 経由の oid で調べる: {fragment}"
             );
         }
-        assert!(
-            DB_ACCESS_STATE_SQL.contains("grantee = r.oid"),
-            "PUBLIC 経由を含めず直接付けた権限だけを数える"
-        );
-    }
-
-    #[test]
-    fn db_access_state_reports_default_privilege_grants_without_personal_data() {
-        assert!(
-            DB_ACCESS_STATE_SQL.contains("default_privilege_grants"),
-            "Supabase 3 ロールの権限件数行を出す"
-        );
-        for role in ["anon", "authenticated", "service_role"] {
-            assert!(
-                DB_ACCESS_STATE_SQL.contains(role),
-                "ロールごとに件数を出す: {role}"
-            );
-        }
-        for kind in ["table=", "view=", "function=", "sequence="] {
-            assert!(
-                DB_ACCESS_STATE_SQL.contains(kind),
-                "種類ごとに件数を出す: {kind}"
-            );
-        }
         for fragment in [
-            "user_id",
-            "email",
-            "token_hash",
-            "device_hash",
-            "security_code",
-        ] {
-            assert!(
-                !DB_ACCESS_STATE_SQL.contains(fragment),
-                "件数だけを出し値・利用者は出さない: {fragment}"
-            );
-        }
-    }
-
-    #[test]
-    fn db_access_state_reports_leftover_function_breakdown() {
-        for fragment in [
-            "function_leftover_grants",
+            "grantee = r.oid",
             "pg_depend",
             "classid",
             "deptype = 'e'",
             "privilege_type = 'EXECUTE'",
-            "owners=",
-            "names=",
+            "db_stats_monitor_counts_v2()",
         ] {
             assert!(
                 DB_ACCESS_STATE_SQL.contains(fragment),
-                "残った関数の内訳行を出す: {fragment}"
-            );
-        }
-        for fragment in ["GRANT ", "REVOKE ", "SECURITY DEFINER"] {
-            assert!(
-                !DB_ACCESS_STATE_SQL.contains(fragment),
-                "内訳の取得は読み取りだけで権限は変えない: {fragment}"
-            );
-        }
-    }
-
-    #[test]
-    fn db_access_state_reports_range_check_violations_without_personal_data() {
-        // #2112 の VALIDATE 前に本番の違反件数を cron ログで確かめるための行
-        assert!(
-            DB_ACCESS_STATE_SQL.contains("range_check_violations"),
-            "CHECK 違反の件数行を出す"
-        );
-        for fragment in [
-            "user_id",
-            "email",
-            "token_hash",
-            "device_hash",
-            "security_code",
-        ] {
-            assert!(
-                !DB_ACCESS_STATE_SQL.contains(fragment),
-                "件数だけを出し値・利用者は出さない: {fragment}"
-            );
-        }
-    }
-
-    #[test]
-    fn db_access_state_reports_db_stats_monitor_without_personal_data() {
-        assert!(
-            DB_ACCESS_STATE_SQL.contains("db_stats_monitor "),
-            "10・11・12 判断用の件数行を出す"
-        );
-        assert!(
-            DB_ACCESS_STATE_SQL.contains("db_stats_monitor_counts_v2()"),
-            "件数の取得は監視用 DEFINER 関数に閉じ込める"
-        );
-        for fragment in [
-            "user_id",
-            "email",
-            "token_hash",
-            "device_hash",
-            "security_code",
-        ] {
-            assert!(
-                !DB_ACCESS_STATE_SQL.contains(fragment),
-                "件数だけを出し値・利用者は出さない: {fragment}"
+                "SQL の書き方への依存はここだけに集める: {fragment}"
             );
         }
         for fragment in ["GRANT ", "REVOKE ", "SECURITY DEFINER"] {
