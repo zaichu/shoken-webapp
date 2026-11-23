@@ -5,8 +5,9 @@ use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
+use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
-use crate::ui::home::{HomeCardEmpty, HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
+use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
 use crate::ui::labels;
 use crate::ui::list_row::ListRowButtonWithoutSecondary;
 use leptos::prelude::*;
@@ -236,7 +237,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
                 None => view! { <HomeCardSkeleton /> }.into_any(),
                 Some(None) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
                 Some(Some(rows)) if rows.is_empty() => {
-                    view! { <HomeCardEmpty title=labels::HOME_NO_RECENT /> }
+                    view! { <EmptyPanel title=labels::HOME_NO_RECENT /> }
                         .into_any()
                 }
                 Some(Some(rows)) => view! {

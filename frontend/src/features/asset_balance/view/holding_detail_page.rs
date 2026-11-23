@@ -3,7 +3,8 @@ use crate::app::CurrentPath;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::store;
 use crate::session;
-use crate::ui::asset_balance::{AssetPageEmpty, AssetPageError};
+use crate::ui::asset_balance::AssetPageError;
+use crate::ui::empty_state::EmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
@@ -101,7 +102,7 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
                             });
                             let Some(row) = found else {
                                 return view! {
-                                    <AssetPageEmpty title=labels::ASSET_HOLDING_NOT_FOUND />
+                                    <EmptyPanel title=labels::ASSET_HOLDING_NOT_FOUND />
                                 }
                                     .into_any();
                             };
