@@ -448,28 +448,27 @@ fn AllContent(
         let dates = stock_price_dates(&stock_rows_for_search);
         format::price_date_representative(dates.into_iter()).map(str::to_string)
     };
+    let stock_rows_for_options = stock_rows_for_search.clone();
+    let fund_rows_for_options = fund_rows_for_search.clone();
+    let stock_rows_for_filter = stock_rows_for_search.clone();
+    let fund_rows_for_filter = fund_rows_for_search.clone();
     let build_rows = move |search: &AssetSearch| -> Vec<UnifiedRow> {
-        // 「すべて」はテキストのみ。口座・コースの選択条件はタブごとに語彙が
-        // 違うためここでは使わない(テキストは株の口座・ファンド口座も部分一致する)
-        let text_search = fund::text_only_search(search);
-        let views = store::filtered_portfolio_views(
-            &stock_rows_for_search,
-            &text_search,
-            lookup,
-            generation,
-        );
+        // 「すべて」はテキストと口座で絞る。コースの語彙はタブごとに違うため
+        // コースの選択条件だけ落とす(テキストは株の口座・ファンド口座も部分一致する)
+        let scoped = fund::all_tab_search(search);
+        let views =
+            store::filtered_portfolio_views(&stock_rows_for_filter, &scoped, lookup, generation);
         let dividend_maps = dividends.get();
         let mut rows: Vec<UnifiedRow> = views
             .iter()
             .map(|view| asset_columns::unified_from_stock(view, &dividend_maps))
             .collect();
         asset_columns::mark_stock_date_outliers(&mut rows, stock_date_rep.as_deref());
-        let fund_rows: Vec<UnifiedRow> =
-            fund::filter_fund_rows(&fund_rows_for_search, &text_search)
-                .into_iter()
-                .map(fund::fund_view)
-                .map(|view| asset_columns::unified_from_fund(&view))
-                .collect();
+        let fund_rows: Vec<UnifiedRow> = fund::filter_fund_rows(&fund_rows_for_filter, &scoped)
+            .into_iter()
+            .map(fund::fund_view)
+            .map(|view| asset_columns::unified_from_fund(&view))
+            .collect();
         rows.extend(fund_rows);
         rows
     };
@@ -518,7 +517,15 @@ fn AllContent(
     let profit_rate = profit_rate(profit, purchase);
     let empty = total_count == 0;
     let filtered_count = filtered_count(search, search_count);
-    let account_options = Memo::new(|_| Vec::<String>::new());
+    let account_options = Memo::new(move |_| {
+        let mut out = search::stock_accounts(&stock_rows_for_options);
+        for account in fund::fund_accounts(&fund_rows_for_options) {
+            if !out.iter().any(|item| item == &account) {
+                out.push(account);
+            }
+        }
+        out
+    });
     let course_options = Memo::new(|_| Vec::<String>::new());
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -543,7 +550,7 @@ fn AllContent(
                     search=search
                     search_count=search_count
                     placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[]
+                    conditions=&[ConditionKind::Account]
                     account_options=account_options
                     course_options=course_options
                 />
@@ -551,7 +558,7 @@ fn AllContent(
                     search=search
                     search_count=search_count
                     placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[]
+                    conditions=&[ConditionKind::Account]
                     account_options=account_options
                     course_options=course_options
                     sort_options=&FundSortKey::MERGED

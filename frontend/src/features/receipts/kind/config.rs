@@ -321,8 +321,11 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         string_fields: &[ReceiptRow::name, ReceiptRow::account],
         search_amounts: &[],
         product_category: false,
-        account_category: false,
-        reorder_rules: &[],
-        reorder_fixed: 0,
+        account_category: true,
+        reorder_rules: &[ColumnReorderRule {
+            column_key: 2,
+            matches: account_matches,
+        }],
+        reorder_fixed: 1,
     },
 ];

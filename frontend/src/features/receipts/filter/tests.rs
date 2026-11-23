@@ -190,7 +190,7 @@ fn categories_use_latest_name_sorted_dates_and_tab_fields() {
     let fund = search_categories(ReceiptsTab::MutualFund, &receipts::funds());
     assert_eq!(fund.securities[0].value, "Alpha Fund A");
     assert_eq!(fund.products, [] as [SearchOption; 0]);
-    assert_eq!(fund.accounts, [] as [SearchOption; 0]);
+    assert_eq!(fund.accounts[0].value, "NISA");
 }
 #[test]
 fn category_selections_quote_spaces_and_combine_with_year() {
@@ -402,6 +402,23 @@ fn tab_column_rules_use_whole_query_not_tokens() {
     );
     assert_eq!(
         column_order(ReceiptsTab::MutualFund, &receipts::funds(), "NISA"),
-        (0..10).collect::<Vec<_>>()
+        [0, 2, 1, 3, 4, 5, 6, 7, 8, 9]
     );
+}
+
+#[test]
+fn fund_account_filter_matches_and_promotes_account_column() {
+    let rows = receipts::funds();
+    assert!(ReceiptsTab::MutualFund.account_category());
+    assert_eq!(
+        filter_receipts(ReceiptsTab::MutualFund, &rows, "NISA"),
+        rows
+    );
+    assert!(filter_receipts(ReceiptsTab::MutualFund, &rows, "特定").is_empty());
+    assert_eq!(
+        promoted_column(ReceiptsTab::MutualFund, &rows, "nisa"),
+        Some(2)
+    );
+    let categories = search_categories(ReceiptsTab::MutualFund, &rows);
+    assert_eq!(categories.accounts[0].value, "NISA");
 }

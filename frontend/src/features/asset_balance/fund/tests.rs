@@ -100,6 +100,34 @@ fn text_only_search_keeps_text_and_drops_conditions() {
 }
 
 #[test]
+fn all_tab_search_keeps_text_and_accounts_but_drops_courses() {
+    let search = AssetSearch {
+        text: "インデックス".to_string(),
+        accounts: vec!["特定".to_string()],
+        courses: vec!["再投資型".to_string()],
+    };
+    let scoped = all_tab_search(&search);
+    assert_eq!(scoped.text, "インデックス");
+    assert_eq!(scoped.accounts, ["特定".to_string()]);
+    assert_eq!(scoped.courses, [] as [String; 0]);
+}
+
+#[test]
+fn all_tab_account_filter_applies_to_fund_rows() {
+    let rows = rows();
+    let scoped = all_tab_search(&AssetSearch {
+        accounts: vec!["NISA".to_string()],
+        ..Default::default()
+    });
+    assert_eq!(filter_fund_rows(&rows, &scoped).len(), 1);
+    let scoped = all_tab_search(&AssetSearch {
+        accounts: vec!["存在しない口座".to_string()],
+        ..Default::default()
+    });
+    assert!(filter_fund_rows(&rows, &scoped).is_empty());
+}
+
+#[test]
 fn sort_by_market_value_desc_then_name() {
     let rows = rows();
     let views: Vec<FundView> = rows.iter().map(fund_view).collect();
