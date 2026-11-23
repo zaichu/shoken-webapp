@@ -691,44 +691,37 @@ pub const SETTINGS_IDLE_15: &str = "15分";
 pub const SETTINGS_IDLE_30: &str = "30分";
 /// 設定: 自動ログアウトの選択肢(60分)
 pub const SETTINGS_IDLE_60: &str = "60分";
-/// 設定: 削除操作のボタン名。押すと確認画面が出ることが分かる書き方にする
-pub const SETTINGS_DELETE: &str = "削除する（確認あり）";
 /// 設定: 取引明細(配当金)の削除の行名
 pub const SETTINGS_DELETE_DIVIDEND: &str = "取引明細：配当金を削除";
 /// 設定: 取引明細(配当金)の削除の説明
 pub const SETTINGS_DELETE_DIVIDEND_NOTE: &str =
     "取り込んだ配当金データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(配当金)の削除リンクの読み上げ名。
-/// ボタンの可視文言「削除する（確認あり）」を含む
+/// 設定: 取引明細(配当金)の削除ボタンの文言
 pub const SETTINGS_DELETE_DIVIDEND_ACTION: &str = "配当金データを削除する（確認あり）";
 /// 設定: 取引明細(国内株式)の削除の行名
 pub const SETTINGS_DELETE_STOCK: &str = "取引明細：国内株式を削除";
 /// 設定: 取引明細(国内株式)の削除の説明
 pub const SETTINGS_DELETE_STOCK_NOTE: &str =
     "取り込んだ国内株式売買データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(国内株式)の削除リンクの読み上げ名。
-/// ボタンの可視文言「削除する（確認あり）」を含む
+/// 設定: 取引明細(国内株式)の削除ボタンの文言
 pub const SETTINGS_DELETE_STOCK_ACTION: &str = "国内株式データを削除する（確認あり）";
 /// 設定: 取引明細(投資信託)の削除の行名
 pub const SETTINGS_DELETE_FUND: &str = "取引明細：投資信託を削除";
 /// 設定: 取引明細(投資信託)の削除の説明
 pub const SETTINGS_DELETE_FUND_NOTE: &str =
     "取り込んだ投資信託売買データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(投資信託)の削除リンクの読み上げ名。
-/// ボタンの可視文言「削除する（確認あり）」を含む
+/// 設定: 取引明細(投資信託)の削除ボタンの文言
 pub const SETTINGS_DELETE_FUND_ACTION: &str = "投資信託データを削除する（確認あり）";
 /// 設定: 資産管理データの削除の行名
 pub const SETTINGS_DELETE_ASSETS: &str = "資産管理データを削除";
-/// 設定: 資産管理データの削除リンクの読み上げ名。
-/// ボタンの可視文言「削除する（確認あり）」を含む
+/// 設定: 資産管理データの削除ボタンの文言
 pub const SETTINGS_DELETE_ASSETS_ACTION: &str = "資産管理データを削除する（確認あり）";
 /// 設定: 資産管理データの削除の説明
 pub const SETTINGS_DELETE_ASSETS_NOTE: &str =
     "保存済みの保有銘柄データ。アカウントは残ります。取り消せません";
 /// 設定: アカウント削除の行名
 pub const SETTINGS_DELETE_ACCOUNT: &str = "アカウントを削除";
-/// 設定: アカウント削除ボタンの読み上げ名。
-/// ボタンの可視文言「削除する（確認あり）」を含む
+/// 設定: アカウント削除ボタンの文言
 pub const SETTINGS_DELETE_ACCOUNT_ACTION: &str = "アカウントを削除する（確認あり）";
 /// 設定: アカウント削除の説明
 pub const SETTINGS_DELETE_ACCOUNT_NOTE: &str = "データもすべて消えます。取り消せません";
@@ -766,6 +759,8 @@ pub const ASSET_EMPTY_DESCRIPTION: &str =
 pub const ASSET_FUND_NOT_FOUND: &str = "ファンドが見つかりません";
 /// 資産管理: 銘柄が無いときの空表示
 pub const ASSET_HOLDING_NOT_FOUND: &str = "銘柄が見つかりません";
+/// 資産管理: 行を押すと詳細が開く列の見出し(読み上げ用)
+pub const ASSET_TABLE_DETAIL_COLUMN: &str = "詳細";
 /// 注意表示の頭に付ける文言
 pub const WARNING_PREFIX: &str = "注意:";
 /// 構成比: 算出できないときの表示

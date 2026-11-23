@@ -117,6 +117,9 @@ pub(crate) fn stock_table_head(
                 sort_key,
                 sort_order,
             )}
+            <th scope="col" class="col-num">
+                <span class="sr-only">{labels::ASSET_TABLE_DETAIL_COLUMN}</span>
+            </th>
         </tr>
     }
 }
@@ -149,6 +152,9 @@ pub(crate) fn fund_table_head(
                 sort_key,
                 sort_order,
             )}
+            <th scope="col" class="col-num">
+                <span class="sr-only">{labels::ASSET_TABLE_DETAIL_COLUMN}</span>
+            </th>
         </tr>
     }
 }
@@ -173,6 +179,9 @@ pub(crate) fn merged_table_head(
                 sort_key,
                 sort_order,
             )}
+            <th scope="col" class="col-num">
+                <span class="sr-only">{labels::ASSET_TABLE_DETAIL_COLUMN}</span>
+            </th>
         </tr>
     }
 }

@@ -174,6 +174,7 @@ pub fn AssetMergedTable(
                                                 view! { "—" }.into_any()
                                             }}
                                         </td>
+                                        <td aria-hidden="true" class="col-num text-text-muted">{"›"}</td>
                                     </tr>
                                 }
                             })
