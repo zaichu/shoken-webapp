@@ -80,6 +80,16 @@ pub fn format_currency_with_options(
     }
 }
 
+/// 明細の行の金額。小数を持つ値は小数第2位まで0埋めして同じ列で桁をそろえる。
+#[must_use]
+pub fn format_row_amount(value: Decimal) -> String {
+    if value.fract().is_zero() {
+        format_currency(value)
+    } else {
+        format_currency_with_options(value, "¥", 2, 15)
+    }
+}
+
 #[must_use]
 pub fn format_percentage_value(value: Decimal, decimals: u32) -> String {
     format!(
@@ -252,6 +262,16 @@ mod tests {
             format_currency_with_options(dec!(-1.5), "¥", 0, 15),
             "-¥1.5"
         );
+    }
+
+    #[test]
+    fn row_amount_pads_fractional_values_to_two_digits() {
+        assert_eq!(format_row_amount(dec!(12345)), "¥12,345");
+        assert_eq!(format_row_amount(dec!(0)), "¥0");
+        assert_eq!(format_row_amount(dec!(1213.1)), "¥1,213.10");
+        assert_eq!(format_row_amount(dec!(1213.11)), "¥1,213.11");
+        assert_eq!(format_row_amount(dec!(-246.4)), "-¥246.40");
+        assert_eq!(format_row_amount(dec!(-246.44)), "-¥246.44");
     }
 
     #[test]

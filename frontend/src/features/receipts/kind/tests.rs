@@ -84,6 +84,47 @@ fn tab_columns_and_card_fields_match_row_cells() {
     }
 }
 
+fn fraction_digits(text: &str) -> usize {
+    text.split('.').nth(1).map_or(0, str::len)
+}
+
+fn dividend_row_with_amounts(before_tax: f64, taxes: f64, net: f64) -> ReceiptRow {
+    ReceiptItem::Dividend(
+        serde_json::from_value(serde_json::json!({
+            "id": "id-dec",
+            "settlement_date": "2024-06-15",
+            "product": "NISA",
+            "account": "特定",
+            "security_code": "9910",
+            "security_name": "TELE",
+            "unit_price": 150,
+            "shares": 100,
+            "dividends_before_tax": before_tax,
+            "taxes": taxes,
+            "net_amount_received": net,
+            "created_at": "2024-06-15T00:00:00Z"
+        }))
+        .expect("dividend"),
+    )
+}
+
+#[test]
+fn dividend_row_amounts_pad_fraction_to_two_digits() {
+    for row in [
+        dividend_row_with_amounts(1213.1, 246.4, 966.7),
+        dividend_row_with_amounts(1213.11, 246.44, 966.67),
+    ] {
+        let cells = row.cells();
+        for cell in [&cells[7], &cells[8], &cells[9]] {
+            assert_eq!(fraction_digits(cell.text()), 2, "{}", cell.text());
+        }
+    }
+    let cells = saved_dividend_row().cells();
+    for cell in [&cells[7], &cells[8], &cells[9]] {
+        assert_eq!(fraction_digits(cell.text()), 0, "{}", cell.text());
+    }
+}
+
 #[test]
 fn tab_filters_keep_distinct_amount_and_category_rules() {
     for tab in ReceiptsTab::ALL {
