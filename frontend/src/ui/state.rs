@@ -130,7 +130,7 @@ pub fn ListLoadError(
     }
 }
 
-/// 失敗の帯の外側の余白。全面は左右に溝を空け、裏再取得は枠なしにする。
+/// 失敗の帯の外側の余白。全面は左右に溝を空け、枠なしも選べる。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BannerPad {
     #[default]
