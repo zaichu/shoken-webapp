@@ -174,23 +174,29 @@ async function readColumns(table: Locator): Promise<Column[]> {
       const rect = range.getBoundingClientRect();
       return { left: rect.left, right: rect.right };
     };
-    return ths.map((th, index) => {
+    return ths.flatMap((th, index) => {
       const cell = cells[index] ?? null;
+      // 非表示の列にはレイアウトボックスがなく、見出しとデータの位置を比べられない
+      if (th.getClientRects().length === 0 || (cell && cell.getClientRects().length === 0)) {
+        return [];
+      }
       const cellStyle = cell ? getComputedStyle(cell) : null;
       const cellRect = cell?.getBoundingClientRect() ?? null;
-      return {
-        header: (th.textContent ?? '').trim(),
-        headerAlign: getComputedStyle(th).textAlign,
-        cellAlign: cell ? cellStyle!.textAlign : null,
-        headerText: textBox(th),
-        cellContent:
-          cellRect && cellStyle
-            ? {
-                left: cellRect.left + parseFloat(cellStyle.paddingLeft),
-                right: cellRect.right - parseFloat(cellStyle.paddingRight),
-              }
-            : null,
-      };
+      return [
+        {
+          header: (th.textContent ?? '').trim(),
+          headerAlign: getComputedStyle(th).textAlign,
+          cellAlign: cell ? cellStyle!.textAlign : null,
+          headerText: textBox(th),
+          cellContent:
+            cellRect && cellStyle
+              ? {
+                  left: cellRect.left + parseFloat(cellStyle.paddingLeft),
+                  right: cellRect.right - parseFloat(cellStyle.paddingRight),
+                }
+              : null,
+        },
+      ];
     });
   });
 }
