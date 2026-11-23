@@ -89,7 +89,36 @@ impl Route {
     const fn shows_bottom_nav(self) -> bool {
         !matches!(self, Self::Login | Self::NotFound)
     }
+
+    // 未ログインで開けないページ。新規ルートは既定で保護し、緩める側だけ直す
+    const fn requires_auth(self) -> bool {
+        !matches!(
+            self,
+            Self::Home | Self::Search | Self::Login | Self::NotFound
+        )
+    }
 }
+
+// パスとルートの対応表。route_for_path と protected_path はここから導く
+const ROUTE_TABLE: &[(&str, Route)] = &[
+    ("/", Route::Home),
+    ("/search", Route::Search),
+    ("/receipts", Route::Receipts),
+    // 旧検索条件ページの URL は取引明細を開く(ブックマーク・履歴からの到達を 404 にしない)
+    ("/receipts/conditions", Route::Receipts),
+    // CSV管理は統合ページ。旧2ルートと旧削除ページも一覧だけの同じ画面を開く
+    ("/csv", Route::Csv),
+    ("/receipts/csv", Route::Csv),
+    ("/receipts/csv/delete", Route::Csv),
+    ("/assetbalance/csv", Route::Csv),
+    ("/assetbalance/csv/delete", Route::Csv),
+    ("/assetbalance", Route::AssetBalance),
+    ("/assetbalance/composition", Route::AssetBalanceComposition),
+    ("/settings", Route::Settings),
+    ("/admin/logins", Route::AdminLogins),
+    ("/login", Route::Login),
+    ("/404", Route::NotFound),
+];
 
 fn holding_id(path: &str) -> Option<&str> {
     urls::detail_id(path, urls::HOLDINGS_PREFIX)
@@ -100,40 +129,39 @@ fn fund_holding_id(path: &str) -> Option<&str> {
 }
 
 fn route_for_path(path: &str) -> Route {
-    match path {
-        "/" => Route::Home,
-        "/search" => Route::Search,
-        "/receipts" => Route::Receipts,
-        // 旧検索条件ページの URL は取引明細を開く(ブックマーク・履歴からの到達を 404 にしない)
-        "/receipts/conditions" => Route::Receipts,
-        // CSV管理は統合ページ。旧2ルートと旧削除ページも一覧だけの同じ画面を開く
-        "/csv"
-        | "/receipts/csv"
-        | "/receipts/csv/delete"
-        | "/assetbalance/csv"
-        | "/assetbalance/csv/delete" => Route::Csv,
-        "/assetbalance" => Route::AssetBalance,
-        "/assetbalance/composition" => Route::AssetBalanceComposition,
-        "/settings" => Route::Settings,
-        "/admin/logins" => Route::AdminLogins,
-        path if holding_id(path).is_some() => Route::AssetBalanceHolding,
-        path if fund_holding_id(path).is_some() => Route::AssetFundHolding,
-        "/login" => Route::Login,
-        "/404" => Route::NotFound,
-        _ => Route::NotFound,
+    if let Some((_, route)) = ROUTE_TABLE
+        .iter()
+        .find(|(table_path, _)| *table_path == path)
+    {
+        return *route;
     }
+    if holding_id(path).is_some() {
+        return Route::AssetBalanceHolding;
+    }
+    if fund_holding_id(path).is_some() {
+        return Route::AssetFundHolding;
+    }
+    Route::NotFound
 }
 
-// 取引明細・資産管理・設定配下は未ログインで開けない(新設ルートもプレフィックスで保護する)。
-// 前方一致にしているのは、2段目の不明パス(例: /assetbalance/holdings/a/b)も
-// route 上は NotFound だが未ログインでは開かせないため
+// 取引明細・資産管理・設定配下は未ログインで開けない(新設ルートも保護域の配下なら開かせない)。
+// route 上は NotFound になる2段目の不明パス(例: /assetbalance/holdings/a/b)も
+// 未ログインでは開かせないため、表に載らないパスは接頭辞で判定する
+const PROTECTED_PREFIXES: &[&str] = &["/receipts/", "/assetbalance/", "/settings/", "/admin/"];
+
 fn protected_path(path: &str) -> bool {
     let path = pathname_of(path);
-    matches!(path, "/receipts" | "/assetbalance" | "/settings" | "/csv")
-        || path.starts_with("/receipts/")
-        || path.starts_with("/assetbalance/")
-        || path.starts_with("/settings/")
-        || path.starts_with("/admin/")
+    if route_for_path(path).requires_auth() {
+        return true;
+    }
+    PROTECTED_PREFIXES
+        .iter()
+        .any(|prefix| path.starts_with(prefix))
+}
+
+// Effect のリダイレクトと view のガードで同じ判定を使う
+fn requires_login(path: &str, authed: bool) -> bool {
+    protected_path(path) && !authed
 }
 
 pub(crate) fn pathname_of(path: &str) -> &str {
@@ -405,7 +433,7 @@ pub fn App() -> impl IntoView {
         }
         let authed = session.user.get().is_some();
         let current = path.get();
-        if protected_path(&current) && !authed && session.connection_error.get().is_none() {
+        if requires_login(&current, authed) && session.connection_error.get().is_none() {
             save_return_path(&current_location());
             navigate(path, "/login", true);
         } else if route.get() == Route::Login && authed {
@@ -442,7 +470,7 @@ pub fn App() -> impl IntoView {
                     if !session.loaded.get() {
                         return view! { <Loading /> }.into_any();
                     }
-                    if protected_path(&path.get()) && session.user.get().is_none() {
+                    if requires_login(&path.get(), session.user.get().is_some()) {
                         if let Some(error) = session.connection_error.get() {
                             let message = error.user_message();
                             return view! {

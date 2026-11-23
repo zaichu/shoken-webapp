@@ -228,3 +228,24 @@ fn spa_href_parts_rejects_download_target_and_external() {
     assert_eq!(spa_href_parts(Some("#main-content"), false, None), None);
     assert_eq!(spa_href_parts(None, false, None), None);
 }
+
+#[test]
+fn route_table_stays_consistent_with_protected_paths() {
+    for (path, route) in ROUTE_TABLE {
+        assert_eq!(route_for_path(path), *route, "{path}");
+        assert_eq!(protected_path(path), route.requires_auth(), "{path}");
+    }
+}
+
+#[test]
+fn requires_login_matches_effect_and_view_guard() {
+    assert!(requires_login("/receipts", false));
+    assert!(requires_login("/assetbalance/holdings/a/b", false));
+    assert!(requires_login("/receipts?tab=domesticstock", false));
+    assert!(!requires_login("/receipts", true));
+    assert!(!requires_login("/search", false));
+    assert!(!requires_login("/search?code=9904", false));
+    assert!(!requires_login("/login", false));
+    assert!(!requires_login("/404", false));
+    assert!(!requires_login("/unknown", false));
+}
