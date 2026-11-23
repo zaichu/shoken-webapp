@@ -127,6 +127,7 @@ test('1280px で取得額利回りの見出しと値が切れずに読める', a
   );
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/assetbalance');
+  await page.getByTestId('asset-kind-tab-stock').click();
 
   const table = page.getByTestId('asset-holdings-table');
   await expect(table).toBeVisible();
@@ -157,6 +158,7 @@ test('取得単価と1株配当の列は広い画面で現れる', async ({ page
   await setupMocks(page);
   await page.setViewportSize({ width: 1680, height: 900 });
   await page.goto('/assetbalance');
+  await page.getByTestId('asset-kind-tab-stock').click();
 
   await expect(page.getByRole('columnheader', { name: '取得単価' })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: '1株配当' })).toBeVisible();
