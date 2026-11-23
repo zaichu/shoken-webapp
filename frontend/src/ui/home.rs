@@ -5,7 +5,7 @@ use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
 use crate::ui::login_prompt::LoginPrompt;
 use crate::ui::more_link::MoreLink;
-use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
+use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry, RetryPad};
 use leptos::prelude::*;
 
 #[component]
@@ -51,12 +51,11 @@ pub fn HomeCardSkeleton() -> impl IntoView {
 pub fn HomeCardError(#[prop(into)] message: String) -> impl IntoView {
     let session = session::use_session();
     view! {
-        <div class="px-4 py-3">
-            <ListLoadError
-                message=message
-                on_retry=move || session.generation.update(|generation| *generation = generation.next())
-            />
-        </div>
+        <LoadRetry
+            message=message
+            pad=RetryPad::Card
+            on_retry=move || session.generation.update(|generation| *generation = generation.next())
+        />
     }
 }
 
