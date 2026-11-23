@@ -127,7 +127,7 @@ pub fn AssetHoldingsTable(
                                             &format::format_number_value(view.shares),
                                         )}
                                     </td>
-                                    <td class="col-num text-text-soft hidden xl:table-cell print:table-cell">
+                                    <td class="col-num text-text-soft asset-tier-wider">
                                         <Amount text=format::format_unit_price(view.average_price, average_price_decimals) />
                                     </td>
                                     <td class="col-num text-text-soft">
@@ -163,7 +163,7 @@ pub fn AssetHoldingsTable(
                                             view! { {labels::MISSING} }.into_any()
                                         }}
                                     </td>
-                                    <td class="col-num hidden xl:table-cell print:table-cell">
+                                    <td class="col-num asset-tier-wider">
                                         {holdings::dividend_marker_text(&dividend).map_or_else(
                                             || view! {
                                                 <Amount

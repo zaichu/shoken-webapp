@@ -86,7 +86,7 @@ pub(crate) fn stock_table_head(
             <th scope="col" class="col-text">{labels::NAME_COLUMN}</th>
             <th scope="col" class="col-text">{labels::ACCOUNT}</th>
             <th scope="col" class="col-num">{labels::QUANTITY}</th>
-            <th scope="col" class="col-num hidden xl:table-cell print:table-cell">{labels::AVERAGE_PRICE}</th>
+            <th scope="col" class="col-num asset-tier-wider">{labels::AVERAGE_PRICE}</th>
             <th scope="col" class="col-num">{labels::CURRENT_PRICE}</th>
             <th scope="col" class="col-num">
                 {labels::DAY_CHANGE}
@@ -100,7 +100,7 @@ pub(crate) fn stock_table_head(
                 sort_key,
                 sort_order,
             )}
-            <th scope="col" class="col-num hidden xl:table-cell print:table-cell">{labels::PER_SHARE_DIVIDEND}</th>
+            <th scope="col" class="col-num asset-tier-wider">{labels::PER_SHARE_DIVIDEND}</th>
             {sort_header_titled(
                 labels::ANNUAL_DIVIDEND_HEAD,
                 None,
