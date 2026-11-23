@@ -554,6 +554,8 @@ fn operation_log_count_shows_what_was_affected() {
     assert!(operation_log_count("csv_delete", 22).contains("行"));
     assert!(operation_log_count("logout_all", 3).contains("ログアウト"));
     assert!(operation_log_count("device_revoke", 1).contains("解除"));
+    assert!(!operation_log_count("logout_all", 3).contains("台"));
+    assert!(!operation_log_count("device_revoke", 1).contains("台"));
     assert_ne!(
         operation_log_count("csv_delete", 22),
         operation_log_count("logout_all", 22)

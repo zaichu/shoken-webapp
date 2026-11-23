@@ -438,8 +438,8 @@ pub const OPERATION_LOG_TARGET_SESSIONS: &str = "すべての端末";
 pub const OPERATION_LOG_TARGET_DEVICE: &str = "端末";
 pub fn operation_log_count(operation: &str, count: i64) -> String {
     match operation {
-        "logout_all" => format!("{count}台をログアウト"),
-        "device_revoke" => format!("{count}台を解除"),
+        "logout_all" => format!("{count}件をログアウト"),
+        "device_revoke" => format!("{count}件を解除"),
         _ => format!("{count}行を削除"),
     }
 }
