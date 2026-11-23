@@ -210,7 +210,7 @@ pub fn SectionOperationLog() -> impl IntoView {
                             {entries.with(std::clone::Clone::clone).into_iter().map(|entry| {
                                 let title = format!("{} · {}", operation_label(&entry.operation), operation_target_label(&entry.target));
                                 let datetime = self::format_datetime(&entry.occurred_at);
-                                let count = format!("{} {}", entry.count, labels::OPERATION_LOG_COUNT);
+                                let count = labels::operation_log_count(&entry.operation, entry.count);
                                 view! {
                                     <li class="list-row-item">
                                         <ListRowStatic name=move || datetime.clone()
