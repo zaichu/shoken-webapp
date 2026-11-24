@@ -17,13 +17,21 @@ fn copy_text_formats_display_and_code() {
 }
 
 #[test]
-fn font_weight_detection_recognizes_weight_utilities() {
-    assert!(has_font_weight_class("font-semibold"));
-    assert!(has_font_weight_class("text-cell sm:font-medium"));
-    assert!(has_font_weight_class("hover:font-bold"));
-    assert!(!has_font_weight_class("text-cell"));
-    assert!(!has_font_weight_class("font-boldx"));
-    assert!(!has_font_weight_class("font-bold_x"));
-    assert!(!has_font_weight_class("font-bold1"));
-    assert!(!has_font_weight_class(""));
+fn link_classes_add_bold_only_without_weight() {
+    assert_eq!(
+        security_link_classes("security-code-link", None, false),
+        "security-code-link font-bold"
+    );
+    assert_eq!(
+        security_link_classes("security-code-link", None, true),
+        "security-code-link"
+    );
+    assert_eq!(
+        security_link_classes(
+            "security-code-link",
+            Some("table-code font-normal".to_string()),
+            true,
+        ),
+        "security-code-link table-code font-normal"
+    );
 }

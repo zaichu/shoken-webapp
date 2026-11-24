@@ -322,16 +322,15 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   const rows = composition.locator('.home-composition-row');
   const swatches = rows.locator('.home-swatch');
   expect(await swatches.count()).toBe(await rows.count());
-  const firstBarClass = (await composition
+  const firstBarFill = await composition
     .locator('.home-stacked-bar')
     .first()
     .locator('> span')
     .first()
-    .getAttribute('class')) ?? '';
-  const firstSwatchClass = (await rows.first().locator('.home-swatch').getAttribute('class')) ?? '';
-  const barColor = firstBarClass.split(' ').find((name) => name.startsWith('bg-chart-'));
-  expect(barColor).toBeTruthy();
-  expect(firstSwatchClass.split(' ')).toContain(barColor);
+    .getAttribute('data-fill');
+  const firstSwatchFill = await rows.first().locator('.home-swatch').getAttribute('data-fill');
+  expect(firstBarFill).toBeTruthy();
+  expect(firstSwatchFill).toBe(firstBarFill);
 });
 
 test('PCではホバーだけで月の金額が出て、外に出ると消える', async ({ page }) => {

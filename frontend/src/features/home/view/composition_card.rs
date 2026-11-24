@@ -119,6 +119,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
                 <span
                     class=format!("block h-full {class}")
                     style:width=format!("{width:.2}%")
+                    data-fill=class
                 />
             }
         })
@@ -149,6 +150,7 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>) -> impl IntoView {
                 <span
                     class=format!("block h-full {class}")
                     style:width=format!("{width:.2}%")
+                    data-fill=class
                 />
             }
         })
@@ -195,7 +197,7 @@ fn CompositionRow(
     view! {
         <li class="home-composition-row">
             <div class="home-composition-name">
-                <span class=format!("home-swatch {swatch}") aria-hidden="true"></span>
+                <span class=format!("home-swatch {swatch}") data-fill=swatch aria-hidden="true"></span>
                 <div class="min-w-0 flex-1">
                     <span class="block truncate text-body text-text">{label}</span>
                     <span class="block text-cell tabular-nums text-text-muted">
