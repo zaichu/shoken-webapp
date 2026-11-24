@@ -50,8 +50,6 @@ USAGE
   esac
 done
 
-# Node の版の正本はルートの .nvmrc。WORKFLOW は setup-node 共通アクション経由で
-# .nvmrc を参照するため、版の直書きを grep しない
 NODE_MAJOR=$(tr -d '[:space:]' < "$ROOT/.nvmrc" || true)
 APT_PACKAGES=$(grep 'apt-get install' "$PLAYWRIGHT_ACTION" | sed -e 's/^.*apt-get install//' | tr ' ' '\n' | { grep -v -e '^-' -e '^$' -e '::' -e '=' -e 'apt-packages' -e '^\$' || true; } | sort -u | tr '\n' ' ' || true)
 PLAYWRIGHT_VERSION=$(grep -A2 '"node_modules/@playwright/test"' "$ROOT/frontend/package-lock.json" | sed -n 's/.*"version": *"\([0-9][0-9.]*\)".*/\1/p' | head -n 1 || true)
