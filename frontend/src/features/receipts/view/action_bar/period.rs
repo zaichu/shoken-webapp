@@ -6,6 +6,7 @@ use crate::ui::receipts::{
     PeriodDateField, PeriodFlatOptions, PeriodNativeSelect, PeriodOptionWrap, PeriodRangeField,
     PeriodRangeWrap, PeriodYearMonthRow,
 };
+use crate::ui::segmented::Segmented;
 use leptos::prelude::*;
 
 #[component]
@@ -16,9 +17,7 @@ pub(crate) fn PeriodDraftContent(
 ) -> impl IntoView {
     let segment = Memo::new(move |_| draft.with(|s| s.date_segment));
     view! {
-        <div class="condition-segment" role="group" aria-label=labels::PERIOD_KIND_LABEL>
-            <PeriodSegmentButtons draft=draft has_years=has_years />
-        </div>
+        <PeriodSegmentButtons draft=draft has_years=has_years />
         {move || {
             if draft.with(|s| s.date_all) {
                 return ().into_any();
@@ -38,51 +37,43 @@ fn PeriodSegmentButtons(
     draft: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let segment_options = [
-        labels::ALL,
-        labels::PERIOD_YEAR,
-        labels::PERIOD_YEAR_MONTH,
-        labels::PERIOD_DAY,
-        labels::PERIOD_RANGE,
+    const OPTIONS: [(&str, &str); 5] = [
+        (labels::ALL, labels::ALL),
+        (labels::PERIOD_YEAR, labels::PERIOD_YEAR),
+        (labels::PERIOD_YEAR_MONTH, labels::PERIOD_YEAR_MONTH),
+        (labels::PERIOD_DAY, labels::PERIOD_DAY),
+        (labels::PERIOD_RANGE, labels::PERIOD_RANGE),
     ];
-    segment_options
-        .iter()
-        .map(|opt| {
-            let opt = *opt;
-            let is_selected = move || {
-                draft.with(|s| {
-                    if s.date_all {
-                        opt == labels::ALL
+    let value = Signal::derive(move || {
+        if draft.with(|s| s.date_all) {
+            labels::ALL.to_string()
+        } else {
+            draft.with(|s| s.date_segment.value().to_string())
+        }
+    });
+    view! {
+        <Segmented
+            options=&OPTIONS
+            value=value
+            aria_label=labels::PERIOD_KIND_LABEL
+            class="condition-segment"
+            on_change=move |option: String| {
+                draft.update(|s| {
+                    if option == labels::ALL {
+                        s.clear_key(SearchKey::Date, has_years());
+                    } else if option == labels::PERIOD_YEAR {
+                        s.change_date_segment(DateSegment::Year);
+                    } else if option == labels::PERIOD_YEAR_MONTH {
+                        s.change_date_segment(DateSegment::Month);
+                    } else if option == labels::PERIOD_DAY {
+                        s.change_date_segment(DateSegment::Date);
                     } else {
-                        s.date_segment.value() == opt
+                        s.change_date_segment(DateSegment::Range);
                     }
-                })
-            };
-            view! {
-                <Button
-                    variant=ButtonVariant::Segmented
-                    aria_pressed=Signal::derive(move || is_selected().to_string())
-                    on_click=move |_| {
-                        draft.update(|s| {
-                            if opt == labels::ALL {
-                                s.clear_key(SearchKey::Date, has_years());
-                            } else if opt == labels::PERIOD_YEAR {
-                                s.change_date_segment(DateSegment::Year);
-                            } else if opt == labels::PERIOD_YEAR_MONTH {
-                                s.change_date_segment(DateSegment::Month);
-                            } else if opt == labels::PERIOD_DAY {
-                                s.change_date_segment(DateSegment::Date);
-                            } else {
-                                s.change_date_segment(DateSegment::Range);
-                            }
-                        });
-                    }
-                >
-                    {opt}
-                </Button>
+                });
             }
-        })
-        .collect_view()
+        />
+    }
 }
 
 #[component]

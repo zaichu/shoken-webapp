@@ -13,9 +13,11 @@ pub fn Segmented(
     on_change: impl Fn(String) + Clone + 'static,
     #[prop(optional)] aria_label: &'static str,
     #[prop(optional)] testid: Option<&'static str>,
+    #[prop(optional)] class: Option<&'static str>,
 ) -> impl IntoView {
+    let container = class.unwrap_or("segmented");
     view! {
-        <div class="segmented" role="group" aria-label=aria_label data-testid=testid>
+        <div class=container role="group" aria-label=aria_label data-testid=testid>
             {options
                 .iter()
                 .map(|&(option_value, label)| {
