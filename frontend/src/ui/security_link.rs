@@ -6,31 +6,12 @@ use shared::normalize::normalize_security_code;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 
-/// 呼び出し側の font-weight 指定と競合しないよう、指定済みクラスを検出する
-fn has_font_weight_class(class: &str) -> bool {
-    const WEIGHTS: [&str; 9] = [
-        "font-thin",
-        "font-extralight",
-        "font-light",
-        "font-normal",
-        "font-medium",
-        "font-semibold",
-        "font-bold",
-        "font-extrabold",
-        "font-black",
-    ];
-    class.split_whitespace().any(|token| {
-        let base = token.rsplit(':').next().unwrap_or(token);
-        WEIGHTS.iter().any(|weight| {
-            base.strip_prefix(weight).is_some_and(|rest| {
-                rest.is_empty()
-                    || rest
-                        .chars()
-                        .next()
-                        .is_some_and(|c| !c.is_ascii_alphanumeric() && c != '_')
-            })
-        })
-    })
+fn security_link_classes(base: &str, extra: Option<String>, has_font_weight: bool) -> String {
+    format!(
+        "{base}{}{}",
+        if has_font_weight { "" } else { " font-bold" },
+        extra.map_or_default(|extra| format!(" {extra}")),
+    )
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -49,6 +30,7 @@ pub(crate) fn SecurityCodeLink(
     #[prop(into)] value: String,
     #[prop(optional)] class: Option<String>,
     #[prop(optional)] variant: SecurityLinkVariant,
+    #[prop(optional)] has_font_weight: bool,
 ) -> impl IntoView {
     let code = normalize_security_code(&value);
     if code.is_empty() {
@@ -58,13 +40,8 @@ pub(crate) fn SecurityCodeLink(
         return view! { <span>{code}</span> }.into_any();
     }
     let href = format!("/search?code={}", urlencoding::encode(&code));
-    let has_weight = class.as_deref().is_some_and(has_font_weight_class);
     if variant == SecurityLinkVariant::Details {
-        let classes = format!(
-            "more-link{}{}",
-            if has_weight { "" } else { " font-bold" },
-            class.map_or_default(|extra| format!(" {extra}")),
-        );
+        let classes = security_link_classes("more-link", class, has_font_weight);
         return view! {
             <a href=href class=classes data-search=code>
                 {labels::security_details_label(&code)}
@@ -74,10 +51,10 @@ pub(crate) fn SecurityCodeLink(
         .into_any();
     }
     let label = code.clone();
-    let classes = format!(
-        "security-code-link hit-area-44-x hit-area-44-y{}{}",
-        if has_weight { "" } else { " font-bold" },
-        class.map_or_default(|extra| format!(" {extra}")),
+    let classes = security_link_classes(
+        "security-code-link hit-area-44-x hit-area-44-y",
+        class,
+        has_font_weight,
     );
     view! { <a href=href class=classes data-search=code>{label}</a> }.into_any()
 }
@@ -93,7 +70,7 @@ pub(crate) fn TableSecurityCode(#[prop(into)] code: String) -> impl IntoView {
     if code.is_empty() {
         return ().into_any();
     }
-    view! { <SecurityCodeLink value=code class="table-code font-normal".to_string() /> }.into_any()
+    view! { <SecurityCodeLink value=code class="table-code font-normal".to_string() has_font_weight=true /> }.into_any()
 }
 
 /// 資産管理の表の名前列。リンクなしの行も同じ flex+min-w-0 の構造にして、
