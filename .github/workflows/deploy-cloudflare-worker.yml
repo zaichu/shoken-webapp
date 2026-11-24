@@ -11,6 +11,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
+      - '.nvmrc'
       - 'docs/openapi.json'
       - 'scripts/check-openapi.sh'
       - '.github/workflows/backend.yml'

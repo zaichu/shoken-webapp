@@ -39,6 +39,7 @@ jobs:
               - "frontend/**"
               - "shared/**"
               - "rust-toolchain.toml"
+              - ".nvmrc"
               - "docs/openapi.json"
               - ".github/workflows/frontend.yml"
               - ".github/workflows/deploy-cloudflare-pages.yml"
