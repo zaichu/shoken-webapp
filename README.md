@@ -18,7 +18,7 @@
 
 ## ローカル開発
 
-Rust（版はルートの `rust-toolchain.toml` を参照）、`wasm32-unknown-unknown`、Trunk 0.22.1、Node.js 22、npm、Docker が必要です。
+Rust（版はルートの `rust-toolchain.toml` を参照）、`wasm32-unknown-unknown`、Trunk 0.22.1、Node.js 26（版はルートの `.nvmrc` を参照）、npm、Docker が必要です。
 
 ```bash
 cd frontend

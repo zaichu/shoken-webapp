@@ -6,7 +6,7 @@ Leptos (CSR) のフロントエンドです。単独の Cargo パッケージで
 
 - Rust（リポジトリルートの `rust-toolchain.toml` を正本とする）と `wasm32-unknown-unknown` ターゲット
 - Trunk 0.22.1
-- Node.js 22 と npm
+- Node.js 26（版はリポジトリルートの `.nvmrc` を参照）と npm
 
 ## セットアップ
 

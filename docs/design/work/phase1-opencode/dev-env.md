@@ -2,7 +2,7 @@
 
 ## 前提
 
-- Node.js 22, npm
+- Node.js 26（版はリポジトリルートの `.nvmrc` を参照）, npm
 - Rust toolchain (リポジトリルートの `rust-toolchain.toml`)
 - Trunk 0.21.4
 - Playwright は `frontend/` で `npm ci` 済み
