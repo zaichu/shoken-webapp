@@ -490,6 +490,29 @@ const IDLE_SEGMENTS: [(&str, &str); 3] = [
     ("60", labels::SETTINGS_IDLE_60),
 ];
 
+const DANGER_CSV_ROWS: [(&str, &str, &str); 4] = [
+    (
+        labels::SETTINGS_DELETE_DIVIDEND,
+        labels::SETTINGS_DELETE_DIVIDEND_NOTE,
+        labels::SETTINGS_DELETE_DIVIDEND_ACTION,
+    ),
+    (
+        labels::SETTINGS_DELETE_STOCK,
+        labels::SETTINGS_DELETE_STOCK_NOTE,
+        labels::SETTINGS_DELETE_STOCK_ACTION,
+    ),
+    (
+        labels::SETTINGS_DELETE_FUND,
+        labels::SETTINGS_DELETE_FUND_NOTE,
+        labels::SETTINGS_DELETE_FUND_ACTION,
+    ),
+    (
+        labels::SETTINGS_DELETE_ASSETS,
+        labels::SETTINGS_DELETE_ASSETS_NOTE,
+        labels::SETTINGS_DELETE_ASSETS_ACTION,
+    ),
+];
+
 const THEME_SEGMENTS: [(&str, &str); 3] = [
     ("system", labels::SETTINGS_THEME_SYSTEM),
     ("light", labels::SETTINGS_THEME_LIGHT),
@@ -506,42 +529,19 @@ fn SectionDanger() -> impl IntoView {
             <settings_ui::SettingsPanel tone=settings_ui::SettingsSectionTone::Danger>
                 <SectionHeading id="danger-heading" tone=SectionHeadingTone::Danger>{labels::SETTINGS_DANGER_SECTION}</SectionHeading>
                 <settings_ui::SettingsDangerRows>
-                    <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_DIVIDEND note=labels::SETTINGS_DELETE_DIVIDEND_NOTE>
-                        <LinkButton
-                            variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
-                            href="/csv"
-                            class="no-print"
-                        >
-                            {labels::SETTINGS_DELETE_DIVIDEND_ACTION}
-                        </LinkButton>
-                    </settings_ui::SettingsDangerRow>
-                    <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_STOCK note=labels::SETTINGS_DELETE_STOCK_NOTE>
-                        <LinkButton
-                            variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
-                            href="/csv"
-                            class="no-print"
-                        >
-                            {labels::SETTINGS_DELETE_STOCK_ACTION}
-                        </LinkButton>
-                    </settings_ui::SettingsDangerRow>
-                    <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_FUND note=labels::SETTINGS_DELETE_FUND_NOTE>
-                        <LinkButton
-                            variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
-                            href="/csv"
-                            class="no-print"
-                        >
-                            {labels::SETTINGS_DELETE_FUND_ACTION}
-                        </LinkButton>
-                    </settings_ui::SettingsDangerRow>
-                    <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_ASSETS note=labels::SETTINGS_DELETE_ASSETS_NOTE>
-                        <LinkButton
-                            variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
-                            href="/csv"
-                            class="no-print"
-                        >
-                            {labels::SETTINGS_DELETE_ASSETS_ACTION}
-                        </LinkButton>
-                    </settings_ui::SettingsDangerRow>
+                    {DANGER_CSV_ROWS.iter().map(|(title, note, action)| {
+                        view! {
+                            <settings_ui::SettingsDangerRow title=*title note=*note>
+                                <LinkButton
+                                    variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
+                                    href="/csv"
+                                    class="no-print"
+                                >
+                                    {*action}
+                                </LinkButton>
+                            </settings_ui::SettingsDangerRow>
+                        }
+                    }).collect_view()}
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_ACCOUNT note=labels::SETTINGS_DELETE_ACCOUNT_NOTE>
                         <Button
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
