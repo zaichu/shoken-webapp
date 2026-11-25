@@ -386,6 +386,179 @@ fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
         state.kinds[CsvKind::Dividend.index()].1,
         KindStatus::Importing
     );
+
+    // 中止の案内は行からの取り込みでも下ろす
+    state.cancelled = true;
+    state.prepare_file_import();
+    assert!(!state.cancelled);
+}
+
+#[test]
+fn cancel_returns_to_before_fetch_with_notice() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::Dividend, KindStatus::Fetching);
+            state.login_wait = true;
+        });
+        let before = store.epoch.get_untracked();
+        store.cancel();
+        let state = store.state();
+        assert!(!state.running);
+        assert!(!state.login_wait);
+        assert!(state.finished);
+        assert!(state.cancelled);
+        assert!(state.kinds.is_empty());
+        assert!(state.error.is_none());
+        assert_ne!(store.epoch.get_untracked(), before);
+        store.hold_confirm(import::PendingImport {
+            csv: ReceivedCsv {
+                kind: CsvKind::AssetBalance,
+                content: String::new(),
+                fetched_at: String::new(),
+            },
+            new_rows: 1,
+            saved_rows: 10,
+            rest: vec![],
+            epoch: before,
+            generation: store.session.generation.get_untracked(),
+        });
+        assert!(store.state().import.confirm.is_none());
+    });
+}
+
+#[test]
+fn stale_import_completion_refreshes_its_saved_list() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let generation = store.session.generation.get_untracked();
+        let epoch = store.epoch.get_untracked();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+        });
+        store.cancel();
+        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        assert!(!store.import_finished_after_cancel(epoch, generation, CsvKind::Dividend));
+    });
+}
+
+#[test]
+fn starting_another_fetch_preserves_cancelled_import_refresh() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let generation = store.session.generation.get_untracked();
+        let epoch = store.epoch.get_untracked();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+        });
+        store.cancel();
+
+        store.prepare_fetch();
+
+        assert!(store.cancelled_imports.with_untracked(|pending| {
+            pending.contains(&(epoch, generation, CsvKind::AssetBalance))
+        }));
+        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        assert!(!store.cancelled_imports.with_untracked(|pending| {
+            pending.contains(&(epoch, generation, CsvKind::AssetBalance))
+        }));
+    });
+}
+
+#[test]
+fn start_keeps_pending_confirm() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let csv = ReceivedCsv {
+            kind: CsvKind::AssetBalance,
+            content: "銘柄コード,銘柄名\n9901,架空\n".to_string(),
+            fetched_at: "2026-10-23T00:00:00Z".to_string(),
+        };
+        store.state.set(SyncState::initial());
+        store.hold_confirm(import::PendingImport {
+            csv,
+            new_rows: 10,
+            saved_rows: 40,
+            rest: vec![],
+            epoch: store.epoch.get_untracked(),
+            generation: store.session.generation.get_untracked(),
+        });
+        store.start();
+        assert!(store.pending.with_untracked(Option::is_some));
+        let state = store.state();
+        assert!(state.import.confirm.is_some());
+        assert_eq!(
+            state.kinds[CsvKind::AssetBalance.index()].1,
+            KindStatus::Confirming
+        );
+    });
+}
+
+#[test]
+fn start_blocks_rerun_while_importing_without_port() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::Dividend, KindStatus::Importing);
+        });
+        store.start();
+        let state = store.state();
+        assert!(state.running);
+        assert!(!state.missing);
+        assert_eq!(
+            state.kinds[CsvKind::Dividend.index()].1,
+            KindStatus::Importing
+        );
+    });
+}
+
+#[test]
+fn cancel_when_idle_keeps_state() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::default());
+        store.cancel();
+        let state = store.state();
+        assert!(!state.cancelled);
+        assert!(!state.running);
+    });
+}
+
+#[test]
+fn restart_after_cancel_clears_notice() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.cancel();
+        assert!(store.state().cancelled);
+        // start は wasm の接続を使うため単体では呼べず、再開は
+        // start_kinds が置く initial() と同じ状態で確かめる
+        let fresh = SyncState::initial();
+        assert!(!fresh.cancelled);
+        store.state.set(fresh);
+        let state = store.state();
+        assert!(!state.cancelled);
+        assert!(state.running);
+        assert_eq!(state.kinds.len(), CsvKind::ALL.len());
+    });
 }
 
 #[test]

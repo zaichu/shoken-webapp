@@ -223,6 +223,8 @@ pub const STOCK_SEARCH_ACTION: &str = "銘柄を検索";
 pub const CSV_SYNC_LOGIN_WAIT: &str = "楽天証券のタブでログインしてください";
 /// 拡張機能との通信が切れたときのエラー
 pub const CSV_SYNC_DISCONNECTED: &str = "拡張機能との通信が切れました";
+/// 取得を中止したときの案内
+pub const CSV_SYNC_CANCELLED: &str = "取得を中止しました";
 /// 拡張機能が見つからないときの案内
 pub const CSV_SYNC_MISSING_TITLE: &str = "CSV 取得用の拡張機能が見つかりません";
 /// 拡張機能が見つからないときの説明

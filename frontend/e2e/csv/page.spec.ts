@@ -237,8 +237,8 @@ for (const width of [1280, 390]) {
       expect(await positions()).toEqual(before);
 
       await button.click();
-      await expect(button).toBeDisabled();
-      await expect(button).toContainText('取得中…');
+      await expect(button).toBeEnabled();
+      await expect(button).toContainText('キャンセル');
       expect(await positions()).toEqual(before);
     } finally {
       releaseStats();

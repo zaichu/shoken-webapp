@@ -42,6 +42,7 @@ pub(crate) struct CsvRowStatus {
 pub(crate) fn CsvManageFetchCard(
     running: ReadSignal<bool>,
     on_fetch: Callback<web_sys::MouseEvent>,
+    on_cancel: Callback<web_sys::MouseEvent>,
 ) -> impl IntoView {
     let session = session::use_session();
     view! {
@@ -54,21 +55,33 @@ pub(crate) fn CsvManageFetchCard(
                     {move || {
                         session.user.get().is_some().then(|| {
                             view! {
-                        <Button
-                            variant=ButtonVariant::Primary(ButtonSize::Md)
-                            testid="csv-fetch-button"
-                            disabled=move || running.get()
-                            on_click=move |ev| on_fetch.run(ev)
-                            class="w-full"
-                        >
-                            {move || {
-                                if running.get() {
-                                    labels::CSV_MANAGE_FETCH_RUNNING
-                                } else {
-                                    labels::CSV_MANAGE_FETCH_BUTTON
-                                }
-                            }}
-                        </Button>
+                                {move || {
+                                    if running.get() {
+                                        view! {
+                                            <Button
+                                                variant=ButtonVariant::Secondary(ButtonSize::Md)
+                                                testid="csv-fetch-button"
+                                                on_click=move |ev| on_cancel.run(ev)
+                                                class="w-full"
+                                            >
+                                                {labels::CANCEL}
+                                            </Button>
+                                        }
+                                            .into_any()
+                                    } else {
+                                        view! {
+                                            <Button
+                                                variant=ButtonVariant::Primary(ButtonSize::Md)
+                                                testid="csv-fetch-button"
+                                                on_click=move |ev| on_fetch.run(ev)
+                                                class="w-full"
+                                            >
+                                                {labels::CSV_MANAGE_FETCH_BUTTON}
+                                            </Button>
+                                        }
+                                            .into_any()
+                                    }
+                                }}
                             }
                         })
                     }}
