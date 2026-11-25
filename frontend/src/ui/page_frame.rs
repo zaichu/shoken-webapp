@@ -34,7 +34,7 @@ fn PcHeader() -> impl IntoView {
     }
 }
 
-/// 全ページ共通の型(ページ名・戻る・本文・下部操作帯)。下部ナビは App が描く。
+/// 全ページ共通の型(ページ名・戻る・本文)。下部ナビは App が描く。
 /// ページ名は幅によらず 1 つだけ出し、PC はヘッダーの下・モバイルは各ページの内容の直前に出る
 #[component]
 pub fn PageFrame(
@@ -48,29 +48,17 @@ pub fn PageFrame(
     /// ページ名の右に置く低頻度操作への文字リンク([CSV管理] など)
     #[prop(optional)]
     links: Option<Children>,
-    /// 画面下部に常設する操作帯(検索欄・適用・保存など)
-    #[prop(optional)]
-    action_bar: Option<AnyView>,
-    #[prop(optional)] action_bar_mobile_only: bool,
-    /// true のとき PC は操作帯を本文の先頭に置いて上部に張り付かせる
-    /// (スマホは下のまま。CSV 管理のように保存ボタンを常に届かせる頁用)
-    #[prop(optional)]
-    action_bar_pc_top: bool,
     /// true のとき本文の余白を各部品に任せる(ワークスペース系ページ)
     #[prop(optional)]
     full_bleed: bool,
     children: Children,
 ) -> impl IntoView {
     let body = children();
-    let has_action_bar = action_bar.is_some();
     let head = NodeRef::<leptos::html::Header>::new();
     let head_hidden = header_scroll::use_header_hidden(head);
 
     view! {
-        <div
-            class="page-frame"
-            class:has-action-bar=has_action_bar
-        >
+        <div class="page-frame">
             <PcHeader />
             <header
                 class="page-frame-head no-print"
@@ -103,29 +91,8 @@ pub fn PageFrame(
                 // 打ち切られ、sticky な上部ヘッダー・表見出しの固定範囲が失われる
                 view! { <div class="flex min-h-0 flex-1 flex-col lg:flex-none">{body}</div> }.into_any()
             } else {
-                let body_class = if action_bar_pc_top {
-                    // 操作帯は DOM の後ろにあるため、order を付けて PC だけ本文の前に出す
-                    "page-gutter flex flex-1 flex-col py-4 lg:order-2"
-                } else {
-                    "page-gutter flex flex-1 flex-col py-4"
-                };
-                view! { <div class=body_class>{body}</div> }.into_any()
+                view! { <div class="page-gutter flex flex-1 flex-col py-4">{body}</div> }.into_any()
             }}
-            {action_bar.map(|bar| {
-                let class = if action_bar_pc_top {
-                    // 上部ヘッダー(h-14)の下に張り付かせる。mt-auto・下端張り付きは PC では解除する
-                    "page-action-bar no-print lg:order-1 lg:top-14 lg:bottom-auto lg:z-30 lg:mt-0 lg:border-b lg:border-t-0"
-                } else if action_bar_mobile_only {
-                    "page-action-bar no-print lg:hidden"
-                } else {
-                    "page-action-bar no-print"
-                };
-                view! {
-                    <div class=class>
-                        <div class="page-gutter">{bar}</div>
-                    </div>
-                }
-            })}
         </div>
     }
 }
