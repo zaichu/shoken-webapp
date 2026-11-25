@@ -367,17 +367,22 @@ test.describe('CSV 最新取得', () => {
     await expect(button).toContainText('キャンセル');
     await button.click();
     await expect(page.getByTestId('csv-sync-cancelled')).toContainText('取得を中止しました');
-    // 中止直後から待機中と同じ見た目・押せる状態に戻る
     await expect(button).toContainText('すべて取得');
     await expect(button).toBeEnabled();
     await button.click();
-    // 新しい取得が始まる(拡張機能へ再依頼し、ボタンがキャンセルに戻る)
     await expect(button).toContainText('キャンセル');
-    const requests = await page.evaluate(
-      () => (window as unknown as { __csvSyncMock: { requests: unknown[] } }).__csvSyncMock.requests,
+    const mock = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __csvSyncMock: { requests: unknown[]; ids: string[] };
+          }
+        ).__csvSyncMock,
     );
-    expect(requests).toHaveLength(2);
-    expect(requests[1]).toMatchObject({ type: 'fetchLatestCsv' });
+    expect(mock.requests).toHaveLength(2);
+    expect(mock.requests[1]).toMatchObject({ type: 'fetchLatestCsv' });
+    // 切断済みポートの使い回しでは ids が増えない
+    expect(mock.ids).toHaveLength(2);
   });
 
   test('件数が半分未満に減る種類は確認を出し、「いいえ」でその種類だけ取り込まない', async ({
