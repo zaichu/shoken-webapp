@@ -404,6 +404,7 @@ fn cancel_returns_to_before_fetch_with_notice() {
             state.set_kind(CsvKind::Dividend, KindStatus::Fetching);
             state.login_wait = true;
         });
+        let before = store.epoch.get_untracked();
         store.cancel();
         let state = store.state();
         assert!(!state.running);
@@ -412,6 +413,20 @@ fn cancel_returns_to_before_fetch_with_notice() {
         assert!(state.cancelled);
         assert!(state.kinds.is_empty());
         assert!(state.error.is_none());
+        assert_ne!(store.epoch.get_untracked(), before);
+        store.hold_confirm(import::PendingImport {
+            csv: ReceivedCsv {
+                kind: CsvKind::AssetBalance,
+                content: String::new(),
+                fetched_at: String::new(),
+            },
+            new_rows: 1,
+            saved_rows: 10,
+            rest: vec![],
+            epoch: before,
+            generation: store.session.generation.get_untracked(),
+        });
+        assert!(store.state().import.confirm.is_none());
     });
 }
 
@@ -490,7 +505,11 @@ fn restart_after_cancel_clears_notice() {
         store.state.set(SyncState::initial());
         store.cancel();
         assert!(store.state().cancelled);
-        store.state.set(SyncState::initial());
+        // start は wasm の接続を使うため単体では呼べず、再開は
+        // start_kinds が置く initial() と同じ状態で確かめる
+        let fresh = SyncState::initial();
+        assert!(!fresh.cancelled);
+        store.state.set(fresh);
         let state = store.state();
         assert!(!state.cancelled);
         assert!(state.running);
