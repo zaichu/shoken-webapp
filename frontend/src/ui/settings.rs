@@ -87,7 +87,7 @@ pub fn SettingRow(title: &'static str, children: Children) -> impl IntoView {
     view! {
         <div class="flex items-center justify-between gap-3 py-3 max-sm:flex-col max-sm:items-start">
             <div class="min-w-0"><div class="font-bold">{title}</div></div>
-            <div class="shrink-0 flex items-center gap-2">{children()}</div>
+            <div class="shrink-0 flex items-center gap-2 max-sm:w-full">{children()}</div>
         </div>
     }
 }

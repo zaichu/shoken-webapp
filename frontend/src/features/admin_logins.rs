@@ -394,7 +394,27 @@ pub fn AdminLoginsPage() -> impl IntoView {
                 {move || match initial.get() {
                     None => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
                     Some(Err(message)) => view! { <ListLoadError message=message on_retry=load_first /> }.into_any(),
-                    Some(Ok(())) if entries.with(Vec::is_empty) => view! { <EmptyState title=labels::ADMIN_LOGIN_EMPTY.to_string() /> }.into_any(),
+                    Some(Ok(())) if entries.with(Vec::is_empty) => view! {
+                        <EmptyState title=labels::ADMIN_LOGIN_EMPTY.to_string()>
+                            <div>
+                                <Button
+                                    variant=ButtonVariant::Secondary(ButtonSize::Sm)
+                                    testid="admin-login-empty-clear"
+                                    on_click=move |_| {
+                                        query.update(|query| {
+                                            query.q.clear();
+                                            query.email.clear();
+                                            query.place.clear();
+                                            query.page = 1;
+                                        });
+                                        load_first();
+                                    }
+                                >
+                                    {labels::SEARCH_CLEAR_ALL}
+                                </Button>
+                            </div>
+                        </EmptyState>
+                    }.into_any(),
                     Some(Ok(())) => view! { <LoginEntries entries=entries.get() query=query reload=load_first /> }.into_any(),
                 }}
             </div>
@@ -451,15 +471,46 @@ fn LoginEntries(
                     })}
                     <th scope="col">{labels::LOGIN_HISTORY_COL_AGENT}</th>
                 </tr></thead>
-                <tbody>{entries.into_iter().map(|entry| view! {
+                <tbody>{entries.into_iter().map(|entry| {
+                    let email_for_copy = entry.email.clone();
+                    let email_aria = labels::copy_aria_label(&entry.email);
+                    view! {
                     <tr>
                         <td class="tabular-nums">{settings::format_datetime(&entry.occurred_at)}</td>
-                        <td class="break-all">{entry.email}</td>
+                        <td class="admin-login-email">
+                            <Button
+                                variant=ButtonVariant::CopyName
+                                class="group flex w-full min-w-0"
+                                aria_label=email_aria
+                                on_click=move |_| {
+                                    crate::ui::security_link::copy_to_clipboard(email_for_copy.clone());
+                                }
+                            >
+                                <span class="min-w-0 truncate" title=entry.email.clone()>{entry.email.clone()}</span>
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    width="12"
+                                    height="12"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="2"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    aria-hidden="true"
+                                    class="copy-icon shrink-0"
+                                >
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                </svg>
+                            </Button>
+                        </td>
                         <td><ResultBadge result=entry.result.clone() /></td>
                         <td><settings::AttentionCell result=entry.result /></td>
                         <td>{settings::format_place(&entry.country, &entry.region)}</td>
                         <td>{settings::format_agent(&entry.browser, &entry.os)}</td>
                     </tr>
+                    }
                 }).collect_view()}</tbody>
             </table>
         </div>
