@@ -221,9 +221,8 @@ async fn import_with_file(
     )
     .await
     {
-        Ok(result) if store.alive(epoch, generation) => Outcome::Imported(result),
         // 中断(世代切替)で返った分は旧実行の結果なので画面に出さない
-        Ok(_) | Err(_) if !store.alive(epoch, generation) => {
+        Err(_) if !store.alive(epoch, generation) => {
             if wrote_chunk.get() {
                 Outcome::CancelledAfterWrite
             } else {
