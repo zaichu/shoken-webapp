@@ -281,6 +281,8 @@ pub(crate) struct SyncState {
     pub(crate) kinds: Vec<(CsvKind, KindStatus)>,
     pub(crate) failures: Vec<FetchFailure>,
     pub(crate) import: ImportProgress,
+    /// 利用者が中止したときの表示。取得前の状態に戻してこの文言を出す
+    pub(crate) cancelled: bool,
 }
 
 impl SyncState {
@@ -313,6 +315,8 @@ impl SyncState {
                 .collect();
         }
         self.running = true;
+        // 中止の案内は最新取得の開始でしか下りないため、行からの取り込みでも下ろす
+        self.cancelled = false;
     }
 
     /// 「ファイルの URL へのアクセス」の案内を出すか
@@ -404,6 +408,7 @@ pub(crate) struct CsvSyncStore {
     epoch: RwSignal<u64>,
     /// 件数激減の確認待ち。回答で残りの取り込みを再開する
     pending: RwSignal<Option<import::PendingImport>, LocalStorage>,
+    cancelled_imports: RwSignal<Vec<(u64, crate::session::Generation, CsvKind)>, LocalStorage>,
     /// 取り込み後の一覧再取得に使うページ状態とセッション世代
     pages: crate::app::PageStates,
     session: crate::session::SessionStore,
@@ -416,6 +421,7 @@ impl CsvSyncStore {
             active: RwSignal::new_local(None),
             epoch: RwSignal::new(0),
             pending: RwSignal::new_local(None),
+            cancelled_imports: RwSignal::new_local(Vec::new()),
             pages: use_context::<crate::app::PageStates>().unwrap_or_default(),
             session: use_context::<crate::session::SessionStore>().unwrap_or_default(),
         }
@@ -429,7 +435,8 @@ impl CsvSyncStore {
         self.state.get()
     }
 
-    /// ボタンの押下。実行中は何もしない(全種類取得)
+    /// ボタンの押下。拡張機能の取得中は前の取得を中止して新しく始める。
+    /// 取り込み・確認待ちは残し、行の再取得で消さない
     pub(crate) fn start(&self) {
         self.start_kinds(&CsvKind::ALL);
     }
@@ -454,14 +461,17 @@ impl CsvSyncStore {
     }
 
     fn start_kinds(&self, kinds: &[CsvKind]) {
-        if self.running() {
+        // 確認待ちの取り込みは残し、行の再取得で確認を消さない
+        if self.pending.with_untracked(Option::is_some) {
+            return;
+        }
+        // 取り込み中の再取得は抑える。拡張機能の取得中だけ置き換える
+        if self.running() && self.active.with_untracked(Option::is_none) {
             return;
         }
         self.stop_active();
-        self.epoch.update(|epoch| *epoch += 1);
+        self.prepare_fetch();
         let epoch = self.epoch.get_untracked();
-        self.state.set(SyncState::initial());
-        self.pending.set(None);
         let store = *self;
         match port::start(kinds, move |event| {
             if store.epoch.get_untracked() == epoch {
@@ -473,9 +483,80 @@ impl CsvSyncStore {
         }
     }
 
+    fn prepare_fetch(&self) {
+        self.epoch.update(|epoch| *epoch += 1);
+        self.state.set(SyncState::initial());
+        self.pending.set(None);
+    }
+
+    /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。
+    /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す。
+    /// すでに保存された種類の一覧も取り直す(資産管理・取引明細が古いまま残らないように)
+    pub(crate) fn cancel(&self) {
+        if !self.running() {
+            return;
+        }
+        // state を戻すと imported が消えるため、先に取り出して一覧を取り直す。
+        // 送信中だった種類は保存された可能性があるので含める
+        let epoch = self.epoch.get_untracked();
+        let generation = self.session.generation.get_untracked();
+        let imported = self.state.with_untracked(|state| {
+            let mut kinds = state.import.imported.clone();
+            for (kind, status) in &state.kinds {
+                if matches!(status, KindStatus::Importing) && !kinds.contains(kind) {
+                    kinds.push(*kind);
+                }
+            }
+            kinds
+        });
+        self.cancelled_imports.update(|pending| {
+            for kind in &imported {
+                let entry = (epoch, generation, *kind);
+                if self.state.with_untracked(|state| {
+                    state.kinds.iter().any(|(item, status)| {
+                        item == kind && matches!(status, KindStatus::Importing)
+                    })
+                }) && !pending.contains(&entry)
+                {
+                    pending.push(entry);
+                }
+            }
+        });
+        self.stop_active();
+        self.epoch.update(|epoch| *epoch += 1);
+        self.pending.set(None);
+        self.state.set(SyncState {
+            cancelled: true,
+            finished: true,
+            ..SyncState::default()
+        });
+        self.refresh_lists(&imported);
+    }
+
+    fn import_finished_after_cancel(
+        &self,
+        epoch: u64,
+        generation: crate::session::Generation,
+        kind: CsvKind,
+    ) -> bool {
+        let pending = self.cancelled_imports.try_update(|pending| {
+            pending
+                .iter()
+                .position(|item| *item == (epoch, generation, kind))
+                .map(|index| pending.remove(index))
+                .is_some()
+        });
+        if pending != Some(true) || !self.session.is_current(generation) {
+            return false;
+        }
+        self.refresh_lists(&[kind]);
+        true
+    }
+
     /// 実行をやめて初期状態に戻す(ログアウト時。表示中の結果も消す)
     pub(crate) fn reset(&self) {
         self.stop_active();
+        self.cancelled_imports.update(Vec::clear);
         self.epoch.update(|epoch| *epoch += 1);
         self.state.set(SyncState::default());
         self.pending.set(None);

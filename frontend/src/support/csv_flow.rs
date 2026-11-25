@@ -357,11 +357,12 @@ pub async fn preview_csv<R: serde::de::DeserializeOwned>(
 /// upload_csv に継続条件を渡す版。分割待ちの間に条件が切れると、残りの
 /// チャンクは送らず Cancelled で中断する(セッション切替後に旧データを
 /// 新しい Cookie で送らないためのもの)
-pub async fn upload_csv_while(
+pub async fn upload_csv_while_with_progress(
     path: &str,
     file: &web_sys::File,
     chunking: CsvChunking,
     alive: impl Fn() -> bool,
+    mut on_chunk_saved: impl FnMut(),
 ) -> Result<CsvUploadResponse, ApiError> {
     if !alive() {
         return Err(ApiError::Cancelled);
@@ -390,6 +391,7 @@ pub async fn upload_csv_while(
         let mut response: CsvUploadResponse = client
             .post_multipart(path, &chunk_form_data(&chunk, &filename)?)
             .await?;
+        on_chunk_saved();
         for error in &mut response.errors {
             error.row += offset;
         }

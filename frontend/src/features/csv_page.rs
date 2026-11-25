@@ -179,6 +179,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
                 <CsvManageFetchCard
                     running=running.read_only()
                     on_fetch=Callback::new(move |_| csv_sync.start())
+                    on_cancel=Callback::new(move |_| csv_sync.cancel())
                 />
                 <CsvSyncBody />
 
