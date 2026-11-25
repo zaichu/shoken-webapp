@@ -33,6 +33,7 @@ async function mockExtension(page: Page) {
     const state = {
       ids: [] as string[],
       requests: [] as { type?: string; kinds?: string[] }[],
+      disconnects: 0,
       emit: (_message: unknown) => {},
     };
     const ports: { listeners: ((message: unknown) => void)[] }[] = [];
@@ -56,6 +57,7 @@ async function mockExtension(page: Page) {
               state.requests.push(message);
             },
             disconnect: () => {
+              state.disconnects += 1;
               port.listeners = [];
             },
           };
@@ -349,6 +351,10 @@ test.describe('CSV 最新取得', () => {
     await expect(page.getByTestId('csv-sync-cancelled')).toContainText('取得を中止しました');
     await expect(button).toContainText('すべて取得');
     await expect(button).toBeEnabled();
+    const disconnects = await page.evaluate(
+      () => (window as unknown as { __csvSyncMock: { disconnects: number } }).__csvSyncMock.disconnects,
+    );
+    expect(disconnects).toBeGreaterThanOrEqual(1);
   });
 
   test('件数が半分未満に減る種類は確認を出し、「いいえ」でその種類だけ取り込まない', async ({

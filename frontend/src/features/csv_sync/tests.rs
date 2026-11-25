@@ -403,10 +403,62 @@ fn cancel_returns_to_before_fetch_with_notice() {
         let state = store.state();
         assert!(!state.running);
         assert!(!state.login_wait);
-        assert!(!state.finished);
+        assert!(state.finished);
         assert!(state.cancelled);
         assert!(state.kinds.is_empty());
         assert!(state.error.is_none());
+    });
+}
+
+#[test]
+fn start_keeps_pending_confirm() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let csv = ReceivedCsv {
+            kind: CsvKind::AssetBalance,
+            content: "銘柄コード,銘柄名\n9901,架空\n".to_string(),
+            fetched_at: "2026-10-23T00:00:00Z".to_string(),
+        };
+        store.state.set(SyncState::initial());
+        store.hold_confirm(import::PendingImport {
+            csv,
+            new_rows: 10,
+            saved_rows: 40,
+            rest: vec![],
+            epoch: store.epoch.get_untracked(),
+            generation: store.session.generation.get_untracked(),
+        });
+        store.start();
+        assert!(store.pending.with_untracked(Option::is_some));
+        let state = store.state();
+        assert!(state.import.confirm.is_some());
+        assert_eq!(
+            state.kinds[CsvKind::AssetBalance.index()].1,
+            KindStatus::Confirming
+        );
+    });
+}
+
+#[test]
+fn start_blocks_rerun_while_importing_without_port() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::Dividend, KindStatus::Importing);
+        });
+        store.start();
+        let state = store.state();
+        assert!(state.running);
+        assert!(!state.missing);
+        assert_eq!(
+            state.kinds[CsvKind::Dividend.index()].1,
+            KindStatus::Importing
+        );
     });
 }
 

@@ -431,7 +431,8 @@ impl CsvSyncStore {
         self.state.get()
     }
 
-    /// ボタンの押下。実行中は何もしない(全種類取得)
+    /// ボタンの押下。拡張機能の取得中は前の取得を中止して新しく始める。
+    /// 取り込み・確認待ちは残し、行の再取得で消さない
     pub(crate) fn start(&self) {
         self.start_kinds(&CsvKind::ALL);
     }
@@ -456,6 +457,14 @@ impl CsvSyncStore {
     }
 
     fn start_kinds(&self, kinds: &[CsvKind]) {
+        // 確認待ちの取り込みは残し、行の再取得で確認を消さない
+        if self.pending.with_untracked(Option::is_some) {
+            return;
+        }
+        // 取り込み中の再取得は抑える。拡張機能の取得中だけ置き換える
+        if self.running() && self.active.with_untracked(Option::is_none) {
+            return;
+        }
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
         let epoch = self.epoch.get_untracked();
@@ -472,7 +481,8 @@ impl CsvSyncStore {
         }
     }
 
-    /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す
+    /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。
+    /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す
     pub(crate) fn cancel(&self) {
         if !self.running() {
             return;
@@ -482,6 +492,7 @@ impl CsvSyncStore {
         self.pending.set(None);
         self.state.set(SyncState {
             cancelled: true,
+            finished: true,
             ..SyncState::default()
         });
     }
