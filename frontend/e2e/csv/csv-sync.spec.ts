@@ -308,7 +308,8 @@ test.describe('CSV 最新取得', () => {
       type: 'fetchLatestCsv',
       kinds: ['assetbalance', 'fundbalance', 'dividend', 'domesticstock', 'mutualfund'],
     });
-    await expect(button).toBeDisabled();
+    await expect(button).toBeEnabled();
+    await expect(button).toContainText('キャンセル');
 
     await emitAllCsvs(page);
 
@@ -336,6 +337,20 @@ test.describe('CSV 最新取得', () => {
     await expect(page.getByText('架空同期ファンド').first()).toBeVisible();
   });
 
+  test('実行中にキャンセルを押すと取得前に戻って中止の案内が出る', async ({ page }) => {
+    await mockSession(page);
+    await mockSyncApis(page);
+    await mockExtension(page);
+    await page.goto('/csv');
+    const button = page.getByTestId('csv-fetch-button');
+    await button.click();
+    await expect(button).toContainText('キャンセル');
+    await button.click();
+    await expect(page.getByTestId('csv-sync-cancelled')).toContainText('取得を中止しました');
+    await expect(button).toContainText('すべて取得');
+    await expect(button).toBeEnabled();
+  });
+
   test('件数が半分未満に減る種類は確認を出し、「いいえ」でその種類だけ取り込まない', async ({
     page,
   }) => {
@@ -352,8 +367,9 @@ test.describe('CSV 最新取得', () => {
     await expect(confirm).toContainText('件数が大きく減っています');
     expect(calls.import).toEqual([]);
 
-    // 確認待ちの間も実行中のままで、連打で二重に流せない
-    await expect(page.getByTestId('csv-fetch-button')).toBeDisabled();
+    // 確認待ちの間も実行中のままで、キャンセルできる
+    await expect(page.getByTestId('csv-fetch-button')).toBeEnabled();
+    await expect(page.getByTestId('csv-fetch-button')).toContainText('キャンセル');
 
     await page.getByTestId('csv-sync-confirm-no').click();
     await expect(confirm).toHaveCount(0);

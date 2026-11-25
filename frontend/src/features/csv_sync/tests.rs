@@ -389,6 +389,59 @@ fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
 }
 
 #[test]
+fn cancel_returns_to_before_fetch_with_notice() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::Dividend, KindStatus::Fetching);
+            state.login_wait = true;
+        });
+        store.cancel();
+        let state = store.state();
+        assert!(!state.running);
+        assert!(!state.login_wait);
+        assert!(!state.finished);
+        assert!(state.cancelled);
+        assert!(state.kinds.is_empty());
+        assert!(state.error.is_none());
+    });
+}
+
+#[test]
+fn cancel_when_idle_keeps_state() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::default());
+        store.cancel();
+        let state = store.state();
+        assert!(!state.cancelled);
+        assert!(!state.running);
+    });
+}
+
+#[test]
+fn restart_after_cancel_clears_notice() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.state.set(SyncState::initial());
+        store.cancel();
+        assert!(store.state().cancelled);
+        store.state.set(SyncState::initial());
+        let state = store.state();
+        assert!(!state.cancelled);
+        assert!(state.running);
+        assert_eq!(state.kinds.len(), CsvKind::ALL.len());
+    });
+}
+
+#[test]
 fn extension_ids_are_tried_in_order() {
     assert_eq!(
         super::port::EXTENSION_IDS,

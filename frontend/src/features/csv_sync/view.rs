@@ -48,6 +48,13 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
                     </csv_sync_ui::CsvSyncNotice>
                 }
             })}
+            {state.cancelled.then(|| {
+                view! {
+                    <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning testid="csv-sync-cancelled">
+                        {labels::CSV_SYNC_CANCELLED}
+                    </csv_sync_ui::CsvSyncNotice>
+                }
+            })}
             {state.missing.then(|| {
                 view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning>

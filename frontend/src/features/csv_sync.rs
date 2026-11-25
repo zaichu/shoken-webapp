@@ -281,6 +281,8 @@ pub(crate) struct SyncState {
     pub(crate) kinds: Vec<(CsvKind, KindStatus)>,
     pub(crate) failures: Vec<FetchFailure>,
     pub(crate) import: ImportProgress,
+    /// 利用者が中止したときの表示。取得前の状態に戻してこの文言を出す
+    pub(crate) cancelled: bool,
 }
 
 impl SyncState {
@@ -454,9 +456,6 @@ impl CsvSyncStore {
     }
 
     fn start_kinds(&self, kinds: &[CsvKind]) {
-        if self.running() {
-            return;
-        }
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
         let epoch = self.epoch.get_untracked();
@@ -471,6 +470,20 @@ impl CsvSyncStore {
             Some(active) => self.active.set(Some(active)),
             None => self.apply(port::Event::Unavailable),
         }
+    }
+
+    /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す
+    pub(crate) fn cancel(&self) {
+        if !self.running() {
+            return;
+        }
+        self.stop_active();
+        self.epoch.update(|epoch| *epoch += 1);
+        self.pending.set(None);
+        self.state.set(SyncState {
+            cancelled: true,
+            ..SyncState::default()
+        });
     }
 
     /// 実行をやめて初期状態に戻す(ログアウト時。表示中の結果も消す)
