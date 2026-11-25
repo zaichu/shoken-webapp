@@ -85,6 +85,9 @@ pub(crate) async fn process(
         let outcome = import_csv(store, epoch, generation, csv, confirmed == Some(csv.kind)).await;
         // 応答待ちの間に実行・セッションが変わっていれば旧側の結果は何も書かない
         if !store.alive(epoch, generation) {
+            if matches!(outcome, Outcome::Imported(_)) {
+                store.import_finished_after_cancel(epoch, generation, csv.kind);
+            }
             return;
         }
         match outcome {
@@ -270,6 +273,9 @@ pub(crate) async fn import_single_file(
     store.set_kind(kind, KindStatus::Importing);
     let outcome = import_with_file(store, epoch, generation, kind, &file, &content, false).await;
     if !store.alive(epoch, generation) {
+        if matches!(outcome, Outcome::Imported(_)) {
+            store.import_finished_after_cancel(epoch, generation, kind);
+        }
         return;
     }
     match outcome {

@@ -408,6 +408,7 @@ pub(crate) struct CsvSyncStore {
     epoch: RwSignal<u64>,
     /// 件数激減の確認待ち。回答で残りの取り込みを再開する
     pending: RwSignal<Option<import::PendingImport>, LocalStorage>,
+    cancelled_imports: RwSignal<Vec<(u64, crate::session::Generation, CsvKind)>, LocalStorage>,
     /// 取り込み後の一覧再取得に使うページ状態とセッション世代
     pages: crate::app::PageStates,
     session: crate::session::SessionStore,
@@ -420,6 +421,7 @@ impl CsvSyncStore {
             active: RwSignal::new_local(None),
             epoch: RwSignal::new(0),
             pending: RwSignal::new_local(None),
+            cancelled_imports: RwSignal::new_local(Vec::new()),
             pages: use_context::<crate::app::PageStates>().unwrap_or_default(),
             session: use_context::<crate::session::SessionStore>().unwrap_or_default(),
         }
@@ -468,6 +470,7 @@ impl CsvSyncStore {
             return;
         }
         self.stop_active();
+        self.cancelled_imports.update(Vec::clear);
         self.epoch.update(|epoch| *epoch += 1);
         let epoch = self.epoch.get_untracked();
         self.state.set(SyncState::initial());
@@ -501,6 +504,16 @@ impl CsvSyncStore {
             }
             kinds
         });
+        let generation = self.session.generation.get_untracked();
+        let epoch = self.epoch.get_untracked();
+        self.cancelled_imports.update(|pending| {
+            pending.extend(
+                imported
+                    .iter()
+                    .copied()
+                    .map(|kind| (epoch, generation, kind)),
+            );
+        });
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
         self.pending.set(None);
@@ -512,9 +525,30 @@ impl CsvSyncStore {
         self.refresh_lists(&imported);
     }
 
+    fn import_finished_after_cancel(
+        &self,
+        epoch: u64,
+        generation: crate::session::Generation,
+        kind: CsvKind,
+    ) -> bool {
+        let pending = self.cancelled_imports.try_update(|pending| {
+            pending
+                .iter()
+                .position(|item| *item == (epoch, generation, kind))
+                .map(|index| pending.remove(index))
+                .is_some()
+        });
+        if pending != Some(true) || !self.session.is_current(generation) {
+            return false;
+        }
+        self.refresh_lists(&[kind]);
+        true
+    }
+
     /// 実行をやめて初期状態に戻す(ログアウト時。表示中の結果も消す)
     pub(crate) fn reset(&self) {
         self.stop_active();
+        self.cancelled_imports.update(Vec::clear);
         self.epoch.update(|epoch| *epoch += 1);
         self.state.set(SyncState::default());
         self.pending.set(None);

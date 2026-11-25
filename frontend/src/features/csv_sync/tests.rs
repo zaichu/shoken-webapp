@@ -431,6 +431,24 @@ fn cancel_returns_to_before_fetch_with_notice() {
 }
 
 #[test]
+fn stale_import_completion_refreshes_its_saved_list() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let generation = store.session.generation.get_untracked();
+        let epoch = store.epoch.get_untracked();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+        });
+        store.cancel();
+        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        assert!(!store.import_finished_after_cancel(epoch, generation, CsvKind::Dividend));
+    });
+}
+
+#[test]
 fn start_keeps_pending_confirm() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = leptos::prelude::Owner::new();
