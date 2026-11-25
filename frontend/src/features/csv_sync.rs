@@ -470,11 +470,8 @@ impl CsvSyncStore {
             return;
         }
         self.stop_active();
-        self.cancelled_imports.update(Vec::clear);
-        self.epoch.update(|epoch| *epoch += 1);
+        self.prepare_fetch();
         let epoch = self.epoch.get_untracked();
-        self.state.set(SyncState::initial());
-        self.pending.set(None);
         let store = *self;
         match port::start(kinds, move |event| {
             if store.epoch.get_untracked() == epoch {
@@ -484,6 +481,12 @@ impl CsvSyncStore {
             Some(active) => self.active.set(Some(active)),
             None => self.apply(port::Event::Unavailable),
         }
+    }
+
+    fn prepare_fetch(&self) {
+        self.epoch.update(|epoch| *epoch += 1);
+        self.state.set(SyncState::initial());
+        self.pending.set(None);
     }
 
     /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。

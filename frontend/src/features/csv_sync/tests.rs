@@ -449,6 +449,32 @@ fn stale_import_completion_refreshes_its_saved_list() {
 }
 
 #[test]
+fn starting_another_fetch_preserves_cancelled_import_refresh() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let generation = store.session.generation.get_untracked();
+        let epoch = store.epoch.get_untracked();
+        store.state.set(SyncState::initial());
+        store.state.update(|state| {
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+        });
+        store.cancel();
+
+        store.prepare_fetch();
+
+        assert!(store.cancelled_imports.with_untracked(|pending| {
+            pending.contains(&(epoch, generation, CsvKind::AssetBalance))
+        }));
+        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        assert!(!store.cancelled_imports.with_untracked(|pending| {
+            pending.contains(&(epoch, generation, CsvKind::AssetBalance))
+        }));
+    });
+}
+
+#[test]
 fn start_keeps_pending_confirm() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = leptos::prelude::Owner::new();
