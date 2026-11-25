@@ -315,6 +315,8 @@ impl SyncState {
                 .collect();
         }
         self.running = true;
+        // 中止の案内は最新取得の開始でしか下りないため、行からの取り込みでも下ろす
+        self.cancelled = false;
     }
 
     /// 「ファイルの URL へのアクセス」の案内を出すか
@@ -482,11 +484,23 @@ impl CsvSyncStore {
     }
 
     /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。
-    /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す
+    /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す。
+    /// すでに保存された種類の一覧も取り直す(資産管理・取引明細が古いまま残らないように)
     pub(crate) fn cancel(&self) {
         if !self.running() {
             return;
         }
+        // state を戻すと imported が消えるため、先に取り出して一覧を取り直す。
+        // 送信中だった種類は保存された可能性があるので含める
+        let imported = self.state.with_untracked(|state| {
+            let mut kinds = state.import.imported.clone();
+            for (kind, status) in &state.kinds {
+                if matches!(status, KindStatus::Importing) && !kinds.contains(kind) {
+                    kinds.push(*kind);
+                }
+            }
+            kinds
+        });
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
         self.pending.set(None);
@@ -495,6 +509,7 @@ impl CsvSyncStore {
             finished: true,
             ..SyncState::default()
         });
+        self.refresh_lists(&imported);
     }
 
     /// 実行をやめて初期状態に戻す(ログアウト時。表示中の結果も消す)

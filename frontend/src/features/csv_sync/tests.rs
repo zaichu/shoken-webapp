@@ -386,6 +386,11 @@ fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
         state.kinds[CsvKind::Dividend.index()].1,
         KindStatus::Importing
     );
+
+    // 中止の案内は行からの取り込みでも下ろす
+    state.cancelled = true;
+    state.prepare_file_import();
+    assert!(!state.cancelled);
 }
 
 #[test]
