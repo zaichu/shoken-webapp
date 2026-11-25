@@ -498,6 +498,8 @@ impl CsvSyncStore {
         }
         // state を戻すと imported が消えるため、先に取り出して一覧を取り直す。
         // 送信中だった種類は保存された可能性があるので含める
+        let epoch = self.epoch.get_untracked();
+        let generation = self.session.generation.get_untracked();
         let imported = self.state.with_untracked(|state| {
             let mut kinds = state.import.imported.clone();
             for (kind, status) in &state.kinds {
@@ -507,15 +509,18 @@ impl CsvSyncStore {
             }
             kinds
         });
-        let generation = self.session.generation.get_untracked();
-        let epoch = self.epoch.get_untracked();
         self.cancelled_imports.update(|pending| {
-            pending.extend(
-                imported
-                    .iter()
-                    .copied()
-                    .map(|kind| (epoch, generation, kind)),
-            );
+            for kind in &imported {
+                let entry = (epoch, generation, *kind);
+                if self.state.with_untracked(|state| {
+                    state.kinds.iter().any(|(item, status)| {
+                        item == kind && matches!(status, KindStatus::Importing)
+                    })
+                }) && !pending.contains(&entry)
+                {
+                    pending.push(entry);
+                }
+            }
         });
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
