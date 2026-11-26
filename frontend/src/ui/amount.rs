@@ -149,7 +149,7 @@ pub fn PnlPair(
             />
             <span class=slot_class>
                 <span class="pnl-sizer" aria-hidden="true">
-                    {rate_sizer}
+                    <Amount kind=AmountKind::Delta text=rate_sizer />
                 </span>
                 <Amount
                     kind=AmountKind::Delta
