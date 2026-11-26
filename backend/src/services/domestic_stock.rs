@@ -208,7 +208,6 @@ pub async fn bulk_create(
                 "domestic_stocks",
                 DOMESTIC_STOCK_BULK_COLUMNS,
                 &bulk::content_hash_expr(DOMESTIC_STOCK_HASH_PARTS),
-                &bulk::content_hash_expr_legacy(DOMESTIC_STOCK_HASH_PARTS),
                 DOMESTIC_STOCK_UNNEST_PARAMS,
                 "$14::uuid",
             ),

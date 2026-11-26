@@ -358,7 +358,6 @@ pub async fn bulk_create(
                 "dividends",
                 DIVIDEND_BULK_COLUMNS,
                 &bulk::content_hash_expr(DIVIDEND_HASH_PARTS),
-                &bulk::content_hash_expr_legacy(DIVIDEND_HASH_PARTS),
                 DIVIDEND_UNNEST_PARAMS,
                 "$12::uuid",
             ),

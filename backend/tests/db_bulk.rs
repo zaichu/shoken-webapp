@@ -743,7 +743,7 @@ async fn mutualfund_bulk_create_keeps_duplicate_rows_in_same_batch() {
     assert_eq!(second.skipped, 2);
 }
 
-/// 0116・0117・0136 の backfill(md5 式)と取り込み(bulk_create 側の md5 式)が一致すること。
+/// 0116・0117 の backfill(md5 式)と取り込み(bulk_create 側の md5 式)が一致すること。
 /// 0115 相当に戻して旧い経路で端の値の行を入れ、migration を当て直して backfill し、
 /// 同じ行を bulk_create で取り込むと 0 件挿入になる(式が1文字でも違うと別物と見なされ二重に入る)
 #[tokio::test]
@@ -752,8 +752,7 @@ async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
 
-    // 0116・0117・0136 を取り消して旧い形に戻す(旧一意キーも戻す)。
-    // 0136 はデータ更新のみで DDL がないため、記録の取り消しだけで当て直せる。
+    // 0116・0117 を取り消して旧い形に戻す(旧一意キーも戻す)
     pool.batch_execute(
         "DROP INDEX IF EXISTS public.idx_dividends_hash_occurrence; \
          DROP INDEX IF EXISTS public.idx_mutualfunds_hash_occurrence; \
@@ -769,7 +768,7 @@ async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     .await
     .expect("旧一意キーの復元に失敗");
     db::query(
-        "DELETE FROM _sqlx_migrations WHERE version IN (116, 117, 136)",
+        "DELETE FROM _sqlx_migrations WHERE version IN (116, 117)",
         vec![],
     )
     .execute(&pool)
@@ -1420,61 +1419,132 @@ async fn dividend_bulk_create_numeric_notation_registers_separately() {
     );
 }
 
-/// #2290 混在窓: 旧Workerが書いた旧ハッシュ行を新Workerの再取込で増やさない (配当)。
-/// デプロイは migration→Worker配信の順で、その間旧Workerが旧式ハッシュで書き続ける。
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn dividend_bulk_create_skips_rows_written_with_legacy_hash() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
-    let item = make_dividend_item("9961");
-
-    // 旧Workerの書き込みを再現 (旧式ハッシュ。ROW_NUMBER起点のため occurrence_index=1)
-    let legacy = bulk::content_hash_expr_legacy(&[
-        "$2::text",
-        "$3",
-        "$4",
-        "$5",
-        "$6",
-        "$7::text",
-        "$8::text",
-        "$9::text",
-        "$10::text",
-        "$11::text",
-    ]);
+/// 旧Worker相当の配当取り込み。ハッシュ件数のみで数える旧式 (本PR前の `dedup_insert_sql`
+/// と同一)。コード凍結中の旧Workerの振る舞いを再現し、新→旧の逆順を検証するための
+/// 参照実装。戻り値は挿入行数。単一方式のため新Workerと同じハッシュ式・列順を使う。
+async fn old_style_dividend_import(
+    pool: &db::Db,
+    user_id: shared::value::UserId,
+    items: &[CreateDividendRequest],
+) -> u64 {
+    let user_ids = vec![user_id; items.len()];
+    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
+    let products: Vec<String> = items.iter().map(|i| i.product.clone()).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    let security_codes: Vec<String> = items.iter().map(|i| i.security_code.clone()).collect();
+    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
+    let unit_prices: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.unit_price).collect();
+    let shares: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.shares).collect();
+    let before_taxes: Vec<rust_decimal::Decimal> =
+        items.iter().map(|i| i.dividends_before_tax).collect();
+    let taxes: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.taxes).collect();
+    let net_amounts: Vec<rust_decimal::Decimal> =
+        items.iter().map(|i| i.net_amount_received).collect();
     db::query(
-        format!(
-            "INSERT INTO dividends (user_id, settlement_date, product, account, security_code, \
-             security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
-             content_hash, occurrence_index) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, {legacy}, 1)"
-        ),
+        "WITH batch_data AS (SELECT user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
+         ordinality, md5(settlement_date::text || '|' || product || '|' || account || '|' || \
+         security_code || '|' || security_name || '|' || unit_price::text || '|' || shares::text || '|' || \
+         dividends_before_tax::text || '|' || taxes::text || '|' || net_amount_received::text) AS content_hash \
+         FROM UNNEST($1::uuid[], $2::date[], $3::text[], $4::text[], $5::text[], $6::text[], \
+         $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], $11::numeric[]) \
+         WITH ORDINALITY AS t(user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, ordinality)), \
+         batch_indexed AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY content_hash ORDER BY ordinality)::int4 \
+         AS batch_occurrence_index FROM batch_data), \
+         db_counts AS (SELECT content_hash, COUNT(*)::int4 AS existing_count FROM dividends \
+         WHERE user_id = $12::uuid GROUP BY content_hash) \
+         INSERT INTO dividends (user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
+         content_hash, occurrence_index) \
+         SELECT b.user_id, b.settlement_date, b.product, b.account, b.security_code, \
+         b.security_name, b.unit_price, b.shares, b.dividends_before_tax, b.taxes, \
+         b.net_amount_received, b.content_hash, b.batch_occurrence_index \
+         FROM batch_indexed b LEFT JOIN db_counts d ON b.content_hash = d.content_hash \
+         WHERE b.batch_occurrence_index > COALESCE(d.existing_count, 0) \
+         ON CONFLICT (user_id, content_hash, occurrence_index) DO NOTHING",
         vec![
+            Bind::from(user_ids),
+            Bind::from(settlement_dates),
+            Bind::from(products),
+            Bind::from(accounts),
+            Bind::from(security_codes),
+            Bind::from(security_names),
+            Bind::decimal_vec(unit_prices),
+            Bind::decimal_vec(shares),
+            Bind::decimal_vec(before_taxes),
+            Bind::decimal_vec(taxes),
+            Bind::decimal_vec(net_amounts),
             Bind::from(user_id),
-            Bind::from(item.settlement_date),
-            Bind::from(item.product.as_str()),
-            Bind::from(item.account.as_str()),
-            Bind::from(item.security_code.as_str()),
-            Bind::from(item.security_name.as_str()),
-            Bind::from(item.unit_price),
-            Bind::from(item.shares),
-            Bind::from(item.dividends_before_tax),
-            Bind::from(item.taxes),
-            Bind::from(item.net_amount_received),
         ],
     )
-    .execute(&pool)
+    .execute(pool)
     .await
-    .expect("旧ハッシュ行の再現に失敗");
+    .expect("old style import failed")
+}
 
-    // 新Workerで同じ内容を取り込むと増えない
-    let retried = dividend_svc::bulk_create(&pool, user_id, &[item], RowLimit::new(i64::MAX))
-        .await
-        .expect("legacy hash re-upload failed");
+/// #2290 逆順の検証: 新Workerで書いた行を旧Worker相当が再取込しても増えない。
+/// 単一方式 (旧ハッシュを索引と保存に維持) のため、新Workerの書き込みは旧Workerの
+/// 数え方でも同一ハッシュに見える。逆順をテストし、新→旧の重複がないことを保証する。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_new_then_old_import_does_not_duplicate() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let item = make_dividend_item("9971");
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        std::slice::from_ref(&item),
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker import failed");
     assert_eq!(
-        (retried.inserted, retried.skipped),
-        (0, 1),
-        "旧ハッシュ行が残る混在窓では再取込で増えない"
+        (created.inserted, created.skipped),
+        (1, 0),
+        "新Workerで1件入る"
+    );
+
+    let inserted = old_style_dividend_import(&pool, user_id, &[item]).await;
+    assert_eq!(inserted, 0, "旧Worker相当の再取込で増えない");
+    let count: i64 = db::query_scalar(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("件数の確認に失敗");
+    assert_eq!(count, 1, "新→旧でも二重登録されない");
+}
+
+/// #2290 元からの誤判定と新規の回帰の区別: 旧Worker相当は `|` 衝突する別内容Bを
+/// 同一ハッシュと見なして落とす (元からの誤判定。Bは保存されない)。
+/// 新Workerは内容列の突き合わせでBを区別して追加する (本PRの修正)。
+/// 旧の欠落を新が回復でき、再取込では増えない。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_old_worker_collapses_pipe_collision_new_worker_recovers() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut content_a = make_dividend_item("1234|A");
+    content_a.security_name = "B".to_string();
+    let mut content_b = make_dividend_item("1234");
+    content_b.security_name = "A|B".to_string();
+
+    assert_eq!(
+        old_style_dividend_import(&pool, user_id, &[content_a.clone()]).await,
+        1,
+        "旧Worker相当でAが入る"
+    );
+    assert_eq!(
+        old_style_dividend_import(&pool, user_id, &[content_b.clone()]).await,
+        0,
+        "旧Worker相当は衝突するBを落とす (元からの誤判定)"
     );
     let count: i64 = db::query_scalar(
         "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
@@ -1483,60 +1553,7 @@ async fn dividend_bulk_create_skips_rows_written_with_legacy_hash() {
     .fetch_one(&pool)
     .await
     .expect("件数の確認に失敗");
-    assert_eq!(count, 1, "二重登録されていない");
-}
-
-/// #2290 混在窓の精度: 旧ハッシュは `|` 衝突で別内容と同値になり得るため、
-/// 旧ハッシュ一致時は内容も突き合わせる。Aの旧行だけがある状態で [A, B] を
-/// 取り込むと、Aはスキップ・Bだけ追加する (Bを見落とさない)。
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn dividend_bulk_create_legacy_collision_counts_matching_content_only() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
-    let mut content_a = make_dividend_item("1234|A");
-    content_a.security_name = "B".to_string();
-    let mut content_b = make_dividend_item("1234");
-    content_b.security_name = "A|B".to_string();
-
-    let legacy = bulk::content_hash_expr_legacy(&[
-        "$2::text",
-        "$3",
-        "$4",
-        "$5",
-        "$6",
-        "$7::text",
-        "$8::text",
-        "$9::text",
-        "$10::text",
-        "$11::text",
-    ]);
-    let legacy_sql = format!(
-        "INSERT INTO dividends (user_id, settlement_date, product, account, security_code, \
-         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
-         content_hash, occurrence_index) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, {legacy}, 1)"
-    );
-    let binds_for = |item: &CreateDividendRequest| {
-        vec![
-            Bind::from(user_id),
-            Bind::from(item.settlement_date),
-            Bind::from(item.product.as_str()),
-            Bind::from(item.account.as_str()),
-            Bind::from(item.security_code.as_str()),
-            Bind::from(item.security_name.as_str()),
-            Bind::from(item.unit_price),
-            Bind::from(item.shares),
-            Bind::from(item.dividends_before_tax),
-            Bind::from(item.taxes),
-            Bind::from(item.net_amount_received),
-        ]
-    };
-    // 旧Workerが内容Aだけを書いた状態を再現 (Bと同じ旧ハッシュになる)
-    db::query(&legacy_sql, binds_for(&content_a))
-        .execute(&pool)
-        .await
-        .expect("旧ハッシュ行の再現に失敗");
+    assert_eq!(count, 1, "旧Worker相当ではBが保存されない");
 
     let res = dividend_svc::bulk_create(
         &pool,
@@ -1545,11 +1562,11 @@ async fn dividend_bulk_create_legacy_collision_counts_matching_content_only() {
         RowLimit::new(i64::MAX),
     )
     .await
-    .expect("legacy collision import failed");
+    .expect("new worker import failed");
     assert_eq!(
         (res.inserted, res.skipped),
         (1, 1),
-        "AはスキップしBだけ追加する"
+        "新WorkerはAをスキップしBだけ追加する"
     );
     let names = db::query(
         "SELECT security_name FROM dividends WHERE user_id = $1",
@@ -1561,127 +1578,24 @@ async fn dividend_bulk_create_legacy_collision_counts_matching_content_only() {
     let names: Vec<&str> = names.iter().map(|(name,)| name.as_str()).collect();
     assert_eq!(names.len(), 2, "行が2件ある: {names:?}");
     assert!(names.contains(&"B"), "内容Aが残る: {names:?}");
-    assert!(names.contains(&"A|B"), "内容Bが追加される: {names:?}");
-}
+    assert!(names.contains(&"A|B"), "内容Bが回復される: {names:?}");
 
-/// #2290 混在窓: 旧Workerが書いた旧ハッシュ行を新Workerの再取込で増やさない (国内株式)。
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn domestic_stock_bulk_create_skips_rows_written_with_legacy_hash() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
-    let item = make_domestic_stock_item("9921");
-
-    let legacy = bulk::content_hash_expr_legacy(&[
-        "$2::text",
-        "$3::text",
-        "$4::text",
-        "$5",
-        "$6",
-        "$7::text",
-        "$8::text",
-        "$9::text",
-        "$10::text",
-        "$11::text",
-        "$12::text",
-        "$13::text",
-    ]);
-    db::query(
-        format!(
-            "INSERT INTO domestic_stocks (user_id, trade_date, settlement_date, security_code, \
-             security_name, account, shares, asked_price, proceeds, purchase_price, \
-             realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, \
-             content_hash, occurrence_index) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, {legacy}, 1)"
-        ),
-        vec![
-            Bind::from(user_id),
-            Bind::from(item.trade_date),
-            Bind::from(item.settlement_date),
-            Bind::from(item.security_code.as_str()),
-            Bind::from(item.security_name.as_str()),
-            Bind::from(item.account.as_str()),
-            Bind::from(item.shares),
-            Bind::from(item.asked_price),
-            Bind::from(item.proceeds),
-            Bind::from(item.purchase_price),
-            Bind::from(item.realized_profit_and_loss),
-            Bind::from(item.taxes),
-            Bind::from(item.realized_profit_and_loss_after_tax),
-        ],
+    // さらに同じ [A, B] を新Workerで再取込しても増えない
+    let mut content_a2 = make_dividend_item("1234|A");
+    content_a2.security_name = "B".to_string();
+    let mut content_b2 = make_dividend_item("1234");
+    content_b2.security_name = "A|B".to_string();
+    let res2 = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[content_a2, content_b2],
+        RowLimit::new(i64::MAX),
     )
-    .execute(&pool)
     .await
-    .expect("旧ハッシュ行の再現に失敗");
-
-    let retried = domestic_stock_svc::bulk_create(&pool, user_id, &[item], RowLimit::new(i64::MAX))
-        .await
-        .expect("legacy hash re-upload failed");
+    .expect("new worker re-upload failed");
     assert_eq!(
-        (retried.inserted, retried.skipped),
-        (0, 1),
-        "旧ハッシュ行が残る混在窓では再取込で増えない"
-    );
-}
-
-/// #2290 混在窓: 旧Workerが書いた旧ハッシュ行を新Workerの再取込で増やさない (投信)。
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn mutualfund_bulk_create_skips_rows_written_with_legacy_hash() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
-    let item = make_mutualfund_item("混在窓テスト投信");
-
-    let legacy = bulk::content_hash_expr_legacy(&[
-        "$2::text",
-        "$3::text",
-        "$4",
-        "COALESCE($5::text, '')",
-        "$6",
-        "$7::text",
-        "$8::text",
-        "$9::text",
-        "$10::text",
-        "$11::text",
-        "$12::text",
-        "$13::text",
-        "$14::text",
-    ]);
-    db::query(
-        format!(
-            "INSERT INTO mutualfunds (user_id, trade_date, settlement_date, fund_name, dividends, \
-             account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, \
-             average_acquisition_price_yen, realized_profit_and_loss, taxes, \
-             realized_profit_and_loss_after_tax, content_hash, occurrence_index) \
-             VALUES ($1, $2, $3, $4, $5::text, $6, $7, $8, $9, $10, $11, $12, $13, $14, {legacy}, 1)"
-        ),
-        vec![
-            Bind::from(user_id),
-            Bind::from(item.trade_date),
-            Bind::from(item.settlement_date),
-            Bind::from(item.fund_name.as_str()),
-            Bind::from(item.dividends.clone()),
-            Bind::from(item.account.as_str()),
-            Bind::from(item.shares),
-            Bind::from(item.exchange_rate),
-            Bind::from(item.cancellation_unit_price_yen),
-            Bind::from(item.cancellation_amount_yen),
-            Bind::from(item.average_acquisition_price_yen),
-            Bind::from(item.realized_profit_and_loss),
-            Bind::from(item.taxes),
-            Bind::from(item.realized_profit_and_loss_after_tax),
-        ],
-    )
-    .execute(&pool)
-    .await
-    .expect("旧ハッシュ行の再現に失敗");
-
-    let retried = mutualfund_svc::bulk_create(&pool, user_id, &[item], RowLimit::new(i64::MAX))
-        .await
-        .expect("legacy hash re-upload failed");
-    assert_eq!(
-        (retried.inserted, retried.skipped),
-        (0, 1),
-        "旧ハッシュ行が残る混在窓では再取込で増えない"
+        (res2.inserted, res2.skipped),
+        (0, 2),
+        "回復後の再取込で増えない"
     );
 }

@@ -182,7 +182,6 @@ pub async fn bulk_create(
                 "mutualfunds",
                 MUTUALFUND_BULK_COLUMNS,
                 &bulk::content_hash_expr(MUTUALFUND_HASH_PARTS),
-                &bulk::content_hash_expr_legacy(MUTUALFUND_HASH_PARTS),
                 MUTUALFUND_UNNEST_PARAMS,
                 "$15::uuid",
             ),
