@@ -367,8 +367,6 @@ for (const width of [1280, 1440, 1920]) {
   });
 }
 
-// スマホの集計帯で隣り合う表示値が重ならない(#2281)。
-// 升(dd)の枠ではなく中身の描画範囲で確かめ、クラス名やpx値は固定しない
 type ValueBox = {
   label: string;
   top: number;
@@ -482,7 +480,9 @@ for (const width of [1280, 390]) {
       }
       await mockApi(context);
       await page.goto('/');
-      await expect(page.getByTestId('home-overview')).toBeVisible();
+      const homeBand = page.getByTestId('home-overview');
+      await expect(homeBand).toBeVisible();
+      await expect(homeBand).toHaveAttribute('aria-busy', 'false');
       expectValuesNotOverlapped(await bandValueBoxes(page, HOME_BAND));
       await page.goto('/assetbalance');
       for (const tab of ['国内株式', '投資信託', 'すべて']) {
