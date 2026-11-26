@@ -245,13 +245,21 @@ test('未ログインで保護ページに行くと /login に置き換え遷移
 
   await page.goto('/');
   await expect(page.getByTestId('home-overview')).toHaveCount(0);
-  // 未ログイン時はPCヘッダーにグローバルナビを出さないため、直接開いて置き換えを確認する
+  // 未ログイン時はPCヘッダーにグローバルナビを出さない。
+  // 読み込み中の素通りを避けるため、ヘッダー描画を待ってから確認する
+  await expect(page.locator('.pc-header')).toBeVisible();
   await expect(page.locator('.pc-header nav')).toHaveCount(0);
 
-  await page.goto('/receipts');
+  // スマホ幅では下部ナビが出るので、SPA遷移での置き換えを確認する
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(nav(page, '取引明細')).toBeVisible();
+  await setMarker(page);
+
+  await nav(page, '取引明細').click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
-  expect(counts.session).toBeGreaterThanOrEqual(1);
+  expect(await marker(page)).toBe(42);
+  expect(counts.session).toBe(1);
 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
