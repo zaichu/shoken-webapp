@@ -1126,6 +1126,7 @@
     .summary-band-rows .summary-item {
       @apply flex-col py-2;
       grid-column: span 2;
+      min-width: 0;
     }
 
     .summary-band-rows .summary-item:nth-child(1),
@@ -1142,7 +1143,16 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply shrink-0 justify-start text-left leading-tight;
+      @apply justify-start text-left leading-tight;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* 金額(Amount は既定で折り返さない)は狭い升でも隣へはみ出さず、
+       升の中で折り返す。表の中の金額は従来どおり折り返さない */
+    .summary-band-rows .summary-value .numerals {
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   }
 
@@ -1526,7 +1536,7 @@
   }
 
   .copy-icon {
-    @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100;
+    @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100;
   }
 
   /* 見た目を変えずに押せる範囲だけ 44px まで広げる。
@@ -2260,6 +2270,7 @@
 
   .holding-summary-card {
     @apply rounded-xl border border-border bg-surface px-4 py-3;
+    min-width: 0;
   }
 
   .holding-summary-label {
@@ -2268,6 +2279,15 @@
 
   .holding-summary-value {
     @apply mt-1 text-xl font-bold tabular-nums text-text-deep;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  /* 保有サマリーの金額(Amount は既定で折り返さない)は狭いカードでも
+     枠の外へはみ出さず、カードの中で折り返す */
+  .holding-summary-value .numerals {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .holding-details {
