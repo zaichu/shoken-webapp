@@ -73,14 +73,23 @@ fn signed_rate_keeps_sign_for_edge_values() {
 }
 
 #[test]
-fn wide_rate_flags_only_rates_over_seven_ch() {
-    assert!(!is_wide_valuation_rate(Some(121.5)));
-    assert!(!is_wide_valuation_rate(Some(-100.0)));
-    assert!(!is_wide_valuation_rate(Some(3.2)));
-    assert!(!is_wide_valuation_rate(Some(0.0)));
-    assert!(!is_wide_valuation_rate(None));
-    assert!(is_wide_valuation_rate(Some(10_000.0)));
-    assert!(is_wide_valuation_rate(Some(-1234.5)));
+fn rate_width_ch_matches_tabular_advances() {
+    assert!((valuation_rate_width_ch(Some(121.5)) - 6.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(-100.0)) - 6.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(3.2)) - 4.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(10_000.0)) - 8.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(1_000_000.0)) - 10.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(None) - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn max_rate_width_takes_the_widest_row() {
+    assert!(
+        (max_valuation_rate_width([Some(3.2), Some(10_000.0), None].into_iter()) - 8.94).abs()
+            < 1e-9
+    );
+    assert!((max_valuation_rate_width([None, None].into_iter()) - 1.0).abs() < 1e-9);
+    assert!((max_valuation_rate_width([].into_iter()) - 0.0).abs() < 1e-9);
 }
 
 #[test]

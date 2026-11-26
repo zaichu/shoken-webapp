@@ -165,16 +165,20 @@ pub(crate) fn format_signed_valuation_rate(rate: Option<f64>, decimals: u32) -> 
     }
 }
 
-/// 率が通常の枠(7ch)に入るか。一覧の率の枠をそろえる判定に使う。
-/// 数字・符号は等幅、"." は狭く "%" は広いため文字数ではなく幅で見る。
-pub(crate) fn is_wide_valuation_rate(rate: Option<f64>) -> bool {
-    let width: f64 = format_signed_valuation_rate(rate, 1)
+/// 率の表示幅(ch単位の目安)。数字・符号は等幅、"." は狭く "%" は広い。
+/// 一覧で一番長い率に枠をそろえる判定に使う(通常は 7ch 以下)。
+pub(crate) fn valuation_rate_width_ch(rate: Option<f64>) -> f64 {
+    format_signed_valuation_rate(rate, 1)
         .chars()
         .map(|ch| match ch {
             '.' | ',' => 0.42,
             '%' => 1.52,
             _ => 1.0,
         })
-        .sum();
-    width > 7.0
+        .sum()
+}
+
+/// 一覧の率の中で一番広い表示幅(ch)。率の枠の共通化に使う。
+pub(crate) fn max_valuation_rate_width(rates: impl Iterator<Item = Option<f64>>) -> f64 {
+    rates.map(valuation_rate_width_ch).fold(0.0, f64::max)
 }

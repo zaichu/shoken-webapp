@@ -22,9 +22,7 @@ pub fn AssetMergedTable(
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
     let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);
-    let wide_rate = rows
-        .iter()
-        .any(|row| balance_format::is_wide_valuation_rate(row.rate));
+    let rate_width = balance_format::max_valuation_rate_width(rows.iter().map(|row| row.rate));
     let selected = RwSignal::new(None::<UnifiedRow>);
     let sorted = Memo::new(move |_| {
         asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get())
@@ -164,7 +162,7 @@ pub fn AssetMergedTable(
                                                         rate_positive=rate_positive
                                                         bold=true
                                                         small_rate=true
-                                                        wide_rate=wide_rate
+                                                        rate_width=rate_width
                                                     />
                                                 }
                                                     .into_any()
@@ -208,9 +206,7 @@ pub fn AssetMergedTable(
 
 #[component]
 pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
-    let wide_rate = rows
-        .iter()
-        .any(|row| balance_format::is_wide_valuation_rate(row.rate));
+    let rate_width = balance_format::max_valuation_rate_width(rows.iter().map(|row| row.rate));
     view! {
         <>
             <ul class="asset-compact-list" data-testid="asset-merged-list">
@@ -273,7 +269,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                                 rate=row.rate.map_or_default(|_| rate_text.clone())
                                                 rate_negative=rate_negative
                                                 rate_positive=rate_positive
-                                                wide_rate=wide_rate
+                                                rate_width=rate_width
                                             />
                                         }
                                             .into_any()
