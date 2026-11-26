@@ -99,8 +99,13 @@ pub fn user_ids_for_bulk_insert(user_id: UserId, total: usize) -> Vec<UserId> {
     vec![user_id; total]
 }
 
+/// content_hash の算出式。`ARRAY[...]::text` の文字列表現は引用符付きで可逆なため、
+/// 値に区切り文字 (`|` 等) を含む異なる明細が同じハッシュになる衝突が起きない。
+/// (旧式 `md5(a || '|' || b ...)` は `1234|A`+`B` と `1234`+`A|B` を区別できない)。
+/// 対象3表のハッシュ対象列は NOT NULL のみ、または `COALESCE` 済みのため
+/// NULL 要素による曖昧さもない。migration の backfill と同一実装にすること。
 pub fn content_hash_expr(parts: &[&str]) -> String {
-    format!("md5({})", parts.join(" || '|' || "))
+    format!("md5((ARRAY[{}])::text)", parts.join(", "))
 }
 
 pub fn dedup_insert_sql(
@@ -457,10 +462,10 @@ mod tests {
     }
 
     #[test]
-    fn test_content_hash_expr_joins_with_pipe() {
+    fn test_content_hash_expr_uses_array_text() {
         assert_eq!(
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
-            "md5(a::text || '|' || b || '|' || COALESCE(c, ''))"
+            "md5((ARRAY[a::text, b, COALESCE(c, '')])::text)"
         );
     }
 

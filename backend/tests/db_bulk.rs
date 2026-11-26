@@ -14,6 +14,7 @@ use backend::{
     services::mutualfund as mutualfund_svc,
 };
 use rust_decimal_macros::dec;
+use shared::value::SecurityCode;
 use time::Date;
 mod common;
 
@@ -742,7 +743,7 @@ async fn mutualfund_bulk_create_keeps_duplicate_rows_in_same_batch() {
     assert_eq!(second.skipped, 2);
 }
 
-/// 0116・0117 の backfill(md5 式)と取り込み(bulk_create 側の md5 式)が一致すること。
+/// 0116・0117・0136 の backfill(md5 式)と取り込み(bulk_create 側の md5 式)が一致すること。
 /// 0115 相当に戻して旧い経路で端の値の行を入れ、migration を当て直して backfill し、
 /// 同じ行を bulk_create で取り込むと 0 件挿入になる(式が1文字でも違うと別物と見なされ二重に入る)
 #[tokio::test]
@@ -751,7 +752,8 @@ async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
 
-    // 0116・0117 を取り消して旧い形に戻す(旧一意キーも戻す)
+    // 0116・0117・0136 を取り消して旧い形に戻す(旧一意キーも戻す)。
+    // 0136 はデータ更新のみで DDL がないため、記録の取り消しだけで当て直せる。
     pool.batch_execute(
         "DROP INDEX IF EXISTS public.idx_dividends_hash_occurrence; \
          DROP INDEX IF EXISTS public.idx_mutualfunds_hash_occurrence; \
@@ -767,7 +769,7 @@ async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     .await
     .expect("旧一意キーの復元に失敗");
     db::query(
-        "DELETE FROM _sqlx_migrations WHERE version IN (116, 117)",
+        "DELETE FROM _sqlx_migrations WHERE version IN (116, 117, 136)",
         vec![],
     )
     .execute(&pool)
@@ -1263,4 +1265,157 @@ async fn bulk_create_respects_user_row_limit() {
     dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(100))
         .await
         .expect("上限内なら成功");
+}
+
+/// #2290: `|` を含む異なる配当明細を別の取込として保存する。
+/// 旧式 `md5(a || '|' || b ...)` では両組が同じ連結文字列になり、
+/// 先に保存した行のハッシュ件数によって後の明細がスキップされ得た。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_dividend_item("1234|A");
+    first.security_name = "B".to_string();
+    let mut second = make_dividend_item("1234");
+    second.security_name = "A|B".to_string();
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    // 同一CSVの再取込では増えない
+    let retried =
+        dividend_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+/// #2290: 投信でも `|` を含む異なる明細を区別する (fund_name と dividends の境界)。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn mutualfund_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_mutualfund_item("X|A");
+    first.dividends = Some("B".to_string());
+    let mut second = make_mutualfund_item("X");
+    second.dividends = Some("A|B".to_string());
+
+    let created = mutualfund_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    let retried =
+        mutualfund_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+/// #2290: 国内株式でも `|` を含む異なる明細を区別する。
+/// 銘柄コードは検証で `|` を許さないため `from_raw` でハッシュ層を直接検証する。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn domestic_stock_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_domestic_stock_item("9901");
+    first.security_code = SecurityCode::from_raw("1234|A".to_string());
+    first.security_name = "B".to_string();
+    let mut second = make_domestic_stock_item("9901");
+    second.security_code = SecurityCode::from_raw("1234".to_string());
+    second.security_name = "A|B".to_string();
+
+    let created = domestic_stock_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    let retried =
+        domestic_stock_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+/// #2290: 数値表記の差 (`100` と `100.0`) の扱いを検証する。
+/// `numeric::text` はスケールを保持するため別ハッシュになり、別行として登録される。
+/// #2290 では区切り文字のみ修正し数値正規化は対象外のため、現行挙動を固定する。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_bulk_create_numeric_notation_registers_separately() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut plain = make_dividend_item("9951");
+    plain.unit_price = dec!(100);
+    let mut scaled = make_dividend_item("9951");
+    scaled.unit_price = dec!(100.0);
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[plain.clone(), scaled.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("numeric notation rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "数値表記の差は現行では別行になる"
+    );
+
+    // 同じ表記の再取込では増えない
+    let retried =
+        dividend_svc::bulk_create(&pool, user_id, &[plain, scaled], RowLimit::new(i64::MAX))
+            .await
+            .expect("numeric notation re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一表記の再取込で件数は増えない"
+    );
 }
