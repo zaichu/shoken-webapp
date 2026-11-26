@@ -367,6 +367,69 @@ for (const width of [1280, 1440, 1920]) {
   });
 }
 
+type ValueBox = {
+  label: string;
+  top: number;
+  left: number;
+  right: number;
+};
+
+async function bandValueBoxes(
+  page: Page,
+  selector: string,
+): Promise<ValueBox[]> {
+  return page.evaluate((sel) => {
+    const band = document.querySelector(sel);
+    if (!band) {
+      throw new Error(`帯が見つかりません: ${sel}`);
+    }
+    return [...band.querySelectorAll('.summary-band-rows .summary-item')]
+      .map((item) => {
+        const element = item as HTMLElement;
+        const itemRect = element.getBoundingClientRect();
+        const dd = element.querySelector('dd');
+        const parts = dd
+          ? [...dd.querySelectorAll('*')]
+              .map((node) => (node as HTMLElement).getBoundingClientRect())
+              .filter((rect) => rect.width > 0 && rect.height > 0)
+          : [];
+        const edges = parts.length > 0 ? parts : [itemRect];
+        return {
+          label: (element.querySelector('dt')?.textContent ?? '').trim(),
+          top: itemRect.top,
+          left: Math.min(...edges.map((rect) => rect.left)),
+          right: Math.max(...edges.map((rect) => rect.right)),
+        };
+      })
+      .filter((box) => box.right > box.left);
+  }, selector);
+}
+
+function expectValuesNotOverlapped(boxes: ValueBox[]) {
+  expect(boxes.length).toBeGreaterThan(1);
+  const rows = new Map<number, ValueBox[]>();
+  for (const box of boxes) {
+    const key = Math.round(box.top);
+    const group = rows.get(key);
+    if (group) {
+      group.push(box);
+    } else {
+      rows.set(key, [box]);
+    }
+  }
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.left - b.left);
+    for (let index = 1; index < row.length; index += 1) {
+      const prev = row[index - 1];
+      const next = row[index];
+      expect(
+        prev.right,
+        `「${prev.label}」の値が「${next.label}」の値と重ならない`,
+      ).toBeLessThanOrEqual(next.left + 1);
+    }
+  }
+}
+
 for (const width of [1280, 390]) {
   test.describe(`幅 ${width}`, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 800 } });
@@ -405,6 +468,33 @@ for (const width of [1280, 390]) {
         await selectReceiptTab(page, tab);
         await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
         expectBandAligned(await bandItems(page, RECEIPTS_BAND));
+      }
+    });
+
+    test('スマホの集計帯で隣の表示値と重ならない', async ({
+      page,
+      context,
+    }) => {
+      if (width !== 390) {
+        return;
+      }
+      await mockApi(context);
+      await page.goto('/');
+      const homeBand = page.getByTestId('home-overview');
+      await expect(homeBand).toBeVisible();
+      await expect(homeBand).toHaveAttribute('aria-busy', 'false');
+      expectValuesNotOverlapped(await bandValueBoxes(page, HOME_BAND));
+      await page.goto('/assetbalance');
+      for (const tab of ['国内株式', '投資信託', 'すべて']) {
+        await page.getByRole('tab', { name: tab }).click();
+        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+        expectValuesNotOverlapped(await bandValueBoxes(page, ASSET_BAND));
+      }
+      await page.goto('/receipts');
+      for (const tab of ['配当金', '国内株式', '投資信託']) {
+        await selectReceiptTab(page, tab);
+        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+        expectValuesNotOverlapped(await bandValueBoxes(page, RECEIPTS_BAND));
       }
     });
 

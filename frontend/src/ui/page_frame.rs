@@ -4,9 +4,12 @@ use crate::ui::site;
 use crate::ui::site::{AccountMenu, NavLink};
 use leptos::prelude::*;
 
-/// PC 用ヘッダー: ロゴ・グローバルナビ・アカウントメニュー
+/// PC 用ヘッダー: ロゴ・グローバルナビ・アカウントメニュー。
+/// グローバルナビはログイン中だけ出す(未ログインでは行き先が開けず、
+/// ログイン画面の主操作と競合するため)
 #[component]
 fn PcHeader() -> impl IntoView {
+    let session = crate::session::use_session();
     view! {
         <header class="pc-header no-print hidden lg:flex">
             <div class="page-gutter flex items-center gap-8 h-14">
@@ -21,11 +24,21 @@ fn PcHeader() -> impl IntoView {
                     </div>
                     <span class="header-wordmark text-body font-bold">{labels::APP_NAME}</span>
                 </a>
-                <nav class="flex gap-1 h-14" aria-label=labels::PAGE_MAIN_NAV>
-                    {site::NAV_ITEMS.iter().map(|(to, label)| {
-                        view! { <NavLink to=*to label=*label class="pc-nav-link" /> }
-                    }).collect_view()}
-                </nav>
+                {move || {
+                    session
+                        .user
+                        .get()
+                        .is_some()
+                        .then(|| {
+                            view! {
+                                <nav class="flex gap-1 h-14" aria-label=labels::PAGE_MAIN_NAV>
+                                    {site::NAV_ITEMS.iter().map(|(to, label)| {
+                                        view! { <NavLink to=*to label=*label class="pc-nav-link" /> }
+                                    }).collect_view()}
+                                </nav>
+                            }
+                        })
+                }}
                 <div class="ml-auto flex items-center gap-2">
                     <AccountMenu />
                 </div>

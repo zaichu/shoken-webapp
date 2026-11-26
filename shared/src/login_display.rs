@@ -275,6 +275,13 @@ pub fn format_agent_with_unknown_label(
             None => unknown_browser.to_string(),
         };
     }
+    // 旧記録では OS 側に生の User-Agent が入っていることがある。そのまま
+    // 出すと1行だけ生文字列が並ぶため、既知の OS 名だけ抜き出して
+    // ブラウザ側の表示と組み合わせる(抜き出せなければ OS は出さない)
+    if present(os).is_some_and(is_raw_user_agent) {
+        let cleaned_os = os_for_unknown_browser(os);
+        return format_agent(browser, cleaned_os.as_deref());
+    }
     format_agent(browser, os)
 }
 
@@ -721,6 +728,30 @@ mod tests {
         assert_eq!(
             format_agent_with_unknown_label(Some(raw), None, "不明なブラウザ"),
             "不明なブラウザ"
+        );
+    }
+
+    #[test]
+    fn raw_user_agent_in_os_slot_is_normalized() {
+        // 旧記録で OS 側に生の User-Agent が入っていても、生文字列を
+        // そのまま出さず、既知のブラウザ名と OS 名の組み合わせにする
+        let raw_os = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+        assert_eq!(
+            format_agent_with_unknown_label(Some("chrome"), Some(raw_os), "不明なブラウザ"),
+            "Chrome / Windows"
+        );
+        assert_eq!(
+            format_agent_with_unknown_label(None, Some(raw_os), "不明なブラウザ"),
+            "Windows"
+        );
+        // 既知の OS を抜き出せない生文字列は OS を出さない
+        assert_eq!(
+            format_agent_with_unknown_label(
+                Some("chrome"),
+                Some("CustomAgent/1.0 (UnknownOS; Something)"),
+                "不明なブラウザ"
+            ),
+            "Chrome"
         );
     }
 

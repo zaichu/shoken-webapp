@@ -159,7 +159,8 @@
   /* 下から出るシートの上端の影(下地の明細との境目用) */
   --shadow-sheet-up: 0 -16px 40px -22px rgba(15, 23, 42, 0.55);
   --shadow-edge-lit: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --shadow-edge-accent: inset 0 3px 0 var(--color-gold);
+  /* 選択状態のインジケータはテーマ共通で accent の色相に統一する */
+  --shadow-edge-accent: inset 0 3px 0 var(--color-accent);
   --shadow-edge-brand: inset 0 -3px 0 color-mix(in srgb, var(--color-gold) 38%, transparent);
 
   --radius-note: 1.35rem;
@@ -342,7 +343,9 @@
       --color-accent: #8fb3f7;
       --color-accent-bright: #8fb3f7;
       --color-accent-ring: #8fb3f7;
-      --color-gold: var(--color-accent);
+      /* gold はブランド色として色相を保ち、ダークでは明度を上げたステップにする
+         (accent への読み替えはしない) */
+      --color-gold: #f7c873;
       --color-accent-strong: #b9d0fb;
       --color-avatar: #8fb3f7;
       --color-avatar-ink: #111827;
@@ -1101,7 +1104,7 @@
     @apply flex flex-col gap-y-0.5;
   }
 
-  /* スマホはラベル左・数字右端の行。全項目を常時表示し、行を罫線で区切る */
+  /* スマホは2段グリッド(下のメディアクエリ)。全項目を常時表示する */
   .summary-band-rows {
     @apply flex flex-col;
   }
@@ -1111,12 +1114,28 @@
       @apply px-4 py-3;
     }
 
-    .summary-band-rows .summary-item {
-      @apply min-h-11 flex-row items-baseline justify-between gap-x-3 border-b border-border py-2;
+    /* スマホは全項目を縦に積まず、2段のグリッドに集約する。
+       1段目=主項目+補助(各1/2幅)、2段目=内訳(各1/3幅)。
+       ラベルと数字は項目内で縦に積み、フォントは小さくしない */
+    .summary-band-rows {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      column-gap: var(--space-summary);
     }
 
-    .summary-band-rows .summary-item:last-child {
-      @apply border-b-0;
+    .summary-band-rows .summary-item {
+      @apply flex-col py-2;
+      grid-column: span 2;
+      min-width: 0;
+    }
+
+    .summary-band-rows .summary-item:nth-child(1),
+    .summary-band-rows .summary-item:nth-child(2) {
+      grid-column: span 3;
+    }
+
+    .summary-band-rows .summary-item:nth-child(n + 3) {
+      border-top: var(--border-width-1) solid var(--color-border);
     }
 
     .summary-band-rows .summary-label {
@@ -1124,7 +1143,9 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply mt-0 shrink-0 justify-end text-right leading-tight;
+      @apply justify-start text-left leading-tight;
+      min-width: 0;
+      max-width: 100%;
     }
   }
 
@@ -1277,17 +1298,17 @@
     }
   }
 
-  /* クラスは tr ではなく各 td に付く。背景・金の左線は
+  /* クラスは tr ではなく各 td に付く。背景・アクセントの左線は
      `list-group-header` と同じトークンを使う */
   .receipts-table-group {
     @apply bg-row-group text-[13px] text-text-soft;
   }
 
-  /* グループ小計の見出しセルだけ左に金の線。colspan 切替で複製される
+  /* グループ小計の見出しセルだけ左にアクセントの線。colspan 切替で複製される
      見出しセル全てに付け、表示中のものが線を引く */
   .receipts-table-group-label {
     @apply font-bold text-text-deep;
-    border-left: 3px solid var(--color-gold);
+    border-left: 3px solid var(--color-accent);
   }
 
   .receipts-table-group-label > span:last-child {
@@ -1320,10 +1341,10 @@
     @apply inline text-text-muted no-underline;
   }
 
-  /* 口座区分の札。配色は --color-badge-* トークンで種類(特定・一般・NISA系・旧NISA)
-     ごとに決め、枠を付けてどの面の上でも地に溶けないようにする */
+  /* 口座区分の札。枠と背景を持つとボタンに見えて押せると誤解されるため、
+     枠なし・背景なしにし、区分は文字色だけで表す(押せない情報表示) */
   .badge-account {
-    @apply rounded-lg border border-badge-general-border bg-badge-general px-1.5 text-badge-general-text;
+    @apply px-0 text-badge-general-text;
     line-height: 18px;
   }
 
@@ -1333,15 +1354,15 @@
   }
 
   .badge-account-specific {
-    @apply border-badge-specific-border bg-badge-specific text-badge-specific-text;
+    @apply text-badge-specific-text;
   }
 
   .badge-account-nisa {
-    @apply border-badge-nisa-border bg-badge-nisa text-badge-nisa-text;
+    @apply text-badge-nisa-text;
   }
 
   .badge-account-old-nisa {
-    @apply border-badge-old-nisa-border bg-badge-old-nisa text-badge-old-nisa-text;
+    @apply text-badge-old-nisa-text;
   }
 
   .skip-link {
@@ -1508,7 +1529,7 @@
   }
 
   .copy-icon {
-    @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100;
+    @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100;
   }
 
   /* 見た目を変えずに押せる範囲だけ 44px まで広げる。
@@ -1987,12 +2008,12 @@
   }
 
   /* 一覧のグループ見出しの正本。月の見出しなどは `ListGroupHeader` と
-     このクラスに寄せ、金の左線・`bg-row-group` をここで持つ。
+     このクラスに寄せ、アクセントの左線・`bg-row-group` をここで持つ。
      表のグループ行(`receipts-table-group-label`)も同じトークンを使う */
   .list-group-header {
     @apply flex items-center justify-between gap-2 px-4 bg-row-group border-b border-border-strong;
     min-height: 44px;
-    border-left: 3px solid var(--color-gold);
+    border-left: 3px solid var(--color-accent);
   }
 
   .list-group-title {
@@ -2268,13 +2289,15 @@
     @apply text-xl;
   }
 
+  /* 保有サマリー(評価額・評価損益)はスマホでも2列に並べ、縦積みにしない */
   .holding-summary {
-    @apply grid grid-cols-1 lg:grid-cols-2;
+    @apply grid grid-cols-2;
     gap: var(--space-card);
   }
 
   .holding-summary-card {
     @apply rounded-xl border border-border bg-surface px-4 py-3;
+    min-width: 0;
   }
 
   .holding-summary-label {
@@ -2283,6 +2306,8 @@
 
   .holding-summary-value {
     @apply mt-1 text-xl font-bold tabular-nums text-text-deep;
+    min-width: 0;
+    overflow-wrap: break-word;
   }
 
   .holding-details {
@@ -2331,6 +2356,21 @@
     text-align: center;
   }
 
+}
+
+@media (width < 64rem) {
+  /* 層の中だと utilities の nowrap に負けて折り返さないため、層の外に置く */
+  .summary-band-rows .summary-value .numerals {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 保有サマリーの金額(Amount は既定で折り返さない)は狭いカードでも
+   枠の外へはみ出さず、カードの中で折り返す。層の中だと nowrap に負けるため層の外に置く */
+.holding-summary-value .numerals {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* セル側の utility(whitespace-normal・border-*)を子孫セレクタが上書きしていた関係を
