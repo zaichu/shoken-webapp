@@ -1933,6 +1933,40 @@
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }
 
+  /* 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
+     率の枠は一覧で一番長い率が入る固定幅にして行をまたいで縦にそろえる */
+  .pnl-pair {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--space-note);
+    max-width: 100%;
+  }
+
+  .pnl-rate {
+    display: inline-block;
+    text-align: right;
+  }
+
+  /* 一覧で一番長い率を全行で共有する枠(中身の最長で幅が決まる) */
+  .pnl-rate-shared {
+    display: inline-grid;
+  }
+
+  .pnl-rate-shared > * {
+    grid-area: 1 / 1;
+  }
+
+  /* 幅決めの最長率。見せず・読み上げず・選択させない */
+  .pnl-sizer {
+    visibility: hidden;
+    user-select: none;
+  }
+
+  .pnl-rate-value {
+    justify-self: end;
+  }
+
   .list-row-item {
     @apply border-b border-border-strong list-none;
   }
@@ -2191,9 +2225,9 @@
   }
 
   @media screen and (min-width: 1024px) and (max-width: 1279px) {
-    /* 内容の最小幅を抑え、名前の省略より先に金額列の幅を確保する */
+    /* 名前列で率の固定枠分を吸収し1024pxに収める(省略より金額列優先) */
     .asset-table td.asset-name-cell {
-      min-width: 10em;
+      min-width: 8.5em;
       max-width: 0;
     }
   }

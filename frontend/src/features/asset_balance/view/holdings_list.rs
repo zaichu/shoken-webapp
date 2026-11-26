@@ -4,7 +4,7 @@ use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
@@ -14,6 +14,11 @@ use leptos::prelude::*;
 
 #[component]
 pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
+    let rate_sizer = balance_format::longest_valuation_rate_text(views.iter().map(|view| {
+        model::holding_valuation(&ValuationInput::from(view))
+            .profit_loss
+            .rate
+    }));
     view! {
         <>
             <ul class="asset-compact-list" data-testid="asset-holdings-list">
@@ -22,6 +27,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                 .map(|view| {
                     let valuation = model::holding_valuation(&ValuationInput::from(&view));
                     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
+                    let rate_sizer = rate_sizer.clone();
                     let pnl_text = balance_format::format_signed_row_valuation_amount(
                         valuation.profit_loss.amount,
                     );
@@ -76,27 +82,15 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                                 secondary=move || view! {
                                     {if valuation.profit_loss.amount.is_some() {
                                         view! {
-                                            <Amount
-                                                kind=AmountKind::Delta
-                                                text=pnl_text.clone()
-                                                negative=pnl_negative
-                                                positive=pnl_positive
+                                            <PnlPair
+                                                amount=pnl_text.clone()
+                                                amount_negative=pnl_negative
+                                                amount_positive=pnl_positive
+                                                rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
+                                                rate_negative=rate_negative
+                                                rate_positive=rate_positive
+                                                rate_sizer=rate_sizer.clone()
                                             />
-                                            {valuation
-                                                .profit_loss
-                                                .rate
-                                                .is_some()
-                                                .then(|| {
-                                                    view! {
-                                                        " "
-                                                        <Amount
-                                                            kind=AmountKind::Delta
-                                                            text=pnl_rate_text.clone()
-                                                            negative=rate_negative
-                                                            positive=rate_positive
-                                                        />
-                                                    }
-                                                })}
                                         }
                                             .into_any()
                                     } else {
