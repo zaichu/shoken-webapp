@@ -1147,13 +1147,6 @@
       min-width: 0;
       max-width: 100%;
     }
-
-    /* 金額(Amount は既定で折り返さない)は狭い升でも隣へはみ出さず、
-       升の中で折り返す。表の中の金額は従来どおり折り返さない */
-    .summary-band-rows .summary-value .numerals {
-      white-space: normal;
-      overflow-wrap: anywhere;
-    }
   }
 
   @media (width >= 64rem) {
@@ -2283,13 +2276,6 @@
     overflow-wrap: break-word;
   }
 
-  /* 保有サマリーの金額(Amount は既定で折り返さない)は狭いカードでも
-     枠の外へはみ出さず、カードの中で折り返す */
-  .holding-summary-value .numerals {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   .holding-details {
     @apply mt-4 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4;
   }
@@ -2336,6 +2322,21 @@
     text-align: center;
   }
 
+}
+
+@media (width < 64rem) {
+  /* 層の中だと utilities の nowrap に負けて折り返さないため、層の外に置く */
+  .summary-band-rows .summary-value .numerals {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* 保有サマリーの金額(Amount は既定で折り返さない)は狭いカードでも
+   枠の外へはみ出さず、カードの中で折り返す。層の中だと nowrap に負けるため層の外に置く */
+.holding-summary-value .numerals {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* セル側の utility(whitespace-normal・border-*)を子孫セレクタが上書きしていた関係を
