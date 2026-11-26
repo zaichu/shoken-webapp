@@ -84,12 +84,16 @@ fn rate_width_ch_matches_tabular_advances() {
 
 #[test]
 fn max_rate_width_takes_the_widest_row() {
-    assert!(
-        (max_valuation_rate_width([Some(3.2), Some(10_000.0), None].into_iter()) - 8.94).abs()
-            < 1e-9
+    assert_eq!(
+        longest_valuation_rate_text([Some(3.2), Some(10_000.0), None].into_iter()),
+        "+10000.0%"
     );
-    assert!((max_valuation_rate_width([None, None].into_iter()) - 1.0).abs() < 1e-9);
-    assert!((max_valuation_rate_width([].into_iter()) - 0.0).abs() < 1e-9);
+    assert_eq!(
+        longest_valuation_rate_text([None, Some(3.2)].into_iter()),
+        "+3.2%"
+    );
+    assert_eq!(longest_valuation_rate_text([None].into_iter()), "—");
+    assert_eq!(longest_valuation_rate_text([].into_iter()), "");
 }
 
 #[test]

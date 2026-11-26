@@ -14,7 +14,7 @@ use leptos::prelude::*;
 
 #[component]
 pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
-    let rate_width = balance_format::max_valuation_rate_width(views.iter().map(|view| {
+    let rate_sizer = balance_format::longest_valuation_rate_text(views.iter().map(|view| {
         model::holding_valuation(&ValuationInput::from(view))
             .profit_loss
             .rate
@@ -27,6 +27,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                 .map(|view| {
                     let valuation = model::holding_valuation(&ValuationInput::from(&view));
                     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
+                    let rate_sizer = rate_sizer.clone();
                     let pnl_text = balance_format::format_signed_row_valuation_amount(
                         valuation.profit_loss.amount,
                     );
@@ -88,7 +89,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                                                 rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
                                                 rate_negative=rate_negative
                                                 rate_positive=rate_positive
-                                                rate_width=rate_width
+                                                rate_sizer=rate_sizer.clone()
                                             />
                                         }
                                             .into_any()

@@ -1,6 +1,4 @@
-use super::{
-    AmountColor, AmountKind, amount_color, amount_negative_attr, display_text, rate_slot_bucket,
-};
+use super::{AmountColor, AmountKind, amount_color, amount_negative_attr, display_text};
 use crate::ui::labels;
 
 #[test]
@@ -132,17 +130,6 @@ fn tax_suffix_inside_amount_text_loses_sign_color() {
         amount_color(AmountKind::Delta, true, false, "-¥2,867"),
         AmountColor::Negative
     );
-}
-
-#[test]
-fn rate_slot_bucket_rounds_list_max_up() {
-    assert_eq!(rate_slot_bucket(0.0), 7);
-    assert_eq!(rate_slot_bucket(6.94), 7);
-    assert_eq!(rate_slot_bucket(7.0), 7);
-    assert_eq!(rate_slot_bucket(7.01), 8);
-    assert_eq!(rate_slot_bucket(10.94), 11);
-    assert_eq!(rate_slot_bucket(16.0), 16);
-    assert_eq!(rate_slot_bucket(99.0), 16);
 }
 
 #[test]

@@ -44,7 +44,7 @@ pub fn AssetHoldingsTable(
             )
         })
         .collect();
-    let rate_width = balance_format::max_valuation_rate_width(views.iter().map(|view| {
+    let rate_sizer = balance_format::longest_valuation_rate_text(views.iter().map(|view| {
         model::holding_valuation(&ValuationInput::from(view))
             .profit_loss
             .rate
@@ -154,7 +154,7 @@ pub fn AssetHoldingsTable(
                                                     rate_positive=rate_positive
                                                     bold=true
                                                     small_rate=true
-                                                    rate_width=rate_width
+                                                    rate_sizer=rate_sizer.clone()
                                                 />
                                             }
                                                 .into_any()

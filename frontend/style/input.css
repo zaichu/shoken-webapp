@@ -1945,45 +1945,26 @@
 
   .pnl-rate {
     display: inline-block;
-    min-width: 7ch;
     text-align: right;
   }
 
-  /* 一覧で一番長い率に合わせた率の枠(8ch から 16ch まで1ch刻み) */
-  .pnl-rate-8ch {
-    min-width: 8ch;
+  /* 一覧で一番長い率を全行で共有する枠(中身の最長で幅が決まる) */
+  .pnl-rate-shared {
+    display: inline-grid;
   }
 
-  .pnl-rate-9ch {
-    min-width: 9ch;
+  .pnl-rate-shared > * {
+    grid-area: 1 / 1;
   }
 
-  .pnl-rate-10ch {
-    min-width: 10ch;
+  /* 幅決めの最長率。見せず・読み上げず・選択させない */
+  .pnl-sizer {
+    visibility: hidden;
+    user-select: none;
   }
 
-  .pnl-rate-11ch {
-    min-width: 11ch;
-  }
-
-  .pnl-rate-12ch {
-    min-width: 12ch;
-  }
-
-  .pnl-rate-13ch {
-    min-width: 13ch;
-  }
-
-  .pnl-rate-14ch {
-    min-width: 14ch;
-  }
-
-  .pnl-rate-15ch {
-    min-width: 15ch;
-  }
-
-  .pnl-rate-16ch {
-    min-width: 16ch;
+  .pnl-rate-value {
+    justify-self: end;
   }
 
   .list-row-item {

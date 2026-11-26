@@ -165,11 +165,17 @@ pub(crate) fn format_signed_valuation_rate(rate: Option<f64>, decimals: u32) -> 
     }
 }
 
-/// 率の表示幅(ch単位の目安)。数字・符号は等幅、"." は狭く "%" は広い。
-/// 一覧で一番長い率に枠をそろえる判定に使う(通常は 7ch 以下)。
-pub(crate) fn valuation_rate_width_ch(rate: Option<f64>) -> f64 {
-    format_signed_valuation_rate(rate, 1)
-        .chars()
+/// 一覧の率の中で一番幅の広い表示文字列。一覧の率の枠をそろえるために全行で共有する。
+pub(crate) fn longest_valuation_rate_text(rates: impl Iterator<Item = Option<f64>>) -> String {
+    rates
+        .map(|rate| format_signed_valuation_rate(rate, 1))
+        .max_by(|a, b| rate_text_width_ch(a).total_cmp(&rate_text_width_ch(b)))
+        .unwrap_or_default()
+}
+
+/// 率の文字列の表示幅(ch単位の目安)。数字・符号は等幅、"." は狭く "%" は広い。
+fn rate_text_width_ch(text: &str) -> f64 {
+    text.chars()
         .map(|ch| match ch {
             '.' | ',' => 0.42,
             '%' => 1.52,
@@ -178,7 +184,8 @@ pub(crate) fn valuation_rate_width_ch(rate: Option<f64>) -> f64 {
         .sum()
 }
 
-/// 一覧の率の中で一番広い表示幅(ch)。率の枠の共通化に使う。
-pub(crate) fn max_valuation_rate_width(rates: impl Iterator<Item = Option<f64>>) -> f64 {
-    rates.map(valuation_rate_width_ch).fold(0.0, f64::max)
+/// 率の表示幅(ch単位の目安)。数字・符号は等幅、"." は狭く "%" は広い。
+#[cfg(test)]
+pub(crate) fn valuation_rate_width_ch(rate: Option<f64>) -> f64 {
+    rate_text_width_ch(&format_signed_valuation_rate(rate, 1))
 }

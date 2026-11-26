@@ -22,7 +22,7 @@ pub fn AssetMergedTable(
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
     let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);
-    let rate_width = balance_format::max_valuation_rate_width(rows.iter().map(|row| row.rate));
+    let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| row.rate));
     let selected = RwSignal::new(None::<UnifiedRow>);
     let sorted = Memo::new(move |_| {
         asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get())
@@ -162,7 +162,7 @@ pub fn AssetMergedTable(
                                                         rate_positive=rate_positive
                                                         bold=true
                                                         small_rate=true
-                                                        rate_width=rate_width
+                                                        rate_sizer=rate_sizer.clone()
                                                     />
                                                 }
                                                     .into_any()
@@ -206,7 +206,7 @@ pub fn AssetMergedTable(
 
 #[component]
 pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
-    let rate_width = balance_format::max_valuation_rate_width(rows.iter().map(|row| row.rate));
+    let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| row.rate));
     view! {
         <>
             <ul class="asset-compact-list" data-testid="asset-merged-list">
@@ -220,6 +220,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                     let rate_negative = balance_format::is_negative_rate(row.rate);
                     let rate_positive = balance_format::is_positive_rate(row.rate);
                     let market_text = balance_format::format_row_valuation_amount(row.market);
+                    let rate_sizer = rate_sizer.clone();
                     let name = row.name.clone();
                     let code = row.code.clone();
                     let account = row.account.clone();
@@ -269,7 +270,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                                 rate=row.rate.map_or_default(|_| rate_text.clone())
                                                 rate_negative=rate_negative
                                                 rate_positive=rate_positive
-                                                rate_width=rate_width
+                                                rate_sizer=rate_sizer.clone()
                                             />
                                         }
                                             .into_any()

@@ -22,8 +22,8 @@ pub fn FundHoldingsTable(
 ) -> impl IntoView {
     // 列の中の小数桁をそろえる(整数円の値しかない列は .00 を付けない)
     let base_price_decimals = asset_columns::fund_base_price_decimals(&views);
-    let rate_width =
-        balance_format::max_valuation_rate_width(views.iter().map(|view| view.profit_loss_rate));
+    let rate_sizer =
+        balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
     let selected = RwSignal::new(None::<FundView>);
     view! {
         <div data-testid="asset-fund-table">
@@ -127,7 +127,7 @@ pub fn FundHoldingsTable(
                                             rate_positive=rate_positive
                                             bold=true
                                             small_rate=true
-                                            rate_width=rate_width
+                                            rate_sizer=rate_sizer.clone()
                                         />
                                         <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                         <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
@@ -162,8 +162,8 @@ pub fn FundHoldingsTable(
 /// スマホのファンド一覧。共通の2行の行で出す
 #[component]
 pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
-    let rate_width =
-        balance_format::max_valuation_rate_width(views.iter().map(|view| view.profit_loss_rate));
+    let rate_sizer =
+        balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
     view! {
         <ul class="asset-compact-list" data-testid="asset-fund-list">
             {views
@@ -179,6 +179,7 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                     let shares_text =
                         labels::fund_units_label(&format::format_number_value(view.shares));
                     let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
+                    let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
                     let dialog_name = view.name.clone();
@@ -209,7 +210,7 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                                         rate=pnl_rate_text.clone()
                                         rate_negative=rate_negative
                                         rate_positive=rate_positive
-                                        rate_width=rate_width
+                                        rate_sizer=rate_sizer.clone()
                                     />
                                 }
                             />

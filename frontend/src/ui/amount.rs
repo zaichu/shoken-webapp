@@ -112,7 +112,7 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
 }
 
 /// 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
-/// 率の枠は `rate_width` (一覧で一番長い率の幅)を切り上げた共通幅にする。
+/// 率の枠は `rate_sizer`(一覧で一番長い率)を全行で共有して幅をそろえる。
 /// 表では率を小さく・金額を太字にし、一覧の補助行ではそのままの大きさで出す。
 #[component]
 pub fn PnlPair(
@@ -128,16 +128,15 @@ pub fn PnlPair(
     /// 表・タイルのように率を小さく出す。一覧の補助行は付けない
     #[prop(optional)]
     small_rate: bool,
-    /// 一覧で一番長い率の表示幅(ch)。枠を全行で共通化するために使う
-    #[prop(optional)]
-    rate_width: f64,
+    /// 一覧で一番長い率の表示文字列。率の枠の幅決めに全行で共有する
+    #[prop(optional, into)]
+    rate_sizer: String,
 ) -> impl IntoView {
     let amount_class = if bold { "font-bold" } else { "" };
-    let slot = rate_slot_class(rate_width);
-    let rate_class = if small_rate {
-        format!("{slot} text-cell")
+    let slot_class = if small_rate {
+        "pnl-rate pnl-rate-shared text-cell"
     } else {
-        slot.to_string()
+        "pnl-rate pnl-rate-shared"
     };
     view! {
         <span class="pnl-pair">
@@ -148,56 +147,19 @@ pub fn PnlPair(
                 positive=amount_positive
                 class=amount_class.to_string()
             />
-            <Amount
-                kind=AmountKind::Delta
-                text=rate
-                negative=rate_negative
-                positive=rate_positive
-                class=rate_class.to_string()
-            />
+            <span class=slot_class>
+                <span class="pnl-sizer" aria-hidden="true">
+                    {rate_sizer}
+                </span>
+                <Amount
+                    kind=AmountKind::Delta
+                    text=rate
+                    negative=rate_negative
+                    positive=rate_positive
+                    class="pnl-rate-value"
+                />
+            </span>
         </span>
-    }
-}
-
-/// 率の枠の幅の段(ch)。一覧の最長幅を切り上げ、全行で共有する。16ch で止める。
-const fn rate_slot_bucket(width_ch: f64) -> u8 {
-    if width_ch <= 7.0 {
-        7
-    } else if width_ch <= 8.0 {
-        8
-    } else if width_ch <= 9.0 {
-        9
-    } else if width_ch <= 10.0 {
-        10
-    } else if width_ch <= 11.0 {
-        11
-    } else if width_ch <= 12.0 {
-        12
-    } else if width_ch <= 13.0 {
-        13
-    } else if width_ch <= 14.0 {
-        14
-    } else if width_ch <= 15.0 {
-        15
-    } else {
-        16
-    }
-}
-
-/// 率の枠の幅クラス。一覧で一番長い率の幅を切り上げて全行で共有する。
-/// 16ch を超える率は枠が伸びる(欠けは出ない)。単体では 7ch のまま。
-const fn rate_slot_class(width_ch: f64) -> &'static str {
-    match rate_slot_bucket(width_ch) {
-        8 => "pnl-rate-8ch",
-        9 => "pnl-rate-9ch",
-        10 => "pnl-rate-10ch",
-        11 => "pnl-rate-11ch",
-        12 => "pnl-rate-12ch",
-        13 => "pnl-rate-13ch",
-        14 => "pnl-rate-14ch",
-        15 => "pnl-rate-15ch",
-        16 => "pnl-rate-16ch",
-        _ => "pnl-rate",
     }
 }
 
