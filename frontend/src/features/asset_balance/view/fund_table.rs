@@ -22,6 +22,9 @@ pub fn FundHoldingsTable(
 ) -> impl IntoView {
     // 列の中の小数桁をそろえる(整数円の値しかない列は .00 を付けない)
     let base_price_decimals = asset_columns::fund_base_price_decimals(&views);
+    let wide_rate = views
+        .iter()
+        .any(|view| balance_format::is_wide_valuation_rate(view.profit_loss_rate));
     let selected = RwSignal::new(None::<FundView>);
     view! {
         <div data-testid="asset-fund-table">
@@ -125,6 +128,7 @@ pub fn FundHoldingsTable(
                                             rate_positive=rate_positive
                                             bold=true
                                             small_rate=true
+                                            wide_rate=wide_rate
                                         />
                                         <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                         <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
@@ -159,6 +163,9 @@ pub fn FundHoldingsTable(
 /// スマホのファンド一覧。共通の2行の行で出す
 #[component]
 pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
+    let wide_rate = views
+        .iter()
+        .any(|view| balance_format::is_wide_valuation_rate(view.profit_loss_rate));
     view! {
         <ul class="asset-compact-list" data-testid="asset-fund-list">
             {views
@@ -204,6 +211,7 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                                         rate=pnl_rate_text.clone()
                                         rate_negative=rate_negative
                                         rate_positive=rate_positive
+                                        wide_rate=wide_rate
                                     />
                                 }
                             />

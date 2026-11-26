@@ -1949,6 +1949,11 @@
     text-align: right;
   }
 
+  /* 桁の多い率がある一覧の率の枠(通常の 7ch では足りない分を広げる) */
+  .pnl-rate-lg {
+    min-width: 10ch;
+  }
+
   .list-row-item {
     @apply border-b border-border-strong list-none;
   }

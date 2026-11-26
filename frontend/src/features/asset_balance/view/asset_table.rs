@@ -44,6 +44,10 @@ pub fn AssetHoldingsTable(
             )
         })
         .collect();
+    let wide_rate = views.iter().any(|view| {
+        let valuation = model::holding_valuation(&ValuationInput::from(view));
+        balance_format::is_wide_valuation_rate(valuation.profit_loss.rate)
+    });
     let selected = RwSignal::new(None::<HoldingView>);
     view! {
         <div data-testid="asset-holdings-table">
@@ -149,6 +153,7 @@ pub fn AssetHoldingsTable(
                                                     rate_positive=rate_positive
                                                     bold=true
                                                     small_rate=true
+                                                    wide_rate=wide_rate
                                                 />
                                             }
                                                 .into_any()

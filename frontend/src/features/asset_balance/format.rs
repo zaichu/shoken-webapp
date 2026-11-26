@@ -164,3 +164,17 @@ pub(crate) fn format_signed_valuation_rate(rate: Option<f64>, decimals: u32) -> 
         _ => format_valuation_rate(rate, decimals),
     }
 }
+
+/// 率が通常の枠(7ch)に入るか。一覧の率の枠をそろえる判定に使う。
+/// 数字・符号は等幅、"." は狭く "%" は広いため文字数ではなく幅で見る。
+pub(crate) fn is_wide_valuation_rate(rate: Option<f64>) -> bool {
+    let width: f64 = format_signed_valuation_rate(rate, 1)
+        .chars()
+        .map(|ch| match ch {
+            '.' | ',' => 0.42,
+            '%' => 1.52,
+            _ => 1.0,
+        })
+        .sum();
+    width > 7.0
+}

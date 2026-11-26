@@ -112,13 +112,9 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
 }
 
 /// 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
-/// 率の枠は固定幅(`pnl-rate`)で一覧の行をまたいで縦にそろう。
+/// 率の枠は一覧で共通の幅(`pnl-rate`・桁が多い一覧は `wide_rate` で広い枠)にする。
 /// 表では率を小さく・金額を太字にし、一覧の補助行ではそのままの大きさで出す。
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn PnlPair(
     #[prop(into)] amount: String,
     #[prop(optional)] amount_negative: bool,
@@ -132,9 +128,18 @@ pub fn PnlPair(
     /// 表・タイルのように率を小さく出す。一覧の補助行は付けない
     #[prop(optional)]
     small_rate: bool,
+    /// 桁の多い率(例: +10000.0%)がある一覧で率の枠を広い方にそろえる
+    #[prop(optional)]
+    wide_rate: bool,
 ) -> impl IntoView {
     let amount_class = if bold { "font-bold" } else { "" };
-    let rate_class = if small_rate {
+    let rate_class = if wide_rate {
+        if small_rate {
+            "pnl-rate pnl-rate-lg text-cell"
+        } else {
+            "pnl-rate pnl-rate-lg"
+        }
+    } else if small_rate {
         "pnl-rate text-cell"
     } else {
         "pnl-rate"
@@ -148,15 +153,13 @@ pub fn PnlPair(
                 positive=amount_positive
                 class=amount_class.to_string()
             />
-            {(!rate.is_empty()).then(|| view! {
-                <Amount
-                    kind=AmountKind::Delta
-                    text=rate.clone()
-                    negative=rate_negative
-                    positive=rate_positive
-                    class=rate_class.to_string()
-                />
-            })}
+            <Amount
+                kind=AmountKind::Delta
+                text=rate
+                negative=rate_negative
+                positive=rate_positive
+                class=rate_class.to_string()
+            />
         </span>
     }
 }

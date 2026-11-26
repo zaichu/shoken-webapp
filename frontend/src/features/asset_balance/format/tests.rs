@@ -73,6 +73,17 @@ fn signed_rate_keeps_sign_for_edge_values() {
 }
 
 #[test]
+fn wide_rate_flags_only_rates_over_seven_ch() {
+    assert!(!is_wide_valuation_rate(Some(121.5)));
+    assert!(!is_wide_valuation_rate(Some(-100.0)));
+    assert!(!is_wide_valuation_rate(Some(3.2)));
+    assert!(!is_wide_valuation_rate(Some(0.0)));
+    assert!(!is_wide_valuation_rate(None));
+    assert!(is_wide_valuation_rate(Some(10_000.0)));
+    assert!(is_wide_valuation_rate(Some(-1234.5)));
+}
+
+#[test]
 fn signed_row_amount_formats_edge_values() {
     assert_eq!(
         format_signed_row_valuation_amount(Some(12_712_511.0)),
