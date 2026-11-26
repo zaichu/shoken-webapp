@@ -638,7 +638,10 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
             <ListRowButtonWithoutSecondary
                 testid="receipt-row-button"
                 on_click=move |_| sheet_open.set(true)
-                name=move || row_name.clone()
+                name=move || {
+                    let text = row_name.clone();
+                    view! { <span class="block truncate">{text}</span> }
+                }
                 primary=move || view! {
                     <span class="receipt-compact-value">
                         <Amount

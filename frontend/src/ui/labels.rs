@@ -405,6 +405,10 @@ pub const CSV_MANAGE_MENU_DELETE: &str = "削除";
 pub fn csv_manage_delete_confirm_title(kind: &str) -> String {
     format!("{kind}を削除しますか?")
 }
+/// CSV管理: 行の操作メニューボタンの aria-label(行の種類を含む)
+pub fn csv_manage_menu_button_label(kind: &str) -> String {
+    format!("{kind}の{CSV_MANAGE_MENU_BUTTON_LABEL}")
+}
 /// CSV管理: 削除確認モーダルの説明(件数付き)。range は保存データの期間
 pub fn csv_manage_delete_confirm_description(
     kind: &str,

@@ -74,13 +74,15 @@ pub(crate) fn TableSecurityCode(#[prop(into)] code: String) -> impl IntoView {
 }
 
 /// 資産管理の表の名前列。リンクなしの行も同じ flex+min-w-0 の構造にして、
-/// table-auto の名前列が常に最小幅を持ち残り幅を取れるようにする
+/// table-auto の名前列が常に最小幅を持ち残り幅を取れるようにする。
+/// リンクがある行は、省略された名前の全文(詳細ページ)への導線だと
+/// 見た目で分かるよう、リンク色(text-accent-text)を付ける
 #[component]
 pub(crate) fn TableNameLink(href: Option<String>, name: String) -> impl IntoView {
     let inner = view! { <span class="min-w-0 truncate">{name}</span> };
     match href {
         Some(href) => view! {
-            <a href=href class="flex min-h-6 items-center no-underline hover:underline">
+            <a href=href class="flex min-h-6 items-center text-accent-text no-underline hover:underline">
                 {inner}
             </a>
         }
