@@ -2207,8 +2207,7 @@
   }
 
   @media screen and (min-width: 1024px) and (max-width: 1279px) {
-    /* 内容の最小幅を抑え、名前の省略より先に金額列の幅を確保する。
-       評価損益の率の固定枠(pnl-rate)の分もここで吸収し、1024px で表が枠に収まる */
+    /* 名前列で率の固定枠分を吸収し1024pxに収める(省略より金額列優先) */
     .asset-table td.asset-name-cell {
       min-width: 8.5em;
       max-width: 0;
