@@ -135,7 +135,7 @@ pub fn PnlPair(
 ) -> impl IntoView {
     let amount_class = if bold { "font-bold" } else { "" };
     let rate_class = if small_rate {
-        "pnl-rate ml-1 text-cell"
+        "pnl-rate text-cell"
     } else {
         "pnl-rate"
     };

@@ -132,7 +132,7 @@ fn detail_sub(cell: &DetailCell) -> Option<AnyView> {
         let sub_rate_negative = cell.sub_rate_negative;
         let sub_rate_positive = cell.sub_rate_positive;
         view! {
-            <span class="detail-dialog-sub pnl-pair">
+            <span class="detail-dialog-sub pnl-pair flex-wrap">
                 <Amount
                     kind=AmountKind::Delta
                     text=sub
