@@ -1933,6 +1933,22 @@
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }
 
+  /* 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
+     率の枠は一覧で一番長い率が入る固定幅にして行をまたいで縦にそろえる */
+  .pnl-pair {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--space-note);
+    max-width: 100%;
+  }
+
+  .pnl-rate {
+    display: inline-block;
+    min-width: 7ch;
+    text-align: right;
+  }
+
   .list-row-item {
     @apply border-b border-border-strong list-none;
   }

@@ -3,8 +3,8 @@ use super::day_change::{day_change_cell, pending_day_change_cell};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::asset_balance::{AssetMarker, AssetRateAmount};
+use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
@@ -116,17 +116,15 @@ pub fn FundHoldingsTable(
                                         />
                                     </td>
                                     <td class="col-num">
-                                        <Amount
-                                            kind=AmountKind::Delta
-                                            text=pnl_text
-                                            negative=pnl_negative
-                                            positive=pnl_positive
-                                            class="font-bold"
-                                        />
-                                        <AssetRateAmount
-                                            text=pnl_rate_text
-                                            negative=rate_negative
-                                            positive=rate_positive
+                                        <PnlPair
+                                            amount=pnl_text
+                                            amount_negative=pnl_negative
+                                            amount_positive=pnl_positive
+                                            rate=pnl_rate_text
+                                            rate_negative=rate_negative
+                                            rate_positive=rate_positive
+                                            bold=true
+                                            small_rate=true
                                         />
                                         <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                         <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
@@ -199,18 +197,13 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                                     <Amount kind=AmountKind::Plain text=shares_text.clone() />
                                 }
                                 secondary=move || view! {
-                                    <Amount
-                                        kind=AmountKind::Delta
-                                        text=pnl_text.clone()
-                                        negative=pnl_negative
-                                        positive=pnl_positive
-                                    />
-                                    {" "}
-                                    <Amount
-                                        kind=AmountKind::Delta
-                                        text=pnl_rate_text.clone()
-                                        negative=rate_negative
-                                        positive=rate_positive
+                                    <PnlPair
+                                        amount=pnl_text.clone()
+                                        amount_negative=pnl_negative
+                                        amount_positive=pnl_positive
+                                        rate=pnl_rate_text.clone()
+                                        rate_negative=rate_negative
+                                        rate_positive=rate_positive
                                     />
                                 }
                             />

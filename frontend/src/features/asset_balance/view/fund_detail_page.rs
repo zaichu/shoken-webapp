@@ -2,10 +2,9 @@ use super::use_asset_balance_state;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
 use crate::session;
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::{
-    AssetPageError, AssetRateAmount, FundDetailBody, FundDetailCard, FundDetailHeader,
-    FundDetailMeta,
+    AssetPageError, FundDetailBody, FundDetailCard, FundDetailHeader, FundDetailMeta,
 };
 use crate::ui::badge::AccountBadge;
 use crate::ui::empty_state::EmptyPanel;
@@ -155,17 +154,14 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                                     <Amount text=market_text />
                                                 </HoldingTile>
                                                 <HoldingTile label=labels::VALUATION_PROFIT_LOSS.to_string() wide=true>
-                                                    <Amount
-                                                        kind=AmountKind::Delta
-                                                        class="tabular-nums"
-                                                        text=pnl_text
-                                                        negative=pnl_negative
-                                                        positive=pnl_positive
-                                                    />
-                                                    <AssetRateAmount
-                                                        text=pnl_rate_text
-                                                        negative=pnl_rate_negative
-                                                        positive=pnl_rate_positive
+                                                    <PnlPair
+                                                        amount=pnl_text
+                                                        amount_negative=pnl_negative
+                                                        amount_positive=pnl_positive
+                                                        rate=pnl_rate_text
+                                                        rate_negative=pnl_rate_negative
+                                                        rate_positive=pnl_rate_positive
+                                                        small_rate=true
                                                     />
                                                 </HoldingTile>
                                                 <HoldingTile label=labels::BASE_PRICE.to_string()>

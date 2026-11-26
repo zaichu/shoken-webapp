@@ -111,6 +111,56 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
     }
 }
 
+/// 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
+/// 率の枠は固定幅(`pnl-rate`)で一覧の行をまたいで縦にそろう。
+/// 表では率を小さく・金額を太字にし、一覧の補助行ではそのままの大きさで出す。
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub fn PnlPair(
+    #[prop(into)] amount: String,
+    #[prop(optional)] amount_negative: bool,
+    #[prop(optional)] amount_positive: bool,
+    #[prop(optional, into)] rate: String,
+    #[prop(optional)] rate_negative: bool,
+    #[prop(optional)] rate_positive: bool,
+    /// 表の評価損益列のように金額を太字にする
+    #[prop(optional)]
+    bold: bool,
+    /// 表・タイルのように率を小さく出す。一覧の補助行は付けない
+    #[prop(optional)]
+    small_rate: bool,
+) -> impl IntoView {
+    let amount_class = if bold { "font-bold" } else { "" };
+    let rate_class = if small_rate {
+        "pnl-rate ml-1 text-cell"
+    } else {
+        "pnl-rate"
+    };
+    view! {
+        <span class="pnl-pair">
+            <Amount
+                kind=AmountKind::Delta
+                text=amount
+                negative=amount_negative
+                positive=amount_positive
+                class=amount_class.to_string()
+            />
+            {(!rate.is_empty()).then(|| view! {
+                <Amount
+                    kind=AmountKind::Delta
+                    text=rate.clone()
+                    negative=rate_negative
+                    positive=rate_positive
+                    class=rate_class.to_string()
+                />
+            })}
+        </span>
+    }
+}
+
 /// 符号の `-`(U+002D)を表示用の `−`(U+2212)にする。文頭・`(` の直後・
 /// 空白の直後のものだけを符号とみなし、日付などの中の `-` は残す。
 fn display_text(text: &str) -> String {

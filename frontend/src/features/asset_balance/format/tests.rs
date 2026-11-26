@@ -61,3 +61,27 @@ fn valuation_rate_formats_fixed_decimals_and_missing_values() {
     assert_eq!(format_valuation_rate(None, 1), "—");
     assert_eq!(format_valuation_rate(Some(f64::NAN), 1), "—");
 }
+
+#[test]
+fn signed_rate_keeps_sign_for_edge_values() {
+    assert_eq!(format_signed_valuation_rate(Some(5.5), 1), "+5.5%");
+    assert_eq!(format_signed_valuation_rate(Some(121.5), 1), "+121.5%");
+    assert_eq!(format_signed_valuation_rate(Some(-100.0), 1), "-100.0%");
+    assert_eq!(format_signed_valuation_rate(Some(-5.5), 1), "-5.5%");
+    assert_eq!(format_signed_valuation_rate(Some(0.0), 1), "0.0%");
+    assert_eq!(format_signed_valuation_rate(None, 1), "—");
+}
+
+#[test]
+fn signed_row_amount_formats_edge_values() {
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(12_712_511.0)),
+        "+¥12,712,511"
+    );
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(-1_271_251.0)),
+        "-¥1,271,251"
+    );
+    assert_eq!(format_signed_row_valuation_amount(Some(0.0)), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(None), "—");
+}

@@ -6,8 +6,8 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::FundSortKey;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::asset_balance::{AssetMarker, AssetRateAmount};
+use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::labels;
@@ -152,22 +152,16 @@ pub fn AssetMergedTable(
                                         <td class="col-num">
                                             {if row.profit.is_some() {
                                                 view! {
-                                                    <Amount
-                                                        kind=AmountKind::Delta
-                                                        text=pnl_text
-                                                        negative=pnl_negative
-                                                        positive=pnl_positive
-                                                        class="font-bold"
+                                                    <PnlPair
+                                                        amount=pnl_text
+                                                        amount_negative=pnl_negative
+                                                        amount_positive=pnl_positive
+                                                        rate=row.rate.map_or_default(|_| rate_text.clone())
+                                                        rate_negative=rate_negative
+                                                        rate_positive=rate_positive
+                                                        bold=true
+                                                        small_rate=true
                                                     />
-                                                    {row.rate.is_some().then(|| {
-                                                        view! {
-                                                            <AssetRateAmount
-                                                                text=rate_text.clone()
-                                                                negative=rate_negative
-                                                                positive=rate_positive
-                                                            />
-                                                        }
-                                                    })}
                                                 }
                                                     .into_any()
                                             } else {
@@ -265,26 +259,14 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                 secondary=move || view! {
                                     {if row.profit.is_some() {
                                         view! {
-                                            <Amount
-                                                kind=AmountKind::Delta
-                                                text=pnl_text.clone()
-                                                negative=pnl_negative
-                                                positive=pnl_positive
+                                            <PnlPair
+                                                amount=pnl_text.clone()
+                                                amount_negative=pnl_negative
+                                                amount_positive=pnl_positive
+                                                rate=row.rate.map_or_default(|_| rate_text.clone())
+                                                rate_negative=rate_negative
+                                                rate_positive=rate_positive
                                             />
-                                            {row
-                                                .rate
-                                                .is_some()
-                                                .then(|| {
-                                                    view! {
-                                                        " "
-                                                        <Amount
-                                                            kind=AmountKind::Delta
-                                                            text=rate_text.clone()
-                                                            negative=rate_negative
-                                                            positive=rate_positive
-                                                        />
-                                                    }
-                                                })}
                                         }
                                             .into_any()
                                     } else {

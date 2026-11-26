@@ -7,8 +7,8 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::dividend_per_share::DividendMaps;
-use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::asset_balance::{AssetMarker, AssetRateAmount};
+use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
@@ -140,23 +140,16 @@ pub fn AssetHoldingsTable(
                                     <td class="col-num">
                                         {if valuation.profit_loss.amount.is_some() {
                                             view! {
-                                                <Amount
-                                                    kind=AmountKind::Delta
-                                                    text=pnl_text
-                                                    negative=pnl_negative
-                                                    positive=pnl_positive
-                                                    class="font-bold"
+                                                <PnlPair
+                                                    amount=pnl_text
+                                                    amount_negative=pnl_negative
+                                                    amount_positive=pnl_positive
+                                                    rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
+                                                    rate_negative=rate_negative
+                                                    rate_positive=rate_positive
+                                                    bold=true
+                                                    small_rate=true
                                                 />
-                                                {valuation.profit_loss.rate.is_some().then(|| {
-                                                    view! {
-                                                        " "
-                                                        <AssetRateAmount
-                                                            text=pnl_rate_text.clone()
-                                                            negative=rate_negative
-                                                            positive=rate_positive
-                                                        />
-                                                    }
-                                                })}
                                             }
                                                 .into_any()
                                         } else {
