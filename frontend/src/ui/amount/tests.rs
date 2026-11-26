@@ -1,5 +1,5 @@
 use super::{
-    AmountColor, AmountKind, amount_color, amount_negative_attr, display_text, rate_slot_class,
+    AmountColor, AmountKind, amount_color, amount_negative_attr, display_text, rate_slot_bucket,
 };
 use crate::ui::labels;
 
@@ -135,14 +135,14 @@ fn tax_suffix_inside_amount_text_loses_sign_color() {
 }
 
 #[test]
-fn rate_slot_class_rounds_list_max_up_to_whole_ch() {
-    assert_eq!(rate_slot_class(0.0), "pnl-rate");
-    assert_eq!(rate_slot_class(6.94), "pnl-rate");
-    assert_eq!(rate_slot_class(7.0), "pnl-rate");
-    assert_eq!(rate_slot_class(7.01), "pnl-rate-8ch");
-    assert_eq!(rate_slot_class(10.94), "pnl-rate-11ch");
-    assert_eq!(rate_slot_class(16.0), "pnl-rate-16ch");
-    assert_eq!(rate_slot_class(99.0), "pnl-rate-16ch");
+fn rate_slot_bucket_rounds_list_max_up() {
+    assert_eq!(rate_slot_bucket(0.0), 7);
+    assert_eq!(rate_slot_bucket(6.94), 7);
+    assert_eq!(rate_slot_bucket(7.0), 7);
+    assert_eq!(rate_slot_bucket(7.01), 8);
+    assert_eq!(rate_slot_bucket(10.94), 11);
+    assert_eq!(rate_slot_bucket(16.0), 16);
+    assert_eq!(rate_slot_bucket(99.0), 16);
 }
 
 #[test]

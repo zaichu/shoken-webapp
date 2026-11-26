@@ -159,29 +159,45 @@ pub fn PnlPair(
     }
 }
 
+/// 率の枠の幅の段(ch)。一覧の最長幅を切り上げ、全行で共有する。16ch で止める。
+const fn rate_slot_bucket(width_ch: f64) -> u8 {
+    if width_ch <= 7.0 {
+        7
+    } else if width_ch <= 8.0 {
+        8
+    } else if width_ch <= 9.0 {
+        9
+    } else if width_ch <= 10.0 {
+        10
+    } else if width_ch <= 11.0 {
+        11
+    } else if width_ch <= 12.0 {
+        12
+    } else if width_ch <= 13.0 {
+        13
+    } else if width_ch <= 14.0 {
+        14
+    } else if width_ch <= 15.0 {
+        15
+    } else {
+        16
+    }
+}
+
 /// 率の枠の幅クラス。一覧で一番長い率の幅を切り上げて全行で共有する。
 /// 16ch を超える率は枠が伸びる(欠けは出ない)。単体では 7ch のまま。
-fn rate_slot_class(width_ch: f64) -> &'static str {
-    if width_ch <= 7.0 {
-        "pnl-rate"
-    } else if width_ch <= 8.0 {
-        "pnl-rate-8ch"
-    } else if width_ch <= 9.0 {
-        "pnl-rate-9ch"
-    } else if width_ch <= 10.0 {
-        "pnl-rate-10ch"
-    } else if width_ch <= 11.0 {
-        "pnl-rate-11ch"
-    } else if width_ch <= 12.0 {
-        "pnl-rate-12ch"
-    } else if width_ch <= 13.0 {
-        "pnl-rate-13ch"
-    } else if width_ch <= 14.0 {
-        "pnl-rate-14ch"
-    } else if width_ch <= 15.0 {
-        "pnl-rate-15ch"
-    } else {
-        "pnl-rate-16ch"
+const fn rate_slot_class(width_ch: f64) -> &'static str {
+    match rate_slot_bucket(width_ch) {
+        8 => "pnl-rate-8ch",
+        9 => "pnl-rate-9ch",
+        10 => "pnl-rate-10ch",
+        11 => "pnl-rate-11ch",
+        12 => "pnl-rate-12ch",
+        13 => "pnl-rate-13ch",
+        14 => "pnl-rate-14ch",
+        15 => "pnl-rate-15ch",
+        16 => "pnl-rate-16ch",
+        _ => "pnl-rate",
     }
 }
 
