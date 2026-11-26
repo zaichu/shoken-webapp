@@ -1,6 +1,5 @@
 //! 資産管理の見た目。余白は features/ ではなくこの中の部品が持つ。
 
-use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::empty_state::{EmptyPanel, EmptyState};
 use crate::ui::labels;
@@ -75,20 +74,6 @@ pub fn AssetFilteredEmpty(
                 </div>
             </div>
         </div>
-    }
-}
-
-/// 損益率の後ろ。損益額と組で使う
-#[component]
-pub fn AssetRateAmount(text: String, negative: bool, positive: bool) -> impl IntoView {
-    view! {
-        <Amount
-            kind=AmountKind::Delta
-            class="ml-1 text-cell"
-            text=text
-            negative=negative
-            positive=positive
-        />
     }
 }
 

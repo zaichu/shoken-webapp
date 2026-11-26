@@ -1,4 +1,4 @@
-use crate::ui::amount::{self, AmountKind};
+use crate::ui::amount;
 use crate::ui::badge;
 use crate::ui::card::{self, CardVariant};
 use crate::ui::disclosure::ChevronIcon;
@@ -282,19 +282,14 @@ pub fn HoldingProfitLoss(
     rate_positive: bool,
 ) -> impl IntoView {
     view! {
-        <amount::Amount
-            kind=AmountKind::Delta
-            class="tabular-nums"
-            text=text
-            negative=negative
-            positive=positive
-        />
-        <amount::Amount
-            kind=AmountKind::Delta
-            class="ml-1 text-cell"
-            text=rate
-            negative=rate_negative
-            positive=rate_positive
+        <amount::PnlPair
+            amount=text
+            amount_negative=negative
+            amount_positive=positive
+            rate=rate
+            rate_negative=rate_negative
+            rate_positive=rate_positive
+            small_rate=true
         />
     }
 }
