@@ -210,8 +210,7 @@ pub fn DetailDialog(
         <DialogShell title=dialog_title on_close=on_close testid=panel_testid>
             <div class="detail-dialog-head">
                 <h2 class="dialog-title">
-                    // スマホの行は行全体が1つのボタンのため、銘柄名のコピーは
-                    // 行が開くこのダイアログの題名で行う
+                    // 行全体が1つのボタンのため、銘柄名のコピーは行が開くこのダイアログの題名で行う
                     <CopyableInstrumentName
                         name=head_name
                         code=code_for_copy

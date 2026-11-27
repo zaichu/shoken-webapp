@@ -48,7 +48,6 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
   await copyButton.click();
   await page.waitForTimeout(1000);
   await expect(table.getByRole('status')).toContainText('コピーしました');
-  // 札は数秒で消える
   await expect(table.getByRole('status')).toHaveCount(0, { timeout: 10000 });
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toBe('架空フィナンシャル・グループ(9907)');
@@ -115,7 +114,6 @@ test.describe('スマホ', () => {
     await copyButton.click();
     const popup = dialog.getByRole('status');
     await expect(popup).toContainText('コピーしました');
-    // 札は数秒で消える
     await expect(popup).toHaveCount(0, { timeout: 10000 });
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     expect(clip).toBe('架空フィナンシャル・グループ(9907)');
