@@ -625,49 +625,6 @@ fn stock_pending_and_as_of_use_priced_rows_and_api_totals() {
             &resolved.rows,
             resolved.fallback_totals.as_ref()
         ));
-        // 価格あり行の基準日を M/D にして出す
-        let as_of = super::summary::oldest_stock_as_of(&resolved.rows).expect("as_of");
-        assert!(as_of.contains("1/16"), "{as_of}");
-    });
-}
-
-#[test]
-fn oldest_stock_as_of_excludes_unpriced_rows() {
-    let owner = Owner::new();
-    owner.with(|| {
-        // 価格が出ていない行の日付は「その時点の株価」と結びつかないので範囲に混ぜない
-        let mut unpriced = balance_row(9914);
-        unpriced.current_price = rust_decimal_macros::dec!(0);
-        unpriced.price_as_of = Some("2024-01-01".to_string());
-        let rows = vec![balance_row(9904), unpriced];
-        let as_of = super::summary::oldest_stock_as_of(&rows).expect("as_of");
-        assert!(as_of.contains("1/16"), "{as_of}");
-        assert!(!as_of.contains("1/1 "), "{as_of}");
-    });
-}
-
-#[test]
-fn oldest_stock_as_of_shows_single_date_when_all_rows_share_as_of() {
-    let owner = Owner::new();
-    owner.with(|| {
-        // 基準日が揃っているときは範囲ではなく単一の日付を出す
-        let rows = vec![balance_row(9904), balance_row(9914)];
-        let as_of = super::summary::oldest_stock_as_of(&rows).expect("as_of");
-        assert!(!as_of.contains("〜"), "{as_of}");
-    });
-}
-
-#[test]
-fn oldest_stock_as_of_shows_oldest_date_when_dates_differ() {
-    let owner = Owner::new();
-    owner.with(|| {
-        // 基準日が混在するときは最も古い日を出す(嘘の新しさを見せない)
-        let mut older = balance_row(9914);
-        older.price_as_of = Some("2024-01-15".to_string());
-        let rows = vec![balance_row(9904), balance_row(9934), older];
-        let as_of = super::summary::oldest_stock_as_of(&rows).expect("as_of");
-        assert!(as_of.contains("1/15"), "{as_of}");
-        assert!(!as_of.contains("1/16"), "{as_of}");
     });
 }
 
@@ -884,8 +841,8 @@ fn fund_saved_row(
 }
 
 #[test]
-fn oldest_fund_as_of_shows_oldest_date_and_pending_flags_stale_nav() {
-    // 混在時は最も古い日を出す。更新待ちの行があれば帯に小さく出す
+fn fund_pending_flags_stale_nav() {
+    // 更新待ちの行があれば帯に小さく出す
     let resolved = ResolvedFundBalance {
         rows: vec![
             fund_saved_row("ファンドA", "api", true, Some(100), "2026-10-17"),
@@ -895,9 +852,6 @@ fn oldest_fund_as_of_shows_oldest_date_and_pending_flags_stale_nav() {
         warning: None,
         fallback_totals: None,
     };
-    let as_of = super::summary::oldest_fund_as_of(&resolved).expect("as_of");
-    assert!(as_of.contains("10/10"), "{as_of}");
-    assert!(!as_of.contains("10/17"), "{as_of}");
     assert!(super::summary::fund_has_pending(&resolved));
 
     // すべて最新なら更新待ちは出さない
@@ -912,35 +866,7 @@ fn oldest_fund_as_of_shows_oldest_date_and_pending_flags_stale_nav() {
         warning: None,
         fallback_totals: None,
     };
-    let as_of = super::summary::oldest_fund_as_of(&all_latest).expect("as_of");
-    assert!(as_of.contains("10/17"), "{as_of}");
     assert!(!super::summary::fund_has_pending(&all_latest));
-}
-
-#[test]
-fn oldest_combined_as_of_picks_oldest_across_stock_and_fund() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let fund = ResolvedFundBalance {
-            rows: vec![fund_saved_row(
-                "ファンドA",
-                "api",
-                true,
-                Some(100),
-                "2026-10-17",
-            )],
-            warning: None,
-            fallback_totals: None,
-        };
-        // すべてタブは株と投信の両方の日付が分かる形で出す
-        let stock = balance_row(9904);
-        assert_eq!(stock.price_as_of.as_deref(), Some("2024-01-16"));
-        let as_of = super::summary::oldest_combined_as_of(&[stock], &fund).expect("as_of");
-        assert!(as_of.contains("株価"), "{as_of}");
-        assert!(as_of.contains("1/16"), "{as_of}");
-        assert!(as_of.contains("基準価額"), "{as_of}");
-        assert!(as_of.contains("10/17"), "{as_of}");
-    });
 }
 
 #[test]
@@ -952,37 +878,6 @@ fn band_labels_show_total_and_tab_specific_point() {
     assert_ne!(total, labels::DAY_CHANGE);
     assert_ne!(total, labels::BASE_PRICE_DAY_CHANGE);
     assert_ne!(total, labels::DAY_CHANGE_RATE);
-    // 国内株式タブは株価のまま
-    let stocks = vec![balance_row(9904)];
-    let stock_note =
-        super::summary::date_notes(super::summary::oldest_stock_price_iso(&stocks).as_deref());
-    assert!(stock_note.starts_with(labels::STOCK_PRICE), "{stock_note}");
-    // 投信タブは基準価額に切り替える
-    let fund_view = ResolvedFundBalance {
-        rows: vec![fund_saved_row(
-            "ファンドA",
-            "api",
-            true,
-            Some(100),
-            "2026-10-17",
-        )],
-        warning: None,
-        fallback_totals: None,
-    };
-    let fund_note = super::summary::fund_date_notes(
-        super::summary::oldest_fund_price_iso(&fund_view).as_deref(),
-    );
-    assert!(
-        fund_note.starts_with(labels::BASE_PRICE_POINT),
-        "{fund_note}"
-    );
-    // すべてタブは両方の日付を出す
-    let combined = super::summary::combined_date_notes(
-        super::summary::oldest_stock_price_iso(&stocks).as_deref(),
-        super::summary::oldest_fund_price_iso(&fund_view).as_deref(),
-    );
-    assert!(combined.contains(labels::STOCK_PRICE), "{combined}");
-    assert!(combined.contains(labels::BASE_PRICE_POINT), "{combined}");
 }
 
 #[test]
@@ -1040,8 +935,8 @@ fn combined_band_pending_unifies_stock_and_fund_flags() {
 }
 
 #[test]
-fn fund_band_as_of_and_pending_replace_title_notes() {
-    // タイトルに件数も注記も出さない代わり、帯のラベル横に時点と更新待ちを出す
+fn fund_band_pending_replaces_title_notes() {
+    // タイトルに件数も注記も出さない代わり、帯のラベル横に更新待ちを出す
     let resolved = ResolvedFundBalance {
         rows: vec![
             fund_saved_row("A", "api", true, Some(100), "2026-10-17"),
@@ -1050,7 +945,5 @@ fn fund_band_as_of_and_pending_replace_title_notes() {
         warning: None,
         fallback_totals: None,
     };
-    let as_of = super::summary::oldest_fund_as_of(&resolved).expect("as_of");
-    assert!(as_of.contains("10/10"), "{as_of}");
     assert!(super::summary::fund_has_pending(&resolved));
 }

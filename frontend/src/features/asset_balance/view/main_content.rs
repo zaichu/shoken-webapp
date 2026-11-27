@@ -210,8 +210,6 @@ fn StockContent(
             {move || {
                 (!empty).then(|| {
                     let (values, tags, purchase) = summary.get();
-                    let price_iso = summary::oldest_stock_price_iso(&rows);
-                    let as_of = summary::date_notes(price_iso.as_deref());
                     let pending = asset_balance::valuation_has_pending(
                         summary::stock_pending_from_parts(&rows, fallback_totals.as_ref()),
                         false,
@@ -225,8 +223,7 @@ fn StockContent(
                                 daily_change=values.daily_change
                                 tags=tags
                                 purchase=purchase
-                                as_of=as_of
-                                show_pending=pending
+                                        show_pending=pending
                             />
                         </SkeletonSummary>
                         <SkeletonNote filtered=filtered_count />
@@ -335,8 +332,6 @@ fn FundContent(
     let profit_rate = profit_rate(profit, purchase);
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
-    let price_iso = summary::oldest_fund_price_iso(&resolved);
-    let as_of = summary::fund_date_notes(price_iso.as_deref());
     let pending = asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved));
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -351,7 +346,6 @@ fn FundContent(
                     daily_change=daily
                     tags=vec![summary::purchase_summary_tag(purchase)]
                     purchase=Some(purchase)
-                    as_of=as_of
                     show_pending=pending
                 />
             </SkeletonSummary>
@@ -529,9 +523,6 @@ fn AllContent(
         summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
         summary::fund_has_pending(&fund_resolved),
     );
-    let price_iso = summary::oldest_stock_price_iso(&stock_rows);
-    let fund_iso = summary::oldest_fund_price_iso(&fund_resolved);
-    let as_of = summary::combined_date_notes(price_iso.as_deref(), fund_iso.as_deref());
     let stock_profit = stock_market - stock_purchase;
     let market = stock_market + fund_market;
     let purchase = stock_purchase + fund_purchase;
@@ -559,7 +550,6 @@ fn AllContent(
                     daily_change=daily
                     tags=vec![summary::purchase_summary_tag(purchase)]
                     purchase=Some(purchase)
-                    as_of=as_of
                     show_pending=pending
                 />
             </SkeletonSummary>

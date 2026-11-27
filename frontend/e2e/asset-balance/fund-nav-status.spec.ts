@@ -72,7 +72,7 @@ async function openFundTab(page: Page) {
   await expect(page.getByTestId('asset-fund-table')).toBeVisible();
 }
 
-test('帯の下の注記は出さず、基準日の時点だけを帯のラベル横に出す', async ({
+test('帯の下の注記は出さず、帯のラベル横に時点も出さない', async ({
   page,
 }) => {
   await setupMocks(page, {
@@ -88,9 +88,8 @@ test('帯の下の注記は出さず、基準日の時点だけを帯のラベ�
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   // 『計算基準を見る』は全ページから削除
   await expect(page.getByText('計算基準を見る')).toHaveCount(0);
-  // 時点だけは帯のラベル横に小さく残す(数字を嘘にしない)
   const band = page.getByTestId('asset-portfolio-summary');
-  await expect(band).toContainText(`基準価額 ${THIS_YEAR}/01/05 時点`);
+  await expect(band).not.toContainText('時点');
 });
 
 test('更新待ちのファンドがあるときは帯に一部更新待ちを出す', async ({
@@ -117,8 +116,8 @@ test('更新待ちのファンドがあるときは帯に一部更新待ちを�
   // 失敗件数や理由は帯の下に出さない
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   await expect(page.getByText('計算基準を見る')).toHaveCount(0);
-  // 時点と更新待ちだけ出す
+  // 更新待ちだけ出す
   const band = page.getByTestId('asset-portfolio-summary');
-  await expect(band).toContainText(`基準価額 ${THIS_YEAR}/01/05 時点`);
+  await expect(band).not.toContainText('時点');
   await expect(band).toContainText('一部更新待ち');
 });

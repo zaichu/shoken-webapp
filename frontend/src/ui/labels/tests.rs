@@ -420,7 +420,6 @@ fn glossary_builds_counts_and_placeholders() {
     assert!(search_placeholder(ASSET_SEARCH_TARGET).ends_with("で検索"));
     assert!(search_placeholder(ASSET_SEARCH_TARGET).chars().count() <= 15);
     assert_eq!(group_count("2026年10月", 3), "2026年10月 · 3件");
-    assert_eq!(valuation_point_label("2026-10-21"), "株価 2026/10/21 時点");
     assert_eq!(composition_others(3), "ほか3件");
     assert_eq!(composition_others(67), "ほか67件");
     assert_eq!(stock_links_more(8), "その他のサイト(8)");
@@ -449,52 +448,7 @@ fn account_notes_cover_all_badges() {
 
 #[test]
 fn date_role_notes_keep_headings() {
-    assert_eq!(valuation_point_label("2026-10-20"), "株価 2026/10/20 時点");
     assert_eq!(unavailable_text(UnavailableKind::Pending), "取得中…");
-}
-
-#[test]
-fn valuation_point_writes_year_month_day() {
-    assert_eq!(valuation_point_label("2026-11-19"), "株価 2026/11/19 時点");
-    assert_eq!(valuation_point_label("2026-01-05"), "株価 2026/01/05 時点");
-    assert_eq!(valuation_point_label("2025-12-31"), "株価 2025/12/31 時点");
-    assert_eq!(valuation_point_label("2025-01-01"), "株価 2025/01/01 時点");
-    assert_eq!(valuation_point_label("not-a-date"), "");
-}
-
-#[test]
-fn fund_valuation_point_uses_base_price() {
-    assert_eq!(
-        fund_valuation_point_label("2026-10-20"),
-        "基準価額 2026/10/20 時点"
-    );
-    assert_eq!(fund_valuation_point_label("not-a-date"), "");
-    assert_eq!(DAY_CHANGE_TOTAL, "前日比(合計)");
-}
-
-#[test]
-fn combined_valuation_point_shows_both_dates() {
-    assert_eq!(
-        combined_valuation_point_label(Some("2026-10-17"), Some("2026-10-17")),
-        "株価・基準価額 2026/10/17 時点"
-    );
-    assert_eq!(
-        combined_valuation_point_label(Some("2026-10-20"), Some("2026-10-17")),
-        "株価 2026/10/20・基準価額 2026/10/17 時点"
-    );
-    assert_eq!(
-        combined_valuation_point_label(Some("2026-10-20"), None),
-        "株価 2026/10/20 時点"
-    );
-    assert_eq!(
-        combined_valuation_point_label(None, Some("2026-10-17")),
-        "基準価額 2026/10/17 時点"
-    );
-    assert_eq!(combined_valuation_point_label(None, None), "");
-    assert_eq!(
-        combined_valuation_point_label(Some("not-a-date"), Some("not-a-date")),
-        ""
-    );
 }
 
 #[test]

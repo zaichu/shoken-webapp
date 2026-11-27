@@ -185,11 +185,9 @@ pub struct AuxLine {
     pub positive: bool,
 }
 
-/// 主ラベルの横に小さく出す基準日の注記。
-/// 空の基準日に更新待ちだけある場合も `date_note_text` が注記を作る。
+/// 主ラベルの横に小さく出す更新待ちの注記。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DateNote {
-    pub as_of: String,
     pub show_pending: bool,
 }
 
@@ -198,23 +196,20 @@ pub const fn aux_visible(aux: &AuxLine) -> bool {
 }
 
 pub fn date_note_text(note: &DateNote) -> String {
-    let mut text = note.as_of.clone();
     if note.show_pending {
-        if !text.is_empty() {
-            text.push('・');
-        }
-        text.push_str(labels::PARTIAL_PENDING_UPDATE);
+        labels::PARTIAL_PENDING_UPDATE.to_string()
+    } else {
+        String::new()
     }
-    text
 }
 
-pub fn primary_label_note(primary_sub: &str, as_of_note: &str) -> String {
-    if !primary_sub.is_empty() && !as_of_note.is_empty() {
-        format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, as_of_note)
+pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
+    if !primary_sub.is_empty() && !date_note.is_empty() {
+        format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, date_note)
     } else if !primary_sub.is_empty() {
         primary_sub.to_string()
     } else {
-        as_of_note.to_string()
+        date_note.to_string()
     }
 }
 
@@ -248,8 +243,8 @@ pub fn SummaryBand(
     #[prop(optional)] testid_band: Option<&'static str>,
 ) -> impl IntoView {
     let has_aux = aux_visible(&aux);
-    let as_of_note = date_note_text(&date_note);
-    let label_note = primary_label_note(&primary_sub, &as_of_note);
+    let pending_note = date_note_text(&date_note);
+    let label_note = primary_label_note(&primary_sub, &pending_note);
     let primary_tone = tone_of(primary_negative, primary_positive);
     let aux_tone = tone_of(aux.negative, aux.positive);
     view! {
