@@ -151,4 +151,37 @@ test.describe('スマホ', () => {
       expect(box.x + box.width, '札の右端は画面内').toBeLessThanOrEqual(390);
     }
   });
+
+  test('短い銘柄名でも完了の札が画面に収まる', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+    await mockSession(page);
+    const rows = domesticStocksFixture(MOCK_USER.id);
+    rows[0].security_name = '架空電';
+    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+      route.fulfill(json(paginated([]))),
+    );
+    await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
+      route.fulfill(json(paginated(rows))),
+    );
+    await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
+      route.fulfill(json(paginated([]))),
+    );
+    await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
+      route.fulfill(json({ items: [] })),
+    );
+    await page.goto('/receipts');
+    await page.getByRole('tab', { name: '国内株式' }).click();
+    await page.getByTestId('receipt-row-button').first().click();
+    const dialog = page.getByTestId('receipt-detail-dialog');
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: /をコピー/ }).click();
+    const popup = dialog.getByRole('status');
+    await expect(popup).toContainText('コピーしました');
+    const box = await popup.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.x, '札の左端は画面内').toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, '札の右端は画面内').toBeLessThanOrEqual(390);
+    }
+  });
 });
