@@ -195,7 +195,7 @@
      PC は主 32px・従 24px、スマホは主 30px・従 16px */
   --text-summary-primary: 2rem;
   --text-summary-secondary: 1.5rem;
-  --text-summary-primary-compact: 1.875rem;
+  --text-summary-primary-compact: 1rem;
   --text-summary-secondary-compact: 1rem;
 
   --container-wide: 1680px;
@@ -1114,28 +1114,14 @@
       @apply px-4 py-3;
     }
 
-    /* スマホは全項目を縦に積まず、2段のグリッドに集約する。
-       1段目=主項目+補助(各1/2幅)、2段目=内訳(各1/3幅)。
-       ラベルと数字は項目内で縦に積み、フォントは小さくしない */
-    .summary-band-rows {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      column-gap: var(--space-summary);
-    }
-
+    /* スマホは全項目を縦に積む。2段グリッドにすると大きな金額が
+       隣の升へはみ出す・折り返すため、1行1項目の行に戻す(#2292) */
     .summary-band-rows .summary-item {
-      @apply flex-col py-2;
-      grid-column: span 2;
-      min-width: 0;
+      @apply min-h-11 flex-row items-baseline justify-between gap-x-3 border-b border-border py-2;
     }
 
-    .summary-band-rows .summary-item:nth-child(1),
-    .summary-band-rows .summary-item:nth-child(2) {
-      grid-column: span 3;
-    }
-
-    .summary-band-rows .summary-item:nth-child(n + 3) {
-      border-top: var(--border-width-1) solid var(--color-border);
+    .summary-band-rows .summary-item:last-child {
+      @apply border-b-0;
     }
 
     .summary-band-rows .summary-label {
@@ -1143,9 +1129,7 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply justify-start text-left leading-tight;
-      min-width: 0;
-      max-width: 100%;
+      @apply mt-0 shrink-0 justify-end text-right leading-tight;
     }
   }
 
