@@ -875,6 +875,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         let items = dividend_cache::get_batch(
             db_pool,
             Some(&client),
+            user_id,
             &[SecurityCode::from_raw(dividend_code.into())],
         )
         .await

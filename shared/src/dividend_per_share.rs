@@ -124,6 +124,9 @@ pub struct DividendPerShareItem {
     #[serde(deserialize_with = "crate::value::unchecked::security_code")]
     pub security_code: SecurityCode,
     pub dividend_per_share: Option<f64>,
+    #[serde(default = "default_one")]
+    #[cfg_attr(feature = "utoipa", schema(default = 1, minimum = 1))]
+    pub annual_count: u32,
     /// ok / zero / pending / error
     pub status: DividendCacheStatus,
     #[cfg(feature = "typed")]
@@ -132,6 +135,10 @@ pub struct DividendPerShareItem {
     #[cfg(not(feature = "typed"))]
     pub fetched_at: Option<String>,
     pub is_stale: bool,
+}
+
+const fn default_one() -> u32 {
+    1
 }
 
 /// バッチレスポンス
@@ -144,6 +151,16 @@ pub struct DividendPerShareBatchResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn item_without_annual_count_defaults_to_one() {
+        let item: DividendPerShareItem = serde_json::from_str(
+            r#"{"security_code":"9900","dividend_per_share":10,"status":"ok","fetched_at":null,"is_stale":false}"#,
+        )
+        .unwrap();
+
+        assert_eq!(item.annual_count, 1);
+    }
 
     fn request_json(codes: &[&str]) -> String {
         let codes: Vec<String> = codes.iter().map(|c| format!("\"{c}\"")).collect();

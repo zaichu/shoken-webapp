@@ -10,8 +10,9 @@ use crate::services::jquants::JQuantsClient;
 use crate::services::price_cron;
 use rust_decimal::prelude::ToPrimitive;
 use shared::dividend_per_share::DividendCacheStatus;
-use shared::value::SecurityCode;
-use time::OffsetDateTime;
+use shared::value::{SecurityCode, UserId};
+use std::collections::HashMap;
+use time::{Date, OffsetDateTime};
 
 use logic::compute_is_stale;
 use persistence::{fetch_and_cache, update_cache_error};
@@ -69,9 +70,10 @@ const fn should_abort_on_error(e: &ApiError) -> bool {
 pub async fn get_batch(
     pool: &Db,
     jquants_client: Option<&JQuantsClient>,
+    user_id: UserId,
     codes: &[SecurityCode],
 ) -> Result<Vec<DividendPerShareItem>, ApiError> {
-    let (items, refresh_codes) = fetch_cached_items(pool, codes).await?;
+    let (items, refresh_codes) = fetch_cached_items(pool, user_id, codes).await?;
     let (requested, cached) = count_requested_and_cached(codes, &refresh_codes);
     let mut pending = 0;
     let mut ok = 0;
@@ -147,6 +149,7 @@ async fn enqueue_refresh(pool: &Db, codes: &[SecurityCode]) -> Result<(), ApiErr
 
 async fn fetch_cached_items(
     pool: &Db,
+    user_id: UserId,
     codes: &[SecurityCode],
 ) -> Result<(Vec<DividendPerShareItem>, Vec<SecurityCode>), ApiError> {
     if codes.is_empty() {
@@ -167,13 +170,49 @@ async fn fetch_cached_items(
     .await?;
 
     let now = OffsetDateTime::now_utc();
+    let today = now.to_offset(time::macros::offset!(+9)).date();
+    let annual_counts = fetch_annual_counts(pool, user_id, codes, today).await?;
 
     let cache_map: std::collections::HashMap<&str, &DividendCache> = cached
         .iter()
         .map(|c| (c.security_code.as_str(), c))
         .collect();
 
-    Ok(build_batch_items(codes, &cache_map, now))
+    Ok(build_batch_items(codes, &cache_map, &annual_counts, now))
+}
+
+fn annual_count_start(today: Date) -> Date {
+    let year = today.year() - 1;
+    today
+        .replace_year(year)
+        .or_else(|_| Date::from_calendar_date(year, time::Month::February, 28))
+        .unwrap_or(Date::MIN)
+}
+
+async fn fetch_annual_counts(
+    pool: &Db,
+    user_id: UserId,
+    codes: &[SecurityCode],
+    today: Date,
+) -> Result<HashMap<SecurityCode, i64>, ApiError> {
+    let rows = crate::db::query(
+        r#"
+        SELECT security_code, COUNT(*)
+        FROM dividends
+        WHERE user_id = $1 AND security_code = ANY($2)
+          AND settlement_date BETWEEN $3 AND $4
+        GROUP BY security_code
+        "#,
+        vec![
+            Bind::from(user_id),
+            Bind::from(codes.to_vec()),
+            Bind::from(annual_count_start(today)),
+            Bind::from(today),
+        ],
+    )
+    .fetch_all_with_user::<(SecurityCode, i64)>(pool, user_id)
+    .await?;
+    Ok(rows.into_iter().collect())
 }
 
 /// scheduled イベントから stale/pending 銘柄を消化する。
@@ -262,6 +301,7 @@ pub async fn drain_refresh_queue(
 fn build_batch_items<'a>(
     codes: &'a [SecurityCode],
     cache_map: &std::collections::HashMap<&str, &DividendCache>,
+    annual_counts: &HashMap<SecurityCode, i64>,
     now: OffsetDateTime,
 ) -> (Vec<DividendPerShareItem>, Vec<SecurityCode>) {
     // items は元の codes 順で構築し API の返却件数を維持する
@@ -278,6 +318,9 @@ fn build_batch_items<'a>(
         }
         let item = DividendPerShareItem {
             security_code: code.clone(),
+            annual_count: annual_counts
+                .get(code)
+                .map_or(1, |&count| u32::try_from(count.max(1)).unwrap_or(u32::MAX)),
             dividend_per_share: cached_entry
                 .and_then(|c| c.dividend_per_share)
                 .and_then(|d| d.to_f64()),
@@ -382,11 +425,45 @@ mod tests {
     }
 
     #[test]
+    fn annual_count_window_starts_twelve_calendar_months_earlier() {
+        use time::macros::date;
+
+        assert_eq!(
+            annual_count_start(date!(2026 - 11 - 28)),
+            date!(2025 - 11 - 28)
+        );
+        assert_eq!(
+            annual_count_start(date!(2024 - 02 - 29)),
+            date!(2023 - 02 - 28)
+        );
+    }
+
+    #[test]
+    fn annual_count_uses_receipt_count_with_one_as_minimum() {
+        let codes = [code("9902"), code("9904"), code("9900"), code("9901")];
+        let counts = std::collections::HashMap::from([
+            (code("9902"), 2),
+            (code("9904"), 4),
+            (code("9900"), 0),
+        ]);
+        let (items, _) = build_batch_items(
+            &codes,
+            &std::collections::HashMap::new(),
+            &counts,
+            fixed_now(),
+        );
+
+        let counts: Vec<_> = items.iter().map(|item| item.annual_count).collect();
+        assert_eq!(counts, [2, 4, 1, 1]);
+    }
+
+    #[test]
     fn test_empty_codes() {
         let codes = Vec::new();
         let cache_map = std::collections::HashMap::new();
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, fixed_now());
+        let (items, refresh_codes) =
+            build_batch_items(&codes, &cache_map, &HashMap::new(), fixed_now());
 
         assert!(items.is_empty());
         assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
@@ -397,7 +474,8 @@ mod tests {
         let codes = vec![code("9931")];
         let cache_map = std::collections::HashMap::new();
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, fixed_now());
+        let (items, refresh_codes) =
+            build_batch_items(&codes, &cache_map, &HashMap::new(), fixed_now());
 
         assert_eq!(refresh_codes, vec![code("9931")]);
         assert_eq!(items.len(), 1);
@@ -418,7 +496,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("9931")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
         assert_eq!(items.len(), 1);
@@ -437,7 +515,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("9931")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(refresh_codes, vec![code("9931")]);
         assert_eq!(items.len(), 1);
@@ -452,7 +530,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("9931")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(refresh_codes, vec![code("9931")]);
         assert_eq!(items.len(), 1);
@@ -473,7 +551,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("9931")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
         assert_eq!(items.len(), 1);
@@ -492,7 +570,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("9931"), code("9931")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(items.len(), 2);
         assert_eq!(refresh_codes, vec![code("9931")]);
@@ -522,7 +600,7 @@ mod tests {
         let cache_map = make_cache_map(&caches);
         let codes = vec![code("3333"), code("1111"), code("2222")];
 
-        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
+        let (items, refresh_codes) = build_batch_items(&codes, &cache_map, &HashMap::new(), now);
 
         assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
         assert_eq!(

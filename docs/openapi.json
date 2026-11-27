@@ -3126,6 +3126,12 @@
           "is_stale"
         ],
         "properties": {
+          "annual_count": {
+            "type": "integer",
+            "format": "int32",
+            "default": 1,
+            "minimum": 1
+          },
           "dividend_per_share": {
             "type": [
               "number",

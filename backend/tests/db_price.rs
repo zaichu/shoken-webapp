@@ -23,6 +23,47 @@ mod common;
 
 use common::*;
 
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_estimate_count_is_scoped_to_user_code_and_receipt_window() {
+    let (pool, _node) = start_test_pool().await;
+    let user = create_test_user(&pool).await;
+    let other_user = create_test_user(&pool).await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(time::macros::offset!(+9))
+        .date();
+    let receipt = |code, days_ago| {
+        let mut item = make_dividend_item(code);
+        item.settlement_date = today - time::Duration::days(days_ago);
+        item
+    };
+    for (owner, items) in [
+        (
+            user,
+            vec![
+                receipt("9902", 1),
+                receipt("9902", 180),
+                receipt("9902", 370),
+                receipt("9902", -2),
+                receipt("9903", 1),
+            ],
+        ),
+        (other_user, vec![receipt("9902", 30)]),
+    ] {
+        backend::services::dividend::bulk_create(&pool, owner, &items, RowLimit::new(i64::MAX))
+            .await
+            .unwrap();
+    }
+
+    let codes = ["9902".parse().unwrap(), "9900".parse().unwrap()];
+    let items = dividend_cache::get_batch(&pool, None, user, &codes)
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].annual_count, 2);
+    assert_eq!(items[1].annual_count, 1);
+}
+
 /// cron の価格更新が失敗銘柄で止まらず対象が循環することを確かめる(#1338)。
 /// 先頭15件(LIMIT 一杯)が取得失敗でも、次回以降は未取得の正常銘柄へ到達する。
 /// ホスト実行では fetch_close_price が必ず失敗するため、各銘柄へ「試行が
@@ -177,9 +218,10 @@ async fn stock_price_applies_once_to_shared_row_and_visible_to_all_holders() {
 #[ignore = "requires Docker to run Postgres container"]
 async fn dividend_cache_persistence_and_rate_slot() {
     let (pool, _node) = start_test_pool().await;
+    let user = create_test_user(&pool).await;
 
     assert!(
-        dividend_cache::get_batch(&pool, None, &[])
+        dividend_cache::get_batch(&pool, None, user, &[])
             .await
             .unwrap()
             .is_empty()
@@ -193,7 +235,7 @@ async fn dividend_cache_persistence_and_rate_slot() {
     )
     .await
     .expect("エラー記録");
-    let items = dividend_cache::get_batch(&pool, None, &["9931".parse().unwrap()])
+    let items = dividend_cache::get_batch(&pool, None, user, &["9931".parse().unwrap()])
         .await
         .unwrap();
     assert_eq!(items.len(), 1);
@@ -213,7 +255,7 @@ async fn dividend_cache_persistence_and_rate_slot() {
     )
     .await
     .expect("cooldown 付きエラー記録");
-    let items = dividend_cache::get_batch(&pool, None, &["9932".parse().unwrap()])
+    let items = dividend_cache::get_batch(&pool, None, user, &["9932".parse().unwrap()])
         .await
         .unwrap();
     assert_eq!(items[0].status, DividendCacheStatus::Error);
@@ -228,7 +270,7 @@ async fn dividend_cache_persistence_and_rate_slot() {
     )
     .await
     .expect("既存行の上書き");
-    let items = dividend_cache::get_batch(&pool, None, &["9931".parse().unwrap()])
+    let items = dividend_cache::get_batch(&pool, None, user, &["9931".parse().unwrap()])
         .await
         .unwrap();
     assert!(!items[0].is_stale);
