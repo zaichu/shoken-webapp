@@ -175,10 +175,12 @@ pub(crate) fn CopyDonePopup(show: bool) -> impl IntoView {
 pub(crate) fn CopyableInstrumentName(
     #[prop(into)] name: String,
     #[prop(optional)] code: Option<String>,
+    #[prop(into, optional)] class: Option<String>,
 ) -> impl IntoView {
     let display = display_text(&name);
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
+    let button_class = class.unwrap_or_default();
     let copied = RwSignal::new(false);
     // 連打時は世代で最新だけ消し、画面離脱後は生存フラグで更新しない
     let epoch = RwSignal::new(0u32);
@@ -190,7 +192,7 @@ pub(crate) fn CopyableInstrumentName(
     view! {
         <Button
             variant=ButtonVariant::CopyName
-            class="group"
+            class=move || format!("group {button_class}")
             aria_label=aria_label
             on_click=move |_| {
                 let text = copy_text.clone();
