@@ -613,7 +613,7 @@ for (const width of [1280, 390]) {
             expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
             expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
             expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
-          expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
+            expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
           }
         }
       }
@@ -629,7 +629,7 @@ for (const width of [1280, 390]) {
             expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
             expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
             expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
-          expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
+            expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
           }
         }
       }
