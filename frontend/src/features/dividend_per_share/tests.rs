@@ -91,6 +91,7 @@ fn estimate(code: &str, per_share: Option<f64>, status: &str) -> DividendEstimat
     DividendEstimateItem {
         security_code: code.to_string(),
         dividend_per_share: per_share,
+        annual_count: None,
         status: Some(status.to_string()),
     }
 }
@@ -198,6 +199,7 @@ proptest::proptest! {
             .map(|(code, per_share, status)| DividendEstimateItem {
                 security_code: code.to_string(),
                 dividend_per_share: per_share,
+                annual_count: None,
                 status: Some(status.to_string()),
             })
             .collect();

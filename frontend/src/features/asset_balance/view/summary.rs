@@ -83,7 +83,7 @@ pub(crate) fn stock_summary_values(
     let daily_change = fallback_totals
         .map(|summary| balance_format::dec_to_f64(&summary.total_daily_change))
         .or_else(|| holdings::stock_daily_change_total(all_views));
-    let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
+    let kpi = model::calculate_portfolio_kpi(&kpi_holdings, dividends);
     let values = PortfolioSummaryValues {
         market: valuation.market_value,
         profit: valuation.profit_loss.amount,

@@ -3,6 +3,7 @@ use crate::ui::format;
 use rust_decimal::prelude::ToPrimitive;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 const RATE_TOLERANCE: f64 = 1e-9;
 
@@ -194,11 +195,15 @@ fn shared_kpi_cases_match() {
                 total_purchase_amount: json_number_or_zero(&item.total_purchase_amount),
             })
             .collect();
-        let dividends: HashMap<String, f64> = case
+        let per_share = case
             .dividends_per_share
             .iter()
             .map(|(code, value)| (code.clone(), value.as_f64().expect("dividend per share")))
             .collect();
+        let dividends = DividendMaps {
+            per_share,
+            ..DividendMaps::default()
+        };
         let kpi = calculate_portfolio_kpi(&holdings, &dividends);
         assert_optional_amount(
             Some(kpi.total_purchase_amount),
@@ -242,8 +247,11 @@ fn kpi_holdings() -> Vec<KpiHolding> {
     ]
 }
 
-fn full_dividends() -> HashMap<String, f64> {
-    HashMap::from([("9904".to_string(), 50.0), ("9914".to_string(), 240.0)])
+fn full_dividends() -> DividendMaps {
+    DividendMaps {
+        per_share: HashMap::from([("9904".to_string(), 50.0), ("9914".to_string(), 240.0)]),
+        ..DividendMaps::default()
+    }
 }
 
 #[test]
@@ -635,7 +643,7 @@ proptest::proptest! {
                 total_purchase_amount,
             })
             .collect();
-        let kpi = calculate_portfolio_kpi(&holdings, &HashMap::new());
+        let kpi = calculate_portfolio_kpi(&holdings, &DividendMaps::default());
         proptest::prop_assert_eq!(kpi.holdings_count, holdings.len());
         proptest::prop_assert_eq!(kpi.total_annual_dividends, None);
         proptest::prop_assert_eq!(kpi.dividend_yield, None);

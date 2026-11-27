@@ -61,6 +61,7 @@ fn holding_dividend_matches_component_cases() {
             ("0003".to_string(), "zero".to_string()),
         ]),
         responded: true,
+        ..DividendMaps::default()
     };
     let with_data = holding_dividend("9904", 100.0, 2500.0, &maps);
     assert_eq!(with_data.per_share, Some(50.0));
@@ -166,19 +167,19 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         let total_purchase = model::total_purchase_amount(&kpi_holdings);
         let dividends = RwSignal::new(DividendMaps {
             per_share: HashMap::from([("9904".to_string(), 50.0)]),
-            status: HashMap::new(),
+            annual_count: HashMap::from([("9904".to_string(), 2)]),
             responded: true,
+            ..DividendMaps::default()
         });
-        let kpi = Memo::new(move |_| {
-            model::calculate_portfolio_kpi(&kpi_holdings, &dividends.get().per_share)
-        });
+        let kpi =
+            Memo::new(move |_| model::calculate_portfolio_kpi(&kpi_holdings, &dividends.get()));
 
         // 検索中も合計取得総額・含み損益は全保有分のまま
         assert_eq!(total_purchase, 300000.0);
         kpi.with(|kpi| {
             assert_eq!(kpi.total_purchase_amount, 300000.0);
-            assert_eq!(kpi.total_annual_dividends, Some(5000.0));
-            assert_eq!(kpi.dividend_yield, Some(5000.0 / 300000.0 * 100.0));
+            assert_eq!(kpi.total_annual_dividends, Some(10000.0));
+            assert_eq!(kpi.dividend_yield, Some(10000.0 / 300000.0 * 100.0));
             assert_eq!(kpi.holdings_count, 2);
         });
         let valuation = model::portfolio_valuation(
@@ -254,6 +255,7 @@ fn dividend_maps_apply_only_to_current_generation() {
             per_share: HashMap::from([("9904".to_string(), 50.0)]),
             status: HashMap::new(),
             responded: true,
+            ..DividendMaps::default()
         };
         apply_dividend_maps(&balances, &dividends, Generation::new(7), fresh.clone());
         assert!(balances.get_untracked().is_none());
@@ -305,6 +307,7 @@ fn dividend_update_does_not_notify_balance_view() {
                 per_share: HashMap::from([("9904".to_string(), 50.0)]),
                 status: HashMap::new(),
                 responded: true,
+                ..DividendMaps::default()
             },
         );
 
@@ -753,6 +756,7 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
         per_share: HashMap::from([("9904".to_string(), 50.0)]),
         status: HashMap::new(),
         responded: true,
+        ..DividendMaps::default()
     };
     let stock = super::asset_columns::unified_from_stock(&holding_view(&balance_row(9904)), &maps);
     let dividend = stock.dividend.as_ref().expect("株式の行は1株配当を持つ");

@@ -328,6 +328,38 @@ fn annual_forecast_uses_per_share_and_shares() {
 }
 
 #[test]
+fn annual_forecast_multiplies_each_holding_by_its_receipt_frequency() {
+    use crate::features::dividend_per_share;
+
+    let batch = serde_json::from_str(
+        r#"{"items":[
+            {"security_code":"9902","dividend_per_share":10,"status":"ok","annual_count":2},
+            {"security_code":"9904","dividend_per_share":20,"status":"ok","annual_count":4},
+            {"security_code":"9900","dividend_per_share":30,"status":"ok","annual_count":1},
+            {"security_code":"9903","dividend_per_share":30,"status":"ok","annual_count":0},
+            {"security_code":"9901","dividend_per_share":40,"status":"ok"}
+        ]}"#,
+    )
+    .unwrap();
+    let (maps, _) = dividend_per_share::dividend_maps_from_batch(&batch);
+
+    for (code, expected) in [
+        ("9902", 2_000.0),
+        ("9904", 8_000.0),
+        ("9900", 3_000.0),
+        ("9903", 3_000.0),
+        ("9901", 4_000.0),
+    ] {
+        let stocks = [stock(code, "架空銘柄", 100, 0, 10_000)];
+        assert_eq!(
+            annual_dividend_forecast(&stocks, &maps).total_annual_dividends,
+            Some(expected),
+            "{code}"
+        );
+    }
+}
+
+#[test]
 fn progress_display_caps_bar_and_preserves_actual_percentage() {
     // 予想なしは「—」、バーは 0
     let none = progress_display(None);

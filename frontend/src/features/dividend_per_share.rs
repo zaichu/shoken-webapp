@@ -18,6 +18,7 @@ const DIVIDEND_MILLIS_PER_CODE: u64 = 12_000;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DividendMaps {
     pub per_share: HashMap<String, f64>,
+    pub annual_count: HashMap<String, u32>,
     pub status: HashMap<String, String>,
     /// 推定の応答を1度でも受けたか。未応答の空と応答後の欠測を区別する
     pub responded: bool,
@@ -29,6 +30,8 @@ pub(crate) struct DividendEstimateItem {
     pub security_code: String,
     #[serde(default)]
     pub dividend_per_share: Option<f64>,
+    #[serde(default)]
+    pub annual_count: Option<u32>,
     #[serde(default)]
     pub status: Option<String>,
 }
@@ -75,6 +78,10 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
             && per_share > 0.0
         {
             maps.per_share.insert(item.security_code.clone(), per_share);
+            maps.annual_count.insert(
+                item.security_code.clone(),
+                item.annual_count.unwrap_or(1).max(1),
+            );
         }
     }
     (maps, has_pending)

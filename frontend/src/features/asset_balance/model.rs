@@ -1,10 +1,10 @@
 //! 資産管理の一覧・構成比・KPI と、ホームの評価損益表示の純粋ロジック。
 
 use crate::api::dto::AssetBalanceSummary;
+use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use std::collections::HashMap;
 
 fn valuation_parts(
     market_dec: Option<Decimal>,
@@ -233,14 +233,11 @@ pub fn total_purchase_amount(holdings: &[KpiHolding]) -> f64 {
 }
 
 /// 合計取得総額・年間配当・配当利回り・銘柄数を求める。
-/// 年間配当 = Σ(1株配当 × 保有株数)、配当利回り = 年間配当 / 取得総額 × 100。
+/// 年間配当 = Σ(1株配当 × 保有株数 × 年間受取回数)、配当利回り = 年間配当 / 取得総額 × 100。
 /// 配当マップが空、または合計が 0 の場合は配当・利回りとも算出不可（`None`）。
-pub fn calculate_portfolio_kpi(
-    holdings: &[KpiHolding],
-    dividends_per_share: &HashMap<String, f64>,
-) -> PortfolioKpi {
+pub fn calculate_portfolio_kpi(holdings: &[KpiHolding], dividends: &DividendMaps) -> PortfolioKpi {
     let total_purchase_amount = total_purchase_amount(holdings);
-    if dividends_per_share.is_empty() {
+    if dividends.per_share.is_empty() {
         return PortfolioKpi {
             total_purchase_amount,
             total_annual_dividends: None,
@@ -250,8 +247,13 @@ pub fn calculate_portfolio_kpi(
     }
     let mut total = 0.0;
     for item in holdings {
-        if let Some(per_share) = dividends_per_share.get(&item.security_code) {
-            total += per_share * item.shares;
+        if let Some(per_share) = dividends.per_share.get(&item.security_code) {
+            let count = dividends
+                .annual_count
+                .get(&item.security_code)
+                .copied()
+                .unwrap_or(1);
+            total += per_share * item.shares * f64::from(count);
         }
     }
     if total == 0.0 {
