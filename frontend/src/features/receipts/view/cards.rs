@@ -411,28 +411,15 @@ pub(crate) fn card_detail_view(value: &CardDetailValue) -> (AnyView, Option<Stri
             let copy_text = copy.clone();
             let aria_label = labels::copy_aria_label(copy);
             let display = display.clone();
-            let copied = RwSignal::new(false);
             (
                 view! {
                     <Button
                         variant=ButtonVariant::CopyName
                         class="group min-h-11 min-w-11 items-center"
                         aria_label=aria_label
-                        on_click=move |_| {
-                            let text = copy_text.clone();
-                            leptos::task::spawn_local(async move {
-                                if security_link::try_copy_to_clipboard(text).await {
-                                    copied.set(true);
-                                    gloo_timers::future::TimeoutFuture::new(2000).await;
-                                    copied.set(false);
-                                };
-                            });
-                        }
+                        on_click=move |_| security_link::copy_to_clipboard(copy_text.clone())
                     >
                         <span class="min-w-0 break-words">{move || display.clone()}</span>
-                        {move || view! {
-                            <security_link::CopyDonePopup show=copied.get() />
-                        }}
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
                             width="12"
