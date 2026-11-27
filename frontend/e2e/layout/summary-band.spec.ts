@@ -430,11 +430,13 @@ function expectValuesNotOverlapped(boxes: ValueBox[]) {
   }
 }
 
-/// 帯の中の数値が何行に分かれているか。1行なら値は途中で改行していない
+/// 縦並びの崩れは重なりではなく枠外へのはみ出しで出るため、行数と枠への収まりの両方を見る
 async function bandValueLineCounts(
   page: Page,
   selector: string,
-): Promise<Array<{ label: string; lines: number; fits: boolean }>> {
+): Promise<
+  Array<{ label: string; lines: number; fits: boolean; clear: boolean }>
+> {
   return page.evaluate((sel) => {
     const band = document.querySelector(sel);
     if (!band) {
@@ -446,13 +448,13 @@ async function bandValueLineCounts(
         const element = item as HTMLElement;
         const dd = element.querySelector('dd');
         const ddRect = dd?.getBoundingClientRect();
-        const counts = [...element.querySelectorAll('.summary-value .numerals')]
-          .map((node) => {
-            const target = node as HTMLElement;
+        const labelRect = element.querySelector('dt')?.getBoundingClientRect();
+        const numerals = [...element.querySelectorAll('.summary-value .numerals')]
+          .map((node) => node as HTMLElement)
+          .filter((target) => target.getBoundingClientRect().width > 0);
+        const counts = numerals
+          .map((target) => {
             const rect = target.getBoundingClientRect();
-            if (rect.width <= 0) {
-              return 0;
-            }
             const lineHeight = Number.parseFloat(
               getComputedStyle(target).lineHeight,
             );
@@ -462,6 +464,14 @@ async function bandValueLineCounts(
             return Math.max(1, Math.round(rect.height / lineHeight));
           })
           .filter((count) => count > 0);
+        const numeralsInside =
+          ddRect === undefined ||
+          numerals.every((target) => {
+            const rect = target.getBoundingClientRect();
+            return (
+              rect.left >= ddRect.left - 1 && rect.right <= ddRect.right + 1
+            );
+          });
         return {
           label: (element.querySelector('dt')?.textContent ?? '').trim(),
           lines: Math.max(0, ...counts),
@@ -469,6 +479,11 @@ async function bandValueLineCounts(
             ddRect === undefined ||
             (ddRect.left >= bandRect.left - 1 &&
               ddRect.right <= bandRect.right + 1),
+          clear:
+            labelRect === undefined ||
+            ddRect === undefined ||
+            labelRect.right <= ddRect.left + 1,
+          numeralsInside,
         };
       })
       .filter((row) => row.lines > 0);
@@ -552,31 +567,47 @@ for (const width of [1280, 390]) {
       }
       await mockApi(context);
       await page.goto('/');
-      await expect(page.getByTestId('home-overview')).toBeVisible();
+      const homeBand = page.getByTestId('home-overview');
+      await expect(homeBand).toBeVisible();
+      await expect(homeBand).toHaveAttribute('aria-busy', 'false');
       {
         const rows = await bandValueLineCounts(page, HOME_BAND);
         expect(rows.length).toBeGreaterThan(0);
         for (const row of rows) {
           expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
-        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+          expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+          expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
+          expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
         }
       }
       await page.goto('/assetbalance');
       for (const tab of ['国内株式', '投資信託', 'すべて']) {
         await page.getByRole('tab', { name: tab }).click();
         await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-        for (const row of await bandValueLineCounts(page, ASSET_BAND)) {
-          expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
-        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+        {
+          const rows = await bandValueLineCounts(page, ASSET_BAND);
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
+            expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+            expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
+            expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
+          }
         }
       }
       await page.goto('/receipts');
       for (const tab of ['配当金', '国内株式', '投資信託']) {
         await selectReceiptTab(page, tab);
         await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-        for (const row of await bandValueLineCounts(page, RECEIPTS_BAND)) {
-          expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
-        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+        {
+          const rows = await bandValueLineCounts(page, RECEIPTS_BAND);
+          expect(rows.length).toBeGreaterThan(0);
+          for (const row of rows) {
+            expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
+            expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+            expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
+            expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
+          }
         }
       }
     });
