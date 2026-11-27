@@ -1527,6 +1527,7 @@
   .copyable-name {
     @apply inline-flex min-h-6 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
     anchor-name: --copy-popup;
+    anchor-scope: --copy-popup;
   }
 
   .copy-icon {
@@ -1542,6 +1543,16 @@
     position-anchor: --copy-popup;
     bottom: anchor(top);
     left: anchor(right);
+  }
+
+  /* アンカー配置に未対応のブラウザーでは画面上部の中央に出す */
+  @supports not (position-anchor: --copy-popup) {
+    .copy-done-cursor {
+      top: 1rem;
+      left: 50%;
+      bottom: auto;
+      transform: translateX(-50%);
+    }
   }
 
   /* 見た目を変えずに押せる範囲だけ 44px まで広げる。

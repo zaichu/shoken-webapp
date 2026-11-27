@@ -29,14 +29,27 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
   await expect(copyButton).toBeVisible();
   await copyButton.click();
   // 押した名前は残したまま、カーソルの右上に札が出る
-  await expect(table.getByRole('status')).toContainText('コピーしました');
+  const popup = table.getByRole('status');
+  await expect(popup).toContainText('コピーしました');
+  // 札は押したボタンの右上に出る
+  const buttonBox = await copyButton.boundingBox();
+  const popupBox = await popup.boundingBox();
+  expect(buttonBox).not.toBeNull();
+  expect(popupBox).not.toBeNull();
+  if (buttonBox && popupBox) {
+    expect(
+      Math.abs(popupBox.y + popupBox.height - buttonBox.y),
+      '札の下端はボタンの上端',
+    ).toBeLessThanOrEqual(2);
+    expect(popupBox.x, '札はボタンの右側').toBeGreaterThanOrEqual(buttonBox.x);
+  }
   // 連打しても古いタイマーが新しい表示を消さない
   await page.waitForTimeout(1000);
   await copyButton.click();
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(1000);
   await expect(table.getByRole('status')).toContainText('コピーしました');
   // 札は数秒で消える
   await expect(table.getByRole('status')).toHaveCount(0, { timeout: 10000 });
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clip.length).toBeGreaterThan(0);
+  expect(clip).toBe('架空フィナンシャル・グループ(9907)');
 });
