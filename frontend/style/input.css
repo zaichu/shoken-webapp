@@ -1538,8 +1538,7 @@
     }
   }
 
-  /* 題名は幅いっぱいまで伸びるため、札はボタン左端(画面左寄り)から右へ出す。
-     右端基準にすると名前の長短どちらかで画面端が切れる */
+  /* 題名は幅いっぱいまで伸びるため、札は画面左寄りで位置の安定したボタン左端から右へ出す */
   @supports (position-anchor: --copy-popup) {
     .dialog-title .copy-done-cursor {
       left: anchor(left);

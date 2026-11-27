@@ -1,5 +1,8 @@
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
-import { domesticStocksFixture } from '../fixtures/receipts-print';
+import {
+  domesticStocksFixture,
+  domesticStocksWithName,
+} from '../fixtures/receipts-print';
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
@@ -122,8 +125,10 @@ test.describe('スマホ', () => {
   test('長い銘柄名でも完了の札が画面に収まる', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-write', 'clipboard-read']);
     await mockSession(page);
-    const rows = domesticStocksFixture(MOCK_USER.id);
-    rows[0].security_name = '架空グローバル先端素材ソリューションホールディングス';
+    const rows = domesticStocksWithName(
+      MOCK_USER.id,
+      '架空グローバル先端素材ソリューションホールディングス',
+    );
     await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
       route.fulfill(json(paginated([]))),
     );
@@ -155,8 +160,7 @@ test.describe('スマホ', () => {
   test('短い銘柄名でも完了の札が画面に収まる', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-write', 'clipboard-read']);
     await mockSession(page);
-    const rows = domesticStocksFixture(MOCK_USER.id);
-    rows[0].security_name = '架空電';
+    const rows = domesticStocksWithName(MOCK_USER.id, '架空電');
     await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
       route.fulfill(json(paginated([]))),
     );
