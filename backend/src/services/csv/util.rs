@@ -434,12 +434,15 @@ mod tests {
             ("1,234", dec!(1234)),
             ("500", dec!(500)),
             ("100.0", dec!(100)),
+            // 末尾ゼロは正規化で消える。スケールが残るとハッシュが変わる
+            ("100.00", dec!(100)),
             ("(500)", dec!(-500)),
             ("", Decimal::ZERO),
             ("-", Decimal::ZERO),
         ] {
             assert_eq!(parse_number(input).unwrap(), expected);
         }
+        assert_eq!(parse_number("100.0").unwrap().scale(), 0);
         for input in ["(123", "123)", "(", ")"] {
             assert!(parse_number(input).is_err());
         }

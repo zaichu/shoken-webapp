@@ -1382,7 +1382,7 @@ async fn domestic_stock_bulk_create_distinguishes_delimiter_collision() {
 
 ///  数値表記の差 (`100` と `100.0`) の扱いを検証する。
 /// `numeric::text` はスケールを保持するため別ハッシュになり、別行として登録される。
-/// では区切り文字のみ修正し数値正規化は対象外のため、現行挙動を固定する。
+/// 保存層では正規化しない (CSV 側の正規化は util の単体テストで固定する)。
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn dividend_bulk_create_numeric_notation_registers_separately() {
