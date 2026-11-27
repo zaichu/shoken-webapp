@@ -100,6 +100,9 @@ pub fn SummaryItem(
     note: String,
     #[prop(optional)] note_negative: bool,
     #[prop(optional)] note_positive: bool,
+    /// 補足の幅を固定する追加クラス。評価損益の率には `pnl-rate` を付けて縦にそろえる
+    #[prop(optional, into)]
+    note_class: String,
     /// 数字の横に小さく出す補足(読み込み中など)
     #[prop(optional)]
     status: String,
@@ -130,7 +133,12 @@ pub fn SummaryItem(
                 {(!note.is_empty())
                     .then(|| view! {
                         <span class="summary-note">
-                            <Amount text=note.clone() negative=note_negative positive=note_positive />
+                            <Amount
+                                text=note.clone()
+                                negative=note_negative
+                                positive=note_positive
+                                class=note_class.clone()
+                            />
                         </span>
                     })}
                 {(!status.is_empty())
@@ -262,6 +270,7 @@ pub fn SummaryBand(
                             note=aux.rate.clone()
                             note_negative=aux.rate_negative
                             note_positive=aux.rate_positive
+                            note_class="pnl-rate"
                             tone=aux_tone
                         />
                     })}
@@ -297,6 +306,7 @@ pub fn SummaryBand(
                         note=aux.rate
                         note_negative=aux.rate_negative
                         note_positive=aux.rate_positive
+                        note_class="pnl-rate"
                         tone=aux_tone
                     />
                 })}

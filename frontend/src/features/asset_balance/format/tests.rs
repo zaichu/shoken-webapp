@@ -61,3 +61,51 @@ fn valuation_rate_formats_fixed_decimals_and_missing_values() {
     assert_eq!(format_valuation_rate(None, 1), "—");
     assert_eq!(format_valuation_rate(Some(f64::NAN), 1), "—");
 }
+
+#[test]
+fn signed_rate_keeps_sign_for_edge_values() {
+    assert_eq!(format_signed_valuation_rate(Some(5.5), 1), "+5.5%");
+    assert_eq!(format_signed_valuation_rate(Some(121.5), 1), "+121.5%");
+    assert_eq!(format_signed_valuation_rate(Some(-100.0), 1), "-100.0%");
+    assert_eq!(format_signed_valuation_rate(Some(-5.5), 1), "-5.5%");
+    assert_eq!(format_signed_valuation_rate(Some(0.0), 1), "0.0%");
+    assert_eq!(format_signed_valuation_rate(None, 1), "—");
+}
+
+#[test]
+fn rate_width_ch_matches_tabular_advances() {
+    assert!((valuation_rate_width_ch(Some(121.5)) - 6.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(-100.0)) - 6.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(3.2)) - 4.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(10_000.0)) - 8.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(Some(1_000_000.0)) - 10.94).abs() < 1e-9);
+    assert!((valuation_rate_width_ch(None) - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn max_rate_width_takes_the_widest_row() {
+    assert_eq!(
+        longest_valuation_rate_text([Some(3.2), Some(10_000.0), None].into_iter()),
+        "+10000.0%"
+    );
+    assert_eq!(
+        longest_valuation_rate_text([None, Some(3.2)].into_iter()),
+        "+3.2%"
+    );
+    assert_eq!(longest_valuation_rate_text([None].into_iter()), "—");
+    assert_eq!(longest_valuation_rate_text([].into_iter()), "");
+}
+
+#[test]
+fn signed_row_amount_formats_edge_values() {
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(12_712_511.0)),
+        "+¥12,712,511"
+    );
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(-1_271_251.0)),
+        "-¥1,271,251"
+    );
+    assert_eq!(format_signed_row_valuation_amount(Some(0.0)), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(None), "—");
+}

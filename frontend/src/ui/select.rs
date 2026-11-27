@@ -26,7 +26,7 @@ pub fn Select(
         <select
             class=move || match variant {
                 SelectVariant::Unstyled => class.get(),
-                SelectVariant::Setting => "min-w-44 rounded-md border border-border-strong bg-surface px-3 py-2 text-label max-sm:min-h-11".to_string(),
+                SelectVariant::Setting => "min-w-44 rounded-md border border-border-strong bg-surface px-3 py-2 text-label max-sm:min-h-11 max-sm:w-full".to_string(),
             }
             aria-label=move || aria_label.map(|label| label.get())
             data-testid=testid
