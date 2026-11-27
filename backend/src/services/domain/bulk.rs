@@ -99,10 +99,24 @@ pub fn user_ids_for_bulk_insert(user_id: UserId, total: usize) -> Vec<UserId> {
     vec![user_id; total]
 }
 
+/// content_hash の算出式。保存するハッシュは旧式 (`md5(a || '|' || b ...)`) のままにし、
+/// 新旧 Worker の互換性を保つ (migration 不要・デプロイ順不問・ロールバック容易)。
+/// 同一内容の判定はハッシュ一致だけでなく内容列の突き合わせで行うため、
+/// `|` を含む異なる明細 (`1234|A`+`B` と `1234`+`A|B`) の衝突も数え分けられる。
+/// migration の backfill と同一実装にすること。
 pub fn content_hash_expr(parts: &[&str]) -> String {
     format!("md5({})", parts.join(" || '|' || "))
 }
 
+/// 追記型ドメインの冪等 INSERT。単一方式: ハッシュは旧式のまま索引と保存に使い、
+/// 同一内容の有無は内容列 (`columns` から `user_id` を除いた列) の
+/// `IS NOT DISTINCT FROM` 突き合わせで数える (NULL と空文字は別内容とする。
+/// CSV 経路は空文字を None に正規化するため実害はない)。
+/// 採番は旧ハッシュ全体の既存最大値から振る: 衝突で同ハッシュに別内容が混ざっても
+/// 一意キー (user_id, content_hash, occurrence_index) を保てる。未保存分だけを詰めて
+/// 振り直すため、保存済みの分で飛ばした番号の穴は作らない (穴があると旧Workerの
+/// 件数数えとずれて再取込で欠落するため)。
+/// 新旧 Worker が同じ値を書くため、新→旧・旧→新どちらの順の再取込でも増えない。
 pub fn dedup_insert_sql(
     table: &str,
     columns: &str,
@@ -110,22 +124,55 @@ pub fn dedup_insert_sql(
     unnest_params: &str,
     user_param: &str,
 ) -> String {
-    let select_list = columns
-        .split(',')
-        .map(|c| format!("b.{}", c.trim()))
+    let cols: Vec<String> = columns.split(',').map(|c| c.trim().to_string()).collect();
+    let content_cols: Vec<&str> = cols
+        .iter()
+        .filter(|c| c.as_str() != "user_id")
+        .map(String::as_str)
+        .collect();
+    let keys_list = content_cols.join(", ");
+    let keys_prefixed = content_cols
+        .iter()
+        .map(|c| format!("k.{c}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let content_match = |left: &str, right: &str| {
+        content_cols
+            .iter()
+            .map(|c| format!("{left}.{c} IS NOT DISTINCT FROM {right}.{c}"))
+            .collect::<Vec<_>>()
+            .join(" AND ")
+    };
+    let batch_to_keys = content_match("b", "s");
+    let keys_to_table = content_match("t", "k");
+    let select_new_list = cols
+        .iter()
+        .map(|c| format!("n.{c}"))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
         "WITH batch_data AS (SELECT {columns}, ordinality, {hash_expr} AS content_hash \
         FROM UNNEST({unnest_params}) WITH ORDINALITY AS t({columns}, ordinality)), \
-        batch_indexed AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY content_hash ORDER BY ordinality)::int4 \
+        batch_indexed AS (SELECT *, \
+        ROW_NUMBER() OVER (PARTITION BY content_hash, {keys_list} ORDER BY ordinality)::int4 \
         AS batch_occurrence_index FROM batch_data), \
-        db_counts AS (SELECT content_hash, COUNT(*)::int4 AS existing_count FROM {table} \
-        WHERE user_id = {user_param} GROUP BY content_hash) \
+        batch_keys AS (SELECT DISTINCT content_hash, {keys_list} FROM batch_indexed), \
+        same_counts AS (SELECT k.content_hash, {keys_prefixed}, COUNT(t.content_hash)::int4 \
+        AS existing_count FROM batch_keys k LEFT JOIN {table} t ON t.user_id = {user_param} \
+        AND t.content_hash = k.content_hash AND {keys_to_table} \
+        GROUP BY k.content_hash, {keys_prefixed}) \
+        , group_tops AS (SELECT content_hash, MAX(occurrence_index)::int4 AS max_occurrence_index \
+        FROM {table} WHERE user_id = {user_param} \
+        AND content_hash IN (SELECT content_hash FROM batch_keys) GROUP BY content_hash), \
+        new_rows AS (SELECT b.*, \
+        ROW_NUMBER() OVER (PARTITION BY b.content_hash ORDER BY b.ordinality)::int4 \
+        AS new_group_index FROM batch_indexed b JOIN same_counts s ON s.content_hash = b.content_hash \
+        AND {batch_to_keys} WHERE b.batch_occurrence_index > s.existing_count) \
         INSERT INTO {table} ({columns}, content_hash, occurrence_index) \
-        SELECT {select_list}, b.content_hash, b.batch_occurrence_index \
-        FROM batch_indexed b LEFT JOIN db_counts d ON b.content_hash = d.content_hash \
-        WHERE b.batch_occurrence_index > COALESCE(d.existing_count, 0) \
+        SELECT {select_new_list}, n.content_hash, \
+        COALESCE(g.max_occurrence_index, 0) + n.new_group_index \
+        FROM new_rows n \
+        LEFT JOIN group_tops g ON g.content_hash = n.content_hash \
         ON CONFLICT (user_id, content_hash, occurrence_index) DO NOTHING"
     )
 }
@@ -457,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn test_content_hash_expr_joins_with_pipe() {
+    fn test_content_hash_expr_uses_pipe() {
         assert_eq!(
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
             "md5(a::text || '|' || b || '|' || COALESCE(c, ''))"
@@ -474,14 +521,29 @@ mod tests {
             "$4::uuid",
         );
         for fragment in [
-            "ROW_NUMBER() OVER (PARTITION BY content_hash ORDER BY ordinality)::int4",
-            "WHERE b.batch_occurrence_index > COALESCE(d.existing_count, 0)",
+            "PARTITION BY content_hash, settlement_date, product",
+            "PARTITION BY b.content_hash ORDER BY b.ordinality",
+            "batch_keys",
+            "same_counts",
+            "group_tops",
+            "new_rows",
+            "new_group_index",
+            "max_occurrence_index",
+            "IS NOT DISTINCT FROM",
+            "WHERE b.batch_occurrence_index > s.existing_count",
             "ON CONFLICT (user_id, content_hash, occurrence_index) DO NOTHING",
-            "FROM dividends",
+            "JOIN dividends",
             "INSERT INTO dividends",
-            "b.user_id, b.settlement_date, b.product",
+            "n.user_id, n.settlement_date, n.product",
+            // 同一内容の判定は内容列の突き合わせで行う (user_id は対象外)
+            "t.settlement_date IS NOT DISTINCT FROM k.settlement_date",
+            "b.product IS NOT DISTINCT FROM s.product",
         ] {
             assert!(sql.contains(fragment), "missing {fragment}: {sql}");
         }
+        assert!(
+            !sql.contains("user_id IS NOT DISTINCT FROM"),
+            "user_id を内容突き合わせに含めない: {sql}"
+        );
     }
 }
