@@ -197,10 +197,10 @@ async fn fetch_annual_counts(
 ) -> Result<HashMap<SecurityCode, i64>, ApiError> {
     let rows = crate::db::query(
         r#"
-        SELECT security_code, COUNT(*)
+        SELECT security_code, COUNT(DISTINCT settlement_date)
         FROM dividends
         WHERE user_id = $1 AND security_code = ANY($2)
-          AND settlement_date BETWEEN $3 AND $4
+          AND settlement_date > $3 AND settlement_date <= $4
         GROUP BY security_code
         "#,
         vec![

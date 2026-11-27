@@ -32,36 +32,45 @@ async fn dividend_estimate_count_is_scoped_to_user_code_and_receipt_window() {
     let today = OffsetDateTime::now_utc()
         .to_offset(time::macros::offset!(+9))
         .date();
-    let receipt = |code, days_ago| {
+    let previous_anniversary = today.replace_year(today.year() - 1).unwrap_or_else(|_| {
+        Date::from_calendar_date(today.year() - 1, time::Month::February, 28).unwrap()
+    });
+    let receipt = |code, date| {
         let mut item = make_dividend_item(code);
-        item.settlement_date = today - time::Duration::days(days_ago);
+        item.settlement_date = date;
         item
     };
+    let days_ago = |days| today - time::Duration::days(days);
+    let mut other_account = receipt("9902", days_ago(1));
+    other_account.account = "一般".parse().unwrap();
     for (owner, items) in [
         (
             user,
             vec![
-                receipt("9902", 1),
-                receipt("9902", 180),
-                receipt("9902", 370),
-                receipt("9902", -2),
-                receipt("9903", 1),
+                receipt("9902", days_ago(1)),
+                other_account,
+                receipt("9902", days_ago(180)),
+                receipt("9902", days_ago(370)),
+                receipt("9902", days_ago(-2)),
+                receipt("9903", today),
+                receipt("9903", days_ago(180)),
+                receipt("9903", previous_anniversary),
+                receipt("9904", days_ago(1)),
             ],
         ),
-        (other_user, vec![receipt("9902", 30)]),
+        (other_user, vec![receipt("9902", days_ago(30))]),
     ] {
         backend::services::dividend::bulk_create(&pool, owner, &items, RowLimit::new(i64::MAX))
             .await
             .unwrap();
     }
 
-    let codes = ["9902".parse().unwrap(), "9900".parse().unwrap()];
+    let codes = ["9902", "9903", "9900"].map(|code| code.parse().unwrap());
     let items = dividend_cache::get_batch(&pool, None, user, &codes)
         .await
         .unwrap();
-    assert_eq!(items.len(), 2);
-    assert_eq!(items[0].annual_count, 2);
-    assert_eq!(items[1].annual_count, 1);
+    let counts: Vec<_> = items.iter().map(|item| item.annual_count).collect();
+    assert_eq!(counts, [2, 2, 1]);
 }
 
 /// cron の価格更新が失敗銘柄で止まらず対象が循環することを確かめる(#1338)。
