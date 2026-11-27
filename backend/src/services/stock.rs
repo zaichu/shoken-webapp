@@ -1,6 +1,6 @@
 use crate::db::{Bind, Db};
 use crate::errors::ApiError;
-use crate::models::stock::Stock;
+use crate::models::stock::{Stock, StockCandidates};
 use crate::services::domain::search_filters;
 
 /// 検索クエリの半角英字を全角に統一する。
@@ -28,6 +28,52 @@ pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
     .ok_or(ApiError::NotFound)?;
 
     Ok(stock)
+}
+
+struct CountedStock {
+    stock: Stock,
+    total: i64,
+}
+
+impl crate::db::FromRow for CountedStock {
+    fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
+        Ok(Self {
+            stock: Stock::from_row(row)?,
+            total: row.try_get("total")?,
+        })
+    }
+}
+
+pub async fn search_candidates(
+    pool: &Db,
+    query: &str,
+    limit: u16,
+) -> Result<StockCandidates, ApiError> {
+    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
+    let code_pattern = format!("{}%", search_filters::escape_like_pattern(query));
+    let name_pattern = format!("%{}%", search_filters::escape_like_pattern(&name));
+    let rows = crate::db::query_as::<CountedStock>(
+        r#"SELECT date, code, name, market_category, industry_category_33, industry_category_17,
+                  size_category, count(*) OVER () AS total
+           FROM stock
+           WHERE code LIKE $1 ESCAPE '\' OR name ILIKE $2 ESCAPE '\'
+           ORDER BY code LIMIT $3"#,
+        vec![
+            Bind::from(code_pattern),
+            Bind::from(name_pattern),
+            Bind::from(i64::from(limit)),
+        ],
+    )
+    .fetch_all(pool)
+    .await?;
+    let total = rows.first().map_or(0, |row| row.total);
+    let truncated = total > i64::from(limit);
+    let items = rows.into_iter().map(|row| row.stock).collect();
+    Ok(StockCandidates {
+        items,
+        total,
+        truncated,
+    })
 }
 
 #[cfg(test)]

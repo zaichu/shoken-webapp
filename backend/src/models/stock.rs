@@ -18,6 +18,13 @@ pub struct Stock {
     pub size_category: Option<String>,
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct StockCandidates {
+    pub items: Vec<Stock>,
+    pub total: i64,
+    pub truncated: bool,
+}
+
 impl crate::db::FromRow for Stock {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
         Ok(Self {
