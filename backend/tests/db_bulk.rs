@@ -14,6 +14,7 @@ use backend::{
     services::mutualfund as mutualfund_svc,
 };
 use rust_decimal_macros::dec;
+use shared::value::SecurityCode;
 use time::Date;
 mod common;
 
@@ -1263,4 +1264,398 @@ async fn bulk_create_respects_user_row_limit() {
     dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(100))
         .await
         .expect("上限内なら成功");
+}
+
+///  `|` を含む異なる配当明細を別の取込として保存する。
+/// 旧式 `md5(a || '|' || b ...)` では両組が同じ連結文字列になり、
+/// 先に保存した行のハッシュ件数によって後の明細がスキップされ得た。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_dividend_item("1234|A");
+    first.security_name = "B".to_string();
+    let mut second = make_dividend_item("1234");
+    second.security_name = "A|B".to_string();
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    // 同一CSVの再取込では増えない
+    let retried =
+        dividend_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+///  投信でも `|` を含む異なる明細を区別する (fund_name と dividends の境界)。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn mutualfund_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_mutualfund_item("X|A");
+    first.dividends = Some("B".to_string());
+    let mut second = make_mutualfund_item("X");
+    second.dividends = Some("A|B".to_string());
+
+    let created = mutualfund_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    let retried =
+        mutualfund_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+///  国内株式でも `|` を含む異なる明細を区別する。
+/// 銘柄コードは検証で `|` を許さないため `from_raw` でハッシュ層を直接検証する。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn domestic_stock_bulk_create_distinguishes_delimiter_collision() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut first = make_domestic_stock_item("9901");
+    first.security_code = SecurityCode::from_raw("1234|A".to_string());
+    first.security_name = "B".to_string();
+    let mut second = make_domestic_stock_item("9901");
+    second.security_code = SecurityCode::from_raw("1234".to_string());
+    second.security_name = "A|B".to_string();
+
+    let created = domestic_stock_svc::bulk_create(
+        &pool,
+        user_id,
+        &[first.clone(), second.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("delimiter collision rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "区切り文字を含む別明細は2行とも保存する"
+    );
+
+    let retried =
+        domestic_stock_svc::bulk_create(&pool, user_id, &[first, second], RowLimit::new(i64::MAX))
+            .await
+            .expect("delimiter collision re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一CSVの再取込で件数は増えない"
+    );
+}
+
+///  数値表記の差 (`100` と `100.0`) の扱いを検証する。
+/// `numeric::text` はスケールを保持するため別ハッシュになり、別行として登録される。
+/// 保存層では正規化しない (CSV 側の正規化は util の単体テストで固定する)。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_bulk_create_numeric_notation_registers_separately() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut plain = make_dividend_item("9951");
+    plain.unit_price = dec!(100);
+    let mut scaled = make_dividend_item("9951");
+    scaled.unit_price = dec!(100.0);
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[plain.clone(), scaled.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("numeric notation rows failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (2, 0),
+        "数値表記の差は現行では別行になる"
+    );
+
+    // 同じ表記の再取込では増えない
+    let retried =
+        dividend_svc::bulk_create(&pool, user_id, &[plain, scaled], RowLimit::new(i64::MAX))
+            .await
+            .expect("numeric notation re-upload failed");
+    assert_eq!(
+        (retried.inserted, retried.skipped),
+        (0, 2),
+        "同一表記の再取込で件数は増えない"
+    );
+}
+
+/// 旧Worker相当の配当取り込み。ハッシュ件数のみで数える旧式 (本PR前の `dedup_insert_sql`
+/// と同一)。コード凍結中の旧Workerの振る舞いを再現し、新→旧の逆順を検証するための
+/// 参照実装。戻り値は挿入行数。単一方式のため新Workerと同じハッシュ式・列順を使う。
+async fn old_style_dividend_import(
+    pool: &db::Db,
+    user_id: shared::value::UserId,
+    items: &[CreateDividendRequest],
+) -> u64 {
+    let user_ids = vec![user_id; items.len()];
+    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
+    let products: Vec<String> = items.iter().map(|i| i.product.clone()).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    let security_codes: Vec<String> = items.iter().map(|i| i.security_code.clone()).collect();
+    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
+    let unit_prices: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.unit_price).collect();
+    let shares: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.shares).collect();
+    let before_taxes: Vec<rust_decimal::Decimal> =
+        items.iter().map(|i| i.dividends_before_tax).collect();
+    let taxes: Vec<rust_decimal::Decimal> = items.iter().map(|i| i.taxes).collect();
+    let net_amounts: Vec<rust_decimal::Decimal> =
+        items.iter().map(|i| i.net_amount_received).collect();
+    db::query(
+        "WITH batch_data AS (SELECT user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
+         ordinality, md5(settlement_date::text || '|' || product || '|' || account || '|' || \
+         security_code || '|' || security_name || '|' || unit_price::text || '|' || shares::text || '|' || \
+         dividends_before_tax::text || '|' || taxes::text || '|' || net_amount_received::text) AS content_hash \
+         FROM UNNEST($1::uuid[], $2::date[], $3::text[], $4::text[], $5::text[], $6::text[], \
+         $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], $11::numeric[]) \
+         WITH ORDINALITY AS t(user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, ordinality)), \
+         batch_indexed AS (SELECT *, ROW_NUMBER() OVER (PARTITION BY content_hash ORDER BY ordinality)::int4 \
+         AS batch_occurrence_index FROM batch_data), \
+         db_counts AS (SELECT content_hash, COUNT(*)::int4 AS existing_count FROM dividends \
+         WHERE user_id = $12::uuid GROUP BY content_hash) \
+         INSERT INTO dividends (user_id, settlement_date, product, account, security_code, \
+         security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
+         content_hash, occurrence_index) \
+         SELECT b.user_id, b.settlement_date, b.product, b.account, b.security_code, \
+         b.security_name, b.unit_price, b.shares, b.dividends_before_tax, b.taxes, \
+         b.net_amount_received, b.content_hash, b.batch_occurrence_index \
+         FROM batch_indexed b LEFT JOIN db_counts d ON b.content_hash = d.content_hash \
+         WHERE b.batch_occurrence_index > COALESCE(d.existing_count, 0) \
+         ON CONFLICT (user_id, content_hash, occurrence_index) DO NOTHING",
+        vec![
+            Bind::from(user_ids),
+            Bind::from(settlement_dates),
+            Bind::from(products),
+            Bind::from(accounts),
+            Bind::from(security_codes),
+            Bind::from(security_names),
+            Bind::decimal_vec(unit_prices),
+            Bind::decimal_vec(shares),
+            Bind::decimal_vec(before_taxes),
+            Bind::decimal_vec(taxes),
+            Bind::decimal_vec(net_amounts),
+            Bind::from(user_id),
+        ],
+    )
+    .execute(pool)
+    .await
+    .expect("old style import failed")
+}
+
+/// 逆順の検証: 新Workerで書いた行を旧Worker相当が再取込しても増えない。
+/// 単一方式 (旧ハッシュを索引と保存に維持) のため、新Workerの書き込みは旧Workerの
+/// 数え方でも同一ハッシュに見える。逆順をテストし、新→旧の重複がないことを保証する。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_new_then_old_import_does_not_duplicate() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let item = make_dividend_item("9971");
+
+    let created = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        std::slice::from_ref(&item),
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker import failed");
+    assert_eq!(
+        (created.inserted, created.skipped),
+        (1, 0),
+        "新Workerで1件入る"
+    );
+
+    let inserted = old_style_dividend_import(&pool, user_id, &[item]).await;
+    assert_eq!(inserted, 0, "旧Worker相当の再取込で増えない");
+    let count: i64 = db::query_scalar(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("件数の確認に失敗");
+    assert_eq!(count, 1, "新→旧でも二重登録されない");
+}
+
+/// 同一明細の累積取込で採番に穴を作らない。新Workerで1件→同一2件と取り込むと
+/// 未保存分だけを詰めて振り直すため occurrence_index は 1,2 と詰まる。
+/// 穴があると旧Workerの件数数えとずれて再取込で欠落するため、
+/// 旧Worker相当で3件取り込んで3件目だけ増えることを確かめる。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_cumulative_import_keeps_dense_numbering_for_old_worker() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let item = make_dividend_item("9971");
+
+    let first = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        std::slice::from_ref(&item),
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker import failed");
+    assert_eq!((first.inserted, first.skipped), (1, 0), "1件目が入る");
+
+    let second = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[item.clone(), item.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker re-import failed");
+    assert_eq!(
+        (second.inserted, second.skipped),
+        (1, 1),
+        "2件目は1件だけ増える"
+    );
+    let indices: Vec<i32> = db::query(
+        "SELECT occurrence_index FROM dividends WHERE user_id = $1 ORDER BY occurrence_index",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i32,), _>(&pool)
+    .await
+    .expect("採番の確認に失敗")
+    .into_iter()
+    .map(|(index,)| index)
+    .collect();
+    assert_eq!(indices, vec![1, 2], "採番に穴がない: {indices:?}");
+
+    // 旧Worker相当で3件取り込むと、欠けていた3件目だけ増える(件数数えと番号が一致するため)
+    let inserted =
+        old_style_dividend_import(&pool, user_id, &[item.clone(), item.clone(), item]).await;
+    assert_eq!(inserted, 1, "旧Worker相当で3件目だけ増える");
+    let count: i64 = db::query_scalar(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("件数の確認に失敗");
+    assert_eq!(count, 3, "3件そろって欠落なし");
+}
+
+/// 元からの誤判定と新規の回帰の区別: 旧Worker相当は `|` 衝突する別内容Bを
+/// 同一ハッシュと見なして落とす (元からの誤判定。Bは保存されない)。
+/// 新Workerは内容列の突き合わせでBを区別して追加する (本PRの修正)。
+/// 旧の欠落を新が回復でき、再取込では増えない。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_old_worker_collapses_pipe_collision_new_worker_recovers() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let mut content_a = make_dividend_item("1234|A");
+    content_a.security_name = "B".to_string();
+    let mut content_b = make_dividend_item("1234");
+    content_b.security_name = "A|B".to_string();
+
+    assert_eq!(
+        old_style_dividend_import(&pool, user_id, &[content_a.clone()]).await,
+        1,
+        "旧Worker相当でAが入る"
+    );
+    assert_eq!(
+        old_style_dividend_import(&pool, user_id, &[content_b.clone()]).await,
+        0,
+        "旧Worker相当は衝突するBを落とす (元からの誤判定)"
+    );
+    let count: i64 = db::query_scalar(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("件数の確認に失敗");
+    assert_eq!(count, 1, "旧Worker相当ではBが保存されない");
+
+    let res = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[content_a, content_b],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker import failed");
+    assert_eq!(
+        (res.inserted, res.skipped),
+        (1, 1),
+        "新WorkerはAをスキップしBだけ追加する"
+    );
+    let names = db::query(
+        "SELECT security_name FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(String,), _>(&pool)
+    .await
+    .expect("内容の確認に失敗");
+    let names: Vec<&str> = names.iter().map(|(name,)| name.as_str()).collect();
+    assert_eq!(names.len(), 2, "行が2件ある: {names:?}");
+    assert!(names.contains(&"B"), "内容Aが残る: {names:?}");
+    assert!(names.contains(&"A|B"), "内容Bが回復される: {names:?}");
+
+    // さらに同じ [A, B] を新Workerで再取込しても増えない
+    let mut content_a2 = make_dividend_item("1234|A");
+    content_a2.security_name = "B".to_string();
+    let mut content_b2 = make_dividend_item("1234");
+    content_b2.security_name = "A|B".to_string();
+    let res2 = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[content_a2, content_b2],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker re-upload failed");
+    assert_eq!(
+        (res2.inserted, res2.skipped),
+        (0, 2),
+        "回復後の再取込で増えない"
+    );
 }
