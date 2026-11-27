@@ -25,68 +25,6 @@ pub(crate) fn stock_price_dates(rows: &[AssetBalanceRow]) -> Vec<&str> {
         .collect()
 }
 
-/// 株式の最古の価格日(YYYY-MM-DD)。比較用の素の日付
-pub(crate) fn oldest_stock_price_iso(rows: &[AssetBalanceRow]) -> Option<String> {
-    let mut dates = stock_price_dates(rows);
-    dates.sort_unstable();
-    dates.into_iter().next().map(str::to_string)
-}
-
-/// 国内株式タブの帯の注記(テスト用)。`date_notes` と同じ値になる
-#[cfg(test)]
-pub(crate) fn oldest_stock_as_of(rows: &[AssetBalanceRow]) -> Option<String> {
-    oldest_stock_price_iso(rows)
-        .as_deref()
-        .map(labels::valuation_point_label)
-}
-
-/// 投信の帯の注記(投信タブ用)
-pub(crate) fn fund_date_notes(price_iso: Option<&str>) -> String {
-    price_iso.map_or_else(String::new, labels::fund_valuation_point_label)
-}
-
-/// 株と投信を合わせた帯の注記(すべてタブ用)。両方の日付が分かる形で書く
-pub(crate) fn combined_date_notes(stock_iso: Option<&str>, fund_iso: Option<&str>) -> String {
-    labels::combined_valuation_point_label(stock_iso, fund_iso)
-}
-
-/// 投信の最古の基準日(YYYY-MM-DD)。比較用の素の日付
-pub(crate) fn oldest_fund_price_iso(view: &ResolvedFundBalance) -> Option<String> {
-    let mut dates: Vec<String> = view
-        .rows
-        .iter()
-        .map(|row| row.price_as_of.clone())
-        .collect();
-    dates.sort();
-    dates.into_iter().next()
-}
-
-/// 投信タブの帯の注記(テスト用)。`fund_date_notes` と同じ値になる
-#[cfg(test)]
-pub(crate) fn oldest_fund_as_of(view: &ResolvedFundBalance) -> Option<String> {
-    oldest_fund_price_iso(view)
-        .as_deref()
-        .map(labels::fund_valuation_point_label)
-}
-
-/// すべてタブの帯の注記(テスト用)。株と投信の両方の日付が分かる形で書く
-#[cfg(test)]
-pub(crate) fn oldest_combined_as_of(
-    stock_rows: &[AssetBalanceRow],
-    fund_view: &ResolvedFundBalance,
-) -> Option<String> {
-    let label = labels::combined_valuation_point_label(
-        oldest_stock_price_iso(stock_rows).as_deref(),
-        oldest_fund_price_iso(fund_view).as_deref(),
-    );
-    (!label.is_empty()).then_some(label)
-}
-
-/// 帯の注記。価格の注記はラベルの横に出す
-pub(crate) fn date_notes(price_iso: Option<&str>) -> String {
-    price_iso.map_or_else(String::new, labels::valuation_point_label)
-}
-
 /// 投信に更新待ちの行があるか。前日比の合計に入っていない行があれば true
 pub(crate) fn fund_has_pending(view: &ResolvedFundBalance) -> bool {
     view.rows.iter().any(|row| !row.nav_is_latest)
@@ -194,9 +132,6 @@ pub(crate) fn AssetSummaryBand(
     tags: Vec<SummaryTag>,
     /// 取得総額(内訳用)。国内株式は呼び出し側で全保有分から求める
     purchase: Option<f64>,
-    /// 帯のラベルの横に出す時点(株価・基準価額の最も古い日)。空なら出さない
-    #[prop(optional, into)]
-    as_of: String,
     /// 更新待ちの行があるときの小さな表示
     #[prop(optional)]
     show_pending: bool,
@@ -306,8 +241,7 @@ pub(crate) fn AssetSummaryBand(
                 primary_label=labels::MARKET_VALUE
                 primary_value=market_text
                 date_note=DateNote {
-                    as_of,
-                    show_pending,
+                    show_pending
                 }
                 aux=AuxLine {
                     label: labels::VALUATION_PROFIT_LOSS.to_string(),

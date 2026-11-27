@@ -1246,53 +1246,6 @@ pub fn account_note(account: &str) -> &str {
     }
 }
 
-/// 評価額の時点の補足。「株価 2026/10/20 時点」のように書く(ゼロ埋め)。
-/// 純粋な関数。日付として読めない値は空にする(補足を出さないため)
-pub fn valuation_point_label(price_iso: &str) -> String {
-    format::compact_iso_date(price_iso).map_or_else(String::new, |date| {
-        format!("{STOCK_PRICE} {date} {VALUATION_POINT_SUFFIX}")
-    })
-}
-
-/// 投信の帯の時点の頭に付ける語(「基準価額 2026/10/20 時点」のように書く)
-pub const BASE_PRICE_POINT: &str = "基準価額";
-
-/// 投信の帯の時点の補足。「基準価額 2026/10/20 時点」のように書く(ゼロ埋め)。
-/// 純粋な関数。日付として読めない値は空にする(補足を出さないため)
-pub fn fund_valuation_point_label(price_iso: &str) -> String {
-    format::compact_iso_date(price_iso).map_or_else(String::new, |date| {
-        format!("{BASE_PRICE_POINT} {date} {VALUATION_POINT_SUFFIX}")
-    })
-}
-
-/// 株と投信を合わせた帯の時点の補足。両方の日付が分かる形で書く。
-/// 同じ日は「株価・基準価額 2026/10/20 時点」、
-/// 違う日は「株価 2026/10/20・基準価額 2026/10/19 時点」のように書く(ゼロ埋め)。
-/// 純粋な関数。両方とも日付として読めないときは空にする
-pub fn combined_valuation_point_label(stock_iso: Option<&str>, fund_iso: Option<&str>) -> String {
-    let stock = stock_iso.and_then(format::compact_iso_date);
-    let fund = fund_iso.and_then(format::compact_iso_date);
-    match (stock, fund) {
-        (Some(stock), Some(fund)) if stock == fund => {
-            format!(
-                "{STOCK_PRICE}{TAG_SEPARATOR}{BASE_PRICE_POINT} {stock} {VALUATION_POINT_SUFFIX}"
-            )
-        }
-        (Some(stock), Some(fund)) => {
-            format!(
-                "{STOCK_PRICE} {stock}{TAG_SEPARATOR}{BASE_PRICE_POINT} {fund} {VALUATION_POINT_SUFFIX}"
-            )
-        }
-        (Some(stock), None) => {
-            format!("{STOCK_PRICE} {stock} {VALUATION_POINT_SUFFIX}")
-        }
-        (None, Some(fund)) => {
-            format!("{BASE_PRICE_POINT} {fund} {VALUATION_POINT_SUFFIX}")
-        }
-        (None, None) => String::new(),
-    }
-}
-
 /// 株価の日付の値(ラベル STOCK_PRICE と合わせて「株価 2026/10/20 時点」と読める)。
 /// 日付として読めない値は取得不能と出す
 pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
@@ -1303,7 +1256,6 @@ pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
         .unwrap_or_else(|| FETCH_UNAVAILABLE.to_string())
 }
 
-/// 評価額の時点の接尾辞
 pub const VALUATION_POINT_SUFFIX: &str = "時点";
 
 #[cfg(test)]
