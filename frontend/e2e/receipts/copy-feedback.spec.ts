@@ -79,7 +79,10 @@ test('コピー直後に画面を移ってもエラーにならない', async ({
   const table = page.getByRole('table');
   await expect(table).toBeVisible();
   await table.getByRole('button', { name: /をコピー/ }).first().click();
-  await page.goto('/');
+  // 札が出てタイマーが動いている状態でアプリ内遷移する
+  await expect(table.getByRole('status')).toContainText('コピーしました');
+  await page.getByRole('link', { name: 'ホーム' }).first().click();
+  await expect(page).toHaveURL('/');
   await page.waitForTimeout(3000);
   expect(errors).toEqual([]);
 });
