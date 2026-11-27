@@ -158,9 +158,9 @@ test.describe('資産管理のタブ', () => {
       await page.getByTestId(`asset-kind-tab-${tab}`).click();
       const band = page.getByTestId('asset-portfolio-summary');
       await expect(band).toBeVisible();
+      await expect(band).toContainText('¥');
 
       // 帯の主要3項目の見出し(評価額・損益・前日比(合計))が2タブで同じ。
-      // 帯の項目見出しが2タブで同じことを確かめる。
       // 見出しが1つも取れない空比較は通さない
       const headings = band.locator(
         '.summary-band-pc .summary-item dt .summary-label-text',
