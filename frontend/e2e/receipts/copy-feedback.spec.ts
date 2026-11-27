@@ -53,3 +53,33 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   expect(clip).toBe('架空フィナンシャル・グループ(9907)');
 });
+
+test('コピー直後に画面を移ってもエラーにならない', async ({
+  page,
+  context,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await mockSession(page);
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated(domesticStocksFixture(MOCK_USER.id).slice(0, 2)))),
+  );
+  await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ items: [] })),
+  );
+  await page.goto('/receipts');
+  await page.getByRole('tab', { name: '国内株式' }).click();
+  const table = page.getByRole('table');
+  await expect(table).toBeVisible();
+  await table.getByRole('button', { name: /をコピー/ }).first().click();
+  await page.goto('/');
+  await page.waitForTimeout(3000);
+  expect(errors).toEqual([]);
+});

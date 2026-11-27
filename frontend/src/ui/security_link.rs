@@ -180,8 +180,7 @@ pub(crate) fn CopyableInstrumentName(
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
     let copied = RwSignal::new(false);
-    // 連打で古いタイマーが新しい表示を消さないよう世代で判別する。
-    // 画面を離れた後は alive が落ちるため、破棄済みの更新はしない
+    // 連打時は世代で最新だけ消し、画面離脱後は生存フラグで更新しない
     let epoch = RwSignal::new(0u32);
     let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
     on_cleanup({
