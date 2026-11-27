@@ -1593,7 +1593,7 @@
     }
 
     .summary-value-secondary {
-      @apply text-summary-secondary-compact;
+      @apply text-summary-secondary-compact font-normal;
     }
   }
 
