@@ -41,8 +41,8 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
             {move || {
                 let (assets, funds, estimates) = state();
                 let loading = assets.is_none() || funds.is_none();
-                let (merged, daily, as_of, pending) = if loading {
-                    (None, None, String::new(), false)
+                let (merged, daily, pending) = if loading {
+                    (None, None, false)
                 } else {
                     let stock_summary = assets.as_ref().and_then(|slot| {
                         slot.as_ref().map(|loaded| {
@@ -74,9 +74,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         fund_rows,
                         stock_summary.as_ref(),
                     );
-                    let as_of = model::oldest_home_as_of(stock_rows, fund_rows)
-                        .unwrap_or_default();
-                    (merged, daily, as_of, pending)
+                    (merged, daily, pending)
                 };
                 view! {
                     <BandTiles
@@ -85,7 +83,6 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         estimates=estimates
                         stocks=stocks_of(&assets).unwrap_or(&[]).to_vec()
                         loading=loading
-                        as_of=as_of
                         show_pending=pending
                     />
                 }
@@ -101,7 +98,6 @@ fn BandTiles(
     estimates: Option<Option<DividendMaps>>,
     stocks: Vec<crate::api::dto::AssetBalance>,
     loading: bool,
-    #[prop(optional, into)] as_of: String,
     #[prop(optional)] show_pending: bool,
 ) -> impl IntoView {
     let market_value = merged
@@ -175,10 +171,7 @@ fn BandTiles(
         <UiSummaryBand
             primary_label=labels::MARKET_VALUE
             primary_value=market_text
-            date_note=DateNote {
-                as_of,
-                show_pending,
-            }
+            date_note=DateNote { show_pending }
             aux=AuxLine {
                 label: labels::VALUATION_PROFIT_LOSS.to_string(),
                 value: profit_text,

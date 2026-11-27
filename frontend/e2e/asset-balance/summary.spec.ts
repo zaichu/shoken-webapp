@@ -87,7 +87,7 @@ test('絞り込み中もKPIはAPIのsummaryではなく全保有分の合計の�
   await expect(kpi).toContainText('¥420,000');
 });
 
-test('評価額のそばは株価の日付だけを出し、取り込み日は出さない', async ({
+test('評価額のそばに取り込み日も時点も出さない', async ({
   page,
 }) => {
   await mockSession(page);
@@ -116,7 +116,7 @@ test('評価額のそばは株価の日付だけを出し、取り込み日は�
   await page.getByTestId('asset-kind-tab-stock').click();
 
   const band = page.getByTestId('asset-portfolio-summary');
-  await expect(band).toContainText(`株価 ${THIS_YEAR}/01/10 時点`);
+  await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(band).not.toContainText('（');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
@@ -154,7 +154,7 @@ test('取込の状態によらず帯に取込の行を出さない', async ({ pa
   await page.getByTestId('asset-kind-tab-stock').click();
 
   const band = page.getByTestId('asset-portfolio-summary');
-  await expect(band).toContainText(`株価 ${THIS_YEAR}/01/10 時点`);
+  await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
 });

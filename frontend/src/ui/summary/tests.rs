@@ -139,32 +139,10 @@ fn aux_visible_follows_label() {
 }
 
 #[test]
-fn date_note_text_combines_as_of_and_pending() {
-    let both = DateNote {
-        as_of: "基準日 2026/01/01".to_string(),
-        show_pending: true,
-    };
-    let text = super::date_note_text(&both);
+fn date_note_text_shows_pending_only() {
     assert_eq!(
-        text,
-        format!(
-            "基準日 2026/01/01・{}",
-            crate::ui::labels::PARTIAL_PENDING_UPDATE
-        )
-    );
-    assert_eq!(
-        super::date_note_text(&DateNote {
-            as_of: String::new(),
-            show_pending: true,
-        }),
+        super::date_note_text(&DateNote { show_pending: true }),
         crate::ui::labels::PARTIAL_PENDING_UPDATE.to_string()
-    );
-    assert_eq!(
-        super::date_note_text(&DateNote {
-            as_of: "基準日 2026/01/01".to_string(),
-            show_pending: false,
-        }),
-        "基準日 2026/01/01"
     );
     assert!(super::date_note_text(&DateNote::default()).is_empty());
 }
