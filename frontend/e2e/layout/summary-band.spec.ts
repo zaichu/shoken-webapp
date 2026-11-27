@@ -435,7 +435,14 @@ async function bandValueLineCounts(
   page: Page,
   selector: string,
 ): Promise<
-  Array<{ label: string; lines: number; fits: boolean; clear: boolean }>
+  Array<{
+    label: string;
+    lines: number;
+    fits: boolean;
+    clear: boolean;
+    numeralsInside: boolean;
+    textInside: boolean;
+  }>
 > {
   return page.evaluate((sel) => {
     const band = document.querySelector(sel);
@@ -472,9 +479,22 @@ async function bandValueLineCounts(
               rect.left >= ddRect.left - 1 && rect.right <= ddRect.right + 1
             );
           });
+        const textInside =
+          ddRect === undefined ||
+          numerals.every((target) => {
+            const range = document.createRange();
+            range.selectNodeContents(target);
+            const rect = range.getBoundingClientRect();
+            range.detach();
+            return (
+              rect.width <= 0 ||
+              (rect.left >= ddRect.left - 1 && rect.right <= ddRect.right + 1)
+            );
+          });
         return {
           label: (element.querySelector('dt')?.textContent ?? '').trim(),
           lines: Math.max(0, ...counts),
+          textInside,
           fits:
             ddRect === undefined ||
             (ddRect.left >= bandRect.left - 1 &&
@@ -578,6 +598,7 @@ for (const width of [1280, 390]) {
           expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
           expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
           expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
+          expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
         }
       }
       await page.goto('/assetbalance');
@@ -592,6 +613,7 @@ for (const width of [1280, 390]) {
             expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
             expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
             expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
+          expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
           }
         }
       }
@@ -607,6 +629,7 @@ for (const width of [1280, 390]) {
             expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
             expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
             expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
+          expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
           }
         }
       }
