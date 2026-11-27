@@ -430,6 +430,51 @@ function expectValuesNotOverlapped(boxes: ValueBox[]) {
   }
 }
 
+/// 帯の中の数値が何行に分かれているか。1行なら値は途中で改行していない
+async function bandValueLineCounts(
+  page: Page,
+  selector: string,
+): Promise<Array<{ label: string; lines: number; fits: boolean }>> {
+  return page.evaluate((sel) => {
+    const band = document.querySelector(sel);
+    if (!band) {
+      throw new Error(`帯が見つかりません: ${sel}`);
+    }
+    const bandRect = band.getBoundingClientRect();
+    return [...band.querySelectorAll('.summary-band-rows .summary-item')]
+      .map((item) => {
+        const element = item as HTMLElement;
+        const dd = element.querySelector('dd');
+        const ddRect = dd?.getBoundingClientRect();
+        const counts = [...element.querySelectorAll('.summary-value .numerals')]
+          .map((node) => {
+            const target = node as HTMLElement;
+            const rect = target.getBoundingClientRect();
+            if (rect.width <= 0) {
+              return 0;
+            }
+            const lineHeight = Number.parseFloat(
+              getComputedStyle(target).lineHeight,
+            );
+            if (!Number.isFinite(lineHeight) || lineHeight <= 0) {
+              return 0;
+            }
+            return Math.max(1, Math.round(rect.height / lineHeight));
+          })
+          .filter((count) => count > 0);
+        return {
+          label: (element.querySelector('dt')?.textContent ?? '').trim(),
+          lines: Math.max(0, ...counts),
+          fits:
+            ddRect === undefined ||
+            (ddRect.left >= bandRect.left - 1 &&
+              ddRect.right <= bandRect.right + 1),
+        };
+      })
+      .filter((row) => row.lines > 0);
+  }, selector);
+}
+
 for (const width of [1280, 390]) {
   test.describe(`幅 ${width}`, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 800 } });
@@ -495,6 +540,44 @@ for (const width of [1280, 390]) {
         await selectReceiptTab(page, tab);
         await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
         expectValuesNotOverlapped(await bandValueBoxes(page, RECEIPTS_BAND));
+      }
+    });
+
+    test('スマホの集計帯の値は途中で改行しない', async ({
+      page,
+      context,
+    }) => {
+      if (width !== 390) {
+        return;
+      }
+      await mockApi(context);
+      await page.goto('/');
+      await expect(page.getByTestId('home-overview')).toBeVisible();
+      {
+        const rows = await bandValueLineCounts(page, HOME_BAND);
+        expect(rows.length).toBeGreaterThan(0);
+        for (const row of rows) {
+          expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
+        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+        }
+      }
+      await page.goto('/assetbalance');
+      for (const tab of ['国内株式', '投資信託', 'すべて']) {
+        await page.getByRole('tab', { name: tab }).click();
+        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+        for (const row of await bandValueLineCounts(page, ASSET_BAND)) {
+          expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
+        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+        }
+      }
+      await page.goto('/receipts');
+      for (const tab of ['配当金', '国内株式', '投資信託']) {
+        await selectReceiptTab(page, tab);
+        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+        for (const row of await bandValueLineCounts(page, RECEIPTS_BAND)) {
+          expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
+        expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
+        }
       }
     });
 
