@@ -1538,6 +1538,13 @@
     }
   }
 
+  /* 題名は幅いっぱいまで伸びるため、札は画面左寄りで位置の安定したボタン左端から右へ出す */
+  @supports (position-anchor: --copy-popup) {
+    .dialog-title .copy-done-cursor {
+      left: anchor(left);
+    }
+  }
+
   /* 見た目を変えずに押せる範囲だけ 44px まで広げる。
      44px に満たない辺だけ ::after の透明な面で補う(100% が 44px 以上なら inset は 0 以上で何もしない)。
      横だけ足りないときは hit-area-44-x、縦だけ足りないときは hit-area-44-y を使う。

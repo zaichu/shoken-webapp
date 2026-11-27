@@ -43,6 +43,13 @@ export function domesticStocksFixture(userId: string) {
 export const LONG_FUND_NAME =
   '架空インデックス 全世界株式（オール・ワールド）・架空・バンガード・ファンド（全世界株式）長期積立専用アクティブ運用特別受益権（為替ヘッジなし）＜子ファンド組込型＞架空外国株式インデックスファンド＜購入・換金手数料なし＞シリーズ';
 
+// コピー完了の札の位置を確かめるモック。名前の長短を1行目の銘柄に差し替える
+export function domesticStocksWithName(userId: string, name: string) {
+  const rows = domesticStocksFixture(userId);
+  rows[0].security_name = name;
+  return rows;
+}
+
 export function mutualFundsFixture(userId: string) {
   const created_at = '2024-03-01T00:00:00Z';
   return [

@@ -3,7 +3,7 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
 use crate::ui::labels;
-use crate::ui::security_link::{SecurityCodeLink, SecurityLinkVariant};
+use crate::ui::security_link::{CopyableInstrumentName, SecurityCodeLink, SecurityLinkVariant};
 use leptos::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -201,6 +201,7 @@ pub fn DetailDialog(
     let head_name = name.clone();
     let footer_close = on_close.clone();
     let code_text = code.clone();
+    let code_for_copy = code.clone();
     let account_text = account.clone();
     let code_view = (!code_text.trim().is_empty()).then(|| code_text.clone());
     let account_view = (!account_text.trim().is_empty()).then_some(account_text.clone());
@@ -208,7 +209,14 @@ pub fn DetailDialog(
     view! {
         <DialogShell title=dialog_title on_close=on_close testid=panel_testid>
             <div class="detail-dialog-head">
-                <h2 class="dialog-title">{head_name}</h2>
+                <h2 class="dialog-title">
+                    // 行全体が1つのボタンのため、銘柄名のコピーは行が開くこのダイアログの題名で行う
+                    <CopyableInstrumentName
+                        name=head_name
+                        code=code_for_copy
+                        class="hit-area-44-y".to_string()
+                    />
+                </h2>
                 <p class="detail-dialog-badges">
                     {code_view
                         .map(|code| {
