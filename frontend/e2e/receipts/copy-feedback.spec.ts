@@ -1,0 +1,88 @@
+import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
+import { domesticStocksFixture } from '../fixtures/receipts-print';
+
+test.use({ viewport: { width: 1280, height: 900 } });
+
+test('銘柄名のコピーでカーソルの右上に完了の札が出る', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await mockSession(page);
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated(domesticStocksFixture(MOCK_USER.id).slice(0, 2)))),
+  );
+  await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ items: [] })),
+  );
+  await page.goto('/receipts');
+  await page.getByRole('tab', { name: '国内株式' }).click();
+  const table = page.getByRole('table');
+  await expect(table).toBeVisible();
+  const copyButton = table.getByRole('button', { name: /をコピー/ }).first();
+  await expect(copyButton).toBeVisible();
+  await copyButton.click();
+  // 押した名前は残したまま、カーソルの右上に札が出る
+  const popup = table.getByRole('status');
+  await expect(popup).toContainText('コピーしました');
+  // 札は押したボタンの右上に出る
+  const buttonBox = await copyButton.boundingBox();
+  const popupBox = await popup.boundingBox();
+  expect(buttonBox).not.toBeNull();
+  expect(popupBox).not.toBeNull();
+  if (buttonBox && popupBox) {
+    expect(
+      Math.abs(popupBox.y + popupBox.height - buttonBox.y),
+      '札の下端はボタンの上端',
+    ).toBeLessThanOrEqual(2);
+    expect(popupBox.x, '札はボタンの右側').toBeGreaterThanOrEqual(buttonBox.x);
+  }
+  // 連打しても古いタイマーが新しい表示を消さない
+  await page.waitForTimeout(1000);
+  await copyButton.click();
+  await page.waitForTimeout(1000);
+  await expect(table.getByRole('status')).toContainText('コピーしました');
+  // 札は数秒で消える
+  await expect(table.getByRole('status')).toHaveCount(0, { timeout: 10000 });
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  expect(clip).toBe('架空フィナンシャル・グループ(9907)');
+});
+
+test('コピー直後に画面を移ってもエラーにならない', async ({
+  page,
+  context,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await context.grantPermissions(['clipboard-write', 'clipboard-read']);
+  await mockSession(page);
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated(domesticStocksFixture(MOCK_USER.id).slice(0, 2)))),
+  );
+  await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+  await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ items: [] })),
+  );
+  await page.goto('/receipts');
+  await page.getByRole('tab', { name: '国内株式' }).click();
+  const table = page.getByRole('table');
+  await expect(table).toBeVisible();
+  await table.getByRole('button', { name: /をコピー/ }).first().click();
+  // 札が出てタイマーが動いている状態でアプリ内遷移する
+  await expect(table.getByRole('status')).toContainText('コピーしました');
+  await page.getByRole('link', { name: 'ホーム' }).first().click();
+  await expect(page).toHaveURL('/');
+  await page.waitForTimeout(3000);
+  expect(errors).toEqual([]);
+});

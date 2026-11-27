@@ -153,6 +153,20 @@ pub(crate) async fn try_copy_to_clipboard(text: String) -> bool {
     }
 }
 
+/// コピー成功時に押したボタンの右上へ2秒出す札。カーソルはボタンの上にあるため、
+/// ボタン基準の配置でカーソルの右上に出る。座標のインライン指定は使わない。
+#[component]
+pub(crate) fn CopyDonePopup(show: bool) -> impl IntoView {
+    view! {
+        {show
+            .then(|| view! {
+                <span role="status" class="copy-done-cursor">
+                    {labels::COPY_DONE}
+                </span>
+            })}
+    }
+}
+
 #[component]
 #[expect(
     clippy::needless_pass_by_value,
@@ -165,14 +179,43 @@ pub(crate) fn CopyableInstrumentName(
     let display = display_text(&name);
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
+    let copied = RwSignal::new(false);
+    // 連打時は世代で最新だけ消し、画面離脱後は生存フラグで更新しない
+    let epoch = RwSignal::new(0u32);
+    let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    on_cleanup({
+        let alive = alive.clone();
+        move || alive.store(false, std::sync::atomic::Ordering::Relaxed)
+    });
     view! {
         <Button
             variant=ButtonVariant::CopyName
             class="group"
             aria_label=aria_label
-            on_click=move |_| copy_to_clipboard(copy_text.clone())
+            on_click=move |_| {
+                let text = copy_text.clone();
+                let alive = alive.clone();
+                let now = epoch.get_untracked().wrapping_add(1);
+                epoch.set(now);
+                leptos::task::spawn_local(async move {
+                    let current =
+                        |now: u32| alive.load(std::sync::atomic::Ordering::Relaxed) && epoch.get_untracked() == now;
+                    if try_copy_to_clipboard(text).await {
+                        if current(now) {
+                            copied.set(true);
+                            gloo_timers::future::TimeoutFuture::new(2000).await;
+                            if current(now) {
+                                copied.set(false);
+                            };
+                        };
+                    } else if current(now) {
+                        copied.set(false);
+                    };
+                });
+            }
         >
             <span>{display}</span>
+            {move || view! { <CopyDonePopup show=copied.get() /> }}
             <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="12"
