@@ -180,8 +180,14 @@ pub(crate) fn CopyableInstrumentName(
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
     let copied = RwSignal::new(false);
-    // 連打で古いタイマーが新しい表示を消さないよう、世代で判別する
+    // 連打で古いタイマーが新しい表示を消さないよう世代で判別する。
+    // 画面を離れた後は alive が落ちるため、破棄済みの更新はしない
     let epoch = RwSignal::new(0u32);
+    let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    on_cleanup({
+        let alive = alive.clone();
+        move || alive.store(false, std::sync::atomic::Ordering::Relaxed)
+    });
     view! {
         <Button
             variant=ButtonVariant::CopyName
@@ -189,15 +195,22 @@ pub(crate) fn CopyableInstrumentName(
             aria_label=aria_label
             on_click=move |_| {
                 let text = copy_text.clone();
+                let alive = alive.clone();
                 let now = epoch.get_untracked().wrapping_add(1);
                 epoch.set(now);
                 leptos::task::spawn_local(async move {
+                    let current =
+                        |now: u32| alive.load(std::sync::atomic::Ordering::Relaxed) && epoch.get_untracked() == now;
                     if try_copy_to_clipboard(text).await {
-                        copied.set(true);
-                        gloo_timers::future::TimeoutFuture::new(2000).await;
-                        if epoch.get_untracked() == now {
-                            copied.set(false);
+                        if current(now) {
+                            copied.set(true);
+                            gloo_timers::future::TimeoutFuture::new(2000).await;
+                            if current(now) {
+                                copied.set(false);
+                            };
                         };
+                    } else if current(now) {
+                        copied.set(false);
                     };
                 });
             }
