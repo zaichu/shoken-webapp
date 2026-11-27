@@ -577,6 +577,7 @@ test('評価額のそばに取り込み日は出さない', async ({ page }) => 
 
   const band = page.getByTestId('home-overview');
   await expect(band).toHaveAttribute('aria-busy', 'false');
+  await expect(band).toContainText('¥');
   await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(band).not.toContainText('（');
@@ -618,6 +619,7 @@ test('取込の状態によらず評価額のそばに取り込み日は出さ�
 
   const band = page.getByTestId('home-overview');
   await expect(band).toHaveAttribute('aria-busy', 'false');
+  await expect(band).toContainText('¥');
   await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
