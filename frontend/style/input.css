@@ -1526,10 +1526,21 @@
 
   .copyable-name {
     @apply inline-flex min-h-6 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
+    anchor-name: --copy-popup;
   }
 
   .copy-icon {
     @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100;
+  }
+
+  /* カーソルの右上に出すコピー完了の札。カーソルはボタンの上にあるため
+     ボタンをアンカーに右上へ出す。表のスクロール枠の中でも切れない */
+  .copy-done-cursor {
+    @apply pointer-events-none z-50 rounded-md bg-ink px-2 py-1 text-xs font-bold whitespace-nowrap text-text-inverse shadow-md;
+    position: fixed;
+    position-anchor: --copy-popup;
+    bottom: anchor(top);
+    left: anchor(right);
   }
 
   /* 見た目を変えずに押せる範囲だけ 44px まで広げる。

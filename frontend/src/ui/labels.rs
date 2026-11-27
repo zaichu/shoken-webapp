@@ -614,6 +614,9 @@ pub fn copy_aria_label(text: &str) -> String {
     format!("{text} をコピー")
 }
 
+/// コピー成功時に押した場所へ一時的に出す反応
+pub const COPY_DONE: &str = "コピーしました";
+
 /// 配当情報に保有があるときの印
 pub const DIVIDEND_HELD_BADGE: &str = "保有銘柄";
 /// 配当情報で保有がないときの案内
