@@ -30,6 +30,11 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
   await copyButton.click();
   // 押した名前は残したまま、カーソルの右上に札が出る
   await expect(table.getByRole('status')).toContainText('コピーしました');
+  // 連打しても古いタイマーが新しい表示を消さない
+  await page.waitForTimeout(1000);
+  await copyButton.click();
+  await page.waitForTimeout(1500);
+  await expect(table.getByRole('status')).toContainText('コピーしました');
   // 札は数秒で消える
   await expect(table.getByRole('status')).toHaveCount(0, { timeout: 10000 });
   const clip = await page.evaluate(() => navigator.clipboard.readText());

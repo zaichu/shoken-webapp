@@ -180,6 +180,8 @@ pub(crate) fn CopyableInstrumentName(
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
     let copied = RwSignal::new(false);
+    // 連打で古いタイマーが新しい表示を消さないよう、世代で判別する
+    let epoch = RwSignal::new(0u32);
     view! {
         <Button
             variant=ButtonVariant::CopyName
@@ -187,11 +189,15 @@ pub(crate) fn CopyableInstrumentName(
             aria_label=aria_label
             on_click=move |_| {
                 let text = copy_text.clone();
+                let now = epoch.get_untracked().wrapping_add(1);
+                epoch.set(now);
                 leptos::task::spawn_local(async move {
                     if try_copy_to_clipboard(text).await {
                         copied.set(true);
                         gloo_timers::future::TimeoutFuture::new(2000).await;
-                        copied.set(false);
+                        if epoch.get_untracked() == now {
+                            copied.set(false);
+                        };
                     };
                 });
             }
