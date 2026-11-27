@@ -1534,9 +1534,10 @@
   }
 
   /* カーソルの右上に出すコピー完了の札。カーソルはボタンの上にあるため
-     ボタンをアンカーに右上へ出す。表のスクロール枠の中でも切れない */
+     ボタンをアンカーに右上へ出す。表のスクロール枠の中でも切れない。
+     地と文字は両テーマで固定し、コントラストを保つ */
   .copy-done-cursor {
-    @apply pointer-events-none z-50 rounded-md bg-ink px-2 py-1 text-xs font-bold whitespace-nowrap text-text-inverse shadow-md;
+    @apply pointer-events-none z-50 rounded-md bg-night px-2 py-1 text-xs font-bold whitespace-nowrap text-text-inverse shadow-md;
     position: fixed;
     position-anchor: --copy-popup;
     bottom: anchor(top);
