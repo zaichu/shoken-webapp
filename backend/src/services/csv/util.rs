@@ -433,6 +433,7 @@ mod tests {
         for (input, expected) in [
             ("1,234", dec!(1234)),
             ("500", dec!(500)),
+            ("100.0", dec!(100)),
             ("(500)", dec!(-500)),
             ("", Decimal::ZERO),
             ("-", Decimal::ZERO),

@@ -1266,7 +1266,7 @@ async fn bulk_create_respects_user_row_limit() {
         .expect("上限内なら成功");
 }
 
-/// #2290: `|` を含む異なる配当明細を別の取込として保存する。
+///  `|` を含む異なる配当明細を別の取込として保存する。
 /// 旧式 `md5(a || '|' || b ...)` では両組が同じ連結文字列になり、
 /// 先に保存した行のハッシュ件数によって後の明細がスキップされ得た。
 #[tokio::test]
@@ -1305,7 +1305,7 @@ async fn dividend_bulk_create_distinguishes_delimiter_collision() {
     );
 }
 
-/// #2290: 投信でも `|` を含む異なる明細を区別する (fund_name と dividends の境界)。
+///  投信でも `|` を含む異なる明細を区別する (fund_name と dividends の境界)。
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn mutualfund_bulk_create_distinguishes_delimiter_collision() {
@@ -1341,7 +1341,7 @@ async fn mutualfund_bulk_create_distinguishes_delimiter_collision() {
     );
 }
 
-/// #2290: 国内株式でも `|` を含む異なる明細を区別する。
+///  国内株式でも `|` を含む異なる明細を区別する。
 /// 銘柄コードは検証で `|` を許さないため `from_raw` でハッシュ層を直接検証する。
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
@@ -1380,9 +1380,9 @@ async fn domestic_stock_bulk_create_distinguishes_delimiter_collision() {
     );
 }
 
-/// #2290: 数値表記の差 (`100` と `100.0`) の扱いを検証する。
+///  数値表記の差 (`100` と `100.0`) の扱いを検証する。
 /// `numeric::text` はスケールを保持するため別ハッシュになり、別行として登録される。
-/// #2290 では区切り文字のみ修正し数値正規化は対象外のため、現行挙動を固定する。
+/// では区切り文字のみ修正し数値正規化は対象外のため、現行挙動を固定する。
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn dividend_bulk_create_numeric_notation_registers_separately() {
@@ -1486,7 +1486,7 @@ async fn old_style_dividend_import(
     .expect("old style import failed")
 }
 
-/// #2290 逆順の検証: 新Workerで書いた行を旧Worker相当が再取込しても増えない。
+/// 逆順の検証: 新Workerで書いた行を旧Worker相当が再取込しても増えない。
 /// 単一方式 (旧ハッシュを索引と保存に維持) のため、新Workerの書き込みは旧Workerの
 /// 数え方でも同一ハッシュに見える。逆順をテストし、新→旧の重複がないことを保証する。
 #[tokio::test]
@@ -1522,7 +1522,67 @@ async fn dividend_new_then_old_import_does_not_duplicate() {
     assert_eq!(count, 1, "新→旧でも二重登録されない");
 }
 
-/// #2290 元からの誤判定と新規の回帰の区別: 旧Worker相当は `|` 衝突する別内容Bを
+/// 同一明細の累積取込で採番に穴を作らない。新Workerで1件→同一2件と取り込むと
+/// 未保存分だけを詰めて振り直すため occurrence_index は 1,2 と詰まる。
+/// 穴があると旧Workerの件数数えとずれて再取込で欠落するため、
+/// 旧Worker相当で3件取り込んで3件目だけ増えることを確かめる。
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_cumulative_import_keeps_dense_numbering_for_old_worker() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let item = make_dividend_item("9971");
+
+    let first = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        std::slice::from_ref(&item),
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker import failed");
+    assert_eq!((first.inserted, first.skipped), (1, 0), "1件目が入る");
+
+    let second = dividend_svc::bulk_create(
+        &pool,
+        user_id,
+        &[item.clone(), item.clone()],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .expect("new worker re-import failed");
+    assert_eq!(
+        (second.inserted, second.skipped),
+        (1, 1),
+        "2件目は1件だけ増える"
+    );
+    let indices: Vec<i32> = db::query(
+        "SELECT occurrence_index FROM dividends WHERE user_id = $1 ORDER BY occurrence_index",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_all::<(i32,), _>(&pool)
+    .await
+    .expect("採番の確認に失敗")
+    .into_iter()
+    .map(|(index,)| index)
+    .collect();
+    assert_eq!(indices, vec![1, 2], "採番に穴がない: {indices:?}");
+
+    // 旧Worker相当で3件取り込むと、欠けていた3件目だけ増える(件数数えと番号が一致するため)
+    let inserted =
+        old_style_dividend_import(&pool, user_id, &[item.clone(), item.clone(), item]).await;
+    assert_eq!(inserted, 1, "旧Worker相当で3件目だけ増える");
+    let count: i64 = db::query_scalar(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("件数の確認に失敗");
+    assert_eq!(count, 3, "3件そろって欠落なし");
+}
+
+/// 元からの誤判定と新規の回帰の区別: 旧Worker相当は `|` 衝突する別内容Bを
 /// 同一ハッシュと見なして落とす (元からの誤判定。Bは保存されない)。
 /// 新Workerは内容列の突き合わせでBを区別して追加する (本PRの修正)。
 /// 旧の欠落を新が回復でき、再取込では増えない。
