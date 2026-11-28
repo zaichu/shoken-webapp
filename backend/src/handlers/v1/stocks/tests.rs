@@ -33,6 +33,16 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     .execute(&pool)
     .await
     .expect("テストデータ投入失敗");
+    crate::db::query(
+        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        vec![
+            crate::db::Bind::from("AB12"),
+            crate::db::Bind::from("架空エービー"),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("英字コードのテストデータ投入失敗");
 
     (pool, node)
 }
@@ -178,6 +188,20 @@ async fn test_search_stock() {
         (stock["code"].as_str(), stock["name"].as_str()),
         (Some("9931"), Some("テスト株式会社"))
     );
+
+    // 英字コードは保存値(半角大文字)で照合する。全角化したままでは一致しない
+    for (uri, expected) in [
+        ("/api/v1/stocks?query=AB12", ("AB12", "架空エービー")),
+        ("/api/v1/stocks?query=ab12", ("AB12", "架空エービー")),
+    ] {
+        let response = call(app.clone(), "GET", uri, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let stock = read_json(response).await;
+        assert_eq!(
+            (stock["code"].as_str(), stock["name"].as_str()),
+            (Some(expected.0), Some(expected.1))
+        );
+    }
 
     for (uri, expected_status) in [
         ("/api/v1/stocks?query=テスト", StatusCode::OK),

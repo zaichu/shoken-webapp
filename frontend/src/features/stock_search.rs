@@ -85,6 +85,13 @@ impl StockSearch {
         self.dispatch_search(SearchRequest::Stock(code));
     }
 
+    /// 失敗したリクエストの種類(単数/候補)を保ったまま再送する
+    fn retry_last(&self) {
+        if let Some(request) = self.search.input().get_untracked() {
+            self.dispatch_search(request);
+        }
+    }
+
     fn dispatch_search(&self, request: SearchRequest) {
         self.stock_code.set(request.query().to_string());
         self.fetch_generation
@@ -103,9 +110,16 @@ fn is_single_stock_query(query: &str) -> bool {
     if query.is_empty() {
         return false;
     }
-    if query.chars().any(|c| c.is_ascii_alphabetic()) {
+    if !query.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+        return false;
+    }
+    if query.contains('.') {
         // ドット付き(BRK.Bなど)は完全コードの可能性があるため単数APIへ
-        return query.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') && query.contains('.');
+        return true;
+    }
+    if query.chars().any(|c| c.is_ascii_alphabetic()) {
+        // 英字を含む4桁は実在コードの可能性があるため単数APIを先に試す
+        return query.len() == 4;
     }
     query.chars().all(|c| c.is_ascii_digit()) && query.len() >= 4
 }
@@ -131,7 +145,18 @@ pub fn use_stock_search() -> StockSearch {
                     api::fetch_stock(&code).await.map(SearchResult::Stock)
                 }
                 SearchRequest::Query(query) if is_single_stock_query(&query) => {
-                    api::fetch_stock(&query).await.map(SearchResult::Stock)
+                    // 完全一致らしい入力は単数APIを先に試し、外れたら候補にフォールバックする
+                    match api::fetch_stock(&query).await {
+                        ok @ Ok(_) => ok.map(SearchResult::Stock),
+                        Err(error) if is_not_found(&error) => ApiClient::read_client()
+                            .get_json::<StockCandidates>(
+                                "/api/v1/stocks/search",
+                                &[("query", &query)],
+                            )
+                            .await
+                            .map(SearchResult::Candidates),
+                        Err(error) => Err(error),
+                    }
                 }
                 SearchRequest::Query(query) => ApiClient::read_client()
                     .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &query)])

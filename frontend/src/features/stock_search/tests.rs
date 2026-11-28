@@ -13,10 +13,10 @@ fn submitted_codes_and_names_use_different_search_paths() {
 
 #[test]
 fn single_stock_path_only_for_complete_codes() {
-    for query in ["9905", "BRK.B"] {
+    for query in ["9905", "BRK.B", "993A"] {
         assert!(super::is_single_stock_query(query), "{query}");
     }
-    for query in ["", "99", "990", "TOYOTA", "架空", "9905 ", " 9905"] {
+    for query in ["", "99", "990", "TOYOTA", "架空", "9905 ", " 9905", "AB123"] {
         assert!(!super::is_single_stock_query(query), "{query}");
     }
     assert_eq!(super::search_path("99"), "/search?query=99");

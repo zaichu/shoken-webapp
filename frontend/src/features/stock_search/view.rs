@@ -282,12 +282,18 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
         <ListLoadError
             message=message
             on_retry=move || {
+                if stock_search.search.pending().get_untracked() {
+                    return;
+                }
                 let input = stock_search.stock_code.get_untracked();
                 let query = input.trim();
-                if !query.is_empty() && !stock_search.search.pending().get_untracked()
-                    && !super::navigate_to_search(query)
-                {
-                    stock_search.search_for(query.to_string());
+                if query.is_empty() {
+                    return;
+                }
+                // URLが変われば遷移先で取得し直す。変わらなければ
+                // 失敗したリクエストの種類(単数/候補)を保って再送する
+                if !super::navigate_to_search(query) {
+                    stock_search.retry_last();
                 }
             }
         />
