@@ -3,16 +3,20 @@ use rust_decimal::Decimal;
 use shared::dividend_per_share::DividendCacheStatus;
 use time::OffsetDateTime;
 
-/// キャッシュエントリの is_stale を判定する
-///
-/// pending は取得中のため stale_at が NULL でも is_stale = false とする。
-/// それ以外は stale_at が NULL または過去なら is_stale = true。
+pub(super) const FORECAST_TTL_SECS: i32 = 3 * 24 * 60 * 60;
+
 pub fn compute_is_stale(
     status: DividendCacheStatus,
+    fetched_at: Option<OffsetDateTime>,
     stale_at: Option<OffsetDateTime>,
     now: OffsetDateTime,
 ) -> bool {
-    status != DividendCacheStatus::Pending && stale_at.is_none_or(|t| t < now)
+    let forecast_expired = matches!(status, DividendCacheStatus::Ok | DividendCacheStatus::Zero)
+        && fetched_at.is_some_and(|fetched| {
+            now - fetched > time::Duration::seconds(i64::from(FORECAST_TTL_SECS))
+        });
+    status != DividendCacheStatus::Pending
+        && (stale_at.is_none_or(|deadline| deadline < now) || forecast_expired)
 }
 
 /// 決算サマリーから1株配当を抽出する
@@ -242,7 +246,33 @@ mod tests {
             (DividendCacheStatus::Ok, Some(now), false),
             (DividendCacheStatus::Ok, None, true),
         ] {
-            assert_eq!(compute_is_stale(status, stale_at, now), expected);
+            assert_eq!(compute_is_stale(status, None, stale_at, now), expected);
         }
+    }
+
+    #[test]
+    fn recent_forecasts_expire_before_the_stored_seven_day_deadline() {
+        let fetched = OffsetDateTime::UNIX_EPOCH;
+        let stored_deadline = fetched + time::Duration::days(7);
+        for status in [DividendCacheStatus::Ok, DividendCacheStatus::Zero] {
+            assert!(!compute_is_stale(
+                status,
+                Some(fetched),
+                Some(stored_deadline),
+                fetched + time::Duration::days(3)
+            ));
+            assert!(compute_is_stale(
+                status,
+                Some(fetched),
+                Some(stored_deadline),
+                fetched + time::Duration::days(3) + time::Duration::SECOND
+            ));
+        }
+        assert!(!compute_is_stale(
+            DividendCacheStatus::Error,
+            Some(fetched),
+            Some(stored_deadline),
+            fetched + time::Duration::days(4)
+        ));
     }
 }

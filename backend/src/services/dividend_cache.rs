@@ -184,16 +184,26 @@ pub async fn drain_refresh_queue(
     pool: &Db,
     jquants_client: &JQuantsClient,
 ) -> Result<usize, ApiError> {
-    // error 行は再試行間隔(429 cooldown または ERROR_RETRY_INTERVAL_SECS)が
-    // stale_at に入り、経過するまで対象外。pending 行は stale_at が NULL。
+    // 予想改定を早く拾うため、取得成功時だけ保存済み TTL に上限をかける。
     let codes: Vec<SecurityCode> = crate::db::query(
         r#"
-        SELECT security_code FROM dividend_per_share_cache
-        WHERE status = 'pending' OR stale_at < NOW()
-        ORDER BY stale_at ASC NULLS FIRST, updated_at ASC
+        SELECT security_code
+        FROM (
+            SELECT security_code, status, updated_at,
+                   CASE WHEN status IN ('ok', 'zero') AND stale_at IS NOT NULL
+                        THEN LEAST(stale_at, fetched_at + make_interval(secs => $2::integer))
+                        ELSE stale_at
+                   END AS refresh_at
+            FROM dividend_per_share_cache
+        ) AS cache
+        WHERE status = 'pending' OR refresh_at IS NULL OR refresh_at < NOW()
+        ORDER BY refresh_at ASC NULLS FIRST, updated_at ASC
         LIMIT $1
         "#,
-        vec![Bind::from(MAX_DRAIN_CODES_PER_RUN)],
+        vec![
+            Bind::from(MAX_DRAIN_CODES_PER_RUN),
+            Bind::from(logic::FORECAST_TTL_SECS),
+        ],
     )
     .fetch_all::<(SecurityCode,), _>(pool)
     .await?
@@ -272,7 +282,8 @@ fn build_batch_items<'a>(
 
     for code in codes {
         let cached_entry = cache_map.get(code.as_str());
-        let is_stale = cached_entry.is_none_or(|c| compute_is_stale(c.status, c.stale_at, now));
+        let is_stale =
+            cached_entry.is_none_or(|c| compute_is_stale(c.status, c.fetched_at, c.stale_at, now));
         if is_stale && refresh_seen.insert(code.as_str()) {
             refresh_codes.push(code.clone());
         }
