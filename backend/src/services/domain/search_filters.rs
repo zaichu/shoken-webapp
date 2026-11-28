@@ -48,13 +48,17 @@ fn parse_year_month_range(value: &str) -> Result<(Date, Date), ApiError> {
     Ok((start, end))
 }
 
-/// ILIKE の wildcard 文字（%, _, \）をリテラル扱いにエスケープしてから前後を % で囲む
-pub fn escape_like_pattern(token: &str) -> String {
-    let escaped = token
+/// LIKE の wildcard 文字（%, _, \）をリテラル扱いにエスケープする。前後の % は付けない
+pub fn escape_like_literal(token: &str) -> String {
+    token
         .replace('\\', "\\\\")
         .replace('%', "\\%")
-        .replace('_', "\\_");
-    format!("%{escaped}%")
+        .replace('_', "\\_")
+}
+
+/// ILIKE の wildcard 文字（%, _, \）をリテラル扱いにエスケープしてから前後を % で囲む
+pub fn escape_like_pattern(token: &str) -> String {
+    format!("%{}%", escape_like_literal(token))
 }
 
 /// `SearchQueryParams` の date 系フィールドを解析した中間表現
@@ -268,8 +272,8 @@ pub async fn fetch_if_included<T>(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{
-        DateAxisFilter, escape_like_pattern, fetch_if_included, parse_date_param,
-        parse_year_month_range, push_date_axis_filters, push_token_ilike_filters,
+        DateAxisFilter, escape_like_literal, escape_like_pattern, fetch_if_included,
+        parse_date_param, parse_year_month_range, push_date_axis_filters, push_token_ilike_filters,
         tokens_from_query, year_to_range,
     };
     use crate::db::QueryBuilder;
@@ -360,6 +364,13 @@ mod tests {
                 "value={invalid} は ValidationError になるべき"
             );
         }
+    }
+
+    #[test]
+    fn test_escape_like_literal_escapes_without_wrapping() {
+        assert_eq!(escape_like_literal("abc"), "abc");
+        assert_eq!(escape_like_literal("50%"), "50\\%");
+        assert_eq!(escape_like_literal("A_B"), "A\\_B");
     }
 
     #[test]

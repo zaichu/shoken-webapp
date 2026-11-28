@@ -1,7 +1,8 @@
 use crate::db::{Bind, Db};
 use crate::errors::ApiError;
-use crate::models::stock::Stock;
+use crate::models::stock::{Stock, StockCandidates};
 use crate::services::domain::search_filters;
+use shared::normalize::normalize_security_code;
 
 /// 検索クエリの半角英字を全角に統一する。
 /// 銘柄マスタの名前は全角英字を含むため、ユーザー入力の半角を補正して
@@ -14,14 +15,71 @@ fn halfwidth_to_fullwidth(c: char) -> char {
     }
 }
 
+struct CountedStock {
+    stock: Stock,
+    total: i64,
+}
+
+impl crate::db::FromRow for CountedStock {
+    fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
+        Ok(Self {
+            stock: Stock::from_row(row)?,
+            total: row.try_get("total")?,
+        })
+    }
+}
+
+/// 上限を超える全件数があれば切り詰め表示にする
+pub fn is_truncated(total: i64, limit: u16) -> bool {
+    total > i64::from(limit)
+}
+
+pub async fn search_candidates(
+    pool: &Db,
+    query: &str,
+    limit: u16,
+) -> Result<StockCandidates, ApiError> {
+    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
+    // コードは前方一致、名前は部分一致。escape_like_pattern は前後を % で囲むため
+    // コード側には囲みのない escape_like_literal を使う
+    let code_pattern = format!("{}%", search_filters::escape_like_literal(query));
+    let name_pattern = format!("%{}%", search_filters::escape_like_literal(&name));
+    let rows = crate::db::query_as::<CountedStock>(
+        r#"SELECT date, code, name, market_category, industry_category_33, industry_category_17,
+                  size_category, count(*) OVER () AS total
+           FROM stock
+           WHERE code LIKE $1 ESCAPE '\' OR name ILIKE $2 ESCAPE '\'
+           ORDER BY code LIMIT $3"#,
+        vec![
+            Bind::from(code_pattern),
+            Bind::from(name_pattern),
+            Bind::from(i64::from(limit)),
+        ],
+    )
+    .fetch_all(pool)
+    .await?;
+    let total = rows.first().map_or(0, |row| row.total);
+    let truncated = is_truncated(total, limit);
+    let items = rows.into_iter().map(|row| row.stock).collect();
+    Ok(StockCandidates {
+        items,
+        total,
+        truncated,
+    })
+}
+
 pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
-    let search_query: String = query.chars().map(halfwidth_to_fullwidth).collect();
-    let escaped = search_filters::escape_like_pattern(&search_query);
+    // 保存値は半角英数字のためコード照合には全角化を使わない
+    let code = normalize_security_code(query);
+    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
+    let escaped = search_filters::escape_like_pattern(&name);
     let stock = crate::db::query_as::<Stock>(
+        // コード完全一致を名前部分一致より優先する
         r#"SELECT date, code, name, market_category,
                   industry_category_33, industry_category_17, size_category
-           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\' LIMIT 1"#,
-        vec![Bind::from(search_query), Bind::from(escaped)],
+           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
+        vec![Bind::from(code), Bind::from(escaped)],
     )
     .fetch_optional(pool)
     .await?
@@ -34,6 +92,13 @@ pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_truncated_only_when_total_exceeds_limit() {
+        assert!(!is_truncated(0, 20));
+        assert!(!is_truncated(20, 20));
+        assert!(is_truncated(21, 20));
+    }
 
     #[test]
     fn test_halfwidth_to_fullwidth() {

@@ -6,7 +6,6 @@ use {
         Router,
         body::Body,
         http::{Request, StatusCode},
-        routing::get,
     },
     serde_json::Value,
     std::sync::Arc,
@@ -34,27 +33,128 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     .execute(&pool)
     .await
     .expect("テストデータ投入失敗");
+    crate::db::query(
+        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        vec![
+            crate::db::Bind::from("AB12"),
+            crate::db::Bind::from("架空エービー"),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("英字コードのテストデータ投入失敗");
+    crate::db::query(
+        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        vec![
+            crate::db::Bind::from("AB99"),
+            crate::db::Bind::from("株式会社ＡＢ12"),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("名前一致のテストデータ投入失敗");
 
     (pool, node)
 }
 
 fn setup_test_app(pool: &crate::db::Db) -> Router {
-    Router::new()
-        .route("/api/v1/stocks", get(search))
-        .with_state(crate::AppState {
-            pool: pool.clone(),
-            secrets: Arc::new(Secrets {
-                jquants_api_key: None,
-                google_client_id: None,
-                google_client_secret: None,
-                frontend_url: "http://localhost:8080".to_string(),
-                gmail_user: None,
-                gmail_app_password: None,
-            }),
-            config: Arc::new(crate::config::Config::default()),
-            google_oauth: None,
-            jquants_client: None,
-        })
+    crate::handlers::v1::stock_search_routes().with_state(crate::AppState {
+        pool: pool.clone(),
+        secrets: Arc::new(Secrets {
+            jquants_api_key: None,
+            google_client_id: None,
+            google_client_secret: None,
+            frontend_url: "http://localhost:8080".to_string(),
+            gmail_user: None,
+            gmail_app_password: None,
+        }),
+        config: Arc::new(crate::config::Config::default()),
+        google_oauth: None,
+        jquants_client: None,
+    })
+}
+
+#[tokio::test]
+async fn candidate_search_rejects_invalid_query_and_limit() {
+    let pool = crate::db::connect_pool_lazy("postgresql://postgres:postgres@localhost/postgres", 1)
+        .unwrap();
+    let app = setup_test_app(&pool);
+    let too_long = format!("query={}", "a".repeat(101));
+    for query in [
+        "query=",
+        "query=99&limit=0",
+        "query=99&limit=21",
+        "query=99&limit=-1",
+        &too_long,
+    ] {
+        let uri = format!("/api/v1/stocks/search?{query}");
+        let response = call(app.clone(), "GET", &uri, None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        // 抽出失敗でもJSONのErrorResponseを返す
+        let body = read_json(response).await;
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty()),
+            "{uri} はJSONのエラーを返す"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn candidate_search_matches_partial_names_and_code_prefixes() {
+    let (pool, _node) = setup_test_db().await;
+    crate::db::query(
+        "INSERT INTO stock (date, code, name, market_category)
+         SELECT CURRENT_DATE, code, name, 'プライム' FROM (VALUES
+            ('9930', '東西テストＡ%_'), ('9932', '南北テストＡXY'), ('9999', '架空工業'),
+            ('8993', '中部食品')
+         ) AS fixtures(code, name)
+         UNION ALL
+         SELECT CURRENT_DATE, code::text, '架空候補', 'スタンダード'
+         FROM generate_series(9900, 9929) AS code",
+        vec![],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let app = setup_test_app(&pool);
+    for (query, limit, expected, total) in [
+        (
+            "%E3%83%86%E3%82%B9%E3%83%88",
+            "&limit=2",
+            vec!["9930", "9931"],
+            3,
+        ),
+        ("993", "", vec!["9930", "9931", "9932"], 3),
+        ("A%25_", "", vec!["9930"], 1),
+        ("99%25", "", vec![], 0),
+        ("9998", "", vec![], 0),
+    ] {
+        let uri = format!("/api/v1/stocks/search?query={query}{limit}");
+        let response = call(app.clone(), "GET", &uri, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let result = read_json(response).await;
+        let codes: Vec<_> = result["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["code"].as_str().unwrap())
+            .collect();
+        assert_eq!(codes, expected);
+        assert_eq!(result["total"], total);
+        assert_eq!(result["truncated"], total > codes.len());
+    }
+    let response = call(app, "GET", "/api/v1/stocks/search?query=99", None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let result = read_json(response).await;
+    assert_eq!(result["total"], 34);
+    assert_eq!(result["truncated"], true);
+    let items = result["items"].as_array().unwrap();
+    assert_eq!(items.len(), 20);
+    assert_eq!(items[0]["code"], "9900");
+    assert_eq!(items[19]["code"], "9919");
 }
 
 async fn call(
@@ -98,6 +198,20 @@ async fn test_search_stock() {
         (stock["code"].as_str(), stock["name"].as_str()),
         (Some("9931"), Some("テスト株式会社"))
     );
+
+    // 英字コードは保存値(半角大文字)で照合する。全角化したままでは一致しない
+    for (uri, expected) in [
+        ("/api/v1/stocks?query=AB12", ("AB12", "架空エービー")),
+        ("/api/v1/stocks?query=ab12", ("AB12", "架空エービー")),
+    ] {
+        let response = call(app.clone(), "GET", uri, None).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let stock = read_json(response).await;
+        assert_eq!(
+            (stock["code"].as_str(), stock["name"].as_str()),
+            (Some(expected.0), Some(expected.1))
+        );
+    }
 
     for (uri, expected_status) in [
         ("/api/v1/stocks?query=テスト", StatusCode::OK),

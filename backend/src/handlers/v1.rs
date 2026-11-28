@@ -117,7 +117,9 @@ pub fn data_routes() -> Router<AppState> {
 
 /// 銘柄検索 v1 ルート（stock_search_limiter 対象、未認証）
 pub fn stock_search_routes() -> Router<AppState> {
-    Router::new().route("/api/v1/stocks", get(stocks::search))
+    Router::new()
+        .route("/api/v1/stocks", get(stocks::search))
+        .route("/api/v1/stocks/search", get(stocks::search_candidates))
 }
 
 /// CSV アップロード系 v1 ルート（csv_limiter 対象）
@@ -244,6 +246,13 @@ mod tests {
         assert_ne!(status, StatusCode::UNAUTHORIZED);
         assert_ne!(status, StatusCode::NOT_FOUND);
         assert_ne!(status, StatusCode::METHOD_NOT_ALLOWED);
+    }
+
+    #[tokio::test]
+    async fn stock_candidates_route_validates_anonymous_queries() {
+        let router = stock_search_routes().with_state(make_test_state());
+        let status = check_status(router, Method::GET, "/api/v1/stocks/search?query=").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     /// 本番ルートに POST /api/v1/stocks が存在しないことを固定する

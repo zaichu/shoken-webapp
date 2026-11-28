@@ -1,10 +1,10 @@
 use crate::errors::{ApiError, ErrorResponse};
 use crate::models::common;
-use crate::models::stock::Stock;
+use crate::models::stock::{Stock, StockCandidates};
 use crate::services::stock as stock_service;
 use crate::state::AppState;
 use axum::{
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Json},
 };
@@ -21,14 +21,18 @@ pub struct StockSearchQuery {
 
 impl Validate for StockSearchQuery {
     fn validate(&self) -> Result<(), ValidationErrors> {
-        let mut errors = ValidationErrors::new();
-        // 上限100は `Stock.name` の上限に合わせる（それより長い文字列は一致し得ない）
-        common::validate_length_field(&mut errors, "query", &self.query, Some(1), Some(100));
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+        validate_query(&self.query)
+    }
+}
+
+fn validate_query(query: &str) -> Result<(), ValidationErrors> {
+    let mut errors = ValidationErrors::new();
+    // 上限100は銘柄マスタの名前の上限に合わせる。
+    common::validate_length_field(&mut errors, "query", query, Some(1), Some(100));
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors)
     }
 }
 
@@ -57,6 +61,47 @@ pub async fn search(
     })?;
     let stock = stock_service::search(&state.pool, &params.query).await?;
     Ok((StatusCode::OK, Json(stock)))
+}
+
+const MAX_CANDIDATES: u16 = 20;
+
+#[derive(Deserialize)]
+pub struct StockCandidatesQuery {
+    query: String,
+    limit: Option<u16>,
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/stocks/search",
+    operation_id = "v1_stock_search_candidates",
+    params(
+        ("query" = String, Query, min_length = 1, max_length = 100, description = "銘柄コードの先頭または銘柄名の一部"),
+        ("limit" = Option<u16>, Query, minimum = 1, maximum = 20, description = "候補の表示上限（既定20）")
+    ),
+    responses(
+        (status = 200, description = "銘柄コード順の候補と総件数を返す", body = StockCandidates),
+        (status = 400, description = "検索クエリが不正", body = ErrorResponse),
+        (status = 429, description = "リクエストが多すぎる", body = ErrorResponse),
+    )
+)]
+pub async fn search_candidates(
+    State(state): State<AppState>,
+    query: Result<Query<StockCandidatesQuery>, QueryRejection>,
+) -> Result<Json<StockCandidates>, ApiError> {
+    // 抽出失敗(query欠落・型不正)もJSONのErrorResponseで返す
+    let Query(params) =
+        query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
+    validate_query(&params.query)
+        .map_err(|error| ApiError::Validation(format!("{error}").replace('\n', ", ")))?;
+    let limit = params.limit.unwrap_or(MAX_CANDIDATES);
+    if !(1..=MAX_CANDIDATES).contains(&limit) {
+        return Err(ApiError::Validation(format!(
+            "limit は1〜{MAX_CANDIDATES}で指定してください"
+        )));
+    }
+    let candidates = stock_service::search_candidates(&state.pool, &params.query, limit).await?;
+    Ok(Json(candidates))
 }
 
 #[cfg(test)]

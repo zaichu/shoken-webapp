@@ -2,6 +2,46 @@ use super::*;
 use crate::api::dto::SessionUser;
 use crate::session::SessionStore;
 
+#[test]
+fn submitted_codes_and_names_use_different_search_paths() {
+    assert_eq!(super::search_path("9905"), "/search?code=9905");
+    assert_eq!(
+        super::search_path("架空"),
+        format!("/search?query={}", urlencoding::encode("架空"))
+    );
+}
+
+#[test]
+fn single_stock_path_only_for_complete_codes() {
+    for query in ["9905", "BRK.B", "993A"] {
+        assert!(super::is_single_stock_query(query), "{query}");
+    }
+    for query in ["", "99", "990", "TOYOTA", "架空", "9905 ", " 9905", "AB123"] {
+        assert!(!super::is_single_stock_query(query), "{query}");
+    }
+    assert_eq!(super::search_path("99"), "/search?query=99");
+    assert_eq!(super::search_path("TOYOTA"), "/search?query=TOYOTA");
+}
+
+#[test]
+fn exact_code_hit_compares_normalized_codes() {
+    fn stock_with(code: &str) -> super::Stock {
+        super::Stock {
+            code: code.to_string(),
+            name: "テスト".to_string(),
+            date: String::new(),
+            market_category: String::new(),
+            industry_category_33: None,
+            industry_category_17: None,
+            size_category: None,
+        }
+    }
+    assert!(super::is_exact_code_hit("AB12", &stock_with("AB12")));
+    assert!(super::is_exact_code_hit("ab12", &stock_with("AB12")));
+    assert!(!super::is_exact_code_hit("AB99", &stock_with("AB12")));
+    assert!(!super::is_exact_code_hit("9905", &stock_with("AB12")));
+}
+
 fn user(id: &str) -> SessionUser {
     SessionUser {
         id: id.to_string(),
@@ -51,11 +91,50 @@ fn stock(code: &str) -> Stock {
     }
 }
 
-fn search_with(value: Option<Result<Stock, ApiError>>) -> Action<String, Result<Stock, ApiError>> {
-    Action::new_local_with_value(value, |query: &String| {
-        let query = query.clone();
-        async move { Ok(stock(&query)) }
+fn search_with(
+    value: Option<Result<SearchResult, ApiError>>,
+) -> Action<super::SearchRequest, Result<SearchResult, ApiError>> {
+    Action::new_local_with_value(value, |request: &super::SearchRequest| {
+        let request = request.clone();
+        async move {
+            Ok(match request {
+                super::SearchRequest::Stock(code) => SearchResult::Stock(stock(&code)),
+                super::SearchRequest::Query(query) => SearchResult::Stock(stock(&query)),
+            })
+        }
     })
+}
+
+#[test]
+fn candidate_response_keeps_items_and_total_without_selecting_a_stock() {
+    let owner = Owner::new();
+    owner.with(|| {
+        for items in [vec![], vec![stock("9904"), stock("9905")]] {
+            let session = SessionStore::new();
+            let generation = session.generation.get_untracked();
+            let candidate_count = items.len();
+            let search = StockSearch {
+                stock_code: RwSignal::new("架空".to_string()),
+                search: search_with(Some(Ok(SearchResult::Candidates(StockCandidates {
+                    items,
+                    total: if candidate_count == 0 { 0 } else { 25 },
+                    truncated: candidate_count > 0,
+                })))),
+                has_invalid_code_param: false,
+                last_request: RwSignal::new(None),
+                fetch_generation: RwSignal::new(generation),
+                session,
+            };
+            let candidates = search.candidates().unwrap();
+            assert_eq!(candidates.items.len(), candidate_count);
+            assert_eq!(candidates.total, if candidate_count == 0 { 0 } else { 25 });
+            assert_eq!(candidates.truncated, candidate_count > 0);
+            assert!(search.stock_data().is_none());
+            assert!(search.error_message().is_none());
+            search.fetch_generation.set(generation.next());
+            assert!(search.candidates().is_none());
+        }
+    });
 }
 
 #[test]
@@ -69,12 +148,13 @@ fn stock_data_and_error_message_follow_result_and_generation() {
 
         let ok = StockSearch {
             stock_code: RwSignal::new(String::new()),
-            search: search_with(Some(Ok(stock("9904")))),
+            search: search_with(Some(Ok(SearchResult::Stock(stock("9904"))))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };
-        ok.search_by_code("9904".to_string());
+        ok.search_for("9904".to_string());
         assert_eq!(ok.stock_code.get_untracked(), "9904");
         assert_eq!(
             ok.stock_data().map(|stock| stock.code),
@@ -92,6 +172,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
                 server_message: Some("取得失敗".to_string()),
             }))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -105,6 +186,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             stock_code: RwSignal::new(String::new()),
             search: search_with(Some(Err(ApiError::http(404)))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };

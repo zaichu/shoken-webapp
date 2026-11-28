@@ -3,6 +3,13 @@ pub use shared::common::{FacetOption, SearchFacets};
 pub use shared::common::{MessageResponse, PaginatedSearchResponse, SessionUser, Stock};
 pub use shared::csv_import::{CsvPreviewResponse, CsvUploadResponse};
 pub use shared::csv_kind_stats::CsvKindStatsResponse;
+
+#[derive(Clone, serde::Deserialize)]
+pub struct StockCandidates {
+    pub items: Vec<Stock>,
+    pub total: u64,
+    pub truncated: bool,
+}
 pub use shared::domain::{
     AssetBalance, AssetBalanceSummary, Dividend, DividendSummary, DomesticStock,
     DomesticStockSummary, FundBalance, FundBalanceSummary, FundPriceSource, Mutualfund,
