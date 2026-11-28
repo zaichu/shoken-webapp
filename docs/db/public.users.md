@@ -16,6 +16,8 @@ Google 認証のユーザー
 | updated_at | timestamp with time zone | now() | false |  |  |  |
 | login_notify_enabled | boolean | true | false |  |  | 新しい端末・場所変化のログイン通知を受け取るか |
 | picture_url | varchar(2048) |  | true |  |  | Google プロフィール画像の URL(googleusercontent の https のみ。未設定・他ホストは NULL) |
+| last_login_at | timestamp with time zone |  | true |  |  |  |
+| dormant_warned_at | timestamp with time zone |  | true |  |  |  |
 
 ## Constraints
 
@@ -30,6 +32,12 @@ Google 認証のユーザー
 | ---- | ---------- |
 | users_pkey | CREATE UNIQUE INDEX users_pkey ON public.users USING btree (id) |
 | users_google_id_key | CREATE UNIQUE INDEX users_google_id_key ON public.users USING btree (google_id) |
+
+## Triggers
+
+| Name | Definition |
+| ---- | ---------- |
+| clear_dormant_warning_on_login | CREATE TRIGGER clear_dormant_warning_on_login BEFORE UPDATE OF last_login_at ON public.users FOR EACH ROW EXECUTE FUNCTION clear_dormant_warning_on_login() |
 
 ## Relations
 
@@ -57,6 +65,8 @@ erDiagram
   timestamp_with_time_zone updated_at
   boolean login_notify_enabled
   varchar_2048_ picture_url
+  timestamp_with_time_zone last_login_at
+  timestamp_with_time_zone dormant_warned_at
 }
 "public.sessions" {
   uuid id

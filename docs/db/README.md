@@ -8,7 +8,7 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
-| [public.users](public.users.md) | 8 | Google 認証のユーザー | BASE TABLE |
+| [public.users](public.users.md) | 10 | Google 認証のユーザー | BASE TABLE |
 | [public.sessions](public.sessions.md) | 7 | ログインセッション | BASE TABLE |
 | [public.login_events](public.login_events.md) | 9 | ログインの記録(端末IDはハッシュのみ。IPは保存しない) | BASE TABLE |
 | [public.admin_login_views](public.admin_login_views.md) | 3 | 管理者によるログイン一覧の閲覧監査（閲覧者と日時のみ） | BASE TABLE |
@@ -55,6 +55,8 @@ erDiagram
   timestamp_with_time_zone updated_at
   boolean login_notify_enabled
   varchar_2048_ picture_url
+  timestamp_with_time_zone last_login_at
+  timestamp_with_time_zone dormant_warned_at
 }
 "public.sessions" {
   uuid id

@@ -231,6 +231,12 @@ async fn rotate_session_via_function(
     )
     .execute(&mut *tx)
     .await?;
+    crate::db::query(
+        "UPDATE public.users SET last_login_at = now() WHERE id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&mut *tx)
+    .await?;
 
     Ok(token)
 }
