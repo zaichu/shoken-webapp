@@ -160,6 +160,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0135_drop_updated_at_columns",
         include_str!("../../migrations/0135_drop_updated_at_columns.sql"),
     ),
+    (
+        "0136_dormant_user_activity",
+        include_str!("../../migrations/0136_dormant_user_activity.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版
