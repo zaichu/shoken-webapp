@@ -44,6 +44,11 @@ impl crate::db::FromRow for CountedStock {
     }
 }
 
+/// 上限を超える全件数があれば切り詰め表示にする
+pub fn is_truncated(total: i64, limit: u16) -> bool {
+    total > i64::from(limit)
+}
+
 pub async fn search_candidates(
     pool: &Db,
     query: &str,
@@ -69,7 +74,7 @@ pub async fn search_candidates(
     .fetch_all(pool)
     .await?;
     let total = rows.first().map_or(0, |row| row.total);
-    let truncated = total > i64::from(limit);
+    let truncated = is_truncated(total, limit);
     let items = rows.into_iter().map(|row| row.stock).collect();
     Ok(StockCandidates {
         items,
@@ -82,6 +87,13 @@ pub async fn search_candidates(
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_truncated_only_when_total_exceeds_limit() {
+        assert!(!is_truncated(0, 20));
+        assert!(!is_truncated(20, 20));
+        assert!(is_truncated(21, 20));
+    }
 
     #[test]
     fn test_halfwidth_to_fullwidth() {
