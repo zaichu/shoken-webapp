@@ -342,6 +342,53 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   await expect(first).toBeVisible();
 });
 
+test('存在しないコードの自由入力は候補検索に切り替わる', async ({ page }) => {
+  await mockSession(page);
+  await page.route(ROUTES.stock, (route) => {
+    if (route.request().url().includes('query=9990')) {
+      return route.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'not found' }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(MOCK_STOCK),
+    });
+  });
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({
+      json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
+    }),
+  );
+  await page.route(ASSET_ROUTES.assetBalances, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], total: 0, page: 1, per_page: 0 }),
+    }),
+  );
+  await page.route(ASSET_ROUTES.dividendBatch, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
+  );
+
+  await page.goto('/search');
+  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9990');
+  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  // 単数APIの404から候補検索へ切り替わり、一覧が出る
+  const first = page.getByRole('link', { name: /架空ゲーム.*9905.*プライム/ });
+  await expect(first).toBeVisible();
+  await first.click();
+  await expect(page).toHaveURL('/search?code=9905');
+  await expect(page.getByText('架空ゲーム')).toBeVisible();
+});
+
 test('保有一覧の取得失敗は再試行できる', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
@@ -398,6 +445,10 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
       contentType: 'application/json',
       body: JSON.stringify({ error: 'not found' }),
     }),
+  );
+  // ?code= の404後は候補検索に切り替わる。未収録のため空で返る
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [], total: 0, truncated: false } }),
   );
   await page.route(ASSET_ROUTES.assetBalances, (route) =>
     route.fulfill({

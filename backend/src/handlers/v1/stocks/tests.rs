@@ -43,6 +43,16 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     .execute(&pool)
     .await
     .expect("英字コードのテストデータ投入失敗");
+    crate::db::query(
+        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        vec![
+            crate::db::Bind::from("AB99"),
+            crate::db::Bind::from("株式会社ＡＢ12"),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("名前一致のテストデータ投入失敗");
 
     (pool, node)
 }

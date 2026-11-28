@@ -37,6 +37,7 @@ impl SearchRequest {
 pub struct StockSearch {
     pub stock_code: RwSignal<String>,
     search: Action<SearchRequest, Result<SearchResult, ApiError>>,
+    last_request: RwSignal<Option<SearchRequest>>,
     pub has_invalid_code_param: bool,
     fetch_generation: RwSignal<Generation>,
     session: crate::session::SessionStore,
@@ -87,12 +88,14 @@ impl StockSearch {
 
     /// 失敗したリクエストの種類(単数/候補)を保ったまま再送する
     fn retry_last(&self) {
-        if let Some(request) = self.search.input().get_untracked() {
+        if let Some(request) = self.last_request.get_untracked() {
             self.dispatch_search(request);
         }
     }
 
     fn dispatch_search(&self, request: SearchRequest) {
+        // Action::input() は完了後に消えるため再試行用に保持する
+        self.last_request.set(Some(request.clone()));
         self.stock_code.set(request.query().to_string());
         self.fetch_generation
             .set(self.session.generation.get_untracked());
@@ -141,9 +144,17 @@ pub fn use_stock_search() -> StockSearch {
         let request = request.clone();
         async move {
             match request {
-                SearchRequest::Stock(code) => {
-                    api::fetch_stock(&code).await.map(SearchResult::Stock)
-                }
+                // ?code= や候補選択など明示的なコード指定は単数APIで直接引く。
+                // 見つからなければ候補に切り替える。候補が空なら
+                // holding付きのNotFoundになり未収録の保有銘柄も辿れる
+                SearchRequest::Stock(code) => match api::fetch_stock(&code).await {
+                    ok @ Ok(_) => ok.map(SearchResult::Stock),
+                    Err(error) if is_not_found(&error) => ApiClient::read_client()
+                        .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &code)])
+                        .await
+                        .map(SearchResult::Candidates),
+                    Err(error) => Err(error),
+                },
                 SearchRequest::Query(query) if is_single_stock_query(&query) => {
                     // 完全一致らしい入力は単数APIを先に試し、外れたら候補にフォールバックする
                     match api::fetch_stock(&query).await {
@@ -168,6 +179,7 @@ pub fn use_stock_search() -> StockSearch {
     let stock_search = StockSearch {
         stock_code,
         search,
+        last_request: RwSignal::new(None),
         has_invalid_code_param,
         fetch_generation,
         session,

@@ -15,25 +15,6 @@ fn halfwidth_to_fullwidth(c: char) -> char {
     }
 }
 
-pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
-    // コード照合は大文字化・空白除去のみ行う。保存値は半角英数字のため、
-    // 名前検索用の全角化をコードに使うと英字コードが一致しなくなる
-    let code = normalize_security_code(query);
-    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
-    let escaped = search_filters::escape_like_pattern(&name);
-    let stock = crate::db::query_as::<Stock>(
-        r#"SELECT date, code, name, market_category,
-                  industry_category_33, industry_category_17, size_category
-           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\' LIMIT 1"#,
-        vec![Bind::from(code), Bind::from(escaped)],
-    )
-    .fetch_optional(pool)
-    .await?
-    .ok_or(ApiError::NotFound)?;
-
-    Ok(stock)
-}
-
 struct CountedStock {
     stock: Stock,
     total: i64,
@@ -85,6 +66,29 @@ pub async fn search_candidates(
         total,
         truncated,
     })
+}
+
+pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
+    // コード照合は大文字・空白除去のみ行う。保存値は半角英数字のため、
+    // 名前検索用の全角化をコードに使うと英字コードが一致しない
+    // コード照合は大文字化・空白除去のみ行う。保存値は半角英数字のため、
+    // 名前検索用の全角化をコードに使うと英字コードが一致しなくなる
+    let code = normalize_security_code(query);
+    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
+    let escaped = search_filters::escape_like_pattern(&name);
+    let stock = crate::db::query_as::<Stock>(
+        // コード完全一致を名前部分一致より優先する
+        r#"SELECT date, code, name, market_category,
+                  industry_category_33, industry_category_17, size_category
+           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
+        vec![Bind::from(code), Bind::from(escaped)],
+    )
+    .fetch_optional(pool)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    Ok(stock)
 }
 
 #[cfg(test)]

@@ -200,8 +200,10 @@ fn SearchPageBody(
         }}
         {move || {
             if let Some(candidates) = stock_search.candidates() {
+                // 候補が空でも行の方で銘柄コードが分かるときは保有情報を出す。
+                // ?code= 直開きでマスタ未収録の保有銘柄を開いたときのため
                 return if candidates.items.is_empty() {
-                    view! { <NotFoundBody holding=None dividends=dividends /> }.into_any()
+                    view! { <NotFoundBody holding=holding_group.get() dividends=dividends /> }.into_any()
                 } else {
                     view! { <CandidatesBody candidates=candidates /> }.into_any()
                 };

@@ -102,6 +102,7 @@ fn candidate_response_keeps_items_and_total_without_selecting_a_stock() {
                     truncated: candidate_count > 0,
                 })))),
                 has_invalid_code_param: false,
+                last_request: RwSignal::new(None),
                 fetch_generation: RwSignal::new(generation),
                 session,
             };
@@ -130,6 +131,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             stock_code: RwSignal::new(String::new()),
             search: search_with(Some(Ok(SearchResult::Stock(stock("9904"))))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -151,6 +153,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
                 server_message: Some("取得失敗".to_string()),
             }))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -164,6 +167,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             stock_code: RwSignal::new(String::new()),
             search: search_with(Some(Err(ApiError::http(404)))),
             has_invalid_code_param: false,
+            last_request: RwSignal::new(None),
             fetch_generation: RwSignal::new(generation),
             session,
         };
