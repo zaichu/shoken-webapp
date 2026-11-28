@@ -315,6 +315,15 @@ fn annual_forecast_uses_per_share_and_shares() {
     let kpi = annual_dividend_forecast(&stocks, &maps);
     assert_eq!(kpi.total_annual_dividends, Some(5_000.0));
     assert_eq!(kpi.dividend_yield, Some(10.0));
+    maps.fund_distributions = Decimal::from(7_000);
+    assert_eq!(
+        annual_dividend_forecast(&stocks, &maps).total_annual_dividends,
+        Some(12_000.0)
+    );
+    assert_eq!(
+        annual_dividend_forecast(&[], &maps).total_annual_dividends,
+        Some(7_000.0)
+    );
     assert!(!has_pending_estimate(&maps));
     maps.status
         .insert("3333".to_string(), "pending".to_string());

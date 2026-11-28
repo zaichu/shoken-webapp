@@ -2,6 +2,45 @@ use super::*;
 use crate::testing;
 
 #[test]
+fn fund_receipts_add_to_stocks_by_settlement_date_and_security() {
+    let row = |code, product, date, gross| {
+        serde_json::from_value(serde_json::json!({
+            "id": "00000000-0000-0000-0000-000000000001", "product": product,
+            "security_code": code, "security_name": "架空銘柄", "account": "特定",
+            "settlement_date": date, "unit_price": 0, "shares": 1,
+            "dividends_before_tax": gross, "taxes": 0, "net_amount_received": gross,
+            "created_at": "2026-11-28T00:00:00Z"
+        }))
+        .unwrap()
+    };
+    let rows = [
+        row("9901", "投資信託", "2025-11-28", 100),
+        row("9901", "投資信託", "2026-11-28", 200),
+        row("9902", "投資信託", "2026-10-10", 400),
+        row("9901", "投資信託", "2025-11-27", 800),
+        row("9901", "投資信託", "2026-11-29", 800),
+        row("9903", "国内株式", "2026-11-28", 800),
+    ];
+    let by_code = fund_distributions_by_code(&rows, "2025-11-28", "2026-11-28");
+    assert_eq!(by_code["9901"], 300.into());
+    assert_eq!(by_code["9902"], 400.into());
+    assert_eq!(by_code.len(), 2);
+    assert_eq!(
+        combine_annual_forecast(Some(1_000.0), by_code.values().copied().sum()),
+        Some(1_700.0)
+    );
+    assert_eq!(
+        combine_annual_forecast(None, by_code.values().copied().sum()),
+        Some(700.0)
+    );
+    assert_eq!(
+        combine_annual_forecast(Some(1_000.0), Decimal::ZERO),
+        Some(1_000.0)
+    );
+    assert_eq!(combine_annual_forecast(None, Decimal::ZERO), None);
+}
+
+#[test]
 fn pending_max_retries_saturates_for_huge_holdings() {
     assert_eq!(dividend_pending_max_retries(0), DIVIDEND_BASE_RETRIES);
     assert_eq!(

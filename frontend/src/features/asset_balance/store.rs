@@ -141,8 +141,14 @@ pub(crate) async fn poll_dividend_maps(
             && data_ops.with_untracked(|ops| ops.is_current_poll(poll_rev))
     };
     let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
+    let fund_distributions = dividend_per_share::fetch_fund_distributions()
+        .await
+        .unwrap_or_default();
+    if is_current() {
+        dividends.update(|maps| maps.fund_distributions = fund_distributions);
+    }
     let mut succeeded = false;
-    loop {
+    while !codes.is_empty() {
         if !is_current() {
             break;
         }
@@ -152,7 +158,8 @@ pub(crate) async fn poll_dividend_maps(
         )
         .await
         {
-            let (maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
+            let (mut maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
+            maps.fund_distributions = fund_distributions;
             if is_current() {
                 apply_dividend_maps(&balances, &dividends, generation, maps);
                 succeeded = true;
@@ -176,6 +183,7 @@ pub(crate) async fn poll_dividend_maps(
             generation,
             dividend_per_share::DividendMaps {
                 responded: true,
+                fund_distributions,
                 ..dividend_per_share::DividendMaps::default()
             },
         );
@@ -345,13 +353,11 @@ pub(crate) fn load_asset_balances(
                 }
                 // ポーリング結果はマップ全体を置き換えるため、保存済み銘柄で取り直す
                 let poll_codes = codes;
-                if !poll_codes.is_empty() {
-                    data_ops.update(DataOps::next_poll_rev);
-                    let poll_rev = data_ops.with_untracked(|ops| ops.poll_rev);
-                    leptos::task::spawn_local(poll_dividend_maps(
-                        session, generation, poll_codes, balances, dividends, data_ops, poll_rev,
-                    ));
-                }
+                data_ops.update(DataOps::next_poll_rev);
+                let poll_rev = data_ops.with_untracked(|ops| ops.poll_rev);
+                leptos::task::spawn_local(poll_dividend_maps(
+                    session, generation, poll_codes, balances, dividends, data_ops, poll_rev,
+                ));
             }
         }
     });

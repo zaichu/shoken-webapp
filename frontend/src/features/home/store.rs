@@ -270,13 +270,6 @@ fn build_home_overview(session: SessionStore) -> HomeOverviewData {
             }
             _ => Vec::new(),
         });
-        if codes.is_empty() {
-            // 株式を持たない(または0件着地)ユーザーは見積もりを取らない。
-            // 取得中のままだと帯がずっと busy になるため「空の見積もり」で確定させる
-            data.estimates
-                .set(Some((generation, Some(DividendMaps::default()))));
-            return;
-        }
         load_estimates(session, generation, codes, data);
     });
     data
@@ -344,8 +337,27 @@ fn load_estimates(
     let fetch_state = data.fetch_state;
     leptos::task::spawn_local(async move {
         let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
-        let mut received_any = false;
-        loop {
+        let fund_result = dividend_per_share::fetch_fund_distributions().await;
+        if !session.is_current(generation) {
+            return;
+        }
+        if fund_result.as_ref().is_err_and(ApiError::is_unauthorized) {
+            session.mark_unauthenticated();
+            return;
+        }
+        let fund_failed = fund_result.is_err();
+        let fund_distributions = fund_result.unwrap_or_default();
+        let mut stock_received = false;
+        if codes.is_empty() || !fund_distributions.is_zero() {
+            estimates.set(Some((
+                generation,
+                Some(DividendMaps {
+                    fund_distributions,
+                    ..DividendMaps::default()
+                }),
+            )));
+        }
+        while !codes.is_empty() && session.is_current(generation) {
             match dividend_per_share::fetch_dividend_batch(
                 &codes,
                 dividend_per_share::post_dividend_batch,
@@ -356,15 +368,17 @@ fn load_estimates(
                     if !session.is_current(generation) {
                         return;
                     }
-                    let (maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
-                    received_any = true;
+                    let (mut maps, has_pending) =
+                        dividend_per_share::dividend_maps_from_batch(&batch);
+                    maps.fund_distributions = fund_distributions;
+                    stock_received = true;
                     estimates.set(Some((generation, Some(maps))));
                     if budget.finish_batch(has_pending) {
                         break;
                     }
                 }
                 Err(error) => {
-                    if error.is_unauthorized() {
+                    if error.is_unauthorized() && session.is_current(generation) {
                         session.mark_unauthenticated();
                         return;
                     }
@@ -381,14 +395,14 @@ fn load_estimates(
         if !session.is_current(generation) || !is_current {
             return;
         }
-        if !received_any {
+        if !stock_received && !codes.is_empty() && fund_distributions.is_zero() {
             estimates.set(Some((generation, None)));
-            fetch_state.update(|map| {
-                if let Some(entry) = map.get_mut(&(generation, SummaryKind::Estimates)) {
-                    entry.failed = true;
-                }
-            });
         }
+        fetch_state.update(|map| {
+            if let Some(entry) = map.get_mut(&(generation, SummaryKind::Estimates)) {
+                entry.failed = fund_failed || (!codes.is_empty() && !stock_received);
+            }
+        });
     });
 }
 
