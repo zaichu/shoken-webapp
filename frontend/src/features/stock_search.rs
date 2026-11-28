@@ -17,10 +17,26 @@ enum SearchResult {
     Candidates(StockCandidates),
 }
 
+#[derive(Clone)]
+enum SearchRequest {
+    /// ?code= や候補選択など、完全コードとしての取得
+    Stock(String),
+    /// 自由入力。内容で単数/候補を振り分ける
+    Query(String),
+}
+
+impl SearchRequest {
+    fn query(&self) -> &str {
+        match self {
+            Self::Stock(query) | Self::Query(query) => query,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct StockSearch {
     pub stock_code: RwSignal<String>,
-    search: Action<String, Result<SearchResult, ApiError>>,
+    search: Action<SearchRequest, Result<SearchResult, ApiError>>,
     pub has_invalid_code_param: bool,
     fetch_generation: RwSignal<Generation>,
     session: crate::session::SessionStore,
@@ -62,10 +78,18 @@ impl StockSearch {
     }
 
     fn search_for(&self, query: String) {
-        self.stock_code.set(query.clone());
+        self.dispatch_search(SearchRequest::Query(query));
+    }
+
+    fn search_by_code(&self, code: String) {
+        self.dispatch_search(SearchRequest::Stock(code));
+    }
+
+    fn dispatch_search(&self, request: SearchRequest) {
+        self.stock_code.set(request.query().to_string());
         self.fetch_generation
             .set(self.session.generation.get_untracked());
-        self.search.dispatch(query);
+        self.search.dispatch(request);
     }
 }
 
@@ -87,7 +111,9 @@ fn is_single_stock_query(query: &str) -> bool {
 }
 
 pub fn use_stock_search() -> StockSearch {
-    let (mut initial, has_invalid_code_param) = read_code_param();
+    let (code_param, has_invalid_code_param) = read_code_param();
+    let mut initial = code_param.clone();
+    let initial_is_code = !initial.is_empty();
     if initial.is_empty() && !has_invalid_code_param {
         initial = read_query_value("query")
             .unwrap_or_default()
@@ -97,16 +123,20 @@ pub fn use_stock_search() -> StockSearch {
     let session = session::use_session();
     let stock_code = RwSignal::new(initial.clone());
     let fetch_generation = RwSignal::new(session.generation.get_untracked());
-    let search = Action::new_unsync(move |query: &String| {
-        let query = query.clone();
+    let search = Action::new_unsync(move |request: &SearchRequest| {
+        let request = request.clone();
         async move {
-            if is_single_stock_query(&query) {
-                api::fetch_stock(&query).await.map(SearchResult::Stock)
-            } else {
-                ApiClient::read_client()
+            match request {
+                SearchRequest::Stock(code) => {
+                    api::fetch_stock(&code).await.map(SearchResult::Stock)
+                }
+                SearchRequest::Query(query) if is_single_stock_query(&query) => {
+                    api::fetch_stock(&query).await.map(SearchResult::Stock)
+                }
+                SearchRequest::Query(query) => ApiClient::read_client()
                     .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &query)])
                     .await
-                    .map(SearchResult::Candidates)
+                    .map(SearchResult::Candidates),
             }
         }
     });
@@ -118,7 +148,11 @@ pub fn use_stock_search() -> StockSearch {
         session,
     };
     if !initial.is_empty() {
-        stock_search.search_for(initial);
+        if initial_is_code {
+            stock_search.search_by_code(initial);
+        } else {
+            stock_search.search_for(initial);
+        }
     }
     stock_search
 }

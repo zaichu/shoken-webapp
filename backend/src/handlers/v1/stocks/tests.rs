@@ -68,9 +68,15 @@ async fn candidate_search_rejects_invalid_query_and_limit() {
         &too_long,
     ] {
         let uri = format!("/api/v1/stocks/search?{query}");
-        assert_eq!(
-            call(app.clone(), "GET", &uri, None).await.status(),
-            StatusCode::BAD_REQUEST
+        let response = call(app.clone(), "GET", &uri, None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        // 抽出失敗でもJSONのErrorResponseを返す
+        let body = read_json(response).await;
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty()),
+            "{uri} はJSONのエラーを返す"
         );
     }
 }

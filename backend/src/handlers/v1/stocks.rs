@@ -4,7 +4,7 @@ use crate::models::stock::{Stock, StockCandidates};
 use crate::services::stock as stock_service;
 use crate::state::AppState;
 use axum::{
-    extract::{Query, State},
+    extract::{Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Json},
 };
@@ -87,8 +87,11 @@ pub struct StockCandidatesQuery {
 )]
 pub async fn search_candidates(
     State(state): State<AppState>,
-    Query(params): Query<StockCandidatesQuery>,
+    query: Result<Query<StockCandidatesQuery>, QueryRejection>,
 ) -> Result<Json<StockCandidates>, ApiError> {
+    // 抽出失敗(query欠落・型不正)もJSONのErrorResponseで返す
+    let Query(params) =
+        query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
     validate_query(&params.query)
         .map_err(|error| ApiError::Validation(format!("{error}").replace('\n', ", ")))?;
     let limit = params.limit.unwrap_or(MAX_CANDIDATES);

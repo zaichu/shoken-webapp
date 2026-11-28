@@ -14,6 +14,7 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use leptos::prelude::*;
+use urlencoding::encode;
 
 #[component]
 pub(crate) fn StockSearchPage() -> impl IntoView {
@@ -302,7 +303,8 @@ fn CandidatesBody(candidates: crate::api::dto::StockCandidates) -> impl IntoView
         .items
         .into_iter()
         .map(|stock| {
-            let href = super::search_path(&stock.code);
+            // 候補は確定コードのため ?code= で詳細へ直接開く
+            let href = format!("/search?code={}", encode(&stock.code));
             let name = super::holding::stock_display_name(&stock);
             view! {
                 <li>

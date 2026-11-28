@@ -74,10 +74,15 @@ fn stock(code: &str) -> Stock {
 
 fn search_with(
     value: Option<Result<SearchResult, ApiError>>,
-) -> Action<String, Result<SearchResult, ApiError>> {
-    Action::new_local_with_value(value, |query: &String| {
-        let query = query.clone();
-        async move { Ok(SearchResult::Stock(stock(&query))) }
+) -> Action<super::SearchRequest, Result<SearchResult, ApiError>> {
+    Action::new_local_with_value(value, |request: &super::SearchRequest| {
+        let request = request.clone();
+        async move {
+            Ok(match request {
+                super::SearchRequest::Stock(code) => SearchResult::Stock(stock(&code)),
+                super::SearchRequest::Query(query) => SearchResult::Stock(stock(&query)),
+            })
+        }
     })
 }
 
