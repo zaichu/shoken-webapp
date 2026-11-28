@@ -73,6 +73,19 @@ const fn is_not_found(error: &ApiError) -> bool {
     matches!(error, ApiError::Http { status: 404, .. })
 }
 
+/// 単数APIで直接引くのは完全なコードらしい入力だけにする。
+/// 英字を含む断片や4桁未満の数字は候補検索に回す(単数APIは完全一致のみのため)
+fn is_single_stock_query(query: &str) -> bool {
+    if query.is_empty() {
+        return false;
+    }
+    if query.chars().any(|c| c.is_ascii_alphabetic()) {
+        // ドット付き(BRK.Bなど)は完全コードの可能性があるため単数APIへ
+        return query.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') && query.contains('.');
+    }
+    query.chars().all(|c| c.is_ascii_digit()) && query.len() >= 4
+}
+
 pub fn use_stock_search() -> StockSearch {
     let (mut initial, has_invalid_code_param) = read_code_param();
     if initial.is_empty() && !has_invalid_code_param {
@@ -87,7 +100,7 @@ pub fn use_stock_search() -> StockSearch {
     let search = Action::new_unsync(move |query: &String| {
         let query = query.clone();
         async move {
-            if list_search::is_searchable_code(&query) {
+            if is_single_stock_query(&query) {
                 api::fetch_stock(&query).await.map(SearchResult::Stock)
             } else {
                 ApiClient::read_client()
@@ -147,7 +160,7 @@ pub(crate) fn url_stock_code() -> String {
 }
 
 fn search_path(query: &str) -> String {
-    let key = if list_search::is_searchable_code(query) {
+    let key = if is_single_stock_query(query) {
         "code"
     } else {
         "query"
