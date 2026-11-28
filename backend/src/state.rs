@@ -13,6 +13,8 @@ pub struct Secrets {
     pub frontend_url: String,
     pub gmail_user: Option<String>,
     pub gmail_app_password: Option<String>,
+    #[cfg(target_arch = "wasm32")]
+    pub discord_admin_webhook: Option<String>,
 }
 
 impl Secrets {
@@ -41,6 +43,10 @@ impl Secrets {
                 .unwrap_or_else(|| "http://localhost:8081".to_string()),
             gmail_user: get(env, "GMAIL_USER"),
             gmail_app_password: get(env, "GMAIL_APP_PASSWORD"),
+            discord_admin_webhook: env
+                .secret("DISCORD_ADMIN_WEBHOOK")
+                .ok()
+                .map(|v| v.to_string()),
         })
     }
 }

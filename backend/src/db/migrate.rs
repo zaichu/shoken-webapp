@@ -164,6 +164,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0136_dormant_user_activity",
         include_str!("../../migrations/0136_dormant_user_activity.sql"),
     ),
+    (
+        "0137_dormant_user_maintenance",
+        include_str!("../../migrations/0137_dormant_user_maintenance.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

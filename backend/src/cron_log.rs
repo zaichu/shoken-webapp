@@ -2,6 +2,10 @@
 
 use time::OffsetDateTime;
 
+#[cfg(any(target_arch = "wasm32", test))]
+#[path = "services/dormant_user.rs"]
+pub(crate) mod dormant_user;
+
 /// cron で順に回す処理。ログ名は固定値だけを使い、呼び出し側が任意文字列を渡せないようにする
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CronStep {
@@ -10,6 +14,7 @@ pub enum CronStep {
     FundPrice,
     StockMaster,
     LoginEvents,
+    DormantUsers,
     LoginNotifyViews,
     OperationLogs,
 }
@@ -22,10 +27,19 @@ impl CronStep {
             Self::FundPrice => "fund_price",
             Self::StockMaster => "stock_master",
             Self::LoginEvents => "login_events",
+            Self::DormantUsers => "dormant_users",
             Self::LoginNotifyViews => "login_notify_views",
             Self::OperationLogs => "operation_logs",
         }
     }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn format_dormant_user_counts(warned: usize, deleted: usize, elapsed_ms: u64) -> String {
+    format!(
+        "cron {}: 予告送信 {warned}件 削除 {deleted}件 {elapsed_ms}ms",
+        CronStep::DormantUsers.name()
+    )
 }
 
 /// 完了ログの形式。件数と計測済みの経過 ms だけを含める
@@ -234,6 +248,7 @@ mod tests {
             CronStep::FundPrice,
             CronStep::StockMaster,
             CronStep::LoginEvents,
+            CronStep::DormantUsers,
             CronStep::LoginNotifyViews,
             CronStep::OperationLogs,
         ];
@@ -245,6 +260,7 @@ mod tests {
                 "fund_price",
                 "stock_master",
                 "login_events",
+                "dormant_users",
                 "login_notify_views",
                 "operation_logs"
             ]
@@ -271,6 +287,13 @@ mod tests {
             format_cron_step(CronStep::StockMaster, 10000, 123456),
             "cron stock_master: 10000件 123456ms"
         );
+    }
+
+    #[test]
+    fn dormant_log_reports_each_count() {
+        let log = format_dormant_user_counts(2, 7, 31);
+        assert!(log.contains("予告送信 2件"));
+        assert!(log.contains("削除 7件"));
     }
 
     #[test]
