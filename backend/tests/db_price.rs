@@ -412,6 +412,42 @@ async fn dividend_cache_drain_refresh_queue() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn dividend_cache_refreshes_aged_forecast_before_stored_expiry() {
+    let (pool, _node) = start_test_pool().await;
+    db::query(
+        "INSERT INTO dividend_per_share_cache
+         (security_code, dividend_per_share, status, provider, fetched_at, stale_at)
+         VALUES ('9904', 100, 'ok', 'jquants', NOW() - INTERVAL '4 days', NOW() + INTERVAL '3 days'),
+                ('9905', 100, 'ok', 'jquants', NOW() - INTERVAL '2 days', NOW() + INTERVAL '5 days')",
+        vec![],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let codes = ["9904".parse().unwrap(), "9905".parse().unwrap()];
+    let items = dividend_cache::get_batch(&pool, None, &codes)
+        .await
+        .unwrap();
+    assert!(items[0].is_stale);
+    assert!(!items[1].is_stale);
+
+    let client = JQuantsClient::new("test-api-key".to_string());
+    assert_eq!(
+        dividend_cache::drain_refresh_queue(&pool, &client)
+            .await
+            .unwrap(),
+        1
+    );
+    let items = dividend_cache::get_batch(&pool, None, &codes)
+        .await
+        .unwrap();
+    assert_eq!(items[0].status, DividendCacheStatus::Error);
+    assert_eq!(items[1].status, DividendCacheStatus::Ok);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn stock_price_refresh_cycles_past_failing_codes() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
