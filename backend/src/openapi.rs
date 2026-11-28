@@ -50,6 +50,7 @@ use shared::domain::FundNavStatus;
         handlers::v1::auth::oauth::google_auth,
         handlers::v1::auth::oauth::google_callback,
         handlers::v1::stocks::search,
+        handlers::v1::stocks::search_candidates,
         handlers::v1::dividends::list,
         handlers::v1::dividends::delete_all,
         handlers::v1::dividends::validate_import,

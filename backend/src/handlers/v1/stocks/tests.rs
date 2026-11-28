@@ -38,25 +38,20 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
 }
 
 fn setup_test_app(pool: &crate::db::Db) -> Router {
-    crate::handlers::v1::stock_search_routes()
-        .route(
-            "/api/v1/stocks/search",
-            axum::routing::get(search_candidates),
-        )
-        .with_state(crate::AppState {
-            pool: pool.clone(),
-            secrets: Arc::new(Secrets {
-                jquants_api_key: None,
-                google_client_id: None,
-                google_client_secret: None,
-                frontend_url: "http://localhost:8080".to_string(),
-                gmail_user: None,
-                gmail_app_password: None,
-            }),
-            config: Arc::new(crate::config::Config::default()),
-            google_oauth: None,
-            jquants_client: None,
-        })
+    crate::handlers::v1::stock_search_routes().with_state(crate::AppState {
+        pool: pool.clone(),
+        secrets: Arc::new(Secrets {
+            jquants_api_key: None,
+            google_client_id: None,
+            google_client_secret: None,
+            frontend_url: "http://localhost:8080".to_string(),
+            gmail_user: None,
+            gmail_app_password: None,
+        }),
+        config: Arc::new(crate::config::Config::default()),
+        google_oauth: None,
+        jquants_client: None,
+    })
 }
 
 #[tokio::test]

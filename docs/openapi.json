@@ -2616,6 +2616,71 @@
           }
         }
       }
+    },
+    "/api/v1/stocks/search": {
+      "get": {
+        "tags": [
+          "handlers::v1::stocks"
+        ],
+        "operationId": "v1_stock_search_candidates",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "銘柄コードの先頭または銘柄名の一部",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "候補の表示上限（既定20）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 20,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "銘柄コード順の候補と総件数を返す",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCandidates"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "検索クエリが不正",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "リクエストが多すぎる",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4666,6 +4731,29 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StockCandidates": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "truncated"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Stock"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "truncated": {
+            "type": "boolean"
           }
         }
       },
