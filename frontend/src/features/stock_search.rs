@@ -127,6 +127,23 @@ fn is_single_stock_query(query: &str) -> bool {
     query.chars().all(|c| c.is_ascii_digit()) && query.len() >= 4
 }
 
+/// 単数APIの結果が要求したコード自身かを確かめる。
+/// 名前部分一致で別銘柄が返ったときは候補検索へ回す
+fn is_exact_code_hit(query: &str, stock: &Stock) -> bool {
+    stock.code == shared::normalize::normalize_security_code(query)
+}
+
+async fn fetch_exact_or_candidates(query: String) -> Result<SearchResult, ApiError> {
+    match api::fetch_stock(&query).await {
+        Ok(stock) if is_exact_code_hit(&query, &stock) => Ok(SearchResult::Stock(stock)),
+        Err(error) if !is_not_found(&error) => Err(error),
+        _ => ApiClient::read_client()
+            .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &query)])
+            .await
+            .map(SearchResult::Candidates),
+    }
+}
+
 pub fn use_stock_search() -> StockSearch {
     let (code_param, has_invalid_code_param) = read_code_param();
     let mut initial = code_param.clone();
@@ -144,30 +161,12 @@ pub fn use_stock_search() -> StockSearch {
         let request = request.clone();
         async move {
             match request {
-                // ?code= や候補選択など明示的なコード指定は単数APIで直接引く。
-                // 見つからなければ候補に切り替える。候補が空なら
+                // 明示的なコード指定(?code=・候補選択)は単数APIで直接引く。
+                // コード不一致・404は候補に切り替える。候補が空なら
                 // holding付きのNotFoundになり未収録の保有銘柄も辿れる
-                SearchRequest::Stock(code) => match api::fetch_stock(&code).await {
-                    ok @ Ok(_) => ok.map(SearchResult::Stock),
-                    Err(error) if is_not_found(&error) => ApiClient::read_client()
-                        .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &code)])
-                        .await
-                        .map(SearchResult::Candidates),
-                    Err(error) => Err(error),
-                },
+                SearchRequest::Stock(code) => fetch_exact_or_candidates(code).await,
                 SearchRequest::Query(query) if is_single_stock_query(&query) => {
-                    // 完全一致らしい入力は単数APIを先に試し、外れたら候補にフォールバックする
-                    match api::fetch_stock(&query).await {
-                        ok @ Ok(_) => ok.map(SearchResult::Stock),
-                        Err(error) if is_not_found(&error) => ApiClient::read_client()
-                            .get_json::<StockCandidates>(
-                                "/api/v1/stocks/search",
-                                &[("query", &query)],
-                            )
-                            .await
-                            .map(SearchResult::Candidates),
-                        Err(error) => Err(error),
-                    }
+                    fetch_exact_or_candidates(query).await
                 }
                 SearchRequest::Query(query) => ApiClient::read_client()
                     .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &query)])

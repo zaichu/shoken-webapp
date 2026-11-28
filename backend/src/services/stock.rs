@@ -69,10 +69,7 @@ pub async fn search_candidates(
 }
 
 pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
-    // コード照合は大文字・空白除去のみ行う。保存値は半角英数字のため、
-    // 名前検索用の全角化をコードに使うと英字コードが一致しない
-    // コード照合は大文字化・空白除去のみ行う。保存値は半角英数字のため、
-    // 名前検索用の全角化をコードに使うと英字コードが一致しなくなる
+    // 保存値は半角英数字のためコード照合には全角化を使わない
     let code = normalize_security_code(query);
     let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
     let escaped = search_filters::escape_like_pattern(&name);

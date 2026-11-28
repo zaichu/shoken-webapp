@@ -23,6 +23,25 @@ fn single_stock_path_only_for_complete_codes() {
     assert_eq!(super::search_path("TOYOTA"), "/search?query=TOYOTA");
 }
 
+#[test]
+fn exact_code_hit_compares_normalized_codes() {
+    fn stock_with(code: &str) -> super::Stock {
+        super::Stock {
+            code: code.to_string(),
+            name: "テスト".to_string(),
+            date: String::new(),
+            market_category: String::new(),
+            industry_category_33: None,
+            industry_category_17: None,
+            size_category: None,
+        }
+    }
+    assert!(super::is_exact_code_hit("AB12", &stock_with("AB12")));
+    assert!(super::is_exact_code_hit("ab12", &stock_with("AB12")));
+    assert!(!super::is_exact_code_hit("AB99", &stock_with("AB12")));
+    assert!(!super::is_exact_code_hit("9905", &stock_with("AB12")));
+}
+
 fn user(id: &str) -> SessionUser {
     SessionUser {
         id: id.to_string(),
