@@ -273,8 +273,8 @@ pub async fn fetch_if_included<T>(
 mod tests {
     use super::{
         DateAxisFilter, escape_like_literal, escape_like_pattern, fetch_if_included,
-        parse_date_param, parse_year_month_range, push_date_axis_filters,
-        push_token_ilike_filters, tokens_from_query, year_to_range,
+        parse_date_param, parse_year_month_range, push_date_axis_filters, push_token_ilike_filters,
+        tokens_from_query, year_to_range,
     };
     use crate::db::QueryBuilder;
     use crate::errors::ApiError;
