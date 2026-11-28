@@ -1035,6 +1035,10 @@ pub const STOCK_SEARCH_INITIAL_HINT: &str =
     "銘柄コード（例：7203）または銘柄名を入力して検索してください。";
 /// 銘柄検索: 該当なしの説明
 pub const STOCK_SEARCH_NO_RESULT_HINT: &str = "銘柄コードまたは銘柄名を確認してください。";
+
+pub fn stock_search_truncated(total: u64, shown: usize) -> String {
+    format!("{total}件ヒット（先頭{shown}件）。コードや名前でさらに絞り込んでください。")
+}
 /// 銘柄検索: 空表示の案内(コード検索)
 pub const STOCK_SEARCH_TIP_CODE: &str = "4桁の銘柄コードで検索できます（例：7203, 9984）";
 /// 銘柄検索: 空表示の案内(名前検索)

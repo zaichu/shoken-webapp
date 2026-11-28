@@ -14,6 +14,7 @@ const MOCK_STOCK = {
 const ROUTES = {
   // query string を含む URL でも一致するよう path 部分のみでマッチ
   stock: /\/api\/v1\/stocks(?:\?.*)?$/,
+  candidates: /\/api\/v1\/stocks\/search(?:\?.*)?$/,
 };
 
 async function setupAuthMocks(page: Page) {
@@ -317,16 +318,28 @@ test('旧保有詳細URLは同じ銘柄の銘柄画面を開く', async ({ page 
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 });
 
-test('銘柄名で検索しても成功した銘柄コードがURLに載る', async ({ page }) => {
+test('銘柄名の一部で検索し、複数候補から詳細を開いて一覧へ戻れる', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  await page.route(ROUTES.candidates, (route) => {
+    expect(new URL(route.request().url()).searchParams.get('query')).toBe('架空');
+    return route.fulfill({
+      json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 25, truncated: true },
+    });
+  });
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空ゲーム');
+  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
 
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  const first = page.getByRole('link', { name: /架空ゲーム.*9905.*プライム/ });
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('link', { name: /架空エレクトロニクス.*9906/ })).toBeVisible();
+  await expect(page.getByText(/25件ヒット.*先頭2件/)).toBeVisible();
+  await first.click();
   await expect(page).toHaveURL('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
+  await page.goBack();
+  await expect(first).toBeVisible();
 });
 
 test('保有一覧の取得失敗は再試行できる', async ({ page }) => {
@@ -425,7 +438,6 @@ async function setupTwoStockMocks(page: Page) {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) => {
     const url = route.request().url();
-    // 日本語名の検索は URL エンコードされるため % を含む
     const body = url.includes('query=9905') ? MOCK_STOCK : MOCK_STOCK_2;
     return route.fulfill({
       status: 200,
@@ -433,6 +445,9 @@ async function setupTwoStockMocks(page: Page) {
       body: JSON.stringify(body),
     });
   });
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [MOCK_STOCK_2], total: 1, truncated: false } }),
+  );
   await page.route(ASSET_ROUTES.assetBalances, (route) =>
     route.fulfill({
       status: 200,
@@ -456,6 +471,9 @@ async function setupTwoStockMocks(page: Page) {
 
 test('存在しない銘柄名の検索失敗では前の銘柄の保有情報を出さない', async ({ page }) => {
   await mockSession(page);
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [], total: 0, truncated: false } }),
+  );
   await page.route(ROUTES.stock, (route) => {
     if (route.request().url().includes('query=9905')) {
       return route.fulfill({
@@ -507,9 +525,13 @@ test('銘柄名検索の成功後は戻るで前の銘柄に戻れる', async ({
 
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
+  const candidate = page.getByRole('link', { name: /架空エレクトロニクス/ });
+  await candidate.click();
   await expect(page).toHaveURL('/search?code=9906');
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
 
+  await page.goBack();
+  await expect(candidate).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();

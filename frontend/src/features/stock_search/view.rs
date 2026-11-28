@@ -9,6 +9,7 @@ use crate::ui::holding_tiles::{
     HoldingDetailItem, HoldingDetails, HoldingSummary, HoldingSummaryItem,
 };
 use crate::ui::labels;
+use crate::ui::list_row::ListRowLink;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
@@ -36,16 +37,15 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let loading = stock_search.search.pending();
     let has_invalid = stock_search.has_invalid_code_param;
 
-    // 検索した銘柄コードを URL に載せ、更新・戻る・リンクで同じ画面に戻れるようにする。
-    // URL 遷移できたときは再マウント時の読み直しに任せ、できなかったときだけ直接取り直す
     let on_submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
-        if loading.get_untracked() || stock_search.stock_code.get_untracked().is_empty() {
+        if loading.get_untracked() {
             return;
         }
-        let code = stock_search.stock_code.get_untracked();
-        if !super::sync_code_param(&code) {
-            stock_search.search.dispatch(code);
+        let input = stock_search.stock_code.get_untracked();
+        let query = input.trim();
+        if !query.is_empty() && !super::navigate_to_search(query) {
+            stock_search.search_for(query.to_string());
         }
     };
 
@@ -183,21 +183,6 @@ fn SearchPageBody(
     refresh_error: Memo<Option<String>>,
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
-    // 名前検索の成功も銘柄コードで URL に載せ、更新・共有で同じ銘柄に戻れるようにする。
-    // コード検索の送信と同じく履歴に積んで再マウントするため、戻るで前の銘柄に戻れる。
-    // 載せ替え後は URL とコードが一致して何もしないため循環も起きない
-    Effect::new(move |_| {
-        let Some(stock) = stock_search.stock_data() else {
-            return;
-        };
-        let code = stock.code.clone();
-        if !crate::support::list_search::is_searchable_code(&code)
-            || super::url_stock_code() == code
-        {
-            return;
-        }
-        super::sync_code_param(&code);
-    });
     view! {
         <stock_search::SearchBar stock_code=stock_search.stock_code loading=loading.into() on_submit=on_submit />
         <Show when=move || has_invalid>
@@ -213,6 +198,13 @@ fn SearchPageBody(
                 })
         }}
         {move || {
+            if let Some(candidates) = stock_search.candidates() {
+                return if candidates.items.is_empty() {
+                    view! { <NotFoundBody holding=None dividends=dividends /> }.into_any()
+                } else {
+                    view! { <CandidatesBody candidates=candidates /> }.into_any()
+                };
+            }
             let search_error = stock_search.error_message();
             let balance_message = balance_error.get();
             let data = stock_search.stock_data();
@@ -289,12 +281,45 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
         <ListLoadError
             message=message
             on_retry=move || {
-                let code = stock_search.stock_code.get_untracked();
-                if !code.is_empty() && !stock_search.search.pending().get_untracked() {
-                    stock_search.search.dispatch(code);
+                let input = stock_search.stock_code.get_untracked();
+                let query = input.trim();
+                if !query.is_empty() && !stock_search.search.pending().get_untracked()
+                    && !super::navigate_to_search(query)
+                {
+                    stock_search.search_for(query.to_string());
                 }
             }
         />
+    }
+}
+
+#[component]
+fn CandidatesBody(candidates: crate::api::dto::StockCandidates) -> impl IntoView {
+    let count = candidates
+        .truncated
+        .then(|| labels::stock_search_truncated(candidates.total, candidates.items.len()));
+    let rows = candidates
+        .items
+        .into_iter()
+        .map(|stock| {
+            let href = super::search_path(&stock.code);
+            let name = super::holding::stock_display_name(&stock);
+            view! {
+                <li>
+                    <ListRowLink
+                        href=href
+                        name=name
+                        primary=stock.code
+                        meta=stock.market_category
+                        secondary=()
+                    />
+                </li>
+            }
+        })
+        .collect_view();
+    view! {
+        {count.map(|message| view! { <p>{message}</p> })}
+        <ul role="list">{rows}</ul>
     }
 }
 

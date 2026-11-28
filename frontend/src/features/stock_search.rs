@@ -4,16 +4,23 @@ mod view;
 pub(crate) use view::StockSearchPage;
 
 use crate::api;
-use crate::api::{ApiError, Stock};
+use crate::api::dto::StockCandidates;
+use crate::api::{ApiClient, ApiError, Stock};
 use crate::session;
 use crate::session::Generation;
 use crate::support::list_search;
 use leptos::prelude::*;
 
+#[derive(Clone)]
+enum SearchResult {
+    Stock(Stock),
+    Candidates(StockCandidates),
+}
+
 #[derive(Clone, Copy)]
 pub struct StockSearch {
     pub stock_code: RwSignal<String>,
-    pub search: Action<String, Result<Stock, ApiError>>,
+    search: Action<String, Result<SearchResult, ApiError>>,
     pub has_invalid_code_param: bool,
     fetch_generation: RwSignal<Generation>,
     session: crate::session::SessionStore,
@@ -21,40 +28,44 @@ pub struct StockSearch {
 
 impl StockSearch {
     pub fn stock_data(&self) -> Option<Stock> {
-        if !self.session.is_current(self.fetch_generation.get()) {
-            return None;
+        match self.result()?.ok()? {
+            SearchResult::Stock(stock) => Some(stock),
+            SearchResult::Candidates(_) => None,
         }
-        self.search.value().get().and_then(std::result::Result::ok)
+    }
+
+    fn candidates(&self) -> Option<StockCandidates> {
+        match self.result()?.ok()? {
+            SearchResult::Stock(_) => None,
+            SearchResult::Candidates(candidates) => Some(candidates),
+        }
+    }
+
+    fn result(&self) -> Option<Result<SearchResult, ApiError>> {
+        self.session
+            .is_current(self.fetch_generation.get())
+            .then(|| self.search.value().get())
+            .flatten()
     }
 
     pub fn error_message(&self) -> Option<String> {
-        if !self.session.is_current(self.fetch_generation.get()) {
-            return None;
-        }
-        self.search
-            .value()
-            .get()
-            .and_then(std::result::Result::err)
+        self.result()?
+            .err()
             .filter(|error| !is_not_found(error))
             .map(|error| error.message())
     }
 
     pub fn is_not_found(&self) -> bool {
-        if !self.session.is_current(self.fetch_generation.get()) {
-            return false;
-        }
-        self.search
-            .value()
-            .get()
+        self.result()
             .and_then(std::result::Result::err)
             .is_some_and(|error| is_not_found(&error))
     }
 
-    pub fn search_by_code(&self, code: String) {
-        self.stock_code.set(code.clone());
+    fn search_for(&self, query: String) {
+        self.stock_code.set(query.clone());
         self.fetch_generation
             .set(self.session.generation.get_untracked());
-        self.search.dispatch(code);
+        self.search.dispatch(query);
     }
 }
 
@@ -63,13 +74,28 @@ const fn is_not_found(error: &ApiError) -> bool {
 }
 
 pub fn use_stock_search() -> StockSearch {
-    let (initial, has_invalid_code_param) = read_code_param();
+    let (mut initial, has_invalid_code_param) = read_code_param();
+    if initial.is_empty() && !has_invalid_code_param {
+        initial = read_query_value("query")
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+    }
     let session = session::use_session();
     let stock_code = RwSignal::new(initial.clone());
     let fetch_generation = RwSignal::new(session.generation.get_untracked());
     let search = Action::new_unsync(move |query: &String| {
         let query = query.clone();
-        async move { api::fetch_stock(&query).await }
+        async move {
+            if list_search::is_searchable_code(&query) {
+                api::fetch_stock(&query).await.map(SearchResult::Stock)
+            } else {
+                ApiClient::read_client()
+                    .get_json::<StockCandidates>("/api/v1/stocks/search", &[("query", &query)])
+                    .await
+                    .map(SearchResult::Candidates)
+            }
+        }
     });
     let stock_search = StockSearch {
         stock_code,
@@ -79,7 +105,7 @@ pub fn use_stock_search() -> StockSearch {
         session,
     };
     if !initial.is_empty() {
-        stock_search.search_by_code(initial);
+        stock_search.search_for(initial);
     }
     stock_search
 }
@@ -116,28 +142,35 @@ fn read_query_value(key: &str) -> Option<String> {
     None
 }
 
-/// URL の `?code=` から銘柄コードを読む。更新・戻る・リンクで開いた画面の
-/// 保有解決と、名前検索の成功同期の比較に使う
 pub(crate) fn url_stock_code() -> String {
     read_code_param().0
 }
 
-/// 検索した銘柄コードを URL(`?code=`)に載せる。更新・戻る・リンクで同じ画面に
-/// 戻れるよう履歴へ積み、アプリの現在パスを進めて再マウントさせる。
-/// 名前検索などコードにならない入力は URL に載せない。
-/// 遷移できたとき true(呼び出し側の直接 dispatch は要らない)を返す
-pub(crate) fn sync_code_param(code: &str) -> bool {
-    if !list_search::is_searchable_code(code) {
-        return false;
-    }
+fn search_path(query: &str) -> String {
+    let key = if list_search::is_searchable_code(query) {
+        "code"
+    } else {
+        "query"
+    };
+    format!("/search?{key}={}", urlencoding::encode(query))
+}
+
+fn navigate_to_search(query: &str) -> bool {
     let Some(current) = use_context::<crate::app::CurrentPath>() else {
         return false;
     };
-    let path = format!("/search?code={}", urlencoding::encode(code));
-    if let Some(window) = web_sys::window()
-        && let Ok(history) = window.history()
+    let path = search_path(query);
+    if current.0.get_untracked() == path {
+        return false;
+    }
+    let Some(history) = web_sys::window().and_then(|window| window.history().ok()) else {
+        return false;
+    };
+    if history
+        .push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path))
+        .is_err()
     {
-        let _ = history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path));
+        return false;
     }
     current.0.set(path);
     true
