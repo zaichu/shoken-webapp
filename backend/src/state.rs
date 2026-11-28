@@ -21,6 +21,8 @@ impl Secrets {
     /// Workers 側のシークレット解決。`wrangler secret` / `.dev.vars` の値は
     /// `env.secret()` で、[vars] の値は `env.var()` で取れる
     #[cfg(target_arch = "wasm32")]
+    // Worker のバインディングはネイティブの変異テストでは利用できない。
+    #[cfg_attr(test, mutants::skip)]
     pub fn from_worker_env(env: &worker::Env) -> Result<Self, String> {
         fn get(env: &worker::Env, name: &str) -> Option<String> {
             env.secret(name)

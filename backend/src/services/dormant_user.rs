@@ -1,4 +1,9 @@
-use time::Date;
+use time::{Date, OffsetDateTime};
+
+fn scheduled_run(scheduled_ms: f64) -> Option<OffsetDateTime> {
+    crate::services::price_cron::scheduled_time_ms(scheduled_ms)
+        .filter(|time| time.hour() == 3 && time.minute() == 0)
+}
 
 fn warning_body(deletion_date: Date) -> String {
     format!(
@@ -24,6 +29,8 @@ fn admin_addresses(config: &crate::config::Config) -> Vec<String> {
 pub(crate) use worker_job::run;
 
 #[cfg(target_arch = "wasm32")]
+// ネイティブの変異テストからは Workers の SMTP・Fetch を実行できない。
+#[cfg_attr(test, mutants::skip)]
 mod worker_job {
     use std::time::Duration;
 
@@ -53,9 +60,7 @@ mod worker_job {
     }
 
     pub(crate) async fn run(state: &AppState, scheduled_ms: f64) -> Result<Option<usize>, Error> {
-        let Some(scheduled_at) = crate::services::price_cron::scheduled_time_ms(scheduled_ms)
-            .filter(|time| time.hour() == 3 && time.minute() == 0)
-        else {
+        let Some(scheduled_at) = super::scheduled_run(scheduled_ms) else {
             return Ok(None);
         };
         let admins = super::admin_addresses(&state.config);
@@ -207,6 +212,14 @@ mod worker_job {
 mod tests {
     use super::*;
     use time::macros::date;
+
+    #[test]
+    fn runs_once_daily_at_0300_utc() {
+        assert!(scheduled_run(10_800_000.0).is_some());
+        assert!(scheduled_run(10_740_000.0).is_none());
+        assert!(scheduled_run(10_860_000.0).is_none());
+        assert!(scheduled_run(14_400_000.0).is_none());
+    }
 
     #[test]
     fn warning_gives_deletion_date_and_how_to_keep_account() {
