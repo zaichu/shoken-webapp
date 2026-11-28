@@ -82,7 +82,8 @@ async fn candidate_search_matches_partial_names_and_code_prefixes() {
     crate::db::query(
         "INSERT INTO stock (date, code, name, market_category)
          SELECT CURRENT_DATE, code, name, 'プライム' FROM (VALUES
-            ('9930', '東西テストＡ%_'), ('9932', '南北テストＡXY'), ('9999', '架空工業')
+            ('9930', '東西テストＡ%_'), ('9932', '南北テストＡXY'), ('9999', '架空工業'),
+            ('8993', '中部食品')
          ) AS fixtures(code, name)
          UNION ALL
          SELECT CURRENT_DATE, code::text, '架空候補', 'スタンダード'

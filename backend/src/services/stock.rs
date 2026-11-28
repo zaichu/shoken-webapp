@@ -50,8 +50,10 @@ pub async fn search_candidates(
     limit: u16,
 ) -> Result<StockCandidates, ApiError> {
     let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
-    let code_pattern = format!("{}%", search_filters::escape_like_pattern(query));
-    let name_pattern = format!("%{}%", search_filters::escape_like_pattern(&name));
+    // コードは前方一致、名前は部分一致。escape_like_pattern は前後を % で囲むため
+    // コード側には囲みのない escape_like_literal を使う
+    let code_pattern = format!("{}%", search_filters::escape_like_literal(query));
+    let name_pattern = format!("%{}%", search_filters::escape_like_literal(&name));
     let rows = crate::db::query_as::<CountedStock>(
         r#"SELECT date, code, name, market_category, industry_category_33, industry_category_17,
                   size_category, count(*) OVER () AS total
