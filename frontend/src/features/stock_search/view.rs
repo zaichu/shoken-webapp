@@ -200,13 +200,16 @@ fn SearchPageBody(
         }}
         {move || {
             if let Some(candidates) = stock_search.candidates() {
+                if !candidates.items.is_empty() {
+                    return view! { <CandidatesBody candidates=candidates /> }.into_any();
+                }
                 // 候補が空でも行の方で銘柄コードが分かるときは保有情報を出す。
-                // ?code= 直開きでマスタ未収録の保有銘柄を開いたときのため
-                return if candidates.items.is_empty() {
-                    view! { <NotFoundBody holding=holding_group.get() dividends=dividends /> }.into_any()
-                } else {
-                    view! { <CandidatesBody candidates=candidates /> }.into_any()
-                };
+                // ?code= 直開きでマスタ未収録の保有銘柄を開いたときのため。
+                // ただし保有一覧の取得自体が失敗しているときは下の分岐に
+                // 落としてエラーと再読み込みを出す
+                if balance_error.get().is_none() {
+                    return view! { <NotFoundBody holding=holding_group.get() dividends=dividends /> }.into_any();
+                }
             }
             let search_error = stock_search.error_message();
             let balance_message = balance_error.get();

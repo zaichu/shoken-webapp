@@ -475,6 +475,55 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
 });
 
+test('候補が空でも保有一覧の取得失敗は再試行できる', async ({ page }) => {
+  await mockSession(page);
+  await page.route(ROUTES.stock, (route) =>
+    route.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: 'not found' }),
+    }),
+  );
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [], total: 0, truncated: false } }),
+  );
+  let listCalls = 0;
+  await page.route(ASSET_ROUTES.assetBalances, (route) => {
+    listCalls += 1;
+    // 500 はクライアント側でリトライされ、銘柄画面では取得が2回走るため、
+    // 初回表示の2回分(最大4リクエスト)を失敗させる
+    if (listCalls <= 4) {
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'server error' }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [holdingRow('holding-1', '特定')],
+        total: 1,
+        page: 1,
+        per_page: 1,
+      }),
+    });
+  });
+  await page.route(ASSET_ROUTES.dividendBatch, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
+  );
+
+  await page.goto('/search?code=9905');
+  await expect(page.getByRole('button', { name: '再読み込み' })).toBeVisible();
+  await page.getByRole('button', { name: '再読み込み' }).click();
+  await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
+});
+
 const MOCK_STOCK_2 = {
   date: '2024-03-01',
   code: '9906',
