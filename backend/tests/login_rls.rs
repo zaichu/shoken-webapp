@@ -14,6 +14,53 @@ mod common;
 
 use common::*;
 
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn successful_login_records_activity_and_clears_warning() {
+    let (_, worker, admin, _node) = owner_pool().await;
+    admin
+        .batch_execute(
+            "INSERT INTO users (google_id, email)
+             VALUES ('dormant-login-test', 'activity@example.invalid')",
+        )
+        .await
+        .unwrap();
+    let activity = || async {
+        db::query(
+            "SELECT last_login_at, dormant_warned_at FROM users
+             WHERE google_id = 'dormant-login-test'",
+            vec![],
+        )
+        .fetch_one::<(Option<time::OffsetDateTime>, Option<time::OffsetDateTime>), _>(&admin)
+        .await
+    };
+    assert_eq!(activity().await.unwrap(), (None, None));
+    admin
+        .batch_execute(
+            "UPDATE users SET last_login_at = now() - interval '220 days'
+             WHERE google_id = 'dormant-login-test';
+             UPDATE users SET dormant_warned_at = now() - interval '31 days'
+             WHERE google_id = 'dormant-login-test'",
+        )
+        .await
+        .unwrap();
+    let before = time::OffsetDateTime::now_utc();
+    login(
+        &worker,
+        &GoogleUserInfo {
+            sub: "dormant-login-test".into(),
+            email: "activity@example.invalid".into(),
+            name: None,
+            picture_url: None,
+        },
+        true,
+    )
+    .await;
+    let (last_login, warned) = activity().await.unwrap();
+    assert!(last_login.is_some_and(|value| value >= before));
+    assert!(warned.is_none());
+}
+
 async fn login(
     pool: &Db,
     info: &GoogleUserInfo,
