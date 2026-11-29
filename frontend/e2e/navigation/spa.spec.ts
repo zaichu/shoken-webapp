@@ -50,9 +50,10 @@ interface ApiCounts {
 }
 
 // 明細一覧のリクエストかどうか。ホームの集計呼び出し(year 指定)と
-// 直近入金(page を付けず per_page だけで取る)は一覧件数のカウントに含めない
+// 直近入金(page を付けず per_page だけで取る)と投信分配金の集計
+// (product・date_from 付き)は一覧件数のカウントに含めない
 function isReceiptsListRequest(url: URL) {
-  return url.searchParams.has('page') && !url.searchParams.has('year');
+  return url.searchParams.has('page') && !url.searchParams.has('year') && !url.searchParams.has('product');
 }
 
 async function setupApiMocks(page: Page, counts: ApiCounts, authed = true) {
