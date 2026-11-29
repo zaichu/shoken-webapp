@@ -104,8 +104,6 @@ pub(crate) fn home_has_pending(
     asset_balance::valuation_has_pending(stock_unpriced, fund_stale)
 }
 
-/// 年間予想配当(税引前)と取得額に対する率。資産管理の KPI と同じく
-/// 株式の取得総額を分母にする(ファンドは予想配当の対象外)
 pub(crate) fn annual_dividend_forecast(
     stock_rows: &[AssetBalance],
     maps: &DividendMaps,
@@ -118,7 +116,12 @@ pub(crate) fn annual_dividend_forecast(
             total_purchase_amount: asset_balance::dec_to_f64(&row.total_purchase_amount),
         })
         .collect();
-    asset_balance::calculate_portfolio_kpi(&holdings, &maps.per_share)
+    let mut kpi = asset_balance::calculate_portfolio_kpi(&holdings, &maps.per_share);
+    kpi.total_annual_dividends = crate::features::dividend_per_share::combine_annual_forecast(
+        kpi.total_annual_dividends,
+        maps.fund_distributions,
+    );
+    kpi
 }
 
 /// 予想配当の推定値がまだ計算中(pending)の銘柄が残っているか

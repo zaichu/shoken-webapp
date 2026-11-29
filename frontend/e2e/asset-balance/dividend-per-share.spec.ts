@@ -106,6 +106,10 @@ async function setupMocks(page: Page) {
   await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ data: [], total: 0, page: 1, per_page: 0 })),
   );
+  // 投信分配金の集計は配当履歴 API を使う。空応答にして株式の見積もりだけにする
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1000 })),
+  );
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: DIVIDEND_ITEMS })),
   );
@@ -199,6 +203,9 @@ test('推定の初回レスポンス後に配当値が表示される(PC)', asyn
   await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ data: [], total: 0, page: 1, per_page: 0 })),
   );
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1000 })),
+  );
   let releaseEstimate!: () => void;
   const estimateResponse = new Promise<void>((resolve) => { releaseEstimate = resolve; });
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, async (route) => {
@@ -230,6 +237,9 @@ test('推定の初回レスポンス後に配当値が表示される(スマホ)
   );
   await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ data: [], total: 0, page: 1, per_page: 0 })),
+  );
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1000 })),
   );
   let releaseEstimate!: () => void;
   const estimateResponse = new Promise<void>((resolve) => { releaseEstimate = resolve; });

@@ -652,6 +652,7 @@ mod tests {
                 .map(|(code, value)| ((*code).to_string(), (*value).to_string()))
                 .collect::<HashMap<_, _>>(),
             responded: true,
+            ..DividendMaps::default()
         }
     }
 
@@ -677,6 +678,7 @@ mod tests {
             .into_iter()
             .collect(),
             responded: true,
+            ..DividendMaps::default()
         };
         let cells = basis_cells(&views, &funds, CompositionBasis::Dividend, &maps);
         assert_eq!(cells.len(), 5);

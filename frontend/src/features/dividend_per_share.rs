@@ -1,12 +1,17 @@
 //! `/api/v1/dividend-per-share-estimates` のバッチ取得。
 //! 資産管理ページと取引明細の配当タブで共有するため切り出した。
 
+use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 use serde::Deserialize;
 use shared::dividend_per_share::DividendPerShareBatchRequest;
 use shared::value::SecurityCode;
 use std::collections::HashMap;
 
+use crate::api::dto::Dividend;
 use crate::api::{ApiClient, ApiError};
+use crate::support::pagination;
+use crate::ui::labels;
 
 pub(crate) const DIVIDEND_RETRY_DELAY_MS: u32 = 15_000;
 pub(crate) const DIVIDEND_NETWORK_MAX_RETRIES: u32 = 3;
@@ -18,9 +23,60 @@ const DIVIDEND_MILLIS_PER_CODE: u64 = 12_000;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DividendMaps {
     pub per_share: HashMap<String, f64>,
+    pub fund_distributions: Decimal,
     pub status: HashMap<String, String>,
     /// 推定の応答を1度でも受けたか。未応答の空と応答後の欠測を区別する
     pub responded: bool,
+}
+
+fn fund_distributions_by_code<'a>(
+    rows: &'a [Dividend],
+    from: &str,
+    to: &str,
+) -> HashMap<&'a str, Decimal> {
+    let mut totals = HashMap::new();
+    for row in rows {
+        if row.product.trim() == labels::MUTUAL_FUND
+            && (from..=to).contains(&row.settlement_date.as_str())
+        {
+            *totals.entry(row.security_code.as_str()).or_default() += row.dividends_before_tax;
+        }
+    }
+    totals
+}
+
+pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Decimal) -> Option<f64> {
+    funds
+        .to_f64()
+        .filter(|amount| *amount != 0.0)
+        .map_or(stocks, |funds| Some(stocks.unwrap_or_default() + funds))
+}
+
+pub(crate) async fn fetch_fund_distributions() -> Result<Decimal, ApiError> {
+    let jst = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(
+        js_sys::Date::now() + 9.0 * 60.0 * 60.0 * 1_000.0,
+    ));
+    let year = jst.get_utc_full_year();
+    let month = jst.get_utc_month() + 1;
+    let day = jst.get_utc_date();
+    let prior_day = if month == 2 { day.min(28) } else { day };
+    let from = format!("{:04}-{month:02}-{prior_day:02}", year - 1);
+    let to = format!("{year:04}-{month:02}-{day:02}");
+    let page = pagination::fetch_all_pages_filtered::<Dividend>(
+        &[
+            ("date_from", &from),
+            ("date_to", &to),
+            ("product", labels::MUTUAL_FUND),
+        ],
+        pagination::LIST_MAX_PAGES,
+    )
+    .await?;
+    if page.truncated {
+        return Err(ApiError::Parse);
+    }
+    Ok(fund_distributions_by_code(&page.rows, &from, &to)
+        .into_values()
+        .sum())
 }
 
 #[derive(Clone, Debug, Deserialize)]

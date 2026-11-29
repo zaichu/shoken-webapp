@@ -93,7 +93,11 @@ pub(crate) fn stock_summary_values(
     let tags = vec![
         SummaryTag {
             label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: kpi.total_annual_dividends.map_or_else(
+            value: crate::features::dividend_per_share::combine_annual_forecast(
+                kpi.total_annual_dividends,
+                dividends.fund_distributions,
+            )
+            .map_or_else(
                 || labels::MISSING.to_string(),
                 balance_format::format_amount,
             ),
