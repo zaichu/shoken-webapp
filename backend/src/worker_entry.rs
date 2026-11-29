@@ -307,6 +307,13 @@ async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
     )
     .await;
     run_cron_step(
+        CronStep::DormantUsers,
+        "休眠ユーザー処理",
+        &mut ran,
+        cron_log::dormant_user::run(&state, event.schedule()),
+    )
+    .await;
+    run_cron_step(
         CronStep::LoginNotifyViews,
         "通知トークン・閲覧記録削除",
         &mut ran,
