@@ -3,6 +3,7 @@ use super::day_change::{day_change_cell, pending_day_change_cell};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
+use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
@@ -17,6 +18,7 @@ use leptos::prelude::*;
 #[component]
 pub fn FundHoldingsTable(
     views: Vec<FundView>,
+    dividends: RwSignal<DividendMaps>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
@@ -49,6 +51,7 @@ pub fn FundHoldingsTable(
                             let rate_positive =
                                 balance_format::is_positive_rate(view.profit_loss_rate);
                             let href = view.id.as_ref().map(urls::fund_holding_href);
+                            let fund_name = view.name.clone();
                             let shares_text = labels::fund_units_label(
                                 &format::format_number_value(view.shares),
                             );
@@ -80,7 +83,10 @@ pub fn FundHoldingsTable(
                                         selected.set(Some(key_view.clone()));
                                     }
                                 >
-                                    <td class="asset-name-cell col-text" title=view.name.clone()>
+                                    <td
+                                        class="asset-name-cell asset-name-cell-narrow col-text"
+                                        title=view.name.clone()
+                                    >
                                         <TableNameLink href=href name=view.name.clone() />
                                     </td>
                                     <td class="col-text">
@@ -129,6 +135,32 @@ pub fn FundHoldingsTable(
                                             small_rate=true
                                             rate_sizer=rate_sizer.clone()
                                         />
+                                    </td>
+                                    <td class="col-num">
+                                        {move || {
+                                            let maps = dividends.get();
+                                            if !maps.responded {
+                                                return view! {
+                                                    <AssetMarker text=labels::unavailable_text(
+                                                        labels::UnavailableKind::Pending,
+                                                    )
+                                                        .to_string() />
+                                                }
+                                                    .into_any();
+                                            }
+                                            let text = crate::features::dividend_per_share::fund_distribution_for(
+                                                    &fund_name,
+                                                    &maps,
+                                                )
+                                                .map_or_else(
+                                                    || labels::MISSING.to_string(),
+                                                    format::format_currency,
+                                                );
+                                            view! {
+                                                <Amount kind=AmountKind::Plain text=text />
+                                            }
+                                                .into_any()
+                                        }}
                                         <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
                                         <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
                                     </td>
@@ -140,7 +172,8 @@ pub fn FundHoldingsTable(
             </table>
             {move || {
                 selected.get().map(|dialog| {
-                    let (left, right) = asset_columns::fund_detail_cells(&dialog);
+                    let (left, right) =
+                        asset_columns::fund_detail_cells(&dialog, &dividends.get());
                     let name = dialog.name.clone();
                     let account = dialog.account.clone();
                     view! {
@@ -161,7 +194,7 @@ pub fn FundHoldingsTable(
 
 /// スマホのファンド一覧。共通の2行の行で出す
 #[component]
-pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
+pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     let rate_sizer =
         balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
     view! {
@@ -182,12 +215,18 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                     let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
-                    let dialog_name = view.name.clone();
-                    let dialog_account = view.account.clone();
                     let dialog_view = view.clone();
                     let open = RwSignal::new(false);
-                    let open_for_dialog = open;
-                    let (left, right) = asset_columns::fund_detail_cells(&dialog_view);
+                    let dialog_data = Memo::new(move |_| {
+                        let (left, right) =
+                            asset_columns::fund_detail_cells(&dialog_view, &dividends.get());
+                        (
+                            dialog_view.name.clone(),
+                            dialog_view.account.clone(),
+                            left,
+                            right,
+                        )
+                    });
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
@@ -215,14 +254,19 @@ pub fn FundHoldingsList(views: Vec<FundView>) -> impl IntoView {
                                 }
                             />
                             <Show when=move || open.get()>
-                                <DetailDialog
-                                    name=dialog_name.clone()
-                                    account=dialog_account.clone()
-                                    left=left.clone()
-                                    right=right.clone()
-                                    on_close=move || open_for_dialog.set(false)
-                                    testid="asset-fund-dialog"
-                                />
+                                {move || {
+                                    let (name, account, left, right) = dialog_data.get();
+                                    view! {
+                                        <DetailDialog
+                                            name=name
+                                            account=account
+                                            left=left
+                                            right=right
+                                            on_close=move || open.set(false)
+                                            testid="asset-fund-dialog"
+                                        />
+                                    }
+                                }}
                             </Show>
                         </li>
                     }
@@ -237,6 +281,7 @@ mod tests {
     use super::super::asset_columns;
     use crate::api::dto::FundPriceSource;
     use crate::features::asset_balance::fund::FundView;
+    use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
 
@@ -265,7 +310,8 @@ mod tests {
 
     #[test]
     fn fund_dialog_preserves_order() {
-        let (left, right) = asset_columns::fund_detail_cells(&sample_fund());
+        let (left, right) =
+            asset_columns::fund_detail_cells(&sample_fund(), &DividendMaps::default());
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
         assert_eq!(
             left_labels,
@@ -283,6 +329,7 @@ mod tests {
                 labels::FUND_SHARES,
                 labels::TOTAL_ACQUISITION,
                 labels::MARKET_VALUE,
+                labels::ANNUAL_EXPECTED_DIVIDEND,
                 labels::BASE_PRICE_AS_OF
             ]
         );
@@ -291,7 +338,7 @@ mod tests {
     #[test]
     fn fund_dialog_uses_row_basis() {
         let view = sample_fund();
-        let (left, right) = asset_columns::fund_detail_cells(&view);
+        let (left, right) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         assert!(left[0].value.contains("11,000") || left[0].value.contains("11000"));
         assert!(right[2].value.contains("110,000") || right[2].value.contains("110000"));
         assert!(
@@ -306,14 +353,14 @@ mod tests {
     fn fund_dialog_month_change_uses_delta_sign() {
         let mut view = sample_fund();
         view.base_price_month_change = Some(-30.0);
-        let (left, _) = asset_columns::fund_detail_cells(&view);
+        let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
         assert_eq!(month.kind, AmountKind::Delta);
         assert!(month.negative);
         assert!(!month.positive);
         assert!(month.value.starts_with('-'));
         view.base_price_month_change = Some(20.0);
-        let (left, _) = asset_columns::fund_detail_cells(&view);
+        let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
         assert!(month.positive);
         assert!(month.value.starts_with('+'));

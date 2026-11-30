@@ -152,14 +152,24 @@ fn refresh_failed_ignores_other_generations() {
 #[test]
 fn initial_estimates_publish_only_when_no_holdings() {
     use rust_decimal::Decimal;
+    let fund = |total: Decimal| dividend_per_share::FundDistributions {
+        total,
+        by_name: [(
+            crate::features::asset_balance::normalize_display_name("架空ファンド"),
+            Decimal::from(7_000),
+        )]
+        .into_iter()
+        .collect(),
+    };
     // 保有があるときは株式の初回応答まで何も出さない(読み込み中のまま)
-    assert!(initial_estimates_publish(false, Decimal::from(7_000)).is_none());
-    assert!(initial_estimates_publish(false, Decimal::ZERO).is_none());
+    assert!(initial_estimates_publish(false, &fund(Decimal::from(7_000))).is_none());
+    assert!(initial_estimates_publish(false, &fund(Decimal::ZERO)).is_none());
     // 保有なしは投信分だけで確定する(株式の取得は要らない)
-    let maps = initial_estimates_publish(true, Decimal::from(7_000))
+    let maps = initial_estimates_publish(true, &fund(Decimal::from(7_000)))
         .expect("保有なしは投信分で確定させる");
     assert!(maps.responded);
     assert_eq!(maps.fund_distributions, Decimal::from(7_000));
+    assert_eq!(maps.fund_by_name.len(), 1);
     assert!(maps.per_share.is_empty());
 }
 
@@ -175,15 +185,25 @@ fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
             ..DividendMaps::default()
         }),
     ));
+    let some_fund = || dividend_per_share::FundDistributions {
+        total: Decimal::from(7_000),
+        by_name: [(
+            crate::features::asset_balance::normalize_display_name("架空ファンド"),
+            Decimal::from(7_000),
+        )]
+        .into_iter()
+        .collect(),
+    };
+    let no_fund = || dividend_per_share::FundDistributions::default();
     assert!(
-        settle_estimates_failure(&displayed, generation, Decimal::from(7_000)).is_none(),
+        settle_estimates_failure(&displayed, generation, &some_fund()).is_none(),
         "再取得の失敗では表示済みの年間予想を投信だけに置き換えない",
     );
     assert!(
-        settle_estimates_failure(&displayed, generation, Decimal::ZERO).is_none(),
+        settle_estimates_failure(&displayed, generation, &no_fund()).is_none(),
         "投信が空でも表示済みは消さない",
     );
-    let settled = settle_estimates_failure(&None, generation, Decimal::from(7_000))
+    let settled = settle_estimates_failure(&None, generation, &some_fund())
         .expect("初回は投信分で確定させる");
     assert_eq!(settled.0, generation);
     assert!(settled.1.as_ref().is_some_and(|maps| maps.responded));
@@ -193,17 +213,13 @@ fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
             .as_ref()
             .is_some_and(|maps| !maps.fund_distributions.is_zero())
     );
-    let failed = settle_estimates_failure(&None, generation, Decimal::ZERO)
+    let failed = settle_estimates_failure(&None, generation, &no_fund())
         .expect("初回で両方なければ失敗として書く");
     assert_eq!(failed.0, generation);
     assert!(failed.1.is_none());
     assert!(
-        settle_estimates_failure(
-            &Some((Generation::new(0), None)),
-            generation,
-            Decimal::from(7_000)
-        )
-        .is_some(),
+        settle_estimates_failure(&Some((Generation::new(0), None)), generation, &some_fund())
+            .is_some(),
         "別世代の値は今の世代の失敗を隠さない",
     );
 }

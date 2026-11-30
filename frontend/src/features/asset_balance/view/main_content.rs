@@ -310,6 +310,7 @@ fn FundContent(
     search_count: RwSignal<(usize, usize)>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
+    dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
     let total_count = resolved.rows.len();
     let account_rows = resolved.rows.clone();
@@ -333,23 +334,35 @@ fn FundContent(
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
     let pending = asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved));
+    let tags = Memo::new(move |_| {
+        summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+    });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
         <section id="assetbalance-fund-list">
+            {move || {
+                (!empty).then(|| {
+                    let current_tags = tags.get();
+                    view! {
+                        <>
+                            <SkeletonSummary>
+                                <AssetSummaryBand
+                                    market=Some(market)
+                                    profit=Some(profit)
+                                    profit_rate=profit_rate
+                                    daily_change=daily
+                                    tags=current_tags
+                                    purchase=Some(purchase)
+                                    show_pending=pending
+                                />
+                            </SkeletonSummary>
+                            <SkeletonNote filtered=filtered_count />
+                        </>
+                    }
+                })
+            }}
             {(!empty).then(|| view! {
                 <>
-            <SkeletonSummary>
-                <AssetSummaryBand
-                    market=Some(market)
-                    profit=Some(profit)
-                    profit_rate=profit_rate
-                    daily_change=daily
-                    tags=vec![summary::purchase_summary_tag(purchase)]
-                    purchase=Some(purchase)
-                    show_pending=pending
-                />
-            </SkeletonSummary>
-            <SkeletonNote filtered=filtered_count />
             <SkeletonSearch>
                 <AssetSearchBar
                     search=search
@@ -383,6 +396,7 @@ fn FundContent(
                         view! {
                             <FundHoldingsTable
                                 views=sorted
+                                dividends=dividends
                                 sort_key=sort_key
                                 sort_order=sort_order
                             />
@@ -393,7 +407,7 @@ fn FundContent(
                     {move || {
                         let views = filtered.get();
                         let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
-                        view! { <FundHoldingsList views=sorted /> }
+                        view! { <FundHoldingsList views=sorted dividends=dividends /> }
                     }}
                 </div>
             </div>
@@ -478,7 +492,10 @@ fn AllContent(
         let fund_rows: Vec<UnifiedRow> = fund::filter_fund_rows(&fund_rows_for_filter, &scoped)
             .into_iter()
             .map(fund::fund_view)
-            .map(|view| asset_columns::unified_from_fund(&view))
+            .map(|view| {
+                let maps = dividends.get();
+                asset_columns::unified_from_fund(&view, &maps)
+            })
             .collect();
         rows.extend(fund_rows);
         if search.accounts.is_empty() {
@@ -537,23 +554,51 @@ fn AllContent(
         all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
+    let tags = Memo::new(move |_| {
+        let kpi_holdings: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
+            .iter()
+            .map(|view| crate::features::asset_balance::model::KpiHolding {
+                security_code: view.code.clone(),
+                shares: view.shares,
+                total_purchase_amount: view.purchase,
+            })
+            .collect();
+        let stock_kpi = crate::features::asset_balance::model::calculate_portfolio_kpi(
+            &kpi_holdings,
+            &dividends.get().per_share,
+        );
+        summary::all_summary_tags(
+            stock_kpi.total_annual_dividends,
+            dividends.get().fund_distributions,
+            purchase,
+        )
+    });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
         <section id="assetbalance-all-list">
+            {move || {
+                (!empty).then(|| {
+                    let current_tags = tags.get();
+                    view! {
+                        <>
+                            <SkeletonSummary>
+                                <AssetSummaryBand
+                                    market=Some(market)
+                                    profit=Some(profit)
+                                    profit_rate=profit_rate
+                                    daily_change=daily
+                                    tags=current_tags
+                                    purchase=Some(purchase)
+                                    show_pending=pending
+                                />
+                            </SkeletonSummary>
+                            <SkeletonNote filtered=filtered_count />
+                        </>
+                    }
+                })
+            }}
             {(!empty).then(|| view! {
                 <>
-            <SkeletonSummary>
-                <AssetSummaryBand
-                    market=Some(market)
-                    profit=Some(profit)
-                    profit_rate=profit_rate
-                    daily_change=daily
-                    tags=vec![summary::purchase_summary_tag(purchase)]
-                    purchase=Some(purchase)
-                    show_pending=pending
-                />
-            </SkeletonSummary>
-            <SkeletonNote filtered=filtered_count />
             <SkeletonSearch>
                 <AssetSearchBar
                     search=search
@@ -655,6 +700,7 @@ pub(crate) fn AssetBalanceMainContent(
                         search_count=search_count
                         sort_key=fund_sort_key
                         sort_order=fund_sort_order
+                        dividends=dividends
                     />
                 }
                     .into_any()
@@ -684,6 +730,12 @@ pub(crate) fn AssetBalanceMainContent(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fund_row_for(name: &str) -> FundBalanceRow {
+        let mut row = fund_row("100", "10", None);
+        row.fund_name = name.to_string();
+        row
+    }
 
     fn fund_row(market: &str, profit: &str, day_change: Option<i64>) -> FundBalanceRow {
         serde_json::from_value(serde_json::json!({
@@ -772,5 +824,150 @@ mod tests {
         assert_eq!(sorted[1].market_value, 100.0);
         let ascending = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Asc);
         assert_eq!(ascending[0].market_value, 100.0);
+    }
+
+    #[test]
+    fn stock_band_matches_table_total_without_funds() {
+        let owner = Owner::new();
+        owner.with(|| {
+            let mut first = crate::testing::asset_balance::balance_row(9904);
+            first.shares = rust_decimal_macros::dec!(100);
+            first.total_purchase_amount = rust_decimal_macros::dec!(10000);
+            let mut second = crate::testing::asset_balance::balance_row(9914);
+            second.shares = rust_decimal_macros::dec!(200);
+            second.total_purchase_amount = rust_decimal_macros::dec!(40000);
+            let rows = [first, second];
+            let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
+            let mut maps = DividendMaps::default();
+            maps.per_share.insert("9904".to_string(), 50.0);
+            maps.fund_distributions = rust_decimal::Decimal::from(7000);
+            maps.responded = true;
+            let table_total: f64 = views
+                .iter()
+                .filter_map(|view| {
+                    holdings::holding_dividend(&view.code, view.shares, view.average_price, &maps)
+                        .annual
+                })
+                .sum();
+            let (_, tags) = summary::stock_summary_values(&views, None, &maps);
+            let band_total = tags
+                .iter()
+                .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+                .expect("年間予想配当の札があるはず");
+            assert_eq!(
+                band_total.value,
+                crate::features::asset_balance::format::format_amount(table_total)
+            );
+            assert_eq!(table_total, 5000.0);
+            let yield_tag = tags
+                .iter()
+                .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+                .expect("利回りの札があるはず");
+            assert_eq!(
+                yield_tag.value,
+                crate::ui::format::format_percentage_value(5000.0 / 50000.0 * 100.0)
+            );
+        });
+    }
+
+    #[test]
+    fn fund_and_all_bands_use_matching_ranges() {
+        let fund_total = rust_decimal::Decimal::from(7000);
+        let fund_purchase = 20000.0;
+        let fund_tags = summary::fund_summary_tags(fund_total, fund_purchase);
+        let fund_annual = fund_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("投信の年間予想があるはず");
+        assert_eq!(
+            fund_annual.value,
+            crate::features::asset_balance::format::format_amount(7000.0)
+        );
+        let fund_yield = fund_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+            .expect("投信の利回りがあるはず");
+        assert_eq!(
+            fund_yield.value,
+            crate::ui::format::format_percentage_value(7000.0 / fund_purchase * 100.0)
+        );
+        let all_tags = summary::all_summary_tags(Some(5000.0), fund_total, 70000.0);
+        let all_annual = all_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("すべての年間予想があるはず");
+        assert_eq!(
+            all_annual.value,
+            crate::features::asset_balance::format::format_amount(12000.0)
+        );
+        let all_yield = all_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+            .expect("すべての利回りがあるはず");
+        assert_eq!(
+            all_yield.value,
+            crate::ui::format::format_percentage_value(12000.0 / 70000.0 * 100.0)
+        );
+        let empty_fund = summary::fund_summary_tags(rust_decimal::Decimal::ZERO, fund_purchase);
+        assert!(
+            empty_fund
+                .iter()
+                .any(|tag| tag.value == crate::ui::labels::MISSING)
+        );
+        let empty_all = summary::all_summary_tags(None, rust_decimal::Decimal::ZERO, fund_purchase);
+        assert!(
+            empty_all
+                .iter()
+                .any(|tag| tag.value == crate::ui::labels::MISSING)
+        );
+    }
+
+    #[test]
+    fn fund_row_annuals_sum_to_band_total() {
+        let maps = DividendMaps {
+            fund_distributions: rust_decimal::Decimal::from(7000),
+            fund_by_name: std::collections::HashMap::from([
+                (
+                    "架空ファンドA".to_string(),
+                    rust_decimal::Decimal::from(5000),
+                ),
+                (
+                    "架空ファンドB".to_string(),
+                    rust_decimal::Decimal::from(2000),
+                ),
+            ]),
+            responded: true,
+            ..DividendMaps::default()
+        };
+        let rows = ["架空ファンドA", "架空ファンドB", "架空ファンドC"]
+            .iter()
+            .map(|name| fund::fund_view(&fund_row_for(name)))
+            .collect::<Vec<_>>();
+        let table_total: f64 = rows
+            .iter()
+            .filter_map(|view| {
+                crate::features::dividend_per_share::fund_distribution_for(&view.name, &maps)
+            })
+            .sum();
+        assert_eq!(table_total, 7000.0);
+        let purchase: f64 = rows.iter().map(|view| view.purchase).sum();
+        let tags = summary::fund_summary_tags(maps.fund_distributions, purchase);
+        let band = tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("投信の年間予想があるはず");
+        assert_eq!(
+            band.value,
+            crate::features::asset_balance::format::format_amount(table_total)
+        );
+        let all_tags = summary::all_summary_tags(Some(5000.0), maps.fund_distributions, purchase);
+        let all_band = all_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("すべての年間予想があるはず");
+        assert_eq!(
+            all_band.value,
+            crate::features::asset_balance::format::format_amount(12000.0)
+        );
     }
 }

@@ -154,18 +154,19 @@ pub(crate) fn has_current_summary<T>(
 pub(crate) fn settle_estimates_failure(
     current: &Option<(Generation, Option<DividendMaps>)>,
     generation: Generation,
-    fund_distributions: rust_decimal::Decimal,
+    fund: &dividend_per_share::FundDistributions,
 ) -> Option<(Generation, Option<DividendMaps>)> {
     if has_current_summary(current, generation) {
         return None;
     }
-    if fund_distributions.is_zero() {
+    if fund.total.is_zero() {
         Some((generation, None))
     } else {
         Some((
             generation,
             Some(DividendMaps {
-                fund_distributions,
+                fund_distributions: fund.total,
+                fund_by_name: fund.by_name.clone(),
                 responded: true,
                 ..DividendMaps::default()
             }),
@@ -342,10 +343,11 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
 /// 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにするため None を返す
 pub(crate) fn initial_estimates_publish(
     codes_empty: bool,
-    fund_distributions: rust_decimal::Decimal,
+    fund: &dividend_per_share::FundDistributions,
 ) -> Option<DividendMaps> {
     codes_empty.then(|| DividendMaps {
-        fund_distributions,
+        fund_distributions: fund.total,
+        fund_by_name: fund.by_name.clone(),
         responded: true,
         ..DividendMaps::default()
     })
@@ -382,7 +384,7 @@ fn load_estimates(
         let mut stock_received = false;
         // 保有が無いときは投信分だけで確定(株式の取得は要らない)。
         // 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにする
-        if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions) {
+        if let Some(maps) = initial_estimates_publish(codes.is_empty(), &fund_distributions) {
             estimates.set(Some((generation, Some(maps))));
         }
         while !codes.is_empty() && session.is_current(generation) {
@@ -398,7 +400,8 @@ fn load_estimates(
                     }
                     let (mut maps, has_pending) =
                         dividend_per_share::dividend_maps_from_batch(&batch);
-                    maps.fund_distributions = fund_distributions;
+                    maps.fund_distributions = fund_distributions.total;
+                    maps.fund_by_name = fund_distributions.by_name.clone();
                     stock_received = true;
                     estimates.set(Some((generation, Some(maps))));
                     if budget.finish_batch(has_pending) {
@@ -425,8 +428,11 @@ fn load_estimates(
         }
         if !stock_received
             && !codes.is_empty()
-            && let Some(next) =
-                settle_estimates_failure(&estimates.get_untracked(), generation, fund_distributions)
+            && let Some(next) = settle_estimates_failure(
+                &estimates.get_untracked(),
+                generation,
+                &fund_distributions,
+            )
         {
             estimates.set(Some(next));
         }
