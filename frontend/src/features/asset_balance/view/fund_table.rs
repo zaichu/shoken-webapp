@@ -83,7 +83,10 @@ pub fn FundHoldingsTable(
                                         selected.set(Some(key_view.clone()));
                                     }
                                 >
-                                    <td class="asset-name-cell col-text" title=view.name.clone()>
+                                    <td
+                                        class="asset-name-cell asset-name-cell-narrow col-text"
+                                        title=view.name.clone()
+                                    >
                                         <TableNameLink href=href name=view.name.clone() />
                                     </td>
                                     <td class="col-text">

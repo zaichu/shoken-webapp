@@ -52,8 +52,8 @@ function fundDistributionRows() {
     return d.toISOString().slice(0, 10);
   };
   const entries = [
-    { name: FUND_NAMES[0], gross: 5000, monthsAgo: 3 },
-    { name: FUND_NAMES[1], gross: 2000, monthsAgo: 6 },
+    { name: FUND_NAMES[35], gross: 5000, monthsAgo: 3 },
+    { name: FUND_NAMES[0], gross: 2000, monthsAgo: 6 },
   ];
   return entries.map(({ name, gross, monthsAgo }, index) => {
     const taxes = Math.floor(gross * 0.20315);
