@@ -2264,6 +2264,11 @@
       min-width: 8.5em;
       max-width: 0;
     }
+    /* 投資信託の表は年間予想分配金の列がある分、名前列をさらに詰める。
+       国内株式の表には触らない(別タブの id で絞る) */
+    #assetbalance-fund-list .asset-table td.asset-name-cell-narrow {
+      min-width: 7em;
+    }
   }
 
   /* 最終列がカードの縁に触れないよう右側だけ余白を残す */
