@@ -118,6 +118,66 @@ fn unique_sorted_codes_dedupes() {
 }
 
 #[test]
+fn sorted_codes_collects_unique_sorted_security_codes() {
+    let row = |code: &str| {
+        serde_json::from_value::<AssetBalance>(serde_json::json!({
+            "id": format!("stock-{code}"),
+            "security_code": code,
+            "security_name": "架空銘柄",
+            "shares": 100,
+            "average_purchase_price": 100,
+            "total_purchase_amount": 10000,
+            "current_price": 120,
+            "daily_change": 0,
+            "price_as_of": "2026-10-17",
+            "prev_close": 120,
+            "created_at": ""
+        }))
+        .unwrap()
+    };
+    let rows = vec![row("9914"), row("9904"), row("9914")];
+    assert_eq!(
+        sorted_codes(&rows),
+        vec!["9904".to_string(), "9914".to_string()]
+    );
+    assert!(sorted_codes(&[]).is_empty());
+}
+
+#[test]
+fn portfolio_kpi_with_forecast_combines_stocks_and_funds() {
+    let holdings = vec![
+        KpiHolding {
+            security_code: "9904".to_string(),
+            shares: 100.0,
+            total_purchase_amount: 10_000.0,
+        },
+        KpiHolding {
+            security_code: "9914".to_string(),
+            shares: 200.0,
+            total_purchase_amount: 40_000.0,
+        },
+    ];
+    let mut maps = DividendMaps::default();
+    maps.per_share.insert("9904".to_string(), 50.0);
+    assert_eq!(
+        portfolio_kpi_with_forecast(&holdings, &maps).total_annual_dividends,
+        Some(5_000.0)
+    );
+    maps.fund_distributions = Decimal::from(7_000);
+    let kpi = portfolio_kpi_with_forecast(&holdings, &maps);
+    assert_eq!(kpi.total_annual_dividends, Some(12_000.0));
+    assert_eq!(
+        portfolio_kpi_with_forecast(&[], &maps).total_annual_dividends,
+        Some(7_000.0)
+    );
+    assert!(
+        portfolio_kpi_with_forecast(&holdings, &DividendMaps::default())
+            .total_annual_dividends
+            .is_none()
+    );
+}
+
+#[test]
 fn dividend_pending_max_retries_matches_hook() {
     assert_eq!(dividend_pending_max_retries(0), 3);
     assert_eq!(dividend_pending_max_retries(1), 4);

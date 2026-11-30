@@ -116,12 +116,7 @@ pub(crate) fn annual_dividend_forecast(
             total_purchase_amount: asset_balance::dec_to_f64(&row.total_purchase_amount),
         })
         .collect();
-    let mut kpi = asset_balance::calculate_portfolio_kpi(&holdings, &maps.per_share);
-    kpi.total_annual_dividends = crate::features::dividend_per_share::combine_annual_forecast(
-        kpi.total_annual_dividends,
-        maps.fund_distributions,
-    );
-    kpi
+    crate::features::dividend_per_share::portfolio_kpi_with_forecast(&holdings, maps)
 }
 
 /// 予想配当の推定値がまだ計算中(pending)の銘柄が残っているか

@@ -260,13 +260,7 @@ fn build_home_overview(session: SessionStore) -> HomeOverviewData {
         }
         let codes = data.assets.with(|slot| match slot {
             Some((cached, Some(loaded))) if *cached == generation => {
-                dividend_per_share::unique_sorted_codes(
-                    &loaded
-                        .rows
-                        .iter()
-                        .map(|row| row.security_code.to_string())
-                        .collect::<Vec<_>>(),
-                )
+                dividend_per_share::sorted_codes(&loaded.rows)
             }
             _ => Vec::new(),
         });

@@ -83,7 +83,8 @@ pub(crate) fn stock_summary_values(
     let daily_change = fallback_totals
         .map(|summary| balance_format::dec_to_f64(&summary.total_daily_change))
         .or_else(|| holdings::stock_daily_change_total(all_views));
-    let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
+    let kpi =
+        crate::features::dividend_per_share::portfolio_kpi_with_forecast(&kpi_holdings, dividends);
     let values = PortfolioSummaryValues {
         market: valuation.market_value,
         profit: valuation.profit_loss.amount,
@@ -93,11 +94,7 @@ pub(crate) fn stock_summary_values(
     let tags = vec![
         SummaryTag {
             label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: crate::features::dividend_per_share::combine_annual_forecast(
-                kpi.total_annual_dividends,
-                dividends.fund_distributions,
-            )
-            .map_or_else(
+            value: kpi.total_annual_dividends.map_or_else(
                 || labels::MISSING.to_string(),
                 balance_format::format_amount,
             ),
