@@ -17,7 +17,7 @@ use std::future::Future;
 // 外側の None は取得中、内側の None は取得失敗
 pub(crate) type SummarySlot<T> = RwSignal<Option<(Generation, Option<T>)>>;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum SummaryKind {
     Assets,
     Funds,
@@ -37,6 +37,17 @@ impl SummaryKind {
         Self::Recent,
         Self::Estimates,
     ];
+
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Assets => crate::ui::labels::DOMESTIC_STOCK,
+            Self::Funds => crate::ui::labels::MUTUAL_FUND,
+            Self::DividendsCurrent => crate::ui::labels::HOME_PARTIAL_THIS_YEAR_DIVIDEND,
+            Self::DividendsPrevious => crate::ui::labels::HOME_PARTIAL_PREVIOUS_DIVIDEND,
+            Self::Recent => crate::ui::labels::HOME_RECENT_DIVIDENDS,
+            Self::Estimates => crate::ui::labels::ANNUAL_DIVIDEND_HEAD,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -174,14 +185,18 @@ pub(crate) fn settle_estimates_failure(
     }
 }
 
-pub(crate) fn refresh_failed(
+pub(crate) fn failed_kinds(
     map: &HashMap<(Generation, SummaryKind), SummaryFetch>,
     generation: Generation,
-) -> bool {
-    SummaryKind::ALL.iter().any(|kind| {
-        map.get(&(generation, *kind))
-            .is_some_and(|entry| entry.failed)
-    })
+) -> Vec<SummaryKind> {
+    SummaryKind::ALL
+        .iter()
+        .copied()
+        .filter(|kind| {
+            map.get(&(generation, *kind))
+                .is_some_and(|entry| entry.failed)
+        })
+        .collect()
 }
 
 async fn fetch_stock_rows() -> Result<Option<LoadedAssetBalances>, ApiError> {

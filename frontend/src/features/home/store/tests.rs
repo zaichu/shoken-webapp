@@ -144,9 +144,44 @@ fn refresh_failed_ignores_other_generations() {
         ..SummaryFetch::default()
     };
     map.insert((other, SummaryKind::Assets), failed());
-    assert!(!refresh_failed(&map, generation));
+    assert!(failed_kinds(&map, generation).is_empty());
     map.insert((generation, SummaryKind::Recent), failed());
-    assert!(refresh_failed(&map, generation));
+    assert!(!failed_kinds(&map, generation).is_empty());
+}
+
+#[test]
+fn failed_kinds_lists_failed_in_display_order() {
+    let generation = Generation::new(1);
+    let mut map = HashMap::new();
+    let failed = || SummaryFetch {
+        failed: true,
+        ..SummaryFetch::default()
+    };
+    map.insert((generation, SummaryKind::Estimates), failed());
+    map.insert((generation, SummaryKind::Assets), failed());
+    map.insert((generation, SummaryKind::Funds), SummaryFetch::default());
+    assert_eq!(
+        failed_kinds(&map, generation),
+        vec![SummaryKind::Assets, SummaryKind::Estimates]
+    );
+    assert!(failed_kinds(&map, Generation::new(2)).is_empty());
+}
+
+#[test]
+fn summary_kind_labels_use_the_glossary() {
+    use crate::ui::labels;
+    assert_eq!(SummaryKind::Assets.label(), labels::DOMESTIC_STOCK);
+    assert_eq!(SummaryKind::Funds.label(), labels::MUTUAL_FUND);
+    assert_eq!(
+        SummaryKind::DividendsCurrent.label(),
+        labels::HOME_PARTIAL_THIS_YEAR_DIVIDEND
+    );
+    assert_eq!(
+        SummaryKind::DividendsPrevious.label(),
+        labels::HOME_PARTIAL_PREVIOUS_DIVIDEND
+    );
+    assert_eq!(SummaryKind::Recent.label(), labels::HOME_RECENT_DIVIDENDS);
+    assert_eq!(SummaryKind::Estimates.label(), labels::ANNUAL_DIVIDEND_HEAD);
 }
 
 #[test]
