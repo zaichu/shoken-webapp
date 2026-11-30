@@ -36,13 +36,17 @@ fn validate_query(query: &str) -> Result<(), ValidationErrors> {
     }
 }
 
+fn invalid_query(errors: &ValidationErrors) -> ApiError {
+    ApiError::Validation(format!("{errors}").replace('\n', ", "))
+}
+
 /// 銘柄情報を検索（v1: クエリパラメータ）
 #[utoipa::path(
     get,
     path = "/api/v1/stocks",
     operation_id = "v1_stock_search",
     params(
-        ("query" = String, Query, description = "銘柄コードまたは銘柄名")
+        ("query" = String, Query, min_length = 1, max_length = 100, description = "銘柄コードまたは銘柄名")
     ),
     responses(
         (status = 200, description = "銘柄情報を返す", body = Stock),
@@ -53,12 +57,12 @@ fn validate_query(query: &str) -> Result<(), ValidationErrors> {
 )]
 pub async fn search(
     State(state): State<AppState>,
-    Query(params): Query<StockSearchQuery>,
+    query: Result<Query<StockSearchQuery>, QueryRejection>,
 ) -> Result<impl IntoResponse, ApiError> {
-    params.validate().map_err(|e| {
-        let msg = format!("{e}").replace('\n', ", ");
-        ApiError::Validation(msg)
-    })?;
+    // 抽出失敗(query欠落・型不正)もJSONのErrorResponseで返す
+    let Query(params) =
+        query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
+    params.validate().map_err(|errors| invalid_query(&errors))?;
     let stock = stock_service::search(&state.pool, &params.query).await?;
     Ok((StatusCode::OK, Json(stock)))
 }
@@ -92,8 +96,7 @@ pub async fn search_candidates(
     // 抽出失敗(query欠落・型不正)もJSONのErrorResponseで返す
     let Query(params) =
         query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
-    validate_query(&params.query)
-        .map_err(|error| ApiError::Validation(format!("{error}").replace('\n', ", ")))?;
+    validate_query(&params.query).map_err(|errors| invalid_query(&errors))?;
     let limit = params.limit.unwrap_or(MAX_CANDIDATES);
     if !(1..=MAX_CANDIDATES).contains(&limit) {
         return Err(ApiError::Validation(format!(

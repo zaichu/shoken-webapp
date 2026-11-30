@@ -285,3 +285,32 @@ async fn test_search_stock_rejects_too_long_query() {
         StatusCode::BAD_REQUEST
     );
 }
+
+#[tokio::test]
+async fn missing_query_returns_json_error_for_both_searches() {
+    let pool = crate::db::connect_pool_lazy("postgresql://postgres:postgres@localhost/postgres", 1)
+        .unwrap();
+    let app = setup_test_app(&pool);
+
+    for uri in ["/api/v1/stocks", "/api/v1/stocks/search"] {
+        let response = call(app.clone(), "GET", uri, None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+        let body = read_json(response).await;
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .is_some_and(|message| !message.is_empty()),
+            "{uri} はJSONのエラーを返す"
+        );
+    }
+}
+
+#[test]
+fn candidates_query_shares_query_length_bounds() {
+    for query in ["7".to_string(), "あ".repeat(100)] {
+        assert!(validate_query(&query).is_ok());
+    }
+    for query in [String::new(), "あ".repeat(101)] {
+        assert!(validate_query(&query).is_err());
+    }
+}

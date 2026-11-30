@@ -14,13 +14,38 @@ fn submitted_codes_and_names_use_different_search_paths() {
 #[test]
 fn single_stock_path_only_for_complete_codes() {
     for query in ["9905", "BRK.B", "993A"] {
-        assert!(super::is_single_stock_query(query), "{query}");
+        assert!(
+            crate::support::list_search::is_single_stock_query(query),
+            "{query}"
+        );
     }
     for query in ["", "99", "990", "TOYOTA", "架空", "9905 ", " 9905", "AB123"] {
-        assert!(!super::is_single_stock_query(query), "{query}");
+        assert!(
+            !crate::support::list_search::is_single_stock_query(query),
+            "{query}"
+        );
     }
     assert_eq!(super::search_path("99"), "/search?query=99");
     assert_eq!(super::search_path("TOYOTA"), "/search?query=TOYOTA");
+}
+
+#[test]
+fn single_query_uses_code_path() {
+    for query in ["9905", "BRK.B", "993A", "99", "TOYOTA", "AB123", "", "架空"] {
+        let single = crate::support::list_search::is_single_stock_query(query);
+        if single {
+            assert!(crate::support::list_search::is_searchable_code(query));
+            assert_eq!(
+                super::search_path(query),
+                format!("/search?code={}", urlencoding::encode(query))
+            );
+        } else {
+            assert_eq!(
+                super::search_path(query),
+                format!("/search?query={}", urlencoding::encode(query))
+            );
+        }
+    }
 }
 
 #[test]

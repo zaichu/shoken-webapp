@@ -104,6 +104,16 @@ fn searchable_code_accepts_ascii_alnum_and_dot() {
 }
 
 #[test]
+fn single_stock_query_is_a_searchable_code() {
+    for query in ["9905", "BRK.B", "993A"] {
+        assert!(is_single_stock_query(query), "{query}");
+        assert!(is_searchable_code(query), "{query}");
+    }
+    assert!(is_searchable_code("AB123"));
+    assert!(!is_single_stock_query("AB123"));
+}
+
+#[test]
 fn shared_search_fixtures() {
     for case in fixture().cases {
         check(&case);

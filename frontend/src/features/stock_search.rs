@@ -107,26 +107,6 @@ const fn is_not_found(error: &ApiError) -> bool {
     matches!(error, ApiError::Http { status: 404, .. })
 }
 
-/// 単数APIで直接引くのは完全なコードらしい入力だけにする。
-/// 英字を含む断片や4桁未満の数字は候補検索に回す(単数APIは完全一致のみのため)
-fn is_single_stock_query(query: &str) -> bool {
-    if query.is_empty() {
-        return false;
-    }
-    if !query.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
-        return false;
-    }
-    if query.contains('.') {
-        // ドット付き(BRK.Bなど)は完全コードの可能性があるため単数APIへ
-        return true;
-    }
-    if query.chars().any(|c| c.is_ascii_alphabetic()) {
-        // 英字を含む4桁は実在コードの可能性があるため単数APIを先に試す
-        return query.len() == 4;
-    }
-    query.chars().all(|c| c.is_ascii_digit()) && query.len() >= 4
-}
-
 /// 単数APIの結果が要求したコード自身かを確かめる。
 /// 名前部分一致で別銘柄が返ったときは候補検索へ回す
 fn is_exact_code_hit(query: &str, stock: &Stock) -> bool {
@@ -165,7 +145,7 @@ pub fn use_stock_search() -> StockSearch {
                 // コード不一致・404は候補に切り替える。候補が空なら
                 // holding付きのNotFoundになり未収録の保有銘柄も辿れる
                 SearchRequest::Stock(code) => fetch_exact_or_candidates(code).await,
-                SearchRequest::Query(query) if is_single_stock_query(&query) => {
+                SearchRequest::Query(query) if list_search::is_single_stock_query(&query) => {
                     fetch_exact_or_candidates(query).await
                 }
                 SearchRequest::Query(query) => ApiClient::read_client()
@@ -230,7 +210,7 @@ pub(crate) fn url_stock_code() -> String {
 }
 
 fn search_path(query: &str) -> String {
-    let key = if is_single_stock_query(query) {
+    let key = if list_search::is_single_stock_query(query) {
         "code"
     } else {
         "query"
