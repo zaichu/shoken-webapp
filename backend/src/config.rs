@@ -106,15 +106,23 @@ impl Default for Config {
 }
 
 impl Config {
+    pub fn admin_addresses(&self) -> Vec<String> {
+        self.admin_emails
+            .as_deref()
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::to_ascii_lowercase)
+            .collect()
+    }
+
     pub fn is_admin_email(&self, email: &str) -> bool {
         !email.is_empty()
-            && self.admin_emails.as_deref().is_some_and(|emails| {
-                emails
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|entry| !entry.is_empty())
-                    .any(|entry| entry.eq_ignore_ascii_case(email))
-            })
+            && self
+                .admin_addresses()
+                .iter()
+                .any(|entry| entry == &email.to_ascii_lowercase())
     }
     /// Workers 側の設定解決。値は `wrangler.toml` の [vars] / `.dev.vars` から取る。
     /// レート制限の上限値は [[ratelimits]] バインディング側が持つ

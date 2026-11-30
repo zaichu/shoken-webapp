@@ -13,18 +13,6 @@ fn warning_body(deletion_date: Date) -> String {
     )
 }
 
-fn admin_addresses(config: &crate::config::Config) -> Vec<String> {
-    config
-        .admin_emails
-        .as_deref()
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .map(str::to_ascii_lowercase)
-        .collect()
-}
-
 #[cfg(target_arch = "wasm32")]
 pub(crate) use worker_job::run;
 
@@ -63,7 +51,7 @@ mod worker_job {
         let Some(scheduled_at) = super::scheduled_run(scheduled_ms) else {
             return Ok(None);
         };
-        let admins = super::admin_addresses(&state.config);
+        let admins = state.config.admin_addresses();
         let timer = CronTimer::start();
         let deleted = db::query_scalar::<i64>(
             "SELECT public.prune_dormant_users_v2($1)",
@@ -229,21 +217,18 @@ mod tests {
     }
 
     #[test]
-    fn admin_configuration_matches_existing_ascii_case_rules() {
+    fn dormant_admin_filter_normalizes_and_matches() {
         let config = crate::config::Config {
             admin_emails: Some(" ADMIN@example.invalid, , staff@example.invalid ".into()),
             ..Default::default()
         };
-        let admins = admin_addresses(&config);
-        for address in [
-            "Admin@example.invalid",
-            "staff@example.invalid",
-            "other@example.invalid",
-        ] {
-            assert_eq!(
-                admins.contains(&address.to_ascii_lowercase()),
-                config.is_admin_email(address)
-            );
-        }
+        assert_eq!(
+            config.admin_addresses(),
+            ["admin@example.invalid", "staff@example.invalid"]
+        );
+        assert!(config.is_admin_email("Admin@example.invalid"));
+        assert!(config.is_admin_email("STAFF@EXAMPLE.INVALID"));
+        assert!(!config.is_admin_email("other@example.invalid"));
+        assert!(!config.is_admin_email(""));
     }
 }
