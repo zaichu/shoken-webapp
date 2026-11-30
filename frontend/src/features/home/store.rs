@@ -338,6 +338,19 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
     );
 }
 
+/// 株式の初回応答より前に出す見積もり。保有が無いときだけ投信分で確定し、
+/// 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにするため None を返す
+pub(crate) fn initial_estimates_publish(
+    codes_empty: bool,
+    fund_distributions: rust_decimal::Decimal,
+) -> Option<DividendMaps> {
+    codes_empty.then(|| DividendMaps {
+        fund_distributions,
+        responded: true,
+        ..DividendMaps::default()
+    })
+}
+
 // 見積もりの pending はバックエンドの集計完了を待つため、応答を書きながら間隔を置いて取り直す
 fn load_estimates(
     session: SessionStore,
@@ -369,15 +382,8 @@ fn load_estimates(
         let mut stock_received = false;
         // 保有が無いときは投信分だけで確定(株式の取得は要らない)。
         // 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにする
-        if codes.is_empty() {
-            estimates.set(Some((
-                generation,
-                Some(DividendMaps {
-                    fund_distributions,
-                    responded: true,
-                    ..DividendMaps::default()
-                }),
-            )));
+        if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions) {
+            estimates.set(Some((generation, Some(maps))));
         }
         while !codes.is_empty() && session.is_current(generation) {
             match dividend_per_share::fetch_dividend_batch(

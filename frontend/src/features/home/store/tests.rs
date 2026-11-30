@@ -150,6 +150,20 @@ fn refresh_failed_ignores_other_generations() {
 }
 
 #[test]
+fn initial_estimates_publish_only_when_no_holdings() {
+    use rust_decimal::Decimal;
+    // 保有があるときは株式の初回応答まで何も出さない(読み込み中のまま)
+    assert!(initial_estimates_publish(false, Decimal::from(7_000)).is_none());
+    assert!(initial_estimates_publish(false, Decimal::ZERO).is_none());
+    // 保有なしは投信分だけで確定する(株式の取得は要らない)
+    let maps = initial_estimates_publish(true, Decimal::from(7_000))
+        .expect("保有なしは投信分で確定させる");
+    assert!(maps.responded);
+    assert_eq!(maps.fund_distributions, Decimal::from(7_000));
+    assert!(maps.per_share.is_empty());
+}
+
+#[test]
 fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
     use rust_decimal::Decimal;
     let generation = Generation::new(1);

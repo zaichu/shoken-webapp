@@ -188,8 +188,8 @@ pub(crate) async fn poll_dividend_maps(
         dividend_per_share::wait_dividend_retry().await;
     }
     // 一度も応答が無いまま打ち切ったときは欠測として残す(取得中のままにしない)。
-    // 途中で応答済みの値は消さない。既に応答済みなら表示済みを残す
-    if !succeeded && is_current() && !dividends.with_untracked(|maps| maps.responded) {
+    // 途中で応答済みの値は消さない
+    if !succeeded && is_current() {
         apply_dividend_maps(
             &balances,
             &dividends,
