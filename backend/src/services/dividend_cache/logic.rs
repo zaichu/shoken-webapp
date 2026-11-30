@@ -19,9 +19,51 @@ pub fn compute_is_stale(
         && (stale_at.is_none_or(|deadline| deadline < now) || forecast_expired)
 }
 
-/// 決算サマリーから1株配当を抽出する
-/// 優先順位: 来期予想(NxFDivAnn) > 今期予想(FDivAnn) > 実績(DivAnn)
-pub fn extract_dividend(data: &[FinSummaryData]) -> (Option<Decimal>, DividendCacheStatus) {
+pub struct DividendSplit {
+    pub result_2q: Option<Decimal>,
+    pub result_fy: Option<Decimal>,
+    pub forecast_2q: Option<Decimal>,
+    pub forecast_fy: Option<Decimal>,
+    pub next_2q: Option<Decimal>,
+    pub next_fy: Option<Decimal>,
+}
+
+impl DividendSplit {
+    const fn empty() -> Self {
+        Self {
+            result_2q: None,
+            result_fy: None,
+            forecast_2q: None,
+            forecast_fy: None,
+            next_2q: None,
+            next_fy: None,
+        }
+    }
+}
+
+fn parse_annual_value(raw: Option<&str>) -> Option<Decimal> {
+    raw.filter(|s| !s.is_empty())
+        .and_then(|s| s.parse::<Decimal>().ok())
+}
+
+fn parse_split_value(raw: Option<&str>) -> Option<Decimal> {
+    parse_annual_value(raw).filter(|v| *v >= Decimal::ZERO)
+}
+
+fn split_of(summary: &FinSummaryData) -> DividendSplit {
+    DividendSplit {
+        result_2q: parse_split_value(summary.result_dividend_2q.as_deref()),
+        result_fy: parse_split_value(summary.result_dividend_fy.as_deref()),
+        forecast_2q: parse_split_value(summary.forecast_dividend_2q.as_deref()),
+        forecast_fy: parse_split_value(summary.forecast_dividend_fy.as_deref()),
+        next_2q: parse_split_value(summary.next_forecast_dividend_2q.as_deref()),
+        next_fy: parse_split_value(summary.next_forecast_dividend_fy.as_deref()),
+    }
+}
+
+pub fn extract_dividend_detail(
+    data: &[FinSummaryData],
+) -> (Option<Decimal>, DividendCacheStatus, DividendSplit) {
     // 有効な配当値を持つ summary の中で開示日が最大のものを選ぶ
     // 同じ開示日の場合は入力順先勝ち（元の sort_by + 線形走査と同挙動）
     let best = data
@@ -38,28 +80,32 @@ pub fn extract_dividend(data: &[FinSummaryData]) -> (Option<Decimal>, DividendCa
             .flatten()
             .filter(|s| !s.is_empty())
             .find_map(|s| s.parse::<Decimal>().ok())
-            .map(|v| (&summary.disclosed_date, v))
+            .map(|v| (&summary.disclosed_date, v, summary))
         })
         .fold(
             None,
-            |acc: Option<(&String, Decimal)>, (date, val)| match acc {
-                None => Some((date, val)),
-                Some((best_date, _)) if date > best_date => Some((date, val)),
+            |acc: Option<(&String, Decimal, &FinSummaryData)>, (date, val, summary)| match acc {
+                None => Some((date, val, summary)),
+                Some((best_date, _, _)) if date > best_date => Some((date, val, summary)),
                 Some(prev) => Some(prev),
             },
         );
 
-    if let Some((_, val)) = best {
+    if let Some((_, val, summary)) = best {
         let status = if val > Decimal::ZERO {
             DividendCacheStatus::Ok
         } else {
             DividendCacheStatus::Zero
         };
-        return (Some(val), status);
+        return (Some(val), status, split_of(summary));
     }
 
     // 配当情報が見つからない → ゼロ配当として扱う
-    (Some(Decimal::ZERO), DividendCacheStatus::Zero)
+    (
+        Some(Decimal::ZERO),
+        DividendCacheStatus::Zero,
+        DividendSplit::empty(),
+    )
 }
 
 #[cfg(test)]
@@ -131,13 +177,13 @@ mod tests {
             ),
             (vec![], Some(dec!(0.0)), DividendCacheStatus::Zero),
         ] {
-            let (value, status) = extract_dividend(&data);
+            let (value, status, _) = extract_dividend_detail(&data);
 
             assert_eq!(value, expected_value);
             assert_eq!(status, expected_status);
         }
 
-        let (value, status) = extract_dividend(&[
+        let (value, status, _) = extract_dividend_detail(&[
             make_summary("2023-01-01", None, None, Some("30.0")),
             make_summary("2024-01-01", None, None, Some("60.0")),
         ]);
@@ -151,7 +197,7 @@ mod tests {
         // 同じ disclosed_date を持つ複数 summary がある場合、入力順で最初に現れた
         // valid dividend が採用される。この値が persistence.rs によって DB に書き込まれるため、
         // 後続の summary の値に変わらないことを保証する回帰テスト。
-        let (value, status) = extract_dividend(&[
+        let (value, status, _) = extract_dividend_detail(&[
             make_summary("2024-01-01", None, None, Some("30.0")),
             make_summary("2024-01-01", None, None, Some("99.0")),
         ]);
@@ -207,7 +253,8 @@ mod tests {
                 .extend(fields.as_object().expect("オブジェクト").clone());
             let upstream: FinSummaryResponse =
                 serde_json::from_value(json!({"data": [row]})).expect("上流 JSON");
-            assert_eq!(extract_dividend(&upstream.data), (Some(expected), status));
+            let (value, actual_status, _) = extract_dividend_detail(&upstream.data);
+            assert_eq!((value, actual_status), (Some(expected), status));
         }
     }
 
@@ -219,10 +266,113 @@ mod tests {
             make_summary("2023-01-01", Some("100"), None, None),
             make_summary("2024-01-01", Some("99"), None, None),
         ];
-        assert_eq!(
-            extract_dividend(&data),
-            (Some(dec!(42.5)), DividendCacheStatus::Ok)
-        );
+        let (value, status, _) = extract_dividend_detail(&data);
+        assert_eq!((value, status), (Some(dec!(42.5)), DividendCacheStatus::Ok));
+    }
+
+    fn make_split_summary(
+        disc_date: &str,
+        annual: (&str, &str, &str),
+        split: (&str, &str, &str, &str, &str, &str),
+    ) -> FinSummaryData {
+        let opt = |v: &str| {
+            if v == "null" {
+                serde_json::Value::Null
+            } else {
+                serde_json::Value::String(v.to_string())
+            }
+        };
+        serde_json::from_value(serde_json::json!({
+            "DiscDate": disc_date,
+            "Code": "9931",
+            "DocType": "test",
+            "NxFDivAnn": opt(annual.0),
+            "FDivAnn": opt(annual.1),
+            "DivAnn": opt(annual.2),
+            "NxFDiv2Q": opt(split.0),
+            "NxFDivFY": opt(split.1),
+            "FDiv2Q": opt(split.2),
+            "FDivFY": opt(split.3),
+            "Div2Q": opt(split.4),
+            "DivFY": opt(split.5),
+        }))
+        .expect("FinSummaryData のパースに失敗")
+    }
+
+    #[test]
+    fn test_detail_keeps_split_from_same_best_row() {
+        let data = [
+            make_split_summary(
+                "2024-01-01",
+                ("null", "100", "50"),
+                ("null", "null", "30", "70", "10", "20"),
+            ),
+            make_split_summary(
+                "2023-01-01",
+                ("200", "null", "null"),
+                ("90", "110", "null", "null", "null", "null"),
+            ),
+        ];
+        let (value, status, split) = extract_dividend_detail(&data);
+        assert_eq!(value, Some(dec!(100)));
+        assert_eq!(status, DividendCacheStatus::Ok);
+        assert_eq!(split.forecast_2q, Some(dec!(30)));
+        assert_eq!(split.forecast_fy, Some(dec!(70)));
+        assert_eq!(split.result_2q, Some(dec!(10)));
+        assert_eq!(split.next_2q, None);
+    }
+
+    #[test]
+    fn test_detail_missing_split_is_undecided_when_total_only() {
+        let data = [make_split_summary(
+            "2024-01-01",
+            ("null", "80", "null"),
+            ("", "-", "N/A", "bad", "", "-"),
+        )];
+        let (value, status, split) = extract_dividend_detail(&data);
+        assert_eq!(value, Some(dec!(80)));
+        assert_eq!(status, DividendCacheStatus::Ok);
+        assert_eq!(split.forecast_2q, None);
+        assert_eq!(split.forecast_fy, None);
+        assert_eq!(split.result_2q, None);
+        assert_eq!(split.next_2q, None);
+    }
+
+    #[test]
+    fn test_detail_annual_wins_when_split_sum_mismatches() {
+        let data = [make_split_summary(
+            "2024-01-01",
+            ("null", "100", "null"),
+            ("null", "null", "30", "30", "null", "null"),
+        )];
+        let (value, status, split) = extract_dividend_detail(&data);
+        assert_eq!(value, Some(dec!(100)));
+        assert_eq!(status, DividendCacheStatus::Ok);
+        assert_eq!(split.forecast_2q, Some(dec!(30)));
+        assert_eq!(split.forecast_fy, Some(dec!(30)));
+    }
+
+    #[test]
+    fn test_detail_status_ignores_split() {
+        let data = [make_split_summary(
+            "2024-01-01",
+            ("null", "0", "null"),
+            ("null", "null", "10", "10", "null", "null"),
+        )];
+        let (value, status, split) = extract_dividend_detail(&data);
+        assert_eq!(value, Some(dec!(0)));
+        assert_eq!(status, DividendCacheStatus::Zero);
+        assert_eq!(split.forecast_2q, Some(dec!(10)));
+
+        let empty = [make_split_summary(
+            "2024-01-01",
+            ("", "", ""),
+            ("", "", "", "", "", ""),
+        )];
+        let (value, status, split) = extract_dividend_detail(&empty);
+        assert_eq!(value, Some(dec!(0)));
+        assert_eq!(status, DividendCacheStatus::Zero);
+        assert_eq!(split.forecast_2q, None);
     }
 
     #[test]

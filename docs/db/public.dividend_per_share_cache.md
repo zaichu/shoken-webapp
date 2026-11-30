@@ -17,12 +17,24 @@
 | stale_at | timestamp with time zone |  | true |  |  | TTL 期限。この時刻を過ぎると再取得対象 |
 | created_at | timestamp with time zone | now() | false |  |  |  |
 | updated_at | timestamp with time zone | now() | false |  |  |  |
+| result_dividend_2q | numeric |  | true |  |  | 中間配当実績(Div2Q) |
+| result_dividend_fy | numeric |  | true |  |  | 期末配当実績(DivFY) |
+| forecast_dividend_2q | numeric |  | true |  |  | 中間配当予想(FDiv2Q) |
+| forecast_dividend_fy | numeric |  | true |  |  | 期末配当予想(FDivFY) |
+| next_forecast_dividend_2q | numeric |  | true |  |  | 中間配当来期予想(NxFDiv2Q) |
+| next_forecast_dividend_fy | numeric |  | true |  |  | 期末配当来期予想(NxFDivFY) |
 
 ## Constraints
 
 | Name | Type | Definition |
 | ---- | ---- | ---------- |
 | dividend_per_share_cache_dividend_check | CHECK | CHECK (((dividend_per_share IS NULL) OR (dividend_per_share >= (0)::numeric))) |
+| dividend_per_share_cache_forecast_2q_check | CHECK | CHECK (((forecast_dividend_2q IS NULL) OR (forecast_dividend_2q >= (0)::numeric))) |
+| dividend_per_share_cache_forecast_fy_check | CHECK | CHECK (((forecast_dividend_fy IS NULL) OR (forecast_dividend_fy >= (0)::numeric))) |
+| dividend_per_share_cache_next_2q_check | CHECK | CHECK (((next_forecast_dividend_2q IS NULL) OR (next_forecast_dividend_2q >= (0)::numeric))) |
+| dividend_per_share_cache_next_fy_check | CHECK | CHECK (((next_forecast_dividend_fy IS NULL) OR (next_forecast_dividend_fy >= (0)::numeric))) |
+| dividend_per_share_cache_result_2q_check | CHECK | CHECK (((result_dividend_2q IS NULL) OR (result_dividend_2q >= (0)::numeric))) |
+| dividend_per_share_cache_result_fy_check | CHECK | CHECK (((result_dividend_fy IS NULL) OR (result_dividend_fy >= (0)::numeric))) |
 | dividend_per_share_cache_status_check | CHECK | CHECK (((status)::text = ANY ((ARRAY['ok'::character varying, 'zero'::character varying, 'error'::character varying, 'pending'::character varying])::text[]))) |
 | dividend_per_share_cache_pkey | PRIMARY KEY | PRIMARY KEY (security_code) |
 
@@ -48,6 +60,12 @@ erDiagram
   timestamp_with_time_zone stale_at
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  numeric result_dividend_2q
+  numeric result_dividend_fy
+  numeric forecast_dividend_2q
+  numeric forecast_dividend_fy
+  numeric next_forecast_dividend_2q
+  numeric next_forecast_dividend_fy
 }
 ```
 

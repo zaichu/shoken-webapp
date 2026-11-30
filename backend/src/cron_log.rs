@@ -89,7 +89,7 @@ UNION ALL
 SELECT pg_catalog.format('function %s owner_bypassrls=%s', f.proname, o.rolbypassrls::text)
 FROM pg_catalog.pg_proc f JOIN pg_catalog.pg_roles o ON o.oid = f.proowner
 WHERE f.pronamespace = 'public'::pg_catalog.regnamespace
-  AND f.proname IN ('dividend_cache_enqueue_v2', 'dividend_cache_apply_success_v2',
+  AND f.proname IN ('dividend_cache_enqueue_v2', 'dividend_cache_apply_success_v2', 'dividend_cache_apply_success_v3',
       'dividend_cache_apply_error_v2', 'rate_control_acquire_jquants_v2',
       'rate_control_cooldown_v2', 'stock_master_claim_v2', 'stock_master_postpone_v2',
       'stock_master_replace_v2')

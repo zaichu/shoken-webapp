@@ -26,7 +26,7 @@ pub struct FinSummaryData {
     #[serde(rename = "DocType")]
     pub type_of_document: String,
 
-    // 空文字・不正文字列のフォールバックは extract_dividend に委ねる。
+    // 空文字・不正文字列のフォールバックは extract_dividend_detail に委ねる。
     /// 年間配当実績
     #[serde(rename = "DivAnn", default)]
     pub result_dividend_per_share_annual: Option<String>,
@@ -38,6 +38,30 @@ pub struct FinSummaryData {
     /// 年間配当来期予想
     #[serde(rename = "NxFDivAnn", default)]
     pub next_year_forecast_dividend_per_share_annual: Option<String>,
+
+    /// 中間配当実績
+    #[serde(rename = "Div2Q", default)]
+    pub result_dividend_2q: Option<String>,
+
+    /// 期末配当実績
+    #[serde(rename = "DivFY", default)]
+    pub result_dividend_fy: Option<String>,
+
+    /// 中間配当予想
+    #[serde(rename = "FDiv2Q", default)]
+    pub forecast_dividend_2q: Option<String>,
+
+    /// 期末配当予想
+    #[serde(rename = "FDivFY", default)]
+    pub forecast_dividend_fy: Option<String>,
+
+    /// 中間配当来期予想
+    #[serde(rename = "NxFDiv2Q", default)]
+    pub next_forecast_dividend_2q: Option<String>,
+
+    /// 期末配当来期予想
+    #[serde(rename = "NxFDivFY", default)]
+    pub next_forecast_dividend_fy: Option<String>,
 }
 
 /// 銘柄マスタ取り込みが使う上場銘柄一覧レスポンス（J-Quants API V2）。
@@ -91,7 +115,17 @@ mod tests {
             missing.as_object_mut().expect("オブジェクト").remove(key);
             assert!(serde_json::from_value::<FinSummaryData>(missing).is_err());
         }
-        for key in ["NxFDivAnn", "FDivAnn", "DivAnn"] {
+        for key in [
+            "NxFDivAnn",
+            "FDivAnn",
+            "DivAnn",
+            "Div2Q",
+            "DivFY",
+            "FDiv2Q",
+            "FDivFY",
+            "NxFDiv2Q",
+            "NxFDivFY",
+        ] {
             for invalid in [json!(12.5), json!(true), json!([]), json!({})] {
                 let mut invalid_row = row.clone();
                 invalid_row[key] = invalid;

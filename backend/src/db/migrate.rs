@@ -168,6 +168,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0137_dormant_user_maintenance",
         include_str!("../../migrations/0137_dormant_user_maintenance.sql"),
     ),
+    (
+        "0138_dividend_split_interim_final",
+        include_str!("../../migrations/0138_dividend_split_interim_final.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版
