@@ -11,7 +11,7 @@
     "e2e:deploy": "env -u NO_COLOR playwright test --config playwright.deploy.config.ts"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.14.0",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/cli": "^4.3.5",
     "stylelint": "18.1.0",
