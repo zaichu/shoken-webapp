@@ -26,12 +26,6 @@ pub fn FundHoldingsTable(
     let base_price_decimals = asset_columns::fund_base_price_decimals(&views);
     let rate_sizer =
         balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
-    let maps = dividends.get();
-    let responded = maps.responded;
-    let fund_annuals: Vec<Option<f64>> = views
-        .iter()
-        .map(|view| crate::features::dividend_per_share::fund_distribution_for(&view.name, &maps))
-        .collect();
     let selected = RwSignal::new(None::<FundView>);
     view! {
         <div data-testid="asset-fund-table">
@@ -42,8 +36,7 @@ pub fn FundHoldingsTable(
                 <tbody>
                     {views
                         .into_iter()
-                        .zip(fund_annuals)
-                        .map(|(view, fund_annual)| {
+                        .map(|view| {
                             let pnl_text = balance_format::format_signed_row_valuation_amount(Some(
                                 view.profit_loss,
                             ));
@@ -58,10 +51,7 @@ pub fn FundHoldingsTable(
                             let rate_positive =
                                 balance_format::is_positive_rate(view.profit_loss_rate);
                             let href = view.id.as_ref().map(urls::fund_holding_href);
-                            let annual_text = fund_annual.map_or_else(
-                                || labels::MISSING.to_string(),
-                                format::format_currency,
-                            );
+                            let fund_name = view.name.clone();
                             let shares_text = labels::fund_units_label(
                                 &format::format_number_value(view.shares),
                             );
@@ -144,17 +134,27 @@ pub fn FundHoldingsTable(
                                         />
                                     </td>
                                     <td class="col-num">
-                                        {if responded {
-                                            view! {
-                                                <Amount kind=AmountKind::Plain text=annual_text />
+                                        {move || {
+                                            let maps = dividends.get();
+                                            if !maps.responded {
+                                                return view! {
+                                                    <AssetMarker text=labels::unavailable_text(
+                                                        labels::UnavailableKind::Pending,
+                                                    )
+                                                        .to_string() />
+                                                }
+                                                    .into_any();
                                             }
-                                                .into_any()
-                                        } else {
-                                            view! {
-                                                <AssetMarker text=labels::unavailable_text(
-                                                    labels::UnavailableKind::Pending,
+                                            let text = crate::features::dividend_per_share::fund_distribution_for(
+                                                    &fund_name,
+                                                    &maps,
                                                 )
-                                                    .to_string() />
+                                                .map_or_else(
+                                                    || labels::MISSING.to_string(),
+                                                    format::format_currency,
+                                                );
+                                            view! {
+                                                <Amount kind=AmountKind::Plain text=text />
                                             }
                                                 .into_any()
                                         }}
@@ -212,13 +212,18 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
-                    let dialog_name = view.name.clone();
-                    let dialog_account = view.account.clone();
                     let dialog_view = view.clone();
                     let open = RwSignal::new(false);
-                    let open_for_dialog = open;
-                    let (left, right) =
-                        asset_columns::fund_detail_cells(&dialog_view, &dividends.get());
+                    let dialog_data = Memo::new(move |_| {
+                        let (left, right) =
+                            asset_columns::fund_detail_cells(&dialog_view, &dividends.get());
+                        (
+                            dialog_view.name.clone(),
+                            dialog_view.account.clone(),
+                            left,
+                            right,
+                        )
+                    });
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
@@ -246,14 +251,19 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                                 }
                             />
                             <Show when=move || open.get()>
-                                <DetailDialog
-                                    name=dialog_name.clone()
-                                    account=dialog_account.clone()
-                                    left=left.clone()
-                                    right=right.clone()
-                                    on_close=move || open_for_dialog.set(false)
-                                    testid="asset-fund-dialog"
-                                />
+                                {move || {
+                                    let (name, account, left, right) = dialog_data.get();
+                                    view! {
+                                        <DetailDialog
+                                            name=name
+                                            account=account
+                                            left=left
+                                            right=right
+                                            on_close=move || open.set(false)
+                                            testid="asset-fund-dialog"
+                                        />
+                                    }
+                                }}
                             </Show>
                         </li>
                     }
