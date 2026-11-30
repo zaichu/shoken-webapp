@@ -264,10 +264,12 @@ fn stock_remaining_gross(
         }
         let current = settlement_months_for_code(current_rows, code, false);
         let annual = maps.per_share.get(code).copied();
+        // 入金月だけでは決算期が分からないため3月決算を既定にする。3月決算は
+        // 6月入金が期末・12月入金が中間で、12月決算(3月が期末・9月が中間)も同じ並びになる
         let rounds: Vec<(u32, Option<bool>)> = if prior.len() == 2 {
-            vec![(prior[0], Some(false)), (prior[1], Some(true))]
+            vec![(prior[0], Some(true)), (prior[1], Some(false))]
         } else if prior.len() == 1 {
-            let is_final = !(5..=9).contains(&prior[0]);
+            let is_final = (5..=9).contains(&prior[0]);
             vec![(prior[0], Some(is_final))]
         } else {
             prior.iter().map(|month| (*month, None)).collect()

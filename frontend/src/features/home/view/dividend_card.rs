@@ -6,7 +6,7 @@ use crate::session;
 use crate::ui::cumulative_chart::CumulativeChart;
 use crate::ui::home::{
     HomeCardError, HomeCardHead, HomeCardSkeleton, HomeChartSection, HomeDetailCard,
-    HomeDividendHead, HomeStatusNote,
+    HomeDividendHead, HomeDividendNotes, HomeStatusNote,
 };
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -111,7 +111,7 @@ fn DividendCardBody(
             current_month=current_month
             has_previous=has_previous
         />
-        <div class="px-4 pt-2">
+        <HomeDividendNotes>
             <HomeStatusNote>{labels::HOME_DIVIDEND_DELAY_NOTE.to_string()}</HomeStatusNote>
             {(unestimatable > 0).then(|| {
                     view! {
@@ -120,7 +120,7 @@ fn DividendCardBody(
                         </HomeStatusNote>
                     }
                 })}
-        </div>
+        </HomeDividendNotes>
     }
 }
 

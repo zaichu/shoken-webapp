@@ -102,6 +102,12 @@ pub fn HomeStatusNote(children: Children) -> impl IntoView {
     }
 }
 
+/// 配当カード下部の注記束ね。余白は ui 側で持つ
+#[component]
+pub fn HomeDividendNotes(children: Children) -> impl IntoView {
+    view! { <div class="px-4 pt-2">{children()}</div> }
+}
+
 #[component]
 pub fn HomeStackedBar(#[prop(optional)] secondary: bool, children: Children) -> impl IntoView {
     let class = if secondary {

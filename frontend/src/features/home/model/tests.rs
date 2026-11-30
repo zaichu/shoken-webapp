@@ -296,8 +296,40 @@ fn calendar_forecast_skips_received_rounds() {
     let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
     let card = build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
     assert_eq!(card.received, dec!(2400));
+    // 3月決算を既定にするため6月は期末・12月は中間。6月分を受け取り済みなら残りは12月の中間だけ
+    assert_eq!(card.forecast_net, Some(4_800.0));
+    assert_eq!(card.progress, Some(0.5));
+}
+
+#[test]
+fn calendar_forecast_december_fiscal_uses_early_final() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-03-10", 5600, 7000, 1400),
+        dividend_for("1111", "国内株式", "A", "2025-09-10", 2400, 3000, 600),
+    ];
+    let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    // 12月決算も3月入金が期末・9月入金が中間で並びが同じため合計は変わらない
     assert_eq!(card.forecast_net, Some(8_000.0));
-    assert_eq!(card.progress, Some(0.3));
+}
+
+#[test]
+fn calendar_forecast_march_final_only_skips_zero_interim() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![dividend_for(
+        "1111",
+        "国内株式",
+        "A",
+        "2025-06-10",
+        4000,
+        5000,
+        1000,
+    )];
+    // 期末のみの3月決算は FDiv2Q が 0 で返る。6月入金を期末に割り付けないと残りが 0 円になる
+    let maps = maps_with("1111", 50.0, Some(0.0), Some(50.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(4_000.0));
 }
 
 #[test]
@@ -309,7 +341,8 @@ fn calendar_forecast_skips_past_months() {
     ];
     let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
     let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 10);
-    assert_eq!(card.forecast_net, Some(5_600.0));
+    // 3月決算を既定にするため12月は中間30円だけが残る
+    assert_eq!(card.forecast_net, Some(2_400.0));
 }
 
 #[test]
