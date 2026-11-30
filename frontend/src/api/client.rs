@@ -24,6 +24,15 @@ fn timeout_ms_u32(ms: u64) -> u32 {
     u32::try_from(ms).unwrap_or(u32::MAX)
 }
 
+fn extract_server_message(text: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()?
+        .get("error")?
+        .get("message")?
+        .as_str()
+        .map(str::to_string)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ApiError {
     Network,
@@ -275,19 +284,38 @@ impl ApiClient {
                 .text()
                 .await
                 .ok()
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-                .and_then(|body| {
-                    body.get("error")?
-                        .get("message")?
-                        .as_str()
-                        .map(str::to_string)
-                });
+                .and_then(|text| extract_server_message(&text));
             return Err(ApiError::Http {
                 status,
                 server_message,
             });
         }
         response.text().await.map_err(|_| ApiError::Network)
+    }
+
+    const fn retry_delay(&self, attempt: u32) -> u64 {
+        self.retry_delay_ms
+            .saturating_mul(self.retry_multiplier.saturating_pow(attempt))
+    }
+
+    async fn execute_with<S, Fut, W, WFut>(&self, mut send: S, sleep: W) -> Result<String, ApiError>
+    where
+        S: FnMut() -> Fut,
+        Fut: std::future::Future<Output = Result<String, ApiError>>,
+        W: Fn(u64) -> WFut,
+        WFut: std::future::Future,
+    {
+        let mut attempt = 0;
+        loop {
+            match send().await {
+                Ok(text) => return Ok(text),
+                Err(error) if attempt < self.max_retries && error.is_retryable() => {
+                    sleep(self.retry_delay(attempt)).await;
+                    attempt += 1;
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 
     async fn execute(
@@ -297,20 +325,11 @@ impl ApiClient {
         query: &[(&str, &str)],
         body: RequestBody,
     ) -> Result<String, ApiError> {
-        let mut attempt = 0;
-        loop {
-            match self.send_once(method, path, query, &body).await {
-                Ok(text) => return Ok(text),
-                Err(error) if attempt < self.max_retries && error.is_retryable() => {
-                    let delay = self
-                        .retry_delay_ms
-                        .saturating_mul(self.retry_multiplier.saturating_pow(attempt));
-                    TimeoutFuture::new(timeout_ms_u32(delay)).await;
-                    attempt += 1;
-                }
-                Err(error) => return Err(error),
-            }
-        }
+        self.execute_with(
+            || self.send_once(method, path, query, &body),
+            |ms| TimeoutFuture::new(timeout_ms_u32(ms)),
+        )
+        .await
     }
 
     pub async fn get_json<T: DeserializeOwned>(

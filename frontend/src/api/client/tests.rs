@@ -158,3 +158,225 @@ fn timeout_conversion_saturates_out_of_range() {
     assert_eq!(timeout_ms_u32(u64::from(u32::MAX) + 1), u32::MAX);
     assert_eq!(timeout_ms_u32(u64::MAX), u32::MAX);
 }
+
+fn retry_test_client(max_retries: u32, retry_delay_ms: u64, retry_multiplier: u64) -> ApiClient {
+    ApiClient::new(
+        String::new(),
+        1_000,
+        max_retries,
+        retry_delay_ms,
+        retry_multiplier,
+    )
+}
+
+#[test]
+fn server_message_extraction_keeps_backend_message() {
+    assert_eq!(
+        extract_server_message(r#"{"error":{"message":"入力内容を確認してください"}}"#),
+        Some("入力内容を確認してください".to_string())
+    );
+    assert_eq!(
+        extract_server_message(r#"{"error":{"message":"oops","code":400}}"#),
+        Some("oops".to_string())
+    );
+    for body in [
+        "",
+        "not json",
+        "[]",
+        "{}",
+        r#"{"error":{}}"#,
+        r#"{"error":{"message":42}}"#,
+        r#"{"error":{"message":null}}"#,
+        r#"{"message":"入力内容を確認してください"}"#,
+    ] {
+        assert_eq!(extract_server_message(body), None);
+    }
+}
+
+#[test]
+fn execute_returns_success_without_wait() {
+    let client = retry_test_client(3, 1_000, 2);
+    let calls = std::cell::Cell::new(0);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(client.execute_with(
+        || {
+            calls.set(calls.get() + 1);
+            std::future::ready(Ok("ok".to_string()))
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap(), "ok");
+    assert_eq!(calls.get(), 1);
+    assert!(waits.borrow().is_empty());
+}
+
+#[test]
+fn execute_retries_retryable_errors_then_returns_body() {
+    for error in [
+        ApiError::Network,
+        ApiError::Timeout,
+        ApiError::http(500),
+        ApiError::http(503),
+    ] {
+        let client = retry_test_client(3, 1_000, 2);
+        let calls = std::cell::Cell::new(0);
+        let waits = std::cell::RefCell::new(Vec::new());
+        let result = crate::testing::block_on(client.execute_with(
+            || {
+                calls.set(calls.get() + 1);
+                if calls.get() == 1 {
+                    std::future::ready(Err(error.clone()))
+                } else {
+                    std::future::ready(Ok("ok".to_string()))
+                }
+            },
+            |ms| {
+                waits.borrow_mut().push(ms);
+                std::future::ready(())
+            },
+        ));
+        assert_eq!(result.unwrap(), "ok");
+        assert_eq!(calls.get(), 2);
+        assert_eq!(*waits.borrow(), vec![1_000]);
+    }
+}
+
+#[test]
+fn execute_stops_immediately_for_non_retryable_errors() {
+    for error in [
+        ApiError::http(400),
+        ApiError::http(401),
+        ApiError::http(403),
+        ApiError::http(404),
+        ApiError::http(418),
+        ApiError::Cancelled,
+        ApiError::Parse,
+    ] {
+        let client = retry_test_client(3, 1_000, 2);
+        let calls = std::cell::Cell::new(0);
+        let waits = std::cell::RefCell::new(Vec::new());
+        let result = crate::testing::block_on(client.execute_with(
+            || {
+                calls.set(calls.get() + 1);
+                std::future::ready(Err(error.clone()))
+            },
+            |ms| {
+                waits.borrow_mut().push(ms);
+                std::future::ready(())
+            },
+        ));
+        assert_eq!(result.unwrap_err(), error);
+        assert_eq!(calls.get(), 1);
+        assert!(waits.borrow().is_empty());
+    }
+}
+
+#[test]
+fn execute_preserves_unauthorized_without_retry() {
+    let unauthorized = ApiError::Http {
+        status: 401,
+        server_message: Some("認証が必要です".to_string()),
+    };
+    let client = retry_test_client(3, 1_000, 2);
+    let calls = std::cell::Cell::new(0);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(client.execute_with(
+        || {
+            calls.set(calls.get() + 1);
+            std::future::ready(Err(unauthorized.clone()))
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap_err(), unauthorized);
+    assert_eq!(calls.get(), 1);
+    assert!(waits.borrow().is_empty());
+}
+
+#[test]
+fn execute_gives_up_after_max_retries() {
+    let client = retry_test_client(2, 1_000, 2);
+    let calls = std::cell::Cell::new(0);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(client.execute_with(
+        || {
+            calls.set(calls.get() + 1);
+            std::future::ready(Err(ApiError::Network))
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap_err(), ApiError::Network);
+    assert_eq!(calls.get(), 3);
+    assert_eq!(*waits.borrow(), vec![1_000, 2_000]);
+}
+
+#[test]
+fn execute_does_not_retry_when_retries_disabled() {
+    let client = retry_test_client(0, 1_000, 2);
+    let calls = std::cell::Cell::new(0);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(client.execute_with(
+        || {
+            calls.set(calls.get() + 1);
+            std::future::ready(Err(ApiError::http(500)))
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap_err(), ApiError::http(500));
+    assert_eq!(calls.get(), 1);
+    assert!(waits.borrow().is_empty());
+}
+
+#[test]
+fn execute_waits_longer_on_each_retry() {
+    let client = retry_test_client(5, 1_000, 2);
+    let failures = std::cell::Cell::new(3);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(client.execute_with(
+        || {
+            if failures.get() > 0 {
+                failures.set(failures.get() - 1);
+                std::future::ready(Err(ApiError::Network))
+            } else {
+                std::future::ready(Ok("ok".to_string()))
+            }
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap(), "ok");
+    assert_eq!(*waits.borrow(), vec![1_000, 2_000, 4_000]);
+
+    let steady = retry_test_client(5, 500, 1);
+    let failures = std::cell::Cell::new(2);
+    let waits = std::cell::RefCell::new(Vec::new());
+    let result = crate::testing::block_on(steady.execute_with(
+        || {
+            if failures.get() > 0 {
+                failures.set(failures.get() - 1);
+                std::future::ready(Err(ApiError::Timeout))
+            } else {
+                std::future::ready(Ok("ok".to_string()))
+            }
+        },
+        |ms| {
+            waits.borrow_mut().push(ms);
+            std::future::ready(())
+        },
+    ));
+    assert_eq!(result.unwrap(), "ok");
+    assert_eq!(*waits.borrow(), vec![500, 500]);
+}
