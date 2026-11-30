@@ -29,6 +29,104 @@ impl Domain for FundBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
+fn bulk_entries(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
+    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
+    let fund_names: Vec<String> = items.iter().map(|i| i.fund_name.clone()).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    let dividends_courses: Vec<Option<String>> =
+        items.iter().map(|i| i.dividends_course.clone()).collect();
+    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
+    let average_purchase_prices: Vec<Decimal> =
+        items.iter().map(|i| i.average_purchase_price).collect();
+    let total_purchase_amounts: Vec<Decimal> =
+        items.iter().map(|i| i.total_purchase_amount).collect();
+    let base_prices: Vec<Decimal> = items.iter().map(|i| i.base_price).collect();
+    let base_price_day_changes: Vec<Option<Decimal>> =
+        items.iter().map(|i| i.base_price_day_change).collect();
+    let base_price_month_changes: Vec<Option<Decimal>> =
+        items.iter().map(|i| i.base_price_month_change).collect();
+    let market_values: Vec<Decimal> = items.iter().map(|i| i.market_value).collect();
+    let profit_losses: Vec<Decimal> = items.iter().map(|i| i.profit_loss).collect();
+    let profit_loss_rates: Vec<Option<Decimal>> =
+        items.iter().map(|i| i.profit_loss_rate).collect();
+    let total_returns: Vec<Option<Decimal>> = items.iter().map(|i| i.total_return).collect();
+    vec![
+        bulk::BulkBind {
+            name: "user_id",
+            sql_type: "uuid",
+            bind: Bind::from(user_ids),
+        },
+        bulk::BulkBind {
+            name: "fund_name",
+            sql_type: "text",
+            bind: Bind::from(fund_names),
+        },
+        bulk::BulkBind {
+            name: "account",
+            sql_type: "text",
+            bind: Bind::from(accounts),
+        },
+        bulk::BulkBind {
+            name: "dividends_course",
+            sql_type: "text",
+            bind: Bind::from(dividends_courses),
+        },
+        bulk::BulkBind {
+            name: "shares",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(shares),
+        },
+        bulk::BulkBind {
+            name: "average_purchase_price",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(average_purchase_prices),
+        },
+        bulk::BulkBind {
+            name: "total_purchase_amount",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(total_purchase_amounts),
+        },
+        bulk::BulkBind {
+            name: "base_price",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(base_prices),
+        },
+        bulk::BulkBind {
+            name: "base_price_day_change",
+            sql_type: "numeric",
+            bind: Bind::optional_decimal_vec(base_price_day_changes),
+        },
+        bulk::BulkBind {
+            name: "base_price_month_change",
+            sql_type: "numeric",
+            bind: Bind::optional_decimal_vec(base_price_month_changes),
+        },
+        bulk::BulkBind {
+            name: "market_value",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(market_values),
+        },
+        bulk::BulkBind {
+            name: "profit_loss",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(profit_losses),
+        },
+        bulk::BulkBind {
+            name: "profit_loss_rate",
+            sql_type: "numeric",
+            bind: Bind::optional_decimal_vec(profit_loss_rates),
+        },
+        bulk::BulkBind {
+            name: "total_return",
+            sql_type: "numeric",
+            bind: Bind::optional_decimal_vec(total_returns),
+        },
+    ]
+}
+
 impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
@@ -116,29 +214,10 @@ pub async fn bulk_create(
     items: &[CreateFundBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let fund_names: Vec<String> = items.iter().map(|i| i.fund_name.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let dividends_courses: Vec<Option<String>> =
-        items.iter().map(|i| i.dividends_course.clone()).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let average_purchase_prices: Vec<Decimal> =
-        items.iter().map(|i| i.average_purchase_price).collect();
-    let total_purchase_amounts: Vec<Decimal> =
-        items.iter().map(|i| i.total_purchase_amount).collect();
-    let base_prices: Vec<Decimal> = items.iter().map(|i| i.base_price).collect();
-    let base_price_day_changes: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.base_price_day_change).collect();
-    let base_price_month_changes: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.base_price_month_change).collect();
-    let market_values: Vec<Decimal> = items.iter().map(|i| i.market_value).collect();
-    let profit_losses: Vec<Decimal> = items.iter().map(|i| i.profit_loss).collect();
-    let profit_loss_rates: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.profit_loss_rate).collect();
-    let total_returns: Vec<Option<Decimal>> = items.iter().map(|i| i.total_return).collect();
+    let entries = bulk_entries(items, user_id);
+    let columns_sql = bulk::bulk_columns_sql(&entries);
+    let unnest_sql = bulk::unnest_params_sql(&entries);
+    let binds = bulk::bulk_binds(entries);
 
     bulk::bulk_replace::<FundBalanceDomain>(
         pool,
@@ -146,35 +225,11 @@ pub async fn bulk_create(
         items.len(),
         limit,
         crate::db::query(
-            r#"
-            INSERT INTO fund_balances (user_id, fund_name, account, dividends_course, shares,
-                                       average_purchase_price, total_purchase_amount, base_price,
-                                       base_price_day_change, base_price_month_change,
-                                       market_value, profit_loss, profit_loss_rate, total_return,
-                                       price_as_of)
-            SELECT *, public.fund_expected_nav_date(now()) FROM UNNEST(
-                $1::uuid[], $2::text[], $3::text[], $4::text[],
-                $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[],
-                $9::numeric[], $10::numeric[], $11::numeric[], $12::numeric[],
-                $13::numeric[], $14::numeric[]
-            )
-            "#,
-            vec![
-                Bind::from(user_ids),
-                Bind::from(fund_names),
-                Bind::from(accounts),
-                Bind::from(dividends_courses),
-                Bind::decimal_vec(shares),
-                Bind::decimal_vec(average_purchase_prices),
-                Bind::decimal_vec(total_purchase_amounts),
-                Bind::decimal_vec(base_prices),
-                Bind::optional_decimal_vec(base_price_day_changes),
-                Bind::optional_decimal_vec(base_price_month_changes),
-                Bind::decimal_vec(market_values),
-                Bind::decimal_vec(profit_losses),
-                Bind::optional_decimal_vec(profit_loss_rates),
-                Bind::optional_decimal_vec(total_returns),
-            ],
+            format!(
+                "INSERT INTO fund_balances ({columns_sql}, price_as_of) \
+                SELECT *, public.fund_expected_nav_date(now()) FROM UNNEST({unnest_sql})"
+            ),
+            binds,
         ),
     )
     .await
@@ -265,6 +320,45 @@ mod tests {
         assert_eq!(
             crate::services::fund_balance_summary::jst_minute(utc),
             "2024-01-15 10:23"
+        );
+    }
+
+    #[test]
+    fn test_bulk_entries_match_columns() {
+        let item = CreateFundBalanceRequest {
+            fund_name: "架空米国高配当ファンド".to_string(),
+            account: "特定".parse().unwrap(),
+            dividends_course: Some("受取型".to_string()),
+            shares: rust_decimal_macros::dec!(820000),
+            average_purchase_price: rust_decimal_macros::dec!(10487.80),
+            total_purchase_amount: rust_decimal_macros::dec!(860000),
+            base_price: rust_decimal_macros::dec!(11050),
+            base_price_day_change: Some(rust_decimal_macros::dec!(35)),
+            base_price_month_change: Some(rust_decimal_macros::dec!(210)),
+            market_value: rust_decimal_macros::dec!(906100),
+            profit_loss: rust_decimal_macros::dec!(46100),
+            profit_loss_rate: Some(rust_decimal_macros::dec!(5.36)),
+            total_return: Some(rust_decimal_macros::dec!(58300)),
+        };
+        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_entries_match_names_and_types(
+            &entries,
+            &[
+                "user_id",
+                "fund_name",
+                "account",
+                "dividends_course",
+                "shares",
+                "average_purchase_price",
+                "total_purchase_amount",
+                "base_price",
+                "base_price_day_change",
+                "base_price_month_change",
+                "market_value",
+                "profit_loss",
+                "profit_loss_rate",
+                "total_return",
+            ],
         );
     }
 
