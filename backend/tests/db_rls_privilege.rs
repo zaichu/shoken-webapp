@@ -159,7 +159,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         .iter()
         .filter(|line| line.starts_with("function "))
         .collect();
-    assert_eq!(functions.len(), 8, "{state_lines:?}");
+    assert_eq!(functions.len(), 9, "{state_lines:?}");
     assert!(
         functions
             .iter()

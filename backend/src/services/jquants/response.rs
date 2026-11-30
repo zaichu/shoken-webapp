@@ -26,7 +26,7 @@ pub struct FinSummaryData {
     #[serde(rename = "DocType")]
     pub type_of_document: String,
 
-    // 空文字・不正文字列のフォールバックは extract_dividend に委ねる。
+    // 空文字・不正文字列のフォールバックは extract_dividend_detail に委ねる。
     /// 年間配当実績
     #[serde(rename = "DivAnn", default)]
     pub result_dividend_per_share_annual: Option<String>,

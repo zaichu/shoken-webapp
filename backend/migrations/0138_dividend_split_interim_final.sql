@@ -45,6 +45,7 @@ ALTER TABLE public.dividend_per_share_cache
 ALTER TABLE public.dividend_per_share_cache
     VALIDATE CONSTRAINT dividend_per_share_cache_next_fy_check;
 
+GRANT CREATE ON SCHEMA public TO app_shared_write_executor;
 CREATE FUNCTION public.dividend_cache_apply_success_v3(
     p_code text, p_dividend_per_share numeric, p_status varchar,
     p_result_2q numeric, p_result_fy numeric,
@@ -82,6 +83,7 @@ REVOKE ALL ON FUNCTION public.dividend_cache_apply_success_v3(text, numeric, var
     FROM PUBLIC, app_restricted;
 ALTER FUNCTION public.dividend_cache_apply_success_v3(text, numeric, varchar, numeric, numeric, numeric, numeric, numeric, numeric)
     OWNER TO app_shared_write_executor;
+REVOKE CREATE ON SCHEMA public FROM app_shared_write_executor;
 
 SET ROLE app_shared_write_executor;
 GRANT EXECUTE ON FUNCTION public.dividend_cache_apply_success_v3(text, numeric, varchar, numeric, numeric, numeric, numeric, numeric, numeric)
