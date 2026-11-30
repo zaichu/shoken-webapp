@@ -240,6 +240,37 @@ fn export_filenames_use_label_and_date() {
 }
 
 #[test]
+fn export_truncated_reports_failure_message() {
+    let error = ExportError::Truncated;
+    assert_eq!(error.user_message(), labels::EXPORT_TRUNCATED);
+    assert_ne!(
+        error.user_message(),
+        labels::settings_export_saved("dividends_2024-01-01.csv")
+    );
+}
+
+#[test]
+fn export_failed_message_contains_kind_and_reason() {
+    let message = labels::settings_export_failed("配当金", "ネットワークエラーが発生しました");
+    assert!(message.contains("配当金"));
+    assert!(message.contains("ネットワークエラーが発生しました"));
+    assert_ne!(
+        message,
+        labels::settings_export_saved("dividends_2024-01-01.csv")
+    );
+}
+
+#[test]
+fn export_save_failed_differs_from_saved() {
+    let filename = "dividends_2024-01-01.csv";
+    let saved = labels::settings_export_saved(filename);
+    let failed = labels::settings_export_save_failed(filename);
+    assert!(saved.contains(filename));
+    assert!(failed.contains(filename));
+    assert_ne!(saved, failed);
+}
+
+#[test]
 fn csv_exports_never_contain_auth_or_identity_fields() {
     // id・作成/更新日時・user_id など一覧画面に出さない内部管理値は列に出さない。
     // メールアドレス等の認証情報は行の取得元(DTO)にそもそも含まれないが、

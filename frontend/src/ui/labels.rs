@@ -751,6 +751,11 @@ pub fn settings_export_failed(kind: &str, error: &str) -> String {
     format!("{kind}のエクスポートに失敗しました: {error}")
 }
 
+/// CSV エクスポートの保存失敗文(「◯◯ の保存に失敗しました」)
+pub fn settings_export_save_failed(filename: &str) -> String {
+    format!("{filename} の保存に失敗しました")
+}
+
 /// 資産管理: 画面名
 pub const ASSET_BALANCE_TITLE: &str = "資産管理";
 /// 資産管理: 保有ファンド詳細の画面名

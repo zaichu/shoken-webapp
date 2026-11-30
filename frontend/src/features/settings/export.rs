@@ -323,32 +323,41 @@ fn transactions_csv(stocks: &[DomesticStock], funds: &[Mutualfund]) -> String {
     lines.join("\n")
 }
 
-/// Blob + a[download] で保存ダイアログに渡す
+/// Blob + a[download] で保存ダイアログに渡す。保存まで進めたら true
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn download_csv(filename: &str, content: &str) {
+pub(crate) fn download_csv(filename: &str, content: &str) -> bool {
     use wasm_bindgen::JsCast;
-    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
-        return;
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let Some(document) = window.document() else {
+        return false;
     };
     let Ok(blob) = web_sys::Blob::new_with_str_sequence(
         &js_sys::Array::of1(&wasm_bindgen::JsValue::from_str(content)).into(),
     ) else {
-        return;
+        return false;
     };
     let Ok(url) = web_sys::Url::create_object_url_with_blob(&blob) else {
-        return;
+        return false;
     };
-    if let Some(anchor) = document
+    let saved = document
         .create_element("a")
         .ok()
         .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-    {
-        let _ = anchor.set_attribute("href", &url);
-        let _ = anchor.set_attribute("download", filename);
-        anchor.click();
-    }
+        .is_some_and(|anchor| {
+            anchor.set_attribute("href", &url).is_ok()
+                && anchor.set_attribute("download", filename).is_ok()
+                && {
+                    anchor.click();
+                    true
+                }
+        });
     let _ = web_sys::Url::revoke_object_url(&url);
+    saved
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) const fn download_csv(_filename: &str, _content: &str) {}
+pub(crate) const fn download_csv(_filename: &str, _content: &str) -> bool {
+    true
+}

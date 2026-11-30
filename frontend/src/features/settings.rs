@@ -181,8 +181,12 @@ fn SectionData() -> impl IntoView {
         leptos::task::spawn_local(async move {
             match export::fetch_csv(kind).await {
                 Ok((filename, content)) => {
-                    export::download_csv(&filename, &content);
-                    export_message.set(Some(labels::settings_export_saved(&filename)));
+                    if export::download_csv(&filename, &content) {
+                        export_message.set(Some(labels::settings_export_saved(&filename)));
+                    } else {
+                        export_failed.set(true);
+                        export_message.set(Some(labels::settings_export_save_failed(&filename)));
+                    }
                 }
                 Err(error) => {
                     export_failed.set(true);
