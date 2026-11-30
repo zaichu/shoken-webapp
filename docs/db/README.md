@@ -21,7 +21,7 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.security_prices](public.security_prices.md) | 5 | 銘柄ごとの共有株価 | BASE TABLE |
 | [public.fund_codes](public.fund_codes.md) | 3 | ファンド名と投信協会コードの対応表(共有) | BASE TABLE |
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
-| [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 9 | 1株配当のキャッシュ(共有) | BASE TABLE |
+| [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 15 | 1株配当のキャッシュ(共有) | BASE TABLE |
 | [public.market_data_provider_rate_control](public.market_data_provider_rate_control.md) | 2 | 外部APIの呼び出し間隔(全インスタンス共有) | BASE TABLE |
 | [public.asset_balances](public.asset_balances.md) | 11 | 国内株式の保有残高(現在値) | BASE TABLE |
 | [public.fund_balances](public.fund_balances.md) | 18 | 投資信託の保有残高(現在値) | BASE TABLE |
@@ -192,6 +192,12 @@ erDiagram
   timestamp_with_time_zone stale_at
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  numeric result_dividend_2q
+  numeric result_dividend_fy
+  numeric forecast_dividend_2q
+  numeric forecast_dividend_fy
+  numeric next_forecast_dividend_2q
+  numeric next_forecast_dividend_fy
 }
 "public.market_data_provider_rate_control" {
   varchar_50_ provider

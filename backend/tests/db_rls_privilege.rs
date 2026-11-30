@@ -253,6 +253,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "public.prune_login_events_older_than_90_days_v2()",
         "public.dividend_cache_enqueue_v2(varchar[])",
         "public.dividend_cache_apply_success_v2(text,numeric,varchar)",
+        "public.dividend_cache_apply_success_v3(text,numeric,varchar,numeric,numeric,numeric,numeric,numeric,numeric)",
         "public.dividend_cache_apply_error_v2(text,text,bigint)",
         "public.rate_control_acquire_jquants_v2()",
         "public.rate_control_cooldown_v2(text,bigint)",
@@ -291,6 +292,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "public.prune_login_events_older_than_90_days_v2()",
         "public.dividend_cache_enqueue_v2(varchar[])",
         "public.dividend_cache_apply_success_v2(text,numeric,varchar)",
+        "public.dividend_cache_apply_success_v3(text,numeric,varchar,numeric,numeric,numeric,numeric,numeric,numeric)",
         "public.dividend_cache_apply_error_v2(text,text,bigint)",
         "public.rate_control_acquire_jquants_v2()",
         "public.rate_control_cooldown_v2(text,bigint)",
@@ -519,6 +521,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                     WHEN 'scheduled_fund_price_clear_failure_v2' THEN 'app_price_target_executor'
                     WHEN 'dividend_cache_enqueue_v2' THEN 'app_shared_write_executor'
                     WHEN 'dividend_cache_apply_success_v2' THEN 'app_shared_write_executor'
+                    WHEN 'dividend_cache_apply_success_v3' THEN 'app_shared_write_executor'
                     WHEN 'dividend_cache_apply_error_v2' THEN 'app_shared_write_executor'
                     WHEN 'rate_control_acquire_jquants_v2' THEN 'app_shared_write_executor'
                     WHEN 'rate_control_cooldown_v2' THEN 'app_shared_write_executor'
@@ -558,6 +561,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                         WHEN 'scheduled_fund_price_clear_failure_v2' THEN 'app_price_target_executor'
                         WHEN 'dividend_cache_enqueue_v2' THEN 'app_shared_write_executor'
                         WHEN 'dividend_cache_apply_success_v2' THEN 'app_shared_write_executor'
+                        WHEN 'dividend_cache_apply_success_v3' THEN 'app_shared_write_executor'
                         WHEN 'dividend_cache_apply_error_v2' THEN 'app_shared_write_executor'
                         WHEN 'rate_control_acquire_jquants_v2' THEN 'app_shared_write_executor'
                         WHEN 'rate_control_cooldown_v2' THEN 'app_shared_write_executor'
@@ -584,6 +588,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                               'scheduled_fund_price_record_failure_v2', 'scheduled_fund_price_clear_failure_v2',
                               'prune_login_events_older_than_90_days_v2',
                               'dividend_cache_enqueue_v2', 'dividend_cache_apply_success_v2',
+                              'dividend_cache_apply_success_v3',
                               'dividend_cache_apply_error_v2', 'rate_control_acquire_jquants_v2',
                               'rate_control_cooldown_v2', 'stock_master_claim_v2',
                               'stock_master_postpone_v2',
@@ -608,6 +613,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
             "prune_login_events_older_than_90_days_v2".to_string(),
             "dividend_cache_enqueue_v2".to_string(),
             "dividend_cache_apply_success_v2".to_string(),
+            "dividend_cache_apply_success_v3".to_string(),
             "dividend_cache_apply_error_v2".to_string(),
             "rate_control_acquire_jquants_v2".to_string(),
             "rate_control_cooldown_v2".to_string(),
