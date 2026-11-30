@@ -160,24 +160,23 @@ impl DividendDomain {
         }
     }
 
-    const fn aggregate_slot(slot: FacetSlot) -> Option<i32> {
+    const fn aggregate_slot(slot: FacetSlot) -> i32 {
         match slot {
-            FacetSlot::Products => Some(SLOT_PRODUCTS),
-            FacetSlot::Accounts => Some(SLOT_ACCOUNTS),
-            FacetSlot::Securities => Some(SLOT_SECURITIES),
-            FacetSlot::Years => Some(SLOT_YEARS),
-            FacetSlot::YearMonths => Some(SLOT_YEAR_MONTHS),
-            FacetSlot::Funds => None,
+            FacetSlot::Products => SLOT_PRODUCTS,
+            FacetSlot::Accounts => SLOT_ACCOUNTS,
+            FacetSlot::Securities => SLOT_SECURITIES,
+            FacetSlot::Years => SLOT_YEARS,
+            FacetSlot::YearMonths => SLOT_YEAR_MONTHS,
+            FacetSlot::Funds => unreachable!(),
         }
     }
 
     fn aggregate_select_sql() -> String {
         let mut cases = String::new();
         for spec in <Self as Search>::FACETS {
-            if let Some(slot) = Self::aggregate_slot(spec.slot) {
-                let expr = Self::aggregate_group_expr(spec);
-                cases.push_str(&format!("WHEN GROUPING({expr}) = 0 THEN {slot} "));
-            }
+            let slot = Self::aggregate_slot(spec.slot);
+            let expr = Self::aggregate_group_expr(spec);
+            cases.push_str(&format!("WHEN GROUPING({expr}) = 0 THEN {slot} "));
         }
         let values: Vec<&str> = <Self as Search>::FACETS
             .iter()
@@ -207,15 +206,82 @@ impl DividendDomain {
                     order: FacetOrder::Desc,
                     ..
                 }
-            ) && let Some(slot) = Self::aggregate_slot(spec.slot)
-            {
-                desc.push(slot.to_string());
+            ) {
+                desc.push(Self::aggregate_slot(spec.slot).to_string());
             }
         }
         format!(
             " ) AS aggregates ORDER BY slot, CASE WHEN slot IN ({}) THEN value END DESC, value ASC",
             desc.join(", ")
         )
+    }
+
+    fn apply_latest_security_names(rows: &mut [DividendAggregateRow], names: &[(String, String)]) {
+        let latest: std::collections::HashMap<&str, &str> = names
+            .iter()
+            .map(|(code, name)| (code.as_str(), name.as_str()))
+            .collect();
+        for row in rows.iter_mut() {
+            if row.slot == SLOT_SECURITIES
+                && let Some(value) = row.value.as_deref()
+                && let Some(name) = latest.get(value)
+            {
+                row.label = Some((*name).to_string());
+            }
+        }
+    }
+
+    fn split_aggregate_rows(
+        rows: Vec<DividendAggregateRow>,
+        include_summary: bool,
+        include_facets: bool,
+    ) -> Result<(i64, Option<DividendSummary>, Option<SearchFacets>), ApiError> {
+        let mut total = 0;
+        let mut summary = None;
+        let mut products = Vec::new();
+        let mut accounts = Vec::new();
+        let mut securities = Vec::new();
+        let mut years = Vec::new();
+        let mut year_months = Vec::new();
+        for row in rows {
+            if row.slot == SLOT_TOTAL {
+                total = row.count;
+                if include_summary {
+                    summary = Some(DividendSummary {
+                        total_dividends_before_tax: row.total_dividends_before_tax.0,
+                        total_taxes: row.total_taxes.0,
+                        total_net_amount_received: row.total_net_amount_received.0,
+                    });
+                }
+            } else if include_facets {
+                let option = FacetOption {
+                    value: row.value.ok_or(crate::db::DbError::RowNotFound)?,
+                    label: row.label.ok_or(crate::db::DbError::RowNotFound)?,
+                    count: Some(row.count),
+                };
+                match row.slot {
+                    SLOT_PRODUCTS => products.push(option),
+                    SLOT_ACCOUNTS => accounts.push(option),
+                    SLOT_SECURITIES => securities.push(option),
+                    SLOT_YEARS => years.push(option),
+                    SLOT_YEAR_MONTHS => year_months.push(option),
+                    _ => {}
+                }
+            }
+        }
+        let facets = if include_facets {
+            Some(SearchFacets {
+                products: Some(products),
+                accounts: Some(accounts),
+                securities: Some(securities),
+                funds: None,
+                years: Some(years),
+                year_months: Some(year_months),
+            })
+        } else {
+            None
+        };
+        Ok((total, summary, facets))
     }
 }
 
@@ -328,65 +394,9 @@ impl Search for DividendDomain {
                 .build_query_as::<(String, String)>()
                 .fetch_all(&mut *tx)
                 .await?;
-            let latest: std::collections::HashMap<&str, &str> = names
-                .iter()
-                .map(|(code, name)| (code.as_str(), name.as_str()))
-                .collect();
-            for row in &mut rows {
-                if row.slot == SLOT_SECURITIES
-                    && let Some(value) = row.value.as_deref()
-                    && let Some(name) = latest.get(value)
-                {
-                    row.label = Some((*name).to_string());
-                }
-            }
+            Self::apply_latest_security_names(&mut rows, &names);
         }
-        let mut total = 0;
-        let mut summary = None;
-        let mut products = Vec::new();
-        let mut accounts = Vec::new();
-        let mut securities = Vec::new();
-        let mut years = Vec::new();
-        let mut year_months = Vec::new();
-        for row in rows {
-            if row.slot == SLOT_TOTAL {
-                total = row.count;
-                if include_summary {
-                    summary = Some(DividendSummary {
-                        total_dividends_before_tax: row.total_dividends_before_tax.0,
-                        total_taxes: row.total_taxes.0,
-                        total_net_amount_received: row.total_net_amount_received.0,
-                    });
-                }
-            } else if include_facets {
-                let option = FacetOption {
-                    value: row.value.ok_or(crate::db::DbError::RowNotFound)?,
-                    label: row.label.ok_or(crate::db::DbError::RowNotFound)?,
-                    count: Some(row.count),
-                };
-                match row.slot {
-                    SLOT_PRODUCTS => products.push(option),
-                    SLOT_ACCOUNTS => accounts.push(option),
-                    SLOT_SECURITIES => securities.push(option),
-                    SLOT_YEARS => years.push(option),
-                    SLOT_YEAR_MONTHS => year_months.push(option),
-                    _ => {}
-                }
-            }
-        }
-        let facets = if include_facets {
-            Some(SearchFacets {
-                products: Some(products),
-                accounts: Some(accounts),
-                securities: Some(securities),
-                funds: None,
-                years: Some(years),
-                year_months: Some(year_months),
-            })
-        } else {
-            None
-        };
-        Ok((total, summary, facets))
+        Self::split_aggregate_rows(rows, include_summary, include_facets)
     }
 }
 
@@ -567,20 +577,149 @@ mod tests {
 
     #[test]
     fn test_aggregate_slots_follow_facet_declaration() {
-        let slots: Vec<Option<i32>> = <DividendDomain as Search>::FACETS
+        let slots: Vec<i32> = <DividendDomain as Search>::FACETS
             .iter()
             .map(|spec| DividendDomain::aggregate_slot(spec.slot))
             .collect();
         assert_eq!(
             slots,
             [
-                Some(SLOT_PRODUCTS),
-                Some(SLOT_ACCOUNTS),
-                Some(SLOT_SECURITIES),
-                Some(SLOT_YEARS),
-                Some(SLOT_YEAR_MONTHS)
+                SLOT_PRODUCTS,
+                SLOT_ACCOUNTS,
+                SLOT_SECURITIES,
+                SLOT_YEARS,
+                SLOT_YEAR_MONTHS
             ]
         );
+    }
+
+    #[test]
+    #[should_panic]
+    fn aggregate_slot_funds_is_unreachable() {
+        let _ = DividendDomain::aggregate_slot(crate::services::domain::facets::FacetSlot::Funds);
+    }
+
+    fn aggregate_row(
+        slot: i32,
+        value: Option<&str>,
+        label: Option<&str>,
+        count: i64,
+    ) -> DividendAggregateRow {
+        DividendAggregateRow {
+            slot,
+            value: value.map(str::to_string),
+            label: label.map(str::to_string),
+            count,
+            total_dividends_before_tax: crate::db::Numeric(rust_decimal_macros::dec!(1000)),
+            total_taxes: crate::db::Numeric(rust_decimal_macros::dec!(200)),
+            total_net_amount_received: crate::db::Numeric(rust_decimal_macros::dec!(800)),
+        }
+    }
+
+    #[test]
+    fn apply_latest_security_names_overwrites_securities_label_only() {
+        let mut rows = vec![
+            aggregate_row(SLOT_SECURITIES, Some("9908"), Some("old"), 2),
+            aggregate_row(SLOT_PRODUCTS, Some("国内株式"), Some("国内株式"), 2),
+            aggregate_row(SLOT_SECURITIES, Some("9999"), Some("old9999"), 1),
+        ];
+        let names = vec![("9908".to_string(), "new".to_string())];
+        DividendDomain::apply_latest_security_names(&mut rows, &names);
+        assert_eq!(rows[0].label.as_deref(), Some("new"));
+        assert_eq!(rows[1].label.as_deref(), Some("国内株式"));
+        assert_eq!(rows[2].label.as_deref(), Some("old9999"));
+    }
+
+    #[test]
+    fn split_aggregate_rows_builds_total_summary_and_facets() {
+        let rows = vec![
+            aggregate_row(SLOT_TOTAL, None, None, 5),
+            aggregate_row(SLOT_PRODUCTS, Some("国内株式"), Some("国内株式"), 3),
+            aggregate_row(SLOT_ACCOUNTS, Some("特定"), Some("特定"), 2),
+            aggregate_row(SLOT_SECURITIES, Some("9908"), Some("new"), 2),
+            aggregate_row(SLOT_YEARS, Some("2025"), Some("2025"), 2),
+            aggregate_row(SLOT_YEAR_MONTHS, Some("2025-12"), Some("2025-12"), 1),
+            aggregate_row(99, Some("unknown"), Some("unknown"), 1),
+        ];
+        let (total, summary, facets) =
+            DividendDomain::split_aggregate_rows(rows, true, true).unwrap();
+        assert_eq!(total, 5);
+        let summary = summary.unwrap();
+        assert_eq!(
+            (
+                summary.total_dividends_before_tax,
+                summary.total_taxes,
+                summary.total_net_amount_received
+            ),
+            (
+                rust_decimal_macros::dec!(1000),
+                rust_decimal_macros::dec!(200),
+                rust_decimal_macros::dec!(800)
+            )
+        );
+        let facets = facets.unwrap();
+        assert_eq!(
+            facets.products.unwrap(),
+            vec![FacetOption {
+                value: "国内株式".to_string(),
+                label: "国内株式".to_string(),
+                count: Some(3),
+            }]
+        );
+        assert_eq!(
+            facets.accounts.unwrap(),
+            vec![FacetOption {
+                value: "特定".to_string(),
+                label: "特定".to_string(),
+                count: Some(2),
+            }]
+        );
+        assert_eq!(
+            facets.securities.unwrap(),
+            vec![FacetOption {
+                value: "9908".to_string(),
+                label: "new".to_string(),
+                count: Some(2),
+            }]
+        );
+        assert_eq!(
+            facets.years.unwrap(),
+            vec![FacetOption {
+                value: "2025".to_string(),
+                label: "2025".to_string(),
+                count: Some(2),
+            }]
+        );
+        assert_eq!(
+            facets.year_months.unwrap(),
+            vec![FacetOption {
+                value: "2025-12".to_string(),
+                label: "2025-12".to_string(),
+                count: Some(1),
+            }]
+        );
+    }
+
+    #[test]
+    fn split_aggregate_rows_respects_include_flags() {
+        let rows = vec![
+            aggregate_row(SLOT_TOTAL, None, None, 5),
+            aggregate_row(SLOT_PRODUCTS, Some("国内株式"), Some("国内株式"), 3),
+        ];
+        let (total, summary, facets) =
+            DividendDomain::split_aggregate_rows(rows, true, false).unwrap();
+        assert_eq!(total, 5);
+        assert!(summary.is_some());
+        assert!(facets.is_none());
+        let rows = vec![
+            aggregate_row(SLOT_TOTAL, None, None, 5),
+            aggregate_row(SLOT_PRODUCTS, Some("国内株式"), Some("国内株式"), 3),
+        ];
+        let (total, summary, facets) =
+            DividendDomain::split_aggregate_rows(rows, false, true).unwrap();
+        assert_eq!(total, 5);
+        assert!(summary.is_none());
+        assert_eq!(facets.unwrap().products.unwrap().len(), 1);
     }
 
     fn preview_from_lines(lines: &[&str]) -> CsvPreviewResponse<CreateDividendRequest> {
