@@ -310,6 +310,7 @@ fn FundContent(
     search_count: RwSignal<(usize, usize)>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
+    dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
     let total_count = resolved.rows.len();
     let account_rows = resolved.rows.clone();
@@ -333,10 +334,16 @@ fn FundContent(
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
     let pending = asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved));
+    let tags = Memo::new(move |_| {
+        summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+    });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
         <section id="assetbalance-fund-list">
-            {(!empty).then(|| view! {
+            {move || {
+                (!empty).then(|| {
+                    let current_tags = tags.get();
+                    view! {
                 <>
             <SkeletonSummary>
                 <AssetSummaryBand
@@ -344,7 +351,7 @@ fn FundContent(
                     profit=Some(profit)
                     profit_rate=profit_rate
                     daily_change=daily
-                    tags=vec![summary::purchase_summary_tag(purchase)]
+                    tags=current_tags
                     purchase=Some(purchase)
                     show_pending=pending
                 />
@@ -403,7 +410,9 @@ fn FundContent(
                 })
             }}
                 </>
-            })}
+                }
+            })
+            }}
         </section>
     }
     .into_any()
@@ -537,10 +546,32 @@ fn AllContent(
         all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
+    let tags = Memo::new(move |_| {
+        let kpi_holdings: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
+            .iter()
+            .map(|view| crate::features::asset_balance::model::KpiHolding {
+                security_code: view.code.clone(),
+                shares: view.shares,
+                total_purchase_amount: view.purchase,
+            })
+            .collect();
+        let stock_kpi = crate::features::asset_balance::model::calculate_portfolio_kpi(
+            &kpi_holdings,
+            &dividends.get().per_share,
+        );
+        summary::all_summary_tags(
+            stock_kpi.total_annual_dividends,
+            dividends.get().fund_distributions,
+            purchase,
+        )
+    });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
         <section id="assetbalance-all-list">
-            {(!empty).then(|| view! {
+            {move || {
+                (!empty).then(|| {
+                    let current_tags = tags.get();
+                    view! {
                 <>
             <SkeletonSummary>
                 <AssetSummaryBand
@@ -548,7 +579,7 @@ fn AllContent(
                     profit=Some(profit)
                     profit_rate=profit_rate
                     daily_change=daily
-                    tags=vec![summary::purchase_summary_tag(purchase)]
+                    tags=current_tags
                     purchase=Some(purchase)
                     show_pending=pending
                 />
@@ -607,7 +638,9 @@ fn AllContent(
                 })
             }}
                 </>
-            })}
+                }
+            })
+            }}
         </section>
     }
     .into_any()
@@ -655,6 +688,7 @@ pub(crate) fn AssetBalanceMainContent(
                         search_count=search_count
                         sort_key=fund_sort_key
                         sort_order=fund_sort_order
+                        dividends=dividends
                     />
                 }
                     .into_any()
@@ -772,5 +806,101 @@ mod tests {
         assert_eq!(sorted[1].market_value, 100.0);
         let ascending = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Asc);
         assert_eq!(ascending[0].market_value, 100.0);
+    }
+
+    #[test]
+    fn stock_band_matches_table_total_without_funds() {
+        let owner = Owner::new();
+        owner.with(|| {
+            let mut first = crate::testing::asset_balance::balance_row(9904);
+            first.shares = rust_decimal_macros::dec!(100);
+            first.total_purchase_amount = rust_decimal_macros::dec!(10000);
+            let mut second = crate::testing::asset_balance::balance_row(9914);
+            second.shares = rust_decimal_macros::dec!(200);
+            second.total_purchase_amount = rust_decimal_macros::dec!(40000);
+            let rows = vec![first, second];
+            let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
+            let mut maps = DividendMaps::default();
+            maps.per_share.insert("9904".to_string(), 50.0);
+            maps.fund_distributions = rust_decimal::Decimal::from(7000);
+            maps.responded = true;
+            let table_total: f64 = views
+                .iter()
+                .filter_map(|view| {
+                    holdings::holding_dividend(&view.code, view.shares, view.average_price, &maps)
+                        .annual
+                })
+                .sum();
+            let (_, tags) = summary::stock_summary_values(&views, None, &maps);
+            let band_total = tags
+                .iter()
+                .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+                .expect("年間予想配当の札があるはず");
+            assert_eq!(
+                band_total.value,
+                crate::features::asset_balance::format::format_amount(table_total)
+            );
+            assert_eq!(table_total, 5000.0);
+            let yield_tag = tags
+                .iter()
+                .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+                .expect("利回りの札があるはず");
+            assert_eq!(
+                yield_tag.value,
+                crate::ui::format::format_percentage_value(5000.0 / 50000.0 * 100.0)
+            );
+        });
+    }
+
+    #[test]
+    fn fund_and_all_bands_use_matching_ranges() {
+        let fund_total = rust_decimal::Decimal::from(7000);
+        let fund_purchase = 20000.0;
+        let fund_tags = summary::fund_summary_tags(fund_total, fund_purchase);
+        let fund_annual = fund_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("投信の年間予想があるはず");
+        assert_eq!(
+            fund_annual.value,
+            crate::features::asset_balance::format::format_amount(7000.0)
+        );
+        let fund_yield = fund_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+            .expect("投信の利回りがあるはず");
+        assert_eq!(
+            fund_yield.value,
+            crate::ui::format::format_percentage_value(7000.0 / fund_purchase * 100.0)
+        );
+        let all_tags = summary::all_summary_tags(Some(5000.0), fund_total, 70000.0);
+        let all_annual = all_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
+            .expect("すべての年間予想があるはず");
+        assert_eq!(
+            all_annual.value,
+            crate::features::asset_balance::format::format_amount(12000.0)
+        );
+        let all_yield = all_tags
+            .iter()
+            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
+            .expect("すべての利回りがあるはず");
+        assert_eq!(
+            all_yield.value,
+            crate::ui::format::format_percentage_value(12000.0 / 70000.0 * 100.0)
+        );
+        let empty_fund = summary::fund_summary_tags(rust_decimal::Decimal::ZERO, fund_purchase);
+        assert!(
+            empty_fund
+                .iter()
+                .any(|tag| tag.value == crate::ui::labels::MISSING)
+        );
+        let empty_all = summary::all_summary_tags(None, rust_decimal::Decimal::ZERO, fund_purchase);
+        assert!(
+            empty_all
+                .iter()
+                .any(|tag| tag.value == crate::ui::labels::MISSING)
+        );
     }
 }

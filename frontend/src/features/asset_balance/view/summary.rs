@@ -83,31 +83,59 @@ pub(crate) fn stock_summary_values(
     let daily_change = fallback_totals
         .map(|summary| balance_format::dec_to_f64(&summary.total_daily_change))
         .or_else(|| holdings::stock_daily_change_total(all_views));
-    let kpi =
-        crate::features::dividend_per_share::portfolio_kpi_with_forecast(&kpi_holdings, dividends);
+    let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
     let values = PortfolioSummaryValues {
         market: valuation.market_value,
         profit: valuation.profit_loss.amount,
         profit_rate: valuation.profit_loss.rate,
         daily_change,
     };
-    let tags = vec![
+    let tags = forecast_tags(kpi.total_annual_dividends, kpi.dividend_yield);
+    (values, tags)
+}
+
+pub(crate) fn forecast_yield(total: Option<f64>, purchase: f64) -> Option<f64> {
+    total
+        .filter(|_| purchase > 0.0)
+        .map(|amount| amount / purchase * 100.0)
+}
+
+pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec<SummaryTag> {
+    vec![
         SummaryTag {
             label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: kpi.total_annual_dividends.map_or_else(
+            value: total.map_or_else(
                 || labels::MISSING.to_string(),
                 balance_format::format_amount,
             ),
         },
         SummaryTag {
             label: labels::ACQUISITION_YIELD,
-            value: kpi.dividend_yield.map_or_else(
+            value: yield_value.map_or_else(
                 || labels::MISSING.to_string(),
                 format::format_percentage_value,
             ),
         },
-    ];
-    (values, tags)
+    ]
+}
+
+pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<SummaryTag> {
+    let total = crate::features::dividend_per_share::combine_annual_forecast(None, distributions);
+    let mut tags = forecast_tags(total, forecast_yield(total, purchase));
+    tags.push(purchase_summary_tag(purchase));
+    tags
+}
+
+pub(crate) fn all_summary_tags(
+    stock_total: Option<f64>,
+    distributions: Decimal,
+    purchase: f64,
+) -> Vec<SummaryTag> {
+    let total =
+        crate::features::dividend_per_share::combine_annual_forecast(stock_total, distributions);
+    let mut tags = forecast_tags(total, forecast_yield(total, purchase));
+    tags.push(purchase_summary_tag(purchase));
+    tags
 }
 
 /// 投資信託・すべてのタブの補助の札(取得総額)
