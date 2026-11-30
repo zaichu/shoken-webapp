@@ -1,12 +1,12 @@
 use super::super::model;
 use super::super::store::{self, HomeOverviewData};
-use super::stocks_of;
+use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
 use crate::ui::cumulative_chart::CumulativeChart;
 use crate::ui::home::{
     HomeCardError, HomeCardHead, HomeCardSkeleton, HomeChartSection, HomeDetailCard,
-    HomeDividendHead,
+    HomeDividendHead, HomeDividendNotes, HomeStatusNote,
 };
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -19,8 +19,9 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
         let current = store::current_summary(data.dividends_current, generation);
         let previous = store::current_summary(data.dividends_previous, generation);
         let assets = store::current_summary(data.assets, generation);
+        let funds = store::current_summary(data.funds, generation);
         let estimates = store::current_summary(data.estimates, generation);
-        (current, previous, assets, estimates)
+        (current, previous, assets, funds, estimates)
     };
     view! {
         <HomeDetailCard testid="home-dividend-card">
@@ -30,7 +31,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 link_label=labels::HOME_RECEIPTS_VIEW_LINK
             />
             {move || {
-                let (current, previous, assets, estimates) = card();
+                let (current, previous, assets, funds, estimates) = card();
                 if current.is_none() || previous.is_none() {
                     return view! { <HomeCardSkeleton /> }.into_any();
                 }
@@ -44,16 +45,18 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 let has_previous = previous_rows.is_some();
                 let maps = estimates.as_ref().and_then(|slot| slot.as_ref());
                 let stocks = stocks_of(&assets).unwrap_or(&[]);
-                let forecast = maps.and_then(|maps| {
-                    model::annual_dividend_forecast(stocks, maps).total_annual_dividends
-                });
+                let fund_rows = funds_of(&funds).unwrap_or(&[]);
                 let forecast_pending = maps.is_some_and(model::has_pending_estimate);
                 let now = js_sys::Date::new_0();
                 let year = now.get_full_year();
+                let current_month = now.get_month() + 1;
                 let model = model::build_dividend_card(
                     &current_rows,
                     previous_rows.as_deref(),
-                    forecast,
+                    stocks,
+                    fund_rows,
+                    maps,
+                    current_month,
                 );
                 view! {
                     <DividendCardBody
@@ -86,6 +89,7 @@ fn DividendCardBody(
     );
     let progress = model::progress_display(model.progress);
     let current_month = js_sys::Date::new_0().get_month() + 1;
+    let unestimatable = model.unestimatable_count;
     view! {
         <HomeDividendHead
             received_text=received
@@ -107,6 +111,16 @@ fn DividendCardBody(
             current_month=current_month
             has_previous=has_previous
         />
+        <HomeDividendNotes>
+            <HomeStatusNote>{labels::HOME_DIVIDEND_DELAY_NOTE.to_string()}</HomeStatusNote>
+            {(unestimatable > 0).then(|| {
+                    view! {
+                        <HomeStatusNote>
+                            {labels::home_unestimatable_note(unestimatable)}
+                        </HomeStatusNote>
+                    }
+                })}
+        </HomeDividendNotes>
     }
 }
 

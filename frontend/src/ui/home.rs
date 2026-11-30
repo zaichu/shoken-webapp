@@ -102,6 +102,12 @@ pub fn HomeStatusNote(children: Children) -> impl IntoView {
     }
 }
 
+/// 配当カード下部の注記束ね。余白は ui 側で持つ
+#[component]
+pub fn HomeDividendNotes(children: Children) -> impl IntoView {
+    view! { <div class="px-4 pt-2">{children()}</div> }
+}
+
 #[component]
 pub fn HomeStackedBar(#[prop(optional)] secondary: bool, children: Children) -> impl IntoView {
     let class = if secondary {
@@ -157,7 +163,7 @@ pub fn HomeDividendHead(
                 {" "}
                 <Amount text=progress_text.clone() />
             </span>
-            // スマホは配当金の下の1行に「年間予想(税引後) ¥… ・ 進捗率 …」とまとめる。
+            // スマホは配当金の下の1行に「今年の受取予想(税引後) ¥… ・ 進捗率 …」とまとめる。
             // 行頭の「/」は付けない。超えの状態はバーの下の補足に出す
             <span class="hidden text-label text-text-muted max-sm:inline">
                 {forecast_text.map_or_else(

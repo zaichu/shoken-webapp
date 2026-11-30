@@ -124,6 +124,12 @@ pub struct DividendPerShareItem {
     #[serde(deserialize_with = "crate::value::unchecked::security_code")]
     pub security_code: SecurityCode,
     pub dividend_per_share: Option<f64>,
+    /// 中間配当の1株配当。予想(FDiv2Q)を優先し、無ければ来期・実績の同項目を使う
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interim_dividend_per_share: Option<f64>,
+    /// 期末配当の1株配当。予想(FDivFY)を優先し、無ければ来期・実績の同項目を使う
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub final_dividend_per_share: Option<f64>,
     /// ok / zero / pending / error
     pub status: DividendCacheStatus,
     #[cfg(feature = "typed")]

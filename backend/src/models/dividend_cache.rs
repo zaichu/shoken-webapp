@@ -35,6 +35,18 @@ pub struct DividendCache {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     pub updated_at: OffsetDateTime,
+    #[serde(skip_serializing)]
+    pub result_dividend_2q: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub result_dividend_fy: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub forecast_dividend_2q: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub forecast_dividend_fy: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub next_forecast_dividend_2q: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub next_forecast_dividend_fy: Option<Decimal>,
 }
 
 impl crate::db::FromRow for DividendCache {
@@ -50,6 +62,24 @@ impl crate::db::FromRow for DividendCache {
             provider: row.try_get("provider")?,
             created_at: row.try_get("created_at")?,
             updated_at: row.try_get("updated_at")?,
+            result_dividend_2q: row
+                .try_get::<_, Option<crate::db::Numeric>>("result_dividend_2q")
+                .map_or(None, |opt| opt.map(|n| n.0)),
+            result_dividend_fy: row
+                .try_get::<_, Option<crate::db::Numeric>>("result_dividend_fy")
+                .map_or(None, |opt| opt.map(|n| n.0)),
+            forecast_dividend_2q: row
+                .try_get::<_, Option<crate::db::Numeric>>("forecast_dividend_2q")
+                .map_or(None, |opt| opt.map(|n| n.0)),
+            forecast_dividend_fy: row
+                .try_get::<_, Option<crate::db::Numeric>>("forecast_dividend_fy")
+                .map_or(None, |opt| opt.map(|n| n.0)),
+            next_forecast_dividend_2q: row
+                .try_get::<_, Option<crate::db::Numeric>>("next_forecast_dividend_2q")
+                .map_or(None, |opt| opt.map(|n| n.0)),
+            next_forecast_dividend_fy: row
+                .try_get::<_, Option<crate::db::Numeric>>("next_forecast_dividend_fy")
+                .map_or(None, |opt| opt.map(|n| n.0)),
         })
     }
 }

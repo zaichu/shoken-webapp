@@ -25,6 +25,8 @@ const DIVIDEND_MILLIS_PER_CODE: u64 = 12_000;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DividendMaps {
     pub per_share: HashMap<String, f64>,
+    pub interim_per_share: HashMap<String, f64>,
+    pub final_per_share: HashMap<String, f64>,
     pub fund_distributions: Decimal,
     pub fund_by_name: HashMap<String, Decimal>,
     pub status: HashMap<String, String>,
@@ -122,6 +124,10 @@ pub(crate) struct DividendEstimateItem {
     #[serde(default)]
     pub dividend_per_share: Option<f64>,
     #[serde(default)]
+    pub interim_dividend_per_share: Option<f64>,
+    #[serde(default)]
+    pub final_dividend_per_share: Option<f64>,
+    #[serde(default)]
     pub status: Option<String>,
 }
 
@@ -187,6 +193,18 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
             && per_share > 0.0
         {
             maps.per_share.insert(item.security_code.clone(), per_share);
+        }
+        if let Some(interim) = item.interim_dividend_per_share
+            && interim >= 0.0
+        {
+            maps.interim_per_share
+                .insert(item.security_code.clone(), interim);
+        }
+        if let Some(final_) = item.final_dividend_per_share
+            && final_ >= 0.0
+        {
+            maps.final_per_share
+                .insert(item.security_code.clone(), final_);
         }
     }
     (maps, has_pending)

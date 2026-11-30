@@ -228,6 +228,8 @@ fn estimate(code: &str, per_share: Option<f64>, status: &str) -> DividendEstimat
     DividendEstimateItem {
         security_code: code.to_string(),
         dividend_per_share: per_share,
+        interim_dividend_per_share: None,
+        final_dividend_per_share: None,
         status: Some(status.to_string()),
     }
 }
@@ -264,6 +266,28 @@ fn dividend_batch_maps_match_hook() {
     assert!(!empty_pending);
 }
 
+#[test]
+fn dividend_batch_maps_keep_split_including_zero() {
+    let batch = DividendBatchResponse {
+        items: vec![DividendEstimateItem {
+            security_code: "9904".to_string(),
+            dividend_per_share: Some(100.0),
+            interim_dividend_per_share: Some(0.0),
+            final_dividend_per_share: Some(100.0),
+            status: Some("ok".to_string()),
+        }],
+    };
+    let (maps, _) = dividend_maps_from_batch(&batch);
+    assert_eq!(maps.interim_per_share.get("9904"), Some(&0.0));
+    assert_eq!(maps.final_per_share.get("9904"), Some(&100.0));
+
+    let missing = DividendBatchResponse {
+        items: vec![estimate("9914", Some(50.0), "ok")],
+    };
+    let (maps, _) = dividend_maps_from_batch(&missing);
+    assert!(!maps.interim_per_share.contains_key("9914"));
+    assert!(!maps.final_per_share.contains_key("9914"));
+}
 #[test]
 fn fetch_dividend_batch_forwards_codes_and_returns_response() {
     let captured = std::cell::RefCell::new(Vec::new());
@@ -335,6 +359,8 @@ proptest::proptest! {
             .map(|(code, per_share, status)| DividendEstimateItem {
                 security_code: code.to_string(),
                 dividend_per_share: per_share,
+                interim_dividend_per_share: None,
+                final_dividend_per_share: None,
                 status: Some(status.to_string()),
             })
             .collect();

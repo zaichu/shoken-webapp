@@ -46,13 +46,25 @@ fn dividend(date: &str, net: i64) -> Dividend {
 }
 
 fn dividend_with_tax(date: &str, net: i64, before: i64, tax: i64) -> Dividend {
+    dividend_for("9999", "国内株式", "架空工業", date, net, before, tax)
+}
+
+fn dividend_for(
+    code: &str,
+    product: &str,
+    name: &str,
+    date: &str,
+    net: i64,
+    before: i64,
+    tax: i64,
+) -> Dividend {
     serde_json::from_value(serde_json::json!({
-        "id": format!("div-{date}-{net}"),
+        "id": format!("div-{code}-{date}-{net}"),
         "settlement_date": date,
-        "product": "国内株式",
+        "product": product,
         "account": "特定",
-        "security_code": "9999",
-        "security_name": "架空工業",
+        "security_code": code,
+        "security_name": name,
         "unit_price": 1,
         "shares": 1,
         "dividends_before_tax": before,
@@ -61,6 +73,20 @@ fn dividend_with_tax(date: &str, net: i64, before: i64, tax: i64) -> Dividend {
         "created_at": ""
     }))
     .unwrap()
+}
+
+fn maps_with(code: &str, annual: f64, interim: Option<f64>, final_: Option<f64>) -> DividendMaps {
+    let mut maps = DividendMaps::default();
+    maps.per_share.insert(code.to_string(), annual);
+    if let Some(value) = interim {
+        maps.interim_per_share.insert(code.to_string(), value);
+    }
+    if let Some(value) = final_ {
+        maps.final_per_share.insert(code.to_string(), value);
+    }
+    maps.status.insert(code.to_string(), "ok".to_string());
+    maps.responded = true;
+    maps
 }
 
 #[test]
@@ -180,24 +206,26 @@ fn dividend_card_keeps_monthly_current_and_previous_values() {
         dividend("2025-11-10", 9000),
         dividend("2025-12-10", 1000),
     ];
-    let card = build_dividend_card(&current, Some(&previous), Some(40_000.0));
+    let card = build_dividend_card(&current, Some(&previous), &[], &[], None, 1);
     assert_eq!(card.received, dec!(20000));
-    // 予想(税引後) = 40000 × (1 - 実効税率 0.2)
-    assert_eq!(card.forecast_net, Some(32_000.0));
-    assert_eq!(card.progress, Some(0.625));
+    assert!(card.forecast_net.is_none());
+    assert!(card.progress.is_none());
     assert_eq!(card.monthly.len(), 12);
     assert_eq!(card.monthly[8].current, dec!(8000));
 }
 
 #[test]
 fn dividend_card_applies_effective_tax_rate() {
-    // 税引前 1000 に対し税 200(=20%)の実績 → 予想は 80% に換算
-    let current = vec![dividend_with_tax("2026-01-10", 800, 1000, 200)];
-    let card = build_dividend_card(&current, Some(&[]), Some(10_000.0));
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 800, 1000, 200),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 800, 1000, 200),
+    ];
+    let maps = maps_with("1111", 100.0, Some(40.0), Some(60.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
     assert_eq!(card.forecast_net, Some(8_000.0));
-    // 実績が無い年は法定税率(20.315%)に倒す
-    let card = build_dividend_card(&[], Some(&[]), Some(10_000.0));
-    assert_eq!(card.forecast_net, Some(10_000.0 * (1.0 - 0.20315)));
+    let card = build_dividend_card(&[], Some(&[]), &[], &[], None, 1);
+    assert!(card.forecast_net.is_none());
 }
 
 #[test]
@@ -211,20 +239,290 @@ fn effective_tax_rate_blends_accounts() {
 
 #[test]
 fn dividend_card_handles_empty_and_zero() {
-    let card = build_dividend_card(&[], Some(&[]), None);
+    let card = build_dividend_card(&[], Some(&[]), &[], &[], None, 1);
     assert_eq!(card.received, dec!(0));
     assert!(card.forecast_net.is_none());
     assert!(card.progress.is_none());
-    build_dividend_card(&[], Some(&[dividend("2025-12-01", 3000)]), None);
+    build_dividend_card(
+        &[],
+        Some(&[dividend("2025-12-01", 3000)]),
+        &[],
+        &[],
+        None,
+        1,
+    );
 }
 
 #[test]
 fn dividend_card_hides_yoy_when_previous_fetch_failed() {
     // 前年の取得失敗は「前年0円」とは別物。前年比較の数値は出さず、
     // 月別グラフの前年系列だけ 0 に倒す
-    let card = build_dividend_card(&[dividend("2026-03-10", 12000)], None, None);
+    let card = build_dividend_card(&[dividend("2026-03-10", 12000)], None, &[], &[], None, 1);
     assert!(card.monthly.iter().all(|pair| pair.previous.is_zero()));
     assert_eq!(card.monthly[2].current, dec!(12000));
+}
+
+#[test]
+fn calendar_forecast_sums_received_and_remaining() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 2400, 3000, 600),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 5600, 7000, 1400),
+    ];
+    let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.received, dec!(0));
+    assert_eq!(card.forecast_net, Some(8_000.0));
+    assert_eq!(card.progress, Some(0.0));
+    assert_eq!(card.unestimatable_count, 0);
+}
+
+#[test]
+fn calendar_forecast_skips_received_rounds() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let current = vec![dividend_for(
+        "1111",
+        "国内株式",
+        "A",
+        "2026-06-10",
+        2400,
+        3000,
+        600,
+    )];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 2400, 3000, 600),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 5600, 7000, 1400),
+    ];
+    let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    let card = build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!(card.received, dec!(2400));
+    // 3月決算を既定にするため6月は期末・12月は中間。6月分を受け取り済みなら残りは12月の中間だけ
+    assert_eq!(card.forecast_net, Some(4_800.0));
+    assert_eq!(card.progress, Some(0.5));
+}
+
+#[test]
+fn calendar_forecast_december_fiscal_uses_early_final() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-03-10", 5600, 7000, 1400),
+        dividend_for("1111", "国内株式", "A", "2025-09-10", 2400, 3000, 600),
+    ];
+    let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    // 12月決算も3月入金が期末・9月入金が中間で並びが同じため合計は変わらない
+    assert_eq!(card.forecast_net, Some(8_000.0));
+}
+
+#[test]
+fn calendar_forecast_march_final_only_skips_zero_interim() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![dividend_for(
+        "1111",
+        "国内株式",
+        "A",
+        "2025-06-10",
+        4000,
+        5000,
+        1000,
+    )];
+    // 期末のみの3月決算は FDiv2Q が 0 で返る。6月入金を期末に割り付けないと残りが 0 円になる
+    let maps = maps_with("1111", 50.0, Some(0.0), Some(50.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(4_000.0));
+}
+
+#[test]
+fn calendar_forecast_skips_past_months() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 2400, 3000, 600),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 5600, 7000, 1400),
+    ];
+    let maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 10);
+    // 3月決算を既定にするため12月は中間30円だけが残る
+    assert_eq!(card.forecast_net, Some(2_400.0));
+}
+
+#[test]
+fn calendar_forecast_marks_new_holdings_unestimatable() {
+    let stocks = vec![stock("2222", "B", 100, 0, 10_000)];
+    let maps = maps_with("2222", 50.0, Some(20.0), Some(30.0));
+    let card = build_dividend_card(&[], Some(&[]), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(0.0));
+    assert_eq!(card.unestimatable_count, 1);
+}
+
+#[test]
+fn calendar_forecast_uses_annual_per_count_without_split() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 2400, 3000, 600),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 5600, 7000, 1400),
+    ];
+    let maps = maps_with("1111", 100.0, None, None);
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(8_000.0));
+}
+
+#[test]
+fn calendar_forecast_single_payment_uses_split() {
+    let stocks = vec![stock("3333", "C", 100, 0, 10_000)];
+    let previous = vec![dividend_for(
+        "3333",
+        "国内株式",
+        "C",
+        "2025-12-10",
+        4000,
+        5000,
+        1000,
+    )];
+    let maps = maps_with("3333", 50.0, None, Some(50.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(4_000.0));
+}
+
+#[test]
+fn calendar_forecast_dec_rights_paid_next_year_belong_to_next_year() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let current = vec![dividend_for(
+        "1111",
+        "国内株式",
+        "A",
+        "2026-01-15",
+        800,
+        1000,
+        200,
+    )];
+    let previous = vec![dividend_for(
+        "1111",
+        "国内株式",
+        "A",
+        "2025-12-10",
+        5600,
+        7000,
+        1400,
+    )];
+    let maps = maps_with("1111", 50.0, None, Some(50.0));
+    let card = build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 2);
+    assert_eq!(card.received, dec!(800));
+    assert_eq!(card.forecast_net, Some(4_800.0));
+}
+
+#[test]
+fn calendar_forecast_uses_current_split_despite_prior_change() {
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 800, 1000, 200),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 800, 1000, 200),
+    ];
+    let maps = maps_with("1111", 140.0, Some(60.0), Some(80.0));
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(11_200.0));
+}
+
+#[test]
+fn calendar_forecast_funds_use_prior_same_month() {
+    let funds = vec![fund("架空ファンドA", "特定", 100_000, 0)];
+    let previous = vec![
+        dividend_for(
+            "X",
+            "投資信託",
+            "架空ファンドA",
+            "2025-06-15",
+            4000,
+            5000,
+            1000,
+        ),
+        dividend_for(
+            "X",
+            "投資信託",
+            "架空ファンドA",
+            "2025-12-15",
+            2400,
+            3000,
+            600,
+        ),
+    ];
+    let card = build_dividend_card(
+        &[],
+        Some(&previous),
+        &[],
+        &funds,
+        Some(&DividendMaps {
+            responded: true,
+            ..DividendMaps::default()
+        }),
+        1,
+    );
+    assert_eq!(card.forecast_net, Some(6_400.0));
+    assert_eq!(card.unestimatable_count, 0);
+}
+
+#[test]
+fn calendar_forecast_funds_skip_received_months() {
+    let funds = vec![fund("架空ファンドA", "特定", 100_000, 0)];
+    let current = vec![dividend_for(
+        "X",
+        "投資信託",
+        "架空ファンドA",
+        "2026-06-15",
+        4000,
+        5000,
+        1000,
+    )];
+    let previous = vec![
+        dividend_for(
+            "X",
+            "投資信託",
+            "架空ファンドA",
+            "2025-06-15",
+            4000,
+            5000,
+            1000,
+        ),
+        dividend_for(
+            "X",
+            "投資信託",
+            "架空ファンドA",
+            "2025-12-15",
+            2400,
+            3000,
+            600,
+        ),
+    ];
+    let card = build_dividend_card(
+        &current,
+        Some(&previous),
+        &[],
+        &funds,
+        Some(&DividendMaps {
+            responded: true,
+            ..DividendMaps::default()
+        }),
+        7,
+    );
+    assert_eq!(card.received, dec!(4000));
+    assert_eq!(card.forecast_net, Some(6_400.0));
+}
+
+#[test]
+fn calendar_forecast_funds_new_without_prior_are_unestimatable() {
+    let funds = vec![fund("新しいファンド", "特定", 100_000, 0)];
+    let card = build_dividend_card(
+        &[],
+        Some(&[]),
+        &[],
+        &funds,
+        Some(&DividendMaps {
+            responded: true,
+            ..DividendMaps::default()
+        }),
+        1,
+    );
+    assert_eq!(card.forecast_net, Some(0.0));
+    assert_eq!(card.unestimatable_count, 1);
 }
 
 #[test]
