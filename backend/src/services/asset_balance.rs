@@ -31,44 +31,72 @@ impl Domain for AssetBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
-const ASSET_BALANCE_COLUMNS: &[bulk::BulkColumn] = &[
-    bulk::BulkColumn {
-        name: "user_id",
-        sql_type: "uuid",
-    },
-    bulk::BulkColumn {
-        name: "security_code",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "security_name",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "shares",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "average_purchase_price",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "total_purchase_amount",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "csv_current_price",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "csv_daily_change",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "account",
-        sql_type: "text",
-    },
-];
+fn bulk_entries(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
+    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
+    let security_codes: Vec<String> = items
+        .iter()
+        .map(|i| i.security_code.as_str().to_owned())
+        .collect();
+    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
+    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
+    let average_purchase_prices: Vec<Decimal> =
+        items.iter().map(|i| i.average_purchase_price).collect();
+    let total_purchase_amounts: Vec<Decimal> =
+        items.iter().map(|i| i.total_purchase_amount).collect();
+    let current_prices: Vec<Decimal> = items.iter().map(|i| i.current_price).collect();
+    let daily_changes: Vec<Decimal> = items.iter().map(|i| i.daily_change).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    vec![
+        bulk::BulkBind {
+            name: "user_id",
+            sql_type: "uuid",
+            bind: Bind::from(user_ids),
+        },
+        bulk::BulkBind {
+            name: "security_code",
+            sql_type: "text",
+            bind: Bind::from(security_codes),
+        },
+        bulk::BulkBind {
+            name: "security_name",
+            sql_type: "text",
+            bind: Bind::from(security_names),
+        },
+        bulk::BulkBind {
+            name: "shares",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(shares),
+        },
+        bulk::BulkBind {
+            name: "average_purchase_price",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(average_purchase_prices),
+        },
+        bulk::BulkBind {
+            name: "total_purchase_amount",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(total_purchase_amounts),
+        },
+        bulk::BulkBind {
+            name: "csv_current_price",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(current_prices),
+        },
+        bulk::BulkBind {
+            name: "csv_daily_change",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(daily_changes),
+        },
+        bulk::BulkBind {
+            name: "account",
+            sql_type: "text",
+            bind: Bind::from(accounts),
+        },
+    ]
+}
 
 impl CsvImport for AssetBalanceDomain {
     type Row = CreateAssetBalanceRequest;
@@ -185,27 +213,12 @@ pub async fn bulk_create(
     items: &[CreateAssetBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let security_codes: Vec<String> = items
-        .iter()
-        .map(|i| i.security_code.as_str().to_owned())
-        .collect();
-    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let average_purchase_prices: Vec<Decimal> =
-        items.iter().map(|i| i.average_purchase_price).collect();
-    let total_purchase_amounts: Vec<Decimal> =
-        items.iter().map(|i| i.total_purchase_amount).collect();
     // 個人 CSV の現在値・前日比は csv_* 列へ保存する。共有 security_prices 側の確定値は
     // ビューで優先採用されるため、CSV 再取込では共有行に触れない
-    let current_prices: Vec<Decimal> = items.iter().map(|i| i.current_price).collect();
-    let daily_changes: Vec<Decimal> = items.iter().map(|i| i.daily_change).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let columns_sql = bulk::bulk_columns_sql(ASSET_BALANCE_COLUMNS);
-    let unnest_sql = bulk::unnest_params_sql(ASSET_BALANCE_COLUMNS);
+    let entries = bulk_entries(items, user_id);
+    let columns_sql = bulk::bulk_columns_sql(&entries);
+    let unnest_sql = bulk::unnest_params_sql(&entries);
+    let binds = bulk::bulk_binds(entries);
 
     bulk::bulk_replace::<AssetBalanceDomain>(
         pool,
@@ -216,17 +229,7 @@ pub async fn bulk_create(
             format!(
                 "INSERT INTO asset_balances ({columns_sql}) SELECT * FROM UNNEST({unnest_sql})"
             ),
-            vec![
-                Bind::from(user_ids),
-                Bind::from(security_codes),
-                Bind::from(security_names),
-                Bind::decimal_vec(shares),
-                Bind::decimal_vec(average_purchase_prices),
-                Bind::decimal_vec(total_purchase_amounts),
-                Bind::decimal_vec(current_prices),
-                Bind::decimal_vec(daily_changes),
-                Bind::from(accounts),
-            ],
+            binds,
         ),
     )
     .await
@@ -338,20 +341,33 @@ mod tests {
     const ASSET_BALANCE_CSV_HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
 
     #[test]
-    fn test_bulk_columns_match_unnest() {
-        assert_eq!(ASSET_BALANCE_COLUMNS.len(), 9);
-        assert_eq!(ASSET_BALANCE_COLUMNS[0].name, "user_id");
-        assert_eq!(
-            bulk::bulk_columns_sql(ASSET_BALANCE_COLUMNS)
-                .split(", ")
-                .count(),
-            ASSET_BALANCE_COLUMNS.len()
-        );
-        assert_eq!(
-            bulk::unnest_params_sql(ASSET_BALANCE_COLUMNS)
-                .matches('$')
-                .count(),
-            ASSET_BALANCE_COLUMNS.len()
+    fn test_bulk_entries_match_columns() {
+        let item = CreateAssetBalanceRequest {
+            security_code: "9931".parse().unwrap(),
+            security_name: "テスト株式会社".to_string(),
+            account: "特定".parse().unwrap(),
+            shares: rust_decimal_macros::dec!(100),
+            average_purchase_price: rust_decimal_macros::dec!(100),
+            total_purchase_amount: rust_decimal_macros::dec!(1000),
+            current_price: rust_decimal_macros::dec!(110),
+            daily_change: rust_decimal_macros::dec!(1),
+            market_value: rust_decimal_macros::dec!(1100),
+            profit_loss_rate: rust_decimal_macros::dec!(10),
+        };
+        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_entries_match_names_and_types(
+            &entries,
+            &[
+                "user_id",
+                "security_code",
+                "security_name",
+                "shares",
+                "average_purchase_price",
+                "total_purchase_amount",
+                "csv_current_price",
+                "csv_daily_change",
+                "account",
+            ],
         );
     }
 

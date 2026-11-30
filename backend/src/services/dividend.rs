@@ -35,52 +35,80 @@ const DIVIDEND_HASH_PARTS: &[&str] = &[
     "taxes::text",
     "net_amount_received::text",
 ];
-const DIVIDEND_COLUMNS: &[bulk::BulkColumn] = &[
-    bulk::BulkColumn {
-        name: "user_id",
-        sql_type: "uuid",
-    },
-    bulk::BulkColumn {
-        name: "settlement_date",
-        sql_type: "date",
-    },
-    bulk::BulkColumn {
-        name: "product",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "account",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "security_code",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "security_name",
-        sql_type: "text",
-    },
-    bulk::BulkColumn {
-        name: "unit_price",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "shares",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "dividends_before_tax",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "taxes",
-        sql_type: "numeric",
-    },
-    bulk::BulkColumn {
-        name: "net_amount_received",
-        sql_type: "numeric",
-    },
-];
+fn bulk_entries(items: &[CreateDividendRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
+    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
+    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
+    let products: Vec<String> = items.iter().map(|i| i.product.clone()).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    let security_codes: Vec<String> = items.iter().map(|i| i.security_code.clone()).collect();
+    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
+    let unit_prices: Vec<Decimal> = items.iter().map(|i| i.unit_price).collect();
+    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
+    let dividends_before_taxes: Vec<Decimal> =
+        items.iter().map(|i| i.dividends_before_tax).collect();
+    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
+    let net_amounts: Vec<Decimal> = items.iter().map(|i| i.net_amount_received).collect();
+    vec![
+        bulk::BulkBind {
+            name: "user_id",
+            sql_type: "uuid",
+            bind: Bind::from(user_ids),
+        },
+        bulk::BulkBind {
+            name: "settlement_date",
+            sql_type: "date",
+            bind: Bind::from(settlement_dates),
+        },
+        bulk::BulkBind {
+            name: "product",
+            sql_type: "text",
+            bind: Bind::from(products),
+        },
+        bulk::BulkBind {
+            name: "account",
+            sql_type: "text",
+            bind: Bind::from(accounts),
+        },
+        bulk::BulkBind {
+            name: "security_code",
+            sql_type: "text",
+            bind: Bind::from(security_codes),
+        },
+        bulk::BulkBind {
+            name: "security_name",
+            sql_type: "text",
+            bind: Bind::from(security_names),
+        },
+        bulk::BulkBind {
+            name: "unit_price",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(unit_prices),
+        },
+        bulk::BulkBind {
+            name: "shares",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(shares),
+        },
+        bulk::BulkBind {
+            name: "dividends_before_tax",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(dividends_before_taxes),
+        },
+        bulk::BulkBind {
+            name: "taxes",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(taxes),
+        },
+        bulk::BulkBind {
+            name: "net_amount_received",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(net_amounts),
+        },
+    ]
+}
 
 impl Domain for DividendDomain {
     const NAME: &'static str = "dividend";
@@ -374,24 +402,12 @@ pub async fn bulk_create(
     items: &[CreateDividendRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
-    let products: Vec<String> = items.iter().map(|i| i.product.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let security_codes: Vec<String> = items.iter().map(|i| i.security_code.clone()).collect();
-    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
-    let unit_prices: Vec<Decimal> = items.iter().map(|i| i.unit_price).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let dividends_before_taxes: Vec<Decimal> =
-        items.iter().map(|i| i.dividends_before_tax).collect();
-    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
-    let net_amounts: Vec<Decimal> = items.iter().map(|i| i.net_amount_received).collect();
-    let columns_sql = bulk::bulk_columns_sql(DIVIDEND_COLUMNS);
-    let unnest_sql = bulk::unnest_params_sql(DIVIDEND_COLUMNS);
-    let user_param = bulk::scalar_user_param_sql(DIVIDEND_COLUMNS);
+    let entries = bulk_entries(items, user_id);
+    let columns_sql = bulk::bulk_columns_sql(&entries);
+    let unnest_sql = bulk::unnest_params_sql(&entries);
+    let user_param = bulk::scalar_user_param_sql(entries.len());
+    let mut binds = bulk::bulk_binds(entries);
+    binds.push(Bind::from(user_id));
 
     bulk::bulk_insert::<DividendDomain, _>(
         pool,
@@ -406,20 +422,7 @@ pub async fn bulk_create(
                 &unnest_sql,
                 &user_param,
             ),
-            vec![
-                Bind::from(user_ids),
-                Bind::from(settlement_dates),
-                Bind::from(products),
-                Bind::from(accounts),
-                Bind::from(security_codes),
-                Bind::from(security_names),
-                Bind::decimal_vec(unit_prices),
-                Bind::decimal_vec(shares),
-                Bind::decimal_vec(dividends_before_taxes),
-                Bind::decimal_vec(taxes),
-                Bind::decimal_vec(net_amounts),
-                Bind::from(user_id),
-            ],
+            binds,
         ),
     )
     .await
@@ -512,24 +515,38 @@ mod tests {
     const HEADER: &str = csv_columns::DIVIDEND_HEADER;
 
     #[test]
-    fn test_bulk_columns_match_unnest_and_hash() {
-        assert_eq!(DIVIDEND_COLUMNS.len(), 11);
-        assert_eq!(DIVIDEND_COLUMNS[0].name, "user_id");
-        assert_eq!(
-            bulk::bulk_columns_sql(DIVIDEND_COLUMNS).split(", ").count(),
-            DIVIDEND_COLUMNS.len()
+    fn test_bulk_entries_match_columns() {
+        let item = CreateDividendRequest {
+            settlement_date: time::Date::from_calendar_date(2025, time::Month::December, 9)
+                .unwrap(),
+            product: "国内株式".to_string(),
+            account: "特定".parse().unwrap(),
+            security_code: "9908".to_string(),
+            security_name: "架空リース".to_string(),
+            unit_price: rust_decimal_macros::dec!(90),
+            shares: rust_decimal_macros::dec!(200),
+            dividends_before_tax: rust_decimal_macros::dec!(18000),
+            taxes: rust_decimal_macros::dec!(3656),
+            net_amount_received: rust_decimal_macros::dec!(14344),
+        };
+        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_entries_match_names_and_types(
+            &entries,
+            &[
+                "user_id",
+                "settlement_date",
+                "product",
+                "account",
+                "security_code",
+                "security_name",
+                "unit_price",
+                "shares",
+                "dividends_before_tax",
+                "taxes",
+                "net_amount_received",
+            ],
         );
-        assert_eq!(
-            bulk::unnest_params_sql(DIVIDEND_COLUMNS)
-                .matches('$')
-                .count(),
-            DIVIDEND_COLUMNS.len()
-        );
-        assert_eq!(
-            bulk::scalar_user_param_sql(DIVIDEND_COLUMNS),
-            format!("${}::uuid", DIVIDEND_COLUMNS.len() + 1)
-        );
-        assert_eq!(DIVIDEND_HASH_PARTS.len(), DIVIDEND_COLUMNS.len() - 1);
+        assert_eq!(DIVIDEND_HASH_PARTS.len(), entries.len() - 1);
     }
 
     #[test]
