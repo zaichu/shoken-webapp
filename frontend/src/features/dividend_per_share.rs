@@ -8,8 +8,10 @@ use shared::dividend_per_share::DividendPerShareBatchRequest;
 use shared::value::SecurityCode;
 use std::collections::HashMap;
 
+use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
 use crate::api::{ApiClient, ApiError};
+use crate::features::asset_balance::{KpiHolding, PortfolioKpi, calculate_portfolio_kpi};
 use crate::support::pagination;
 use crate::ui::labels;
 
@@ -100,6 +102,25 @@ pub(crate) fn unique_sorted_codes(codes: &[String]) -> Vec<String> {
     unique.sort();
     unique.dedup();
     unique
+}
+
+pub(crate) fn sorted_codes(rows: &[AssetBalance]) -> Vec<String> {
+    unique_sorted_codes(
+        &rows
+            .iter()
+            .map(|row| row.security_code.to_string())
+            .collect::<Vec<_>>(),
+    )
+}
+
+pub(crate) fn portfolio_kpi_with_forecast(
+    holdings: &[KpiHolding],
+    maps: &DividendMaps,
+) -> PortfolioKpi {
+    let mut kpi = calculate_portfolio_kpi(holdings, &maps.per_share);
+    kpi.total_annual_dividends =
+        combine_annual_forecast(kpi.total_annual_dividends, maps.fund_distributions);
+    kpi
 }
 
 pub(crate) fn dividend_pending_max_retries(unique_count: usize) -> u32 {

@@ -435,13 +435,7 @@ pub(crate) fn apply_loaded_asset_balances(
         store.clear();
         store.seed(generation, &loaded.rows);
     });
-    let codes = dividend_per_share::unique_sorted_codes(
-        &loaded
-            .rows
-            .iter()
-            .map(|row| row.security_code.to_string())
-            .collect::<Vec<_>>(),
-    );
+    let codes = dividend_per_share::sorted_codes(&loaded.rows);
     dividends.set(DividendMaps::default());
     balances.set(Some((generation, Ok(loaded))));
     let missing: Vec<String> = codes
