@@ -210,6 +210,30 @@ impl<'a> RowView<'a> {
     }
 }
 
+const RAW_KEY_SEPARATOR: &str = "\u{1f}";
+
+fn join_raw_key(parts: &[String]) -> String {
+    parts.join(RAW_KEY_SEPARATOR)
+}
+
+const fn pick_search_amount(index: usize, amounts: [Decimal; 5]) -> Decimal {
+    match index {
+        0 => amounts[0],
+        1 => amounts[1],
+        2 => amounts[2],
+        3 => amounts[3],
+        _ => amounts[4],
+    }
+}
+
+const fn summary_triple(
+    first: Decimal,
+    taxes: Decimal,
+    after_tax: Decimal,
+) -> (Decimal, Decimal, Decimal) {
+    (first, taxes, after_tax)
+}
+
 pub(crate) struct DividendView<'a> {
     date: &'a str,
     product: &'a str,
@@ -244,7 +268,7 @@ impl DividendView<'_> {
     }
 
     fn raw_key(&self) -> String {
-        [
+        join_raw_key(&[
             self.date.to_string(),
             self.product.to_string(),
             self.account.to_string(),
@@ -255,22 +279,24 @@ impl DividendView<'_> {
             self.dividends_before_tax.to_string(),
             self.taxes.to_string(),
             self.net_amount_received.to_string(),
-        ]
-        .join("\u{1f}")
+        ])
     }
 
     const fn search_amount(&self, index: usize) -> Decimal {
-        match index {
-            0 => self.unit_price,
-            1 => self.shares,
-            2 => self.dividends_before_tax,
-            3 => self.taxes,
-            _ => self.net_amount_received,
-        }
+        pick_search_amount(
+            index,
+            [
+                self.unit_price,
+                self.shares,
+                self.dividends_before_tax,
+                self.taxes,
+                self.net_amount_received,
+            ],
+        )
     }
 
     const fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
-        (
+        summary_triple(
             self.dividends_before_tax,
             self.taxes,
             self.net_amount_received,
@@ -330,7 +356,7 @@ impl DomesticStockView<'_> {
     }
 
     fn raw_key(&self) -> String {
-        [
+        join_raw_key(&[
             self.date.to_string(),
             self.code.to_string(),
             self.name.to_string(),
@@ -342,22 +368,24 @@ impl DomesticStockView<'_> {
             self.realized_profit_and_loss.to_string(),
             self.taxes.to_string(),
             self.realized_profit_and_loss_after_tax.to_string(),
-        ]
-        .join("\u{1f}")
+        ])
     }
 
     const fn search_amount(&self, index: usize) -> Decimal {
-        match index {
-            0 => self.shares,
-            1 => self.asked_price,
-            2 => self.proceeds,
-            3 => self.purchase_price,
-            _ => self.realized_profit_and_loss,
-        }
+        pick_search_amount(
+            index,
+            [
+                self.shares,
+                self.asked_price,
+                self.proceeds,
+                self.purchase_price,
+                self.realized_profit_and_loss,
+            ],
+        )
     }
 
     const fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
-        (
+        summary_triple(
             self.realized_profit_and_loss,
             self.taxes,
             self.realized_profit_and_loss_after_tax,
@@ -388,7 +416,6 @@ pub(crate) struct MutualfundView<'a> {
     name: &'a str,
     account: &'a str,
     shares: Decimal,
-    exchange_rate: Decimal,
     cancellation_unit_price_yen: Decimal,
     cancellation_amount_yen: Decimal,
     average_acquisition_price_yen: Decimal,
@@ -427,24 +454,22 @@ impl MutualfundView<'_> {
     }
 
     fn raw_key(&self) -> String {
-        [
+        join_raw_key(&[
             self.date.to_string(),
             self.name.to_string(),
             self.account.to_string(),
             self.shares.to_string(),
-            self.exchange_rate.to_string(),
             self.cancellation_unit_price_yen.to_string(),
             self.cancellation_amount_yen.to_string(),
             self.average_acquisition_price_yen.to_string(),
             self.realized_profit_and_loss.to_string(),
             self.taxes.to_string(),
             self.realized_profit_and_loss_after_tax.to_string(),
-        ]
-        .join("\u{1f}")
+        ])
     }
 
     const fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
-        (
+        summary_triple(
             self.realized_profit_and_loss,
             self.taxes,
             self.realized_profit_and_loss_after_tax,
@@ -459,7 +484,6 @@ impl ReceiptRowData for Mutualfund {
             name: &self.fund_name,
             account: self.account.as_str(),
             shares: self.shares,
-            exchange_rate: self.exchange_rate,
             cancellation_unit_price_yen: self.cancellation_unit_price_yen,
             cancellation_amount_yen: self.cancellation_amount_yen,
             average_acquisition_price_yen: self.average_acquisition_price_yen,
