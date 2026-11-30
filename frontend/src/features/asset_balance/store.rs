@@ -151,12 +151,8 @@ pub(crate) async fn poll_dividend_maps(
     }
     let fund_failed = fund_result.is_err();
     let fund_distributions = fund_result.unwrap_or_default();
-    if is_current() {
-        dividends.update(|maps| {
-            maps.fund_distributions = fund_distributions.total;
-            maps.fund_by_name = fund_distributions.by_name.clone();
-        });
-    }
+    // 投信分だけを先に書くと年間予想が投信だけの値に跳ねてちらつくため、
+    // 株式の初回応答まで書かず読み込み中のままにする(保有なしは最後に確定する)
     let mut succeeded = false;
     while !codes.is_empty() {
         if !is_current() {

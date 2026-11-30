@@ -337,6 +337,37 @@ fn annual_forecast_uses_per_share_and_shares() {
 }
 
 #[test]
+fn annual_forecast_partial_inputs_return_partial_value() {
+    // 片方だけ届いた時点の途中の値を再現する。表示側はこの値を出さず
+    // 読み込み中のままにする(呼び出し側の store で先行公開しない)
+    let stocks = vec![stock("1111", "A", 100, 0, 10_000)];
+    let mut stock_only = DividendMaps::default();
+    stock_only.per_share.insert("1111".to_string(), 50.0);
+    stock_only.responded = true;
+    assert_eq!(
+        annual_dividend_forecast(&stocks, &stock_only).total_annual_dividends,
+        Some(5_000.0),
+        "株式だけ届いた状態は株式分だけになる",
+    );
+    let mut fund_only = DividendMaps {
+        fund_distributions: Decimal::from(7_000),
+        responded: true,
+        ..DividendMaps::default()
+    };
+    assert_eq!(
+        annual_dividend_forecast(&stocks, &fund_only).total_annual_dividends,
+        Some(7_000.0),
+        "投信だけ届いた状態は投信分だけになる",
+    );
+    fund_only.per_share.insert("1111".to_string(), 50.0);
+    assert_eq!(
+        annual_dividend_forecast(&stocks, &fund_only).total_annual_dividends,
+        Some(12_000.0),
+        "両方そろったら合算になる",
+    );
+}
+
+#[test]
 fn progress_display_caps_bar_and_preserves_actual_percentage() {
     // 予想なしは「—」、バーは 0
     let none = progress_display(None);
