@@ -396,7 +396,7 @@
           {
             "name": "security_code",
             "in": "query",
-            "description": "銘柄コードでの絞り込み",
+            "description": "銘柄コードでの絞り込み(カンマ区切りで複数指定可)",
             "required": false,
             "schema": {
               "type": "string"

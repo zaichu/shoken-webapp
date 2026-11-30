@@ -108,6 +108,9 @@ jobs:
         uses: ./.github/actions/rust-cache
         with:
           workspaces: ${{ matrix.crate == 'frontend' && 'frontend -> target' || '. -> target' }}
+          # PR 側の同時保存(鍵の競合と cache 肥大化の元)を抑止する。
+          # shard ジョブは PR でのみ動くため、保存は手動起動の baseline 側だけになる
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # rust-cache は既定で ~/.cargo/bin をキャッシュするため、同一バージョンでは
       # コンパイルを再実行せず即終了する

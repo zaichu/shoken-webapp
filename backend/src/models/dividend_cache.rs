@@ -83,3 +83,26 @@ impl crate::db::FromRow for DividendCache {
         })
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use postgres_types::{FromSql, Type};
+
+    #[test]
+    fn unknown_status_is_rejected_on_read() {
+        assert_eq!(
+            serde_json::from_str::<DividendCacheStatus>("\"ok\"").expect("ok は受け付ける"),
+            DividendCacheStatus::Ok
+        );
+        assert!(serde_json::from_str::<DividendCacheStatus>("\"bogus\"").is_err());
+        assert!(DividendCacheStatus::from_sql(&Type::VARCHAR, b"bogus").is_err());
+    }
+
+    #[test]
+    fn amount_with_wrong_type_is_rejected_on_read() {
+        assert!(crate::db::Numeric::from_sql(&Type::TEXT, b"1").is_err());
+        assert!(crate::db::Numeric::from_sql(&Type::VARCHAR, b"bogus").is_err());
+    }
+}

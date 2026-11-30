@@ -122,11 +122,15 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
                 <HomeStatusNote>
                     {move || {
                         let (_, _, _, _, _, _, generation) = snapshot();
-                        let any_failed = data.fetch_state.with(|map| {
-                            store::refresh_failed(map, generation)
-                        });
-                        any_failed.then(|| {
-                            view! { <HomePartialError /> }
+                        let failed = data
+                            .fetch_state
+                            .with(|map| store::failed_kinds(map, generation));
+                        (!failed.is_empty()).then(|| {
+                            let names: Vec<&str> =
+                                failed.iter().map(|kind| kind.label()).collect();
+                            view! {
+                                <HomePartialError message=labels::home_partial_error(&names) />
+                            }
                         })
                     }}
                 </HomeStatusNote>

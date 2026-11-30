@@ -13,8 +13,8 @@ pub fn HomeLogin() -> impl IntoView {
 }
 
 #[component]
-pub fn HomePartialError() -> impl IntoView {
-    view! { <span class="mt-1 block">{labels::HOME_PARTIAL_ERROR}</span> }
+pub fn HomePartialError(#[prop(into)] message: String) -> impl IntoView {
+    view! { <span class="mt-1 block">{message}</span> }
 }
 
 #[component]

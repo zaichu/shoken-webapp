@@ -355,28 +355,25 @@ pub(crate) fn load_asset_balances(
                     apply_loaded_asset_balances(generation, loaded, balances, dividends, lookup);
                 if !missing.is_empty() {
                     leptos::task::spawn_local(async move {
-                        for code in missing {
+                        if !session.is_current(generation)
+                            || !data_ops
+                                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
+                        {
+                            return;
+                        }
+                        if let Ok(rows) =
+                            lookup::fetch_many_asset_balances(&ApiClient::read_client(), &missing)
+                                .await
+                        {
                             if !session.is_current(generation)
                                 || !data_ops
                                     .with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
                             {
-                                break;
+                                return;
                             }
-                            if let Ok(rows) =
-                                lookup::fetch_single_asset_balance(&ApiClient::read_client(), &code)
-                                    .await
-                            {
-                                if !session.is_current(generation)
-                                    || !data_ops.with_untracked(|ops| {
-                                        ops.is_current(BalanceKind::Stock, rev)
-                                    })
-                                {
-                                    break;
-                                }
-                                lookup.update(|store| {
-                                    store.store_single(generation, &code, rows);
-                                });
-                            }
+                            lookup.update(|store| {
+                                store.store_many(generation, &missing, &rows);
+                            });
                         }
                     });
                 }

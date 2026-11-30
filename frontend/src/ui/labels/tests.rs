@@ -576,3 +576,15 @@ fn danger_buttons_tell_what_will_be_deleted() {
     sorted.dedup();
     assert_eq!(sorted.len(), actions.len());
 }
+
+#[test]
+fn partial_error_lists_missing_summaries() {
+    assert_eq!(home_partial_error(&[]), HOME_PARTIAL_ERROR);
+    let single = home_partial_error(&[DOMESTIC_STOCK]);
+    assert!(single.contains(HOME_PARTIAL_ERROR.trim_end_matches('。')));
+    assert!(single.contains(DOMESTIC_STOCK));
+    let both = home_partial_error(&[DOMESTIC_STOCK, MUTUAL_FUND]);
+    assert!(both.contains(DOMESTIC_STOCK));
+    assert!(both.contains(MUTUAL_FUND));
+    assert!(both.contains(TAG_SEPARATOR));
+}

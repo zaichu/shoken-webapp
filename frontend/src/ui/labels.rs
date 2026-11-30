@@ -751,6 +751,11 @@ pub fn settings_export_failed(kind: &str, error: &str) -> String {
     format!("{kind}のエクスポートに失敗しました: {error}")
 }
 
+/// CSV エクスポートの保存失敗文(「◯◯ の保存に失敗しました」)
+pub fn settings_export_save_failed(filename: &str) -> String {
+    format!("{filename} の保存に失敗しました")
+}
+
 /// 資産管理: 画面名
 pub const ASSET_BALANCE_TITLE: &str = "資産管理";
 /// 資産管理: 保有ファンド詳細の画面名
@@ -906,6 +911,19 @@ pub const HOME_COMPOSITION_DETAIL_SEPARATOR: &str = " ・ ";
 pub const HOME_OVERVIEW_LABEL: &str = "資産の概要";
 /// ホーム: 一部の集計が取れなかったときの注意
 pub const HOME_PARTIAL_ERROR: &str = "一部の集計を取得できませんでした。";
+pub const HOME_PARTIAL_THIS_YEAR_DIVIDEND: &str = "今年の配当";
+pub const HOME_PARTIAL_PREVIOUS_DIVIDEND: &str = "前年の配当";
+pub fn home_partial_error(failed: &[&str]) -> String {
+    if failed.is_empty() {
+        HOME_PARTIAL_ERROR.to_string()
+    } else {
+        format!(
+            "{}（{}）。",
+            HOME_PARTIAL_ERROR.trim_end_matches('。'),
+            failed.join(TAG_SEPARATOR)
+        )
+    }
+}
 /// ホーム: 配当の集計失敗
 pub const HOME_DIVIDEND_FETCH_FAILED: &str = "配当の集計を取得できませんでした";
 /// ホーム: 資産の集計失敗
