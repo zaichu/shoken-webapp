@@ -2,6 +2,7 @@
 
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::empty_state::{EmptyPanel, EmptyState};
+use crate::ui::home::{HomePartialError, HomeStatusNote};
 use crate::ui::labels;
 use crate::ui::state::{Alert, AlertVariant, BannerPad, ErrorBanner};
 use leptos::prelude::*;
@@ -28,6 +29,18 @@ pub fn AssetWorkspaceWarning(message: String, testid: &'static str) -> impl Into
                 " "
                 <span data-testid=testid>{message}</span>
             </Alert>
+        </div>
+    }
+}
+
+/// 一覧(全面)の配当取得の部分失敗の帯。ホームと同じ部品・文言で、余白はこの部品が持つ
+#[component]
+pub fn AssetWorkspacePartialError() -> impl IntoView {
+    view! {
+        <div class="no-print mb-3 px-4 lg:px-0">
+            <HomeStatusNote>
+                <HomePartialError />
+            </HomeStatusNote>
         </div>
     }
 }
