@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, Tx};
+use crate::db::{Bind, Db, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::asset_balance::{
     AssetBalance, AssetBalanceSearchQueryParams, AssetBalanceSummary, CreateAssetBalanceRequest,
@@ -15,8 +15,7 @@ use crate::services::domain::bulk;
 use crate::services::domain::bulk::RowLimit;
 use crate::services::domain::facets::{FacetSlot, FacetSpec};
 use crate::services::domain::search::Search;
-use crate::services::domain::search_filters;
-use crate::services::domain::search_filters::{FilterField, SearchFilter};
+use crate::services::domain::search_filters::{self, FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::csv_columns;
@@ -24,6 +23,22 @@ use shared::value::{Account, SecurityCode, UserId};
 
 /// 資産残高（保有銘柄）ドメイン
 pub struct AssetBalanceDomain;
+
+fn split_security_code_filter(value: &Option<String>) -> Option<Vec<String>> {
+    let raw = value.as_deref()?;
+    let mut codes: Vec<String> = raw
+        .split(',')
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .map(str::to_owned)
+        .collect();
+    if codes.is_empty() {
+        return None;
+    }
+    codes.sort();
+    codes.dedup();
+    Some(codes)
+}
 
 impl Domain for AssetBalanceDomain {
     const NAME: &'static str = "asset_balance";
@@ -191,6 +206,31 @@ impl Search for AssetBalanceDomain {
             FilterField::Account => &params.account,
             _ => &search_filters::NO_FIELD,
         }
+    }
+
+    fn push_filters(qb: &mut QueryBuilder, user_id: UserId, filter: &SearchFilter) {
+        qb.push(" WHERE user_id = ").push_bind(user_id);
+        if let Some(codes) = split_security_code_filter(filter.value(FilterField::SecurityCode)) {
+            if codes.len() == 1 {
+                qb.push(" AND security_code = ")
+                    .push_bind(codes.into_iter().next().unwrap_or_default());
+            } else {
+                qb.push(" AND security_code = ANY(")
+                    .push_bind(codes)
+                    .push(")");
+            }
+        }
+        for field in [FilterField::SecurityName, FilterField::Account] {
+            if let Some(value) = filter.value(field) {
+                qb.push(format!(" AND {} = ", field.column()))
+                    .push_bind(value.clone());
+            }
+        }
+        let token_columns: Vec<&'static str> = Self::FILTER_FIELDS
+            .iter()
+            .map(|field| field.column())
+            .collect();
+        search_filters::push_token_ilike_filters(qb, &filter.tokens, &token_columns);
     }
 
     /// 検索条件全体の summary を算出する（ページ内だけでなく検索条件全体の合計）
@@ -856,5 +896,55 @@ mod tests {
         let (items, errors) = accounts_and_errors(&["■特定口座", HEADER, HEADER, TEST_ROW_1]);
         assert_eq!(errors, 0);
         assert_eq!(items, [("9931".to_string(), "特定".to_string()),]);
+    }
+
+    #[test]
+    fn test_split_security_code_filter_handles_single_and_batch() {
+        assert_eq!(super::split_security_code_filter(&None), None);
+        assert_eq!(
+            super::split_security_code_filter(&Some(String::new())),
+            None
+        );
+        assert_eq!(
+            super::split_security_code_filter(&Some("9931".to_string())),
+            Some(vec!["9931".to_string()])
+        );
+        assert_eq!(
+            super::split_security_code_filter(&Some(" 9914 , 9904,9914 ,,".to_string())),
+            Some(vec!["9904".to_string(), "9914".to_string()])
+        );
+    }
+
+    #[test]
+    fn test_push_filters_single_code_uses_exact_match() {
+        use crate::models::asset_balance::AssetBalanceSearchQueryParams;
+        use crate::services::domain::search::Search;
+
+        let params = AssetBalanceSearchQueryParams {
+            security_code: Some("9931".to_string()),
+            ..Default::default()
+        };
+        let filter = AssetBalanceDomain::make_filter(&params).expect("正常な params は変換できる");
+        let mut qb = crate::db::QueryBuilder::new("SELECT 1 FROM asset_balances");
+        AssetBalanceDomain::push_filters(&mut qb, shared::value::UserId::default(), &filter);
+        let sql = qb.sql().to_string();
+        assert!(sql.contains("AND security_code = "), "sql={sql}");
+        assert!(!sql.contains("ANY("), "sql={sql}");
+    }
+
+    #[test]
+    fn test_push_filters_multiple_codes_uses_any() {
+        use crate::models::asset_balance::AssetBalanceSearchQueryParams;
+        use crate::services::domain::search::Search;
+
+        let params = AssetBalanceSearchQueryParams {
+            security_code: Some("9914, 9904".to_string()),
+            ..Default::default()
+        };
+        let filter = AssetBalanceDomain::make_filter(&params).expect("正常な params は変換できる");
+        let mut qb = crate::db::QueryBuilder::new("SELECT 1 FROM asset_balances");
+        AssetBalanceDomain::push_filters(&mut qb, shared::value::UserId::default(), &filter);
+        let sql = qb.sql().to_string();
+        assert!(sql.contains("AND security_code = ANY("), "sql={sql}");
     }
 }

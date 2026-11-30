@@ -181,3 +181,46 @@ fn store_single_on_new_generation_drops_all_old_entries() {
     );
     assert!(store.get(Generation::new(2), &row("9904")).is_none());
 }
+
+#[test]
+fn join_codes_for_filter_normalizes_sorts_and_dedupes() {
+    assert_eq!(super::join_codes_for_filter(&[]), "");
+    assert_eq!(
+        super::join_codes_for_filter(&[
+            "9914".to_string(),
+            "9904".to_string(),
+            "9914".to_string(),
+            String::new(),
+            "  ".to_string(),
+        ]),
+        "9904,9914"
+    );
+    assert_eq!(
+        super::join_codes_for_filter(&[" 9904: 架空自動車 ".to_string(), "brk.b".to_string()]),
+        "9904,BRK.B"
+    );
+}
+
+#[test]
+fn store_many_groups_fetched_rows_per_code() {
+    let mut store = AssetBalanceLookupStore::new();
+    store.seed(Generation::new(1), &[row("9904")]);
+    let mut second = row("9914");
+    second.id = "id-9914-b".to_string().into();
+    let rows = vec![row("9904"), row("9914"), second];
+    store.store_many(
+        Generation::new(1),
+        &["9904".to_string(), "9914".to_string(), "9999".to_string()],
+        &rows,
+    );
+    assert_eq!(
+        store
+            .get(Generation::new(1), &row("9904"))
+            .unwrap()
+            .security_code
+            .as_str(),
+        "9904"
+    );
+    assert!(store.get(Generation::new(1), &row("9999")).is_none());
+    assert!(!store.needs_fetch(Generation::new(1), "9999", true));
+}
