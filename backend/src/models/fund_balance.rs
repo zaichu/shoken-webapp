@@ -124,3 +124,115 @@ impl SearchParamsAccessor for FundBalanceSearchQueryParams {
         &self.search
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::*;
+    use rust_decimal_macros::dec;
+    use shared::value::{RecordId, UserId};
+
+    fn base() -> CreateFundBalanceRequest {
+        CreateFundBalanceRequest {
+            fund_name: "テストファンド".to_string(),
+            account: "特定".parse().expect("valid account"),
+            dividends_course: None,
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            total_purchase_amount: dec!(100000),
+            base_price: dec!(11000),
+            base_price_day_change: None,
+            base_price_month_change: None,
+            market_value: dec!(110000),
+            profit_loss: dec!(10000),
+            profit_loss_rate: None,
+            total_return: None,
+        }
+    }
+
+    #[test]
+    fn fund_name_length_is_validated() {
+        assert!(base().validate().is_ok());
+        assert!(
+            CreateFundBalanceRequest {
+                fund_name: String::new(),
+                ..base()
+            }
+            .validate()
+            .is_err()
+        );
+        assert!(
+            CreateFundBalanceRequest {
+                fund_name: "あ".repeat(200),
+                ..base()
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            CreateFundBalanceRequest {
+                fund_name: "あ".repeat(201),
+                ..base()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn price_source_wire_values_are_accepted() {
+        assert_eq!(
+            serde_json::from_str::<FundPriceSource>("\"api\"").expect("api は受け付ける"),
+            FundPriceSource::Api
+        );
+        assert_eq!(
+            serde_json::from_str::<FundPriceSource>("\"csv\"").expect("csv は受け付ける"),
+            FundPriceSource::Csv
+        );
+    }
+
+    fn balance(price_source: FundPriceSource) -> FundBalance {
+        FundBalance {
+            id: RecordId::from(uuid::Uuid::nil()),
+            user_id: UserId::from(uuid::Uuid::nil()),
+            fund_name: "テストファンド".to_string(),
+            account: "特定".parse().expect("valid account"),
+            dividends_course: None,
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            total_purchase_amount: dec!(100000),
+            base_price: dec!(11000),
+            base_price_day_change: None,
+            base_price_month_change: None,
+            market_value: dec!(110000),
+            profit_loss: dec!(10000),
+            profit_loss_rate: None,
+            total_return: None,
+            price_as_of: time::Date::from_calendar_date(2024, time::Month::January, 15)
+                .expect("有効な日付"),
+            price_source,
+            nav_is_latest: true,
+            expected_nav_date: None,
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+        }
+    }
+
+    #[test]
+    fn price_source_api_round_trips() {
+        let json = serde_json::to_value(balance(FundPriceSource::Api)).expect("シリアライズできる");
+        assert_eq!(json["price_source"], "api");
+        let decoded: FundBalance = serde_json::from_value(json).expect("デシリアライズできる");
+        assert_eq!(decoded.price_source, FundPriceSource::Api);
+    }
+
+    #[test]
+    fn missing_price_source_falls_back_to_csv() {
+        let mut json =
+            serde_json::to_value(balance(FundPriceSource::Api)).expect("シリアライズできる");
+        json.as_object_mut()
+            .expect("オブジェクト")
+            .remove("price_source");
+        let decoded: FundBalance = serde_json::from_value(json).expect("デシリアライズできる");
+        assert_eq!(decoded.price_source, FundPriceSource::Csv);
+    }
+}
