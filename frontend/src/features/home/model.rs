@@ -11,7 +11,9 @@ use crate::ui::format;
 use crate::ui::labels;
 use crate::urls;
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 use shared::tax::TAX_RATE;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// 株式・ファンドの集計を合算した保有全体の集計。
 /// ファンド側に priced_* の区別がないため、価格あり集計にはファンドは全件含める
@@ -162,10 +164,12 @@ pub(crate) fn effective_tax_rate(primary: &[Dividend], fallback: &[Dividend]) ->
 pub(crate) struct DividendCardModel {
     /// 今年の税引後受取額
     pub(crate) received: Decimal,
-    /// 年間予想配当(税引前)を実効税率で税引後に換算した予想
+    /// 今年の受取予想(税引後)=受取済み+年内の残りの予想を税引後に換算した額
     pub(crate) forecast_net: Option<f64>,
     /// 予想に対する受取の割合(0..1 超過あり)
     pub(crate) progress: Option<f64>,
+    /// 前年の入金が無いため見積もれない銘柄の数(株式は銘柄コード単位、投信はファンド名単位)
+    pub(crate) unestimatable_count: usize,
     /// 月別の(今年, 前年)入金額
     pub(crate) monthly: Vec<MonthlyDividends>,
 }
@@ -179,12 +183,27 @@ pub(crate) struct MonthlyDividends {
 pub(crate) fn build_dividend_card(
     current_rows: &[Dividend],
     previous_rows: Option<&[Dividend]>,
-    forecast_gross: Option<f64>,
+    stock_rows: &[AssetBalance],
+    fund_rows: &[FundBalance],
+    maps: Option<&DividendMaps>,
+    current_month: u32,
 ) -> DividendCardModel {
     let previous_rows = previous_rows.unwrap_or(&[]);
     let received: Decimal = current_rows.iter().map(|row| row.net_amount_received).sum();
     let rate = effective_tax_rate(current_rows, previous_rows).unwrap_or(TAX_RATE);
-    let forecast_net = forecast_gross.map(|gross| gross * (1.0 - asset_balance::dec_to_f64(&rate)));
+    let (forecast_net, unestimatable_count) = maps.map_or((None, 0), |maps| {
+        let (stock_remaining, stock_unestimatable) =
+            stock_remaining_gross(stock_rows, current_rows, previous_rows, maps, current_month);
+        let (fund_remaining, fund_unestimatable) =
+            fund_remaining_gross(fund_rows, current_rows, previous_rows, current_month);
+        let remaining_gross = stock_remaining + fund_remaining.to_f64().unwrap_or_default();
+        let remaining_net = remaining_gross * (1.0 - asset_balance::dec_to_f64(&rate));
+        let received_f64 = asset_balance::dec_to_f64(&received);
+        (
+            Some(received_f64 + remaining_net),
+            stock_unestimatable + fund_unestimatable,
+        )
+    });
     let received_f64 = asset_balance::dec_to_f64(&received);
     let progress = forecast_net
         .filter(|forecast| *forecast > 0.0)
@@ -202,12 +221,136 @@ pub(crate) fn build_dividend_card(
         received,
         forecast_net,
         progress,
+        unestimatable_count,
         monthly,
     }
 }
 
+fn settlement_months_for_code(rows: &[Dividend], code: &str, funds: bool) -> BTreeSet<u32> {
+    rows.iter()
+        .filter(|row| {
+            let is_fund = row.product.trim() == labels::MUTUAL_FUND;
+            is_fund == funds && row.security_code == code
+        })
+        .filter_map(|row| month_of(&row.settlement_date))
+        .collect()
+}
+
+fn stock_remaining_gross(
+    stock_rows: &[AssetBalance],
+    current_rows: &[Dividend],
+    previous_rows: &[Dividend],
+    maps: &DividendMaps,
+    current_month: u32,
+) -> (f64, usize) {
+    let mut shares_by_code: HashMap<&str, f64> = HashMap::new();
+    for row in stock_rows {
+        let shares = asset_balance::dec_to_f64(&row.shares);
+        if shares > 0.0 {
+            *shares_by_code
+                .entry(row.security_code.as_str())
+                .or_default() += shares;
+        }
+    }
+    let mut total = 0.0;
+    let mut unestimatable = 0;
+    for (code, shares) in shares_by_code {
+        let prior: Vec<u32> = settlement_months_for_code(previous_rows, code, false)
+            .into_iter()
+            .collect();
+        if prior.is_empty() {
+            unestimatable += 1;
+            continue;
+        }
+        let current = settlement_months_for_code(current_rows, code, false);
+        let annual = maps.per_share.get(code).copied();
+        let rounds: Vec<(u32, Option<bool>)> = if prior.len() == 2 {
+            vec![(prior[0], Some(false)), (prior[1], Some(true))]
+        } else if prior.len() == 1 {
+            let is_final = !(5..=9).contains(&prior[0]);
+            vec![(prior[0], Some(is_final))]
+        } else {
+            prior.iter().map(|month| (*month, None)).collect()
+        };
+        for (month, round) in rounds {
+            if month < current_month || current.contains(&month) {
+                continue;
+            }
+            let split = match round {
+                Some(true) => maps.final_per_share.get(code).copied(),
+                Some(false) => maps.interim_per_share.get(code).copied(),
+                None => None,
+            };
+            let per_share = split
+                .or_else(|| {
+                    annual.map(|value| {
+                        value / f64::from(u32::try_from(prior.len()).unwrap_or(u32::MAX))
+                    })
+                })
+                .unwrap_or_default();
+            total += per_share * shares;
+        }
+    }
+    (total, unestimatable)
+}
+
+fn fund_remaining_gross(
+    fund_rows: &[FundBalance],
+    current_rows: &[Dividend],
+    previous_rows: &[Dividend],
+    current_month: u32,
+) -> (Decimal, usize) {
+    let mut keys: BTreeSet<String> = BTreeSet::new();
+    for row in fund_rows {
+        keys.insert(asset_balance::normalize_display_name(&row.fund_name));
+    }
+    let mut prior_by_month: HashMap<(String, u32), Decimal> = HashMap::new();
+    for row in previous_rows {
+        if row.product.trim() != labels::MUTUAL_FUND {
+            continue;
+        }
+        let Some(month) = month_of(&row.settlement_date) else {
+            continue;
+        };
+        let key = asset_balance::normalize_display_name(&row.security_name);
+        *prior_by_month.entry((key, month)).or_default() += row.dividends_before_tax;
+    }
+    let mut current_set: HashSet<(String, u32)> = HashSet::new();
+    for row in current_rows {
+        if row.product.trim() != labels::MUTUAL_FUND {
+            continue;
+        }
+        let Some(month) = month_of(&row.settlement_date) else {
+            continue;
+        };
+        let key = asset_balance::normalize_display_name(&row.security_name);
+        current_set.insert((key, month));
+    }
+    let mut total = Decimal::ZERO;
+    let mut unestimatable = 0;
+    for key in keys {
+        let months: Vec<u32> = prior_by_month
+            .keys()
+            .filter_map(|(name, month)| (name == &key).then_some(*month))
+            .collect();
+        if months.is_empty() {
+            unestimatable += 1;
+            continue;
+        }
+        for month in months {
+            if month < current_month || current_set.contains(&(key.clone(), month)) {
+                continue;
+            }
+            if let Some(amount) = prior_by_month.get(&(key.clone(), month)) {
+                total += *amount;
+            }
+        }
+    }
+    (total, unestimatable)
+}
+
 /// 進捗率の表示。100% を超えてもバーは満タン(100%)で止め、
-/// 超えたことは `over` と文言で見せる。計算は変えない(配当金 ÷ 年間予想配当(税引後))
+/// 超えたことは `over` と文言で見せる。計算は変えない(配当金 ÷ 今年の受取予想(税引後))
 pub(crate) struct ProgressDisplay {
     /// 「1611%」などの表示文。予想なしは「—」
     pub(crate) text: String,

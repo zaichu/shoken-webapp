@@ -3207,6 +3207,22 @@
             ],
             "format": "date-time"
           },
+          "final_dividend_per_share": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "期末配当の1株配当。予想(FDivFY)を優先し、無ければ来期・実績の同項目を使う"
+          },
+          "interim_dividend_per_share": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "中間配当の1株配当。予想(FDiv2Q)を優先し、無ければ来期・実績の同項目を使う"
+          },
           "is_stale": {
             "type": "boolean"
           },

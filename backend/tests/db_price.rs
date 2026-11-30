@@ -261,6 +261,84 @@ async fn dividend_cache_persistence_and_rate_slot() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn dividend_cache_v3_writes_and_overwrites_split() {
+    let (pool, _node) = start_test_pool().await;
+
+    db::query(
+        "SELECT public.dividend_cache_apply_success_v3($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        vec![
+            Bind::from("9931"),
+            Bind::from(dec!(100)),
+            Bind::from(DividendCacheStatus::Ok),
+            Bind::opt(Some(dec!(10))),
+            Bind::opt(Some(dec!(20))),
+            Bind::opt(Some(dec!(30))),
+            Bind::opt(Some(dec!(70))),
+            Bind::opt(Some(dec!(90))),
+            Bind::opt(Some(dec!(110))),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("v3 の書き込み");
+    let row: (Option<db::Numeric>, Option<db::Numeric>) = db::query_as(
+        "SELECT forecast_dividend_2q, forecast_dividend_fy \
+         FROM dividend_per_share_cache WHERE security_code = '9931'",
+        vec![],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.0.map(|n| n.0), Some(dec!(30)));
+    assert_eq!(row.1.map(|n| n.0), Some(dec!(70)));
+    let annual: (Option<db::Numeric>,) = db::query_as(
+        "SELECT dividend_per_share \
+         FROM dividend_per_share_cache WHERE security_code = '9931'",
+        vec![],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(annual.0.map(|n| n.0), Some(dec!(100)));
+
+    db::query(
+        "SELECT public.dividend_cache_apply_success_v3($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        vec![
+            Bind::from("9931"),
+            Bind::from(dec!(80)),
+            Bind::from(DividendCacheStatus::Ok),
+            Bind::opt(Some(dec!(11))),
+            Bind::opt(Some(dec!(22))),
+            Bind::opt(Some(dec!(33))),
+            Bind::opt(Some(dec!(47))),
+            Bind::from(dec!(0)),
+            Bind::opt::<rust_decimal::Decimal>(None),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .expect("v3 の上書き");
+    let row: (Option<db::Numeric>, Option<db::Numeric>) = db::query_as(
+        "SELECT forecast_dividend_2q, forecast_dividend_fy \
+         FROM dividend_per_share_cache WHERE security_code = '9931'",
+        vec![],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(row.0.map(|n| n.0), Some(dec!(33)));
+    assert_eq!(row.1.map(|n| n.0), Some(dec!(47)));
+
+    let items = dividend_cache::get_batch(&pool, None, &["9931".parse().unwrap()])
+        .await
+        .unwrap();
+    assert_eq!(items[0].dividend_per_share, Some(80.0));
+    assert_eq!(items[0].interim_dividend_per_share, Some(33.0));
+    assert_eq!(items[0].final_dividend_per_share, Some(47.0));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn dividend_cache_migration_backfills_all_non_pending_rows_without_stale_at() {
     let (pool, _node) = start_test_pool().await;
 

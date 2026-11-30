@@ -71,8 +71,11 @@ exclude_re = [
     # get_batch/acquire_rate_slot/update_cache_error* の DB 経路は
     # tests/db_price.rs::dividend_cache_persistence_and_rate_slot で検証済み。
     # fetch_and_cache は J-Quants 外部境界、push_rate_control_cooldown は
-    # 429 時専用の内部関数で到達に外部失敗が必要なため除外維持
+    # 429 時専用の内部関数で到達に外部失敗が必要なため除外維持。
+    # fetch_cached_items は get_batch からのみ呼ばれる DB 境界で、
+    # 同じ Docker テストで取得・stale 判定を検証済み
     "get_batch",
+    "fetch_cached_items",
     "acquire_rate_slot",
     "push_rate_control_cooldown",
     "spawn_background_refresh",

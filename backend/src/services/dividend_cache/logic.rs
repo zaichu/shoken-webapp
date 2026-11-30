@@ -61,6 +61,16 @@ fn split_of(summary: &FinSummaryData) -> DividendSplit {
     }
 }
 
+pub const fn preferred_round_pair(split: &DividendSplit) -> (Option<Decimal>, Option<Decimal>) {
+    if split.forecast_2q.is_some() || split.forecast_fy.is_some() {
+        return (split.forecast_2q, split.forecast_fy);
+    }
+    if split.next_2q.is_some() || split.next_fy.is_some() {
+        return (split.next_2q, split.next_fy);
+    }
+    (split.result_2q, split.result_fy)
+}
+
 pub fn extract_dividend_detail(
     data: &[FinSummaryData],
 ) -> (Option<Decimal>, DividendCacheStatus, DividendSplit) {
@@ -373,6 +383,54 @@ mod tests {
         assert_eq!(value, Some(dec!(0)));
         assert_eq!(status, DividendCacheStatus::Zero);
         assert_eq!(split.forecast_2q, None);
+    }
+
+    #[test]
+    fn test_preferred_round_pair_prefers_forecast_then_next_then_result() {
+        let forecast = DividendSplit {
+            result_2q: Some(dec!(1)),
+            result_fy: Some(dec!(2)),
+            forecast_2q: Some(dec!(30)),
+            forecast_fy: Some(dec!(70)),
+            next_2q: Some(dec!(90)),
+            next_fy: Some(dec!(110)),
+        };
+        assert_eq!(
+            preferred_round_pair(&forecast),
+            (Some(dec!(30)), Some(dec!(70)))
+        );
+        let next_only = DividendSplit {
+            result_2q: Some(dec!(1)),
+            result_fy: Some(dec!(2)),
+            forecast_2q: None,
+            forecast_fy: None,
+            next_2q: Some(dec!(90)),
+            next_fy: None,
+        };
+        assert_eq!(preferred_round_pair(&next_only), (Some(dec!(90)), None));
+        let result_only = DividendSplit {
+            result_2q: None,
+            result_fy: Some(dec!(20)),
+            forecast_2q: None,
+            forecast_fy: None,
+            next_2q: None,
+            next_fy: None,
+        };
+        assert_eq!(preferred_round_pair(&result_only), (None, Some(dec!(20))));
+        assert_eq!(preferred_round_pair(&DividendSplit::empty()), (None, None));
+    }
+
+    #[test]
+    fn test_preferred_round_pair_uses_forecast_when_only_one_side_present() {
+        let split = DividendSplit {
+            result_2q: None,
+            result_fy: None,
+            forecast_2q: Some(dec!(30)),
+            forecast_fy: None,
+            next_2q: Some(dec!(90)),
+            next_fy: Some(dec!(110)),
+        };
+        assert_eq!(preferred_round_pair(&split), (Some(dec!(30)), None));
     }
 
     #[test]

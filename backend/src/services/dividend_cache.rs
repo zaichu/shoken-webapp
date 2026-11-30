@@ -14,6 +14,7 @@ use shared::value::SecurityCode;
 use time::OffsetDateTime;
 
 use logic::compute_is_stale;
+use logic::{DividendSplit, preferred_round_pair};
 use persistence::{fetch_and_cache, update_cache_error};
 
 #[cfg(target_arch = "wasm32")]
@@ -157,7 +158,10 @@ async fn fetch_cached_items(
     let cached = crate::db::query_as::<DividendCache>(
         r#"
         SELECT security_code, dividend_per_share, status,
-               fetched_at, stale_at, provider, created_at, updated_at
+               fetched_at, stale_at, provider, created_at, updated_at,
+               result_dividend_2q, result_dividend_fy,
+               forecast_dividend_2q, forecast_dividend_fy,
+               next_forecast_dividend_2q, next_forecast_dividend_fy
         FROM dividend_per_share_cache
         WHERE security_code = ANY($1)
         "#,
@@ -287,11 +291,23 @@ fn build_batch_items<'a>(
         if is_stale && refresh_seen.insert(code.as_str()) {
             refresh_codes.push(code.clone());
         }
+        let (interim, final_) = cached_entry.map_or((None, None), |c| {
+            preferred_round_pair(&DividendSplit {
+                result_2q: c.result_dividend_2q,
+                result_fy: c.result_dividend_fy,
+                forecast_2q: c.forecast_dividend_2q,
+                forecast_fy: c.forecast_dividend_fy,
+                next_2q: c.next_forecast_dividend_2q,
+                next_fy: c.next_forecast_dividend_fy,
+            })
+        });
         let item = DividendPerShareItem {
             security_code: code.clone(),
             dividend_per_share: cached_entry
                 .and_then(|c| c.dividend_per_share)
                 .and_then(|d| d.to_f64()),
+            interim_dividend_per_share: interim.and_then(|d| d.to_f64()),
+            final_dividend_per_share: final_.and_then(|d| d.to_f64()),
             status: cached_entry.map_or(DividendCacheStatus::Pending, |c| c.status),
             fetched_at: cached_entry.and_then(|c| c.fetched_at),
             is_stale: cached_entry.is_some_and(|_| is_stale),
@@ -374,6 +390,12 @@ mod tests {
             provider: "jquants".to_string(),
             created_at: OffsetDateTime::now_utc(),
             updated_at: OffsetDateTime::now_utc(),
+            result_dividend_2q: None,
+            result_dividend_fy: None,
+            forecast_dividend_2q: None,
+            forecast_dividend_fy: None,
+            next_forecast_dividend_2q: None,
+            next_forecast_dividend_fy: None,
         }
     }
 

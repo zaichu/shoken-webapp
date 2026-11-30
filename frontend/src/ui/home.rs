@@ -157,7 +157,7 @@ pub fn HomeDividendHead(
                 {" "}
                 <Amount text=progress_text.clone() />
             </span>
-            // スマホは配当金の下の1行に「年間予想(税引後) ¥… ・ 進捗率 …」とまとめる。
+            // スマホは配当金の下の1行に「今年の受取予想(税引後) ¥… ・ 進捗率 …」とまとめる。
             // 行頭の「/」は付けない。超えの状態はバーの下の補足に出す
             <span class="hidden text-label text-text-muted max-sm:inline">
                 {forecast_text.map_or_else(

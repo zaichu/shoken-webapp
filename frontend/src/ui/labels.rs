@@ -935,9 +935,9 @@ pub const HOME_ACCOUNT_FUND_LABEL: &str = "口座別(投資信託)";
 /// ホーム: 予想の取得待ち(帯の内訳)
 pub const HOME_ESTIMATE_PENDING: &str = "予想を取得中です";
 /// ホーム: 予想の取得待ち(配当カードの予想欄。PC は区切りの「/ 」付き)
-pub const HOME_FORECAST_LOADING: &str = "/ 年間予想配当(税引後)を取得中";
-/// ホーム: 年間予想配当(税引後)の名前(スマホのまとめ行・取得待ちの組み立て用)
-pub const HOME_FORECAST_NAME: &str = "年間予想配当(税引後)";
+pub const HOME_FORECAST_LOADING: &str = "/ 今年の受取予想(税引後)を取得中";
+/// ホーム: 今年の受取予想(税引後)の名前(スマホのまとめ行・取得待ちの組み立て用)
+pub const HOME_FORECAST_NAME: &str = "今年の受取予想(税引後)";
 /// ホーム: 予想の取得待ちの末尾(スマホのまとめ行用)
 pub const HOME_FORECAST_LOADING_SUFFIX: &str = "を取得中";
 /// ホーム: 累計グラフのまとめ行
@@ -980,12 +980,24 @@ fn short_unit(value: f64, unit: f64, suffix: &str) -> String {
     }
 }
 
-/// ホーム: 進捗率の名前(配当金÷年間予想配当(税引後)の率)
+/// ホーム: 進捗率の名前(配当金÷今年の受取予想(税引後)の率)
 pub const HOME_PROGRESS_LABEL: &str = "進捗率";
-/// ホーム: 予想額の表示(PC 用「/ 年間予想配当(税引後) ¥12,000」。集計帯の税引前とは別物.
+/// ホーム: 予想額の表示(PC 用「/ 今年の受取予想(税引後) ¥12,000」。集計帯の税引前とは別物.
 /// スマホは行頭の「/」を付けず HOME_FORECAST_NAME から組み立てる)
 pub fn home_forecast(forecast: &str) -> String {
     format!("/ {HOME_FORECAST_NAME} {forecast}")
+}
+
+/// ホーム: 配当データの遅れの注記(無料プランは約12週遅れ)
+pub const HOME_DIVIDEND_DELAY_NOTE: &str =
+    "無料の配当データは約12週遅れのため、直近の予想の修正が遅れて反映されることがあります";
+
+/// ホーム: 前年の入金が無いため見積もれない銘柄の件数の注記
+pub fn home_unestimatable_note(unestimatable: usize) -> String {
+    format!(
+        "前年の入金が無いため見積もれない銘柄が{}あります",
+        count(unestimatable)
+    )
 }
 
 /// ホーム: 累計グラフの凡例名(「2026年(累計)」)
