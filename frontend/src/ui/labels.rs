@@ -911,6 +911,19 @@ pub const HOME_COMPOSITION_DETAIL_SEPARATOR: &str = " ・ ";
 pub const HOME_OVERVIEW_LABEL: &str = "資産の概要";
 /// ホーム: 一部の集計が取れなかったときの注意
 pub const HOME_PARTIAL_ERROR: &str = "一部の集計を取得できませんでした。";
+pub const HOME_PARTIAL_THIS_YEAR_DIVIDEND: &str = "今年の配当";
+pub const HOME_PARTIAL_PREVIOUS_DIVIDEND: &str = "前年の配当";
+pub fn home_partial_error(failed: &[&str]) -> String {
+    if failed.is_empty() {
+        HOME_PARTIAL_ERROR.to_string()
+    } else {
+        format!(
+            "{}（{}）。",
+            HOME_PARTIAL_ERROR.trim_end_matches('。'),
+            failed.join(TAG_SEPARATOR)
+        )
+    }
+}
 /// ホーム: 配当の集計失敗
 pub const HOME_DIVIDEND_FETCH_FAILED: &str = "配当の集計を取得できませんでした";
 /// ホーム: 資産の集計失敗

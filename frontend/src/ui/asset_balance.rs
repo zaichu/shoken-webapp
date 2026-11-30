@@ -39,7 +39,7 @@ pub fn AssetWorkspacePartialError() -> impl IntoView {
     view! {
         <div class="no-print mb-3 px-4 lg:px-0">
             <HomeStatusNote>
-                <HomePartialError />
+                <HomePartialError message=labels::HOME_PARTIAL_ERROR />
             </HomeStatusNote>
         </div>
     }
