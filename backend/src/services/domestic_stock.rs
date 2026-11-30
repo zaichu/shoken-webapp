@@ -37,12 +37,60 @@ const DOMESTIC_STOCK_HASH_PARTS: &[&str] = &[
     "taxes::text",
     "realized_profit_and_loss_after_tax::text",
 ];
-const DOMESTIC_STOCK_BULK_COLUMNS: &str = "user_id, trade_date, settlement_date, security_code, \
-    security_name, account, shares, asked_price, proceeds, purchase_price, \
-    realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax";
-const DOMESTIC_STOCK_UNNEST_PARAMS: &str = "$1::uuid[], $2::date[], $3::date[], $4::text[], \
-    $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], \
-    $11::numeric[], $12::numeric[], $13::numeric[]";
+const DOMESTIC_STOCK_COLUMNS: &[bulk::BulkColumn] = &[
+    bulk::BulkColumn {
+        name: "user_id",
+        sql_type: "uuid",
+    },
+    bulk::BulkColumn {
+        name: "trade_date",
+        sql_type: "date",
+    },
+    bulk::BulkColumn {
+        name: "settlement_date",
+        sql_type: "date",
+    },
+    bulk::BulkColumn {
+        name: "security_code",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "security_name",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "account",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "shares",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "asked_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "proceeds",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "purchase_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "realized_profit_and_loss",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "taxes",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "realized_profit_and_loss_after_tax",
+        sql_type: "numeric",
+    },
+];
 
 impl Domain for DomesticStockDomain {
     const NAME: &'static str = "domestic_stock";
@@ -198,6 +246,9 @@ pub async fn bulk_create(
     // batch_occurrence_index はバッチ内での content_hash 別の連番（WITH ORDINALITY で入力順保持）
     // db_counts は既存 DB の (user_id, content_hash) 単位の件数（他ユーザーに引っ張られない）
     // batch_occurrence_index > existing_count の行のみ挿入し、ON CONFLICT で冪等性を保証
+    let columns_sql = bulk::bulk_columns_sql(DOMESTIC_STOCK_COLUMNS);
+    let unnest_sql = bulk::unnest_params_sql(DOMESTIC_STOCK_COLUMNS);
+    let user_param = bulk::scalar_user_param_sql(DOMESTIC_STOCK_COLUMNS);
     bulk::bulk_insert::<DomesticStockDomain, _>(
         pool,
         user_id,
@@ -206,10 +257,10 @@ pub async fn bulk_create(
         crate::db::query(
             bulk::dedup_insert_sql(
                 "domestic_stocks",
-                DOMESTIC_STOCK_BULK_COLUMNS,
+                &columns_sql,
                 &bulk::content_hash_expr(DOMESTIC_STOCK_HASH_PARTS),
-                DOMESTIC_STOCK_UNNEST_PARAMS,
-                "$14::uuid",
+                &unnest_sql,
+                &user_param,
             ),
             vec![
                 Bind::from(user_ids),
@@ -225,7 +276,6 @@ pub async fn bulk_create(
                 Bind::decimal_vec(realized_pls),
                 Bind::decimal_vec(taxes),
                 Bind::decimal_vec(realized_pls_after_tax),
-                // $14: スカラーのユーザーID（db_counts WHERE 句用）
                 Bind::from(user_id),
             ],
         ),
@@ -271,6 +321,32 @@ mod tests {
 
     const HEADER: &str = csv_columns::DOMESTIC_STOCK_HEADER;
     const BASIC_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9902\",\"架空エネルギーホールディングス\",\"特定\",\"-\",\"売付\",\"100\",\"1,500.0\",\"150,000\",\"1,400.00\",\"10,000\"";
+
+    #[test]
+    fn test_bulk_columns_match_unnest_and_hash() {
+        assert_eq!(DOMESTIC_STOCK_COLUMNS.len(), 13);
+        assert_eq!(DOMESTIC_STOCK_COLUMNS[0].name, "user_id");
+        assert_eq!(
+            bulk::bulk_columns_sql(DOMESTIC_STOCK_COLUMNS)
+                .split(", ")
+                .count(),
+            DOMESTIC_STOCK_COLUMNS.len()
+        );
+        assert_eq!(
+            bulk::unnest_params_sql(DOMESTIC_STOCK_COLUMNS)
+                .matches('$')
+                .count(),
+            DOMESTIC_STOCK_COLUMNS.len()
+        );
+        assert_eq!(
+            bulk::scalar_user_param_sql(DOMESTIC_STOCK_COLUMNS),
+            format!("${}::uuid", DOMESTIC_STOCK_COLUMNS.len() + 1)
+        );
+        assert_eq!(
+            DOMESTIC_STOCK_HASH_PARTS.len(),
+            DOMESTIC_STOCK_COLUMNS.len() - 1
+        );
+    }
     const NISA_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9911\",\"A B C D\",\"NISA\",\"-\",\"売付\",\"100\",\"1500.0\",\"150000\",\"1400.00\",\"10000\"";
     const MISSING_NAME_HEADER: &str = "約定日,受渡日,銘柄コード,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]";
     const MISSING_NAME_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9902\",\"特定\",\"-\",\"売付\",\"100\",\"1,500.0\",\"150,000\",\"1,400.00\",\"10,000\"";

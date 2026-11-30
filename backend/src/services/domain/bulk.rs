@@ -99,6 +99,32 @@ pub fn user_ids_for_bulk_insert(user_id: UserId, total: usize) -> Vec<UserId> {
     vec![user_id; total]
 }
 
+pub struct BulkColumn {
+    pub name: &'static str,
+    pub sql_type: &'static str,
+}
+
+pub fn bulk_columns_sql(columns: &[BulkColumn]) -> String {
+    columns
+        .iter()
+        .map(|column| column.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn unnest_params_sql(columns: &[BulkColumn]) -> String {
+    columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| format!("${}::{}[]", index + 1, column.sql_type))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn scalar_user_param_sql(columns: &[BulkColumn]) -> String {
+    format!("${}::uuid", columns.len() + 1)
+}
+
 /// content_hash の算出式。保存するハッシュは旧式 (`md5(a || '|' || b ...)`) のままにし、
 /// 新旧 Worker の互換性を保つ (migration 不要・デプロイ順不問・ロールバック容易)。
 /// 同一内容の判定はハッシュ一致だけでなく内容列の突き合わせで行うため、
@@ -508,6 +534,37 @@ mod tests {
         assert_eq!(
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
             "md5(a::text || '|' || b || '|' || COALESCE(c, ''))"
+        );
+    }
+
+    #[test]
+    fn test_bulk_column_sql_stays_consistent() {
+        let columns = [
+            super::BulkColumn {
+                name: "user_id",
+                sql_type: "uuid",
+            },
+            super::BulkColumn {
+                name: "trade_date",
+                sql_type: "date",
+            },
+            super::BulkColumn {
+                name: "shares",
+                sql_type: "numeric",
+            },
+        ];
+        assert_eq!(
+            super::bulk_columns_sql(&columns),
+            "user_id, trade_date, shares"
+        );
+        assert_eq!(
+            super::unnest_params_sql(&columns),
+            "$1::uuid[], $2::date[], $3::numeric[]"
+        );
+        assert_eq!(super::scalar_user_param_sql(&columns), "$4::uuid");
+        assert_eq!(
+            super::unnest_params_sql(&columns).matches('$').count(),
+            columns.len()
         );
     }
 

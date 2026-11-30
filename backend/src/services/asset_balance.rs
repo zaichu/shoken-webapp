@@ -31,6 +31,45 @@ impl Domain for AssetBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
+const ASSET_BALANCE_COLUMNS: &[bulk::BulkColumn] = &[
+    bulk::BulkColumn {
+        name: "user_id",
+        sql_type: "uuid",
+    },
+    bulk::BulkColumn {
+        name: "security_code",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "security_name",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "shares",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "average_purchase_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "total_purchase_amount",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "csv_current_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "csv_daily_change",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "account",
+        sql_type: "text",
+    },
+];
+
 impl CsvImport for AssetBalanceDomain {
     type Row = CreateAssetBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
@@ -165,6 +204,8 @@ pub async fn bulk_create(
         .iter()
         .map(|i| i.account.as_str().to_owned())
         .collect();
+    let columns_sql = bulk::bulk_columns_sql(ASSET_BALANCE_COLUMNS);
+    let unnest_sql = bulk::unnest_params_sql(ASSET_BALANCE_COLUMNS);
 
     bulk::bulk_replace::<AssetBalanceDomain>(
         pool,
@@ -172,16 +213,9 @@ pub async fn bulk_create(
         items.len(),
         limit,
         crate::db::query(
-            r#"
-            INSERT INTO asset_balances (user_id, security_code, security_name, shares,
-                                        average_purchase_price, total_purchase_amount,
-                                        csv_current_price, csv_daily_change, account)
-            SELECT * FROM UNNEST(
-                $1::uuid[], $2::text[], $3::text[], $4::numeric[],
-                $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[],
-                $9::text[]
-            )
-            "#,
+            format!(
+                "INSERT INTO asset_balances ({columns_sql}) SELECT * FROM UNNEST({unnest_sql})"
+            ),
             vec![
                 Bind::from(user_ids),
                 Bind::from(security_codes),
@@ -302,6 +336,24 @@ mod tests {
 
     const HEADER: &str = "銘柄コード,銘柄名,保有数量［株］,執行中［株］,平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
     const ASSET_BALANCE_CSV_HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
+
+    #[test]
+    fn test_bulk_columns_match_unnest() {
+        assert_eq!(ASSET_BALANCE_COLUMNS.len(), 9);
+        assert_eq!(ASSET_BALANCE_COLUMNS[0].name, "user_id");
+        assert_eq!(
+            bulk::bulk_columns_sql(ASSET_BALANCE_COLUMNS)
+                .split(", ")
+                .count(),
+            ASSET_BALANCE_COLUMNS.len()
+        );
+        assert_eq!(
+            bulk::unnest_params_sql(ASSET_BALANCE_COLUMNS)
+                .matches('$')
+                .count(),
+            ASSET_BALANCE_COLUMNS.len()
+        );
+    }
 
     const TEST_ROW_1: &str = "9931,テスト株式会社,100,0,100,0,1500,150000,1600,10,160000,6.67";
     const TEST_ROW_2: &str = "9932,サンプル株式会社,200,0,200,0,1800,360000,1900,15,380000,5.56";

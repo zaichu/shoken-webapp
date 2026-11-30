@@ -29,6 +29,65 @@ impl Domain for FundBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
+const FUND_BALANCE_COLUMNS: &[bulk::BulkColumn] = &[
+    bulk::BulkColumn {
+        name: "user_id",
+        sql_type: "uuid",
+    },
+    bulk::BulkColumn {
+        name: "fund_name",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "account",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "dividends_course",
+        sql_type: "text",
+    },
+    bulk::BulkColumn {
+        name: "shares",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "average_purchase_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "total_purchase_amount",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "base_price",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "base_price_day_change",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "base_price_month_change",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "market_value",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "profit_loss",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "profit_loss_rate",
+        sql_type: "numeric",
+    },
+    bulk::BulkColumn {
+        name: "total_return",
+        sql_type: "numeric",
+    },
+];
+
 impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
@@ -139,6 +198,8 @@ pub async fn bulk_create(
     let profit_loss_rates: Vec<Option<Decimal>> =
         items.iter().map(|i| i.profit_loss_rate).collect();
     let total_returns: Vec<Option<Decimal>> = items.iter().map(|i| i.total_return).collect();
+    let columns_sql = bulk::bulk_columns_sql(FUND_BALANCE_COLUMNS);
+    let unnest_sql = bulk::unnest_params_sql(FUND_BALANCE_COLUMNS);
 
     bulk::bulk_replace::<FundBalanceDomain>(
         pool,
@@ -146,19 +207,10 @@ pub async fn bulk_create(
         items.len(),
         limit,
         crate::db::query(
-            r#"
-            INSERT INTO fund_balances (user_id, fund_name, account, dividends_course, shares,
-                                       average_purchase_price, total_purchase_amount, base_price,
-                                       base_price_day_change, base_price_month_change,
-                                       market_value, profit_loss, profit_loss_rate, total_return,
-                                       price_as_of)
-            SELECT *, public.fund_expected_nav_date(now()) FROM UNNEST(
-                $1::uuid[], $2::text[], $3::text[], $4::text[],
-                $5::numeric[], $6::numeric[], $7::numeric[], $8::numeric[],
-                $9::numeric[], $10::numeric[], $11::numeric[], $12::numeric[],
-                $13::numeric[], $14::numeric[]
-            )
-            "#,
+            format!(
+                "INSERT INTO fund_balances ({columns_sql}, price_as_of) \
+                SELECT *, public.fund_expected_nav_date(now()) FROM UNNEST({unnest_sql})"
+            ),
             vec![
                 Bind::from(user_ids),
                 Bind::from(fund_names),
@@ -265,6 +317,24 @@ mod tests {
         assert_eq!(
             crate::services::fund_balance_summary::jst_minute(utc),
             "2024-01-15 10:23"
+        );
+    }
+
+    #[test]
+    fn test_bulk_columns_match_unnest() {
+        assert_eq!(FUND_BALANCE_COLUMNS.len(), 14);
+        assert_eq!(FUND_BALANCE_COLUMNS[0].name, "user_id");
+        assert_eq!(
+            bulk::bulk_columns_sql(FUND_BALANCE_COLUMNS)
+                .split(", ")
+                .count(),
+            FUND_BALANCE_COLUMNS.len()
+        );
+        assert_eq!(
+            bulk::unnest_params_sql(FUND_BALANCE_COLUMNS)
+                .matches('$')
+                .count(),
+            FUND_BALANCE_COLUMNS.len()
         );
     }
 
