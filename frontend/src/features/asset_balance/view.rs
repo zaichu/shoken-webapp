@@ -32,7 +32,9 @@ use crate::features::asset_balance::store::{BalanceSlot, DataOps, FundSlot};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::session::SessionStore;
-use crate::ui::asset_balance::{AssetPageLinks, AssetWorkspaceError, AssetWorkspaceWarning};
+use crate::ui::asset_balance::{
+    AssetPageLinks, AssetWorkspaceError, AssetWorkspacePartialError, AssetWorkspaceWarning,
+};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
@@ -394,6 +396,13 @@ pub fn AssetBalancePage() -> impl IntoView {
                         .with(|ops| ops.refresh_error.clone())
                         .map(|message| {
                             view! { <AssetWorkspaceError message=message /> }
+                        })
+                }}
+                {move || {
+                    data_ops
+                        .with(|ops| ops.dividend_failed)
+                        .then(|| {
+                            view! { <AssetWorkspacePartialError /> }
                         })
                 }}
                 {move || {

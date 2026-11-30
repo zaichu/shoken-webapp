@@ -141,9 +141,16 @@ pub(crate) async fn poll_dividend_maps(
             && data_ops.with_untracked(|ops| ops.is_current_poll(poll_rev))
     };
     let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
-    let fund_distributions = dividend_per_share::fetch_fund_distributions()
-        .await
-        .unwrap_or_default();
+    let fund_result = dividend_per_share::fetch_fund_distributions().await;
+    if !is_current() {
+        return;
+    }
+    if fund_result.as_ref().is_err_and(ApiError::is_unauthorized) {
+        session.mark_unauthenticated();
+        return;
+    }
+    let fund_failed = fund_result.is_err();
+    let fund_distributions = fund_result.unwrap_or_default();
     if is_current() {
         dividends.update(|maps| maps.fund_distributions = fund_distributions);
     }
@@ -152,24 +159,31 @@ pub(crate) async fn poll_dividend_maps(
         if !is_current() {
             break;
         }
-        if let Ok(batch) = dividend_per_share::fetch_dividend_batch(
+        match dividend_per_share::fetch_dividend_batch(
             &codes,
             dividend_per_share::post_dividend_batch,
         )
         .await
         {
-            let (mut maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
-            maps.fund_distributions = fund_distributions;
-            if is_current() {
-                apply_dividend_maps(&balances, &dividends, generation, maps);
-                succeeded = true;
+            Ok(batch) => {
+                let (mut maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
+                maps.fund_distributions = fund_distributions;
+                if is_current() {
+                    apply_dividend_maps(&balances, &dividends, generation, maps);
+                    succeeded = true;
+                }
+                if budget.finish_batch(has_pending) {
+                    break;
+                }
             }
-            if budget.finish_batch(has_pending) {
-                break;
-            }
-        } else {
-            if budget.finish_network_error() {
-                break;
+            Err(error) => {
+                if error.is_unauthorized() && is_current() {
+                    session.mark_unauthenticated();
+                    return;
+                }
+                if budget.finish_network_error() {
+                    break;
+                }
             }
         }
         dividend_per_share::wait_dividend_retry().await;
@@ -187,6 +201,10 @@ pub(crate) async fn poll_dividend_maps(
                 ..dividend_per_share::DividendMaps::default()
             },
         );
+    }
+    if is_current() {
+        let failed = dividend_poll_failed(fund_failed, codes.is_empty(), succeeded);
+        data_ops.update(|ops| ops.dividend_failed = failed);
     }
 }
 
@@ -243,6 +261,7 @@ pub(crate) struct DataOps {
     // 完了時に世代をまたいで減算されないよう、取得中の rev をそのまま持つ
     pub(crate) inflight: HashSet<u64>,
     pub(crate) refresh_error: Option<String>,
+    pub(crate) dividend_failed: bool,
 }
 
 impl DataOps {
@@ -289,7 +308,16 @@ impl DataOps {
         self.invalidate();
         self.inflight.clear();
         self.refresh_error = None;
+        self.dividend_failed = false;
     }
+}
+
+pub(crate) const fn dividend_poll_failed(
+    fund_failed: bool,
+    codes_empty: bool,
+    stock_received: bool,
+) -> bool {
+    fund_failed || (!codes_empty && !stock_received)
 }
 
 pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -> bool {

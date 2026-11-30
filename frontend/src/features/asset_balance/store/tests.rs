@@ -410,12 +410,23 @@ fn data_ops_reset_clears_inflight_and_error() {
         poll_rev: 3,
         inflight: std::collections::HashSet::from([2]),
         refresh_error: Some("x".to_string()),
+        dividend_failed: true,
     };
     ops.reset();
     assert_eq!(ops.list_rev, 3);
     assert_eq!(ops.poll_rev, 4);
     assert!(ops.inflight.is_empty());
     assert!(ops.refresh_error.is_none());
+    assert!(!ops.dividend_failed);
+}
+
+#[test]
+fn dividend_poll_failed_matches_home_estimates_rule() {
+    assert!(!dividend_poll_failed(false, true, false));
+    assert!(!dividend_poll_failed(false, false, true));
+    assert!(dividend_poll_failed(true, true, false));
+    assert!(dividend_poll_failed(true, false, true));
+    assert!(dividend_poll_failed(false, false, false));
 }
 
 #[test]
