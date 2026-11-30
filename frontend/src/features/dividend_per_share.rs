@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
 use crate::api::{ApiClient, ApiError};
-use crate::features::asset_balance::{KpiHolding, PortfolioKpi, calculate_portfolio_kpi};
+use crate::features::asset_balance::{KpiHolding, PortfolioKpi};
 use crate::support::pagination;
 use crate::ui::labels;
 
@@ -117,7 +117,8 @@ pub(crate) fn portfolio_kpi_with_forecast(
     holdings: &[KpiHolding],
     maps: &DividendMaps,
 ) -> PortfolioKpi {
-    let mut kpi = calculate_portfolio_kpi(holdings, &maps.per_share);
+    let mut kpi =
+        crate::features::asset_balance::calculate_portfolio_kpi(holdings, &maps.per_share);
     kpi.total_annual_dividends =
         combine_annual_forecast(kpi.total_annual_dividends, maps.fund_distributions);
     kpi
