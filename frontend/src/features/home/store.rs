@@ -342,11 +342,12 @@ fn load_estimates(
         let fund_failed = fund_result.is_err();
         let fund_distributions = fund_result.unwrap_or_default();
         let mut stock_received = false;
-        if codes.is_empty() || !fund_distributions.is_zero() {
+        if codes.is_empty() || !fund_distributions.total.is_zero() {
             estimates.set(Some((
                 generation,
                 Some(DividendMaps {
-                    fund_distributions,
+                    fund_distributions: fund_distributions.total,
+                    fund_by_name: fund_distributions.by_name.clone(),
                     ..DividendMaps::default()
                 }),
             )));
@@ -364,7 +365,8 @@ fn load_estimates(
                     }
                     let (mut maps, has_pending) =
                         dividend_per_share::dividend_maps_from_batch(&batch);
-                    maps.fund_distributions = fund_distributions;
+                    maps.fund_distributions = fund_distributions.total;
+                    maps.fund_by_name = fund_distributions.by_name.clone();
                     stock_received = true;
                     estimates.set(Some((generation, Some(maps))));
                     if budget.finish_batch(has_pending) {
@@ -389,7 +391,7 @@ fn load_estimates(
         if !session.is_current(generation) || !is_current {
             return;
         }
-        if !stock_received && !codes.is_empty() && fund_distributions.is_zero() {
+        if !stock_received && !codes.is_empty() && fund_distributions.total.is_zero() {
             estimates.set(Some((generation, None)));
         }
         fetch_state.update(|map| {

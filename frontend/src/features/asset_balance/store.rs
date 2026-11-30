@@ -152,7 +152,10 @@ pub(crate) async fn poll_dividend_maps(
     let fund_failed = fund_result.is_err();
     let fund_distributions = fund_result.unwrap_or_default();
     if is_current() {
-        dividends.update(|maps| maps.fund_distributions = fund_distributions);
+        dividends.update(|maps| {
+            maps.fund_distributions = fund_distributions.total;
+            maps.fund_by_name = fund_distributions.by_name.clone();
+        });
     }
     let mut succeeded = false;
     while !codes.is_empty() {
@@ -167,7 +170,8 @@ pub(crate) async fn poll_dividend_maps(
         {
             Ok(batch) => {
                 let (mut maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
-                maps.fund_distributions = fund_distributions;
+                maps.fund_distributions = fund_distributions.total;
+                maps.fund_by_name = fund_distributions.by_name.clone();
                 if is_current() {
                     apply_dividend_maps(&balances, &dividends, generation, maps);
                     succeeded = true;
@@ -197,7 +201,8 @@ pub(crate) async fn poll_dividend_maps(
             generation,
             dividend_per_share::DividendMaps {
                 responded: true,
-                fund_distributions,
+                fund_distributions: fund_distributions.total,
+                fund_by_name: fund_distributions.by_name.clone(),
                 ..dividend_per_share::DividendMaps::default()
             },
         );

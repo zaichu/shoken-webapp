@@ -26,6 +26,7 @@ const DIVIDEND_MILLIS_PER_CODE: u64 = 12_000;
 pub(crate) struct DividendMaps {
     pub per_share: HashMap<String, f64>,
     pub fund_distributions: Decimal,
+    pub fund_by_name: HashMap<String, Decimal>,
     pub status: HashMap<String, String>,
     /// 推定の応答を1度でも受けたか。未応答の空と応答後の欠測を区別する
     pub responded: bool,
@@ -47,6 +48,26 @@ fn fund_distributions_by_code<'a>(
     totals
 }
 
+fn fund_distributions_by_name(rows: &[Dividend], from: &str, to: &str) -> HashMap<String, Decimal> {
+    let mut totals = HashMap::new();
+    for row in rows {
+        if row.product.trim() == labels::MUTUAL_FUND
+            && (from..=to).contains(&row.settlement_date.as_str())
+        {
+            let key =
+                crate::features::asset_balance::normalize_display_name(row.security_name.as_str());
+            *totals.entry(key).or_default() += row.dividends_before_tax;
+        }
+    }
+    totals
+}
+
+#[derive(Clone, Debug, Default)]
+pub(crate) struct FundDistributions {
+    pub total: Decimal,
+    pub by_name: HashMap<String, Decimal>,
+}
+
 pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Decimal) -> Option<f64> {
     funds
         .to_f64()
@@ -54,7 +75,7 @@ pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Decimal) -> Op
         .map_or(stocks, |funds| Some(stocks.unwrap_or_default() + funds))
 }
 
-pub(crate) async fn fetch_fund_distributions() -> Result<Decimal, ApiError> {
+pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiError> {
     let jst = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(
         js_sys::Date::now() + 9.0 * 60.0 * 60.0 * 1_000.0,
     ));
@@ -76,9 +97,22 @@ pub(crate) async fn fetch_fund_distributions() -> Result<Decimal, ApiError> {
     if page.truncated {
         return Err(ApiError::Parse);
     }
-    Ok(fund_distributions_by_code(&page.rows, &from, &to)
-        .into_values()
-        .sum())
+    Ok(FundDistributions {
+        total: fund_distributions_by_code(&page.rows, &from, &to)
+            .into_values()
+            .sum(),
+        by_name: fund_distributions_by_name(&page.rows, &from, &to),
+    })
+}
+
+/// 投信1件あたりの直近1年分配金。保有ファンド名と配当明細の銘柄名を
+/// 表示名の正規化で突き合わせる(投信の保有側に証券コードが無いため)
+pub(crate) fn fund_distribution_for(fund_name: &str, maps: &DividendMaps) -> Option<f64> {
+    let key = crate::features::asset_balance::normalize_display_name(fund_name);
+    maps.fund_by_name
+        .get(&key)?
+        .to_f64()
+        .filter(|amount| *amount != 0.0)
 }
 
 #[derive(Clone, Debug, Deserialize)]

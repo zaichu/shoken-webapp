@@ -5,6 +5,7 @@
 
 import {
   MOCK_USER,
+  FUND_NAMES,
   assetBalances,
   dividends,
   domesticStockTransactions,
@@ -40,6 +41,38 @@ function paginated(data, extra = {}) {
 
 function json(body, status = 200) {
   return { status, contentType: 'application/json', body: JSON.stringify(body) };
+}
+
+// 撮影用の投信分配金。直近1年の窓に必ず入るよう撮影日の相対で作り、
+// 保有ファンド名(FUND_NAMES)と突き合わせて表と帯の合計が一致することを確かめる
+function fundDistributionRows() {
+  const jst = new Date(Date.now() + 9 * 3600 * 1000);
+  const at = (monthsAgo) => {
+    const d = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth() - monthsAgo, 15));
+    return d.toISOString().slice(0, 10);
+  };
+  const entries = [
+    { name: FUND_NAMES[0], gross: 5000, monthsAgo: 3 },
+    { name: FUND_NAMES[1], gross: 2000, monthsAgo: 6 },
+  ];
+  return entries.map(({ name, gross, monthsAgo }, index) => {
+    const taxes = Math.floor(gross * 0.20315);
+    return {
+      id: `fund-distribution-${index + 1}`,
+      settlement_date: at(monthsAgo),
+      product: '投資信託',
+      account: '特定',
+      security_code: '',
+      security_name: name,
+      unit_price: gross,
+      shares: 1,
+      dividends_before_tax: gross,
+      taxes,
+      net_amount_received: gross - taxes,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+  });
 }
 
 // 取引明細のタブ。ラベルは画面の表示と同じ
@@ -307,6 +340,21 @@ async function installMocks(context, { anonymous, admin }) {
   );
   await context.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
     const url = new URL(route.request().url());
+    if (url.searchParams.get('product') === '投資信託') {
+      const rows = fundDistributionRows();
+      const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
+      return route.fulfill(
+        json(
+          paginated(rows, {
+            summary: {
+              total_dividends_before_tax: sum('dividends_before_tax'),
+              total_taxes: sum('taxes'),
+              total_net_amount_received: sum('net_amount_received'),
+            },
+          }),
+        ),
+      );
+    }
     const year = url.searchParams.get('year');
     const perPage = Number(url.searchParams.get('per_page') ?? '0');
     const rows =

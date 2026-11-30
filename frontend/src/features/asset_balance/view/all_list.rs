@@ -363,7 +363,7 @@ mod tests {
         );
         assert!(right[2].value.contains("260,000") || right[2].value.contains("260000"));
 
-        let fund = asset_columns::unified_from_fund(&sample_fund());
+        let fund = asset_columns::unified_from_fund(&sample_fund(), &DividendMaps::default());
         let (left, right) = asset_columns::unified_detail_cells(&fund);
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
         assert_eq!(
@@ -377,7 +377,13 @@ mod tests {
         let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
         assert_eq!(
             right_labels,
-            ["保有口数", "取得総額", "評価額", labels::BASE_PRICE_AS_OF]
+            [
+                "保有口数",
+                "取得総額",
+                "評価額",
+                labels::ANNUAL_EXPECTED_DIVIDEND,
+                labels::BASE_PRICE_AS_OF
+            ]
         );
     }
 
@@ -389,7 +395,7 @@ mod tests {
         assert!((rate - 5000.0 / 255000.0 * 100.0).abs() < 1e-9, "{rate}");
 
         // 投信: 50円×10000口/10000=50円、前日評価額 109,950円
-        let fund = asset_columns::unified_from_fund(&sample_fund());
+        let fund = asset_columns::unified_from_fund(&sample_fund(), &DividendMaps::default());
         let rate = asset_columns::unified_day_change_rate(&fund).expect("投信の騰落率");
         assert!((rate - 50.0 / 109950.0 * 100.0).abs() < 1e-9, "{rate}");
     }
@@ -420,7 +426,7 @@ mod tests {
         // 更新待ちの投信は古い日の変動を見せない
         let mut fund = sample_fund();
         fund.is_nav_latest = false;
-        let row = asset_columns::unified_from_fund(&fund);
+        let row = asset_columns::unified_from_fund(&fund, &DividendMaps::default());
         assert!(row.nav_pending);
         assert_eq!(asset_columns::unified_day_change_rate(&row), None);
     }

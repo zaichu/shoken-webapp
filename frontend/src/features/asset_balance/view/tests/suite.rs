@@ -694,8 +694,8 @@ fn price_date_outliers_flags_only_rows_different_from_the_representative() {
 
 #[test]
 fn unified_row_carries_account_course_and_day_change_into_columns() {
-    let fund =
-        super::asset_columns::unified_from_fund(&crate::features::asset_balance::fund::FundView {
+    let fund = super::asset_columns::unified_from_fund(
+        &crate::features::asset_balance::fund::FundView {
             id: Some("fund-1".to_string()),
             name: "ファンドA".to_string(),
             account: "NISA成長投資枠".to_string(),
@@ -714,7 +714,9 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
             price_source: crate::api::dto::FundPriceSource::Api,
             is_nav_latest: true,
             expected_nav_date: None,
-        });
+        },
+        &DividendMaps::default(),
+    );
     assert_eq!(fund.account.as_deref(), Some("NISA成長投資枠"));
     // 投資信託の行にコードは無い(表では空欄)。行メタはコース、口座は札で出す
     assert!(fund.code.is_none());
@@ -808,7 +810,7 @@ fn unified_row_hides_day_change_and_marks_pending_for_stale_fund_nav() {
         Some("2026-10-10".to_string()),
         Some("2026-10-17".to_string()),
     );
-    let row = super::asset_columns::unified_from_fund(&view);
+    let row = super::asset_columns::unified_from_fund(&view, &DividendMaps::default());
     assert!(row.nav_pending);
     assert_eq!(row.day_change, None);
     assert!(row.day_change_title.unwrap().contains("更新待ち"));

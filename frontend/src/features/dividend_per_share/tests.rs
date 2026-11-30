@@ -41,6 +41,44 @@ fn fund_receipts_add_to_stocks_by_settlement_date_and_security() {
 }
 
 #[test]
+fn fund_distributions_match_holdings_by_normalized_name() {
+    let row = |name: &str, product: &str, date: &str, gross: i32| {
+        serde_json::from_value::<Dividend>(serde_json::json!({
+            "id": "00000000-0000-0000-0000-000000000001", "product": product,
+            "security_code": "", "security_name": name, "account": "特定",
+            "settlement_date": date, "unit_price": 0, "shares": 1,
+            "dividends_before_tax": gross, "taxes": 0, "net_amount_received": gross,
+            "created_at": "2026-11-28T00:00:00Z"
+        }))
+        .unwrap()
+    };
+    let rows = [
+        row("架空ファンドA", "投資信託", "2026-06-15", 5000),
+        row("架空ファンドA", "投資信託", "2025-11-29", 9000),
+        row("架空ファンドB", "投資信託", "2026-09-15", 2000),
+        row("架空ファンドB", "国内株式", "2026-09-15", 2000),
+    ];
+    let by_name = fund_distributions_by_name(&rows, "2025-11-30", "2026-11-30");
+    assert_eq!(by_name["架空ファンドA"], 5000.into());
+    assert_eq!(by_name["架空ファンドB"], 2000.into());
+    assert_eq!(by_name.len(), 2);
+    let maps = DividendMaps {
+        fund_distributions: by_name.values().copied().sum(),
+        fund_by_name: by_name,
+        responded: true,
+        ..DividendMaps::default()
+    };
+    assert_eq!(maps.fund_distributions, 7000.into());
+    assert_eq!(fund_distribution_for("架空ファンドA", &maps), Some(5000.0));
+    assert_eq!(fund_distribution_for("架空ファンドB", &maps), Some(2000.0));
+    assert_eq!(fund_distribution_for("架空ファンドC", &maps), None);
+    assert_eq!(
+        fund_distribution_for("架空ファンドA", &DividendMaps::default()),
+        None
+    );
+}
+
+#[test]
 fn pending_max_retries_saturates_for_huge_holdings() {
     assert_eq!(dividend_pending_max_retries(0), DIVIDEND_BASE_RETRIES);
     assert_eq!(
