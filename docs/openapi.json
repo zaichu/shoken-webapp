@@ -2569,7 +2569,9 @@
             "description": "銘柄コードまたは銘柄名",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
             }
           }
         ],

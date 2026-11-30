@@ -28,6 +28,21 @@ pub(crate) fn is_searchable_code(code: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || character == '.')
 }
 
+/// 単数APIで直接引くのは完全なコードらしい入力だけにする。
+/// 英字を含む断片や4桁未満の数字は候補検索に回す(単数APIは完全一致のみのため)
+pub(crate) fn is_single_stock_query(query: &str) -> bool {
+    if !is_searchable_code(query) {
+        return false;
+    }
+    if query.contains('.') {
+        return true;
+    }
+    if query.chars().any(|c| c.is_ascii_alphabetic()) {
+        return query.len() == 4;
+    }
+    query.chars().all(|c| c.is_ascii_digit()) && query.len() >= 4
+}
+
 pub(crate) const fn is_js_whitespace(c: char) -> bool {
     matches!(
         c,
