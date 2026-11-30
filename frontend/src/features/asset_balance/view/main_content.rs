@@ -344,19 +344,25 @@ fn FundContent(
                 (!empty).then(|| {
                     let current_tags = tags.get();
                     view! {
+                        <>
+                            <SkeletonSummary>
+                                <AssetSummaryBand
+                                    market=Some(market)
+                                    profit=Some(profit)
+                                    profit_rate=profit_rate
+                                    daily_change=daily
+                                    tags=current_tags
+                                    purchase=Some(purchase)
+                                    show_pending=pending
+                                />
+                            </SkeletonSummary>
+                            <SkeletonNote filtered=filtered_count />
+                        </>
+                    }
+                })
+            }}
+            {(!empty).then(|| view! {
                 <>
-            <SkeletonSummary>
-                <AssetSummaryBand
-                    market=Some(market)
-                    profit=Some(profit)
-                    profit_rate=profit_rate
-                    daily_change=daily
-                    tags=current_tags
-                    purchase=Some(purchase)
-                    show_pending=pending
-                />
-            </SkeletonSummary>
-            <SkeletonNote filtered=filtered_count />
             <SkeletonSearch>
                 <AssetSearchBar
                     search=search
@@ -410,9 +416,7 @@ fn FundContent(
                 })
             }}
                 </>
-                }
-            })
-            }}
+            })}
         </section>
     }
     .into_any()
@@ -572,19 +576,25 @@ fn AllContent(
                 (!empty).then(|| {
                     let current_tags = tags.get();
                     view! {
+                        <>
+                            <SkeletonSummary>
+                                <AssetSummaryBand
+                                    market=Some(market)
+                                    profit=Some(profit)
+                                    profit_rate=profit_rate
+                                    daily_change=daily
+                                    tags=current_tags
+                                    purchase=Some(purchase)
+                                    show_pending=pending
+                                />
+                            </SkeletonSummary>
+                            <SkeletonNote filtered=filtered_count />
+                        </>
+                    }
+                })
+            }}
+            {(!empty).then(|| view! {
                 <>
-            <SkeletonSummary>
-                <AssetSummaryBand
-                    market=Some(market)
-                    profit=Some(profit)
-                    profit_rate=profit_rate
-                    daily_change=daily
-                    tags=current_tags
-                    purchase=Some(purchase)
-                    show_pending=pending
-                />
-            </SkeletonSummary>
-            <SkeletonNote filtered=filtered_count />
             <SkeletonSearch>
                 <AssetSearchBar
                     search=search
@@ -638,9 +648,7 @@ fn AllContent(
                 })
             }}
                 </>
-                }
-            })
-            }}
+            })}
         </section>
     }
     .into_any()
@@ -818,7 +826,7 @@ mod tests {
             let mut second = crate::testing::asset_balance::balance_row(9914);
             second.shares = rust_decimal_macros::dec!(200);
             second.total_purchase_amount = rust_decimal_macros::dec!(40000);
-            let rows = vec![first, second];
+            let rows = [first, second];
             let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
             let mut maps = DividendMaps::default();
             maps.per_share.insert("9904".to_string(), 50.0);
