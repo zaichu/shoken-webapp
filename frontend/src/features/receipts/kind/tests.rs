@@ -369,3 +369,65 @@ fn product_matches_returns_true_for_matching_product() {
     let row = saved_dividend_row();
     assert!(kind::product_matches(&row, "nisa"));
 }
+
+#[test]
+fn mutualfund_exchange_rate_keeps_display_search_and_summary() {
+    let row_with_rate = |exchange_rate: i64| {
+        ReceiptItem::MutualFund(
+            serde_json::from_value(serde_json::json!({
+                "id": "id3",
+                "trade_date": "2024-06-15",
+                "settlement_date": "2024-06-15",
+                "fund_name": "ABC Fund",
+                "dividends": "0",
+                "account": "特定",
+                "shares": 10000,
+                "exchange_rate": exchange_rate,
+                "cancellation_unit_price_yen": 15000,
+                "cancellation_amount_yen": 1500000,
+                "average_acquisition_price_yen": 14000,
+                "realized_profit_and_loss": 100000,
+                "taxes": 20000,
+                "realized_profit_and_loss_after_tax": 80000,
+                "created_at": "2024-06-15T00:00:00Z"
+            }))
+            .expect("mutualfund"),
+        )
+    };
+    let first = row_with_rate(100);
+    let second = row_with_rate(150);
+    assert_eq!(first.cells(), second.cells());
+    assert_eq!(first.summary_amounts(), second.summary_amounts());
+    assert_eq!(first.raw_key(), second.raw_key());
+    assert_eq!(first.search_amount(0), second.search_amount(0));
+}
+
+#[test]
+fn raw_key_follows_displayed_amounts() {
+    let first_dividend = dividend_row_with_amounts(5000.0, 1000.0, 4000.0);
+    let second_dividend = dividend_row_with_amounts(6000.0, 1000.0, 5000.0);
+    assert_ne!(first_dividend.raw_key(), second_dividend.raw_key());
+    assert_ne!(
+        first_dividend.summary_amounts(),
+        second_dividend.summary_amounts()
+    );
+    let first_domestic = saved_domestic_row();
+    let mut second_domestic = saved_domestic_row();
+    if let ReceiptItem::DomesticStock(row) = &mut second_domestic {
+        row.realized_profit_and_loss += Decimal::from(1);
+        row.realized_profit_and_loss_after_tax += Decimal::from(1);
+    }
+    assert_ne!(first_domestic.raw_key(), second_domestic.raw_key());
+    assert_ne!(
+        first_domestic.summary_amounts(),
+        second_domestic.summary_amounts()
+    );
+    let first_fund = saved_mutualfund_row();
+    let mut second_fund = saved_mutualfund_row();
+    if let ReceiptItem::MutualFund(row) = &mut second_fund {
+        row.realized_profit_and_loss += Decimal::from(1);
+        row.realized_profit_and_loss_after_tax += Decimal::from(1);
+    }
+    assert_ne!(first_fund.raw_key(), second_fund.raw_key());
+    assert_ne!(first_fund.summary_amounts(), second_fund.summary_amounts());
+}
