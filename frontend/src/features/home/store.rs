@@ -148,6 +148,31 @@ pub(crate) fn has_current_summary<T>(
     matches!(slot, Some((cached, _)) if *cached == generation)
 }
 
+/// 見積もりの取得完了時に書く値。株式の応答が無いまま終わったときは、
+/// 初回なら投信分だけ(無ければ失敗)で確定させ、再取得なら表示済みを残す。
+/// 途中の投信だけの値はここでは書かない(呼び出し側で先行公開しない)。
+pub(crate) fn settle_estimates_failure(
+    current: &Option<(Generation, Option<DividendMaps>)>,
+    generation: Generation,
+    fund_distributions: rust_decimal::Decimal,
+) -> Option<(Generation, Option<DividendMaps>)> {
+    if has_current_summary(current, generation) {
+        return None;
+    }
+    if fund_distributions.is_zero() {
+        Some((generation, None))
+    } else {
+        Some((
+            generation,
+            Some(DividendMaps {
+                fund_distributions,
+                responded: true,
+                ..DividendMaps::default()
+            }),
+        ))
+    }
+}
+
 pub(crate) fn refresh_failed(
     map: &HashMap<(Generation, SummaryKind), SummaryFetch>,
     generation: Generation,
@@ -342,11 +367,14 @@ fn load_estimates(
         let fund_failed = fund_result.is_err();
         let fund_distributions = fund_result.unwrap_or_default();
         let mut stock_received = false;
-        if codes.is_empty() || !fund_distributions.is_zero() {
+        // 保有が無いときは投信分だけで確定(株式の取得は要らない)。
+        // 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにする
+        if codes.is_empty() {
             estimates.set(Some((
                 generation,
                 Some(DividendMaps {
                     fund_distributions,
+                    responded: true,
                     ..DividendMaps::default()
                 }),
             )));
@@ -389,8 +417,12 @@ fn load_estimates(
         if !session.is_current(generation) || !is_current {
             return;
         }
-        if !stock_received && !codes.is_empty() && fund_distributions.is_zero() {
-            estimates.set(Some((generation, None)));
+        if !stock_received
+            && !codes.is_empty()
+            && let Some(next) =
+                settle_estimates_failure(&estimates.get_untracked(), generation, fund_distributions)
+        {
+            estimates.set(Some(next));
         }
         fetch_state.update(|map| {
             if let Some(entry) = map.get_mut(&(generation, SummaryKind::Estimates)) {

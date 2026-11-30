@@ -151,9 +151,8 @@ pub(crate) async fn poll_dividend_maps(
     }
     let fund_failed = fund_result.is_err();
     let fund_distributions = fund_result.unwrap_or_default();
-    if is_current() {
-        dividends.update(|maps| maps.fund_distributions = fund_distributions);
-    }
+    // 投信分だけを先に書くと年間予想が投信だけの値に跳ねてちらつくため、
+    // 株式の初回応答まで書かず読み込み中のままにする(保有なしは最後に確定する)
     let mut succeeded = false;
     while !codes.is_empty() {
         if !is_current() {
@@ -189,8 +188,8 @@ pub(crate) async fn poll_dividend_maps(
         dividend_per_share::wait_dividend_retry().await;
     }
     // 一度も応答が無いまま打ち切ったときは欠測として残す(取得中のままにしない)。
-    // 途中で応答済みの値は消さない
-    if !succeeded && is_current() {
+    // 途中で応答済みの値は消さない。既に応答済みなら表示済みを残す
+    if !succeeded && is_current() && !dividends.with_untracked(|maps| maps.responded) {
         apply_dividend_maps(
             &balances,
             &dividends,

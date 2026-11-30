@@ -149,6 +149,51 @@ fn refresh_failed_ignores_other_generations() {
     assert!(refresh_failed(&map, generation));
 }
 
+#[test]
+fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
+    use rust_decimal::Decimal;
+    let generation = Generation::new(1);
+    let displayed = Some((
+        generation,
+        Some(DividendMaps {
+            fund_distributions: Decimal::from(7_000),
+            responded: true,
+            ..DividendMaps::default()
+        }),
+    ));
+    assert!(
+        settle_estimates_failure(&displayed, generation, Decimal::from(7_000)).is_none(),
+        "再取得の失敗では表示済みの年間予想を投信だけに置き換えない",
+    );
+    assert!(
+        settle_estimates_failure(&displayed, generation, Decimal::ZERO).is_none(),
+        "投信が空でも表示済みは消さない",
+    );
+    let settled = settle_estimates_failure(&None, generation, Decimal::from(7_000))
+        .expect("初回は投信分で確定させる");
+    assert_eq!(settled.0, generation);
+    assert!(settled.1.as_ref().is_some_and(|maps| maps.responded));
+    assert!(
+        settled
+            .1
+            .as_ref()
+            .is_some_and(|maps| !maps.fund_distributions.is_zero())
+    );
+    let failed = settle_estimates_failure(&None, generation, Decimal::ZERO)
+        .expect("初回で両方なければ失敗として書く");
+    assert_eq!(failed.0, generation);
+    assert!(failed.1.is_none());
+    assert!(
+        settle_estimates_failure(
+            &Some((Generation::new(0), None)),
+            generation,
+            Decimal::from(7_000)
+        )
+        .is_some(),
+        "別世代の値は今の世代の失敗を隠さない",
+    );
+}
+
 // 年次配当の集計が依存する全ページ取得の挙動。`fetch_dividend_year` は
 // 取得結果を `Some(rows)` に包むだけなので、ここでは行の結合だけを固定する
 fn year_rows(pages: &[(Vec<usize>, i64)]) -> Result<Option<Vec<usize>>, ApiError> {
