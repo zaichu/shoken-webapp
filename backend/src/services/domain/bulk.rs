@@ -99,6 +99,62 @@ pub fn user_ids_for_bulk_insert(user_id: UserId, total: usize) -> Vec<UserId> {
     vec![user_id; total]
 }
 
+pub struct BulkBind {
+    pub name: &'static str,
+    pub sql_type: &'static str,
+    pub bind: Bind,
+}
+
+pub fn bulk_columns_sql(entries: &[BulkBind]) -> String {
+    entries
+        .iter()
+        .map(|entry| entry.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn unnest_params_sql(entries: &[BulkBind]) -> String {
+    entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| format!("${}::{}[]", index + 1, entry.sql_type))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+pub fn scalar_user_param_sql(entry_count: usize) -> String {
+    format!("${}::uuid", entry_count + 1)
+}
+
+pub fn bulk_binds(entries: Vec<BulkBind>) -> Vec<Bind> {
+    entries.into_iter().map(|entry| entry.bind).collect()
+}
+
+#[cfg(test)]
+pub fn expected_unnest_type(sql_type: &str) -> postgres_types::Type {
+    match sql_type {
+        "uuid" => postgres_types::Type::UUID_ARRAY,
+        "date" => postgres_types::Type::DATE_ARRAY,
+        "text" => postgres_types::Type::TEXT_ARRAY,
+        "numeric" => postgres_types::Type::NUMERIC_ARRAY,
+        _ => panic!("unknown sql_type: {sql_type}"),
+    }
+}
+
+#[cfg(test)]
+pub fn assert_entries_match_names_and_types(entries: &[BulkBind], expected_names: &[&str]) {
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name).collect();
+    assert_eq!(names, expected_names);
+    for entry in entries {
+        assert_eq!(
+            entry.bind.declared_type(),
+            expected_unnest_type(entry.sql_type),
+            "column {}",
+            entry.name
+        );
+    }
+}
+
 /// content_hash の算出式。保存するハッシュは旧式 (`md5(a || '|' || b ...)`) のままにし、
 /// 新旧 Worker の互換性を保つ (migration 不要・デプロイ順不問・ロールバック容易)。
 /// 同一内容の判定はハッシュ一致だけでなく内容列の突き合わせで行うため、
@@ -509,6 +565,38 @@ mod tests {
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
             "md5(a::text || '|' || b || '|' || COALESCE(c, ''))"
         );
+    }
+
+    #[test]
+    fn test_bulk_sql_generation_uses_entry_order() {
+        let entries = vec![
+            super::BulkBind {
+                name: "user_id",
+                sql_type: "uuid",
+                bind: crate::db::Bind::from(vec![UserId::from(Uuid::new_v4())]),
+            },
+            super::BulkBind {
+                name: "trade_date",
+                sql_type: "date",
+                bind: crate::db::Bind::from(vec![time::Date::MAX]),
+            },
+            super::BulkBind {
+                name: "shares",
+                sql_type: "numeric",
+                bind: crate::db::Bind::decimal_vec(vec![rust_decimal::Decimal::ONE]),
+            },
+        ];
+        assert_eq!(
+            super::bulk_columns_sql(&entries),
+            "user_id, trade_date, shares"
+        );
+        assert_eq!(
+            super::unnest_params_sql(&entries),
+            "$1::uuid[], $2::date[], $3::numeric[]"
+        );
+        assert_eq!(super::scalar_user_param_sql(entries.len()), "$4::uuid");
+        super::assert_entries_match_names_and_types(&entries, &["user_id", "trade_date", "shares"]);
+        assert_eq!(super::bulk_binds(entries).len(), 3);
     }
 
     #[test]

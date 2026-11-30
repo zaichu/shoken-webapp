@@ -37,13 +37,107 @@ const MUTUALFUND_HASH_PARTS: &[&str] = &[
     "taxes::text",
     "realized_profit_and_loss_after_tax::text",
 ];
-const MUTUALFUND_BULK_COLUMNS: &str = "user_id, trade_date, settlement_date, fund_name, dividends, \
-    account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, \
-    average_acquisition_price_yen, realized_profit_and_loss, taxes, \
-    realized_profit_and_loss_after_tax";
-const MUTUALFUND_UNNEST_PARAMS: &str = "$1::uuid[], $2::date[], $3::date[], $4::text[], $5::text[], \
-    $6::text[], $7::numeric[], $8::numeric[], $9::numeric[], $10::numeric[], $11::numeric[], \
-    $12::numeric[], $13::numeric[], $14::numeric[]";
+fn bulk_entries(items: &[CreateMutualfundRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
+    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
+    let trade_dates: Vec<time::Date> = items.iter().map(|i| i.trade_date).collect();
+    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
+    let fund_names: Vec<String> = items.iter().map(|i| i.fund_name.clone()).collect();
+    let dividends: Vec<Option<String>> = items.iter().map(|i| i.dividends.clone()).collect();
+    let accounts: Vec<String> = items
+        .iter()
+        .map(|i| i.account.as_str().to_owned())
+        .collect();
+    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
+    let exchange_rates: Vec<Decimal> = items.iter().map(|i| i.exchange_rate).collect();
+    let cancellation_unit_prices: Vec<Decimal> = items
+        .iter()
+        .map(|i| i.cancellation_unit_price_yen)
+        .collect();
+    let cancellation_amounts: Vec<Decimal> =
+        items.iter().map(|i| i.cancellation_amount_yen).collect();
+    let avg_acquisition_prices: Vec<Decimal> = items
+        .iter()
+        .map(|i| i.average_acquisition_price_yen)
+        .collect();
+    let realized_pls: Vec<Decimal> = items.iter().map(|i| i.realized_profit_and_loss).collect();
+    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
+    let realized_pls_after_tax: Vec<Decimal> = items
+        .iter()
+        .map(|i| i.realized_profit_and_loss_after_tax)
+        .collect();
+    vec![
+        bulk::BulkBind {
+            name: "user_id",
+            sql_type: "uuid",
+            bind: Bind::from(user_ids),
+        },
+        bulk::BulkBind {
+            name: "trade_date",
+            sql_type: "date",
+            bind: Bind::from(trade_dates),
+        },
+        bulk::BulkBind {
+            name: "settlement_date",
+            sql_type: "date",
+            bind: Bind::from(settlement_dates),
+        },
+        bulk::BulkBind {
+            name: "fund_name",
+            sql_type: "text",
+            bind: Bind::from(fund_names),
+        },
+        bulk::BulkBind {
+            name: "dividends",
+            sql_type: "text",
+            bind: Bind::from(dividends),
+        },
+        bulk::BulkBind {
+            name: "account",
+            sql_type: "text",
+            bind: Bind::from(accounts),
+        },
+        bulk::BulkBind {
+            name: "shares",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(shares),
+        },
+        bulk::BulkBind {
+            name: "exchange_rate",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(exchange_rates),
+        },
+        bulk::BulkBind {
+            name: "cancellation_unit_price_yen",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(cancellation_unit_prices),
+        },
+        bulk::BulkBind {
+            name: "cancellation_amount_yen",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(cancellation_amounts),
+        },
+        bulk::BulkBind {
+            name: "average_acquisition_price_yen",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(avg_acquisition_prices),
+        },
+        bulk::BulkBind {
+            name: "realized_profit_and_loss",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(realized_pls),
+        },
+        bulk::BulkBind {
+            name: "taxes",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(taxes),
+        },
+        bulk::BulkBind {
+            name: "realized_profit_and_loss_after_tax",
+            sql_type: "numeric",
+            bind: Bind::decimal_vec(realized_pls_after_tax),
+        },
+    ]
+}
 
 impl Domain for MutualfundDomain {
     const NAME: &'static str = "mutualfund";
@@ -144,33 +238,12 @@ pub async fn bulk_create(
     items: &[CreateMutualfundRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let trade_dates: Vec<time::Date> = items.iter().map(|i| i.trade_date).collect();
-    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
-    let fund_names: Vec<String> = items.iter().map(|i| i.fund_name.clone()).collect();
-    let dividends: Vec<Option<String>> = items.iter().map(|i| i.dividends.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let exchange_rates: Vec<Decimal> = items.iter().map(|i| i.exchange_rate).collect();
-    let cancellation_unit_prices: Vec<Decimal> = items
-        .iter()
-        .map(|i| i.cancellation_unit_price_yen)
-        .collect();
-    let cancellation_amounts: Vec<Decimal> =
-        items.iter().map(|i| i.cancellation_amount_yen).collect();
-    let avg_acquisition_prices: Vec<Decimal> = items
-        .iter()
-        .map(|i| i.average_acquisition_price_yen)
-        .collect();
-    let realized_pls: Vec<Decimal> = items.iter().map(|i| i.realized_profit_and_loss).collect();
-    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
-    let realized_pls_after_tax: Vec<Decimal> = items
-        .iter()
-        .map(|i| i.realized_profit_and_loss_after_tax)
-        .collect();
+    let entries = bulk_entries(items, user_id);
+    let columns_sql = bulk::bulk_columns_sql(&entries);
+    let unnest_sql = bulk::unnest_params_sql(&entries);
+    let user_param = bulk::scalar_user_param_sql(entries.len());
+    let mut binds = bulk::bulk_binds(entries);
+    binds.push(Bind::from(user_id));
 
     bulk::bulk_insert::<MutualfundDomain, _>(
         pool,
@@ -180,29 +253,12 @@ pub async fn bulk_create(
         crate::db::query(
             bulk::dedup_insert_sql(
                 "mutualfunds",
-                MUTUALFUND_BULK_COLUMNS,
+                &columns_sql,
                 &bulk::content_hash_expr(MUTUALFUND_HASH_PARTS),
-                MUTUALFUND_UNNEST_PARAMS,
-                "$15::uuid",
+                &unnest_sql,
+                &user_param,
             ),
-            vec![
-                Bind::from(user_ids),
-                Bind::from(trade_dates),
-                Bind::from(settlement_dates),
-                Bind::from(fund_names),
-                Bind::from(dividends),
-                Bind::from(accounts),
-                Bind::decimal_vec(shares),
-                Bind::decimal_vec(exchange_rates),
-                Bind::decimal_vec(cancellation_unit_prices),
-                Bind::decimal_vec(cancellation_amounts),
-                Bind::decimal_vec(avg_acquisition_prices),
-                Bind::decimal_vec(realized_pls),
-                Bind::decimal_vec(taxes),
-                Bind::decimal_vec(realized_pls_after_tax),
-                // $15: スカラーのユーザーID（db_counts WHERE 句用）
-                Bind::from(user_id),
-            ],
+            binds,
         ),
     )
     .await
@@ -253,6 +309,47 @@ fn transform_mutualfund_row(
 mod tests {
     use super::*;
     use crate::services::csv::pipeline::CsvImport;
+
+    #[test]
+    fn test_bulk_entries_match_columns() {
+        let item = CreateMutualfundRequest {
+            trade_date: time::Date::from_calendar_date(2022, time::Month::October, 28).unwrap(),
+            settlement_date: time::Date::from_calendar_date(2022, time::Month::November, 2)
+                .unwrap(),
+            fund_name: "架空インデックス".to_string(),
+            dividends: None,
+            account: "特定".parse().unwrap(),
+            shares: rust_decimal_macros::dec!(3000000),
+            exchange_rate: rust_decimal_macros::dec!(1),
+            cancellation_unit_price_yen: rust_decimal_macros::dec!(12000),
+            cancellation_amount_yen: rust_decimal_macros::dec!(3600000),
+            average_acquisition_price_yen: rust_decimal_macros::dec!(10000),
+            realized_profit_and_loss: rust_decimal_macros::dec!(600000),
+            taxes: rust_decimal_macros::dec!(0),
+            realized_profit_and_loss_after_tax: rust_decimal_macros::dec!(600000),
+        };
+        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_entries_match_names_and_types(
+            &entries,
+            &[
+                "user_id",
+                "trade_date",
+                "settlement_date",
+                "fund_name",
+                "dividends",
+                "account",
+                "shares",
+                "exchange_rate",
+                "cancellation_unit_price_yen",
+                "cancellation_amount_yen",
+                "average_acquisition_price_yen",
+                "realized_profit_and_loss",
+                "taxes",
+                "realized_profit_and_loss_after_tax",
+            ],
+        );
+        assert_eq!(MUTUALFUND_HASH_PARTS.len(), entries.len() - 1);
+    }
 
     #[test]
     fn test_preview_csv_basic() {
