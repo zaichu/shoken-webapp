@@ -1012,9 +1012,10 @@ pub const STOCK_SEARCH_NOT_FOUND_TITLE: &str = "該当する銘柄が見つか�
 /// 銘柄検索: 初期表示の見出し
 pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
 
-pub fn stock_search_truncated(total: u64, shown: usize) -> String {
-    format!("{total}件ヒット（先頭{shown}件）。コードや名前でさらに絞り込んでください。")
-}
+/// 銘柄検索: 候補の続きを出す操作
+pub const STOCK_SEARCH_SHOW_MORE: &str = "さらに表示";
+/// 銘柄検索: 候補の表の保有の列見出し
+pub const STOCK_SEARCH_HELD_COLUMN: &str = "保有";
 /// 銘柄検索: 詳細の項目名(市場)
 pub const STOCK_SEARCH_META_MARKET: &str = "市場";
 /// 銘柄検索: 詳細の項目名(33業種)
