@@ -1,9 +1,8 @@
 use crate::ui::amount::{self, Amount, AmountKind};
-use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
-use crate::ui::disclosure::ChevronIcon;
+use crate::ui::disclosure::{ChevronIcon, DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
 use crate::ui::search_controls;
@@ -146,14 +145,14 @@ pub fn StockInfoCard(
                         data-testid="stock-price"
                     >
                         <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
-                            <dt class="text-cell font-bold text-text-muted">
-                                {labels::CURRENT_PRICE}
+                            <dt class="flex flex-wrap items-baseline gap-x-1 text-cell font-bold text-text-muted">
+                                <span>{labels::CURRENT_PRICE}</span>
+                                <span class="text-cell font-normal text-text-muted tabular-nums">
+                                    {price_as_of}
+                                </span>
                             </dt>
                             <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
-                                <span class="flex flex-wrap items-baseline gap-x-1">
-                                    <amount::Amount text=current_price />
-                                    <DayChangeNote text=format!("({price_as_of})") />
-                                </span>
+                                <amount::Amount text=current_price />
                                 <span class="mt-1 block">
                                     <amount::Amount
                                         kind=amount::AmountKind::Delta
@@ -281,7 +280,7 @@ pub fn HoldingSection(children: Children) -> impl IntoView {
 #[component]
 pub fn HoldingTotalHeading() -> impl IntoView {
     view! {
-        <h3 class="mb-2 text-label font-bold text-text-muted">
+        <h3 class="mb-2 text-body font-bold text-text-deep">
             {labels::STOCK_HOLDING_TOTAL}
         </h3>
     }
@@ -289,21 +288,56 @@ pub fn HoldingTotalHeading() -> impl IntoView {
 
 #[component]
 pub fn HoldingAccounts(children: Children) -> impl IntoView {
-    view! { <div class="mt-4 space-y-4">{children()}</div> }
+    view! { <div class="mt-4 space-y-3">{children()}</div> }
 }
 
 #[component]
-pub fn HoldingAccount(account: Option<String>, children: Children) -> impl IntoView {
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub fn HoldingAccount(
+    #[prop(into)] label: String,
+    #[prop(into)] details_id: String,
+    #[prop(into)] expanded: Signal<bool>,
+    on_toggle: impl Fn() + Send + Sync + 'static,
+    children: Children,
+) -> impl IntoView {
+    let controls = details_id.clone();
+    let button_id = format!("{details_id}-button");
+    let badge_label = label.clone();
     view! {
-        <div>
-            <p class="mb-2">
-                {account.map_or_else(|| labels::unavailable_text(labels::UnavailableKind::Unassigned).into_any(), |label| {
-                    view! { <badge::AccountBadge label=label /> }.into_any()
-                })}
-            </p>
-            {children()}
-        </div>
+        <card::Card variant=CardVariant::Group class="bg-surface".to_string()>
+            <DisclosureToggle
+                id=button_id.clone()
+                style=DisclosureStyle::GroupCard
+                expanded=expanded
+                controls=controls.clone()
+                testid="holding-account-toggle"
+                hint=true
+                on_toggle=on_toggle
+            >
+                <span class="flex min-w-0 flex-1 items-center gap-2">
+                    <badge::AccountBadge label=badge_label />
+                </span>
+            </DisclosureToggle>
+            <div
+                id=controls
+                role="region"
+                aria-labelledby=button_id
+                hidden=move || !expanded.get()
+                data-testid="holding-account-details"
+                class="px-3 pb-2"
+            >
+                {children()}
+            </div>
+        </card::Card>
     }
+}
+
+#[component]
+pub fn HoldingAccountsLabel(#[prop(into)] text: String) -> impl IntoView {
+    view! { <p class="mb-2 text-body font-bold text-text-deep">{text}</p> }
 }
 
 /// 候補の1行。資産管理の表と同じ中身をPCとスマホで出し分ける

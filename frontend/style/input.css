@@ -1150,15 +1150,31 @@
     @apply flex flex-col;
   }
 
+  /* 保有情報の行。資産管理のスマホの帯と同じ左にラベル・右に値の1種類にそろえ、
+     PC もスマホも同じ行で出す。格子の2列見せはやめ、行の間隔は全部同じにする */
+  .holding-rows {
+    @apply flex flex-col;
+  }
+
+  .holding-rows .summary-item {
+    @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+  }
+
+  .holding-rows .summary-item:last-child {
+    @apply border-b-0;
+  }
+
+  .holding-rows .summary-label {
+    @apply min-w-0;
+  }
+
+  .holding-rows .summary-value {
+    @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+  }
+
   @media (width < 64rem) {
     .summary-band {
       @apply px-4 py-3;
-    }
-
-    /* 銘柄検索の保有情報では帯を見出し・下の格子と同じ面に置く。
-       包みの余白を消し、行の区切りと格子までの間隔を他と同じにする */
-    .summary-band.summary-band-flush {
-      @apply px-0 py-0;
     }
 
     /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
@@ -2359,30 +2375,6 @@
 
   .holding-tile-wide .holding-tile-value {
     @apply text-xl;
-  }
-
-  .holding-details {
-    @apply mt-4 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4;
-  }
-
-  .holding-detail-item {
-    @apply border-t border-border pt-2;
-  }
-
-  .holding-detail-item-wide {
-    @apply col-span-2 lg:col-span-4;
-  }
-
-  .holding-detail-item-wide-sm {
-    @apply col-span-2;
-  }
-
-  .holding-detail-label {
-    @apply text-xs font-bold text-text-muted;
-  }
-
-  .holding-detail-value {
-    @apply mt-1 font-bold break-words tabular-nums text-text-deep;
   }
 
   .asset-panel-padded {

@@ -206,11 +206,14 @@ fn holding_total_tiles_keep_large_amounts_and_rates() {
     };
     let mut group = tile_group(vec![row]);
     group.current_price = 11_000.0;
+    group.price_as_of = Some("2026-12-01".to_string());
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
     assert!(data.market.contains("13,200,000"));
     assert!(data.pnl.contains("12,000,000"));
     assert!(data.pnl_rate.contains("1000"));
-    assert!(data.price_as_of.contains("時点"));
+    assert_eq!(data.price_as_of, "12/1");
+    assert!(!data.price_as_of.contains('('));
+    assert!(!data.price_as_of.contains("時点"));
 }
 
 #[test]
@@ -236,31 +239,111 @@ fn holding_total_tiles_keep_negative_amounts() {
 }
 
 #[test]
-fn dividend_tile_spans_avoid_single_item_rows() {
-    // 2列(スマホ)は奇数、4列(PC)は4で割って1余るときだけ全幅にする
-    assert_eq!(super::dividend_tile_spans(9), (true, true));
-    assert_eq!(super::dividend_tile_spans(8), (false, false));
-    assert_eq!(super::dividend_tile_spans(7), (true, false));
-    assert_eq!(super::dividend_tile_spans(5), (true, true));
-    assert_eq!(super::dividend_tile_spans(6), (false, false));
-    assert_eq!(super::dividend_tile_spans(4), (false, false));
+fn holding_rows_use_single_line_labels_without_parentheses() {
+    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
+    let rows = super::holding_rows(&data);
+    assert!(rows.iter().any(|row| row.label == labels::MARKET_VALUE));
+    assert!(
+        rows.iter()
+            .any(|row| row.label == labels::VALUATION_PROFIT_LOSS)
+    );
+    let price = rows
+        .iter()
+        .find(|row| row.label == labels::CURRENT_PRICE)
+        .expect("現在値の行がある");
+    assert!(!price.label_note.contains('('));
+    assert!(!price.label_note.contains(')'));
+    assert!(!price.label_note.contains("時点"));
+    assert!(rows.iter().all(|row| !row.label.contains("時点")));
+    assert!(
+        rows.iter()
+            .any(|row| row.label == labels::ANNUAL_EXPECTED_DIVIDEND)
+    );
+    assert!(rows.iter().all(|row| row.label != labels::TAX_SUB));
+    assert!(!rows.iter().any(|row| row.label.contains('\n')));
 }
 
 #[test]
-fn detail_item_count_matches_rendered_tiles() {
-    assert_eq!(super::detail_item_count(true, true, true, false), 8);
-    assert_eq!(super::detail_item_count(true, true, false, false), 7);
-    assert_eq!(super::detail_item_count(true, false, false, false), 6);
-    assert_eq!(super::detail_item_count(false, true, false, false), 5);
+fn holding_rows_keep_dividends_neutral_for_positive_values() {
+    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
+    let rows = super::holding_rows(&data);
+    for label in [
+        labels::PER_SHARE_DIVIDEND,
+        labels::ANNUAL_EXPECTED_DIVIDEND,
+        labels::ACQUISITION_YIELD,
+        labels::AVERAGE_PRICE,
+        labels::TOTAL_ACQUISITION,
+        labels::CURRENT_PRICE,
+    ] {
+        if let Some(row) = rows.iter().find(|row| row.label == label) {
+            assert!(!row.positive, "{label}は緑にしない");
+            assert!(!row.rate_positive, "{label}の率は緑にしない");
+        }
+    }
+    let pnl = rows
+        .iter()
+        .find(|row| row.label == labels::VALUATION_PROFIT_LOSS)
+        .expect("評価損益の行がある");
+    assert_eq!(pnl.negative, data.pnl_negative);
+    assert_eq!(pnl.positive, data.pnl_positive);
 }
 
 #[test]
-fn yield_tile_wide_counts_collapsed_dividend_as_single_item() {
-    // 合計は3項目→1項目で2減、口座ごとは2項目→1項目で1減
-    assert_eq!(super::detail_item_count(true, true, true, true), 6);
-    assert_eq!(super::detail_item_count(true, true, false, true), 5);
-    assert_eq!(super::detail_item_count(true, false, false, true), 4);
-    assert_eq!(super::detail_item_count(false, true, false, true), 4);
+fn holding_rows_collapse_zero_dividends_into_single_item() {
+    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let zero = HoldingTilesData::total(&group, &zero_maps("9904"));
+    let rows = super::holding_rows(&zero);
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row.value == labels::NO_DIVIDEND)
+            .count(),
+        1
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.label != labels::PER_SHARE_DIVIDEND)
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.label != labels::ACQUISITION_YIELD)
+    );
+}
+
+#[test]
+fn holding_rows_hide_common_items_for_accounts() {
+    let group = tile_group(vec![
+        tile_row("特定", 100.0, 250_000.0),
+        tile_row("NISA成長", 50.0, 130_000.0),
+    ]);
+    let total = HoldingTilesData::total(&group, &DividendMaps::default());
+    let total_rows = super::holding_rows(&total);
+    assert!(
+        total_rows
+            .iter()
+            .any(|row| row.label == labels::CURRENT_PRICE)
+    );
+    for row in &group.rows {
+        let account = HoldingTilesData::account(row, &group, &DividendMaps::default());
+        let rows = super::holding_rows(&account);
+        assert!(rows.iter().all(|item| item.label != labels::CURRENT_PRICE));
+        assert!(
+            rows.iter()
+                .all(|item| item.label != labels::PER_SHARE_DIVIDEND)
+        );
+    }
+}
+
+#[test]
+fn holding_short_date_formats_two_digit_month_without_year() {
+    assert_eq!(labels::stock_price_short_value(Some("2026-10-20")), "10/20");
+    assert_eq!(labels::stock_price_short_value(Some("2026-01-05")), "1/5");
+    assert_eq!(
+        labels::stock_price_short_value(None),
+        labels::FETCH_UNAVAILABLE
+    );
+    assert_eq!(labels::stock_holding_accounts_label(3), "口座ごと(3)");
 }
 
 #[test]

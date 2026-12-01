@@ -3,15 +3,11 @@ use crate::features::asset_balance;
 use crate::features::asset_balance::{HoldingGroup, HoldingView};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
-use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::asset_balance::DayChangeNote;
-use crate::ui::badge::AccountBadge;
-use crate::ui::holding_tiles::{HoldingDetailItem, HoldingDetails};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
-use crate::ui::summary::{AuxLine, SummaryBand};
+use crate::ui::summary::{SummaryItem, SummarySize, SummaryTone};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -619,208 +615,96 @@ fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>
     }
 }
 
-/// 結果カードの上に出す保有情報。口座が複数ある銘柄は合計の下に口座ごとを並べる。
-/// 取得単価は口座ごとにだけ出す。タイル文言の組み立ては `super::holding` が持ち、
-/// ここでは器(`ui::stock_search`・タイル)への並べ方だけ決める
+/// 結果カードの上に出す保有情報。合計を上に出し、口座ごとは折りたたむ。
+/// 行は資産管理のスマホの集計の帯と同じ左にラベル・右に値の1種類にそろえる
 #[component]
 fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     view! {
         <stock_search::HoldingSection>
             {move || {
-                // 配当は保有一覧より遅れて届くため、ここで読み直してタイルを作り直す
                 let data = super::holding::holding_section_data(&group, &dividends.get());
                 if data.multi {
+                    let count = data.accounts.len();
                     let accounts = data
                         .accounts
                         .into_iter()
-                        .map(|(account, tiles)| {
+                        .enumerate()
+                        .map(|(index, (account, tiles))| {
+                            let label = account
+                                .clone()
+                                .unwrap_or_else(|| {
+                                    labels::unavailable_text(labels::UnavailableKind::Unassigned)
+                                        .to_string()
+                                });
+                            let rows = super::holding::holding_rows(&tiles);
+                            let expanded = RwSignal::new(false);
+                            let details_id = format!("holding-account-{index}");
                             view! {
-                                <stock_search::HoldingAccount account=account>
-                                    <HoldingTilesView data=tiles />
+                                <stock_search::HoldingAccount
+                                    label=label
+                                    details_id=details_id
+                                    expanded=Signal::derive(move || expanded.get())
+                                    on_toggle=move || expanded.update(|open| *open = !*open)
+                                >
+                                    <HoldingRows rows=rows />
                                 </stock_search::HoldingAccount>
                             }
                         })
                         .collect_view();
                     view! {
                         <stock_search::HoldingTotalHeading />
-                        <HoldingTilesView data=data.total />
-                        <stock_search::HoldingAccounts>
-                            {accounts}
-                        </stock_search::HoldingAccounts>
+                        <HoldingRows rows=super::holding::holding_rows(&data.total) />
+                        <stock_search::HoldingAccountsLabel text=labels::stock_holding_accounts_label(
+                            count,
+                        ) />
+                        <stock_search::HoldingAccounts>{accounts}</stock_search::HoldingAccounts>
                     }
                         .into_any()
                 } else {
-                    view! { <HoldingTilesView data=data.total /> }.into_any()
+                    view! {
+                        <HoldingRows rows=super::holding::holding_rows(&data.total) />
+                    }
+                        .into_any()
                 }
             }}
         </stock_search::HoldingSection>
     }
 }
 
-#[component]
-fn HoldingTilesView(data: super::holding::HoldingTilesData) -> impl IntoView {
-    let summary = data.clone();
-    view! {
-        <HoldingSummaryTiles data=summary />
-        <HoldingDetailTiles data=data />
-    }
-}
-
-#[component]
-fn HoldingSummaryTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
-    view! {
-        <div class="summary-band summary-band-flush">
-            <SummaryBand
-                primary_label=labels::MARKET_VALUE.to_string()
-                primary_value=data.market.clone()
-                aux=AuxLine {
-                    label: labels::VALUATION_PROFIT_LOSS.to_string(),
-                    value: data.pnl.clone(),
-                    rate: data.pnl_rate.clone(),
-                    rate_negative: data.pnl_rate_negative,
-                    rate_positive: data.pnl_rate_positive,
-                    negative: data.pnl_negative,
-                    positive: data.pnl_positive,
-                }
-            />
-        </div>
-    }
-}
-
-#[component]
-fn CommonDetailTiles(current_price: String, price_as_of: String) -> impl IntoView {
-    view! {
-        <HoldingDetailItem label=labels::CURRENT_PRICE.to_string()>
-            <span class="flex flex-wrap items-baseline">
-                <Amount text=current_price />
-                <DayChangeNote text=format!("({price_as_of})") />
-            </span>
-        </HoldingDetailItem>
-    }
-}
-
-#[component]
-fn PerShareDetailTile(per_share: String, negative: bool, positive: bool) -> impl IntoView {
-    view! {
-        <HoldingDetailItem label=labels::PER_SHARE_DIVIDEND.to_string()>
-            <Amount
-                kind=AmountKind::Delta
-                text=per_share
-                negative=negative
-                positive=positive
-            />
-        </HoldingDetailItem>
-    }
-}
-
-#[component]
-fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
-    let show_common = data.show_common;
-    let show_account = show_common && data.account.is_some();
-    let collapsed = data.no_dividend;
-    let (wide_dividend, wide_dividend_lg) =
-        super::holding::dividend_tile_spans(super::holding::detail_item_count(
-            show_common,
-            data.average_price.is_some(),
-            data.account.is_some(),
-            collapsed,
-        ));
-    let price_tiles = show_common.then(|| {
-        view! {
-            <CommonDetailTiles
-                current_price=data.current_price.clone()
-                price_as_of=data.price_as_of.clone()
-            />
-        }
-    });
-    let dividend_tiles = if collapsed {
-        view! {
-            <HoldingDetailItem
-                label=labels::ANNUAL_DIVIDEND_HEAD.to_string()
-                label_sub=labels::TAX_SUB.to_string()
-                wide=wide_dividend
-                wide_lg=wide_dividend_lg
-            >
-                <Amount
-                    kind=AmountKind::Delta
-                    text=data.annual.clone()
-                    negative=data.annual_negative
-                    positive=data.annual_positive
-                />
-            </HoldingDetailItem>
-        }
-        .into_any()
+const fn row_tone(negative: bool, positive: bool) -> SummaryTone {
+    if negative {
+        SummaryTone::Loss
+    } else if positive {
+        SummaryTone::Gain
     } else {
-        let per_share_tile = show_common.then(|| {
-            view! {
-                <PerShareDetailTile
-                    per_share=data.per_share.clone()
-                    negative=data.per_share_negative
-                    positive=data.per_share_positive
-                />
-            }
-        });
-        view! {
-            {per_share_tile}
-            <HoldingDetailItem
-                label=labels::ANNUAL_DIVIDEND_HEAD.to_string()
-                label_sub=labels::TAX_SUB.to_string()
-            >
-                <Amount
-                    kind=AmountKind::Delta
-                    text=data.annual.clone()
-                    negative=data.annual_negative
-                    positive=data.annual_positive
-                />
-            </HoldingDetailItem>
-            <HoldingDetailItem
-                label=labels::ACQUISITION_YIELD.to_string()
-                wide=wide_dividend
-                wide_lg=wide_dividend_lg
-            >
-                <Amount
-                    kind=AmountKind::Delta
-                    text=data.yield_text.clone()
-                    negative=data.yield_negative
-                    positive=data.yield_positive
-                />
-            </HoldingDetailItem>
-        }
-        .into_any()
-    };
+        SummaryTone::Neutral
+    }
+}
+
+#[component]
+fn HoldingRows(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
     view! {
-        <HoldingDetails>
-            {price_tiles}
-            <HoldingDetailItem label=labels::QUANTITY.to_string()>
-                <span class="tabular-nums">{data.quantity.clone()}</span>
-            </HoldingDetailItem>
-            {data
-                .average_price
-                .clone()
-                .map(|average| {
+        <dl class="holding-rows" data-testid="holding-rows">
+            {rows
+                .into_iter()
+                .map(|row| {
+                    let tone = row_tone(row.negative, row.positive);
                     view! {
-                        <HoldingDetailItem label=labels::AVERAGE_PRICE.to_string()>
-                            <Amount text=average />
-                        </HoldingDetailItem>
+                        <SummaryItem
+                            label=row.label
+                            label_note=row.label_note
+                            value=row.value
+                            size=SummarySize::Secondary
+                            note=row.rate
+                            note_negative=row.rate_negative
+                            note_positive=row.rate_positive
+                            note_class="pnl-rate"
+                            tone=tone
+                        />
                     }
-                })}
-            <HoldingDetailItem label=labels::TOTAL_ACQUISITION.to_string()>
-                <Amount text=data.purchase.clone() />
-            </HoldingDetailItem>
-            {show_account
-                .then(|| {
-                    data.account
-                        .clone()
-                        .map(|account| {
-                            view! {
-                                <HoldingDetailItem label=labels::ACCOUNT.to_string()>
-                                    <AccountBadge label=account />
-                                </HoldingDetailItem>
-                            }
-                        })
-                })}
-            {dividend_tiles}
-        </HoldingDetails>
+                })
+                .collect_view()}
+        </dl>
     }
 }
 
