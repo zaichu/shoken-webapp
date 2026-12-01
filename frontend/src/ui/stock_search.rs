@@ -443,7 +443,7 @@ pub fn CandidatesTable(
                                     >
                                         <a
                                             href=href
-                                            class="inline-flex min-h-6 items-center underline-offset-2 hover:underline"
+                                            class="inline-block min-h-6 underline-offset-2 hover:underline"
                                         >
                                             <HighlightedText parts=name_parts />
                                         </a>
