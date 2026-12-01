@@ -218,6 +218,21 @@ fn search_path(query: &str) -> String {
     format!("/search?{key}={}", urlencoding::encode(query))
 }
 
+/// 名前などで検索して候補が1件だけのとき、一覧を出さず銘柄の結果へ進む。
+/// ?code= に置き換えるためコードだけ返す。コード指定の取得では一覧を残す
+fn single_candidate_code(
+    request: Option<&SearchRequest>,
+    candidates: &StockCandidates,
+) -> Option<String> {
+    if !matches!(request, Some(SearchRequest::Query(_))) {
+        return None;
+    }
+    let [item] = candidates.items.as_slice() else {
+        return None;
+    };
+    Some(item.code.clone())
+}
+
 fn navigate_to_search(query: &str) -> bool {
     let Some(current) = use_context::<crate::app::CurrentPath>() else {
         return false;
@@ -237,6 +252,33 @@ fn navigate_to_search(query: &str) -> bool {
     }
     current.0.set(path);
     true
+}
+
+/// 候補1件の名前検索は結果へ置き換える(履歴は残さない)。
+/// 戻るで検索前に戻れる。置き換え後は再マウントで ?code= の取得が走る
+fn replace_to_search_code(code: &str) {
+    let Some(current) = use_context::<crate::app::CurrentPath>() else {
+        return;
+    };
+    let path = format!("/search?code={}", urlencoding::encode(code));
+    if current.0.get_untracked() == path {
+        return;
+    }
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Ok(history) = window.history() else {
+        return;
+    };
+    if history
+        .replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path))
+        .is_err()
+    {
+        return;
+    }
+    current.0.set(path);
+    crate::app::scroll_top(&window);
+    crate::app::focus_main(&window);
 }
 
 #[cfg(test)]

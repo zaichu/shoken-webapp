@@ -207,7 +207,7 @@ fn hash_only_change(from: &str, to: &str) -> bool {
 }
 
 // 本文は main がスクロールする。ページ遷移ではそのコンテナを先頭に戻す
-fn scroll_top(window: &web_sys::Window) {
+pub(crate) fn scroll_top(window: &web_sys::Window) {
     if let Some(main) = window
         .document()
         .and_then(|document| document.get_element_by_id("main-content"))
@@ -218,7 +218,7 @@ fn scroll_top(window: &web_sys::Window) {
 }
 
 // SPA 遷移でフォーカスが取り残されないよう main に移す(tabindex=-1 で Tab 順には入らない)
-fn focus_main(window: &web_sys::Window) {
+pub(crate) fn focus_main(window: &web_sys::Window) {
     if let Some(main) = window
         .document()
         .and_then(|document| document.get_element_by_id("main-content"))

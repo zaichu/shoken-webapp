@@ -222,3 +222,37 @@ fn stock_data_and_error_message_follow_result_and_generation() {
         assert!(!not_found.is_not_found());
     });
 }
+
+fn candidates_with(codes: &[&str]) -> StockCandidates {
+    StockCandidates {
+        items: codes.iter().map(|code| stock(code)).collect(),
+        total: codes.len() as u64,
+        truncated: false,
+    }
+}
+
+#[test]
+fn single_candidate_jump_only_for_single_item_query_search() {
+    let query_request = super::SearchRequest::Query("架空".to_string());
+    assert_eq!(
+        super::single_candidate_code(Some(&query_request), &candidates_with(&["9905"])),
+        Some("9905".to_string())
+    );
+    assert_eq!(
+        super::single_candidate_code(Some(&query_request), &candidates_with(&[])),
+        None
+    );
+    assert_eq!(
+        super::single_candidate_code(Some(&query_request), &candidates_with(&["9905", "9906"])),
+        None
+    );
+    let stock_request = super::SearchRequest::Stock("9905".to_string());
+    assert_eq!(
+        super::single_candidate_code(Some(&stock_request), &candidates_with(&["9905"])),
+        None
+    );
+    assert_eq!(
+        super::single_candidate_code(None, &candidates_with(&["9905"])),
+        None
+    );
+}
