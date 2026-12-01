@@ -147,9 +147,11 @@ pub fn StockInfoCard(
                         <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
                             <dt class="flex flex-wrap items-baseline gap-x-1 text-cell font-bold text-text-muted">
                                 <span>{labels::CURRENT_PRICE}</span>
-                                <span class="text-cell font-normal text-text-muted tabular-nums">
-                                    {price_as_of}
-                                </span>
+                                {(!price_as_of.is_empty()).then(|| view! {
+                                    <span class="text-cell font-normal text-text-muted tabular-nums">
+                                        {price_as_of}
+                                    </span>
+                                })}
                             </dt>
                             <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
                                 <amount::Amount text=current_price />

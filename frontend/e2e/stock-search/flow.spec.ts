@@ -764,7 +764,7 @@ test('持っている銘柄は見出しと保有情報の両方に現在値が�
   await expect(section.getByText('現在値')).toBeVisible();
 });
 
-test('株価がない銘柄は見出しに取得不能と出る', async ({ page }) => {
+test('株価がない銘柄は見出しに日付なしで—と出る', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
     route.fulfill({
@@ -792,7 +792,7 @@ test('株価がない銘柄は見出しに取得不能と出る', async ({ page 
   const price = page.getByTestId('stock-price');
   await expect(price.getByText('現在値')).toBeVisible();
   await expect(price.getByText('—').first()).toBeVisible();
-  await expect(price.getByText('取得できません')).toBeVisible();
+  await expect(price.getByText('取得できません')).toHaveCount(0);
 });
 
 test('口座ごとは折りたたまれ開くと行の形で出る', async ({ page }) => {

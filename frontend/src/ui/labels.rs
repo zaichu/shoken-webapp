@@ -1236,10 +1236,10 @@ pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
         .unwrap_or_else(|| FETCH_UNAVAILABLE.to_string())
 }
 
-/// 株価の日付の短い値(現在値の行のラベルの横に小さく添える「10/20」)。
-/// 括弧は付けない。日付として読めない値は取得不能と出す
+/// 株価の日付の短い値(現在値の行のラベルの横に小さく添える「10/20」)
+/// 括弧は付けない。日付が取れないときは空にし、値が取れないときだけ値の方を「—」にする
 pub fn stock_price_short_value(price_iso: Option<&str>) -> String {
-    price_iso.map_or_else(|| FETCH_UNAVAILABLE.to_string(), format::format_price_date)
+    price_iso.map_or_else(String::new, format::format_price_date)
 }
 
 /// 銘柄検索の保有情報で口座ごとを折りたたむときの見出し(「口座ごと(2)」)

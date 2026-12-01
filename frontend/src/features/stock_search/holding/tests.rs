@@ -239,6 +239,20 @@ fn holding_total_tiles_keep_negative_amounts() {
 }
 
 #[test]
+fn holding_rows_omit_date_note_without_hiding_value() {
+    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let mut missing_date = HoldingTilesData::total(&group, &DividendMaps::default());
+    missing_date.price_as_of = String::new();
+    let rows = super::holding_rows(&missing_date);
+    let price = rows
+        .iter()
+        .find(|row| row.label == labels::CURRENT_PRICE)
+        .expect("現在値の行がある");
+    assert_eq!(price.label_note, String::new());
+    assert_ne!(price.value, labels::MISSING);
+}
+
+#[test]
 fn holding_rows_use_single_line_labels_without_parentheses() {
     let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
     let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
@@ -339,10 +353,7 @@ fn holding_rows_hide_common_items_for_accounts() {
 fn holding_short_date_formats_two_digit_month_without_year() {
     assert_eq!(labels::stock_price_short_value(Some("2026-10-20")), "10/20");
     assert_eq!(labels::stock_price_short_value(Some("2026-01-05")), "1/5");
-    assert_eq!(
-        labels::stock_price_short_value(None),
-        labels::FETCH_UNAVAILABLE
-    );
+    assert_eq!(labels::stock_price_short_value(None), String::new());
     assert_eq!(labels::stock_holding_accounts_label(3), "口座ごと(3)");
 }
 
@@ -594,7 +605,7 @@ fn stock_price_shows_missing_without_shared_price() {
     let display = super::stock_price_display(&stock("9904"));
     assert_eq!(display.current, labels::MISSING);
     assert_eq!(display.day_change, labels::MISSING);
-    assert_eq!(display.as_of, labels::FETCH_UNAVAILABLE);
+    assert_eq!(display.as_of, String::new());
     assert!(!display.day_negative);
     assert!(!display.day_positive);
 }
