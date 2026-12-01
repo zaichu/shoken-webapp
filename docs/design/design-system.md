@@ -7,6 +7,7 @@
 - 正本: `docs/design/work/phase4-codex/tokens.css`(Phase 5 両担当でバイト同一。`cmp` 終了コード0)。Phase 4 OpenCode の `docs/design/work/phase4-opencode/tokens.css` は Codex 作成前の現行抜粋であり、名前(`--color-page` 対 `--page` 等)とダーク正数色(`#53d28a` 対 `#7ce8ab`)が異なるため、新規実装は Codex 側の名前・値を正とする。差分整理は `review-results.md` の高-2 に記録。
 - 対応表: `docs/design/work/phase4-codex/foundations.md`(現行 `frontend/style/input.css:5-154,220-300` との対応表あり)。
 - 未解決(実装時に決める): 帯上の損失色トークンなし(現行案は増加色と同一・直書き `#8fe2bc`。高-3)、系列色のテーマ不変対応(M-1)、11px 等の直書き残り(M-7)。いずれも `review-results.md` に繰越。
+- Fluent 2 対応(見た目は変えない): `--space-*`(4/8/12/16px 系)は 4px グリッド適合。`--radius-note`(1.35rem=21.6px)はグリッド外のため用途限定(`note` のみ)。文字階層は独自ランプを維持し Fluent 値へ置換しない(可読性・11px 下限制約優先)。`Switch` 寸法は `input.css` の `.switch-*` に寄せ値は変えない。`text-[13px]` は `text-label`(0.8125rem=13px)に置換済み。`text-[11px]`・`p-[3px]` の直書きは残っていないため許可リストから削除。間隔指針は https://fluent2.microsoft.design/layout を参照。
 - 見本: `docs/design/work/phase4-codex/html/foundations.html`(shots 8枚: `docs/design/work/phase4-codex/shots/foundations-pc-light.png` 他)。
 
 ## 2. 部品
