@@ -1,4 +1,4 @@
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{self, Amount, AmountKind};
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
