@@ -117,6 +117,16 @@ fn row_data(
     }
 }
 
+/// 戻り先の出し分け。取引明細から来たときだけ取引明細へ戻す
+pub(crate) fn csv_back_target(path: &str) -> (&'static str, &'static str) {
+    let href = crate::urls::csv_back_href(path);
+    if href == "/receipts" {
+        (href, labels::RECEIPTS_BACK)
+    } else {
+        (href, labels::ASSET_BALANCE_BACK)
+    }
+}
+
 #[component]
 pub(crate) fn CsvPage() -> impl IntoView {
     let session = session::use_session();
@@ -170,9 +180,10 @@ pub(crate) fn CsvPage() -> impl IntoView {
     });
 
     // 取り込みは行の「⋯」→「ファイルから取り込み」で OS の選択を開く
+    let (back_href, back_label) = csv_back_target(&crate::app::current_location());
 
     view! {
-        <PageFrame title=labels::CSV_MANAGE_TITLE back_href="/assetbalance" back_label=labels::ASSET_BALANCE_BACK>
+        <PageFrame title=labels::CSV_MANAGE_TITLE back_href=back_href back_label=back_label>
             <CsvManageStack>
 
                 {/* 取得カード */}
@@ -304,5 +315,26 @@ mod tests {
             assert!(!kind.is_fresh(8));
             assert!(!kind.is_fresh(40));
         }
+    }
+
+    #[test]
+    fn csv_back_returns_receipts_only_from_receipts() {
+        assert_eq!(
+            csv_back_target("/csv?from=receipts"),
+            ("/receipts", labels::RECEIPTS_BACK)
+        );
+        assert_eq!(
+            csv_back_target("/receipts/csv"),
+            ("/receipts", labels::RECEIPTS_BACK)
+        );
+        assert_eq!(
+            csv_back_target("/csv"),
+            ("/assetbalance", labels::ASSET_BALANCE_BACK)
+        );
+        assert_eq!(
+            csv_back_target("/assetbalance/csv"),
+            ("/assetbalance", labels::ASSET_BALANCE_BACK)
+        );
+        assert_eq!(csv_back_target("/settings").0, "/assetbalance");
     }
 }

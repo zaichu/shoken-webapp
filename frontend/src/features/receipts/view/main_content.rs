@@ -7,10 +7,11 @@ use crate::features::receipts::view::{ReceiptTable, SummaryStrip};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
+use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
 use crate::ui::empty_state::{EmptyState, EmptyStateIcon};
 use crate::ui::labels;
-use crate::ui::page_skeleton::{FilteredCount, SkeletonNote, SkeletonSearch, SkeletonSummary};
+use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use crate::ui::state::{
     Alert, AlertVariant, BannerPad, ErrorBanner, ListSkeleton, ListSkeletonVariant, LoadRetry,
 };
@@ -26,17 +27,9 @@ pub(crate) fn show_dividend_section(
     tab == ReceiptsTab::Dividend && !dividend_info::search_security_code(filtered, query).is_empty()
 }
 
-// 絞り込み中の件数。取得上限で行が欠けても API の total を優先する
-pub(crate) fn derive_filtered_count(
-    data: &ReceiptTabData,
-    filtered_len: usize,
-    filtering: bool,
-) -> FilteredCount {
-    FilteredCount {
-        filtered: filtered_len,
-        total: data.total.unwrap_or(data.rows.len()),
-        filtering,
-    }
+// 絞り込みで全行が消えたか。空データと区別し、表の代わりの空パネルの表示に使う
+pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> bool {
+    total_len > 0 && filtered_len == 0
 }
 
 #[component]
@@ -93,8 +86,6 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         });
     }
 
-    let csv_href = "/csv";
-
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
     });
@@ -137,20 +128,14 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             _ => Vec::new(),
         })
     });
-    // 絞り込み中の件数。検索条件が無いときは注記に出さない
-    let filtered_count = Memo::new(move |_| {
-        let filtering = search.with(super::super::filter::ReceiptSearch::has_any_filter);
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => {
-                derive_filtered_count(data, filtered_rows.with(std::vec::Vec::len), filtering)
-            }
-            _ => FilteredCount {
-                filtered: 0,
-                total: 0,
-                filtering,
-            },
-        })
+    let filtered_empty = Memo::new(move |_| {
+        is_filtered_empty(all_rows.with(Vec::len), filtered_rows.with(Vec::len))
     });
+    let clear_filtered = move || {
+        let rows = all_rows.get_untracked();
+        let has_years = !filter::search_categories(tab, &rows).years.is_empty();
+        search.update(|state| state.clear(has_years));
+    };
     // 帯に出す小さな期間
     let period = Memo::new(move |_| {
         filtered_rows.with(|rows| {
@@ -232,11 +217,8 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             }
                 .into_any()
         }}
-        {move || {
-            let ready = tab_state.with(|state| matches!(state, TabState::Ready(_))) && !is_empty.get();
-            ready.then(|| view! { <SkeletonNote filtered=filtered_count.into() /> })
-        }}
         // 検索欄は帯と表の間に固定で置く(読み込み中や空でも操作できるようにする)
+        // 件数は条件の行の右だけに出す(帯の下との重複を避ける)
         <SkeletonSearch>
             <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
                 <ReceiptsSearchBar store=store tab=Signal::stored(tab) />
@@ -263,7 +245,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                     >
                         <LinkButton
                             variant=ButtonVariant::Primary(ButtonSize::Md)
-                            href=csv_href
+                            href=crate::urls::csv_href_from_receipts()
                         >
                             {labels::CSV_IMPORT}
                         </LinkButton>
@@ -274,15 +256,31 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             TabState::Ready(_) => {
                 view! {
                     <section id="receipts-list">
-                        <ReceiptTable
-                            tab=tab
-                            rows=filtered_rows.get()
-                            all_rows=all_rows.get()
-                            query=search.with(|s| s.selected_queries.securities.clone())
-                            expanded_ids=store.expanded
-                            compact_mobile=true
-                            sort_order=store.sort_order.get()
-                        />
+                        {move || {
+                            // 絞り込み0件のときは見出しだけの表を出さず、空パネルだけにする
+                            if filtered_empty.get() {
+                                view! {
+                                    <AssetFilteredEmpty
+                                        title=labels::RECEIPT_NO_MATCH_TITLE
+                                        on_clear=clear_filtered
+                                    />
+                                }
+                                    .into_any()
+                            } else {
+                                view! {
+                                    <ReceiptTable
+                                        tab=tab
+                                        rows=filtered_rows.get()
+                                        all_rows=all_rows.get()
+                                        query=search.with(|s| s.selected_queries.securities.clone())
+                                        expanded_ids=store.expanded
+                                        compact_mobile=true
+                                        sort_order=store.sort_order.get()
+                                    />
+                                }
+                                    .into_any()
+                            }
+                        }}
                     </section>
                 }
                     .into_any()

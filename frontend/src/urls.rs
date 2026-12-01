@@ -29,6 +29,25 @@ pub(crate) fn tab_query_value(path: &str, key: &str) -> Option<String> {
     None
 }
 
+/// CSV管理へ入る前の画面。戻りの出し分けに使う
+pub(crate) const CSV_FROM_RECEIPTS: &str = "receipts";
+
+/// CSV管理の戻り先。取引明細から来たときだけ取引明細へ戻す
+pub(crate) fn csv_back_href(path: &str) -> &'static str {
+    if tab_query_value(path, "from").as_deref() == Some(CSV_FROM_RECEIPTS) {
+        return "/receipts";
+    }
+    if path.starts_with("/receipts") {
+        return "/receipts";
+    }
+    "/assetbalance"
+}
+
+/// 取引明細からCSV管理へ入るリンク。戻り先の判定に使う
+pub(crate) fn csv_href_from_receipts() -> String {
+    format!("/csv?from={CSV_FROM_RECEIPTS}")
+}
+
 /// 取引明細のタブ付きパス。ホームなどタブを指定して開くリンクはこれを使う
 pub(crate) fn receipts_tab_href(tab: &str) -> String {
     format!("/receipts?tab={tab}")
@@ -134,5 +153,26 @@ mod tests {
     fn tab_hrefs_carry_tab_param() {
         assert_eq!(receipts_tab_href("dividend"), "/receipts?tab=dividend");
         assert_eq!(asset_balance_tab_href("all"), "/assetbalance?tab=all");
+    }
+
+    #[test]
+    fn csv_back_returns_receipts_only_from_receipts() {
+        assert_eq!(csv_back_href("/csv?from=receipts"), "/receipts");
+        assert_eq!(
+            csv_back_href("/csv?from=receipts&kind=dividend"),
+            "/receipts"
+        );
+        assert_eq!(csv_back_href("/receipts/csv"), "/receipts");
+        assert_eq!(csv_back_href("/receipts/csv/delete"), "/receipts");
+        assert_eq!(csv_back_href("/csv"), "/assetbalance");
+        assert_eq!(csv_back_href("/csv?kind=dividend"), "/assetbalance");
+        assert_eq!(csv_back_href("/assetbalance/csv"), "/assetbalance");
+        assert_eq!(csv_back_href("/settings"), "/assetbalance");
+    }
+
+    #[test]
+    fn csv_href_from_receipts_carries_from_param() {
+        assert_eq!(csv_href_from_receipts(), "/csv?from=receipts");
+        assert_eq!(csv_back_href(&csv_href_from_receipts()), "/receipts");
     }
 }

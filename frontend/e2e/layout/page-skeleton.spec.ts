@@ -269,7 +269,11 @@ test.describe('資産管理と取引明細のページの骨格', () => {
 
     await page.goto('/receipts');
     await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+    // 取引明細の件数は条件の行の右だけに出す(帯の下には出さない)
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('receipts-search-count')).toContainText(
+      '30件 / 30件',
+    );
 
     await page.getByRole('button', { name: '＋ 口座' }).click();
     const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
@@ -277,11 +281,16 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     await dialog.getByRole('button', { name: '特定', exact: true }).click();
     await expect(dialog).toBeHidden();
 
-    await expect(page.getByTestId('page-filtering-count')).toBeVisible();
-    await expect(page.getByTestId('page-filtering-count')).toContainText('15件 / 30件');
+    await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('receipts-search-count')).toContainText(
+      '15件 / 30件',
+    );
 
     await page.getByRole('button', { name: '条件をクリア' }).click();
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('receipts-search-count')).toContainText(
+      '30件 / 30件',
+    );
   });
 
   test('検索欄は入力のたびに作り直されない(文字ごとに打っても入力が続けられる)', async ({
