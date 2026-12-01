@@ -6,7 +6,7 @@ use crate::session;
 use crate::ui::cumulative_chart::CumulativeChart;
 use crate::ui::home::{
     HomeCardError, HomeCardHead, HomeCardSkeleton, HomeChartSection, HomeDetailCard,
-    HomeDividendHead, HomeDividendNotes, HomeStatusNote,
+    HomeDividendHead,
 };
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -89,7 +89,6 @@ fn DividendCardBody(
     );
     let progress = model::progress_display(model.progress);
     let current_month = js_sys::Date::new_0().get_month() + 1;
-    let unestimatable = model.unestimatable_count;
     view! {
         <HomeDividendHead
             received_text=received
@@ -111,16 +110,6 @@ fn DividendCardBody(
             current_month=current_month
             has_previous=has_previous
         />
-        <HomeDividendNotes>
-            <HomeStatusNote>{labels::HOME_DIVIDEND_DELAY_NOTE.to_string()}</HomeStatusNote>
-            {(unestimatable > 0).then(|| {
-                    view! {
-                        <HomeStatusNote>
-                            {labels::home_unestimatable_note(unestimatable)}
-                        </HomeStatusNote>
-                    }
-                })}
-        </HomeDividendNotes>
     }
 }
 
