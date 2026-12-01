@@ -140,8 +140,12 @@ impl StockSearch {
     }
 
     /// 画面に出ている候補が今の入力のものか確かめてから1件目を返す。
-    /// 打ち直してまだ取り直していない古い候補を開かないようにする
+    /// 打ち直してまだ取り直していない古い候補を開かないようにする。
+    /// 取得中は表示が前の結果のままなので、1件目を開かず確定検索へ回す
     fn fresh_first_candidate_code(&self) -> Option<String> {
+        if self.search.pending().get_untracked() {
+            return None;
+        }
         let query = self.last_request.get_untracked()?;
         if query.query().trim() != self.stock_code.get_untracked().trim() {
             return None;
