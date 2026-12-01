@@ -272,8 +272,9 @@
 }
 
 /* 画面では窓(html・body)をスクロールさせず、本文(main.app-scroll)の1か所だけで流す。
-   行内の sr-only(absolute配置)が窓のスクロール領域を延ばして右端に2本目の帯を出さないようにする。
-   clip はプログラムからの窓スクロールも止める。印刷は窓で流すため対象外(@media print 側は変えない) */
+   overflow: clip は窓のスクロールバーを出さない。プログラムからの窓スクロールまで
+   止めるわけではないため、窓のスクロール領域自体は .app-scroll の relative で延ばさない。
+   印刷は窓で流すため対象外(@media print 側は変えない) */
 @media screen {
   html,
   body {
@@ -1370,8 +1371,12 @@
     height: 100dvh;
   }
 
+  /* 本文(main)だけがスクロールする1か所。relative にして中の absolute 配置
+     (行内の sr-only など)の基準をここに留め、窓のスクロール領域を延ばさない。
+     ガターはスクロールバーの有無で本文幅が変わらないように常に確保する */
   .app-scroll {
     @apply flex min-h-0 flex-1 flex-col overflow-y-auto;
+    position: relative;
     scrollbar-gutter: stable;
   }
 

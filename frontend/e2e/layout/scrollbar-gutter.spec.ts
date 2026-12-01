@@ -3,8 +3,9 @@ import { expect, test, json, paginated, mockSession } from '../support/test';
 // 国内株式(32件で縦スクロールが出る)と投資信託(1件で出ない)を行き来しても、
 // 本文の左端が動かない。中央寄せの本文幅がスクロールバーの有無で変わると
 // 見出し・タブ・帯・表が左右にずれるため、.app-scroll に scrollbar-gutter: stable を置く。
-// 縦にスクロールするのは .app-scroll だけにし、窓(html・body)はスクロールさせない
-// (右端のスクロールバーとガターが2本並ばないようにする)。
+// 縦にスクロールするのは .app-scroll だけにする。行内の sr-only(absolute配置)が
+// 窓のスクロール領域を延ばして右端に2本目の帯を出さないよう、.app-scroll を
+// relative にして基準を main に留め、窓(html・body)は clip する。
 
 const STOCKS = Array.from({ length: 32 }, (_, i) => ({
   id: `asset-balance-${i + 1}`,
@@ -70,12 +71,33 @@ test('スクロールバーの有無で行が違っても本文の左端が動�
     () => getComputedStyle(document.documentElement).scrollbarGutter,
   );
   expect(rootGutter, '窓側にガターを取らない').toBe('auto');
-  const rootOverflow = await page.evaluate(() => ({
-    html: getComputedStyle(document.documentElement).overflowY,
-    body: getComputedStyle(document.body).overflowY,
-  }));
-  expect(rootOverflow.html, '窓(html)はスクロールさせない').toBe('clip');
-  expect(rootOverflow.body, 'body はスクロールさせない').toBe('clip');
+
+  // 窓のスクロール領域は画面に収まる。プログラムから動かしても窓は動かない
+  const windowStill = await page.evaluate(() => {
+    window.scrollTo(0, 1000);
+    const top = window.scrollY;
+    window.scrollTo(0, 0);
+    return {
+      top,
+      overflow:
+        document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
+    };
+  });
+  expect(windowStill.top, '窓を動かしても窓は動かない').toBe(0);
+  expect(windowStill.overflow, '窓のスクロール領域は画面に収まる').toBe(true);
+
+  // 縦にスクロールするのは .app-scroll だけ。奥の要素へ飛んでも窓は動かない
+  // (設定の目次リンクなどの scrollIntoView と同じ動き)
+  const intoView = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>('.app-scroll')!;
+    document.querySelector<HTMLElement>('.app-scroll > footer')!.scrollIntoView();
+    const windowTop = window.scrollY;
+    const scrollerTop = scroller.scrollTop;
+    scroller.scrollTop = 0;
+    return { windowTop, scrollerTop };
+  });
+  expect(intoView.windowTop, '奥へ飛んでも窓は動かない').toBe(0);
+  expect(intoView.scrollerTop, '奥へ飛ぶと .app-scroll が流れる').toBeGreaterThan(0);
 
   // 縦にスクロールするのは .app-scroll だけ
   const scrolled = async () =>
