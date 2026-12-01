@@ -277,6 +277,125 @@ fn balance_error_message_shows_only_current_generation_failure() {
 }
 
 #[test]
+fn live_search_starts_from_two_chars() {
+    assert!(!super::is_live_searchable(""));
+    assert!(!super::is_live_searchable("あ"));
+    assert!(super::is_live_searchable("あい"));
+    assert!(super::is_live_searchable("  あい  "));
+    assert!(!super::is_live_searchable(" a "));
+}
+
+#[test]
+fn highlight_splits_matched_and_unmatched_parts() {
+    assert_eq!(
+        super::highlight_parts("架空自動車", "架空"),
+        vec![("架空".to_string(), true), ("自動車".to_string(), false)]
+    );
+    assert_eq!(
+        super::highlight_parts("架空自動車", "自動車"),
+        vec![("架空".to_string(), false), ("自動車".to_string(), true)]
+    );
+    assert_eq!(
+        super::highlight_parts("ＴＥＳＴテスト", "test"),
+        vec![
+            ("ＴＥＳＴ".to_string(), true),
+            ("テスト".to_string(), false)
+        ]
+    );
+    assert_eq!(
+        super::highlight_parts("架空自動車", "存在しない"),
+        vec![("架空自動車".to_string(), false)]
+    );
+    assert_eq!(
+        super::highlight_parts("架空自動車", ""),
+        vec![("架空自動車".to_string(), false)]
+    );
+}
+
+#[test]
+fn held_groups_sort_by_market_value_descending() {
+    fn view(code: &str, shares: f64, price: f64) -> HoldingView {
+        HoldingView {
+            id: None,
+            code: code.to_string(),
+            name: code.to_string(),
+            account: Some("特定".to_string()),
+            shares,
+            average_price: price,
+            purchase: shares * price,
+            current_price: price,
+            day_change: None,
+            price_as_of: None,
+        }
+    }
+    let views = vec![
+        view("9901", 10.0, 1000.0),
+        view("9902", 100.0, 500.0),
+        view("9903", 10.0, 1000.0),
+    ];
+    let groups = super::held_groups_by_market_value(&views);
+    assert_eq!(groups.len(), 3);
+    assert_eq!(groups[0].code, "9902");
+    assert_eq!(groups[1].code, "9901");
+    assert_eq!(groups[2].code, "9903");
+    assert_eq!(super::price_for_code(&views, "9901"), Some((1000.0, None)));
+    assert!(super::price_for_code(&views, "9999").is_none());
+}
+
+#[test]
+fn candidate_rows_show_price_and_held_only_for_holdings() {
+    fn view(code: &str) -> HoldingView {
+        HoldingView {
+            id: None,
+            code: code.to_string(),
+            name: code.to_string(),
+            account: Some("特定".to_string()),
+            shares: 10.0,
+            average_price: 1000.0,
+            purchase: 10000.0,
+            current_price: 1200.0,
+            day_change: Some(50.0),
+            price_as_of: None,
+        }
+    }
+    let candidates = vec![stock("9901"), stock("9902")];
+    let views = vec![view("9901")];
+    let rows = super::candidate_table_rows(&candidates, &views, "990");
+    assert_eq!(rows.len(), 2);
+    assert!(rows[0].row.held);
+    assert!(rows[0].row.price_text.contains("1,200"));
+    assert!(!rows[1].row.held);
+    assert_eq!(rows[1].row.price_text, labels::MISSING);
+    assert_eq!(rows[1].row.day_change_text, labels::MISSING);
+    assert!(rows[0].code_parts.iter().any(|(_, matched)| *matched));
+}
+
+#[test]
+fn held_rows_sort_by_market_value_and_mark_held() {
+    fn view(code: &str, shares: f64, price: f64) -> HoldingView {
+        HoldingView {
+            id: None,
+            code: code.to_string(),
+            name: code.to_string(),
+            account: Some("特定".to_string()),
+            shares,
+            average_price: price,
+            purchase: shares * price,
+            current_price: price,
+            day_change: Some(10.0),
+            price_as_of: None,
+        }
+    }
+    let views = vec![view("9901", 10.0, 1000.0), view("9902", 100.0, 500.0)];
+    let groups = super::held_groups_by_market_value(&views);
+    let rows = super::held_table_rows(&groups);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].row.code, "9902");
+    assert!(rows.iter().all(|item| item.row.held));
+    assert_eq!(rows[0].row.market, String::new());
+}
+
+#[test]
 fn stock_link_urls_embed_code_in_all_templates() {
     let links = stock_link_urls("9921");
     assert_eq!(links.len(), 11);
