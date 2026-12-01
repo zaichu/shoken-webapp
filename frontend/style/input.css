@@ -536,6 +536,30 @@
     }
   }
 
+  .switch {
+    @apply relative inline-flex min-h-11 min-w-16 items-center rounded-full border px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .switch-on {
+    @apply border-brand bg-brand;
+  }
+
+  .switch-off {
+    @apply border-border-strong bg-surface-sunken;
+  }
+
+  .switch-thumb {
+    @apply inline-block h-6 w-6 rounded-full shadow;
+  }
+
+  .switch-thumb-on {
+    @apply translate-x-6 bg-text-inverse;
+  }
+
+  .switch-thumb-off {
+    @apply translate-x-0 border border-border-strong bg-surface;
+  }
+
   .group-card-trigger {
     @apply flex min-h-11 w-full items-center gap-2 bg-surface-raised px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
   }
@@ -812,11 +836,11 @@
   }
 
   .receipts-search-count {
-    @apply shrink-0 whitespace-nowrap px-1 text-[13px] tabular-nums text-text-soft;
+    @apply shrink-0 whitespace-nowrap px-1 text-label tabular-nums text-text-soft;
   }
 
   .receipts-search-clear {
-    @apply inline-flex min-h-11 shrink-0 items-center px-1.5 text-[13px] font-bold text-info hover:text-info-deep disabled:text-text-soft lg:min-h-8;
+    @apply inline-flex min-h-11 shrink-0 items-center px-1.5 text-label font-bold text-info hover:text-info-deep disabled:text-text-soft lg:min-h-8;
   }
 
   /* 検索欄のすぐ下に常設する「条件を足す」。押すと小窓(PC)/シート(スマホ)を出す */
@@ -826,11 +850,11 @@
   }
 
   .add-condition-label {
-    @apply text-[13px] text-text-soft;
+    @apply text-label text-text-soft;
   }
 
   .add-condition-button {
-    @apply inline-flex min-h-11 items-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 text-[13px] font-bold text-text transition-colors hover:bg-surface-sunken;
+    @apply inline-flex min-h-11 items-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 text-label font-bold text-text transition-colors hover:bg-surface-sunken;
   }
 
   @media (width < 64rem) {
@@ -1295,7 +1319,7 @@
   /* クラスは tr ではなく各 td に付く。背景・アクセントの左線は
      `list-group-header` と同じトークンを使う */
   .receipts-table-group {
-    @apply bg-row-group text-[13px] text-text-soft;
+    @apply bg-row-group text-label text-text-soft;
   }
 
   /* グループ小計の見出しセルだけ左にアクセントの線。colspan 切替で複製される
@@ -1494,7 +1518,7 @@
   /* ページ名の右の低頻度リンク。スマホは紺のヘッダー内で白抜き枠線、
      タップ領域 44px を確保する */
   .page-secondary-link-sm {
-    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md border border-brand-border bg-transparent px-3 text-[13px] text-text-inverse no-underline transition-colors hover:bg-brand-deep lg:min-h-8 lg:border-border-link lg:bg-surface lg:text-text-deep lg:hover:bg-surface-sunken;
+    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md border border-brand-border bg-transparent px-3 text-label text-text-inverse no-underline transition-colors hover:bg-brand-deep lg:min-h-8 lg:border-border-link lg:bg-surface lg:text-text-deep lg:hover:bg-surface-sunken;
   }
 
   .app-bottom-nav {

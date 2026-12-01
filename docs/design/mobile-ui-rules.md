@@ -70,8 +70,10 @@
 | 札 | `badge-specific`・`badge-general`・`badge-nisa`・`badge-old-nisa`(各 `bg`・`text`・`border` の3点) | `AccountBadge` の口座区分 |
 | 図 | `chart-1`〜`chart-5`・`chart-previous`、`fill`・`fill-strong` | 系列色・前年比較・棒の下地 |
 | 余白 | `space-tabs`・`space-summary`・`space-note`・`space-search`・`space-condition`・`space-table` | 骨格の段間(`page-skeleton-*` が使う)。値は `0.75rem`・`0.75rem`・`0.25rem`・`0.75rem`・`0.5rem`・`0.75rem` |
-| 文字の大きさ | `text-eyebrow`(0.6875rem)・`text-cell`(0.75rem)、`text-summary-primary`(1.875rem)・`text-summary-secondary`(1.5rem)と compact 版(1.625rem・0.9375rem) | 図の目盛り・表の小文字・帯の主従 |
+| 文字の大きさ | `text-eyebrow`(0.75rem)・`text-cell`(0.75rem)、`text-summary-primary`(2rem)・`text-summary-secondary`(1.5rem)と compact 版(1rem・1rem) | 図の目盛り・表の小文字・帯の主従 |
 | 角丸・影・幅 | `radius-note`(1.35rem)、`shadow-elevation-1`・`shadow-elevation-2`・`shadow-card`・`shadow-card-hover`・`shadow-header`・`shadow-sheet-up`・`shadow-edge-lit`・`shadow-edge-accent`・`shadow-edge-brand`、`container-page`(90rem)・`container-wide`(1680px) | 角丸は他に `rounded-xl`(面)・`rounded-lg`(入力・選択)・`rounded-full`(タブ・札)。影と本文幅 |
+
+Fluent 2 との対応(見た目は変えない): `--space-*`(4/8/12/16px 系)は 4px グリッド適合。`--radius-note`(1.35rem=21.6px)はグリッド外のため `note` に限定。文字階層は独自ランプを維持し Fluent 値へ置換しない(本文最小は `text-cell` 12px。11px は使わない)。`text-[13px]` は `text-label`(0.8125rem=13px)に置換済み。
 
 ## 共通部品と共通クラス
 
