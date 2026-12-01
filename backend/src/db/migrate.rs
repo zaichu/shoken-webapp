@@ -353,32 +353,38 @@ struct Plan<'a> {
     pending: Vec<&'a Migration>,
 }
 
-fn plan<'a>(applied: &HashMap<i64, Vec<u8>>, local: &'a [Migration]) -> Result<Plan<'a>, String> {
-    let baseline: Vec<&Migration> = local
-        .iter()
-        .filter(|m| m.version <= BASELINE_LAST_VERSION)
-        .collect();
-    let mut record_only = Vec::new();
-    if applied
+fn plan_record_only<'a>(
+    applied: &HashMap<i64, Vec<u8>>,
+    baseline: &[&'a Migration],
+) -> Result<Vec<&'a Migration>, String> {
+    if !applied
         .keys()
         .any(|version| *version <= LEGACY_LAST_VERSION)
     {
-        check_legacy_history(applied)?;
-        let recorded = baseline
-            .iter()
-            .filter(|m| applied.contains_key(&m.version))
-            .count();
-        if recorded == 0 {
-            record_only.clone_from(&baseline);
-        } else if recorded != baseline.len() {
-            return Err(format!(
-                "旧マイグレーションの履歴がある DB で、土台の記録が {recorded}/{} 件しかありません\n\
-                 _sqlx_migrations を確認して手動で修復してください",
-                baseline.len()
-            ));
-        }
+        return Ok(Vec::new());
     }
+    check_legacy_history(applied)?;
+    let recorded = baseline
+        .iter()
+        .filter(|m| applied.contains_key(&m.version))
+        .count();
+    if recorded == 0 {
+        return Ok(baseline.to_vec());
+    }
+    if recorded != baseline.len() {
+        return Err(format!(
+            "旧マイグレーションの履歴がある DB で、土台の記録が {recorded}/{} 件しかありません\n\
+             _sqlx_migrations を確認して手動で修復してください",
+            baseline.len()
+        ));
+    }
+    Ok(Vec::new())
+}
 
+fn check_unknown_versions(
+    applied: &HashMap<i64, Vec<u8>>,
+    local: &[Migration],
+) -> Result<(), String> {
     for applied_version in applied.keys() {
         if *applied_version > LEGACY_LAST_VERSION
             && !local.iter().any(|m| m.version == *applied_version)
@@ -389,7 +395,15 @@ fn plan<'a>(applied: &HashMap<i64, Vec<u8>>, local: &'a [Migration]) -> Result<P
             ));
         }
     }
+    Ok(())
+}
 
+fn collect_pending<'a>(
+    applied: &HashMap<i64, Vec<u8>>,
+    local: &'a [Migration],
+    record_only: &[&Migration],
+) -> Result<Vec<&'a Migration>, String> {
+    let recorded: std::collections::HashSet<i64> = record_only.iter().map(|m| m.version).collect();
     let mut pending = Vec::new();
     for m in local {
         match applied.get(&m.version) {
@@ -401,10 +415,21 @@ fn plan<'a>(applied: &HashMap<i64, Vec<u8>>, local: &'a [Migration]) -> Result<P
                 ));
             }
             Some(_) => {}
-            None if record_only.iter().any(|r| r.version == m.version) => {}
+            None if recorded.contains(&m.version) => {}
             None => pending.push(m),
         }
     }
+    Ok(pending)
+}
+
+fn plan<'a>(applied: &HashMap<i64, Vec<u8>>, local: &'a [Migration]) -> Result<Plan<'a>, String> {
+    let baseline: Vec<&Migration> = local
+        .iter()
+        .filter(|m| m.version <= BASELINE_LAST_VERSION)
+        .collect();
+    let record_only = plan_record_only(applied, &baseline)?;
+    check_unknown_versions(applied, local)?;
+    let pending = collect_pending(applied, local, &record_only)?;
     Ok(Plan {
         record_only,
         pending,
@@ -509,6 +534,10 @@ async fn apply(client: &mut tokio_postgres::Client, m: &Migration) -> Result<(),
     Ok(())
 }
 
+const INSERT_MIGRATION_SQL: &str = "INSERT INTO _sqlx_migrations
+                (version, description, success, checksum, execution_time)
+            VALUES ($1, $2, $3, $4, $5)";
+
 async fn insert_migration(
     client: &tokio_postgres::Client,
     m: &Migration,
@@ -518,9 +547,7 @@ async fn insert_migration(
 ) -> Result<(), String> {
     client
         .execute(
-            "INSERT INTO _sqlx_migrations
-                (version, description, success, checksum, execution_time)
-            VALUES ($1, $2, $3, $4, $5)",
+            INSERT_MIGRATION_SQL,
             &[
                 &m.version as &(dyn ToSql + Sync),
                 &m.description,
@@ -541,9 +568,7 @@ async fn insert_migration_tx(
     execution_time: i64,
 ) -> Result<(), String> {
     tx.execute(
-        "INSERT INTO _sqlx_migrations
-            (version, description, success, checksum, execution_time)
-        VALUES ($1, $2, $3, $4, $5)",
+        INSERT_MIGRATION_SQL,
         &[
             &m.version as &(dyn ToSql + Sync),
             &m.description,
@@ -743,5 +768,102 @@ mod tests {
             super::sql_line_at_position(sql, position),
             Some("CREATE INDEX broken")
         );
+    }
+
+    #[test]
+    fn insert_sql_records_all_migration_columns() {
+        for column in [
+            "version",
+            "description",
+            "success",
+            "checksum",
+            "execution_time",
+        ] {
+            assert!(super::INSERT_MIGRATION_SQL.contains(column), "{column}");
+        }
+    }
+
+    #[test]
+    fn plan_helpers_compose_to_plan() {
+        let local = super::migrations().unwrap();
+        let baseline: Vec<&super::Migration> = local
+            .iter()
+            .filter(|m| m.version <= super::BASELINE_LAST_VERSION)
+            .collect();
+        for applied in [HashMap::new(), legacy_applied()] {
+            let record_only = super::plan_record_only(&applied, &baseline).unwrap();
+            super::check_unknown_versions(&applied, &local).unwrap();
+            let pending = super::collect_pending(&applied, &local, &record_only).unwrap();
+            let plan = super::plan(&applied, &local).unwrap();
+            assert_eq!(versions(&record_only), versions(&plan.record_only));
+            assert_eq!(versions(&pending), versions(&plan.pending));
+        }
+    }
+
+    async fn failing_postgres_client() -> tokio_postgres::Client {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let len = socket.read_u32().await.unwrap();
+            let mut startup = vec![0u8; (len - 4) as usize];
+            socket.read_exact(&mut startup).await.unwrap();
+            socket
+                .write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 0])
+                .await
+                .unwrap();
+            socket.write_all(&[b'Z', 0, 0, 0, 5, b'I']).await.unwrap();
+            loop {
+                let tag = socket.read_u8().await.unwrap();
+                let len = socket.read_u32().await.unwrap();
+                let mut payload = vec![0u8; (len - 4) as usize];
+                socket.read_exact(&mut payload).await.unwrap();
+                if tag == b'Q'
+                    && payload
+                        .windows(b"START TRANSACTION".len())
+                        .any(|w| w == b"START TRANSACTION")
+                {
+                    socket
+                        .write_all(b"C\x00\x00\x00\x16START TRANSACTION\0")
+                        .await
+                        .unwrap();
+                    socket.write_all(&[b'Z', 0, 0, 0, 5, b'I']).await.unwrap();
+                } else {
+                    return;
+                }
+            }
+        });
+        let (client, connection) = tokio_postgres::connect(
+            &format!("host=127.0.0.1 port={port} user=test"),
+            tokio_postgres::NoTls,
+        )
+        .await
+        .unwrap();
+        tokio::spawn(async move {
+            let _ = connection.await;
+        });
+        client
+    }
+
+    #[tokio::test]
+    async fn insert_migration_reports_execution_failure() {
+        for in_transaction in [false, true] {
+            let mut client = failing_postgres_client().await;
+            let local = super::migrations().unwrap();
+            let m = &local[0];
+            let sum = super::checksum(m.sql);
+            let err = if in_transaction {
+                let transaction = client.transaction().await.unwrap();
+                super::insert_migration_tx(&transaction, m, &sum, 0)
+                    .await
+                    .unwrap_err()
+            } else {
+                super::insert_migration(&client, m, &sum, false, 0)
+                    .await
+                    .unwrap_err()
+            };
+            assert!(err.contains("マイグレーション記録の挿入に失敗"), "{err}");
+        }
     }
 }

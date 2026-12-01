@@ -106,6 +106,7 @@ pub fn create_search_options<T>(
 pub struct GroupSummary {
     pub filter: String,
     pub values: Vec<Decimal>,
+    pub rows: Vec<usize>,
 }
 
 pub fn group_and_summarize<T>(
@@ -114,18 +115,23 @@ pub fn group_and_summarize<T>(
     fields: &[fn(&T) -> Decimal],
     descending: bool,
 ) -> Vec<GroupSummary> {
-    let mut groups: HashMap<String, Vec<Decimal>> = HashMap::new();
-    for row in data {
-        let values = groups
+    let mut groups: HashMap<String, (Vec<Decimal>, Vec<usize>)> = HashMap::new();
+    for (index, row) in data.iter().enumerate() {
+        let entry = groups
             .entry(key(row))
-            .or_insert_with(|| vec![Decimal::ZERO; fields.len()]);
-        for (sum, field) in values.iter_mut().zip(fields) {
+            .or_insert_with(|| (vec![Decimal::ZERO; fields.len()], Vec::new()));
+        for (sum, field) in entry.0.iter_mut().zip(fields) {
             *sum += field(row);
         }
+        entry.1.push(index);
     }
     let mut groups: Vec<_> = groups
         .into_iter()
-        .map(|(filter, values)| GroupSummary { filter, values })
+        .map(|(filter, (values, rows))| GroupSummary {
+            filter,
+            values,
+            rows,
+        })
         .collect();
     groups.sort_by(|a, b| {
         if descending {

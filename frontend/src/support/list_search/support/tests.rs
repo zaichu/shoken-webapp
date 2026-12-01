@@ -246,17 +246,21 @@ fn summary_data() -> Vec<Item> {
     .collect()
 }
 const FIELDS: &[fn(&Item) -> Decimal] = &[|r| r.amount, |r| r.tax];
-fn summary(filter: &str, amount: i32, tax: i32) -> GroupSummary {
+fn summary(filter: &str, amount: i32, tax: i32, rows: &[usize]) -> GroupSummary {
     GroupSummary {
         filter: filter.into(),
         values: vec![amount.into(), tax.into()],
+        rows: rows.to_vec(),
     }
 }
 #[test]
 fn groups_month_descending() {
     assert_eq!(
         group_and_summarize(&summary_data(), |r| r.date[..7].into(), FIELDS, true),
-        vec![summary("2023-02", 700, 70), summary("2023-01", 300, 30)]
+        vec![
+            summary("2023-02", 700, 70, &[2, 3]),
+            summary("2023-01", 300, 30, &[0, 1])
+        ]
     );
 }
 #[test]
@@ -266,9 +270,9 @@ fn groups_category() {
     assert_eq!(
         group_and_summarize(&rows, |r| r.category.into(), FIELDS, false),
         vec![
-            summary("A", 300, 30),
-            summary("B", 300, 30),
-            summary("C", 400, 40)
+            summary("A", 300, 30, &[2, 3]),
+            summary("B", 300, 30, &[1]),
+            summary("C", 400, 40, &[0])
         ]
     );
 }
@@ -288,7 +292,7 @@ fn check_group_order(desc: bool, expected: &[&str]) {
     );
     assert_eq!(
         groups.iter().find(|r| r.filter == "A"),
-        Some(&summary("A", 300, 30))
+        Some(&summary("A", 300, 30, &[1, 3]))
     );
     assert_eq!(rows.iter().map(|r| r.date).collect::<Vec<_>>(), original);
 }
@@ -304,6 +308,6 @@ fn groups_input_order_independent_descending() {
 fn groups_search_query() {
     assert_eq!(
         group_and_summarize(&summary_data(), |_| "search".into(), FIELDS, false),
-        vec![summary("search", 1000, 100)]
+        vec![summary("search", 1000, 100, &[0, 1, 2, 3])]
     );
 }

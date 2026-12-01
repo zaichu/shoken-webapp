@@ -431,3 +431,80 @@ fn raw_key_follows_displayed_amounts() {
     assert_ne!(first_fund.raw_key(), second_fund.raw_key());
     assert_ne!(first_fund.summary_amounts(), second_fund.summary_amounts());
 }
+
+#[test]
+fn domestic_table_groups_keep_totals_and_sorted_order() {
+    use crate::features::receipts::filter::ReceiptSortOrder;
+    let row = |id: &str, date: &str, pnl: i64, taxes: i64, net: i64| {
+        ReceiptItem::DomesticStock(
+            serde_json::from_value(serde_json::json!({
+                "id": id,
+                "trade_date": date,
+                "settlement_date": date,
+                "security_code": "9904",
+                "security_name": "架空",
+                "account": "NISA",
+                "shares": 100,
+                "asked_price": 3000.00,
+                "proceeds": 300000.00,
+                "purchase_price": 2500.00,
+                "realized_profit_and_loss": pnl,
+                "taxes": taxes,
+                "realized_profit_and_loss_after_tax": net,
+                "created_at": "2024-06-15T00:00:00Z"
+            }))
+            .expect("domestic stock"),
+        )
+    };
+    let rows = vec![
+        row("a", "2024-06-20", 50000, 10000, 40000),
+        row("b", "2024-06-10", 30000, 6000, 24000),
+        row("c", "2024-05-01", 10000, 2000, 8000),
+    ];
+    let newest =
+        ReceiptsTab::DomesticStock.table_groups(&rows, &rows, "", ReceiptSortOrder::Newest);
+    assert_eq!(
+        newest
+            .iter()
+            .map(|group| group.key.clone())
+            .collect::<Vec<_>>(),
+        ["2024-06", "2024-05"]
+    );
+    assert_eq!(newest[0].rows.len(), 2);
+    assert_eq!(newest[0].row_amounts.len(), 2);
+    let oldest =
+        ReceiptsTab::DomesticStock.table_groups(&rows, &rows, "", ReceiptSortOrder::Oldest);
+    assert_eq!(
+        oldest
+            .iter()
+            .map(|group| group.key.clone())
+            .collect::<Vec<_>>(),
+        ["2024-05", "2024-06"]
+    );
+    for groups in [&newest, &oldest] {
+        for group in groups {
+            let mut sum = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
+            for amount in &group.row_amounts {
+                sum = (sum.0 + amount.0, sum.1 + amount.1, sum.2 + amount.2);
+            }
+            assert_eq!(group.summary_values, [sum.0, sum.1, sum.2]);
+            assert_eq!(group.rows.len(), group.row_amounts.len());
+        }
+        let mut total = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
+        for group in groups {
+            total = (
+                total.0 + group.summary_values[0],
+                total.1 + group.summary_values[1],
+                total.2 + group.summary_values[2],
+            );
+        }
+        assert_eq!(
+            total,
+            (
+                Decimal::from(90000),
+                Decimal::from(18000),
+                Decimal::from(72000)
+            )
+        );
+    }
+}
