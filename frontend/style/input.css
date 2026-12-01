@@ -211,6 +211,7 @@
 @layer base {
   html {
     background: var(--color-page);
+    scrollbar-gutter: stable;
   }
 
   body {
@@ -1362,6 +1363,7 @@
 
   .app-scroll {
     @apply flex min-h-0 flex-1 flex-col overflow-y-auto;
+    scrollbar-gutter: stable;
   }
 
   /* 共通ページ枠の内側の余白。上部ヘッダーと同じ枠で本文を中央寄せする(最大幅は --container-page) */
