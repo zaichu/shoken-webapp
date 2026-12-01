@@ -185,24 +185,50 @@ fn StockContent(
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
     let course_options = Memo::new(|_| Vec::<String>::new());
     let filtered_count = filtered_count(search, search_count);
-    // 集計は絞り込み前の全保有分で求める(検索中も全件のまま)
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let (values, tags) = all_views.with(|views| {
-            summary::stock_summary_values(views, summary_fallback.as_ref(), &dividends.get())
-        });
-        let purchase = summary_fallback
-            .as_ref()
-            .map(|summary| {
-                crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount)
-            })
-            .or_else(|| {
-                all_views.with(|views| {
-                    let total: f64 = views.iter().map(|view| view.purchase).sum();
-                    Some(total)
-                })
+        let filtering = !search.with(AssetSearch::is_empty);
+        if filtering {
+            let (values, tags) = filtered_views
+                .with(|views| summary::stock_summary_values(views, None, &dividends.get()));
+            let purchase = filtered_views.with(|views| {
+                let total: f64 = views.iter().map(|view| view.purchase).sum();
+                Some(total)
             });
-        (values, tags, purchase)
+            (values, tags, purchase)
+        } else {
+            let (values, tags) = all_views.with(|views| {
+                summary::stock_summary_values(views, summary_fallback.as_ref(), &dividends.get())
+            });
+            let purchase = summary_fallback
+                .as_ref()
+                .map(|summary| {
+                    crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount)
+                })
+                .or_else(|| {
+                    all_views.with(|views| {
+                        let total: f64 = views.iter().map(|view| view.purchase).sum();
+                        Some(total)
+                    })
+                });
+            (values, tags, purchase)
+        }
+    });
+    let pending = Memo::new(move |_| {
+        let filtering = !search.with(AssetSearch::is_empty);
+        if filtering {
+            filtered_views.with(|views| {
+                asset_balance::valuation_has_pending(
+                    views.iter().any(|view| view.current_price <= 0.0),
+                    false,
+                )
+            })
+        } else {
+            asset_balance::valuation_has_pending(
+                summary::stock_pending_from_parts(&rows, fallback_totals.as_ref()),
+                false,
+            )
+        }
     });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -210,10 +236,6 @@ fn StockContent(
             {move || {
                 (!empty).then(|| {
                     let (values, tags, purchase) = summary.get();
-                    let pending = asset_balance::valuation_has_pending(
-                        summary::stock_pending_from_parts(&rows, fallback_totals.as_ref()),
-                        false,
-                    );
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
@@ -223,7 +245,7 @@ fn StockContent(
                                 daily_change=values.daily_change
                                 tags=tags
                                 purchase=purchase
-                                        show_pending=pending
+                                        show_pending=pending.get()
                             />
                         </SkeletonSummary>
                         <SkeletonNote filtered=filtered_count />
@@ -326,16 +348,56 @@ fn FundContent(
         search_count.set((next.len(), total_count));
         filtered.set(next);
     });
-    // 集計は絞り込み前の全行で求め、検索中も全保有分を維持する
     let all_views: Vec<_> = resolved.rows.iter().map(fund::fund_view).collect();
-    let (market, purchase, profit, daily) =
-        fund_summary(&all_views, resolved.fallback_totals.as_ref());
-    let profit_rate = profit_rate(profit, purchase);
+    let fallback = resolved.fallback_totals.clone();
+    let summary = Memo::new(move |_| {
+        let filtering = !search.with(AssetSearch::is_empty);
+        if filtering {
+            let views = filtered.get();
+            let (market, purchase, profit, daily) = fund_summary(&views, None);
+            (
+                market,
+                purchase,
+                profit,
+                daily,
+                profit_rate(profit, purchase),
+            )
+        } else {
+            let (market, purchase, profit, daily) = fund_summary(&all_views, fallback.as_ref());
+            (
+                market,
+                purchase,
+                profit,
+                daily,
+                profit_rate(profit, purchase),
+            )
+        }
+    });
     let filtered_count = filtered_count(search, search_count);
     let empty = total_count == 0;
-    let pending = asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved));
+    let pending = Memo::new(move |_| {
+        let filtering = !search.with(AssetSearch::is_empty);
+        if filtering {
+            asset_balance::valuation_has_pending(
+                false,
+                filtered.with(|views| views.iter().any(FundView::nav_pending)),
+            )
+        } else {
+            asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved))
+        }
+    });
     let tags = Memo::new(move |_| {
-        summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+        let filtering = !search.with(AssetSearch::is_empty);
+        if filtering {
+            let views = filtered.get();
+            let maps = dividends.get();
+            let purchase: f64 = views.iter().map(|view| view.purchase).sum();
+            let distributions = summary::filtered_fund_distributions(&views, &maps);
+            summary::fund_summary_tags(distributions, purchase)
+        } else {
+            let (_, purchase, _, _, _) = summary.get();
+            summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+        }
     });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -343,6 +405,7 @@ fn FundContent(
             {move || {
                 (!empty).then(|| {
                     let current_tags = tags.get();
+                    let (market, purchase, profit, daily, profit_rate) = summary.get();
                     view! {
                         <>
                             <SkeletonSummary>
@@ -353,7 +416,7 @@ fn FundContent(
                                     daily_change=daily
                                     tags=current_tags
                                     purchase=Some(purchase)
-                                    show_pending=pending
+                                    show_pending=pending.get()
                                 />
                             </SkeletonSummary>
                             <SkeletonNote filtered=filtered_count />
@@ -513,39 +576,46 @@ fn AllContent(
         search_count.set((next.len(), total_count));
         filtered.set(next);
     });
-    // 集計は両種別を合算。株側は銘柄ごとの現在値評価を使う
     let stock_all_views = store::all_portfolio_views(&stock_rows, lookup, generation);
     let stock_inputs: Vec<ValuationInput> =
         stock_all_views.iter().map(ValuationInput::from).collect();
     let stock_valuation = crate::features::asset_balance::model::portfolio_valuation(&stock_inputs);
     let stock_rows_purchase: f64 = stock_inputs.iter().map(|i| i.total_purchase_amount).sum();
-    let stock_market = stock_fallback.as_ref().map_or_else(
+    let stock_market_full = stock_fallback.as_ref().map_or_else(
         || stock_valuation.market_value.unwrap_or(0.0),
         |summary| crate::features::asset_balance::dec_to_f64(&summary.total_market_value),
     );
-    let stock_purchase = stock_fallback
+    let stock_purchase_full = stock_fallback
         .as_ref()
         .map_or(stock_rows_purchase, |summary| {
             crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount)
         });
-    let stock_daily = stock_fallback
+    let stock_daily_full = stock_fallback
         .as_ref()
         .map(|summary| crate::features::asset_balance::dec_to_f64(&summary.total_daily_change))
         .or_else(|| holdings::stock_daily_change_total(&stock_all_views));
     let fund_rows = fund_resolved.rows.clone();
     let fund_views: Vec<_> = fund_rows.iter().map(fund::fund_view).collect();
-    let (fund_market, fund_purchase, fund_profit, fund_daily) =
+    let (fund_market_full, fund_purchase_full, fund_profit_full, fund_daily_full) =
         fund_summary(&fund_views, fund_resolved.fallback_totals.as_ref());
-    let pending = asset_balance::valuation_has_pending(
+    let stock_profit_full = stock_market_full - stock_purchase_full;
+    let market_full = stock_market_full + fund_market_full;
+    let purchase_full = stock_purchase_full + fund_purchase_full;
+    let profit_full = stock_profit_full + fund_profit_full;
+    let daily_full = combined_daily(stock_daily_full, fund_daily_full);
+    let profit_rate_full = profit_rate(profit_full, purchase_full);
+    let pending_full = asset_balance::valuation_has_pending(
         summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
         summary::fund_has_pending(&fund_resolved),
     );
-    let stock_profit = stock_market - stock_purchase;
-    let market = stock_market + fund_market;
-    let purchase = stock_purchase + fund_purchase;
-    let profit = stock_profit + fund_profit;
-    let daily = combined_daily(stock_daily, fund_daily);
-    let profit_rate = profit_rate(profit, purchase);
+    let kpi_holdings_full: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
+        .iter()
+        .map(|view| crate::features::asset_balance::model::KpiHolding {
+            security_code: view.code.clone(),
+            shares: view.shares,
+            total_purchase_amount: view.purchase,
+        })
+        .collect();
     let empty = total_count == 0;
     let filtered_count = filtered_count(search, search_count);
     let account_options = Memo::new(move |_| {
@@ -554,24 +624,60 @@ fn AllContent(
         all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
-    let tags = Memo::new(move |_| {
-        let kpi_holdings: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
-            .iter()
-            .map(|view| crate::features::asset_balance::model::KpiHolding {
-                security_code: view.code.clone(),
-                shares: view.shares,
-                total_purchase_amount: view.purchase,
-            })
-            .collect();
-        let stock_kpi = crate::features::asset_balance::model::calculate_portfolio_kpi(
-            &kpi_holdings,
-            &dividends.get().per_share,
-        );
-        summary::all_summary_tags(
-            stock_kpi.total_annual_dividends,
-            dividends.get().fund_distributions,
-            purchase,
+    let summary = Memo::new(move |_| {
+        let filtering = !search.with(AssetSearch::is_empty);
+        if !filtering {
+            return (
+                Some(market_full),
+                Some(profit_full),
+                profit_rate_full,
+                daily_full,
+                Some(purchase_full),
+                pending_full,
+            );
+        }
+        let summarized = summary::summarize_unified_rows(&filtered.get());
+        (
+            summarized.market,
+            summarized.profit,
+            summarized.profit_rate,
+            summarized.daily_change,
+            summarized.purchase,
+            summarized.pending,
         )
+    });
+    let tags = Memo::new(move |_| {
+        let filtering = !search.with(AssetSearch::is_empty);
+        if !filtering {
+            let stock_kpi = crate::features::asset_balance::model::calculate_portfolio_kpi(
+                &kpi_holdings_full,
+                &dividends.get().per_share,
+            );
+            return summary::all_summary_tags(
+                stock_kpi.total_annual_dividends,
+                dividends.get().fund_distributions,
+                purchase_full,
+            );
+        }
+        let rows = filtered.get();
+        let mut stock_annual = 0.0;
+        let mut purchase_sum = 0.0;
+        let mut fund_names = Vec::new();
+        for row in &rows {
+            if let Some(purchase) = row.purchase {
+                purchase_sum += purchase;
+            }
+            if let Some(annual) = row.dividend.as_ref().and_then(|dividend| dividend.annual) {
+                stock_annual += annual;
+            }
+            if row.fund_annual.is_some() {
+                fund_names.push(row.name.clone());
+            }
+        }
+        let fund_annual =
+            summary::filtered_unified_fund_distributions(fund_names, &dividends.get());
+        let stock_total = (stock_annual != 0.0).then_some(stock_annual);
+        summary::all_summary_tags(stock_total, fund_annual, purchase_sum)
     });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -579,16 +685,17 @@ fn AllContent(
             {move || {
                 (!empty).then(|| {
                     let current_tags = tags.get();
+                    let (market, profit, profit_rate, daily, purchase, pending) = summary.get();
                     view! {
                         <>
                             <SkeletonSummary>
                                 <AssetSummaryBand
-                                    market=Some(market)
-                                    profit=Some(profit)
+                                    market=market
+                                    profit=profit
                                     profit_rate=profit_rate
                                     daily_change=daily
                                     tags=current_tags
-                                    purchase=Some(purchase)
+                                    purchase=purchase
                                     show_pending=pending
                                 />
                             </SkeletonSummary>
@@ -969,5 +1076,163 @@ mod tests {
             all_band.value,
             crate::features::asset_balance::format::format_amount(12000.0)
         );
+    }
+
+    #[test]
+    fn filtered_stock_summary_matches_filtered_rows() {
+        let owner = Owner::new();
+        owner.with(|| {
+            let mut first = crate::testing::asset_balance::balance_row(9904);
+            first.shares = rust_decimal_macros::dec!(100);
+            first.total_purchase_amount = rust_decimal_macros::dec!(10000);
+            first.current_price = rust_decimal_macros::dec!(100);
+            let mut second = crate::testing::asset_balance::balance_row(9914);
+            second.shares = rust_decimal_macros::dec!(200);
+            second.total_purchase_amount = rust_decimal_macros::dec!(40000);
+            second.current_price = rust_decimal_macros::dec!(200);
+            let rows = [first, second];
+            let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
+            let maps = DividendMaps::default();
+            let (full_values, _) = summary::stock_summary_values(&views, None, &maps);
+            let (filtered_values, _) = summary::stock_summary_values(&views[..1], None, &maps);
+            assert_ne!(full_values.market, filtered_values.market);
+            assert_eq!(filtered_values.market, Some(100.0 * 100.0));
+            let purchase: f64 = views[..1].iter().map(|view| view.purchase).sum();
+            assert_eq!(purchase, 10000.0);
+        });
+    }
+
+    #[test]
+    fn filtered_fund_summary_ignores_fallback() {
+        let rows = [fund_row("100", "10", None), fund_row("300", "-5", None)];
+        let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
+        let fallback = crate::api::dto::FundBalanceSummary {
+            total_market_value: rust_decimal::Decimal::from(9999),
+            total_purchase_amount: rust_decimal::Decimal::from(9999),
+            total_daily_change: rust_decimal::Decimal::ZERO,
+            latest_nav_count: 0,
+            ..Default::default()
+        };
+        let (full_market, _, _, _) = fund_summary(&views, Some(&fallback));
+        assert_eq!(full_market, 9999.0);
+        let (filtered_market, filtered_purchase, _, _) = fund_summary(&views[..1], None);
+        assert_eq!(filtered_market, 100.0);
+        assert_eq!(filtered_purchase, 1000.0);
+    }
+
+    #[test]
+    fn filtered_fund_distributions_sums_only_filtered_views() {
+        let maps = DividendMaps {
+            fund_by_name: std::collections::HashMap::from([
+                (
+                    "架空ファンドA".to_string(),
+                    rust_decimal::Decimal::from(5000),
+                ),
+                (
+                    "架空ファンドB".to_string(),
+                    rust_decimal::Decimal::from(2000),
+                ),
+            ]),
+            ..DividendMaps::default()
+        };
+        let views = ["架空ファンドA", "架空ファンドB"]
+            .iter()
+            .map(|name| fund::fund_view(&fund_row_for(name)))
+            .collect::<Vec<_>>();
+        let full = summary::filtered_fund_distributions(&views, &maps);
+        assert_eq!(full, rust_decimal::Decimal::from(7000));
+        let filtered = summary::filtered_fund_distributions(&views[..1], &maps);
+        assert_eq!(filtered, rust_decimal::Decimal::from(5000));
+        let empty = summary::filtered_fund_distributions(&[], &maps);
+        assert_eq!(empty, rust_decimal::Decimal::ZERO);
+    }
+
+    #[test]
+    fn filtered_fund_distributions_counts_same_name_once() {
+        let maps = DividendMaps {
+            fund_by_name: std::collections::HashMap::from([(
+                "架空ファンドA".to_string(),
+                rust_decimal::Decimal::from(5000),
+            )]),
+            ..DividendMaps::default()
+        };
+        let views = ["架空ファンドA", "架空ファンドA"]
+            .iter()
+            .map(|name| fund::fund_view(&fund_row_for(name)))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            summary::filtered_fund_distributions(&views, &maps),
+            rust_decimal::Decimal::from(5000)
+        );
+        assert_eq!(
+            summary::filtered_unified_fund_distributions(
+                ["架空ファンドA".to_string(), "架空ファンドA".to_string()],
+                &maps
+            ),
+            rust_decimal::Decimal::from(5000)
+        );
+    }
+
+    #[test]
+    fn summarize_unified_rows_matches_visible_totals() {
+        let rows = [
+            asset_columns::UnifiedRow {
+                name: "stock-a".to_string(),
+                kind: labels::DOMESTIC_STOCK,
+                sub: String::new(),
+                code: None,
+                account: None,
+                course: None,
+                quantity: String::new(),
+                day_change: None,
+                day_change_total: Some(100.0),
+                price_as_of: None,
+                date_outlier: false,
+                nav_pending: false,
+                day_change_title: None,
+                market: Some(1000.0),
+                profit: Some(100.0),
+                rate: None,
+                href: None,
+                dividend: None,
+                fund_annual: None,
+                current_price: None,
+                average_price: None,
+                purchase: Some(900.0),
+            },
+            asset_columns::UnifiedRow {
+                name: "fund-a".to_string(),
+                kind: labels::MUTUAL_FUND,
+                sub: String::new(),
+                code: None,
+                account: None,
+                course: None,
+                quantity: String::new(),
+                day_change: None,
+                day_change_total: Some(50.0),
+                price_as_of: None,
+                date_outlier: false,
+                nav_pending: false,
+                day_change_title: None,
+                market: Some(2000.0),
+                profit: Some(200.0),
+                rate: None,
+                href: None,
+                dividend: None,
+                fund_annual: Some(300.0),
+                current_price: None,
+                average_price: None,
+                purchase: Some(1800.0),
+            },
+        ];
+        let summarized = summary::summarize_unified_rows(&rows);
+        assert_eq!(summarized.market, Some(3000.0));
+        assert_eq!(summarized.profit, Some(300.0));
+        assert_eq!(summarized.purchase, Some(2700.0));
+        assert_eq!(summarized.daily_change, Some(150.0));
+        assert!(!summarized.pending);
+        let empty = summary::summarize_unified_rows(&[]);
+        assert_eq!(empty.market, None);
+        assert_eq!(empty.purchase, Some(0.0));
     }
 }
