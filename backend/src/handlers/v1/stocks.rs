@@ -67,7 +67,8 @@ pub async fn search(
     Ok((StatusCode::OK, Json(stock)))
 }
 
-const MAX_CANDIDATES: u16 = 20;
+const MAX_CANDIDATES: u16 = 100;
+const DEFAULT_CANDIDATES: u16 = 20;
 
 #[derive(Deserialize)]
 pub struct StockCandidatesQuery {
@@ -81,10 +82,10 @@ pub struct StockCandidatesQuery {
     operation_id = "v1_stock_search_candidates",
     params(
         ("query" = String, Query, min_length = 1, max_length = 100, description = "銘柄コードの先頭または銘柄名の一部"),
-        ("limit" = Option<u16>, Query, minimum = 1, maximum = 20, description = "候補の表示上限（既定20）")
+        ("limit" = Option<u16>, Query, minimum = 1, maximum = 100, description = "候補の表示上限（既定20）")
     ),
     responses(
-        (status = 200, description = "銘柄コード順の候補と総件数を返す", body = StockCandidates),
+        (status = 200, description = "候補と総件数を返す", body = StockCandidates),
         (status = 400, description = "検索クエリが不正", body = ErrorResponse),
         (status = 429, description = "リクエストが多すぎる", body = ErrorResponse),
     )
@@ -97,7 +98,7 @@ pub async fn search_candidates(
     let Query(params) =
         query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
     validate_query(&params.query).map_err(|errors| invalid_query(&errors))?;
-    let limit = params.limit.unwrap_or(MAX_CANDIDATES);
+    let limit = params.limit.unwrap_or(DEFAULT_CANDIDATES);
     if !(1..=MAX_CANDIDATES).contains(&limit) {
         return Err(ApiError::Validation(format!(
             "limit は1〜{MAX_CANDIDATES}で指定してください"

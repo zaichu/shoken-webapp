@@ -124,7 +124,9 @@ fn search_with(
         async move {
             Ok(match request {
                 super::SearchRequest::Stock(code) => SearchResult::Stock(stock(&code)),
-                super::SearchRequest::Query(query) => SearchResult::Stock(stock(&query)),
+                super::SearchRequest::Query(query, _) | super::SearchRequest::Live(query, _) => {
+                    SearchResult::Stock(stock(&query))
+                }
             })
         }
     })
@@ -147,6 +149,7 @@ fn candidate_response_keeps_items_and_total_without_selecting_a_stock() {
                 })))),
                 has_invalid_code_param: false,
                 last_request: RwSignal::new(None),
+                candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
                 fetch_generation: RwSignal::new(generation),
                 session,
             };
@@ -176,6 +179,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             search: search_with(Some(Ok(SearchResult::Stock(stock("9904"))))),
             has_invalid_code_param: false,
             last_request: RwSignal::new(None),
+            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -198,6 +202,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             }))),
             has_invalid_code_param: false,
             last_request: RwSignal::new(None),
+            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -212,6 +217,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             search: search_with(Some(Err(ApiError::http(404)))),
             has_invalid_code_param: false,
             last_request: RwSignal::new(None),
+            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
             fetch_generation: RwSignal::new(generation),
             session,
         };
@@ -233,7 +239,7 @@ fn candidates_with(codes: &[&str]) -> StockCandidates {
 
 #[test]
 fn single_candidate_jump_only_for_single_item_query_search() {
-    let query_request = super::SearchRequest::Query("架空".to_string());
+    let query_request = super::SearchRequest::Query("架空".to_string(), 20);
     assert_eq!(
         super::single_candidate_code(Some(&query_request), &candidates_with(&["9905"])),
         Some("9905".to_string())
@@ -249,6 +255,11 @@ fn single_candidate_jump_only_for_single_item_query_search() {
     let stock_request = super::SearchRequest::Stock("9905".to_string());
     assert_eq!(
         super::single_candidate_code(Some(&stock_request), &candidates_with(&["9905"])),
+        None
+    );
+    let live_request = super::SearchRequest::Live("架空".to_string(), 20);
+    assert_eq!(
+        super::single_candidate_code(Some(&live_request), &candidates_with(&["9905"])),
         None
     );
     assert_eq!(
