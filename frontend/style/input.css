@@ -506,10 +506,6 @@
     border-radius: 0.75rem;
   }
 
-  .collapsible-card {
-    @apply mb-3 rounded-xl border border-border bg-surface px-4 py-3 max-sm:px-3;
-  }
-
   /* 空状態・案内のカード。ログイン案内・銘柄検索の空状態・ホーム(ログアウト中)が同じ部品を使う */
   .empty-state {
     @apply flex flex-col items-center justify-center rounded-xl border border-border-strong bg-surface px-4 py-8 text-center;

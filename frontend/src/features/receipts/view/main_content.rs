@@ -35,7 +35,6 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
 #[component]
 pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoView {
     let search = store.search;
-    let summary_expanded = RwSignal::new(true);
 
     let dividend_info = (tab == ReceiptsTab::Dividend).then(|| {
         let session = session::use_session();
@@ -177,8 +176,6 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 <SkeletonSummary>
                     <section id="receipts-summary">
                             {move || {
-                                // 銘柄を指定したときは配当情報のカードに置き換える。
-                                // 表示条件と値が揃わないときは帯を出さない
                                 if show_dividend_info.get() {
                                     let Some(info) = dividend_info else {
                                         return ().into_any();
@@ -186,12 +183,16 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                                     let Some(totals) = dividend_totals_val.get() else {
                                         return ().into_any();
                                     };
+                                    let period_text = period
+                                        .get()
+                                        .first()
+                                        .cloned()
+                                        .unwrap_or_default();
                                     view! {
                                         <DividendSummarySection
                                             store=info
                                             totals=totals
-                                            expanded=summary_expanded
-                                            mobile_expanded=store.mobile_summary_expanded
+                                            period=period_text.clone()
                                         />
                                     }
                                         .into_any()

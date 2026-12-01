@@ -37,7 +37,6 @@ fn test_store(
         search: RwSignal::new(ReceiptSearch::default()),
         sort_order: RwSignal::new(ReceiptSortOrder::Newest),
         expanded: RwSignal::new(HashSet::new()),
-        mobile_summary_expanded: RwSignal::new(false),
         expanded_epoch: RwSignal::new(None),
         visited: RwSignal::new(HashSet::new()),
         tabs: RwSignal::new(tabs),

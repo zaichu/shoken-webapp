@@ -12,7 +12,7 @@ cd "$SCRIPT_DIR/.."
 # features/ では <button> / <select> を直書きしない(ui/ の部品を使う)
 RAW_ELEMENT='<button|<select'
 # カード・空状態・開閉・ボタン・バッジのコンポーネントクラスの直書き
-PRIMITIVE_CLASS='(panel-card|login-card|table-card|collapsible-card|empty-state|collapsible-trigger|group-card-trigger|search-submit|login-button|copyable-name|badge-account|badge-code|badge-count|skeleton-table-row)'
+PRIMITIVE_CLASS='(panel-card|login-card|table-card|empty-state|collapsible-trigger|group-card-trigger|search-submit|login-button|copyable-name|badge-account|badge-code|badge-count|skeleton-table-row)'
 # 開閉トリガーは DisclosureToggle(または Button/FieldTrigger の aria_expanded)を使う
 RAW_DISCLOSURE='aria-expanded'
 # features/ ではウェイトを直書きしない(本文・補足は 400=font-normal、ラベル・見出し・金額は

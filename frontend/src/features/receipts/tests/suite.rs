@@ -98,7 +98,6 @@ fn failed_tabs_are_not_fetched_again_in_the_same_generation() {
                 search: RwSignal::new(ReceiptSearch::default()),
                 sort_order: RwSignal::new(ReceiptSortOrder::Newest),
                 expanded: RwSignal::new(HashSet::new()),
-                mobile_summary_expanded: RwSignal::new(false),
                 expanded_epoch: RwSignal::new(None),
                 visited: RwSignal::new(HashSet::from([tab])),
                 tabs,
@@ -143,7 +142,6 @@ fn revisit_refetches_only_visited_settled_tabs() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
@@ -200,7 +198,6 @@ fn revisit_skips_unauthenticated_and_unvisited() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([ReceiptsTab::Dividend])),
             tabs: RwSignal::new(HashMap::new()),
@@ -304,7 +301,6 @@ fn revisit_does_not_dispatch_while_fetch_pending() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
@@ -351,7 +347,6 @@ fn generation_change_resets_search_tab_and_visited() {
             }),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
@@ -419,7 +414,6 @@ fn expanded_state_is_cleared_on_generation_change() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([tab])),
             tabs: RwSignal::new(HashMap::new()),
@@ -430,8 +424,6 @@ fn expanded_state_is_cleared_on_generation_change() {
         store.expanded.update(|set| {
             set.insert("g0".to_string());
         });
-        store.mobile_summary_expanded.set(true);
-
         session.mark_unauthenticated();
         session.user.set(Some(user("bob")));
         store.ensure(tab);
@@ -441,7 +433,6 @@ fn expanded_state_is_cleared_on_generation_change() {
                 .expanded
                 .with_untracked(std::collections::HashSet::is_empty)
         );
-        assert!(!store.mobile_summary_expanded.get_untracked());
     });
 }
 
@@ -459,7 +450,6 @@ fn expanded_state_survives_ensure_in_same_generation() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([tab])),
             tabs: RwSignal::new(HashMap::new()),
@@ -470,11 +460,9 @@ fn expanded_state_survives_ensure_in_same_generation() {
         store.expanded.update(|set| {
             set.insert("g0".to_string());
         });
-        store.mobile_summary_expanded.set(true);
         store.ensure(tab);
 
         assert!(store.expanded.with_untracked(|set| set.contains("g0")));
-        assert!(store.mobile_summary_expanded.get_untracked());
     });
 }
 
@@ -533,7 +521,6 @@ fn refresh_error_returns_entry_for_current_generation_only() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::new()),
@@ -572,7 +559,6 @@ fn ensure_prunes_stale_generation_in_any_state_map() {
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::new()),

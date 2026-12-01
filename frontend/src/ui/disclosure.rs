@@ -51,17 +51,12 @@ fn DisclosureHint(#[prop(into)] expanded: Signal<bool>) -> impl IntoView {
 pub enum DisclosureStyle {
     /// グループ見出し
     GroupCard,
-    /// 見出しの下線についた開閉(集計情報デスクトップ)
-    HeaderFlat,
 }
 
 impl DisclosureStyle {
     const fn class(self) -> &'static str {
         match self {
             Self::GroupCard => "group-card-trigger",
-            Self::HeaderFlat => {
-                "flex w-full items-start justify-between gap-3 border-b border-ink/10 pb-2.5 text-left max-sm:min-h-11 max-sm:items-center"
-            }
         }
     }
 }

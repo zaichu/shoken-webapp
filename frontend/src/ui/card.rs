@@ -7,14 +7,10 @@ use leptos::prelude::*;
 pub enum CardVariant {
     /// フォーム・一覧の外枠
     Panel,
-    /// 開閉つきの帯(section 要素で出す)
-    Collapsible,
     /// 明細カード(スマホの行カード)
     Item,
     /// グループの外枠(月ごとの明細)
     Group,
-    /// 内側のくぼんだ箱(配当情報の小枠)
-    Sunken,
     /// グループのラベル行(開閉なし)
     GroupLabel,
 }
@@ -23,17 +19,11 @@ impl CardVariant {
     fn class(self) -> String {
         let class = match self {
             Self::Panel => "panel-card",
-            Self::Collapsible => "collapsible-card",
             Self::Item => "rounded-lg border border-border-strong bg-surface",
             Self::Group => "overflow-hidden rounded-lg border border-border-subtle",
-            Self::Sunken => "rounded-lg bg-surface-sunken px-4 py-3",
             Self::GroupLabel => "flex min-h-11 items-center rounded-lg bg-surface-raised px-3 py-2",
         };
         class.to_string()
-    }
-
-    const fn section_tag(self) -> bool {
-        matches!(self, Self::Collapsible)
     }
 }
 
@@ -67,14 +57,6 @@ pub fn Card(
             <a href=href class=classes data-testid=testid>
                 {children()}
             </a>
-        }
-        .into_any();
-    }
-    if variant.section_tag() {
-        return view! {
-            <section class=classes data-testid=testid>
-                {children()}
-            </section>
         }
         .into_any();
     }
