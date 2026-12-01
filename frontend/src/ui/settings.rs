@@ -115,11 +115,6 @@ pub fn SettingsDangerRow(
 }
 
 #[component]
-pub fn SettingsNote(#[prop(optional)] after: bool, children: Children) -> impl IntoView {
-    view! { <p class=if after { "pt-2 text-cell text-text-muted" } else { "pb-3 text-cell text-text-muted" }>{children()}</p> }
-}
-
-#[component]
 pub fn SettingsFeedback(message: String, failed: bool) -> impl IntoView {
     let tone = if failed {
         "text-negative"

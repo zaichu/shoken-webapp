@@ -231,26 +231,13 @@ pub(crate) fn DividendInfo(store: DividendInfoStore, totals: DividendTotals) -> 
     view! {
         <div>
             <DividendStatGrid>
-                <DividendStatCard
-                    label=labels::AVERAGE_PRICE
-                    title_hint=true
-                    hint=Some(Signal::derive(move || asset().is_none().then_some(labels::DIVIDEND_BALANCE_HINT)))
-                >
+                <DividendStatCard label=labels::AVERAGE_PRICE>
                     <Amount text=Signal::derive(average_price_text) />
                 </DividendStatCard>
-                <DividendStatCard
-                    label=labels::QUANTITY
-                    title_hint=true
-                    hint=Some(Signal::derive(move || asset().is_none().then_some(labels::DIVIDEND_BALANCE_HINT)))
-                >
+                <DividendStatCard label=labels::QUANTITY>
                     {shares_text}
                 </DividendStatCard>
-                <DividendStatCard
-                    label=labels::PER_SHARE_DIVIDEND
-                    hint=Some(Signal::derive(move || {
-                        (!loading() && per_share().is_none()).then_some(labels::DIVIDEND_AUTO_HINT)
-                    }))
-                >
+                <DividendStatCard label=labels::PER_SHARE_DIVIDEND>
                     <Amount text=Signal::derive(per_share_text) />
                 </DividendStatCard>
             </DividendStatGrid>

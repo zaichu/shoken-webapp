@@ -131,7 +131,7 @@ test('1280px で取得額利回りの見出しと値が切れずに読める', a
 
   const table = page.getByTestId('asset-holdings-table');
   await expect(table).toBeVisible();
-  await expect(page.getByRole('columnheader', { name: '取得額利回り' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /取得額利回り/ })).toBeVisible();
   await expectTableFit(page);
   // 配当の取得中に測ると読み込み表示の幅を測ってしまう
   await expect(table.locator('tbody tr').first().locator('td').last()).toContainText('%');
