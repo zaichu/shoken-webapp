@@ -538,6 +538,12 @@ fn filtered_count_shows_only_numbers() {
 }
 
 #[test]
+fn tab_with_count_shows_label_and_count() {
+    assert_eq!(tab_with_count("すべて", 72), "すべて 72件");
+    assert_eq!(tab_with_count("配当金", 0), "配当金 0件");
+}
+
+#[test]
 fn composition_basis_note_names_total_without_ratio() {
     assert_eq!(composition_basis_note(MARKET_VALUE), "評価額の合計 ");
     assert_eq!(

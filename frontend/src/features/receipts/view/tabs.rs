@@ -28,10 +28,10 @@ pub fn ReceiptsTabButton(
     let slug = tab.slug();
     let suffix = suffix.unwrap_or("");
     let id = format!("tab-{slug}{suffix}");
-    let label = tab.label();
     let selected = store;
     let keyed = store;
     let clicked = store;
+    let counted = store;
     let guard = motion;
     view! {
         <TabButton
@@ -64,7 +64,15 @@ pub fn ReceiptsTabButton(
                 }
             }
         >
-            {label}
+            {move || {
+                let total = match counted.tab_state(tab) {
+                    crate::features::receipts::TabState::Ready(data) => {
+                        Some(data.total.unwrap_or(data.rows.len()))
+                    }
+                    _ => None,
+                };
+                tab.tab_label(total)
+            }}
         </TabButton>
     }
 }

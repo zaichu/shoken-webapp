@@ -260,3 +260,25 @@ fn totals_count_latest_and_pending_and_exclude_pending_change() {
     assert_eq!(totals.pending_nav_count, 2);
     assert!(totals.has_daily_change);
 }
+
+#[test]
+fn tab_totals_sum_stock_and_fund_and_wait_for_both() {
+    assert_eq!(
+        tab_totals(Some(36), Some(36)),
+        [Some(72), Some(36), Some(36)]
+    );
+    assert_eq!(tab_totals(Some(0), Some(5)), [Some(5), Some(0), Some(5)]);
+    assert_eq!(tab_totals(None, Some(5)), [None, None, Some(5)]);
+    assert_eq!(tab_totals(Some(3), None), [None, Some(3), None]);
+    assert_eq!(tab_totals(None, None), [None, None, None]);
+}
+
+#[test]
+fn tab_label_shows_count_only_when_ready() {
+    assert_eq!(AssetKind::All.tab_label(Some(72)), "すべて 72件");
+    assert_eq!(AssetKind::Stock.tab_label(Some(0)), "国内株式 0件");
+    assert_eq!(AssetKind::Fund.tab_label(None), "投資信託");
+    for kind in AssetKind::ALL {
+        assert_eq!(kind.tab_label(None), kind.label());
+    }
+}
