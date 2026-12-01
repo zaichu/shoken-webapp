@@ -13,6 +13,44 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+
+fn search_status_message(
+    candidates: Option<&crate::api::dto::StockCandidates>,
+    stock: Option<&Stock>,
+    is_not_found: bool,
+) -> Option<String> {
+    if let Some(candidates) = candidates {
+        if candidates.items.is_empty() {
+            return Some(labels::count(0));
+        }
+        return Some(labels::count(
+            usize::try_from(candidates.total).unwrap_or(usize::MAX),
+        ));
+    }
+    if stock.is_some() {
+        return Some(labels::count(1));
+    }
+    if is_not_found {
+        return Some(labels::count(0));
+    }
+    None
+}
+
+fn focus_search_result_heading() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Some(document) = window.document() else {
+        return;
+    };
+    let selector = "[data-testid=\"stock-search-result-heading\"], [data-testid=\"stock-candidates-count\"], [data-testid=\"list-load-error\"]";
+    if let Ok(Some(element)) = document.query_selector(selector)
+        && let Ok(heading) = element.dyn_into::<web_sys::HtmlElement>()
+    {
+        let _ = heading.focus();
+    }
+}
 
 #[component]
 pub(crate) fn StockSearchPage() -> impl IntoView {
@@ -290,6 +328,37 @@ fn SearchPageBody(
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
     let on_enter_callback = Callback::new(move |()| on_enter());
+    let status_message = Memo::new(move |_| {
+        search_status_message(
+            stock_search.candidates().as_ref(),
+            stock_search.stock_data().as_ref(),
+            stock_search.is_not_found(),
+        )
+    });
+    Effect::new(move |_| {
+        if loading.get() {
+            return;
+        }
+        // 入力中の逐次検索ではフォーカスを奪わない(確定検索だけ移す)
+        if !matches!(
+            stock_search.last_request.get().as_ref(),
+            Some(super::SearchRequest::Stock(_) | super::SearchRequest::Query(_, _))
+        ) {
+            return;
+        }
+        if let Some(candidates) = stock_search.candidates()
+            && super::single_candidate_code(stock_search.last_request.get().as_ref(), &candidates)
+                .is_some()
+        {
+            return;
+        }
+        let has_result = status_message.get().is_some()
+            || stock_search.error_message().is_some()
+            || stock_search.candidates().is_some();
+        if has_result {
+            gloo_timers::callback::Timeout::new(0, focus_search_result_heading).forget();
+        }
+    });
     view! {
         <stock_search::SearchBar
             stock_code=stock_search.stock_code
@@ -298,6 +367,9 @@ fn SearchPageBody(
             on_enter=on_enter_callback
             on_composing=on_composing
         />
+        <p class="sr-only" role="status" data-testid="stock-search-status">
+            {move || status_message.get().unwrap_or_default()}
+        </p>
         <Show when=move || has_invalid>
             <Alert variant=AlertVariant::Warning>{labels::STOCK_SEARCH_INVALID}</Alert>
         </Show>
@@ -541,7 +613,9 @@ fn FoundBody(
 fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     view! {
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
-        <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
+        <div tabindex="-1" data-testid="stock-search-result-heading">
+            <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
+        </div>
     }
 }
 
