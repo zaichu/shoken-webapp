@@ -20,9 +20,7 @@ pub const DAY_CHANGE_RATE: &str = "前日比(%)";
 pub const TOTAL_ACQUISITION: &str = "取得総額";
 /// 年間予想配当(税引前)(1株配当(会社予想)×保有数。ホーム・資産管理・銘柄検索で共通)
 pub const ANNUAL_EXPECTED_DIVIDEND: &str = "年間予想配当(税引前)";
-/// 年間予想配当の列見出し(PC の表用)。1280 で表がはみ出さないよう1行の
-/// 「年間予想配当」だけを出し、税区分は2行目の補足で確かめられる
-/// (ボタンの読み上げ名は「年間予想配当」。税区分は2行目の補足で確かめられる)
+/// 年間予想配当の列見出しの1行目。税区分は TAX_SUB を2行目に添える
 pub const ANNUAL_DIVIDEND_HEAD: &str = "年間予想配当";
 /// 取得額利回り(資産管理・銘柄検索で共通)
 pub const ACQUISITION_YIELD: &str = "取得額利回り";
