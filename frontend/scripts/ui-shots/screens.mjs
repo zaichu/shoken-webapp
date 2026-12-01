@@ -196,7 +196,7 @@ export const SCREENS = [
     ready: ['[data-testid="receipt-summary-strip"]'],
     prepare: async (page) => {
       const pcInput = page.getByPlaceholder('銘柄名・コード');
-      if (await pcInput.count()) {
+      if (await pcInput.first().isVisible()) {
         await pcInput.first().fill('9901');
       } else {
         await page.getByTestId('receipts-search-sheet-entry').click();
