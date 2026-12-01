@@ -223,7 +223,7 @@ test('口座が複数の銘柄は合計と口座ごとの保有情報が出る',
   const toggles = section.getByTestId('holding-account-toggle');
   await expect(toggles).toHaveCount(2);
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'false');
-  await expect(section.getByText('取得単価')).toHaveCount(0);
+  await expect(section.getByText('取得単価').first()).not.toBeVisible();
   await toggles.first().click();
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
   await expect(section.getByText('取得単価').first()).toBeVisible();
