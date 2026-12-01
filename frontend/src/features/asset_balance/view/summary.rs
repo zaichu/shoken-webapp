@@ -91,7 +91,13 @@ pub(crate) fn stock_summary_values(
         profit_rate: valuation.profit_loss.rate,
         daily_change,
     };
-    let tags = forecast_tags(kpi.total_annual_dividends, kpi.dividend_yield);
+    let tags = if kpi.total_annual_dividends.is_none()
+        && is_stock_views_no_dividend_only(all_views, dividends)
+    {
+        no_dividend_tags()
+    } else {
+        forecast_tags(kpi.total_annual_dividends, kpi.dividend_yield)
+    };
     (values, tags)
 }
 
@@ -118,6 +124,36 @@ pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec
             ),
         },
     ]
+}
+
+pub(crate) fn no_dividend_tags() -> Vec<SummaryTag> {
+    vec![
+        SummaryTag {
+            label: labels::ANNUAL_EXPECTED_DIVIDEND,
+            value: labels::NO_DIVIDEND.to_string(),
+        },
+        SummaryTag {
+            label: labels::ACQUISITION_YIELD,
+            value: labels::NO_DIVIDEND.to_string(),
+        },
+    ]
+}
+
+pub(crate) fn is_stock_views_no_dividend_only(
+    views: &[HoldingView],
+    dividends: &DividendMaps,
+) -> bool {
+    if views.is_empty() || !dividends.responded {
+        return false;
+    }
+    views.iter().all(|view| {
+        holdings::is_no_dividend(&holdings::holding_dividend(
+            &view.code,
+            view.shares,
+            view.average_price,
+            dividends,
+        ))
+    })
 }
 
 pub(crate) fn filtered_fund_distributions(views: &[FundView], maps: &DividendMaps) -> Decimal {
@@ -217,12 +253,31 @@ pub(crate) fn all_summary_tags(
     stock_total: Option<f64>,
     distributions: Decimal,
     purchase: f64,
+    is_no_dividend: bool,
 ) -> Vec<SummaryTag> {
     let total =
         crate::features::dividend_per_share::combine_annual_forecast(stock_total, distributions);
-    let mut tags = forecast_tags(total, forecast_yield(total, purchase));
+    let mut tags = if total.is_none() && is_no_dividend {
+        no_dividend_tags()
+    } else {
+        forecast_tags(total, forecast_yield(total, purchase))
+    };
     tags.push(purchase_summary_tag(purchase));
     tags
+}
+
+pub(crate) fn is_unified_rows_no_dividend_only(
+    rows: &[super::asset_columns::UnifiedRow],
+    dividends: &DividendMaps,
+) -> bool {
+    if rows.is_empty() || !dividends.responded {
+        return false;
+    }
+    if rows.iter().any(|row| row.kind != labels::DOMESTIC_STOCK) {
+        return false;
+    }
+    rows.iter()
+        .all(|row| row.dividend.as_ref().is_some_and(holdings::is_no_dividend))
 }
 
 /// 投資信託・すべてのタブの補助の札(取得総額)
