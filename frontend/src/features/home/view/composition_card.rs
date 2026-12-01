@@ -78,7 +78,7 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                         view! { <ProductDonut products=products /> }.into_any()
                     }}
                     {if !accounts.is_empty() {
-                        view! { <AccountFundBar accounts=accounts /> }.into_any()
+                        view! { <AccountFundBar accounts=accounts total=product_total /> }.into_any()
                     } else {
                         ().into_any()
                     }}
@@ -134,14 +134,11 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
 }
 
 #[component]
-fn AccountFundBar(accounts: Vec<CompositionSlice>) -> impl IntoView {
-    let account_total: f64 = accounts.iter().map(|slice| slice.amount).sum();
-    let amounts: Vec<f64> = accounts.iter().map(|slice| slice.amount).collect();
-    let display = crate::features::asset_balance::largest_remainder_percents(&amounts, 0);
+fn AccountFundBar(accounts: Vec<CompositionSlice>, total: f64) -> impl IntoView {
     let bars = accounts
         .iter()
         .map(|slice| {
-            let width = slice.amount / account_total * 100.0;
+            let width = model::account_share_percent(slice.amount, total);
             let class = account_chart_swatch(&slice.label);
             view! {
                 <span
@@ -154,15 +151,8 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>) -> impl IntoView {
         .collect_view();
     let rows = accounts
         .iter()
-        .enumerate()
-        .map(|(index, slice)| {
-            let pct = display.get(index).copied().unwrap_or_else(|| {
-                if account_total > 0.0 {
-                    slice.amount / account_total * 100.0
-                } else {
-                    0.0
-                }
-            });
+        .map(|slice| {
+            let pct = model::account_share_percent(slice.amount, total);
             view! {
                 <CompositionRow
                     label=slice.label.clone()

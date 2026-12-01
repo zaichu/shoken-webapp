@@ -845,6 +845,13 @@ impl ReceiptsTab {
         self.kind().label
     }
 
+    pub(crate) fn tab_label(self, total: Option<usize>) -> String {
+        total.map_or_else(
+            || self.label().to_string(),
+            |total| labels::tab_with_count(self.label(), total),
+        )
+    }
+
     pub(crate) const fn slug(self) -> &'static str {
         self.kind().slug
     }

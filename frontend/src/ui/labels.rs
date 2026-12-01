@@ -340,6 +340,11 @@ pub fn filtering_count(filtered: usize, total: usize) -> String {
     format!("{} / {}", count(filtered), count(total))
 }
 
+/// タブの件数付き表示(「すべて 36件」)。設計書のタブ(件数付き)用
+pub fn tab_with_count(label: &str, total: usize) -> String {
+    format!("{label} {}", count(total))
+}
+
 /// 一部の基準価額・株価が最新でないときの小さな表示(帯のラベルの横に出す)
 pub const PARTIAL_PENDING_UPDATE: &str = "一部更新待ち";
 
