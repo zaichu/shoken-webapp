@@ -289,6 +289,22 @@ pub fn AssetBalancePage() -> impl IntoView {
     let search = state.search;
     let data_ops = state.data_ops;
     let busy_ops = data_ops;
+    let tab_counts = Memo::new(move |_| {
+        let generation = session.generation.get();
+        let stock = balances.with(|slot| {
+            slot.as_ref()
+                .filter(|(cached, _)| *cached == generation)
+                .and_then(|(_, result)| result.as_ref().ok())
+                .map(|loaded| loaded.total)
+        });
+        let fund = funds.with(|slot| {
+            slot.as_ref()
+                .filter(|(cached, _)| *cached == generation)
+                .and_then(|(_, result)| result.as_ref().ok())
+                .map(|loaded| loaded.total)
+        });
+        fund::tab_totals(stock, fund)
+    });
     let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
         &AssetKind::ALL,
         state.kind.into(),
@@ -345,7 +361,7 @@ pub fn AssetBalancePage() -> impl IntoView {
     let tabs: Children = Box::new(move || {
         view! {
             <SkeletonTabs>
-                <AssetKindTabs kind=state.kind motion=motion suffix="-mobile" />
+                <AssetKindTabs kind=state.kind motion=motion counts=tab_counts suffix="-mobile" />
             </SkeletonTabs>
         }
         .into_any()
@@ -379,7 +395,7 @@ pub fn AssetBalancePage() -> impl IntoView {
         >
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
-                    <AssetKindTabs kind=state.kind motion=motion />
+                    <AssetKindTabs kind=state.kind motion=motion counts=tab_counts />
                 </SkeletonTabs>
             </div>
             {/* 本文: スクロール可能。スマホ幅では横スワイプでタブを切り替える */}

@@ -25,7 +25,7 @@ pub(crate) use holdings::{
 pub(crate) use lookup::{fetch_single_asset_balance, find_by_code};
 pub(crate) use model::{
     KpiHolding, PortfolioKpi, ValuationInput, calculate_portfolio_kpi, holding_valuation,
-    largest_remainder_percents, normalize_display_name, summary_valuation, valuation_has_pending,
+    normalize_display_name, summary_valuation, valuation_has_pending,
 };
 pub(crate) use portfolio::{SortKey, SortOrder, composition_color, composition_fill_class};
 pub(crate) use store::csv::AssetBalanceCsvStore;

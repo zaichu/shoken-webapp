@@ -121,7 +121,7 @@ export const SCREENS = [
     loaded: ['[data-testid="asset-kind-tabs"]'],
     ready: ['[data-testid="asset-merged-table"] tbody tr', '[data-testid="asset-merged-list"] li'],
     prepare: async (page) => {
-      await page.getByRole('tab', { name: 'すべて', exact: true }).click();
+      await page.getByRole('tab', { name: /すべて/ }).click();
     },
     scroll: true,
   },
@@ -132,7 +132,7 @@ export const SCREENS = [
     loaded: ['[data-testid="asset-kind-tabs"]'],
     ready: ['[data-testid="asset-holdings-table"] tbody tr', '[data-testid="asset-holdings-list"] li'],
     prepare: async (page) => {
-      await page.getByRole('tab', { name: '国内株式', exact: true }).click();
+      await page.getByRole('tab', { name: /国内株式/ }).click();
     },
     scroll: true,
   },
@@ -143,14 +143,14 @@ export const SCREENS = [
     loaded: ['[data-testid="asset-kind-tabs"]'],
     ready: ['[data-testid="asset-holdings-table"] tbody tr', '[data-testid="asset-holdings-list"] li'],
     prepare: async (page) => {
-      await page.getByRole('tab', { name: '国内株式', exact: true }).click();
+      await page.getByRole('tab', { name: /国内株式/ }).click();
       await page.getByTestId('asset-compact-row')
         .filter({ hasText: '架空先端産業技術研究開発機構' })
         .getByTestId('asset-row-button').click();
       await page.getByTestId('asset-holding-dialog').waitFor({ state: 'visible' });
     },
     listPrepare: async (page) => {
-      await page.getByRole('tab', { name: '国内株式', exact: true }).click();
+      await page.getByRole('tab', { name: /国内株式/ }).click();
     },
   },
   {
@@ -160,7 +160,7 @@ export const SCREENS = [
     loaded: ['[data-testid="asset-kind-tabs"]'],
     ready: ['[data-testid="asset-fund-table"] tbody tr', '[data-testid="asset-fund-list"] li'],
     prepare: async (page) => {
-      await page.getByRole('tab', { name: '投資信託', exact: true }).click();
+      await page.getByRole('tab', { name: /投資信託/ }).click();
     },
     scroll: true,
   },
@@ -171,14 +171,14 @@ export const SCREENS = [
     loaded: ['[data-testid="asset-kind-tabs"]'],
     ready: ['[data-testid="asset-fund-table"] tbody tr', '[data-testid="asset-fund-list"] li'],
     prepare: async (page) => {
-      await page.getByRole('tab', { name: '投資信託', exact: true }).click();
+      await page.getByRole('tab', { name: /投資信託/ }).click();
       await page.getByTestId('asset-compact-row')
         .filter({ hasText: '架空・世界革新テクノロジー株式インデックスファンド＜購入・換金手数料なし＞' })
         .getByTestId('asset-row-button').click();
       await page.getByTestId('asset-fund-dialog').waitFor({ state: 'visible' });
     },
     listPrepare: async (page) => {
-      await page.getByRole('tab', { name: '投資信託', exact: true }).click();
+      await page.getByRole('tab', { name: /投資信託/ }).click();
     },
   },
   {

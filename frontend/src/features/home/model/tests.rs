@@ -583,6 +583,14 @@ fn account_slices_group_funds_by_account() {
 }
 
 #[test]
+fn account_share_uses_total_not_fund_total() {
+    assert_eq!(account_share_percent(800_000.0, 5_000_000.0), 16.0);
+    assert_eq!(account_share_percent(0.0, 5_000_000.0), 0.0);
+    assert_eq!(account_share_percent(100.0, 0.0), 0.0);
+    assert_eq!(account_share_percent(100.0, -10.0), 0.0);
+}
+
+#[test]
 fn pnl_extremes_pick_top_gains_and_losses() {
     let stocks = vec![
         stock("1", "Gain1", 100, 300, 10_000),  // +20,000

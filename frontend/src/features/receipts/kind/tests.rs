@@ -208,6 +208,26 @@ fn api_summaries_accept_only_the_matching_tab() {
 }
 
 #[test]
+fn tab_label_shows_count_only_when_ready() {
+    for tab in ReceiptsTab::ALL {
+        assert_eq!(tab.tab_label(None), tab.label());
+    }
+    assert_eq!(
+        ReceiptsTab::Dividend.tab_label(Some(33)),
+        format!(
+            "{} {}",
+            ReceiptsTab::Dividend.label(),
+            crate::ui::labels::count(33)
+        )
+    );
+    assert!(
+        ReceiptsTab::DomesticStock
+            .tab_label(Some(0))
+            .contains("0件")
+    );
+}
+
+#[test]
 fn dividend_totals_keeps_signed_amounts_and_empty_totals() {
     let row = |before_tax: i64, taxes: i64, net: i64| {
         ReceiptItem::Dividend(
