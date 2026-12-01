@@ -271,6 +271,17 @@
   }
 }
 
+/* 画面では窓(html・body)をスクロールさせず、本文(main.app-scroll)の1か所だけで流す。
+   overflow: clip は窓のスクロールバーを出さない。プログラムからの窓スクロールまで
+   止めるわけではないため、窓のスクロール領域自体は .app-scroll の relative で延ばさない。
+   印刷は窓で流すため対象外(@media print 側は変えない) */
+@media screen {
+  html,
+  body {
+    overflow: clip;
+  }
+}
+
 /* ダークテーマ。html の data-theme 属性で切り替える(settings.rs の apply_theme)。
    ブランドの青と損益色は保ち、中立の面・文字・罫線を反転させる。
    ink は文字・罫線・フォーカス枠にも使うため明転させ、ink 塗り面の上の文字は
@@ -1384,8 +1395,13 @@
     height: 100dvh;
   }
 
+  /* 本文(main)だけがスクロールする1か所。relative にして中の absolute 配置
+     (行内の sr-only など)の基準をここに留め、窓のスクロール領域を延ばさない。
+     ガターはスクロールバーの有無で本文幅が変わらないように常に確保する */
   .app-scroll {
     @apply flex min-h-0 flex-1 flex-col overflow-y-auto;
+    position: relative;
+    scrollbar-gutter: stable;
   }
 
   /* 共通ページ枠の内側の余白。上部ヘッダーと同じ枠で本文を中央寄せする(最大幅は --container-page) */
