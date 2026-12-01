@@ -274,7 +274,6 @@ fn calendar_forecast_sums_received_and_remaining() {
     assert_eq!(card.received, dec!(0));
     assert_eq!(card.forecast_net, Some(8_000.0));
     assert_eq!(card.progress, Some(0.0));
-    assert_eq!(card.unestimatable_count, 0);
 }
 
 #[test]
@@ -346,12 +345,28 @@ fn calendar_forecast_skips_past_months() {
 }
 
 #[test]
-fn calendar_forecast_marks_new_holdings_unestimatable() {
+fn calendar_forecast_excludes_new_holdings_without_prior() {
     let stocks = vec![stock("2222", "B", 100, 0, 10_000)];
     let maps = maps_with("2222", 50.0, Some(20.0), Some(30.0));
     let card = build_dividend_card(&[], Some(&[]), &stocks, &[], Some(&maps), 1);
     assert_eq!(card.forecast_net, Some(0.0));
-    assert_eq!(card.unestimatable_count, 1);
+}
+
+#[test]
+fn calendar_forecast_excludes_new_holdings_alongside_known() {
+    let stocks = vec![
+        stock("1111", "A", 100, 0, 10_000),
+        stock("2222", "B", 100, 0, 10_000),
+    ];
+    let previous = vec![
+        dividend_for("1111", "国内株式", "A", "2025-06-10", 2400, 3000, 600),
+        dividend_for("1111", "国内株式", "A", "2025-12-10", 5600, 7000, 1400),
+    ];
+    let mut maps = maps_with("1111", 100.0, Some(30.0), Some(70.0));
+    maps.per_share.insert("2222".to_string(), 50.0);
+    maps.status.insert("2222".to_string(), "ok".to_string());
+    let card = build_dividend_card(&[], Some(&previous), &stocks, &[], Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(8_000.0));
 }
 
 #[test]
@@ -457,7 +472,6 @@ fn calendar_forecast_funds_use_prior_same_month() {
         1,
     );
     assert_eq!(card.forecast_net, Some(6_400.0));
-    assert_eq!(card.unestimatable_count, 0);
 }
 
 #[test]
@@ -508,7 +522,7 @@ fn calendar_forecast_funds_skip_received_months() {
 }
 
 #[test]
-fn calendar_forecast_funds_new_without_prior_are_unestimatable() {
+fn calendar_forecast_funds_new_without_prior_are_excluded() {
     let funds = vec![fund("新しいファンド", "特定", 100_000, 0)];
     let card = build_dividend_card(
         &[],
@@ -522,7 +536,6 @@ fn calendar_forecast_funds_new_without_prior_are_unestimatable() {
         1,
     );
     assert_eq!(card.forecast_net, Some(0.0));
-    assert_eq!(card.unestimatable_count, 1);
 }
 
 #[test]

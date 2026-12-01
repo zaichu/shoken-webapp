@@ -1006,18 +1006,6 @@ pub fn home_forecast(forecast: &str) -> String {
     format!("/ {HOME_FORECAST_NAME} {forecast}")
 }
 
-/// ホーム: 配当データの遅れの注記(無料プランは約12週遅れ)
-pub const HOME_DIVIDEND_DELAY_NOTE: &str =
-    "無料の配当データは約12週遅れのため、直近の予想の修正が遅れて反映されることがあります";
-
-/// ホーム: 前年の入金が無いため見積もれない銘柄の件数の注記
-pub fn home_unestimatable_note(unestimatable: usize) -> String {
-    format!(
-        "前年の入金が無いため見積もれない銘柄が{}あります",
-        count(unestimatable)
-    )
-}
-
 /// ホーム: 累計グラフの凡例名(「2026年(累計)」)
 pub fn cumulative_year_label(year: u32) -> String {
     format!("{year}年(累計)")
