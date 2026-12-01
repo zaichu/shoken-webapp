@@ -95,41 +95,9 @@ fn emit_db_rtt(statement: &'static str, elapsed_ms: u64, context: DbRttContext) 
     tracing::warn!("{line}");
 }
 
-/// 問い合わせ1回の往復時間の計測。wasm では Instant が未対応のため
-/// epoch ミリ秒で保持する(CronTimer・BulkTimer と同じ方式)
-pub(crate) struct DbTimer {
-    #[cfg(not(target_arch = "wasm32"))]
-    start: std::time::Instant,
-    #[cfg(target_arch = "wasm32")]
-    start_ms: u64,
-}
+pub(crate) type DbTimer = crate::cron_log::ElapsedTimer;
 
-impl DbTimer {
-    pub(crate) fn start() -> Self {
-        Self {
-            #[cfg(not(target_arch = "wasm32"))]
-            start: std::time::Instant::now(),
-            #[cfg(target_arch = "wasm32")]
-            start_ms: worker::Date::now().as_millis(),
-        }
-    }
-
-    fn elapsed_ms(&self) -> u64 {
-        #[cfg(not(target_arch = "wasm32"))]
-        return self
-            .start
-            .elapsed()
-            .as_millis()
-            .try_into()
-            .unwrap_or(u64::MAX);
-        #[cfg(target_arch = "wasm32")]
-        return worker::Date::now()
-            .as_millis()
-            .saturating_sub(self.start_ms);
-    }
-
-    /// 計測の唯一の出口。`Executor` の各実装は問い合わせの前後で
-    /// この関数を通すだけで、SQL 本文等を含めず計測する
+impl crate::cron_log::ElapsedTimer {
     pub(crate) fn finish(self, statement: &'static str, sample_every: u64, context: DbRttContext) {
         if !should_emit_rtt(sample_every) {
             return;
@@ -194,5 +162,12 @@ mod tests {
             DbRttContext::new(DbRttOrigin::Fetch, Some("user input")).colo,
             None
         );
+    }
+
+    #[test]
+    fn db_timer_elapsed_is_bounded_and_disabled_sampling_skips_emit() {
+        let timer = DbTimer::start();
+        assert!(timer.elapsed_ms() < 60_000);
+        DbTimer::start().finish("SELECT", 0, DbRttContext::new(DbRttOrigin::Fetch, None));
     }
 }

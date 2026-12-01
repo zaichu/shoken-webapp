@@ -202,15 +202,14 @@ UNION ALL
 SELECT pg_catalog.format('db_stats_monitor %s', public.db_stats_monitor_counts_v2())
 ";
 
-/// BulkTimer と同じ方式の計測。wasm では Instant が未対応のため epoch ミリ秒で保持する
-pub struct CronTimer {
+pub struct ElapsedTimer {
     #[cfg(not(target_arch = "wasm32"))]
     start: std::time::Instant,
     #[cfg(target_arch = "wasm32")]
     start_ms: u64,
 }
 
-impl CronTimer {
+impl ElapsedTimer {
     pub fn start() -> Self {
         Self {
             #[cfg(not(target_arch = "wasm32"))]
@@ -234,6 +233,8 @@ impl CronTimer {
             .saturating_sub(self.start_ms);
     }
 }
+
+pub type CronTimer = ElapsedTimer;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
@@ -354,6 +355,12 @@ mod tests {
     #[test]
     fn timer_elapsed_is_bounded() {
         let timer = CronTimer::start();
+        assert!(timer.elapsed_ms() < 60_000);
+    }
+
+    #[test]
+    fn elapsed_timer_alias_measures_time() {
+        let timer = ElapsedTimer::start();
         assert!(timer.elapsed_ms() < 60_000);
     }
 

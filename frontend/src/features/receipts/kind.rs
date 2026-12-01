@@ -658,12 +658,16 @@ fn summarize_groups(
     )
     .into_iter()
     .map(|summary| {
-        let group_rows = sorted
+        let rows = summary
+            .rows
             .iter()
-            .filter(|row| key(row) == summary.filter)
-            .collect::<Vec<_>>();
-        let rows = group_rows.iter().map(|row| row_tuple(row)).collect();
-        let row_amounts = group_rows.iter().map(|row| row.summary_amounts()).collect();
+            .map(|index| row_tuple(&sorted[*index]))
+            .collect();
+        let row_amounts = summary
+            .rows
+            .iter()
+            .map(|index| sorted[*index].summary_amounts())
+            .collect();
         TableGroup {
             key: summary.filter.clone(),
             label: group_label(&summary.filter),
