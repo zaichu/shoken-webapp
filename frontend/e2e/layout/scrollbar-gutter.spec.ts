@@ -3,6 +3,8 @@ import { expect, test, json, paginated, mockSession } from '../support/test';
 // 国内株式(32件で縦スクロールが出る)と投資信託(1件で出ない)を行き来しても、
 // 本文の左端が動かない。中央寄せの本文幅がスクロールバーの有無で変わると
 // 見出し・タブ・帯・表が左右にずれるため、.app-scroll に scrollbar-gutter: stable を置く。
+// 縦にスクロールするのは .app-scroll だけにし、窓(html・body)はスクロールさせない
+// (右端のスクロールバーとガターが2本並ばないようにする)。
 
 const STOCKS = Array.from({ length: 32 }, (_, i) => ({
   id: `asset-balance-${i + 1}`,
@@ -62,12 +64,34 @@ test('スクロールバーの有無で行が違っても本文の左端が動�
   });
   expect(gutter, '.app-scroll はスクロールバーの幅を常に確保する').toBe('stable');
 
-  const tall = await page.evaluate(() => {
-    const scroller = document.querySelector<HTMLElement>('.app-scroll')!;
-    const frame = document.querySelector<HTMLElement>('.page-frame')!;
-    return frame.scrollHeight > scroller.clientHeight;
-  });
-  expect(tall, '国内株式の本文は画面より高い').toBe(true);
+  // 右端のスクロールバー(とガター)は1か所だけにする。窓(html・body)側には置かず、
+  // 画面では窓自体をスクロールさせない(本文 main(.app-scroll) の1か所だけで流す)
+  const rootGutter = await page.evaluate(
+    () => getComputedStyle(document.documentElement).scrollbarGutter,
+  );
+  expect(rootGutter, '窓側にガターを取らない').toBe('auto');
+  const rootOverflow = await page.evaluate(() => ({
+    html: getComputedStyle(document.documentElement).overflowY,
+    body: getComputedStyle(document.body).overflowY,
+  }));
+  expect(rootOverflow.html, '窓(html)はスクロールさせない').toBe('clip');
+  expect(rootOverflow.body, 'body はスクロールさせない').toBe('clip');
+
+  // 縦にスクロールするのは .app-scroll だけ
+  const scrolled = async () =>
+    page.evaluate(() => {
+      const scroller = document.querySelector<HTMLElement>('.app-scroll')!;
+      const frame = document.querySelector<HTMLElement>('.page-frame')!;
+      const over = (element: HTMLElement) =>
+        element.scrollHeight > element.clientHeight + 1;
+      return {
+        tall: frame.scrollHeight > scroller.clientHeight,
+        appScroll: over(scroller),
+      };
+    });
+  const long = await scrolled();
+  expect(long.tall, '国内株式の本文は画面より高い').toBe(true);
+  expect(long.appScroll, '長いページは .app-scroll がスクロールする').toBe(true);
 
   const heading = page.getByRole('heading', { name: '資産管理' });
   const before = await heading.boundingBox();
@@ -82,6 +106,17 @@ test('スクロールバーの有無で行が違っても本文の左端が動�
     return frame.scrollHeight <= scroller.clientHeight + 1;
   });
   expect(short, '投資信託の本文は画面に収まる').toBe(true);
+
+  // 短いページはフッター分だけしかはみ出さない。本文の幅は変わらない
+  const shortRange = await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>('.app-scroll')!;
+    const footer = document.querySelector<HTMLElement>('.app-scroll > footer')!;
+    return scroller.scrollHeight - scroller.clientHeight - footer.offsetHeight;
+  });
+  expect(
+    shortRange,
+    '短いページのはみ出しはフッター分だけ(本文の幅は変わらない)',
+  ).toBeLessThanOrEqual(1);
 
   const after = await heading.boundingBox();
   expect(after).not.toBeNull();
