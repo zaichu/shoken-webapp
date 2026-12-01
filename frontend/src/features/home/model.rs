@@ -423,6 +423,15 @@ pub(crate) fn account_slices(funds: &[FundBalance]) -> Vec<CompositionSlice> {
     slices
 }
 
+/// 口座別の割合の基準は上の合計(全体)にする。投信の中の割合では合計の直下に並んで読み違えるため
+pub(crate) fn account_share_percent(amount: f64, total: f64) -> f64 {
+    if total <= 0.0 {
+        0.0
+    } else {
+        amount / total * 100.0
+    }
+}
+
 /// 含み損益ランキングの1行(株式・ファンド共通)
 #[derive(Clone)]
 pub(crate) struct HoldingPnl {

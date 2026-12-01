@@ -21,6 +21,7 @@ const fn tab_id(kind: AssetKind) -> &'static str {
 pub(crate) fn AssetKindTabs(
     kind: RwSignal<AssetKind>,
     motion: SwipeMotion,
+    counts: Memo<[Option<usize>; 3]>,
     #[prop(optional)] suffix: Option<&'static str>,
 ) -> impl IntoView {
     let suffix = suffix.unwrap_or("");
@@ -51,7 +52,8 @@ pub(crate) fn AssetKindTabs(
         >
             {AssetKind::ALL
                 .into_iter()
-                .map(|item| {
+                .enumerate()
+                .map(|(index, item)| {
                     let selected = move || kind.get() == item;
                     let keyed = kind;
                     let clicked = kind;
@@ -91,7 +93,7 @@ pub(crate) fn AssetKindTabs(
                                 }
                             }
                         >
-                            {item.label()}
+                            {move || item.tab_label(counts.get()[index])}
                         </TabButton>
                     }
                 })

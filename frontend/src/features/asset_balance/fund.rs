@@ -49,6 +49,14 @@ impl AssetKind {
         }
     }
 
+    /// タブの件数付き表示。件数が未確定(読み込み中・取得失敗)のときは件数を付けない
+    pub(crate) fn tab_label(self, total: Option<usize>) -> String {
+        total.map_or_else(
+            || self.label().to_string(),
+            |total| labels::tab_with_count(self.label(), total),
+        )
+    }
+
     /// 開いている URL の `?tab=` が有効なときだけタブを返す。
     /// 再読み込み・共有・戻る/進むで同じタブを開くために使う
     pub(crate) fn url_kind() -> Option<Self> {
@@ -179,6 +187,15 @@ pub(crate) fn text_only_search(search: &AssetSearch) -> AssetSearch {
         text: search.text.clone(),
         ..Default::default()
     }
+}
+
+/// タブの件数(すべて/国内株式/投資信託の順)。片方でも未確定なら全体は未確定にする
+pub(crate) const fn tab_totals(stock: Option<usize>, fund: Option<usize>) -> [Option<usize>; 3] {
+    let all = match (stock, fund) {
+        (Some(stock), Some(fund)) => Some(stock + fund),
+        _ => None,
+    };
+    [all, stock, fund]
 }
 
 /// ファンド名・口座の部分一致と、口座・分配金コースの選択条件で絞る

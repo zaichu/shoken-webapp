@@ -308,8 +308,8 @@ test('取引明細の3タブに moderate 以上の WCAG 違反がない', async 
     await page.waitForLoadState('networkidle');
     for (const tab of tabs) {
       // 見えている側のタブを押す(スマホは集計の下、PC はページ上部)
-      await page.getByRole('tab', { name: tab.label, exact: true }).click();
-      await expect(page.getByRole('tab', { name: tab.label, exact: true })).toHaveAttribute('aria-selected', 'true');
+      await page.getByRole('tab', { name: tab.label }).click();
+      await expect(page.getByRole('tab', { name: tab.label })).toHaveAttribute('aria-selected', 'true');
       await expect(
         page
           .locator(`#tabpanel-${tab.id.replace('tab-', '')}`)
@@ -595,9 +595,9 @@ async function assertTargetSize(
       '取引明細(国内株式)',
       async () => {
         // 見えている側のタブを押す(スマホは集計の下、PC はページ上部)
-        await page.getByRole('tab', { name: '国内株式', exact: true }).click();
+        await page.getByRole('tab', { name: '国内株式' }).click();
         await expect(
-          page.getByRole('tab', { name: '国内株式', exact: true }),
+          page.getByRole('tab', { name: '国内株式' }),
         ).toHaveAttribute('aria-selected', 'true');
         await expect(
           page.getByText(NEGATIVE_DOMESTIC_ROW.security_name).filter({ visible: true }).first(),
