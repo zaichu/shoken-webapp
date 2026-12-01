@@ -740,7 +740,8 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
 
   const price = page.getByTestId('stock-price');
   await expect(price.getByText('現在値')).toBeVisible();
-  await expect(price.getByText('株価')).toBeVisible();
+  await expect(price.getByText('(2026/10/20 時点)')).toBeVisible();
+  await expect(price.getByText('株価')).toHaveCount(0);
   await expect(price.getByText('—')).toHaveCount(0);
 });
 

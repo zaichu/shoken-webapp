@@ -179,7 +179,7 @@ pub(crate) struct HoldingTilesData {
     pub(crate) yield_negative: bool,
     pub(crate) yield_positive: bool,
     pub(crate) account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか。合計だけに出し、口座ごとには出さない
+    /// 銘柄共通の項目(現在値・1株配当)を出すか。合計だけに出し、口座ごとには出さない
     pub(crate) show_common: bool,
 }
 
@@ -275,7 +275,7 @@ struct TileInput<'a> {
     purchase: f64,
     maps: &'a DividendMaps,
     account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか
+    /// 銘柄共通の項目(現在値・1株配当)を出すか
     show_common: bool,
 }
 

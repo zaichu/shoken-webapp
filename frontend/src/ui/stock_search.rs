@@ -1,4 +1,5 @@
 use crate::ui::amount::{self, Amount, AmountKind};
+use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
@@ -132,7 +133,7 @@ pub fn StockInfoCard(
                         <h2
                             tabindex="-1"
                             data-testid="stock-search-result-heading"
-                            class="min-w-0 flex-1 break-words text-subhero font-bold leading-tight"
+                            class="min-w-0 flex-1 break-words text-subhero font-bold leading-tight focus:outline-none"
                         >
                             {name}
                         </h2>
@@ -141,7 +142,7 @@ pub fn StockInfoCard(
                 </div>
                 <div>
                     <dl
-                        class="grid grid-cols-2 gap-px bg-fill text-body lg:grid-cols-4"
+                        class="grid grid-cols-1 gap-px bg-fill text-body"
                         data-testid="stock-price"
                     >
                         <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
@@ -149,7 +150,10 @@ pub fn StockInfoCard(
                                 {labels::CURRENT_PRICE}
                             </dt>
                             <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
-                                <amount::Amount text=current_price />
+                                <span class="flex flex-wrap items-baseline gap-x-1">
+                                    <amount::Amount text=current_price />
+                                    <DayChangeNote text=format!("({price_as_of})") />
+                                </span>
                                 <span class="mt-1 block">
                                     <amount::Amount
                                         kind=amount::AmountKind::Delta
@@ -158,14 +162,6 @@ pub fn StockInfoCard(
                                         positive=day_positive
                                     />
                                 </span>
-                            </dd>
-                        </div>
-                        <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
-                            <dt class="text-cell font-bold text-text-muted">
-                                {labels::STOCK_PRICE}
-                            </dt>
-                            <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
-                                {price_as_of}
                             </dd>
                         </div>
                     </dl>

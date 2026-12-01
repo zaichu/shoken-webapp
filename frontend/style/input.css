@@ -238,6 +238,12 @@
     @apply outline-2 outline-info-focus outline-offset-2;
   }
 
+  /* プログラムで移すフォーカス(tabindex=-1)は見た目の枠を出さない。
+     Tab 順には入らないためキーボード操作の手がかりにはならない */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 24%, transparent);
   }
