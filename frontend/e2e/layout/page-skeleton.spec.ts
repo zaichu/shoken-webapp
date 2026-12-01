@@ -258,14 +258,17 @@ test.describe('資産管理と取引明細のページの骨格', () => {
 
     await page.goto('/assetbalance?tab=stock');
     await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    // 資産管理の件数は条件の行の右だけに出す(帯の下には出さない)
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 2件');
 
     await page.getByTestId('asset-search-input-pc').fill('精密');
-    await expect(page.getByTestId('page-filtering-count')).toBeVisible();
-    await expect(page.getByTestId('page-filtering-count')).toContainText('1件 / 2件');
+    await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('asset-search-count')).toContainText('1件 / 2件');
 
     await page.getByTestId('asset-search-clear').click();
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
+    await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 2件');
 
     await page.goto('/receipts');
     await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
