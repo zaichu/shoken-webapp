@@ -63,12 +63,11 @@ fn candidates(total: u64, truncated: bool, codes: &[&str]) -> crate::api::dto::S
 }
 
 #[test]
-fn status_announces_truncated_candidates_with_visible_message() {
+fn status_announces_truncated_candidates_with_total_count() {
     let message =
         super::search_status_message(Some(&candidates(25, true, &["9905", "9906"])), None, false)
             .unwrap();
-    assert!(message.contains("25"));
-    assert!(message.contains("2"));
+    assert_eq!(message, crate::ui::labels::count(25));
 }
 
 #[test]
@@ -76,23 +75,22 @@ fn status_announces_plain_count_for_short_candidate_list() {
     let message =
         super::search_status_message(Some(&candidates(2, false, &["9905", "9906"])), None, false)
             .unwrap();
-    assert!(message.contains("2"));
+    assert_eq!(message, crate::ui::labels::count(2));
 }
 
 #[test]
-fn status_announces_single_stock_with_name_and_code() {
+fn status_announces_single_stock_as_one_result() {
     let found = stock("9905", "架空ゲーム");
     let message = super::search_status_message(None, Some(&found), false).unwrap();
-    assert!(message.contains("架空ゲーム"));
-    assert!(message.contains("9905"));
+    assert_eq!(message, crate::ui::labels::count(1));
 }
 
 #[test]
 fn status_announces_not_found_and_stays_silent_without_results() {
     let message = super::search_status_message(None, None, true).unwrap();
-    assert!(!message.is_empty());
+    assert_eq!(message, crate::ui::labels::count(0));
     let empty_candidates =
         super::search_status_message(Some(&candidates(0, false, &[])), None, false).unwrap();
-    assert!(!empty_candidates.is_empty());
+    assert_eq!(empty_candidates, crate::ui::labels::count(0));
     assert!(super::search_status_message(None, None, false).is_none());
 }

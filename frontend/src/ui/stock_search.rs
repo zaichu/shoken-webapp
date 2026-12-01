@@ -99,13 +99,11 @@ pub fn BalanceError(
 #[component]
 pub fn EmptySearch(title: &'static str) -> impl IntoView {
     view! {
-        <div tabindex="-1" data-testid="stock-search-result-heading">
-            <empty_state::EmptyState
-                class="py-10"
-                title=title
-                icon=EmptyStateIcon::Search
-            />
-        </div>
+        <empty_state::EmptyState
+            class="py-10"
+            title=title
+            icon=EmptyStateIcon::Search
+        />
     }
 }
 

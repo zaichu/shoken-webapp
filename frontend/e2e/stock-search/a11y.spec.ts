@@ -75,7 +75,7 @@ test('ボタンの検索後は結果の見出しにフォーカスが移る', as
 
   const heading = page.getByTestId('stock-search-result-heading');
   await expect(heading).toBeFocused();
-  await expect(page.getByTestId('stock-search-status')).toContainText('架空ゲーム');
+  await expect(page.getByTestId('stock-search-status')).toContainText('1件');
 });
 
 test('キーボードのEnterでも結果の見出しにフォーカスが移る', async ({ page }) => {
@@ -143,7 +143,5 @@ test('該当なしでも見出しにフォーカスが移り件数が伝わる',
 
   const heading = page.getByTestId('stock-search-result-heading');
   await expect(heading).toBeFocused();
-  await expect(page.getByTestId('stock-search-status')).toContainText(
-    '該当する銘柄が見つかりませんでした',
-  );
+  await expect(page.getByTestId('stock-search-status')).toContainText('0件');
 });

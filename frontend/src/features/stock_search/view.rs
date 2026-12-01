@@ -22,27 +22,19 @@ fn search_status_message(
     stock: Option<&Stock>,
     is_not_found: bool,
 ) -> Option<String> {
-    if let Some(candidates) = candidates
-        && !candidates.items.is_empty()
-    {
-        if candidates.truncated {
-            return Some(labels::stock_search_truncated(
-                candidates.total,
-                candidates.items.len(),
-            ));
+    if let Some(candidates) = candidates {
+        if candidates.items.is_empty() {
+            return Some(labels::count(0));
         }
         return Some(labels::count(
             usize::try_from(candidates.total).unwrap_or(usize::MAX),
         ));
     }
-    if let Some(stock) = stock {
-        return Some(labels::stock_search_single_result_announcement(
-            &stock.name,
-            &stock.code,
-        ));
+    if stock.is_some() {
+        return Some(labels::count(1));
     }
-    if candidates.is_some() || is_not_found {
-        return Some(labels::STOCK_SEARCH_NOT_FOUND_TITLE.to_string());
+    if is_not_found {
+        return Some(labels::count(0));
     }
     None
 }
@@ -478,7 +470,9 @@ fn FoundBody(
 fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     view! {
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
-        <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
+        <div tabindex="-1" data-testid="stock-search-result-heading">
+            <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
+        </div>
     }
 }
 
