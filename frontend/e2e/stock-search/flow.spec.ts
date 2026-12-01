@@ -9,6 +9,9 @@ const MOCK_STOCK = {
   industry_category_33: '情報・通信業',
   industry_category_17: '情報通信・サービスその他',
   size_category: 'TOPIX Large70',
+  current_price: 2600,
+  prev_close: 2550,
+  price_as_of: '2026-10-20',
 };
 
 const ROUTES = {
@@ -532,6 +535,9 @@ const MOCK_STOCK_2 = {
   industry_category_33: '電気機器',
   industry_category_17: '情報通信・サービスその他',
   size_category: 'TOPIX Large70',
+  current_price: 1980.5,
+  prev_close: 2000,
+  price_as_of: '2026-10-20',
 };
 
 async function setupTwoStockMocks(page: Page) {
@@ -656,4 +662,59 @@ test('候補が1件だけのクエリURLを直接開くと結果に置き換わ�
   await page.goto('/search?query=%E6%9E%B6%E7%A9%BA%E3%82%A8%E3%83%AC%E3%82%AF%E3%83%88%E3%83%AD%E3%83%8B%E3%82%AF%E3%82%B9');
   await expect(page).toHaveURL('/search?code=9906');
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
+});
+
+test('持っていない銘柄でも見出しに現在値と前日比が出る', async ({ page }) => {
+  await setupHoldingMocks(page, []);
+
+  await page.goto('/search?code=9905');
+  await expect(page.getByText('架空ゲーム')).toBeVisible();
+
+  const price = page.getByTestId('stock-price');
+  await expect(price.getByText('現在値')).toBeVisible();
+  await expect(price.getByText('株価')).toBeVisible();
+  await expect(price.getByText('—')).toHaveCount(0);
+});
+
+test('持っている銘柄は見出しと保有情報の両方に現在値が出る', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+
+  await page.goto('/search?code=9905');
+  await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
+
+  const price = page.getByTestId('stock-price');
+  await expect(price.getByText('現在値')).toBeVisible();
+  const section = page.getByLabel('保有情報', { exact: true });
+  await expect(section.getByText('現在値')).toBeVisible();
+});
+
+test('株価がない銘柄は見出しに取得不能と出る', async ({ page }) => {
+  await mockSession(page);
+  await page.route(ROUTES.stock, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ...MOCK_STOCK, current_price: null, prev_close: null, price_as_of: null }),
+    }),
+  );
+  await page.route(ASSET_ROUTES.assetBalances, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: [], total: 0, page: 1, per_page: 0 }),
+    }),
+  );
+  await page.route(ASSET_ROUTES.dividendBatch, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
+  );
+
+  await page.goto('/search?code=9905');
+  const price = page.getByTestId('stock-price');
+  await expect(price.getByText('現在値')).toBeVisible();
+  await expect(price.getByText('—').first()).toBeVisible();
+  await expect(price.getByText('取得できません')).toBeVisible();
 });

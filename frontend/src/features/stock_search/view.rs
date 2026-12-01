@@ -365,9 +365,22 @@ fn BalanceFailedBody(
         {stock.map(|stock| {
             let name = super::holding::stock_display_name(&stock);
             let meta = super::holding::stock_meta(&stock);
+            let price = super::holding::stock_price_display(&stock);
             let links = super::holding::stock_link_urls(&stock.code);
             let code = stock.code;
-            view! { <stock_search::StockInfoCard name=name code=code meta=meta links=links /> }
+            view! {
+                <stock_search::StockInfoCard
+                    name=name
+                    code=code
+                    meta=meta
+                    current_price=price.current
+                    day_change=price.day_change
+                    day_negative=price.day_negative
+                    day_positive=price.day_positive
+                    price_as_of=price.as_of
+                    links=links
+                />
+            }
         })}
     }
 }
@@ -380,10 +393,21 @@ fn FoundBody(
 ) -> impl IntoView {
     let name = super::holding::stock_display_name(&stock);
     let meta = super::holding::stock_meta(&stock);
+    let price = super::holding::stock_price_display(&stock);
     let links = super::holding::stock_link_urls(&stock.code);
     let code = stock.code;
     view! {
-        <stock_search::StockInfoCard name=name code=code meta=meta links=links />
+        <stock_search::StockInfoCard
+            name=name
+            code=code
+            meta=meta
+            current_price=price.current
+            day_change=price.day_change
+            day_negative=price.day_negative
+            day_positive=price.day_positive
+            price_as_of=price.as_of
+            links=links
+        />
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
     }
 }

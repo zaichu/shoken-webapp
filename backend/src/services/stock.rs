@@ -45,11 +45,13 @@ pub async fn search_candidates(
     let code_pattern = format!("{}%", search_filters::escape_like_literal(query));
     let name_pattern = format!("%{}%", search_filters::escape_like_literal(&name));
     let rows = crate::db::query_as::<CountedStock>(
-        r#"SELECT date, code, name, market_category, industry_category_33, industry_category_17,
-                  size_category, count(*) OVER () AS total
-           FROM stock
-           WHERE code LIKE $1 ESCAPE '\' OR name ILIKE $2 ESCAPE '\'
-           ORDER BY code LIMIT $3"#,
+        r#"SELECT s.date, s.code, s.name, s.market_category, s.industry_category_33, s.industry_category_17,
+                  s.size_category,
+                  CASE WHEN sp.price_as_of IS NOT NULL THEN sp.current_price ELSE NULL END AS current_price,
+                  sp.prev_close, sp.price_as_of, count(*) OVER () AS total
+           FROM stock s LEFT JOIN security_prices sp ON sp.security_code = s.code
+           WHERE s.code LIKE $1 ESCAPE '\' OR s.name ILIKE $2 ESCAPE '\'
+           ORDER BY s.code LIMIT $3"#,
         vec![
             Bind::from(code_pattern),
             Bind::from(name_pattern),
@@ -75,10 +77,13 @@ pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
     let escaped = search_filters::escape_like_pattern(&name);
     let stock = crate::db::query_as::<Stock>(
         // コード完全一致を名前部分一致より優先する
-        r#"SELECT date, code, name, market_category,
-                  industry_category_33, industry_category_17, size_category
-           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\'
-           ORDER BY CASE WHEN code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
+        r#"SELECT s.date, s.code, s.name, s.market_category,
+                  s.industry_category_33, s.industry_category_17, s.size_category,
+                  CASE WHEN sp.price_as_of IS NOT NULL THEN sp.current_price ELSE NULL END AS current_price,
+                  sp.prev_close, sp.price_as_of
+           FROM stock s LEFT JOIN security_prices sp ON sp.security_code = s.code
+           WHERE s.code = $1 OR s.name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN s.code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
         vec![Bind::from(code), Bind::from(escaped)],
     )
     .fetch_optional(pool)

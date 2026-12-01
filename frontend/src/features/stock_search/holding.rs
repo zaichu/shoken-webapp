@@ -71,6 +71,44 @@ pub(crate) fn stock_display_name(stock: &Stock) -> String {
     normalize::normalize_display_name(&stock.name)
 }
 
+/// 結果の見出しに出す株価。資産管理と同じ書式(現在値・前日比・株価の日付)で作る。
+/// 値がないときは MISSING・取得不能で出し、呼び出し側は有無で分けずそのまま出す
+pub(crate) struct StockPriceDisplay {
+    pub(crate) current: String,
+    pub(crate) day_change: String,
+    pub(crate) day_negative: bool,
+    pub(crate) day_positive: bool,
+    pub(crate) as_of: String,
+}
+
+pub(crate) fn stock_price_display(stock: &Stock) -> StockPriceDisplay {
+    let current_value = stock
+        .price_as_of
+        .as_ref()
+        .and(stock.current_price.as_ref())
+        .map(asset_balance::dec_to_f64);
+    let day_value = if stock.price_as_of.is_some() && stock.prev_close.is_none() {
+        None
+    } else {
+        match (&stock.current_price, &stock.prev_close) {
+            (Some(current), Some(prev)) => {
+                Some(asset_balance::dec_to_f64(current) - asset_balance::dec_to_f64(prev))
+            }
+            _ => None,
+        }
+    };
+    StockPriceDisplay {
+        current: current_value.map_or_else(
+            || labels::MISSING.to_string(),
+            crate::ui::format::format_currency,
+        ),
+        day_change: asset_balance::format_signed_row_valuation_amount(day_value),
+        day_negative: asset_balance::is_negative_valuation(day_value),
+        day_positive: asset_balance::is_positive_valuation(day_value),
+        as_of: labels::stock_price_point_value(stock.price_as_of.as_deref()),
+    }
+}
+
 /// 銘柄カードの4項目(市場・業種33・業種17・規模)。器(`ui::stock_search::StockInfoCard`)へ渡す
 pub(crate) fn stock_meta(stock: &Stock) -> [(&'static str, String); 4] {
     [
