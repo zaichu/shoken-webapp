@@ -1,6 +1,7 @@
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format as balance_format;
+use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
@@ -117,6 +118,16 @@ pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec
             ),
         },
     ]
+}
+
+pub(crate) fn filtered_fund_distributions(views: &[FundView], maps: &DividendMaps) -> Decimal {
+    views
+        .iter()
+        .filter_map(|view| {
+            let key = crate::features::asset_balance::normalize_display_name(&view.name);
+            maps.fund_by_name.get(&key).copied()
+        })
+        .sum()
 }
 
 pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<SummaryTag> {

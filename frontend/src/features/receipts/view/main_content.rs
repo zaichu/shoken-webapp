@@ -114,7 +114,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         if show_dividend_info.with(|show| *show) {
             return None;
         }
-        let query = search.with(|state| state.query.clone());
+        let filtering = search.with(super::super::filter::ReceiptSearch::has_any_filter);
         tab_state.with(|state| match state {
             TabState::Ready(data) => {
                 Some(crate::features::receipts::view::summary::header_summary(
@@ -125,7 +125,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                         summary: data.summary.clone(),
                         truncated: false,
                     },
-                    &query,
+                    filtering,
                 ))
             }
             _ => None,

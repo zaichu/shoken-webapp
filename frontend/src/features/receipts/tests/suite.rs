@@ -48,20 +48,28 @@ fn unauthorized_error_uses_401_message() {
 
 #[test]
 fn header_summary_uses_api_value_without_search() {
-    assert_eq!(select_header_summary(Some(&"api"), "", "client"), "api");
+    assert_eq!(select_header_summary(Some(&"api"), false, "client"), "api");
 }
 
 #[test]
 fn header_summary_uses_client_value_during_search() {
     assert_eq!(
-        select_header_summary(Some(&"api"), "9904", "client"),
+        select_header_summary(Some(&"api"), true, "client"),
         "client"
     );
 }
 
 #[test]
 fn header_summary_uses_client_value_without_api_summary() {
-    assert_eq!(select_header_summary(None, "", "client"), "client");
+    assert_eq!(select_header_summary(None, false, "client"), "client");
+}
+
+#[test]
+fn header_summary_uses_client_value_for_account_only_filter() {
+    assert_eq!(
+        select_header_summary(Some(&"api"), true, "client"),
+        "client"
+    );
 }
 
 #[test]

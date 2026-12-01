@@ -232,7 +232,7 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
             truncated: false,
         };
         assert_eq!(
-            header_summary(tab, &data, "")
+            header_summary(tab, &data, false)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
@@ -240,23 +240,23 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
         );
         data.rows = filter::filter_receipts(tab, &rows, query);
         assert_eq!(
-            header_summary(tab, &data, query)
+            header_summary(tab, &data, true)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
             expected
         );
         data.rows = filter::filter_receipts(tab, &rows, "　");
-        assert_ne!(header_summary(tab, &data, "　")[0].1, dec!(9999));
+        assert_ne!(header_summary(tab, &data, true)[0].1, dec!(9999));
         data.rows = filter::filter_receipts(tab, &rows, "該当なし");
         assert_eq!(
-            header_summary(tab, &data, "該当なし")
+            header_summary(tab, &data, true)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
             [Decimal::ZERO; 3]
         );
-        assert_eq!(header_summary(tab, &data, "")[0].1, dec!(9999));
+        assert_eq!(header_summary(tab, &data, false)[0].1, dec!(9999));
     }
 }
 
@@ -287,7 +287,7 @@ fn header_tones_mark_negative_profit_only() {
             })),
             truncated: false,
         };
-        header_summary(ReceiptsTab::DomesticStock, &data, "")
+        header_summary(ReceiptsTab::DomesticStock, &data, false)
             .iter()
             .map(|v| v.2)
             .collect::<Vec<_>>()
@@ -1064,7 +1064,7 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
         truncated: false,
     };
     assert_eq!(
-        header_summary(ReceiptsTab::DomesticStock, &data, query)
+        header_summary(ReceiptsTab::DomesticStock, &data, true)
             .iter()
             .map(|v| v.1)
             .collect::<Vec<_>>(),
