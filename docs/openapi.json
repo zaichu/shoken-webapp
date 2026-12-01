@@ -2645,14 +2645,14 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "maximum": 20,
+              "maximum": 100,
               "minimum": 1
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "銘柄コード順の候補と総件数を返す",
+            "description": "候補と総件数を返す",
             "content": {
               "application/json": {
                 "schema": {

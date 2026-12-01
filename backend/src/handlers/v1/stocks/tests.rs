@@ -83,7 +83,7 @@ async fn candidate_search_rejects_invalid_query_and_limit() {
     for query in [
         "query=",
         "query=99&limit=0",
-        "query=99&limit=21",
+        "query=99&limit=101",
         "query=99&limit=-1",
         &too_long,
     ] {
@@ -124,7 +124,7 @@ async fn candidate_search_matches_partial_names_and_code_prefixes() {
         (
             "%E3%83%86%E3%82%B9%E3%83%88",
             "&limit=2",
-            vec!["9930", "9931"],
+            vec!["9931", "9930"],
             3,
         ),
         ("993", "", vec!["9930", "9931", "9932"], 3),

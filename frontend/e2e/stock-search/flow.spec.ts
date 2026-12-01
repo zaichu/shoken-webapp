@@ -334,15 +334,71 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
 
-  const first = page.getByRole('link', { name: /架空ゲーム.*9905.*プライム/ });
+  await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
+  const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: '9905' })).toBeVisible();
+  await expect(rows.filter({ hasText: '9906' })).toBeVisible();
+  await expect(rows.filter({ hasText: 'プライム' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'さらに表示' })).toBeVisible();
+  const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
-  await expect(page.getByRole('link', { name: /架空エレクトロニクス.*9906/ })).toBeVisible();
-  await expect(page.getByText(/25件ヒット.*先頭2件/)).toBeVisible();
   await first.click();
   await expect(page).toHaveURL('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await page.goBack();
-  await expect(first).toBeVisible();
+  await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
+});
+
+test('入力中は確定ボタンを押さなくても候補が出てEnterで1件目を開ける', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  await page.route(ROUTES.candidates, (route) => {
+    expect(new URL(route.request().url()).searchParams.get('query')).toBe('架空');
+    return route.fulfill({
+      json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
+    });
+  });
+
+  await page.goto('/search');
+  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+
+  await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+  const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+  await expect(rows).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/search?code=9905');
+  await expect(page.getByText('架空ゲーム')).toBeVisible();
+});
+
+test('続きはさらに表示で足せて件数はN件の形で出る', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  await page.route(ROUTES.candidates, (route) => {
+    const url = new URL(route.request().url());
+    expect(url.searchParams.get('query')).toBe('架空');
+    const limit = url.searchParams.get('limit');
+    expect(['20', '40'].includes(limit ?? '')).toBe(true);
+    if (limit === '40') {
+      return route.fulfill({
+        json: { items: [MOCK_STOCK, MOCK_STOCK_2, MOCK_STOCK_3], total: 3, truncated: false },
+      });
+    }
+    return route.fulfill({
+      json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 3, truncated: true },
+    });
+  });
+
+  await page.goto('/search');
+  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+  await page.getByRole('button', { name: '銘柄を検索' }).click();
+
+  await expect(page.getByTestId('stock-candidates-count')).toHaveText('3件');
+  await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toHaveCount(2);
+  await page.getByRole('button', { name: 'さらに表示' }).click();
+  await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toHaveCount(3);
+  await expect(page.getByTestId('stock-candidates-count')).toHaveText('3件');
+  await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
 });
 
 test('存在しないコードの自由入力は候補検索に切り替わる', async ({ page }) => {
@@ -385,7 +441,7 @@ test('存在しないコードの自由入力は候補検索に切り替わる',
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9990');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
   // 単数APIの404から候補検索へ切り替わり、一覧が出る
-  const first = page.getByRole('link', { name: /架空ゲーム.*9905.*プライム/ });
+  const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
   await first.click();
   await expect(page).toHaveURL('/search?code=9905');
@@ -538,6 +594,16 @@ const MOCK_STOCK_2 = {
   current_price: 1980.5,
   prev_close: 2000,
   price_as_of: '2026-10-20',
+};
+
+const MOCK_STOCK_3 = {
+  date: '2024-03-01',
+  code: '9907',
+  name: '架空精密機器',
+  market_category: 'プライム',
+  industry_category_33: '精密機器',
+  industry_category_17: '情報通信・サービスその他',
+  size_category: 'TOPIX Large70',
 };
 
 async function setupTwoStockMocks(page: Page) {

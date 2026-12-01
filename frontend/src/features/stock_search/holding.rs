@@ -300,5 +300,165 @@ pub(crate) const fn dividend_tile_spans(count: usize) -> (bool, bool) {
     (count % 2 == 1, count % 4 == 1)
 }
 
+/// 入力中の逐次検索を始める文字数。資産管理・取引明細の即時反映と同じ操作感にする
+pub(crate) const LIVE_SEARCH_MIN_CHARS: usize = 2;
+
+/// 候補の1回の表示件数。続きは「さらに表示」で足す
+pub(crate) const CANDIDATE_PAGE_SIZE: u16 = 20;
+
+/// 候補の表示上限。バックエンドの候補APIの上限に合わせる
+pub(crate) const CANDIDATE_LIMIT_MAX: u16 = 100;
+
+/// 入力中の逐次検索の対象になるか。2文字から打つのを止めて少し待ってから出す
+pub(crate) fn is_live_searchable(query: &str) -> bool {
+    query.trim().chars().count() >= LIVE_SEARCH_MIN_CHARS
+}
+
+/// 入力に合う部分を太字にするための区切り。元の表記を保ったまま一致だけ印を付ける
+pub(crate) fn highlight_parts(text: &str, query: &str) -> Vec<(String, bool)> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return vec![(text.to_string(), false)];
+    }
+    let normalized_text: Vec<char> = shared::normalize::normalize_display_name(text)
+        .to_lowercase()
+        .chars()
+        .collect();
+    let normalized_query: Vec<char> = shared::normalize::normalize_display_name(trimmed)
+        .to_lowercase()
+        .chars()
+        .collect();
+    if normalized_query.is_empty()
+        || normalized_text.len() != text.chars().count()
+        || normalized_query.len() > normalized_text.len()
+    {
+        return vec![(text.to_string(), false)];
+    }
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    while start + normalized_query.len() <= normalized_text.len() {
+        if normalized_text[start..start + normalized_query.len()] == normalized_query[..] {
+            ranges.push((start, start + normalized_query.len()));
+            start += normalized_query.len();
+        } else {
+            start += 1;
+        }
+    }
+    if ranges.is_empty() {
+        return vec![(text.to_string(), false)];
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut parts = Vec::new();
+    let mut cursor = 0;
+    for (range_start, range_end) in ranges {
+        if cursor < range_start {
+            parts.push((chars[cursor..range_start].iter().collect(), false));
+        }
+        parts.push((chars[range_start..range_end].iter().collect(), true));
+        cursor = range_end;
+    }
+    if cursor < chars.len() {
+        parts.push((chars[cursor..].iter().collect(), false));
+    }
+    parts
+}
+
+/// 保有銘柄を評価額の大きい順に並べる。入力の前はこの順で同じ表の形で出す
+pub(crate) fn held_groups_by_market_value(views: &[HoldingView]) -> Vec<HoldingGroup> {
+    let mut groups = asset_balance::group_holdings_by_code(views);
+    groups.sort_by(|left, right| {
+        let left_market = left.total_shares * left.current_price;
+        let right_market = right.total_shares * right.current_price;
+        right_market
+            .partial_cmp(&left_market)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.code.cmp(&right.code))
+    });
+    groups
+}
+
+/// 候補の現在値・前日比に使う保有の価格。口座が複数あっても単価は同じため先頭を使う
+pub(crate) fn price_for_code(views: &[HoldingView], code: &str) -> Option<(f64, Option<f64>)> {
+    views
+        .iter()
+        .find(|view| view.code == code)
+        .map(|view| (view.current_price, view.day_change))
+}
+
+/// 候補の表の1行。保有があれば現在値・前日比と保有の印を付け、無ければ「—」にする
+pub(crate) fn candidate_table_rows(
+    candidates: &[Stock],
+    views: &[HoldingView],
+    query: &str,
+) -> Vec<crate::ui::stock_search::CandidateTableRow> {
+    candidates
+        .iter()
+        .map(|stock| {
+            let name = stock_display_name(stock);
+            let held_price = price_for_code(views, &stock.code);
+            let (price_text, day_change_text, negative, positive) = held_price.map_or_else(
+                || {
+                    (
+                        labels::MISSING.to_string(),
+                        labels::MISSING.to_string(),
+                        false,
+                        false,
+                    )
+                },
+                |(price, change)| {
+                    (
+                        crate::ui::format::format_currency(price),
+                        asset_balance::format_signed_row_valuation_amount(change),
+                        asset_balance::is_negative_valuation(change),
+                        asset_balance::is_positive_valuation(change),
+                    )
+                },
+            );
+            let row = crate::ui::stock_search::CandidateRow {
+                code: stock.code.clone(),
+                name: name.clone(),
+                market: stock.market_category.clone(),
+                price_text,
+                day_change_text,
+                day_change_negative: negative,
+                day_change_positive: positive,
+                held: held_price.is_some(),
+            };
+            crate::ui::stock_search::CandidateTableRow {
+                row,
+                name_parts: highlight_parts(&name, query),
+                code_parts: highlight_parts(&stock.code, query),
+            }
+        })
+        .collect()
+}
+
+/// 入力の前に出す保有の表の行。評価額の大きい順で市場は銘柄マスタに無いため「—」にする
+pub(crate) fn held_table_rows(
+    groups: &[HoldingGroup],
+) -> Vec<crate::ui::stock_search::CandidateTableRow> {
+    groups
+        .iter()
+        .map(|group| {
+            let change = group.rows.first().and_then(|row| row.day_change);
+            let row = crate::ui::stock_search::CandidateRow {
+                code: group.code.clone(),
+                name: group.name.clone(),
+                market: String::new(),
+                price_text: crate::ui::format::format_currency(group.current_price),
+                day_change_text: asset_balance::format_signed_row_valuation_amount(change),
+                day_change_negative: asset_balance::is_negative_valuation(change),
+                day_change_positive: asset_balance::is_positive_valuation(change),
+                held: true,
+            };
+            crate::ui::stock_search::CandidateTableRow {
+                row,
+                name_parts: vec![(group.name.clone(), false)],
+                code_parts: vec![(group.code.clone(), false)],
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests;

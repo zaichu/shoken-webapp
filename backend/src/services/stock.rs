@@ -34,27 +34,37 @@ pub fn is_truncated(total: i64, limit: u16) -> bool {
     total > i64::from(limit)
 }
 
+fn candidate_patterns(query: &str) -> (String, String, String, String) {
+    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
+    let escaped_name = search_filters::escape_like_literal(&name);
+    let code_pattern = format!("{}%", search_filters::escape_like_literal(query));
+    let name_pattern = format!("%{escaped_name}%");
+    let name_prefix = format!("{escaped_name}%");
+    let exact_code = normalize_security_code(query);
+    (code_pattern, name_pattern, exact_code, name_prefix)
+}
+
 pub async fn search_candidates(
     pool: &Db,
     query: &str,
     limit: u16,
 ) -> Result<StockCandidates, ApiError> {
-    let name: String = query.chars().map(halfwidth_to_fullwidth).collect();
-    // コードは前方一致、名前は部分一致。escape_like_pattern は前後を % で囲むため
-    // コード側には囲みのない escape_like_literal を使う
-    let code_pattern = format!("{}%", search_filters::escape_like_literal(query));
-    let name_pattern = format!("%{}%", search_filters::escape_like_literal(&name));
+    let (code_pattern, name_pattern, exact_code, name_prefix) = candidate_patterns(query);
     let rows = crate::db::query_as::<CountedStock>(
         r#"SELECT s.date, s.code, s.name, s.market_category, s.industry_category_33, s.industry_category_17,
                   s.size_category,
                   CASE WHEN sp.price_as_of IS NOT NULL THEN sp.current_price ELSE NULL END AS current_price,
                   sp.prev_close, sp.price_as_of, count(*) OVER () AS total
            FROM stock s LEFT JOIN security_prices sp ON sp.security_code = s.code
-           WHERE s.code LIKE $1 ESCAPE '\' OR s.name ILIKE $2 ESCAPE '\'
-           ORDER BY s.code LIMIT $3"#,
+           WHERE s.code ILIKE $1 ESCAPE '\' OR s.name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN s.code = $3 THEN 0 ELSE 1 END,
+                    CASE WHEN s.name ILIKE $4 ESCAPE '\' THEN 0 ELSE 1 END,
+                    s.code LIMIT $5"#,
         vec![
             Bind::from(code_pattern),
             Bind::from(name_pattern),
+            Bind::from(exact_code),
+            Bind::from(name_prefix),
             Bind::from(i64::from(limit)),
         ],
     )
@@ -118,5 +128,16 @@ mod tests {
         ] {
             assert_eq!(halfwidth_to_fullwidth(input), expected);
         }
+    }
+
+    #[test]
+    fn test_candidate_patterns_escape_and_normalize() {
+        let (code_pattern, name_pattern, exact_code, name_prefix) = candidate_patterns("ab12%_");
+        assert_eq!(code_pattern, "ab12\\%\\_%");
+        assert_eq!(name_pattern, "%ａｂ12\\%\\_%");
+        assert_eq!(exact_code, "AB12%_");
+        assert_eq!(name_prefix, "ａｂ12\\%\\_%");
+        let (_, _, exact_code, _) = candidate_patterns(" 9905: 架空 ");
+        assert_eq!(exact_code, "9905");
     }
 }
