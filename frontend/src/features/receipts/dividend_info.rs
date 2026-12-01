@@ -4,7 +4,7 @@ use crate::api::dto::AssetBalance;
 use crate::features::asset_balance;
 use crate::features::dividend_per_share;
 use crate::features::receipts::model::DividendTotals;
-use crate::features::receipts::view::summary::{band_value, breakdown_label, value_signs};
+use crate::features::receipts::view::summary as receipt_summary;
 use crate::session::{Generation, SessionStore};
 use crate::settings;
 use crate::support::list_search;
@@ -182,7 +182,7 @@ impl DividendInfoStore {
 }
 
 fn format_primary_signed(value: Decimal) -> String {
-    let (negative, positive) = value_signs(value);
+    let (negative, positive) = receipt_summary::value_signs(value);
     let signed = settings::format_amount(value);
     let body = signed.strip_prefix('-').unwrap_or(&signed);
     if negative {
@@ -228,9 +228,9 @@ pub(crate) fn filtered_band_values(
     let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
     let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
     let (gross_text, gross_negative, gross_positive, gross_tone) =
-        band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
+        receipt_summary::band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
     let (tax_text, tax_negative, tax_positive, tax_tone) =
-        band_value(labels::TAX, totals.total_taxes);
+        receipt_summary::band_value(labels::TAX, totals.total_taxes);
     let (gross_rate, gross_rate_negative, gross_rate_positive) =
         rate_parts(dividend_rate(gross, investment));
     let (net_rate, net_rate_negative, net_rate_positive) =
@@ -244,7 +244,8 @@ pub(crate) fn filtered_band_values(
         |a| format_number(a.shares, 2),
     );
     let per_share_text = per_share_display(per_share, per_share_loading);
-    let (primary_negative, primary_positive) = value_signs(totals.total_net_amount_received);
+    let (primary_negative, primary_positive) =
+        receipt_summary::value_signs(totals.total_net_amount_received);
     let to_sub = |(label, value, note, note_negative, note_positive, tone): (
         &str,
         String,
@@ -285,7 +286,7 @@ pub(crate) fn filtered_band_values(
         };
     let pc_items = vec![
         to_sub((
-            breakdown_label(labels::DIVIDEND_AMOUNT),
+            receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT),
             gross_text.clone(),
             gross_rate.clone(),
             gross_rate_negative,
@@ -293,7 +294,7 @@ pub(crate) fn filtered_band_values(
             gross_tone,
         )),
         to_sub((
-            breakdown_label(labels::TAX),
+            receipt_summary::breakdown_label(labels::TAX),
             tax_text.clone(),
             String::new(),
             false,
@@ -327,7 +328,7 @@ pub(crate) fn filtered_band_values(
     ];
     let breakdown = vec![
         to_breakdown((
-            breakdown_label(labels::DIVIDEND_AMOUNT),
+            receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT),
             gross_text,
             gross_negative,
             gross_positive,
@@ -336,7 +337,7 @@ pub(crate) fn filtered_band_values(
             gross_rate_positive,
         )),
         to_breakdown((
-            breakdown_label(labels::TAX),
+            receipt_summary::breakdown_label(labels::TAX),
             tax_text,
             tax_negative,
             tax_positive,

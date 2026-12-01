@@ -12,7 +12,6 @@
 |---|---|---|
 | 汎用パネル | input.css:450 `.panel-card` | `CardVariant::Panel`(card.rs:25)経由 |
 | 表の面 | input.css:454 `.table-card` | table.rs:191 で文字列指定(検査の許可リスト入り) |
-| 折りたたみ | input.css:461 `.collapsible-card` | `CardVariant::Collapsible`(card.rs:26)経由 |
 | 空状態 | input.css:466 `.empty-state` | empty_state.rs:43 の既定値。検査(PRIMITIVE_CLASS)で features 直書き禁止済み |
 | 表の枠(旧道) | input.css:1470 `.table-frame` | admin_logins.rs:468、login_history.rs:192、table.rs:207。`border: 0; box-shadow: none` を各自で消す流儀 |
 | 資産の面 | input.css:1997 `.asset-panel` | fund_detail_page.rs:143。`border: 0; box-shadow: none` |
