@@ -61,14 +61,17 @@ pub fn profit_tone(value: Decimal) -> StatTone {
 pub fn header_summary(
     tab: ReceiptsTab,
     data: &ReceiptTabData,
-    query: &str,
+    filtering: bool,
 ) -> Vec<(&'static str, Decimal, StatTone)> {
     let api = data
         .summary
         .as_ref()
         .and_then(|s| tab.api_summary_triple(s));
-    let values =
-        receipts::select_header_summary(api.as_ref(), query, tab.client_summary_triple(&data.rows));
+    let values = receipts::select_header_summary(
+        api.as_ref(),
+        filtering,
+        tab.client_summary_triple(&data.rows),
+    );
     tab.header_items()
         .into_iter()
         .enumerate()

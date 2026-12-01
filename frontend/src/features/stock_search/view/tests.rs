@@ -51,6 +51,9 @@ fn stock(code: &str, name: &str) -> crate::api::dto::Stock {
         industry_category_33: None,
         industry_category_17: None,
         size_category: None,
+        current_price: None,
+        prev_close: None,
+        price_as_of: None,
     }
 }
 

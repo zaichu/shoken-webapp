@@ -59,9 +59,7 @@ async function setupAssetBalanceMocks(page: Page) {
   );
 }
 
-test('絞り込み中もKPIはAPIのsummaryではなく全保有分の合計のまま', async ({
-  page,
-}) => {
+test('絞り込み中はKPIが絞り込んだ行の集計になる', async ({ page }) => {
   await setupAssetBalanceMocks(page);
 
   await page.goto('/assetbalance?tab=stock');
@@ -78,9 +76,9 @@ test('絞り込み中もKPIはAPIのsummaryではなく全保有分の合計の�
   await page.getByTestId('asset-search-input-pc').fill('エレクトロ');
 
   await expect(page.getByTestId('asset-search-count')).toContainText('1件 / 2件');
-  // 絞り込み中も合計は全保有分のまま
-  await expect(kpi).toContainText('¥420,000');
-  await expect(kpi).toContainText('+¥20,000');
+  await expect(kpi).toContainText('¥160,000');
+  await expect(kpi).toContainText('+¥10,000');
+  await expect(kpi).not.toContainText('¥420,000');
 
   await page.getByTestId('asset-search-clear').click();
 

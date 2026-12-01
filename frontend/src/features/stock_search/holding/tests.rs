@@ -61,6 +61,9 @@ fn stock(code: &str) -> Stock {
         industry_category_33: Some("情報・通信業".to_string()),
         industry_category_17: None,
         size_category: None,
+        current_price: None,
+        prev_close: None,
+        price_as_of: None,
     }
 }
 
@@ -457,4 +460,58 @@ fn stock_link_urls_embed_code_in_all_templates() {
         assert!(!url.contains(&format!("{{{}}}", "code")), "{url}");
         assert!(url.starts_with("https://"), "{url}");
     }
+}
+
+fn priced_stock(current: &str, prev: &str, as_of: &str) -> Stock {
+    Stock {
+        code: "9904".to_string(),
+        name: "架空自動車".to_string(),
+        date: String::new(),
+        market_category: "プライム".to_string(),
+        industry_category_33: None,
+        industry_category_17: None,
+        size_category: None,
+        current_price: Some(current.parse().expect("価格")),
+        prev_close: Some(prev.parse().expect("前日終値")),
+        price_as_of: Some(as_of.to_string()),
+    }
+}
+
+#[test]
+fn stock_price_shows_value_and_day_change() {
+    let up = super::stock_price_display(&priced_stock("2600", "2550", "2026-10-20"));
+    assert_ne!(up.current, labels::MISSING);
+    assert_ne!(up.day_change, labels::MISSING);
+    assert!(!up.day_negative);
+    assert!(up.day_positive);
+    assert_ne!(up.as_of, labels::FETCH_UNAVAILABLE);
+
+    let down = super::stock_price_display(&priced_stock("2500", "2550", "2026-10-20"));
+    assert!(down.day_negative);
+    assert!(!down.day_positive);
+}
+
+#[test]
+fn stock_price_hides_day_change_without_prev_close() {
+    let no_prev = Stock {
+        prev_close: None,
+        price_as_of: Some("2026-10-20".to_string()),
+        current_price: Some("2600".parse().expect("価格")),
+        ..stock("9904")
+    };
+    let display = super::stock_price_display(&no_prev);
+    assert_ne!(display.current, labels::MISSING);
+    assert_eq!(display.day_change, labels::MISSING);
+    assert!(!display.day_negative);
+    assert!(!display.day_positive);
+}
+
+#[test]
+fn stock_price_shows_missing_without_shared_price() {
+    let display = super::stock_price_display(&stock("9904"));
+    assert_eq!(display.current, labels::MISSING);
+    assert_eq!(display.day_change, labels::MISSING);
+    assert_eq!(display.as_of, labels::FETCH_UNAVAILABLE);
+    assert!(!display.day_negative);
+    assert!(!display.day_positive);
 }
