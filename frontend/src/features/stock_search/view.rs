@@ -1,6 +1,6 @@
 use crate::api::dto::Stock;
 use crate::features::asset_balance;
-use crate::features::asset_balance::HoldingGroup;
+use crate::features::asset_balance::{HoldingGroup, HoldingView};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
@@ -9,12 +9,10 @@ use crate::ui::holding_tiles::{
     HoldingDetailItem, HoldingDetails, HoldingSummary, HoldingSummaryItem,
 };
 use crate::ui::labels;
-use crate::ui::list_row::ListRowLink;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use leptos::prelude::*;
-use urlencoding::encode;
 use wasm_bindgen::JsCast;
 
 fn search_status_message(
@@ -46,8 +44,7 @@ fn focus_search_result_heading() {
     let Some(document) = window.document() else {
         return;
     };
-    let selector =
-        "[data-testid=\"stock-search-result-heading\"], [data-testid=\"list-load-error\"]";
+    let selector = "[data-testid=\"stock-search-result-heading\"], [data-testid=\"stock-candidates-count\"], [data-testid=\"list-load-error\"]";
     if let Ok(Some(element)) = document.query_selector(selector)
         && let Ok(heading) = element.dyn_into::<web_sys::HtmlElement>()
     {
@@ -75,19 +72,24 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         );
     }
     let loading = stock_search.search.pending();
+    // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
+    // (止めるとフォーカスが外れてIMEの変換が切れる)
+    let confirm_loading = Memo::new(move |_| stock_search.is_confirm_pending());
+    let is_composing = RwSignal::new(false);
+    let on_composing = Callback::new(move |composing: bool| {
+        is_composing.set(composing);
+    });
     let has_invalid = stock_search.has_invalid_code_param;
-
-    let on_submit = move |ev: web_sys::SubmitEvent| {
-        ev.prevent_default();
-        if loading.get_untracked() {
-            return;
-        }
-        let input = stock_search.stock_code.get_untracked();
-        let query = input.trim();
-        if !query.is_empty() && !super::navigate_to_search(query) {
-            stock_search.search_for(query.to_string());
-        }
-    };
+    let portfolio_views = Memo::new(move |_| {
+        session.user.get()?;
+        let generation = session.generation.get();
+        let rows = balances.with(|slot| {
+            asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
+        })?;
+        Some(asset_balance::all_portfolio_views(
+            &rows, lookup, generation,
+        ))
+    });
 
     // 持っている銘柄だけ、結果カードの上に保有情報を出す。
     // 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す
@@ -101,12 +103,87 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         if code.is_empty() {
             return None;
         }
-        let generation = session.generation.get();
-        let rows = balances.with(|slot| {
-            asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
-        })?;
-        let views = asset_balance::all_portfolio_views(&rows, lookup, generation);
+        let views = portfolio_views.get()?;
         super::holding::find_holding_group(&views, &code)
+    });
+
+    let live_version = RwSignal::new(0u32);
+    let cancel_live = move || {
+        live_version.update(|version| *version += 1);
+    };
+    let go_to_first_candidate = move || {
+        if let Some(code) = stock_search.fresh_first_candidate_code() {
+            cancel_live();
+            if !super::navigate_to_search(&code) {
+                stock_search.search_by_code(code);
+            }
+            return true;
+        }
+        false
+    };
+    let search_current_input = move || {
+        let input = stock_search.stock_code.get_untracked();
+        let query = input.trim();
+        if !query.is_empty() && !super::navigate_to_search(query) {
+            stock_search.search_for(query.to_string());
+        }
+    };
+    let on_enter = move || {
+        if confirm_loading.get_untracked() {
+            return;
+        }
+        cancel_live();
+        if go_to_first_candidate() {
+            return;
+        }
+        search_current_input();
+    };
+    let on_submit = move |ev: web_sys::SubmitEvent| {
+        ev.prevent_default();
+        if confirm_loading.get_untracked() {
+            return;
+        }
+        cancel_live();
+        if go_to_first_candidate() {
+            return;
+        }
+        search_current_input();
+    };
+    let on_select = move |code: String| {
+        cancel_live();
+        if !super::navigate_to_search(&code) {
+            stock_search.search_by_code(code);
+        }
+    };
+    let on_more = move || {
+        cancel_live();
+        stock_search.show_more_candidates();
+    };
+
+    Effect::new(move |_| {
+        let input = stock_search.stock_code.get();
+        if is_composing.get() {
+            return;
+        }
+        let trimmed = input.trim().to_string();
+        if !super::holding::is_live_searchable(&trimmed) {
+            return;
+        }
+        live_version.update(|version| *version += 1);
+        let version = live_version.get_untracked();
+        leptos::task::spawn_local(async move {
+            gloo_timers::future::TimeoutFuture::new(300).await;
+            if live_version.get_untracked() != version {
+                return;
+            }
+            if is_composing.get_untracked() {
+                return;
+            }
+            if stock_search.stock_code.get_untracked().trim() != trimmed {
+                return;
+            }
+            stock_search.search_live(trimmed);
+        });
     });
     let has_holding = Memo::new(move |_| holding_group.get().is_some());
 
@@ -154,9 +231,15 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                         <SearchPageBody
                             stock_search=stock_search
                             loading=loading
+                            confirm_loading=confirm_loading
                             on_submit=on_submit
+                            on_enter=on_enter
+                            on_composing=on_composing
+                            on_select=on_select
+                            on_more=on_more
                             has_invalid=has_invalid
                             holding_group=holding_group
+                            portfolio_views=portfolio_views
                             dividends=dividends
                             balance_error=balance_error
                             refresh_error=refresh_error
@@ -171,9 +254,15 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                         <SearchPageBody
                             stock_search=stock_search
                             loading=loading
+                            confirm_loading=confirm_loading
                             on_submit=on_submit
+                            on_enter=on_enter
+                            on_composing=on_composing
+                            on_select=on_select
+                            on_more=on_more
                             has_invalid=has_invalid
                             holding_group=holding_group
+                            portfolio_views=portfolio_views
                             dividends=dividends
                             balance_error=balance_error
                             refresh_error=refresh_error
@@ -224,14 +313,21 @@ const fn resolve_search_body_state(
 fn SearchPageBody(
     stock_search: super::StockSearch,
     loading: Memo<bool>,
+    confirm_loading: Memo<bool>,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + Copy + 'static,
+    on_enter: impl Fn() + Copy + Send + Sync + 'static,
+    on_composing: Callback<bool>,
+    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
+    on_more: impl Fn() + Copy + Send + Sync + 'static,
     has_invalid: bool,
     holding_group: Memo<Option<HoldingGroup>>,
+    portfolio_views: Memo<Option<Vec<HoldingView>>>,
     dividends: RwSignal<DividendMaps>,
     balance_error: Memo<Option<String>>,
     refresh_error: Memo<Option<String>>,
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
+    let on_enter_callback = Callback::new(move |()| on_enter());
     let status_message = Memo::new(move |_| {
         search_status_message(
             stock_search.candidates().as_ref(),
@@ -243,7 +339,11 @@ fn SearchPageBody(
         if loading.get() {
             return;
         }
-        if stock_search.last_request.get().is_none() {
+        // 入力中の逐次検索ではフォーカスを奪わない(確定検索だけ移す)
+        if !matches!(
+            stock_search.last_request.get().as_ref(),
+            Some(super::SearchRequest::Stock(_) | super::SearchRequest::Query(_, _))
+        ) {
             return;
         }
         if let Some(candidates) = stock_search.candidates()
@@ -260,7 +360,13 @@ fn SearchPageBody(
         }
     });
     view! {
-        <stock_search::SearchBar stock_code=stock_search.stock_code loading=loading.into() on_submit=on_submit />
+        <stock_search::SearchBar
+            stock_code=stock_search.stock_code
+            loading=confirm_loading.into()
+            on_submit=on_submit
+            on_enter=on_enter_callback
+            on_composing=on_composing
+        />
         <p class="sr-only" role="status" data-testid="stock-search-status">
             {move || status_message.get().unwrap_or_default()}
         </p>
@@ -288,7 +394,19 @@ fn SearchPageBody(
                         .into_any();
                 }
                 if !candidates.items.is_empty() {
-                    return view! { <CandidatesBody candidates=candidates /> }.into_any();
+                    let views = portfolio_views.get().unwrap_or_default();
+                    let query = stock_search.stock_code.get();
+                    return view! {
+                        <CandidatesBody
+                            candidates=candidates
+                            views=views
+                            query=query
+                            loading=loading.into()
+                            on_select=on_select
+                            on_more=on_more
+                        />
+                    }
+                        .into_any();
                 }
                 // 候補が空でも行の方で銘柄コードが分かるときは保有情報を出す。
                 // ?code= 直開きでマスタ未収録の保有銘柄を開いたときのため。
@@ -350,10 +468,14 @@ fn SearchPageBody(
                         .into_any()
                 }
                 SearchBodyState::Initial => {
-                    view! {
-                        <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
+                    let views = portfolio_views.get().unwrap_or_default();
+                    if views.is_empty() {
+                        return view! {
+                            <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
+                        }
+                            .into_any();
                     }
-                        .into_any()
+                    view! { <HeldInitialBody views=views on_select=on_select /> }.into_any()
                 }
                 SearchBodyState::Loading => {
                     view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
@@ -388,47 +510,44 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
 }
 
 #[component]
-fn CandidatesBody(candidates: crate::api::dto::StockCandidates) -> impl IntoView {
-    let heading = if candidates.truncated {
-        let message = labels::stock_search_truncated(candidates.total, candidates.items.len());
-        view! {
-            <h2 tabindex="-1" data-testid="stock-search-result-heading">
-                {message}
-            </h2>
-        }
-        .into_any()
-    } else {
-        let message = labels::count(usize::try_from(candidates.total).unwrap_or(usize::MAX));
-        view! {
-            <h2 tabindex="-1" data-testid="stock-search-result-heading" class="sr-only">
-                {message}
-            </h2>
-        }
-        .into_any()
-    };
-    let rows = candidates
-        .items
-        .into_iter()
-        .map(|stock| {
-            // 候補は確定コードのため ?code= で詳細へ直接開く
-            let href = format!("/search?code={}", encode(&stock.code));
-            let name = super::holding::stock_display_name(&stock);
-            view! {
-                <li>
-                    <ListRowLink
-                        href=href
-                        name=name
-                        primary=stock.code
-                        meta=stock.market_category
-                        secondary=()
-                    />
-                </li>
-            }
-        })
-        .collect_view();
+fn CandidatesBody(
+    candidates: crate::api::dto::StockCandidates,
+    views: Vec<HoldingView>,
+    query: String,
+    loading: Signal<bool>,
+    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
+    on_more: impl Fn() + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
     view! {
-        {heading}
-        <ul role="list">{rows}</ul>
+        <stock_search::CandidatesTable
+            rows=rows
+            total=candidates.total
+            truncated=candidates.truncated
+            loading=loading
+            on_select=on_select
+            on_more=on_more
+        />
+    }
+}
+
+#[component]
+fn HeldInitialBody(
+    views: Vec<HoldingView>,
+    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let groups = super::holding::held_groups_by_market_value(&views);
+    let total = groups.len() as u64;
+    let rows = super::holding::held_table_rows(&groups);
+    view! {
+        <stock_search::CandidatesTable
+            rows=rows
+            total=total
+            truncated=false
+            loading=Signal::derive(|| false)
+            on_select=on_select
+            on_more=move || {}
+        />
     }
 }
 

@@ -117,7 +117,7 @@ test('候補の件数が変わると読み上げと見出しに伝わる', async
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
 
-  const heading = page.getByTestId('stock-search-result-heading');
+  const heading = page.getByTestId('stock-candidates-count');
   await expect(heading).toBeFocused();
   await expect(heading).toContainText('25');
   await expect(page.getByTestId('stock-search-status')).toContainText('25');
