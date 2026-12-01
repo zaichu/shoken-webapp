@@ -15,6 +15,53 @@ use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSke
 use crate::ui::stock_search;
 use leptos::prelude::*;
 use urlencoding::encode;
+use wasm_bindgen::JsCast;
+
+fn search_status_message(
+    candidates: Option<&crate::api::dto::StockCandidates>,
+    stock: Option<&Stock>,
+    is_not_found: bool,
+) -> Option<String> {
+    if let Some(candidates) = candidates
+        && !candidates.items.is_empty()
+    {
+        if candidates.truncated {
+            return Some(labels::stock_search_truncated(
+                candidates.total,
+                candidates.items.len(),
+            ));
+        }
+        return Some(labels::count(
+            usize::try_from(candidates.total).unwrap_or(usize::MAX),
+        ));
+    }
+    if let Some(stock) = stock {
+        return Some(labels::stock_search_single_result_announcement(
+            &stock.name,
+            &stock.code,
+        ));
+    }
+    if candidates.is_some() || is_not_found {
+        return Some(labels::STOCK_SEARCH_NOT_FOUND_TITLE.to_string());
+    }
+    None
+}
+
+fn focus_search_result_heading() {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Some(document) = window.document() else {
+        return;
+    };
+    let selector =
+        "[data-testid=\"stock-search-result-heading\"], [data-testid=\"list-load-error\"]";
+    if let Ok(Some(element)) = document.query_selector(selector)
+        && let Ok(heading) = element.dyn_into::<web_sys::HtmlElement>()
+    {
+        let _ = heading.focus();
+    }
+}
 
 #[component]
 pub(crate) fn StockSearchPage() -> impl IntoView {
@@ -193,8 +240,38 @@ fn SearchPageBody(
     refresh_error: Memo<Option<String>>,
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
+    let status_message = Memo::new(move |_| {
+        search_status_message(
+            stock_search.candidates().as_ref(),
+            stock_search.stock_data().as_ref(),
+            stock_search.is_not_found(),
+        )
+    });
+    Effect::new(move |_| {
+        if loading.get() {
+            return;
+        }
+        if stock_search.last_request.get().is_none() {
+            return;
+        }
+        if let Some(candidates) = stock_search.candidates()
+            && super::single_candidate_code(stock_search.last_request.get().as_ref(), &candidates)
+                .is_some()
+        {
+            return;
+        }
+        let has_result = status_message.get().is_some()
+            || stock_search.error_message().is_some()
+            || stock_search.candidates().is_some();
+        if has_result {
+            gloo_timers::callback::Timeout::new(0, focus_search_result_heading).forget();
+        }
+    });
     view! {
         <stock_search::SearchBar stock_code=stock_search.stock_code loading=loading.into() on_submit=on_submit />
+        <p class="sr-only" role="status" data-testid="stock-search-status">
+            {move || status_message.get().unwrap_or_default()}
+        </p>
         <Show when=move || has_invalid>
             <Alert variant=AlertVariant::Warning>{labels::STOCK_SEARCH_INVALID}</Alert>
         </Show>
@@ -320,9 +397,23 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
 
 #[component]
 fn CandidatesBody(candidates: crate::api::dto::StockCandidates) -> impl IntoView {
-    let count = candidates
-        .truncated
-        .then(|| labels::stock_search_truncated(candidates.total, candidates.items.len()));
+    let heading = if candidates.truncated {
+        let message = labels::stock_search_truncated(candidates.total, candidates.items.len());
+        view! {
+            <h2 tabindex="-1" data-testid="stock-search-result-heading">
+                {message}
+            </h2>
+        }
+        .into_any()
+    } else {
+        let message = labels::count(usize::try_from(candidates.total).unwrap_or(usize::MAX));
+        view! {
+            <h2 tabindex="-1" data-testid="stock-search-result-heading" class="sr-only">
+                {message}
+            </h2>
+        }
+        .into_any()
+    };
     let rows = candidates
         .items
         .into_iter()
@@ -344,7 +435,7 @@ fn CandidatesBody(candidates: crate::api::dto::StockCandidates) -> impl IntoView
         })
         .collect_view();
     view! {
-        {count.map(|message| view! { <p>{message}</p> })}
+        {heading}
         <ul role="list">{rows}</ul>
     }
 }

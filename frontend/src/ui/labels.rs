@@ -1015,6 +1015,11 @@ pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
 pub fn stock_search_truncated(total: u64, shown: usize) -> String {
     format!("{total}件ヒット（先頭{shown}件）。コードや名前でさらに絞り込んでください。")
 }
+
+/// 銘柄検索: 1件の結果の読み上げ(件数が変わったことを伝える用)
+pub fn stock_search_single_result_announcement(name: &str, code: &str) -> String {
+    format!("検索結果: {name}（{code}）")
+}
 /// 銘柄検索: 詳細の項目名(市場)
 pub const STOCK_SEARCH_META_MARKET: &str = "市場";
 /// 銘柄検索: 詳細の項目名(33業種)

@@ -114,7 +114,10 @@ pub fn SearchTextInput(
             placeholder=placeholder.clone()
             aria-label=placeholder.clone()
             autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
             enterkeyhint="search"
+            name="q"
             disabled=move || disabled.is_some_and(|disabled| disabled.get())
             data-testid=move || testid.unwrap_or("")
             prop:value=value
