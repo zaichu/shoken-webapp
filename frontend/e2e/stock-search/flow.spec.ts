@@ -192,8 +192,9 @@ test('持っている銘柄は結果の下に保有情報と資産管理への�
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await expect(page.getByRole('link', { name: '資産管理に戻る' })).toBeVisible();
   const section = page.getByLabel('保有情報', { exact: true });
-  await expect(section.getByText('評価額')).toBeVisible();
-  await expect(section.getByText('評価損益')).toBeVisible();
+  // SummaryBand は PC 用とスマホ用を両方描画するため、表示中の PC 帯に絞る
+  await expect(section.locator('.summary-band-pc dt', { hasText: '評価額' })).toBeVisible();
+  await expect(section.locator('.summary-band-pc dt', { hasText: '評価損益' })).toBeVisible();
   await expect(section.getByText('取得単価')).toBeVisible();
 });
 
@@ -295,7 +296,8 @@ test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {
 
   await page.goto('/search?code=9905');
   const section = page.getByLabel('保有情報', { exact: true });
-  await expect(section.getByText('評価額')).toBeVisible();
+  // SummaryBand は PC 用とスマホ用を両方描画するため、表示中の PC 帯に絞る
+  await expect(section.locator('.summary-band-pc dt', { hasText: '評価額' })).toBeVisible();
   await expect(section.getByText('無配', { exact: true })).toHaveCount(1);
   await expect(section.getByText('1株配当')).toHaveCount(0);
   await expect(section.getByText('取得額利回り')).toHaveCount(0);
@@ -738,7 +740,8 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
 
   const price = page.getByTestId('stock-price');
   await expect(price.getByText('現在値')).toBeVisible();
-  await expect(price.getByText('株価')).toBeVisible();
+  await expect(price.getByText('(2026/10/20 時点)')).toBeVisible();
+  await expect(price.getByText('株価')).toHaveCount(0);
   await expect(price.getByText('—')).toHaveCount(0);
 });
 

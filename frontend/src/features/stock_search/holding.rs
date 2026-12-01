@@ -179,7 +179,7 @@ pub(crate) struct HoldingTilesData {
     pub(crate) yield_negative: bool,
     pub(crate) yield_positive: bool,
     pub(crate) account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか。合計だけに出し、口座ごとには出さない
+    /// 銘柄共通の項目(現在値・1株配当)を出すか。合計だけに出し、口座ごとには出さない
     pub(crate) show_common: bool,
 }
 
@@ -275,12 +275,13 @@ struct TileInput<'a> {
     purchase: f64,
     maps: &'a DividendMaps,
     account: Option<String>,
-    /// 銘柄共通の項目(現在値・株価・1株配当)を出すか
+    /// 銘柄共通の項目(現在値・1株配当)を出すか
     show_common: bool,
 }
 
 /// 詳細が奇数項目だと末尾が1つ残るため利回りだけ全幅にする。
 /// 無配で畳んだ分(合計は2項目・口座ごとは1項目)も引いて数える
+/// 現在値の時点は現在値のそばに小さく添えるため項目数に入れない
 pub(crate) fn detail_item_count(
     show_common: bool,
     has_average: bool,
@@ -288,7 +289,7 @@ pub(crate) fn detail_item_count(
     collapsed: bool,
 ) -> usize {
     let count = 4
-        + usize::from(show_common) * 3
+        + usize::from(show_common) * 2
         + usize::from(has_average)
         + usize::from(show_common && has_account);
     count - usize::from(collapsed) * if show_common { 2 } else { 1 }
