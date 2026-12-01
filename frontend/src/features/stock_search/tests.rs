@@ -59,6 +59,9 @@ fn exact_code_hit_compares_normalized_codes() {
             industry_category_33: None,
             industry_category_17: None,
             size_category: None,
+            current_price: None,
+            prev_close: None,
+            price_as_of: None,
         }
     }
     assert!(super::is_exact_code_hit("AB12", &stock_with("AB12")));
@@ -113,6 +116,9 @@ fn stock(code: &str) -> Stock {
         industry_category_33: None,
         industry_category_17: None,
         size_category: None,
+        current_price: None,
+        prev_close: None,
+        price_as_of: None,
     }
 }
 

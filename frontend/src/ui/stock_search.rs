@@ -117,6 +117,11 @@ pub fn StockInfoCard(
     name: String,
     code: String,
     meta: [(&'static str, String); 4],
+    current_price: String,
+    day_change: String,
+    day_negative: bool,
+    day_positive: bool,
+    price_as_of: String,
     links: Vec<(&'static str, String)>,
 ) -> impl IntoView {
     view! {
@@ -135,6 +140,35 @@ pub fn StockInfoCard(
                     </div>
                 </div>
                 <div>
+                    <dl
+                        class="grid grid-cols-2 gap-px bg-fill text-body lg:grid-cols-4"
+                        data-testid="stock-price"
+                    >
+                        <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
+                            <dt class="text-cell font-bold text-text-muted">
+                                {labels::CURRENT_PRICE}
+                            </dt>
+                            <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
+                                <amount::Amount text=current_price />
+                                <span class="mt-1 block">
+                                    <amount::Amount
+                                        kind=amount::AmountKind::Delta
+                                        text=day_change
+                                        negative=day_negative
+                                        positive=day_positive
+                                    />
+                                </span>
+                            </dd>
+                        </div>
+                        <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
+                            <dt class="text-cell font-bold text-text-muted">
+                                {labels::STOCK_PRICE}
+                            </dt>
+                            <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
+                                {price_as_of}
+                            </dd>
+                        </div>
+                    </dl>
                     <dl class="grid grid-cols-2 gap-px bg-fill text-body lg:grid-cols-4">
                         {meta
                             .into_iter()

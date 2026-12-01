@@ -1,6 +1,7 @@
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format as balance_format;
+use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
@@ -117,6 +118,92 @@ pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec
             ),
         },
     ]
+}
+
+pub(crate) fn filtered_fund_distributions(views: &[FundView], maps: &DividendMaps) -> Decimal {
+    let mut seen = std::collections::HashSet::new();
+    views
+        .iter()
+        .filter_map(|view| {
+            let key = crate::features::asset_balance::normalize_display_name(&view.name);
+            seen.insert(key.clone())
+                .then(|| maps.fund_by_name.get(&key).copied())
+                .flatten()
+        })
+        .sum()
+}
+
+pub(crate) fn filtered_unified_fund_distributions(
+    names: impl IntoIterator<Item = String>,
+    maps: &DividendMaps,
+) -> Decimal {
+    let mut seen = std::collections::HashSet::new();
+    names
+        .into_iter()
+        .filter_map(|name| {
+            let key = crate::features::asset_balance::normalize_display_name(&name);
+            seen.insert(key.clone())
+                .then(|| maps.fund_by_name.get(&key).copied())
+                .flatten()
+        })
+        .sum()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct UnifiedSummary {
+    pub market: Option<f64>,
+    pub profit: Option<f64>,
+    pub profit_rate: Option<f64>,
+    pub daily_change: Option<f64>,
+    pub purchase: Option<f64>,
+    pub pending: bool,
+}
+
+pub(crate) fn summarize_unified_rows(rows: &[super::asset_columns::UnifiedRow]) -> UnifiedSummary {
+    let mut market_sum = 0.0;
+    let mut market_present = false;
+    let mut profit_sum = 0.0;
+    let mut profit_present = false;
+    let mut purchase_sum = 0.0;
+    let mut daily_sum = 0.0;
+    let mut daily_present = false;
+    let mut pending = false;
+    for row in rows {
+        if let Some(market) = row.market {
+            market_sum += market;
+            market_present = true;
+        } else if row.kind == labels::DOMESTIC_STOCK {
+            pending = true;
+        }
+        if let Some(profit) = row.profit {
+            profit_sum += profit;
+            profit_present = true;
+        }
+        if let Some(purchase) = row.purchase {
+            purchase_sum += purchase;
+        }
+        if let Some(daily) = row.day_change_total {
+            daily_sum += daily;
+            daily_present = true;
+        }
+        if row.nav_pending {
+            pending = true;
+        }
+    }
+    let market = market_present.then_some(market_sum);
+    let profit = profit_present.then_some(profit_sum);
+    let profit_rate = match (profit, purchase_sum) {
+        (Some(profit), purchase) if purchase != 0.0 => Some(profit / purchase * 100.0),
+        _ => None,
+    };
+    UnifiedSummary {
+        market,
+        profit,
+        profit_rate,
+        daily_change: daily_present.then_some(daily_sum),
+        purchase: Some(purchase_sum),
+        pending,
+    }
 }
 
 pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<SummaryTag> {

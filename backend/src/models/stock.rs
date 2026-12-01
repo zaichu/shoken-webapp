@@ -16,6 +16,15 @@ pub struct Stock {
     pub industry_category_33: Option<String>,
     pub industry_category_17: Option<String>,
     pub size_category: Option<String>,
+    #[schema(value_type = Option<f64>)]
+    #[serde(default)]
+    pub current_price: Option<rust_decimal::Decimal>,
+    #[schema(value_type = Option<f64>)]
+    #[serde(default)]
+    pub prev_close: Option<rust_decimal::Decimal>,
+    #[schema(value_type = Option<String>, format = "date")]
+    #[serde(default)]
+    pub price_as_of: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -27,6 +36,7 @@ pub struct StockCandidates {
 
 impl crate::db::FromRow for Stock {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
+        let price_as_of: Option<time::Date> = row.try_get("price_as_of")?;
         Ok(Self {
             date: row.try_get("date")?,
             code: row.try_get("code")?,
@@ -35,6 +45,13 @@ impl crate::db::FromRow for Stock {
             industry_category_33: row.try_get("industry_category_33")?,
             industry_category_17: row.try_get("industry_category_17")?,
             size_category: row.try_get("size_category")?,
+            current_price: row
+                .try_get::<_, Option<crate::db::Numeric>>("current_price")?
+                .map(|n| n.0),
+            prev_close: row
+                .try_get::<_, Option<crate::db::Numeric>>("prev_close")?
+                .map(|n| n.0),
+            price_as_of: price_as_of.map(|d| d.to_string()),
         })
     }
 }
@@ -92,6 +109,9 @@ mod tests {
             industry_category_33: Some("情報・通信業".to_string()),
             industry_category_17: Some("情報通信".to_string()),
             size_category: Some("大型株".to_string()),
+            current_price: None,
+            prev_close: None,
+            price_as_of: None,
         }
     }
     #[test]
