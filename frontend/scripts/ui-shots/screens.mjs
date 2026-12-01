@@ -197,11 +197,11 @@ export const SCREENS = [
     prepare: async (page) => {
       const pcInput = page.getByPlaceholder('銘柄名・コード');
       if (await pcInput.first().isVisible()) {
-        await pcInput.first().fill('9901');
+        await pcInput.first().fill('9904');
       } else {
         await page.getByTestId('receipts-search-sheet-entry').click();
         const sheet = page.getByTestId('receipts-search-sheet');
-        await sheet.getByPlaceholder('銘柄名・コード').fill('9901');
+        await sheet.getByPlaceholder('銘柄名・コード').fill('9904');
         await sheet.getByTestId('search-dialog-search').click();
       }
     },
