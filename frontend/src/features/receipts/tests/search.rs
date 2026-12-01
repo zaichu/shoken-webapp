@@ -19,7 +19,6 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
             }),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             expanded: RwSignal::new(HashSet::new()),
-            mobile_summary_expanded: RwSignal::new(false),
             expanded_epoch: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::from([(
@@ -52,15 +51,12 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
         store.expanded.update(|set| {
             set.insert("g0".to_string());
         });
-        store.mobile_summary_expanded.set(true);
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(store.search.get_untracked().query, "9910");
         assert!(store.expanded.with_untracked(|set| set.contains("g0")));
-        assert!(store.mobile_summary_expanded.get_untracked());
         store.select_tab(ReceiptsTab::DomesticStock);
         assert_eq!(store.search.get_untracked(), ReceiptSearch::default());
         assert!(!store.expanded.with_untracked(|set| set.contains("g0")));
-        assert!(!store.mobile_summary_expanded.get_untracked());
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(
             leptos::prelude::untrack(|| {

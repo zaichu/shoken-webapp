@@ -4,20 +4,14 @@ use crate::api::dto::AssetBalance;
 use crate::features::asset_balance;
 use crate::features::dividend_per_share;
 use crate::features::receipts::model::DividendTotals;
+use crate::features::receipts::view::summary::{band_value, breakdown_label, value_signs};
 use crate::session::{Generation, SessionStore};
 use crate::settings;
 use crate::support::list_search;
 use crate::support::list_search::group_key;
-use crate::ui::amount::Amount;
-use crate::ui::badge::{Badge, BadgeVariant};
-use crate::ui::card::{Card, CardVariant};
-use crate::ui::disclosure::{DisclosureStyle, DisclosureToggle};
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::receipts::{
-    DividendStatCard, DividendStatGrid, DividendSummaryBody, DividendSummaryHeading,
-    DividendSummaryTitle, DividendTotalCard, DividendTotalGrid,
-};
+use crate::ui::summary::{SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
@@ -187,147 +181,250 @@ impl DividendInfoStore {
     }
 }
 
-#[component]
-fn AssetBadge() -> impl IntoView {
-    view! { <Badge variant=BadgeVariant::Positive>{labels::DIVIDEND_HELD_BADGE}</Badge> }
-}
-
-#[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
-pub(crate) fn DividendInfo(store: DividendInfoStore, totals: DividendTotals) -> impl IntoView {
-    let asset = move || store.asset_balance.get();
-    let per_share = move || store.per_share.get();
-    let loading = move || store.per_share_loading.get();
-
-    let investment = move || asset().map_or_default(|a| investment_amount(&a));
-    let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
-    let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
-    let gross_negative = totals.total_dividends_before_tax < Decimal::ZERO;
-    let gross_positive = totals.total_dividends_before_tax > Decimal::ZERO;
-    let tax_negative = totals.total_taxes < Decimal::ZERO;
-    let tax_positive = totals.total_taxes > Decimal::ZERO;
-    let net_negative = totals.total_net_amount_received < Decimal::ZERO;
-    let net_positive = totals.total_net_amount_received > Decimal::ZERO;
-    let gross_rate = move || dividend_rate(gross, investment());
-    let net_rate = move || dividend_rate(net, investment());
-
-    let average_price_text = move || {
-        asset().map_or_else(
-            || labels::MISSING.to_string(),
-            |a| format_currency(a.average_purchase_price),
-        )
-    };
-    let shares_text = move || {
-        asset().map_or_else(
-            || labels::MISSING.to_string(),
-            |a| format_number(a.shares, 2),
-        )
-    };
-    let per_share_text = move || per_share_display(per_share(), loading());
-
-    view! {
-        <div>
-            <DividendStatGrid>
-                <DividendStatCard label=labels::AVERAGE_PRICE>
-                    <Amount text=Signal::derive(average_price_text) />
-                </DividendStatCard>
-                <DividendStatCard label=labels::QUANTITY>
-                    {shares_text}
-                </DividendStatCard>
-                <DividendStatCard label=labels::PER_SHARE_DIVIDEND>
-                    <Amount text=Signal::derive(per_share_text) />
-                </DividendStatCard>
-            </DividendStatGrid>
-            <DividendTotalGrid>
-                <DividendTotalCard
-                    label=labels::DIVIDEND_AMOUNT_AND_YIELD
-                    text=settings::format_amount(totals.total_dividends_before_tax)
-                    negative=gross_negative
-                    positive=gross_positive
-                    rate=Signal::derive(move || {
-                        let rate = gross_rate();
-                        (rate != 0.0)
-                            .then(|| (
-                                format::format_percentage_value(rate),
-                                rate.is_sign_negative(),
-                                rate.is_sign_positive(),
-                            ))
-                    })
-                />
-                <DividendTotalCard
-                    label=labels::TAX
-                    text=settings::format_amount(totals.total_taxes)
-                    negative=tax_negative
-                    positive=tax_positive
-                    rate=Signal::derive(|| None)
-                />
-                <DividendTotalCard
-                    label=labels::AFTER_TAX_AND_YIELD
-                    text=settings::format_amount(totals.total_net_amount_received)
-                    negative=net_negative
-                    positive=net_positive
-                    rate=Signal::derive(move || {
-                        let rate = net_rate();
-                        (rate != 0.0)
-                            .then(|| (
-                                format::format_percentage_value(rate),
-                                rate.is_sign_negative(),
-                                rate.is_sign_positive(),
-                            ))
-                    })
-                />
-            </DividendTotalGrid>
-        </div>
+fn format_primary_signed(value: Decimal) -> String {
+    let (negative, positive) = value_signs(value);
+    let signed = settings::format_amount(value);
+    let body = signed.strip_prefix('-').unwrap_or(&signed);
+    if negative {
+        format!("-{body}")
+    } else if positive {
+        format!("+{body}")
+    } else {
+        body.to_string()
     }
 }
 
-/// 展開状態は呼び出し側の signal を持たせ、フィルタ変更で view が作り直されても消えないようにする
+fn rate_parts(rate: f64) -> (String, bool, bool) {
+    if rate == 0.0 {
+        (String::new(), false, false)
+    } else {
+        (
+            format::format_percentage_value(rate),
+            rate.is_sign_negative(),
+            rate.is_sign_positive(),
+        )
+    }
+}
+
+pub(crate) struct FilteredBand {
+    pub primary_label: String,
+    pub primary_value: String,
+    pub primary_negative: bool,
+    pub primary_positive: bool,
+    pub primary_note: String,
+    pub primary_note_negative: bool,
+    pub primary_note_positive: bool,
+    pub pc_items: Vec<SummarySubItem>,
+    pub breakdown: Vec<SummaryBreakdownEntry>,
+}
+
+pub(crate) fn filtered_band_values(
+    totals: &DividendTotals,
+    asset: Option<&AssetBalance>,
+    per_share: Option<f64>,
+    per_share_loading: bool,
+) -> FilteredBand {
+    let investment = asset.map_or(0.0, investment_amount);
+    let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
+    let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
+    let (gross_text, gross_negative, gross_positive, gross_tone) =
+        band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
+    let (tax_text, tax_negative, tax_positive, tax_tone) =
+        band_value(labels::TAX, totals.total_taxes);
+    let (gross_rate, gross_rate_negative, gross_rate_positive) =
+        rate_parts(dividend_rate(gross, investment));
+    let (net_rate, net_rate_negative, net_rate_positive) =
+        rate_parts(dividend_rate(net, investment));
+    let average_price_text = asset.map_or_else(
+        || labels::MISSING.to_string(),
+        |a| format_currency(a.average_purchase_price),
+    );
+    let shares_text = asset.map_or_else(
+        || labels::MISSING.to_string(),
+        |a| format_number(a.shares, 2),
+    );
+    let per_share_text = per_share_display(per_share, per_share_loading);
+    let (primary_negative, primary_positive) = value_signs(totals.total_net_amount_received);
+    let to_sub = |(label, value, note, note_negative, note_positive, tone): (
+        &str,
+        String,
+        String,
+        bool,
+        bool,
+        SummaryTone,
+    )| {
+        SummarySubItem {
+            label: label.to_string(),
+            value,
+            note,
+            tone,
+            note_negative,
+            note_positive,
+            extra_class: String::new(),
+        }
+    };
+    let to_breakdown =
+        |(label, value, negative, positive, rate, rate_negative, rate_positive): (
+            &str,
+            String,
+            bool,
+            bool,
+            String,
+            bool,
+            bool,
+        )| {
+            SummaryBreakdownEntry {
+                label: label.to_string(),
+                value,
+                negative,
+                positive,
+                rate,
+                rate_negative,
+                rate_positive,
+            }
+        };
+    let pc_items = vec![
+        to_sub((
+            breakdown_label(labels::DIVIDEND_AMOUNT),
+            gross_text.clone(),
+            gross_rate.clone(),
+            gross_rate_negative,
+            gross_rate_positive,
+            gross_tone,
+        )),
+        to_sub((
+            breakdown_label(labels::TAX),
+            tax_text.clone(),
+            String::new(),
+            false,
+            false,
+            tax_tone,
+        )),
+        to_sub((
+            labels::AVERAGE_PRICE,
+            average_price_text.clone(),
+            String::new(),
+            false,
+            false,
+            SummaryTone::Neutral,
+        )),
+        to_sub((
+            labels::QUANTITY,
+            shares_text.clone(),
+            String::new(),
+            false,
+            false,
+            SummaryTone::Neutral,
+        )),
+        to_sub((
+            labels::PER_SHARE_DIVIDEND,
+            per_share_text.clone(),
+            String::new(),
+            false,
+            false,
+            SummaryTone::Neutral,
+        )),
+    ];
+    let breakdown = vec![
+        to_breakdown((
+            breakdown_label(labels::DIVIDEND_AMOUNT),
+            gross_text,
+            gross_negative,
+            gross_positive,
+            gross_rate,
+            gross_rate_negative,
+            gross_rate_positive,
+        )),
+        to_breakdown((
+            breakdown_label(labels::TAX),
+            tax_text,
+            tax_negative,
+            tax_positive,
+            String::new(),
+            false,
+            false,
+        )),
+        to_breakdown((
+            labels::AVERAGE_PRICE,
+            average_price_text,
+            false,
+            false,
+            String::new(),
+            false,
+            false,
+        )),
+        to_breakdown((
+            labels::QUANTITY,
+            shares_text,
+            false,
+            false,
+            String::new(),
+            false,
+            false,
+        )),
+        to_breakdown((
+            labels::PER_SHARE_DIVIDEND,
+            per_share_text,
+            false,
+            false,
+            String::new(),
+            false,
+            false,
+        )),
+    ];
+    FilteredBand {
+        primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX.to_string(),
+        primary_value: format_primary_signed(totals.total_net_amount_received),
+        primary_negative,
+        primary_positive,
+        primary_note: net_rate,
+        primary_note_negative: net_rate_negative,
+        primary_note_positive: net_rate_positive,
+        pc_items,
+        breakdown,
+    }
+}
+
 #[component]
 pub(crate) fn DividendSummarySection(
     store: DividendInfoStore,
     totals: DividendTotals,
-    expanded: RwSignal<bool>,
-    mobile_expanded: RwSignal<bool>,
+    #[prop(optional, into)] period: String,
 ) -> impl IntoView {
-    let title = labels::DIVIDEND_SUMMARY_TITLE;
-    let totals_mobile = totals.clone();
+    let band = move || {
+        filtered_band_values(
+            &totals,
+            store.asset_balance.get().as_ref(),
+            store.per_share.get(),
+            store.per_share_loading.get(),
+        )
+    };
     view! {
-        <Card variant=CardVariant::Collapsible testid="receipt-summary-strip" class=Signal::derive(move || {
-            if mobile_expanded.get() { "" } else { "max-sm:hidden" }.to_string()
-        })>
-            <div
-                id="receipt-summary-mobile-body"
-                role="region"
-                aria-label=title
-                class="sm:hidden"
-                hidden=move || !mobile_expanded.get()
-            >
-                {move || mobile_expanded.get().then(|| view! {
-                    <DividendInfo store=store totals=totals_mobile.clone() />
-                })}
-            </div>
-            <div class="hidden sm:block" data-testid="receipt-summary-desktop">
-                <DisclosureToggle
-                    style=DisclosureStyle::HeaderFlat
-                    expanded=Signal::derive(move || expanded.get())
-                    controls="receipt-summary-body".to_string()
-                    testid="receipt-header"
-                    hint=true
-                    on_toggle=move || expanded.update(bool::toggle)
-                >
-                    <DividendSummaryTitle>
-                        <DividendSummaryHeading title=title />
-                        {move || store.asset_balance.get().is_some().then(AssetBadge)}
-                    </DividendSummaryTitle>
-                </DisclosureToggle>
-                <DividendSummaryBody expanded=expanded>
-                    <DividendInfo store=store totals=totals.clone() />
-                </DividendSummaryBody>
-            </div>
-        </Card>
+        <section
+            data-testid="receipt-summary-strip"
+            role="region"
+            aria-label=labels::SUMMARY
+            class="summary-band"
+        >
+            {move || {
+                let band = band();
+                view! {
+                    <SummaryBand
+                        primary_label=band.primary_label
+                        primary_value=band.primary_value
+                        primary_negative=band.primary_negative
+                        primary_positive=band.primary_positive
+                        primary_sub=period.clone()
+                        primary_note=band.primary_note
+                        primary_note_negative=band.primary_note_negative
+                        primary_note_positive=band.primary_note_positive
+                        pc_items=band.pc_items
+                        breakdown=band.breakdown
+                        testid_band="kpi-grid"
+                    />
+                }
+            }}
+        </section>
     }
 }
 

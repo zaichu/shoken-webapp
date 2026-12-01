@@ -190,3 +190,136 @@ fn dividend_rate_requires_positive_investment_and_amount() {
     assert_eq!(dividend_rate(0.0, 0.0), 0.0);
     assert!((dividend_rate(400.0, 10_000.0) - 4.0).abs() < 1e-9);
 }
+
+fn asset(price: rust_decimal::Decimal, shares: rust_decimal::Decimal) -> AssetBalance {
+    AssetBalance {
+        id: "id".to_string().into(),
+        security_code: "9904".parse().unwrap(),
+        security_name: "銘柄".to_string(),
+        account: None,
+        shares,
+        average_purchase_price: price,
+        total_purchase_amount: dec!(250_000),
+        current_price: dec!(2600),
+        daily_change: dec!(50),
+        price_as_of: Some("2024-01-16".to_string()),
+        prev_close: Some(dec!(2550)),
+        created_at: String::new(),
+    }
+}
+
+fn totals(
+    gross: rust_decimal::Decimal,
+    taxes: rust_decimal::Decimal,
+    net: rust_decimal::Decimal,
+) -> DividendTotals {
+    DividendTotals {
+        total_dividends_before_tax: gross,
+        total_taxes: taxes,
+        total_net_amount_received: net,
+    }
+}
+
+#[test]
+fn filtered_band_uses_band_labels_and_order() {
+    let band = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        Some(&asset(dec!(2500), dec!(100))),
+        Some(50.0),
+        false,
+    );
+    assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
+    let labels: Vec<&str> = band
+        .pc_items
+        .iter()
+        .map(|item| item.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        vec![
+            labels::DIVIDEND_BEFORE_TAX,
+            labels::TAX,
+            labels::AVERAGE_PRICE,
+            labels::QUANTITY,
+            labels::PER_SHARE_DIVIDEND,
+        ]
+    );
+    let breakdown: Vec<&str> = band
+        .breakdown
+        .iter()
+        .map(|entry| entry.label.as_str())
+        .collect();
+    assert_eq!(breakdown, labels);
+}
+
+#[test]
+fn filtered_band_rates_have_no_parentheses() {
+    let band = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        Some(&asset(dec!(2500), dec!(100))),
+        Some(50.0),
+        false,
+    );
+    for rate in std::iter::once(band.primary_note.as_str()).chain(
+        band.pc_items
+            .iter()
+            .map(|item| item.note.as_str())
+            .chain(band.breakdown.iter().map(|entry| entry.rate.as_str())),
+    ) {
+        assert!(!rate.contains('('));
+        assert!(!rate.contains(')'));
+    }
+    assert!(!band.primary_note.is_empty());
+    assert!(!band.pc_items[0].note.is_empty());
+    let empty = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        None,
+        None,
+        false,
+    );
+    assert!(empty.primary_note.is_empty());
+    assert!(empty.pc_items[0].note.is_empty());
+}
+
+#[test]
+fn filtered_band_tax_uses_band_signs() {
+    let band = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        Some(&asset(dec!(2500), dec!(100))),
+        Some(50.0),
+        false,
+    );
+    assert!(band.breakdown[1].negative);
+    assert!(!band.breakdown[1].positive);
+    assert!(band.pc_items[1].tone == crate::ui::summary::SummaryTone::Loss);
+}
+
+#[test]
+fn filtered_band_missing_asset_shows_placeholder_without_rate() {
+    let band = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        None,
+        None,
+        false,
+    );
+    assert_eq!(band.pc_items[2].value, labels::MISSING);
+    assert_eq!(band.pc_items[3].value, labels::MISSING);
+    assert_eq!(band.pc_items[4].value, labels::MISSING);
+    assert!(band.primary_note.is_empty());
+}
+
+#[test]
+fn filtered_band_primary_signs_follow_value() {
+    let positive = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        None,
+        None,
+        false,
+    );
+    assert!(!positive.primary_negative);
+    assert!(positive.primary_positive);
+    let negative =
+        filtered_band_values(&totals(dec!(-100), dec!(0), dec!(-100)), None, None, false);
+    assert!(negative.primary_negative);
+    assert!(!negative.primary_positive);
+}

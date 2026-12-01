@@ -189,6 +189,25 @@ export const SCREENS = [
     scroll: true,
   },
   {
+    key: 'receipts-dividend-filtered',
+    label: '取引明細・配当金・銘柄絞り込み',
+    path: '/receipts',
+    loaded: ['[data-testid="receipts-workspace"]'],
+    ready: ['[data-testid="receipt-summary-strip"]'],
+    prepare: async (page) => {
+      const pcInput = page.getByPlaceholder('銘柄名・コード');
+      if (await pcInput.count()) {
+        await pcInput.first().fill('9901');
+      } else {
+        await page.getByTestId('receipts-search-sheet-entry').click();
+        const sheet = page.getByTestId('receipts-search-sheet');
+        await sheet.getByPlaceholder('銘柄名・コード').fill('9901');
+        await sheet.getByTestId('search-dialog-search').click();
+      }
+    },
+    scroll: true,
+  },
+  {
     key: 'receipts-stock',
     label: '取引明細・国内株式',
     path: '/receipts',

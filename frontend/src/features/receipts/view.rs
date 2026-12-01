@@ -1,7 +1,7 @@
 mod action_bar;
 mod cards;
 pub(crate) mod main_content;
-mod summary;
+pub(crate) mod summary;
 mod table;
 mod tabs;
 
