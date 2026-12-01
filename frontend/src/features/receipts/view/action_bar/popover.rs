@@ -189,7 +189,7 @@ pub fn ReceiptsSearchBar(
                     })
                 }}
                 <ConditionRowEnd>
-                    <ReceiptSearchCount store=store tab=tab />
+                    <ReceiptSearchCount store=store tab=tab testid="receipts-search-count" />
                     <ClearAllButton search=search has_years=has_years />
                 </ConditionRowEnd>
             </AddConditionRow>

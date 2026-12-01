@@ -280,7 +280,7 @@ pub fn ReceiptsMobileSearchEntry(store: ReceiptsStore) -> impl IntoView {
         >
             <ConditionTags search=search has_years=has_years />
             <SearchMetaRow>
-                <ReceiptSearchCount store=store tab=tab />
+                <ReceiptSearchCount store=store tab=tab testid="receipts-search-count-mobile" />
                 <MoreLink
                     href=crate::urls::csv_href_from_receipts()
                     label=labels::CSV_MANAGE_TITLE.to_string()

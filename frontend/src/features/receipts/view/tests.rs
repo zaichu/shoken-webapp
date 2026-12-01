@@ -1,5 +1,5 @@
 use super::cards::*;
-use super::main_content::{derive_filtered_count, is_filtered_empty, show_dividend_section};
+use super::main_content::{is_filtered_empty, show_dividend_section};
 use super::summary::*;
 use super::tabs::*;
 use crate::api::dto::{DividendSummary, DomesticStockSummary, MutualfundSummary};
@@ -16,7 +16,6 @@ use crate::testing::receipts;
 use crate::ui::amount::AmountKind;
 use crate::ui::card::StatTone;
 use crate::ui::labels;
-use crate::ui::page_skeleton::FilteredCount;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -69,39 +68,6 @@ fn dividend_totals_match_filtered_rows_when_section_shows() {
             totals.total_net_amount_received
         ),
         (dec!(500), dec!(100), dec!(400))
-    );
-}
-
-#[test]
-fn filtered_count_keeps_api_total_and_filtering_flag() {
-    let rows = receipts::dividends();
-    let with_total = ReceiptTabData {
-        rows: rows.clone(),
-        total: Some(100),
-        summary: None,
-        truncated: false,
-    };
-    assert_eq!(
-        derive_filtered_count(&with_total, 1, true),
-        FilteredCount {
-            filtered: 1,
-            total: 100,
-            filtering: true,
-        }
-    );
-    let without_total = ReceiptTabData {
-        rows: rows.clone(),
-        total: None,
-        summary: None,
-        truncated: false,
-    };
-    assert_eq!(
-        derive_filtered_count(&without_total, rows.len(), false),
-        FilteredCount {
-            filtered: rows.len(),
-            total: rows.len(),
-            filtering: false,
-        }
     );
 }
 
