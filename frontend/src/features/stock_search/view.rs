@@ -4,14 +4,14 @@ use crate::features::asset_balance::{HoldingGroup, HoldingView};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::badge::AccountBadge;
-use crate::ui::holding_tiles::{
-    HoldingDetailItem, HoldingDetails, HoldingSummary, HoldingSummaryItem,
-};
+use crate::ui::holding_tiles::{HoldingDetailItem, HoldingDetails};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
+use crate::ui::summary::{AuxLine, SummaryBand};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -645,21 +645,21 @@ fn HoldingTilesView(data: super::holding::HoldingTilesData) -> impl IntoView {
 #[component]
 fn HoldingSummaryTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
     view! {
-        <HoldingSummary>
-            <HoldingSummaryItem label=labels::MARKET_VALUE.to_string()>
-                <Amount text=data.market />
-            </HoldingSummaryItem>
-            <HoldingSummaryItem label=labels::VALUATION_PROFIT_LOSS.to_string()>
-                <stock_search::HoldingProfitLoss
-                    text=data.pnl
-                    negative=data.pnl_negative
-                    positive=data.pnl_positive
-                    rate=data.pnl_rate
-                    rate_negative=data.pnl_rate_negative
-                    rate_positive=data.pnl_rate_positive
-                />
-            </HoldingSummaryItem>
-        </HoldingSummary>
+        <div class="summary-band">
+            <SummaryBand
+                primary_label=labels::MARKET_VALUE.to_string()
+                primary_value=data.market.clone()
+                aux=AuxLine {
+                    label: labels::VALUATION_PROFIT_LOSS.to_string(),
+                    value: data.pnl.clone(),
+                    rate: data.pnl_rate.clone(),
+                    rate_negative: data.pnl_rate_negative,
+                    rate_positive: data.pnl_rate_positive,
+                    negative: data.pnl_negative,
+                    positive: data.pnl_positive,
+                }
+            />
+        </div>
     }
 }
 
@@ -667,10 +667,10 @@ fn HoldingSummaryTiles(data: super::holding::HoldingTilesData) -> impl IntoView 
 fn CommonDetailTiles(current_price: String, price_as_of: String) -> impl IntoView {
     view! {
         <HoldingDetailItem label=labels::CURRENT_PRICE.to_string()>
-            <Amount text=current_price />
-        </HoldingDetailItem>
-        <HoldingDetailItem label=labels::STOCK_PRICE.to_string()>
-            {price_as_of}
+            <span class="flex flex-wrap items-baseline">
+                <Amount text=current_price />
+                <DayChangeNote text=format!("({price_as_of})") />
+            </span>
         </HoldingDetailItem>
     }
 }

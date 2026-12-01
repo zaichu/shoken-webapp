@@ -1,4 +1,4 @@
-use crate::ui::amount::{self, Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
@@ -273,28 +273,6 @@ pub fn HoldingAccount(account: Option<String>, children: Children) -> impl IntoV
             </p>
             {children()}
         </div>
-    }
-}
-
-#[component]
-pub fn HoldingProfitLoss(
-    text: String,
-    negative: bool,
-    positive: bool,
-    rate: String,
-    rate_negative: bool,
-    rate_positive: bool,
-) -> impl IntoView {
-    view! {
-        <amount::PnlPair
-            amount=text
-            amount_negative=negative
-            amount_positive=positive
-            rate=rate
-            rate_negative=rate_negative
-            rate_positive=rate_positive
-            small_rate=true
-        />
     }
 }
 

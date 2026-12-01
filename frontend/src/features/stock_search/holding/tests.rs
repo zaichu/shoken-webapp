@@ -188,6 +188,51 @@ fn holding_single_account_tiles_keep_unit_price_and_badge() {
 }
 
 #[test]
+fn holding_total_tiles_keep_large_amounts_and_rates() {
+    let row = HoldingView {
+        id: None,
+        code: "9904".to_string(),
+        name: "架空自動車".to_string(),
+        account: Some("特定".to_string()),
+        shares: 1200.0,
+        average_price: 1000.0,
+        purchase: 1_200_000.0,
+        current_price: 11000.0,
+        day_change: None,
+        price_as_of: Some("2026-12-01".to_string()),
+    };
+    let mut group = tile_group(vec![row]);
+    group.current_price = 11_000.0;
+    let data = HoldingTilesData::total(&group, &DividendMaps::default());
+    assert!(data.market.contains("13,200,000"));
+    assert!(data.pnl.contains("12,000,000"));
+    assert!(data.pnl_rate.contains("1000"));
+    assert!(data.price_as_of.contains("時点"));
+}
+
+#[test]
+fn holding_total_tiles_keep_negative_amounts() {
+    let row = HoldingView {
+        id: None,
+        code: "9904".to_string(),
+        name: "架空自動車".to_string(),
+        account: Some("特定".to_string()),
+        shares: 100.0,
+        average_price: 2600.0,
+        purchase: 260_000.0,
+        current_price: 1000.0,
+        day_change: None,
+        price_as_of: Some("2026-12-01".to_string()),
+    };
+    let mut group = tile_group(vec![row]);
+    group.current_price = 1000.0;
+    let data = HoldingTilesData::total(&group, &DividendMaps::default());
+    assert!(data.pnl_negative);
+    assert!(!data.pnl_positive);
+    assert!(data.pnl.contains("160,000"));
+}
+
+#[test]
 fn dividend_tile_spans_avoid_single_item_rows() {
     // 2列(スマホ)は奇数、4列(PC)は4で割って1余るときだけ全幅にする
     assert_eq!(super::dividend_tile_spans(9), (true, true));
@@ -200,18 +245,18 @@ fn dividend_tile_spans_avoid_single_item_rows() {
 
 #[test]
 fn detail_item_count_matches_rendered_tiles() {
-    assert_eq!(super::detail_item_count(true, true, true, false), 9);
-    assert_eq!(super::detail_item_count(true, true, false, false), 8);
-    assert_eq!(super::detail_item_count(true, false, false, false), 7);
+    assert_eq!(super::detail_item_count(true, true, true, false), 8);
+    assert_eq!(super::detail_item_count(true, true, false, false), 7);
+    assert_eq!(super::detail_item_count(true, false, false, false), 6);
     assert_eq!(super::detail_item_count(false, true, false, false), 5);
 }
 
 #[test]
 fn yield_tile_wide_counts_collapsed_dividend_as_single_item() {
     // 合計は3項目→1項目で2減、口座ごとは2項目→1項目で1減
-    assert_eq!(super::detail_item_count(true, true, true, true), 7);
-    assert_eq!(super::detail_item_count(true, true, false, true), 6);
-    assert_eq!(super::detail_item_count(true, false, false, true), 5);
+    assert_eq!(super::detail_item_count(true, true, true, true), 6);
+    assert_eq!(super::detail_item_count(true, true, false, true), 5);
+    assert_eq!(super::detail_item_count(true, false, false, true), 4);
     assert_eq!(super::detail_item_count(false, true, false, true), 4);
 }
 

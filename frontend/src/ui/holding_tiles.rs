@@ -26,23 +26,6 @@ pub fn HoldingTile(
 }
 
 #[component]
-pub fn HoldingSummary(children: Children) -> impl IntoView {
-    view! {
-        <dl class="holding-summary">{children()}</dl>
-    }
-}
-
-#[component]
-pub fn HoldingSummaryItem(#[prop(into)] label: String, children: Children) -> impl IntoView {
-    view! {
-        <div class="holding-summary-card">
-            <dt class="holding-summary-label">{label}</dt>
-            <dd class="holding-summary-value">{children()}</dd>
-        </div>
-    }
-}
-
-#[component]
 pub fn HoldingDetails(children: Children) -> impl IntoView {
     view! {
         <dl class="holding-details">{children()}</dl>
