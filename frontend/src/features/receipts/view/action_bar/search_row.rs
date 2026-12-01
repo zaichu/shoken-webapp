@@ -75,6 +75,7 @@ pub(crate) fn SecuritiesInput(search: RwSignal<ReceiptSearch>) -> impl IntoView 
 pub(crate) fn ReceiptSearchCount(
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
+    #[prop(optional)] testid: Option<&'static str>,
 ) -> impl IntoView {
     let count = Memo::new(move |_| match store.tab_state(tab.get()) {
         TabState::Ready(data) => {
@@ -91,7 +92,7 @@ pub(crate) fn ReceiptSearchCount(
     move || {
         count.get().map(|(filtered, total)| {
             view! {
-                <SearchCount filtered=move || filtered total=move || total />
+                <SearchCount filtered=move || filtered total=move || total testid=testid.unwrap_or("") />
             }
         })
     }

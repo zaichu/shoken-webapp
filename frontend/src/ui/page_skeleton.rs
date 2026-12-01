@@ -11,7 +11,7 @@ pub struct FilteredCount {
     pub filtered: usize,
     /// 絞り込み前の件数
     pub total: usize,
-    /// 絞り込みを使っているか。使うときだけ注記に「絞り込み中」を出す
+    /// 絞り込みを使っているか。使うときだけ件数を出す
     pub filtering: bool,
 }
 

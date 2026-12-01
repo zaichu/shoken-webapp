@@ -785,7 +785,6 @@ pub(crate) fn CsvKindTable(
                     }}
                 </tbody>
             </table>
-            <p class="px-4 py-2 text-cell text-text-muted">{labels::CSV_MANAGE_FRESHNESS_NOTE}</p>
         </div>
     }
 }

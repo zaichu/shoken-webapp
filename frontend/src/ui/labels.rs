@@ -20,16 +20,12 @@ pub const DAY_CHANGE_RATE: &str = "前日比(%)";
 pub const TOTAL_ACQUISITION: &str = "取得総額";
 /// 年間予想配当(税引前)(1株配当(会社予想)×保有数。ホーム・資産管理・銘柄検索で共通)
 pub const ANNUAL_EXPECTED_DIVIDEND: &str = "年間予想配当(税引前)";
-/// 年間予想配当の算出条件(見出しの注記・説明用。税引前)
-pub const ANNUAL_DIVIDEND_NOTE: &str = "1株配当(会社予想)×保有数・税引前";
-/// 年間予想配当の列見出し(PC の表用)。1280 で表がはみ出さないよう1行の
-/// 「年間予想配当」だけを出し、税区分は見出しの説明(title)に書く
-/// (ボタンの読み上げ名は「年間予想配当」。税区分は見出しの説明(title)で確かめられる)
+/// 年間予想配当の列見出しの1行目。税区分は TAX_SUB を2行目に添える
 pub const ANNUAL_DIVIDEND_HEAD: &str = "年間予想配当";
-/// 取得額利回り(予想年間配当÷取得額。資産管理・銘柄検索で共通)
+/// 取得額利回り(資産管理・銘柄検索で共通)
 pub const ACQUISITION_YIELD: &str = "取得額利回り";
-/// 取得額利回りの算出条件(見出しの注記・説明用。税引前)
-pub const ACQUISITION_YIELD_NOTE: &str = "予想年間配当÷取得額・税引前";
+/// 税区分の2行目(列見出しの下に添える)
+pub const TAX_SUB: &str = "(税引前)";
 /// 1株配当
 pub const PER_SHARE_DIVIDEND: &str = "1株配当";
 /// 配当金額と配当利回り(取引明細の配当情報カード)
@@ -96,11 +92,10 @@ pub const COMPOSITION_GROUP_ACCOUNT: &str = "口座別";
 pub const COMPOSITION_GROUP_LABEL: &str = "構成比の区分";
 /// 構成比の基準切り替えのラベル
 pub const COMPOSITION_BASIS_LABEL: &str = "構成比の基準";
-/// 構成比の基準注記(「評価額の比率・合計 ¥… ・保有全体」)
+/// 構成比の基準と合計(「評価額の合計 ¥…」)
 pub fn composition_basis_note(basis: &str) -> String {
-    format!("{basis}の比率・合計 ")
+    format!("{basis}の合計 ")
 }
-pub const COMPOSITION_NOTE_SUFFIX: &str = " ・保有全体";
 
 /// 構成比の中央に出す全体の件数(「36銘柄」)
 pub fn composition_total(count: usize) -> String {
@@ -177,6 +172,8 @@ pub const MISSING: &str = "—";
 pub const PENDING_UPDATE: &str = "更新待ち";
 /// 条件に合う行が無いときの空状態の見出し
 pub const NO_MATCH_TITLE: &str = "条件に合う保有がありません";
+/// 取引明細の絞り込みで条件に合う行が無いときの空状態の見出し
+pub const RECEIPT_NO_MATCH_TITLE: &str = "条件に合う明細がありません";
 /// 検索条件の解除(操作のボタン)
 pub const CLEAR_SEARCH_CONDITIONS: &str = "検索条件を解除";
 /// ログインが要る画面に出す案内の見出し
@@ -211,8 +208,6 @@ pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
 pub const SORT_ALPHA_LAST: &str = "逆順";
 pub const ASSET_SEARCH_TARGET: &str = "銘柄名・コード・口座";
 pub const RECEIPT_SEARCH_TARGET: &str = "銘柄名・コード";
-/// 絞り込み中の表示(注記の行に出す)
-pub const FILTERING: &str = "絞り込み中";
 /// 検索を実行しているときのボタン名
 pub const SEARCH_LOADING: &str = "検索中";
 /// 銘柄検索の検索対象(検索欄の文言に使う)
@@ -340,9 +335,9 @@ pub fn group_count(label: &str, total: usize) -> String {
     format!("{label} · {}", count(total))
 }
 
-/// 絞り込み中の件数(「絞り込み中(4件 / 77件)」)
+/// 絞り込み中の件数(「4件 / 77件」)
 pub fn filtering_count(filtered: usize, total: usize) -> String {
-    format!("{FILTERING}({} / {})", count(filtered), count(total))
+    format!("{} / {}", count(filtered), count(total))
 }
 
 /// 一部の基準価額・株価が最新でないときの小さな表示(帯のラベルの横に出す)
@@ -379,9 +374,6 @@ pub fn csv_manage_status_updated_days_ago(days: i64, date: &str, time: &str) -> 
 /// CSV管理: 古い行に付く読み上げ用の区切り付き「、更新が必要」。
 /// 色だけに頼らないよう、画面外の文字(sr-only)で状態の文面の後に置く
 pub const CSV_MANAGE_STATUS_STALE_SR: &str = "、更新が必要";
-/// CSV管理: 表の下に出す更新目安の注記。資産管理は当日だけ新しく、
-/// 取引明細は7日以内が新しい (frontend/src/features/csv_page.rs の CsvKind::is_fresh)
-pub const CSV_MANAGE_FRESHNESS_NOTE: &str = "目安：資産管理は毎日、取引明細は7日以内に更新";
 /// CSV管理: 状態「取得できず・楽天証券のタブを再読み込みしてください」(赤)
 pub const CSV_MANAGE_STATUS_FAILED: &str = "取得できず・楽天証券のタブを再読み込みしてください";
 /// CSV管理: 状態「取り込まなかった(理由)」(薄い色)
@@ -451,9 +443,6 @@ pub fn operation_log_count(operation: &str, count: i64) -> String {
 }
 /// ログイン履歴: 登録した端末セクションの見出し
 pub const REGISTERED_DEVICES_SECTION: &str = "登録した端末";
-/// ログイン履歴: Cookie を消すと新しい端末になる旨の注意書き
-pub const LOGIN_HISTORY_COOKIE_NOTE: &str =
-    "Cookie を消すと同じ端末でも新しい端末として登録されます";
 /// ログイン履歴: 結果「成功」
 pub const LOGIN_RESULT_SUCCESS: &str = "成功";
 /// ログイン履歴: 結果「新しい端末」
@@ -464,18 +453,10 @@ pub const LOGIN_RESULT_LOCATION_CHANGED: &str = "場所の変化";
 pub const LOGIN_RESULT_FAILURE: &str = "失敗";
 /// ログイン履歴: 列見出し「注意」(成功のうち確認してほしい記録)
 pub const LOGIN_HISTORY_COL_ATTENTION: &str = "注意";
-/// ログイン履歴: 注意「新しい端末」の短い補足(初めて使う端末)
-pub const LOGIN_ATTENTION_NEW_DEVICE_NOTE: &str = "初めて使う端末";
-/// ログイン履歴: 注意「場所の変化」の短い補足(前回と違う場所)
-pub const LOGIN_ATTENTION_LOCATION_CHANGED_NOTE: &str = "前回と違う場所";
-/// ログイン履歴: 成否と注意の凡例(色だけに頼らず文字で区別する1行)
-pub const LOGIN_HISTORY_LEGEND: &str = "「成功」「失敗」はログインの成否、「新しい端末」「場所の変化」は成功のうち確認してほしい記録です(赤の失敗以外はログイン自体は成功しています)";
 /// ログイン履歴: 生の User-Agent を丸めたときの端末名
 pub const LOGIN_UNKNOWN_BROWSER: &str = "不明なブラウザ";
 /// ログイン通知: トグルの文言
 pub const LOGIN_NOTIFY_TITLE: &str = "新しい端末からログインしたときに通知する";
-/// ログイン通知: トグルの補足
-pub const LOGIN_NOTIFY_NOTE: &str = "オフでも、ログインの記録は残ります";
 /// ログイン通知: 使い捨てリンクの確認画面の見出し
 pub const NOTIFY_LOGOUT_TITLE: &str = "心当たりのないログインがありましたか";
 /// ログイン通知: 使い捨てリンクの確認画面の説明
@@ -619,21 +600,11 @@ pub const COPY_DONE: &str = "コピーしました";
 
 /// 配当情報に保有があるときの印
 pub const DIVIDEND_HELD_BADGE: &str = "保有銘柄";
-/// 配当情報で保有がないときの案内
-pub const DIVIDEND_BALANCE_HINT: &str = "資産管理にCSVを取り込むと表示されます";
-/// 配当情報で自動取得されるときの案内
-pub const DIVIDEND_AUTO_HINT: &str = "自動で取得されます";
 /// 配当情報の集計区画の見出し
 pub const DIVIDEND_SUMMARY_TITLE: &str = "集計情報";
-/// 配当金明細が空のときの案内
-pub const RECEIPT_DIVIDEND_EMPTY_HINT: &str = "配当金明細をCSVで追加してください";
-/// 国内株式明細が空のときの案内
-pub const RECEIPT_STOCK_EMPTY_HINT: &str = "国内株式明細をCSVで追加してください";
-/// 投資信託明細が空のときの案内
-pub const RECEIPT_FUND_EMPTY_HINT: &str = "投資信託明細をCSVで追加してください";
 /// 一覧が上限で切れたときの警告(取引明細用)
 pub fn receipt_truncated_warning(total: &str) -> String {
-    format!("一覧は最大{total}件まで表示しています。検索条件を絞り込んでください。")
+    format!("一覧は最大{total}件まで表示しています。")
 }
 
 /// 年月の書き方(「2024年3月」)
@@ -679,11 +650,7 @@ pub const SETTINGS_ASSET_SORT_INITIAL: &str = "資産管理の初期の並び順
 /// 設定: 取引明細の初期タブの行名
 pub const SETTINGS_RECEIPTS_TAB: &str = "取引明細の初期タブ";
 /// 設定: 金額の表示単位の行名
-pub const SETTINGS_AMOUNT_UNIT: &str = "金額の表示単位";
-/// 設定: 金額の表示単位の補足1行。集計だけに効き明細の行と単価は円のまま
-/// (frontend/src/settings.rs の AmountUnit)、千円・万円は単位で割って
-/// 小数第1位まで四捨五入 (frontend/src/settings.rs の format_amount)
-pub const SETTINGS_AMOUNT_UNIT_NOTE: &str = "集計だけに適用され、明細の行と単価は円のままです。千円・万円は小数第1位まで表示します（四捨五入）。";
+pub const SETTINGS_AMOUNT_UNIT: &str = "金額の表示単位（集計のみ）";
 /// 設定: CSV エクスポートの行名
 pub const SETTINGS_EXPORT_CSV: &str = "CSVでエクスポート";
 /// 設定: CSV の取り込み・保存済みデータの削除の行名
@@ -764,6 +731,8 @@ pub const ASSET_FUND_DETAIL_TITLE: &str = "保有ファンド詳細";
 pub const ASSET_HOLDING_DETAIL_TITLE: &str = "保有銘柄詳細";
 /// 資産管理: 一覧へ戻る操作
 pub const ASSET_BALANCE_BACK: &str = "資産管理に戻る";
+/// 取引明細: 一覧へ戻る操作
+pub const RECEIPTS_BACK: &str = "取引明細に戻る";
 /// 資産管理: 空状態の見出し
 pub const ASSET_EMPTY_TITLE: &str = "資産管理データがありません";
 /// 資産管理: 空状態の説明
@@ -791,9 +760,6 @@ pub const FUND_PRICE_SOURCE_AUTO: &str = "自動更新";
 pub const FUND_PRICE_SOURCE_CSV: &str = "CSV 取り込み";
 /// 保有種別の切り替えの読み上げ名
 pub const ASSET_KIND_TABS_LABEL: &str = "保有の種類";
-/// 前日比列の見出しの説明
-pub const DAY_CHANGE_COLUMN_NOTE: &str =
-    "最新の基準価額の日の前日比がわかる行だけ出します。更新待ちの行は CSV を取り込むと出ます";
 
 /// 株数の書き方(「100株」)
 pub fn stock_shares_label(shares: &str) -> String {
@@ -817,7 +783,7 @@ pub fn fund_pending_detail(expected: &str, source: &str, as_of: &str) -> String 
 
 /// 一覧が上限で切れたときの警告(資産管理用)
 pub fn asset_truncated_warning(total: &str) -> String {
-    format!("一覧は最大{total}件まで表示しています。未表示の銘柄がある可能性があります。")
+    format!("一覧は最大{total}件まで表示しています。")
 }
 
 /// 分配金コースの表示(「・ 受取型」)
@@ -934,9 +900,6 @@ pub const HOME_HOLDING_FETCH_FAILED: &str = "保有の集計を取得できま�
 pub const HOME_RECENT_FETCH_FAILED: &str = "配当入金を取得できませんでした";
 /// ホーム: 保有が無いときの空表示
 pub const HOME_NO_HOLDINGS: &str = "保有データがありません";
-/// ホーム: 内訳が出ない理由の説明
-pub const HOME_NO_HOLDINGS_HINT: &str =
-    "保有残高をCSVで登録すると、商品別・口座別の内訳が表示されます。";
 /// ホーム: 評価額が無いときの空表示
 pub const HOME_NO_MARKET_VALUE: &str = "評価額がありません";
 /// ホーム: 最近の配当が無いときの空表示
@@ -1048,21 +1011,10 @@ pub const STOCK_SEARCH_INVALID: &str = "不正な銘柄コードが指定され�
 pub const STOCK_SEARCH_NOT_FOUND_TITLE: &str = "該当する銘柄が見つかりませんでした";
 /// 銘柄検索: 初期表示の見出し
 pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
-/// 銘柄検索: 初期表示の説明
-pub const STOCK_SEARCH_INITIAL_HINT: &str =
-    "銘柄コード（例：7203）または銘柄名を入力して検索してください。";
-/// 銘柄検索: 該当なしの説明
-pub const STOCK_SEARCH_NO_RESULT_HINT: &str = "銘柄コードまたは銘柄名を確認してください。";
 
 pub fn stock_search_truncated(total: u64, shown: usize) -> String {
     format!("{total}件ヒット（先頭{shown}件）。コードや名前でさらに絞り込んでください。")
 }
-/// 銘柄検索: 空表示の案内(コード検索)
-pub const STOCK_SEARCH_TIP_CODE: &str = "4桁の銘柄コードで検索できます（例：7203, 9984）";
-/// 銘柄検索: 空表示の案内(名前検索)
-pub const STOCK_SEARCH_TIP_NAME: &str = "会社名の一部でも検索できます（例：トヨタ）";
-/// 銘柄検索: 空表示の案内(外部リンク)
-pub const STOCK_SEARCH_TIP_LINKS: &str = "検索結果から各種証券サイトへのリンクを確認できます";
 /// 銘柄検索: 詳細の項目名(市場)
 pub const STOCK_SEARCH_META_MARKET: &str = "市場";
 /// 銘柄検索: 詳細の項目名(33業種)

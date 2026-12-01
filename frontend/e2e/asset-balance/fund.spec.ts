@@ -232,14 +232,13 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   await expect(page.getByText(/前日比が最新/)).toHaveCount(0);
   await expect(page.getByText(/更新待ち \d件/)).toHaveCount(0);
 
-  // 「前日比(1万口あたり)」列の見出しに説明(title と abbr でキーボードからも読める)。
+  // 「前日比(1万口あたり)」列の見出し。
   // 1280で表がはみ出さないよう単位だけ改行しているため読み上げ名は半角空白入り
   const header = table.getByRole('columnheader', {
     name: '前日比 (1万口あたり)',
     exact: true,
   });
-  await expect(header).toHaveAttribute('title', /最新の基準価額の日の前日比/);
-  await expect(header).toHaveAttribute('abbr', /最新の基準価額の日の前日比/);
+  await expect(header).toBeVisible();
 
   // 合計の前日比は最新の行だけの合計(更新待ちの -60円は入らない)。
   // 注記行は出さず、更新待ちだけを帯のラベル横に出す

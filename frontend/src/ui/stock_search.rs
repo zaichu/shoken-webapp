@@ -97,20 +97,13 @@ pub fn BalanceError(
 }
 
 #[component]
-pub fn EmptySearch(title: &'static str, description: &'static str) -> impl IntoView {
+pub fn EmptySearch(title: &'static str) -> impl IntoView {
     view! {
         <empty_state::EmptyState
             class="py-10"
             title=title
-            description=description
             icon=EmptyStateIcon::Search
-        >
-            <ul class="mt-4 space-y-1 text-body font-normal text-text-muted">
-                <li>{labels::STOCK_SEARCH_TIP_CODE}</li>
-                <li>{labels::STOCK_SEARCH_TIP_NAME}</li>
-                <li>{labels::STOCK_SEARCH_TIP_LINKS}</li>
-            </ul>
-        </empty_state::EmptyState>
+        />
     }
 }
 

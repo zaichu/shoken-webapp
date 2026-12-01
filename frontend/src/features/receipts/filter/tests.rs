@@ -298,6 +298,22 @@ fn range_inputs_and_clear_reset_search_state() {
     assert_eq!(state.date_inputs, DateInputs::default());
     assert_eq!(state.date_segment, DateSegment::Month);
 }
+
+#[test]
+fn clear_keeps_year_segment_when_years_exist() {
+    let mut state = ReceiptSearch::new(true);
+    state.set_securities_query("no-such-name".to_string());
+    assert!(state.has_any_filter());
+    let rows = receipts::dividends();
+    let has_years = !search_categories(ReceiptsTab::Dividend, &rows)
+        .years
+        .is_empty();
+    assert!(has_years);
+    state.clear(has_years);
+    assert_eq!(state.query, "");
+    assert!(state.is_default());
+    assert_eq!(state.date_segment, DateSegment::Year);
+}
 #[test]
 fn selected_queries_is_empty_only_when_all_fields_blank() {
     assert!(SelectedQueries::default().is_empty());

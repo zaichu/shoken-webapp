@@ -46,6 +46,7 @@ impl SelectedQueries {
         }
     }
 
+    #[cfg(test)]
     pub const fn is_empty(&self) -> bool {
         self.securities.is_empty()
             && self.years.is_empty()
@@ -157,6 +158,7 @@ impl ReceiptSearch {
         self.query.is_empty() && self.selected_queries.is_empty()
     }
 
+    #[cfg(test)]
     pub const fn has_any_filter(&self) -> bool {
         !self.query.is_empty() || !self.selected_queries.is_empty()
     }
