@@ -636,45 +636,15 @@ fn AllContent(
                 pending_full,
             );
         }
-        let rows = filtered.get();
-        let mut market_sum = 0.0;
-        let mut market_present = false;
-        let mut profit_sum = 0.0;
-        let mut profit_present = false;
-        let mut purchase_sum = 0.0;
-        let mut daily_sum = 0.0;
-        let mut daily_present = false;
-        let mut pending = false;
-        for row in &rows {
-            if let Some(market) = row.market {
-                market_sum += market;
-                market_present = true;
-            } else if row.kind == labels::DOMESTIC_STOCK {
-                pending = true;
-            }
-            if let Some(profit) = row.profit {
-                profit_sum += profit;
-                profit_present = true;
-            }
-            if let Some(purchase) = row.purchase {
-                purchase_sum += purchase;
-            }
-            if let Some(daily) = row.day_change_total {
-                daily_sum += daily;
-                daily_present = true;
-            }
-            if row.nav_pending {
-                pending = true;
-            }
-        }
-        let market = market_present.then_some(market_sum);
-        let profit = profit_present.then_some(profit_sum);
-        let rate = match (profit, purchase_sum) {
-            (Some(profit), purchase) if purchase != 0.0 => Some(profit / purchase * 100.0),
-            _ => None,
-        };
-        let daily = daily_present.then_some(daily_sum);
-        (market, profit, rate, daily, Some(purchase_sum), pending)
+        let summarized = summary::summarize_unified_rows(&filtered.get());
+        (
+            summarized.market,
+            summarized.profit,
+            summarized.profit_rate,
+            summarized.daily_change,
+            summarized.purchase,
+            summarized.pending,
+        )
     });
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
@@ -691,8 +661,8 @@ fn AllContent(
         }
         let rows = filtered.get();
         let mut stock_annual = 0.0;
-        let mut fund_annual = rust_decimal::Decimal::ZERO;
         let mut purchase_sum = 0.0;
+        let mut fund_names = Vec::new();
         for row in &rows {
             if let Some(purchase) = row.purchase {
                 purchase_sum += purchase;
@@ -700,11 +670,12 @@ fn AllContent(
             if let Some(annual) = row.dividend.as_ref().and_then(|dividend| dividend.annual) {
                 stock_annual += annual;
             }
-            if let Some(annual) = row.fund_annual {
-                fund_annual += rust_decimal::Decimal::from_f64_retain(annual)
-                    .unwrap_or(rust_decimal::Decimal::ZERO);
+            if row.fund_annual.is_some() {
+                fund_names.push(row.name.clone());
             }
         }
+        let fund_annual =
+            summary::filtered_unified_fund_distributions(fund_names, &dividends.get());
         let stock_total = (stock_annual != 0.0).then_some(stock_annual);
         summary::all_summary_tags(stock_total, fund_annual, purchase_sum)
     });
@@ -1174,5 +1145,94 @@ mod tests {
         assert_eq!(filtered, rust_decimal::Decimal::from(5000));
         let empty = summary::filtered_fund_distributions(&[], &maps);
         assert_eq!(empty, rust_decimal::Decimal::ZERO);
+    }
+
+    #[test]
+    fn filtered_fund_distributions_counts_same_name_once() {
+        let maps = DividendMaps {
+            fund_by_name: std::collections::HashMap::from([(
+                "架空ファンドA".to_string(),
+                rust_decimal::Decimal::from(5000),
+            )]),
+            ..DividendMaps::default()
+        };
+        let views = ["架空ファンドA", "架空ファンドA"]
+            .iter()
+            .map(|name| fund::fund_view(&fund_row_for(name)))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            summary::filtered_fund_distributions(&views, &maps),
+            rust_decimal::Decimal::from(5000)
+        );
+        assert_eq!(
+            summary::filtered_unified_fund_distributions(
+                ["架空ファンドA".to_string(), "架空ファンドA".to_string()],
+                &maps
+            ),
+            rust_decimal::Decimal::from(5000)
+        );
+    }
+
+    #[test]
+    fn summarize_unified_rows_matches_visible_totals() {
+        let rows = [
+            asset_columns::UnifiedRow {
+                name: "stock-a".to_string(),
+                kind: labels::DOMESTIC_STOCK,
+                sub: String::new(),
+                code: None,
+                account: None,
+                course: None,
+                quantity: String::new(),
+                day_change: None,
+                day_change_total: Some(100.0),
+                price_as_of: None,
+                date_outlier: false,
+                nav_pending: false,
+                day_change_title: None,
+                market: Some(1000.0),
+                profit: Some(100.0),
+                rate: None,
+                href: None,
+                dividend: None,
+                fund_annual: None,
+                current_price: None,
+                average_price: None,
+                purchase: Some(900.0),
+            },
+            asset_columns::UnifiedRow {
+                name: "fund-a".to_string(),
+                kind: labels::MUTUAL_FUND,
+                sub: String::new(),
+                code: None,
+                account: None,
+                course: None,
+                quantity: String::new(),
+                day_change: None,
+                day_change_total: Some(50.0),
+                price_as_of: None,
+                date_outlier: false,
+                nav_pending: false,
+                day_change_title: None,
+                market: Some(2000.0),
+                profit: Some(200.0),
+                rate: None,
+                href: None,
+                dividend: None,
+                fund_annual: Some(300.0),
+                current_price: None,
+                average_price: None,
+                purchase: Some(1800.0),
+            },
+        ];
+        let summarized = summary::summarize_unified_rows(&rows);
+        assert_eq!(summarized.market, Some(3000.0));
+        assert_eq!(summarized.profit, Some(300.0));
+        assert_eq!(summarized.purchase, Some(2700.0));
+        assert_eq!(summarized.daily_change, Some(150.0));
+        assert!(!summarized.pending);
+        let empty = summary::summarize_unified_rows(&[]);
+        assert_eq!(empty.market, None);
+        assert_eq!(empty.purchase, Some(0.0));
     }
 }

@@ -66,8 +66,14 @@ fn header_summary_uses_client_value_without_api_summary() {
 
 #[test]
 fn header_summary_uses_client_value_for_account_only_filter() {
+    let mut search = ReceiptSearch::new(true);
+    search.select_quick(
+        crate::features::receipts::filter::SearchKey::Accounts,
+        "特定".to_string(),
+    );
+    assert!(search.has_any_filter());
     assert_eq!(
-        select_header_summary(Some(&"api"), true, "client"),
+        select_header_summary(Some(&"api"), search.has_any_filter(), "client"),
         "client"
     );
 }
