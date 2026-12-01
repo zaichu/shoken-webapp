@@ -7,6 +7,7 @@ use crate::features::receipts::view::{ReceiptTable, SummaryStrip};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
+use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
 use crate::ui::empty_state::{EmptyState, EmptyStateIcon};
 use crate::ui::labels;
@@ -24,6 +25,11 @@ pub(crate) fn show_dividend_section(
     query: &str,
 ) -> bool {
     tab == ReceiptsTab::Dividend && !dividend_info::search_security_code(filtered, query).is_empty()
+}
+
+// 絞り込みで全行が消えたか。空データと区別し、表の下の解除導線の表示に使う
+pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> bool {
+    total_len > 0 && filtered_len == 0
 }
 
 // 絞り込み中の件数。取得上限で行が欠けても API の total を優先する
@@ -93,8 +99,6 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         });
     }
 
-    let csv_href = "/csv";
-
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
     });
@@ -137,6 +141,14 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             _ => Vec::new(),
         })
     });
+    let filtered_empty = Memo::new(move |_| {
+        is_filtered_empty(all_rows.with(Vec::len), filtered_rows.with(Vec::len))
+    });
+    let clear_filtered = move || {
+        let rows = all_rows.get_untracked();
+        let has_years = !filter::search_categories(tab, &rows).years.is_empty();
+        search.update(|state| state.clear(has_years));
+    };
     // 絞り込み中の件数。検索条件が無いときは注記に出さない
     let filtered_count = Memo::new(move |_| {
         let filtering = search.with(super::super::filter::ReceiptSearch::has_any_filter);
@@ -263,7 +275,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                     >
                         <LinkButton
                             variant=ButtonVariant::Primary(ButtonSize::Md)
-                            href=csv_href
+                            href=crate::urls::csv_href_from_receipts()
                         >
                             {labels::CSV_IMPORT}
                         </LinkButton>
@@ -283,6 +295,18 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                             compact_mobile=true
                             sort_order=store.sort_order.get()
                         />
+                        {move || {
+                            filtered_empty
+                                .get()
+                                .then(|| {
+                                    view! {
+                                        <AssetFilteredEmpty
+                                            title=labels::NO_MATCH_TITLE
+                                            on_clear=clear_filtered
+                                        />
+                                    }
+                                })
+                        }}
                     </section>
                 }
                     .into_any()

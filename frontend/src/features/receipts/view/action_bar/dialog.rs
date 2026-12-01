@@ -282,7 +282,7 @@ pub fn ReceiptsMobileSearchEntry(store: ReceiptsStore) -> impl IntoView {
             <SearchMetaRow>
                 <ReceiptSearchCount store=store tab=tab />
                 <MoreLink
-                    href="/csv".to_string()
+                    href=crate::urls::csv_href_from_receipts()
                     label=labels::CSV_MANAGE_TITLE.to_string()
                     testid="receipts-csv-link".to_string()
                 />

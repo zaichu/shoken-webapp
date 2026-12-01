@@ -1,5 +1,5 @@
 use super::cards::*;
-use super::main_content::{derive_filtered_count, show_dividend_section};
+use super::main_content::{derive_filtered_count, is_filtered_empty, show_dividend_section};
 use super::summary::*;
 use super::tabs::*;
 use crate::api::dto::{DividendSummary, DomesticStockSummary, MutualfundSummary};
@@ -103,6 +103,14 @@ fn filtered_count_keeps_api_total_and_filtering_flag() {
             filtering: false,
         }
     );
+}
+
+#[test]
+fn filtered_empty_needs_rows_but_no_match() {
+    assert!(is_filtered_empty(33, 0));
+    assert!(!is_filtered_empty(0, 0));
+    assert!(!is_filtered_empty(33, 1));
+    assert!(!is_filtered_empty(33, 33));
 }
 
 #[test]
