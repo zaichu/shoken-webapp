@@ -16,7 +16,6 @@ pub(super) struct ReceiptKind {
     pub(super) columns: &'static [ColumnSpec],
     // ヘッダー集計の項目。(ラベル, 損益系なら負数で赤文字にするか)
     pub(super) header_items: [(&'static str, bool); 3],
-    pub(super) empty_hint: &'static str,
     // 一覧の日付見出しと約定金額の見出し。配当は金額を持たない
     pub(super) date_label: &'static str,
     pub(super) amount_label: Option<&'static str>,
@@ -110,7 +109,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             (labels::TAX, false),
             (labels::AFTER_TAX, true),
         ],
-        empty_hint: labels::RECEIPT_DIVIDEND_EMPTY_HINT,
         date_label: labels::PAYMENT_DATE,
         amount_label: None,
         headline_label: labels::DIVIDEND_AMOUNT,
@@ -213,7 +211,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             (labels::TAX, false),
             (labels::AFTER_TAX, true),
         ],
-        empty_hint: labels::RECEIPT_STOCK_EMPTY_HINT,
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::SELLING_AMOUNT),
         headline_label: labels::REALIZED_PROFIT_LOSS,
@@ -301,7 +298,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             (labels::TAX, false),
             (labels::AFTER_TAX, true),
         ],
-        empty_hint: labels::RECEIPT_FUND_EMPTY_HINT,
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::REDEMPTION_AMOUNT),
         headline_label: labels::REALIZED_PROFIT_LOSS,

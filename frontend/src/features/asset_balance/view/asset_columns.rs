@@ -103,16 +103,16 @@ pub(crate) fn stock_table_head(
             <th scope="col" class="col-num asset-tier-wider">{labels::PER_SHARE_DIVIDEND}</th>
             {sort_header_titled(
                 labels::ANNUAL_DIVIDEND_HEAD,
+                Some(labels::TAX_SUB),
                 None,
-                Some(labels::ANNUAL_DIVIDEND_NOTE),
                 SortKey::Dividend,
                 sort_key,
                 sort_order,
             )}
             {sort_header_titled(
                 labels::ACQUISITION_YIELD,
+                Some(labels::TAX_SUB),
                 None,
-                Some(labels::ACQUISITION_YIELD_NOTE),
                 SortKey::Yield,
                 sort_key,
                 sort_order,
@@ -132,12 +132,7 @@ pub(crate) fn fund_table_head(
             <th scope="col" class="col-text">{labels::DISTRIBUTION_COURSE}</th>
             {sort_header(labels::FUND_SHARES, FundSortKey::Shares, sort_key, sort_order)}
             {sort_header(labels::BASE_PRICE, FundSortKey::BasePrice, sort_key, sort_order)}
-            <th
-                scope="col"
-                class="col-num"
-                title=labels::DAY_CHANGE_COLUMN_NOTE
-                abbr=labels::DAY_CHANGE_COLUMN_NOTE
-            >
+            <th scope="col" class="col-num">
                 {labels::DAY_CHANGE}
                 <br />
                 {labels::PER_10K_UNIT}
@@ -149,8 +144,10 @@ pub(crate) fn fund_table_head(
                 sort_key,
                 sort_order,
             )}
-            <th scope="col" class="col-num" title=labels::ANNUAL_DIVIDEND_NOTE>
+            <th scope="col" class="col-num">
                 {labels::ANNUAL_DIVIDEND_HEAD}
+                <br />
+                {labels::TAX_SUB}
             </th>
         </tr>
     }

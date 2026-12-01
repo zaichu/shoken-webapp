@@ -22,28 +22,13 @@ pub fn ReceiptStatLabel(children: Children) -> impl IntoView {
 }
 
 #[component]
-pub fn DividendStatCard(
-    label: &'static str,
-    children: Children,
-    #[prop(optional_no_strip)] hint: Option<Signal<Option<&'static str>>>,
-    #[prop(optional)] title_hint: bool,
-) -> impl IntoView {
+pub fn DividendStatCard(label: &'static str, children: Children) -> impl IntoView {
     view! {
         <Card variant=CardVariant::Sunken>
             <ReceiptStatLabel>{label}</ReceiptStatLabel>
-            <p
-                class="text-summary-secondary font-bold tabular-nums text-text-deep"
-                title=move || {
-                    title_hint.then(|| hint.and_then(|hint| hint.get())).flatten()
-                }
-            >
+            <p class="text-summary-secondary font-bold tabular-nums text-text-deep">
                 {children()}
             </p>
-            {move || {
-                hint.and_then(|hint| hint.get()).map(|text| {
-                    view! { <p class="mt-0.5 text-cell text-text-subtle">{text}</p> }
-                })
-            }}
         </Card>
     }
 }

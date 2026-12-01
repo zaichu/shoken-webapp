@@ -399,12 +399,7 @@ fn SearchPageBody(
                     let views = portfolio_views.get().unwrap_or_default();
                     if views.is_empty() {
                         return view! {
-                            <stock_search::EmptySearch
-                                title=labels::STOCK_SEARCH_INITIAL_TITLE
-                                description=super::holding::empty_search_description(
-                                    labels::STOCK_SEARCH_INITIAL_TITLE,
-                                )
-                            />
+                            <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
                         }
                             .into_any();
                     }
@@ -522,12 +517,7 @@ fn FoundBody(
 fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
     view! {
         {holding.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
-        <stock_search::EmptySearch
-            title=labels::STOCK_SEARCH_NOT_FOUND_TITLE
-            description=super::holding::empty_search_description(
-                labels::STOCK_SEARCH_NOT_FOUND_TITLE,
-            )
-        />
+        <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
     }
 }
 
@@ -649,7 +639,6 @@ fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
         view! {
             <HoldingDetailItem
                 label=labels::ANNUAL_EXPECTED_DIVIDEND.to_string()
-                title=labels::ANNUAL_DIVIDEND_NOTE
                 wide=wide_dividend
                 wide_lg=wide_dividend_lg
             >
@@ -674,10 +663,7 @@ fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
         });
         view! {
             {per_share_tile}
-            <HoldingDetailItem
-                label=labels::ANNUAL_EXPECTED_DIVIDEND.to_string()
-                title=labels::ANNUAL_DIVIDEND_NOTE
-            >
+            <HoldingDetailItem label=labels::ANNUAL_EXPECTED_DIVIDEND.to_string()>
                 <Amount
                     kind=AmountKind::Delta
                     text=data.annual.clone()
@@ -689,7 +675,6 @@ fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
                 label=labels::ACQUISITION_YIELD.to_string()
                 wide=wide_dividend
                 wide_lg=wide_dividend_lg
-                title=labels::ACQUISITION_YIELD_NOTE
             >
                 <Amount
                     kind=AmountKind::Delta

@@ -205,7 +205,7 @@ test.describe('スマホの構成比', () => {
     const list = page.getByTestId('asset-composition-list');
     await expect(list.getByTestId('comp-row')).toHaveCount(5);
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
-      '評価額の比率',
+      '評価額の合計',
     );
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
       '¥1,100,000',
@@ -213,7 +213,7 @@ test.describe('スマホの構成比', () => {
 
     await page.getByTestId('comp-basis').getByRole('button', { name: '年間予想配当(税引前)' }).click();
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
-      '年間予想配当(税引前)の比率',
+      '年間予想配当(税引前)の合計',
     );
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
       '¥25,000',
@@ -386,7 +386,7 @@ test('PCでもスマホと同じ部品で評価額順に全保有を並べる', 
   await expect(page.getByTestId('asset-composition-tabs')).toBeVisible();
   await expect(page.getByTestId('asset-composition-donut')).toBeVisible();
   await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
-    '評価額の比率',
+    '評価額の合計',
   );
   await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
     '¥220,000',

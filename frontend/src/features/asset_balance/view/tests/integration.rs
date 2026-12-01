@@ -53,7 +53,7 @@ fn page_cap_marks_loaded_balances_truncated() {
 fn truncated_warning_uses_the_same_wording_as_db_warning() {
     assert_eq!(
         store::truncated_list_warning(),
-        "一覧は最大100,000件まで表示しています。未表示の銘柄がある可能性があります。"
+        "一覧は最大100,000件まで表示しています。"
     );
 }
 

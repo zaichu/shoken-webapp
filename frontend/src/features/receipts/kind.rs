@@ -899,10 +899,6 @@ impl ReceiptsTab {
         self.kind().header_items
     }
 
-    pub(crate) const fn empty_hint(self) -> &'static str {
-        self.kind().empty_hint
-    }
-
     pub(crate) const fn date_label(self) -> &'static str {
         self.kind().date_label
     }

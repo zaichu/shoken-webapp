@@ -389,7 +389,6 @@ pub fn AdminLoginsPage() -> impl IntoView {
                     }
                 })
             }}
-            <admin_logins_ui::AdminTableNote>{labels::LOGIN_HISTORY_LEGEND}</admin_logins_ui::AdminTableNote>
             <div aria-busy=move || initial.with(std::option::Option::is_none).to_string()>
                 {move || match initial.get() {
                     None => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
@@ -516,7 +515,6 @@ fn LoginEntries(
         </div>
         <ul class="asset-compact-list lg:hidden" data-testid="admin-login-list">
             {mobile.into_iter().map(|entry| {
-                let attention_result = entry.result.clone();
                 view! {
                 <li class="list-row-item">
                     <ListRowStatic
@@ -526,10 +524,7 @@ fn LoginEntries(
                             {" "}
                             <settings::AttentionBadge result=entry.result.clone() />
                         }
-                        meta=move || view! {
-                            {format!("{} · {}", settings::format_datetime(&entry.occurred_at), settings::format_place(&entry.country, &entry.region))}
-                            <settings::AttentionNote result=attention_result.clone() />
-                        }
+                        meta=move || format!("{} · {}", settings::format_datetime(&entry.occurred_at), settings::format_place(&entry.country, &entry.region))
                         secondary=move || settings::format_agent(&entry.browser, &entry.os)
                     />
                 </li>
