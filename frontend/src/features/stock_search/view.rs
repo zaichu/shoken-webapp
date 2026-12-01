@@ -92,6 +92,15 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
             data_ops,
         );
     };
+    Effect::new(move |_| {
+        let request = stock_search.last_request.get();
+        let code = stock_search
+            .candidates()
+            .and_then(|candidates| super::single_candidate_code(request.as_ref(), &candidates));
+        if let Some(code) = code {
+            super::replace_to_search_code(&code);
+        }
+    });
 
     view! {
         {move || {
@@ -200,6 +209,15 @@ fn SearchPageBody(
         }}
         {move || {
             if let Some(candidates) = stock_search.candidates() {
+                if super::single_candidate_code(
+                    stock_search.last_request.get().as_ref(),
+                    &candidates,
+                )
+                .is_some()
+                {
+                    return view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }
+                        .into_any();
+                }
                 if !candidates.items.is_empty() {
                     return view! { <CandidatesBody candidates=candidates /> }.into_any();
                 }

@@ -625,14 +625,35 @@ test('銘柄名検索の成功後は戻るで前の銘柄に戻れる', async ({
 
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
   await page.getByRole('button', { name: '銘柄を検索' }).click();
-  const candidate = page.getByRole('link', { name: /架空エレクトロニクス/ });
-  await candidate.click();
+  // 候補が1件だけなら一覧を飛ばして結果を出す
   await expect(page).toHaveURL('/search?code=9906');
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
 
   await page.goBack();
-  await expect(candidate).toBeVisible();
-  await page.goBack();
   await expect(page).toHaveURL('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
+});
+
+test('候補が1件だけの名前検索は一覧を飛ばして結果を出し戻るで検索前に戻れる', async ({ page }) => {
+  await setupTwoStockMocks(page);
+
+  await page.goto('/search');
+  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/search?code=9906');
+  await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
+  await expect(page.getByRole('link', { name: /架空エレクトロニクス.*9906/ })).toHaveCount(0);
+
+  await page.goBack();
+  await expect(page).toHaveURL('/search');
+  await expect(page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' })).toBeVisible();
+  await expect(page.getByText('架空エレクトロニクス')).toHaveCount(0);
+});
+
+test('候補が1件だけのクエリURLを直接開くと結果に置き換わる', async ({ page }) => {
+  await setupTwoStockMocks(page);
+
+  await page.goto('/search?query=%E6%9E%B6%E7%A9%BA%E3%82%A8%E3%83%AC%E3%82%AF%E3%83%88%E3%83%AD%E3%83%8B%E3%82%AF%E3%82%B9');
+  await expect(page).toHaveURL('/search?code=9906');
+  await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
 });
