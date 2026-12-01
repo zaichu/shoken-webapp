@@ -106,6 +106,9 @@ pub fn SearchTextInput(
     /// キーワードで Enter を押したとき。IME 変換中は呼ばない
     #[prop(optional)]
     on_enter: Option<Callback<()>>,
+    /// IME 変換中かの変化。入力中の逐次検索を変換中は始めないために使う
+    #[prop(optional)]
+    on_composing: Option<Callback<bool>>,
 ) -> impl IntoView {
     view! {
         <input
@@ -119,6 +122,17 @@ pub fn SearchTextInput(
             data-testid=move || testid.unwrap_or("")
             prop:value=value
             on:input=move |ev| on_input(event_target_value(&ev))
+            on:compositionstart=move |_| {
+                if let Some(on_composing) = on_composing {
+                    on_composing.run(true);
+                }
+            }
+            on:compositionend=move |ev| {
+                if let Some(on_composing) = on_composing {
+                    on_composing.run(false);
+                }
+                on_input(event_target_value(&ev));
+            }
             on:keydown=move |event: web_sys::KeyboardEvent| {
                 if event.key() == "Enter"
                     && !event.is_composing()

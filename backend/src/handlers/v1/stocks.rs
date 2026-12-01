@@ -68,6 +68,7 @@ pub async fn search(
 }
 
 const MAX_CANDIDATES: u16 = 100;
+const DEFAULT_CANDIDATES: u16 = 20;
 
 #[derive(Deserialize)]
 pub struct StockCandidatesQuery {
@@ -97,7 +98,7 @@ pub async fn search_candidates(
     let Query(params) =
         query.map_err(|_| ApiError::Validation("検索条件が不正です".to_string()))?;
     validate_query(&params.query).map_err(|errors| invalid_query(&errors))?;
-    let limit = params.limit.unwrap_or(MAX_CANDIDATES);
+    let limit = params.limit.unwrap_or(DEFAULT_CANDIDATES);
     if !(1..=MAX_CANDIDATES).contains(&limit) {
         return Err(ApiError::Validation(format!(
             "limit は1〜{MAX_CANDIDATES}で指定してください"

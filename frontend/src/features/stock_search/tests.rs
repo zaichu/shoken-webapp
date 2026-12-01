@@ -124,7 +124,9 @@ fn search_with(
         async move {
             Ok(match request {
                 super::SearchRequest::Stock(code) => SearchResult::Stock(stock(&code)),
-                super::SearchRequest::Query(query, _) => SearchResult::Stock(stock(&query)),
+                super::SearchRequest::Query(query, _) | super::SearchRequest::Live(query, _) => {
+                    SearchResult::Stock(stock(&query))
+                }
             })
         }
     })
@@ -253,6 +255,11 @@ fn single_candidate_jump_only_for_single_item_query_search() {
     let stock_request = super::SearchRequest::Stock("9905".to_string());
     assert_eq!(
         super::single_candidate_code(Some(&stock_request), &candidates_with(&["9905"])),
+        None
+    );
+    let live_request = super::SearchRequest::Live("架空".to_string(), 20);
+    assert_eq!(
+        super::single_candidate_code(Some(&live_request), &candidates_with(&["9905"])),
         None
     );
     assert_eq!(

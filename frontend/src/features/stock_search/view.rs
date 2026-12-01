@@ -34,6 +34,13 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         );
     }
     let loading = stock_search.search.pending();
+    // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
+    // (止めるとフォーカスが外れてIMEの変換が切れる)
+    let confirm_loading = Memo::new(move |_| stock_search.is_confirm_pending());
+    let is_composing = RwSignal::new(false);
+    let on_composing = Callback::new(move |composing: bool| {
+        is_composing.set(composing);
+    });
     let has_invalid = stock_search.has_invalid_code_param;
     let portfolio_views = Memo::new(move |_| {
         session.user.get()?;
@@ -67,7 +74,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         live_version.update(|version| *version += 1);
     };
     let go_to_first_candidate = move || {
-        if let Some(code) = stock_search.first_candidate_code() {
+        if let Some(code) = stock_search.fresh_first_candidate_code() {
             cancel_live();
             if !super::navigate_to_search(&code) {
                 stock_search.search_by_code(code);
@@ -76,27 +83,33 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         }
         false
     };
-    let on_enter = move || {
-        if loading.get_untracked() {
-            return;
+    let search_current_input = move || {
+        let input = stock_search.stock_code.get_untracked();
+        let query = input.trim();
+        if !query.is_empty() && !super::navigate_to_search(query) {
+            stock_search.search_for(query.to_string());
         }
-        cancel_live();
-        go_to_first_candidate();
     };
-    let on_submit = move |ev: web_sys::SubmitEvent| {
-        ev.prevent_default();
-        if loading.get_untracked() {
+    let on_enter = move || {
+        if confirm_loading.get_untracked() {
             return;
         }
         cancel_live();
         if go_to_first_candidate() {
             return;
         }
-        let input = stock_search.stock_code.get_untracked();
-        let query = input.trim();
-        if !query.is_empty() && !super::navigate_to_search(query) {
-            stock_search.search_for(query.to_string());
+        search_current_input();
+    };
+    let on_submit = move |ev: web_sys::SubmitEvent| {
+        ev.prevent_default();
+        if confirm_loading.get_untracked() {
+            return;
         }
+        cancel_live();
+        if go_to_first_candidate() {
+            return;
+        }
+        search_current_input();
     };
     let on_select = move |code: String| {
         cancel_live();
@@ -111,6 +124,9 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
 
     Effect::new(move |_| {
         let input = stock_search.stock_code.get();
+        if is_composing.get() {
+            return;
+        }
         let trimmed = input.trim().to_string();
         if !super::holding::is_live_searchable(&trimmed) {
             return;
@@ -120,6 +136,9 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             gloo_timers::future::TimeoutFuture::new(300).await;
             if live_version.get_untracked() != version {
+                return;
+            }
+            if is_composing.get_untracked() {
                 return;
             }
             if stock_search.stock_code.get_untracked().trim() != trimmed {
@@ -174,8 +193,10 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                         <SearchPageBody
                             stock_search=stock_search
                             loading=loading
+                            confirm_loading=confirm_loading
                             on_submit=on_submit
                             on_enter=on_enter
+                            on_composing=on_composing
                             on_select=on_select
                             on_more=on_more
                             has_invalid=has_invalid
@@ -195,8 +216,10 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
                         <SearchPageBody
                             stock_search=stock_search
                             loading=loading
+                            confirm_loading=confirm_loading
                             on_submit=on_submit
                             on_enter=on_enter
+                            on_composing=on_composing
                             on_select=on_select
                             on_more=on_more
                             has_invalid=has_invalid
@@ -252,8 +275,10 @@ const fn resolve_search_body_state(
 fn SearchPageBody(
     stock_search: super::StockSearch,
     loading: Memo<bool>,
+    confirm_loading: Memo<bool>,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + Copy + 'static,
     on_enter: impl Fn() + Copy + Send + Sync + 'static,
+    on_composing: Callback<bool>,
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
     has_invalid: bool,
@@ -268,9 +293,10 @@ fn SearchPageBody(
     view! {
         <stock_search::SearchBar
             stock_code=stock_search.stock_code
-            loading=loading.into()
+            loading=confirm_loading.into()
             on_submit=on_submit
             on_enter=on_enter_callback
+            on_composing=on_composing
         />
         <Show when=move || has_invalid>
             <Alert variant=AlertVariant::Warning>{labels::STOCK_SEARCH_INVALID}</Alert>
@@ -372,7 +398,15 @@ fn SearchPageBody(
                 SearchBodyState::Initial => {
                     let views = portfolio_views.get().unwrap_or_default();
                     if views.is_empty() {
-                        return ().into_any();
+                        return view! {
+                            <stock_search::EmptySearch
+                                title=labels::STOCK_SEARCH_INITIAL_TITLE
+                                description=super::holding::empty_search_description(
+                                    labels::STOCK_SEARCH_INITIAL_TITLE,
+                                )
+                            />
+                        }
+                            .into_any();
                     }
                     view! { <HeldInitialBody views=views on_select=on_select /> }.into_any()
                 }

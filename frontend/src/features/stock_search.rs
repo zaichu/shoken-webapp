@@ -21,15 +21,21 @@ enum SearchResult {
 enum SearchRequest {
     /// ?code= や候補選択など、完全コードとしての取得
     Stock(String),
-    /// 自由入力。内容で単数/候補を振り分ける。数値は候補の表示上限
+    /// 確定の自由入力(検索ボタン・Enter・URL)。内容で単数/候補を振り分ける。数値は候補の表示上限
     Query(String, u16),
+    /// 入力中の逐次検索・さらに表示。候補だけを返し、1件でも結果へ飛ばさない
+    Live(String, u16),
 }
 
 impl SearchRequest {
     fn query(&self) -> &str {
         match self {
-            Self::Stock(query) | Self::Query(query, _) => query,
+            Self::Stock(query) | Self::Query(query, _) | Self::Live(query, _) => query,
         }
+    }
+
+    const fn is_live(&self) -> bool {
+        matches!(self, Self::Live(_, _))
     }
 }
 
@@ -95,7 +101,8 @@ impl StockSearch {
         let last = self.last_request.get_untracked();
         let limit = holding::CANDIDATE_PAGE_SIZE;
         let same = last.as_ref().is_some_and(|request| match request {
-            SearchRequest::Query(last_query, last_limit) => {
+            SearchRequest::Query(last_query, last_limit)
+            | SearchRequest::Live(last_query, last_limit) => {
                 last_query == &query && *last_limit == limit
             }
             SearchRequest::Stock(last_code) => last_code == &query,
@@ -104,7 +111,7 @@ impl StockSearch {
             return;
         }
         self.candidate_limit.set(holding::CANDIDATE_PAGE_SIZE);
-        self.dispatch_search(SearchRequest::Query(query, limit));
+        self.dispatch_search(SearchRequest::Live(query, limit));
     }
 
     fn show_more_candidates(&self) {
@@ -124,12 +131,32 @@ impl StockSearch {
             return;
         }
         self.candidate_limit.set(next);
-        self.dispatch_search(SearchRequest::Query(query, next));
+        self.dispatch_search(SearchRequest::Live(query, next));
     }
 
     fn first_candidate_code(&self) -> Option<String> {
         self.candidates()
             .and_then(|candidates| candidates.items.first().map(|item| item.code.clone()))
+    }
+
+    /// 画面に出ている候補が今の入力のものか確かめてから1件目を返す。
+    /// 打ち直してまだ取り直していない古い候補を開かないようにする
+    fn fresh_first_candidate_code(&self) -> Option<String> {
+        let query = self.last_request.get_untracked()?;
+        if query.query().trim() != self.stock_code.get_untracked().trim() {
+            return None;
+        }
+        self.first_candidate_code()
+    }
+
+    /// 確定の検索だけ取得中か。入力中の逐次検索では入力欄を止めない
+    fn is_confirm_pending(&self) -> bool {
+        self.search.pending().get()
+            && self
+                .last_request
+                .get()
+                .as_ref()
+                .is_some_and(|request| !request.is_live())
     }
 
     /// 失敗したリクエストの種類(単数/候補)を保ったまま再送する
@@ -206,16 +233,18 @@ pub fn use_stock_search() -> StockSearch {
                 {
                     fetch_exact_or_candidates(query, limit).await
                 }
-                SearchRequest::Query(query, limit) => ApiClient::read_client()
-                    .get_json::<StockCandidates>(
-                        "/api/v1/stocks/search",
-                        &[
-                            ("query", query.as_str()),
-                            ("limit", limit.to_string().as_str()),
-                        ],
-                    )
-                    .await
-                    .map(SearchResult::Candidates),
+                SearchRequest::Query(query, limit) | SearchRequest::Live(query, limit) => {
+                    ApiClient::read_client()
+                        .get_json::<StockCandidates>(
+                            "/api/v1/stocks/search",
+                            &[
+                                ("query", query.as_str()),
+                                ("limit", limit.to_string().as_str()),
+                            ],
+                        )
+                        .await
+                        .map(SearchResult::Candidates)
+                }
             }
         }
     });
@@ -283,8 +312,8 @@ fn search_path(query: &str) -> String {
     format!("/search?{key}={}", urlencoding::encode(query))
 }
 
-/// 名前などで検索して候補が1件だけのとき、一覧を出さず銘柄の結果へ進む。
-/// ?code= に置き換えるためコードだけ返す。コード指定の取得では一覧を残す
+/// 名前などで確定検索して候補が1件だけのとき、一覧を出さず銘柄の結果へ進む。
+/// ?code= に置き換えるためコードだけ返す。入力中の逐次検索・コード指定では一覧を残す
 fn single_candidate_code(
     request: Option<&SearchRequest>,
     candidates: &StockCandidates,

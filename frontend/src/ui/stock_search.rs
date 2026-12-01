@@ -62,6 +62,7 @@ pub fn SearchBar(
     loading: Signal<bool>,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + 'static,
     on_enter: Callback<()>,
+    on_composing: Callback<bool>,
 ) -> impl IntoView {
     view! {
         <div class="py-2 lg:py-0 lg:pb-4" role="search" aria-label=labels::STOCK_SEARCH_TITLE>
@@ -73,6 +74,7 @@ pub fn SearchBar(
                         value=move || stock_code.get()
                         on_input=move |value| stock_code.set(value)
                         on_enter=on_enter
+                        on_composing=on_composing
                     />
                     <search_controls::SearchSubmitButton
                         disabled=move || loading.get() || stock_code.get().is_empty()
@@ -446,7 +448,10 @@ pub fn CandidatesTable(
                                         class="asset-name-cell asset-name-cell-narrow col-text"
                                         title=row.name.clone()
                                     >
-                                        <a href=href class="underline-offset-2 hover:underline">
+                                        <a
+                                            href=href
+                                            class="inline-flex min-h-6 items-center underline-offset-2 hover:underline"
+                                        >
                                             <HighlightedText parts=name_parts />
                                         </a>
                                     </td>
