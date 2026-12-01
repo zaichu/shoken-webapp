@@ -238,6 +238,12 @@
     @apply outline-2 outline-info-focus outline-offset-2;
   }
 
+  /* プログラムで移すフォーカス(tabindex=-1)は見た目の枠を出さない。
+     Tab 順には入らないためキーボード操作の手がかりにはならない */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
   ::selection {
     background: color-mix(in srgb, var(--color-accent) 24%, transparent);
   }
@@ -1149,9 +1155,17 @@
       @apply px-4 py-3;
     }
 
-    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す */
+    /* 銘柄検索の保有情報では帯を見出し・下の格子と同じ面に置く。
+       包みの余白を消し、行の区切りと格子までの間隔を他と同じにする */
+    .summary-band.summary-band-flush {
+      @apply px-0 py-0;
+    }
+
+    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
+       収まらない値は次の行に落として右寄せにし、ラベルと重ねない。
+       数字自体は1つのかたまりのまま(Amount の nowrap を保つ) */
     .summary-band-rows .summary-item {
-      @apply min-h-11 flex-row items-baseline justify-between gap-x-3 border-b border-border py-2;
+      @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
     }
 
     .summary-band-rows .summary-item:last-child {
@@ -1163,7 +1177,7 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply mt-0 shrink-0 justify-end text-right leading-tight;
+      @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
     }
   }
 
@@ -2347,27 +2361,6 @@
     @apply text-xl;
   }
 
-  /* 保有サマリー(評価額・評価損益)はスマホでも2列に並べ、縦積みにしない */
-  .holding-summary {
-    @apply grid grid-cols-2;
-    gap: var(--space-card);
-  }
-
-  .holding-summary-card {
-    @apply rounded-xl border border-border bg-surface px-4 py-3;
-    min-width: 0;
-  }
-
-  .holding-summary-label {
-    @apply text-xs font-bold text-text-soft;
-  }
-
-  .holding-summary-value {
-    @apply mt-1 text-xl font-bold tabular-nums text-text-deep;
-    min-width: 0;
-    overflow-wrap: break-word;
-  }
-
   .holding-details {
     @apply mt-4 grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4;
   }
@@ -2414,21 +2407,6 @@
     text-align: center;
   }
 
-}
-
-@media (width < 64rem) {
-  /* 層の中だと utilities の nowrap に負けて折り返さないため、層の外に置く */
-  .summary-band-rows .summary-value .numerals {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-/* 保有サマリーの金額(Amount は既定で折り返さない)は狭いカードでも
-   枠の外へはみ出さず、カードの中で折り返す。層の中だと nowrap に負けるため層の外に置く */
-.holding-summary-value .numerals {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* セル側の utility(whitespace-normal・border-*)を子孫セレクタが上書きしていた関係を

@@ -26,23 +26,6 @@ pub fn HoldingTile(
 }
 
 #[component]
-pub fn HoldingSummary(children: Children) -> impl IntoView {
-    view! {
-        <dl class="holding-summary">{children()}</dl>
-    }
-}
-
-#[component]
-pub fn HoldingSummaryItem(#[prop(into)] label: String, children: Children) -> impl IntoView {
-    view! {
-        <div class="holding-summary-card">
-            <dt class="holding-summary-label">{label}</dt>
-            <dd class="holding-summary-value">{children()}</dd>
-        </div>
-    }
-}
-
-#[component]
 pub fn HoldingDetails(children: Children) -> impl IntoView {
     view! {
         <dl class="holding-details">{children()}</dl>
@@ -61,6 +44,10 @@ pub fn HoldingDetailItem(
     /// 算出条件などの補足(ホバー・読み上げの説明用。空なら出さない)
     #[prop(into, optional)]
     title: Option<String>,
+    /// ラベルの2行目。資産管理の列見出しと同じく、語の途中で割らないよう
+    /// 改行位置を決めるときに使う(例: 年間予想配当 + (税引前))
+    #[prop(into, optional)]
+    label_sub: Option<String>,
     children: Children,
 ) -> impl IntoView {
     let class = if wide_lg {
@@ -72,7 +59,13 @@ pub fn HoldingDetailItem(
     };
     view! {
         <div class=class title=title>
-            <dt class="holding-detail-label">{label}</dt>
+            <dt class="holding-detail-label">
+                {label}
+                {label_sub.map(|sub| view! {
+                    <br />
+                    {sub}
+                })}
+            </dt>
             <dd class="holding-detail-value">{children()}</dd>
         </div>
     }
