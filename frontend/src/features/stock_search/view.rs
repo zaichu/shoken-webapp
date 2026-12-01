@@ -669,7 +669,7 @@ fn HoldingTilesView(data: super::holding::HoldingTilesData) -> impl IntoView {
 #[component]
 fn HoldingSummaryTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
     view! {
-        <div class="summary-band">
+        <div class="summary-band summary-band-flush">
             <SummaryBand
                 primary_label=labels::MARKET_VALUE.to_string()
                 primary_value=data.market.clone()
@@ -736,7 +736,8 @@ fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
     let dividend_tiles = if collapsed {
         view! {
             <HoldingDetailItem
-                label=labels::ANNUAL_EXPECTED_DIVIDEND.to_string()
+                label=labels::ANNUAL_DIVIDEND_HEAD.to_string()
+                label_sub=labels::TAX_SUB.to_string()
                 wide=wide_dividend
                 wide_lg=wide_dividend_lg
             >
@@ -761,7 +762,10 @@ fn HoldingDetailTiles(data: super::holding::HoldingTilesData) -> impl IntoView {
         });
         view! {
             {per_share_tile}
-            <HoldingDetailItem label=labels::ANNUAL_EXPECTED_DIVIDEND.to_string()>
+            <HoldingDetailItem
+                label=labels::ANNUAL_DIVIDEND_HEAD.to_string()
+                label_sub=labels::TAX_SUB.to_string()
+            >
                 <Amount
                     kind=AmountKind::Delta
                     text=data.annual.clone()

@@ -1155,9 +1155,17 @@
       @apply px-4 py-3;
     }
 
-    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す */
+    /* 銘柄検索の保有情報では帯を見出し・下の格子と同じ面に置く。
+       包みの余白を消し、行の区切りと格子までの間隔を他と同じにする */
+    .summary-band.summary-band-flush {
+      @apply px-0 py-0;
+    }
+
+    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
+       収まらない値は次の行に落として右寄せにし、ラベルと重ねない。
+       数字自体は1つのかたまりのまま(Amount の nowrap を保つ) */
     .summary-band-rows .summary-item {
-      @apply min-h-11 flex-row items-baseline justify-between gap-x-3 border-b border-border py-2;
+      @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
     }
 
     .summary-band-rows .summary-item:last-child {
@@ -1169,7 +1177,7 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply mt-0 shrink-0 justify-end text-right leading-tight;
+      @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
     }
   }
 
@@ -2399,14 +2407,6 @@
     text-align: center;
   }
 
-}
-
-@media (width < 64rem) {
-  /* 層の中だと utilities の nowrap に負けて折り返さないため、層の外に置く */
-  .summary-band-rows .summary-value .numerals {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
 }
 
 /* セル側の utility(whitespace-normal・border-*)を子孫セレクタが上書きしていた関係を
