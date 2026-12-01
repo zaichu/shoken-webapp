@@ -357,16 +357,25 @@ export function mutualFundTransactions() {
   };
 }
 
-// 銘柄検索の結果。1件だけ返す
+// 銘柄検索の結果。1件だけ返す。株価は資産管理と同じ行から取り、
+// 未保有でも見出しに現在値と前日比が出ることを確かめられるようにする
 export function stock(code) {
+  const target = code ?? '9901';
+  const row = assetBalances().rows.find((candidate) => candidate.security_code === target);
+  const current_price = row ? row.current_price : 1980.5;
+  const prev_close = row ? row.prev_close : 1950.0;
+  const price_as_of = row ? row.price_as_of : '2026-10-20';
   return {
-    code: code ?? '9901',
+    code: target,
     name: STOCK_NAMES[0],
     date: '2026-10-20',
     market_category: 'プライム',
     industry_category_33: '情報・通信業',
     industry_category_17: '情報通信・サービスその他',
     size_category: 'TOPIX Large70',
+    current_price,
+    prev_close,
+    price_as_of,
   };
 }
 

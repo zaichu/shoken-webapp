@@ -190,6 +190,12 @@ pub struct Stock {
     pub industry_category_17: Option<String>,
     #[serde(default)]
     pub size_category: Option<String>,
+    #[serde(default)]
+    pub current_price: Option<rust_decimal::Decimal>,
+    #[serde(default)]
+    pub prev_close: Option<rust_decimal::Decimal>,
+    #[serde(default)]
+    pub price_as_of: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]

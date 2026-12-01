@@ -9,6 +9,9 @@ const MOCK_STOCK = {
   industry_category_33: '情報・通信業',
   industry_category_17: '情報通信・サービスその他',
   size_category: 'TOPIX Large70',
+  current_price: 2600,
+  prev_close: 2550,
+  price_as_of: '2026-10-20',
 };
 
 const ROUTES = {

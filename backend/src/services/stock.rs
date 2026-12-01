@@ -51,13 +51,15 @@ pub async fn search_candidates(
 ) -> Result<StockCandidates, ApiError> {
     let (code_pattern, name_pattern, exact_code, name_prefix) = candidate_patterns(query);
     let rows = crate::db::query_as::<CountedStock>(
-        r#"SELECT date, code, name, market_category, industry_category_33, industry_category_17,
-                  size_category, count(*) OVER () AS total
-           FROM stock
-           WHERE code ILIKE $1 ESCAPE '\' OR name ILIKE $2 ESCAPE '\'
-           ORDER BY CASE WHEN code = $3 THEN 0 ELSE 1 END,
-                    CASE WHEN name ILIKE $4 ESCAPE '\' THEN 0 ELSE 1 END,
-                    code LIMIT $5"#,
+        r#"SELECT s.date, s.code, s.name, s.market_category, s.industry_category_33, s.industry_category_17,
+                  s.size_category,
+                  CASE WHEN sp.price_as_of IS NOT NULL THEN sp.current_price ELSE NULL END AS current_price,
+                  sp.prev_close, sp.price_as_of, count(*) OVER () AS total
+           FROM stock s LEFT JOIN security_prices sp ON sp.security_code = s.code
+           WHERE s.code ILIKE $1 ESCAPE '\' OR s.name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN s.code = $3 THEN 0 ELSE 1 END,
+                    CASE WHEN s.name ILIKE $4 ESCAPE '\' THEN 0 ELSE 1 END,
+                    s.code LIMIT $5"#,
         vec![
             Bind::from(code_pattern),
             Bind::from(name_pattern),
@@ -85,10 +87,13 @@ pub async fn search(pool: &Db, query: &str) -> Result<Stock, ApiError> {
     let escaped = search_filters::escape_like_pattern(&name);
     let stock = crate::db::query_as::<Stock>(
         // コード完全一致を名前部分一致より優先する
-        r#"SELECT date, code, name, market_category,
-                  industry_category_33, industry_category_17, size_category
-           FROM stock WHERE code = $1 OR name ILIKE $2 ESCAPE '\'
-           ORDER BY CASE WHEN code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
+        r#"SELECT s.date, s.code, s.name, s.market_category,
+                  s.industry_category_33, s.industry_category_17, s.size_category,
+                  CASE WHEN sp.price_as_of IS NOT NULL THEN sp.current_price ELSE NULL END AS current_price,
+                  sp.prev_close, sp.price_as_of
+           FROM stock s LEFT JOIN security_prices sp ON sp.security_code = s.code
+           WHERE s.code = $1 OR s.name ILIKE $2 ESCAPE '\'
+           ORDER BY CASE WHEN s.code = $1 THEN 0 ELSE 1 END LIMIT 1"#,
         vec![Bind::from(code), Bind::from(escaped)],
     )
     .fetch_optional(pool)

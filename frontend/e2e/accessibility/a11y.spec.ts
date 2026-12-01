@@ -88,6 +88,9 @@ const MOCK_STOCK = {
   code: '9905',
   name: '架空ゲーム',
   market_category: 'プライム',
+  current_price: 2600,
+  prev_close: 2550,
+  price_as_of: '2026-10-20',
 };
 
 const PC = { width: 1280, height: 800 };
