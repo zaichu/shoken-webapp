@@ -67,7 +67,7 @@ pub fn ReceiptsPage() -> impl IntoView {
 
     let csv_link: Children = Box::new(move || {
         view! {
-            <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a>
+            <a class="page-secondary-link-sm max-lg:hidden" href=crate::urls::csv_href_from_receipts()>{labels::CSV_MANAGE_TITLE}</a>
         }
         .into_any()
     });

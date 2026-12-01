@@ -1,6 +1,6 @@
 //! 資産管理の見た目。余白は features/ ではなくこの中の部品が持つ。
 
-use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::empty_state::{EmptyPanel, EmptyState};
 use crate::ui::home::{HomePartialError, HomeStatusNote};
 use crate::ui::labels;
@@ -81,7 +81,7 @@ pub fn AssetFilteredEmpty(
             <div>
                 <EmptyState title=title />
                 <div class="mt-3">
-                    <Button variant=ButtonVariant::Ghost on_click=move |_| on_clear()>
+                    <Button variant=ButtonVariant::Secondary(ButtonSize::Md) on_click=move |_| on_clear()>
                         {labels::CLEAR_SEARCH_CONDITIONS}
                     </Button>
                 </div>
