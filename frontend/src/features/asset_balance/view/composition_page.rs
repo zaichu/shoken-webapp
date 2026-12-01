@@ -313,7 +313,6 @@ fn CompositionContent(
                 view! {
                     <SkeletonNote note=labels::composition_basis_note(current_basis.label())>
                         <Amount text=balance_format::format_valuation_amount(Some(total)) />
-                        {labels::COMPOSITION_NOTE_SUFFIX}
                     </SkeletonNote>
                     {if total <= 0.0 {
                         view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }

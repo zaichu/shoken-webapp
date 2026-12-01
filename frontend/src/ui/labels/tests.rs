@@ -532,9 +532,23 @@ fn csv_manage_count_uses_same_unit_as_saved_cells() {
 }
 
 #[test]
-fn csv_manage_freshness_note_uses_row_names() {
-    assert!(CSV_MANAGE_FRESHNESS_NOTE.contains("資産管理"));
-    assert!(CSV_MANAGE_FRESHNESS_NOTE.contains("取引明細"));
+fn filtered_count_shows_only_numbers() {
+    assert_eq!(filtering_count(1, 2), "1件 / 2件");
+    assert_eq!(filtering_count(15, 30), "15件 / 30件");
+}
+
+#[test]
+fn composition_basis_note_names_total_without_ratio() {
+    assert_eq!(composition_basis_note(MARKET_VALUE), "評価額の合計 ");
+    assert_eq!(
+        composition_basis_note(ANNUAL_EXPECTED_DIVIDEND),
+        "年間予想配当(税引前)の合計 "
+    );
+}
+
+#[test]
+fn amount_unit_row_names_summary_only_scope() {
+    assert!(SETTINGS_AMOUNT_UNIT.contains("集計"));
 }
 
 #[test]

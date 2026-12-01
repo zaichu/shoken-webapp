@@ -50,10 +50,7 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                     && funds_of(&funds).is_none_or(<[_]>::is_empty);
                 if matches!((&assets, &funds), (Some(_), Some(_))) && empty_holdings {
                     return view! {
-                        <EmptyPanel
-                            title=labels::HOME_NO_HOLDINGS
-                            description=labels::HOME_NO_HOLDINGS_HINT
-                        >
+                        <EmptyPanel title=labels::HOME_NO_HOLDINGS>
                             <MoreLink
                                 href="/csv".to_string()
                                 label=labels::SETTINGS_CSV_MANAGE_LINK.to_string()

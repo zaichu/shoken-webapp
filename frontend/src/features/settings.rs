@@ -2,8 +2,7 @@ mod export;
 mod login_history;
 mod toc;
 pub(crate) use login_history::{
-    AttentionBadge, AttentionCell, AttentionNote, ResultBadge, format_agent, format_datetime,
-    format_place,
+    AttentionBadge, AttentionCell, ResultBadge, format_agent, format_datetime, format_place,
 };
 
 use crate::session;
@@ -162,7 +161,6 @@ fn SectionDisplay() -> impl IntoView {
                         />
                     </settings_ui::SettingRow>
                 </div>
-                <settings_ui::SettingsNote after=true>{labels::SETTINGS_AMOUNT_UNIT_NOTE}</settings_ui::SettingsNote>
             </settings_ui::SettingsPanel>
         </settings_ui::SettingsSection>
     }
@@ -330,7 +328,6 @@ fn SectionSecurity() -> impl IntoView {
                         }}
                     </settings_ui::SettingRow>
                 </div>
-                <settings_ui::SettingsNote after=true>{labels::LOGIN_NOTIFY_NOTE}</settings_ui::SettingsNote>
             </settings_ui::SettingsPanel>
         </settings_ui::SettingsSection>
     }

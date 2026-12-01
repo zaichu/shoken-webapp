@@ -67,12 +67,10 @@ fn result_shows_only_success_or_failure() {
 
 #[test]
 fn attention_marks_only_records_to_check() {
-    let (label, _, note) = attention_of("new_device").expect("新しい端末は注意");
+    let (label, _) = attention_of("new_device").expect("新しい端末は注意");
     assert_eq!(label, labels::LOGIN_RESULT_NEW_DEVICE);
-    assert_eq!(note, labels::LOGIN_ATTENTION_NEW_DEVICE_NOTE);
-    let (label, _, note) = attention_of("location_changed").expect("場所の変化は注意");
+    let (label, _) = attention_of("location_changed").expect("場所の変化は注意");
     assert_eq!(label, labels::LOGIN_RESULT_LOCATION_CHANGED);
-    assert_eq!(note, labels::LOGIN_ATTENTION_LOCATION_CHANGED_NOTE);
     assert!(attention_of("success").is_none());
     assert!(attention_of("failure").is_none());
 }

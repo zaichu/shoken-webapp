@@ -259,7 +259,6 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 view! {
                     <EmptyState
                         title=labels::NO_DATA
-                        description=tab.empty_hint()
                         icon=EmptyStateIcon::Tray
                     >
                         <LinkButton

@@ -57,15 +57,6 @@ pub(crate) fn stock_link_urls(code: &str) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// 空表示の見出しに対応する説明。器(`ui::stock_search::EmptySearch`)へ渡す文言の対応表
-pub(crate) fn empty_search_description(title: &str) -> &'static str {
-    if title == labels::STOCK_SEARCH_INITIAL_TITLE {
-        labels::STOCK_SEARCH_INITIAL_HINT
-    } else {
-        labels::STOCK_SEARCH_NO_RESULT_HINT
-    }
-}
-
 /// 銘柄カードの表示名。全角英数字を半角にそろえる
 pub(crate) fn stock_display_name(stock: &Stock) -> String {
     normalize::normalize_display_name(&stock.name)
