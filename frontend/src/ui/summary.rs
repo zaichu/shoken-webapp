@@ -228,6 +228,11 @@ pub fn SummaryBand(
     /// 主ラベルの下に小さく出す期間(取引明細の帯用。空なら出さない)
     #[prop(optional, into)]
     primary_sub: String,
+    /// 主値の右に小さく出す補足(率など)。空なら出さない
+    #[prop(optional, into)]
+    primary_note: String,
+    #[prop(optional)] primary_note_negative: bool,
+    #[prop(optional)] primary_note_positive: bool,
     /// 補助1行(ホーム・資産管理の評価損益と率。取引明細は空のまま)
     #[prop(optional, into)]
     aux: AuxLine,
@@ -256,6 +261,10 @@ pub fn SummaryBand(
                         value=primary_value.clone()
                         size=SummarySize::Primary
                         label_note=label_note.clone()
+                        note=primary_note.clone()
+                        note_negative=primary_note_negative
+                        note_positive=primary_note_positive
+                        note_class="pnl-rate"
                         tone=primary_tone
                     />
                     {has_aux.then(|| view! {
@@ -292,6 +301,10 @@ pub fn SummaryBand(
                     value=primary_value
                     size=SummarySize::Primary
                     label_note=label_note
+                    note=primary_note
+                    note_negative=primary_note_negative
+                    note_positive=primary_note_positive
+                    note_class="pnl-rate"
                     tone=primary_tone
                 />
                 {has_aux.then(|| view! {

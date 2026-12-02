@@ -39,7 +39,6 @@ pub struct ReceiptsStore {
     pub sort_order: RwSignal<ReceiptSortOrder>,
     // 開閉状態は検索変更や一覧再描画でビューが作り直されても消えないようストア側に持つ
     pub expanded: RwSignal<HashSet<String>>,
-    pub mobile_summary_expanded: RwSignal<bool>,
     // 再マウントなしのアカウント切替で前のユーザーの開閉状態を残さないためのセッション世代
     pub(crate) expanded_epoch: RwSignal<Option<Generation>>,
     pub(crate) visited: RwSignal<HashSet<ReceiptsTab>>,
@@ -97,7 +96,6 @@ impl ReceiptsStore {
         if self.active_tab.get_untracked() != tab {
             self.search.set(ReceiptSearch::default());
             self.expanded.update(HashSet::clear);
-            self.mobile_summary_expanded.set(false);
         }
         self.visited.update(|visited| {
             visited.insert(tab);
@@ -135,7 +133,6 @@ impl ReceiptsStore {
         let tab = if self.expanded_epoch.get_untracked() != Some(generation) {
             self.expanded_epoch.set(Some(generation));
             self.expanded.update(HashSet::clear);
-            self.mobile_summary_expanded.set(false);
             self.search.set(ReceiptSearch::default());
             self.sort_order.set(ReceiptSortOrder::Newest);
             let initial = crate::settings::try_use_settings()
@@ -346,7 +343,6 @@ fn build_receipts_store(
         search: RwSignal::new(ReceiptSearch::default()),
         sort_order: RwSignal::new(ReceiptSortOrder::Newest),
         expanded: RwSignal::new(HashSet::new()),
-        mobile_summary_expanded: RwSignal::new(false),
         expanded_epoch: RwSignal::new(None),
         visited,
         tabs,

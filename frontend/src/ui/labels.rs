@@ -28,10 +28,6 @@ pub const ACQUISITION_YIELD: &str = "取得額利回り";
 pub const TAX_SUB: &str = "(税引前)";
 /// 1株配当
 pub const PER_SHARE_DIVIDEND: &str = "1株配当";
-/// 配当金額と配当利回り(取引明細の配当情報カード)
-pub const DIVIDEND_AMOUNT_AND_YIELD: &str = "配当金額 (配当利回り)";
-/// 税引後と累積利回り(取引明細の配当情報カード)
-pub const AFTER_TAX_AND_YIELD: &str = "税引後 (累積利回り)";
 /// 配当金(取引明細の配当金タブ・列見出し)
 pub const DIVIDEND_AMOUNT: &str = "配当金";
 /// 配当金(税引前)(取引明細の帯の内訳用)
@@ -605,8 +601,6 @@ pub const COPY_DONE: &str = "コピーしました";
 
 /// 配当情報に保有があるときの印
 pub const DIVIDEND_HELD_BADGE: &str = "保有銘柄";
-/// 配当情報の集計区画の見出し
-pub const DIVIDEND_SUMMARY_TITLE: &str = "集計情報";
 /// 一覧が上限で切れたときの警告(取引明細用)
 pub fn receipt_truncated_warning(total: &str) -> String {
     format!("一覧は最大{total}件まで表示しています。")
