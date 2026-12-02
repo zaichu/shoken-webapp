@@ -192,9 +192,8 @@ test('持っている銘柄は結果の下に保有情報と資産管理への�
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await expect(page.getByRole('link', { name: '資産管理に戻る' })).toBeVisible();
   const section = page.getByLabel('保有情報', { exact: true });
-  // SummaryBand は PC 用とスマホ用を両方描画するため、表示中の PC 帯に絞る
-  await expect(section.locator('.summary-band-pc dt', { hasText: '評価額' })).toBeVisible();
-  await expect(section.locator('.summary-band-pc dt', { hasText: '評価損益' })).toBeVisible();
+  await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価額' }).first()).toBeVisible();
+  await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価損益' }).first()).toBeVisible();
   await expect(section.getByText('取得単価')).toBeVisible();
 });
 
@@ -220,7 +219,14 @@ test('口座が複数の銘柄は合計と口座ごとの保有情報が出る',
   await expect(page.getByText('合計')).toBeVisible();
   const section = page.getByLabel('保有情報', { exact: true });
   await expect(section.getByText('150株')).toBeVisible();
-  await expect(section.getByText('取得単価')).toHaveCount(2);
+  await expect(section.getByText('口座ごと(2)')).toBeVisible();
+  const toggles = section.getByTestId('holding-account-toggle');
+  await expect(toggles).toHaveCount(2);
+  await expect(toggles.first()).toHaveAttribute('aria-expanded', 'false');
+  await expect(section.getByText('取得単価').first()).not.toBeVisible();
+  await toggles.first().click();
+  await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(section.getByText('取得単価').first()).toBeVisible();
 });
 
 test('外部リンクは3件だけ見えて残りは折りたたまれている', async ({ page }) => {
@@ -296,8 +302,7 @@ test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {
 
   await page.goto('/search?code=9905');
   const section = page.getByLabel('保有情報', { exact: true });
-  // SummaryBand は PC 用とスマホ用を両方描画するため、表示中の PC 帯に絞る
-  await expect(section.locator('.summary-band-pc dt', { hasText: '評価額' })).toBeVisible();
+  await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価額' }).first()).toBeVisible();
   await expect(section.getByText('無配', { exact: true })).toHaveCount(1);
   await expect(section.getByText('1株配当')).toHaveCount(0);
   await expect(section.getByText('取得額利回り')).toHaveCount(0);
@@ -740,7 +745,9 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
 
   const price = page.getByTestId('stock-price');
   await expect(price.getByText('現在値')).toBeVisible();
-  await expect(price.getByText('(2026/10/20 時点)')).toBeVisible();
+  await expect(price.getByText('10/20')).toBeVisible();
+  await expect(price.getByText('(')).toHaveCount(0);
+  await expect(price.getByText('時点')).toHaveCount(0);
   await expect(price.getByText('株価')).toHaveCount(0);
   await expect(price.getByText('—')).toHaveCount(0);
 });
@@ -757,7 +764,7 @@ test('持っている銘柄は見出しと保有情報の両方に現在値が�
   await expect(section.getByText('現在値')).toBeVisible();
 });
 
-test('株価がない銘柄は見出しに取得不能と出る', async ({ page }) => {
+test('株価がない銘柄は見出しに日付なしで—と出る', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
     route.fulfill({
@@ -785,5 +792,50 @@ test('株価がない銘柄は見出しに取得不能と出る', async ({ page 
   const price = page.getByTestId('stock-price');
   await expect(price.getByText('現在値')).toBeVisible();
   await expect(price.getByText('—').first()).toBeVisible();
-  await expect(price.getByText('取得できません')).toBeVisible();
+  await expect(price.getByText('取得できません')).toHaveCount(0);
+});
+
+test('口座ごとは折りたたまれ開くと行の形で出る', async ({ page }) => {
+  await setupHoldingMocks(page, [
+    holdingRow('holding-1', '特定'),
+    holdingRow('holding-2', 'NISA成長', 50),
+  ]);
+
+  await page.goto('/search?code=9905');
+  const section = page.getByLabel('保有情報', { exact: true });
+  const toggles = section.getByTestId('holding-account-toggle');
+  await expect(toggles).toHaveCount(2);
+  await expect(section.getByTestId('holding-account-details').first()).not.toBeVisible();
+  await toggles.first().click();
+  await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
+  await expect(section.getByTestId('holding-account-details').first()).toBeVisible();
+  await expect(section.getByTestId('holding-account-details').first().getByText('取得単価')).toBeVisible();
+});
+
+test('口座ごとの折りたたみはキーボードで開く', async ({ page }) => {
+  await setupHoldingMocks(page, [
+    holdingRow('holding-1', '特定'),
+    holdingRow('holding-2', 'NISA成長', 50),
+  ]);
+
+  await page.goto('/search?code=9905');
+  const section = page.getByLabel('保有情報', { exact: true });
+  const toggle = section.getByTestId('holding-account-toggle').first();
+  await toggle.focus();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await expect(section.getByTestId('holding-account-details').first()).toBeVisible();
+});
+
+test('保有情報の配当と単価は緑にならない', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+
+  await page.goto('/search?code=9905');
+  const section = page.getByLabel('保有情報', { exact: true });
+  const rows = section.getByTestId('holding-rows').first();
+  for (const label of ['数量', '取得単価', '取得総額', '年間予想配当(税引前)']) {
+    const row = rows.locator('.summary-item', { hasText: label });
+    await expect(row.locator('.text-positive')).toHaveCount(0);
+  }
 });

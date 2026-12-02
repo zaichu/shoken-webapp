@@ -1230,6 +1230,17 @@ pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
         .unwrap_or_else(|| FETCH_UNAVAILABLE.to_string())
 }
 
+/// 株価の日付の短い値(現在値の行のラベルの横に小さく添える「10/20」)
+/// 括弧は付けない。日付が取れないときは空にし、値が取れないときだけ値の方を「—」にする
+pub fn stock_price_short_value(price_iso: Option<&str>) -> String {
+    price_iso.map_or_else(String::new, format::format_price_date)
+}
+
+/// 銘柄検索の保有情報で口座ごとを折りたたむときの見出し(「口座ごと(2)」)
+pub fn stock_holding_accounts_label(count: usize) -> String {
+    format!("口座ごと({count})")
+}
+
 pub const VALUATION_POINT_SUFFIX: &str = "時点";
 
 #[cfg(test)]

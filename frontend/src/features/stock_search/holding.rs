@@ -96,7 +96,7 @@ pub(crate) fn stock_price_display(stock: &Stock) -> StockPriceDisplay {
         day_change: asset_balance::format_signed_row_valuation_amount(day_value),
         day_negative: asset_balance::is_negative_valuation(day_value),
         day_positive: asset_balance::is_positive_valuation(day_value),
-        as_of: labels::stock_price_point_value(stock.price_as_of.as_deref()),
+        as_of: labels::stock_price_short_value(stock.price_as_of.as_deref()),
     }
 }
 
@@ -205,7 +205,7 @@ impl HoldingTilesData {
             pnl_rate_negative: asset_balance::is_negative_rate(valuation.profit_loss.rate),
             pnl_rate_positive: asset_balance::is_positive_rate(valuation.profit_loss.rate),
             current_price: format::format_currency(input.current_price),
-            price_as_of: labels::stock_price_point_value(input.price_as_of.as_deref()),
+            price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&format::format_number_value(input.shares)),
             average_price: input.average_tile.map(format::format_currency),
             purchase: format::format_currency(input.purchase),
@@ -279,26 +279,98 @@ struct TileInput<'a> {
     show_common: bool,
 }
 
-/// 詳細が奇数項目だと末尾が1つ残るため利回りだけ全幅にする。
-/// 無配で畳んだ分(合計は2項目・口座ごとは1項目)も引いて数える
-/// 現在値の時点は現在値のそばに小さく添えるため項目数に入れない
-pub(crate) fn detail_item_count(
-    show_common: bool,
-    has_average: bool,
-    has_account: bool,
-    collapsed: bool,
-) -> usize {
-    let count = 4
-        + usize::from(show_common) * 2
-        + usize::from(has_average)
-        + usize::from(show_common && has_account);
-    count - usize::from(collapsed) * if show_common { 2 } else { 1 }
+/// 保有情報の1行。資産管理のスマホの集計の帯と同じく左にラベル・右に値で並べ、
+/// 格子の2列見せはやめる。色は評価損益だけに付け、配当・利回り・単価は付けない
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HoldingRow {
+    pub(crate) label: String,
+    pub(crate) label_note: String,
+    pub(crate) value: String,
+    pub(crate) rate: String,
+    pub(crate) negative: bool,
+    pub(crate) positive: bool,
+    pub(crate) rate_negative: bool,
+    pub(crate) rate_positive: bool,
 }
 
-/// 末尾が1つだけ残る段を作らないよう、利回り/無配の項目を全幅にする条件。
-/// 2列(スマホ)は奇数、4列(PC)は4で割って1余るとき。戻り値は(スマホ, PC)
-pub(crate) const fn dividend_tile_spans(count: usize) -> (bool, bool) {
-    (count % 2 == 1, count % 4 == 1)
+#[allow(clippy::missing_const_for_fn)]
+fn plain_row(label: String, value: String) -> HoldingRow {
+    HoldingRow {
+        label,
+        label_note: String::new(),
+        value,
+        rate: String::new(),
+        negative: false,
+        positive: false,
+        rate_negative: false,
+        rate_positive: false,
+    }
+}
+
+/// 合計・口座ごとのタイル文言を1種類の行の形に直す。現在値の日付は括弧をやめ
+/// ラベルの横に短く添え、年間予想配当は1行の見出しにまとめる
+pub(crate) fn holding_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
+    let mut rows = vec![
+        plain_row(labels::MARKET_VALUE.to_string(), data.market.clone()),
+        HoldingRow {
+            label: labels::VALUATION_PROFIT_LOSS.to_string(),
+            label_note: String::new(),
+            value: data.pnl.clone(),
+            rate: data.pnl_rate.clone(),
+            negative: data.pnl_negative,
+            positive: data.pnl_positive,
+            rate_negative: data.pnl_rate_negative,
+            rate_positive: data.pnl_rate_positive,
+        },
+    ];
+    if data.show_common {
+        rows.push(HoldingRow {
+            label: labels::CURRENT_PRICE.to_string(),
+            label_note: data.price_as_of.clone(),
+            value: data.current_price.clone(),
+            rate: String::new(),
+            negative: false,
+            positive: false,
+            rate_negative: false,
+            rate_positive: false,
+        });
+    }
+    rows.push(plain_row(
+        labels::QUANTITY.to_string(),
+        data.quantity.clone(),
+    ));
+    if let Some(average) = data.average_price.clone() {
+        rows.push(plain_row(labels::AVERAGE_PRICE.to_string(), average));
+    }
+    rows.push(plain_row(
+        labels::TOTAL_ACQUISITION.to_string(),
+        data.purchase.clone(),
+    ));
+    if let Some(account) = data.show_common.then(|| data.account.clone()).flatten() {
+        rows.push(plain_row(labels::ACCOUNT.to_string(), account));
+    }
+    if data.no_dividend {
+        rows.push(plain_row(
+            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            data.annual.clone(),
+        ));
+    } else {
+        if data.show_common {
+            rows.push(plain_row(
+                labels::PER_SHARE_DIVIDEND.to_string(),
+                data.per_share.clone(),
+            ));
+        }
+        rows.push(plain_row(
+            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            data.annual.clone(),
+        ));
+        rows.push(plain_row(
+            labels::ACQUISITION_YIELD.to_string(),
+            data.yield_text.clone(),
+        ));
+    }
+    rows
 }
 
 /// 入力中の逐次検索を始める文字数。資産管理・取引明細の即時反映と同じ操作感にする

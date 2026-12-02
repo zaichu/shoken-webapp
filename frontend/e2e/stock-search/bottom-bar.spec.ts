@@ -123,9 +123,7 @@ test('スマホで一番下までスクロールしても保有情報が下部�
   });
 
   const section = page.getByLabel('保有情報', { exact: true });
-  // SummaryBand は PC 用とスマホ用を両方描画し、複数口座では合計と口座ごとに帯が出るため、
-  // 表示中のスマホ帯の先頭に絞る
-  await expect(section.locator('.summary-band-rows dt', { hasText: '評価額' }).first()).toBeVisible();
+  await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価額' }).first()).toBeVisible();
 
   const navBox = await page.getByRole('navigation', { name: 'メインナビゲーション' }).boundingBox();
   const sectionBox = await section.boundingBox();
