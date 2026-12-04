@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 pub use message::{
-    build_message, email_safe, header_value_safe, login_notification_body,
+    SENDER_DISPLAY_NAME, build_message, email_safe, header_value_safe, login_notification_body,
     login_notification_subject, logout_url, reply_code,
 };
 pub use notify::maybe_notify_on_login;

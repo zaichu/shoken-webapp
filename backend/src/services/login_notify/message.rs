@@ -1,5 +1,7 @@
 use crate::services::encoding;
 
+pub const SENDER_DISPLAY_NAME: &str = "証券Web";
+
 pub fn header_value_safe(value: &str) -> bool {
     !value.is_empty() && !value.bytes().any(|b| b == b'\r' || b == b'\n')
 }
@@ -37,8 +39,12 @@ pub fn build_message(from: &str, to: &str, subject: &str, body: &str) -> Result<
         .replace("\r\n", "\n")
         .replace('\r', "\n")
         .replace('\n', "\r\n");
+    let encoded_sender = format!(
+        "=?UTF-8?B?{}?=",
+        encoding::base64_encode(SENDER_DISPLAY_NAME.as_bytes())
+    );
     Ok(format!(
-        "From: {from}\r\nTo: {to}\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{normalized_body}\r\n",
+        "From: {encoded_sender} <{from}>\r\nTo: {to}\r\nSubject: {}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n{normalized_body}\r\n",
         encode_subject(subject)
     ))
 }
@@ -103,6 +109,20 @@ mod tests {
         assert!(jp.contains("Subject: =?UTF-8?B?"));
         assert!(jp.contains("Content-Type: text/plain; charset=utf-8"));
         assert!(!jp.contains("宛先"));
+    }
+
+    #[test]
+    fn from_header_uses_encoded_display_name() {
+        let message = build_message("a@example.com", "b@example.com", "hi", "body").unwrap();
+        let expected = format!(
+            "From: =?UTF-8?B?{}?= <a@example.com>\r\n",
+            encoding::base64_encode(SENDER_DISPLAY_NAME.as_bytes())
+        );
+        assert!(message.starts_with(&expected), "{message}");
+        assert_eq!(
+            build_message("a\n@example.com", "b@example.com", "hi", "body").unwrap_err(),
+            "宛先の形式が不正です"
+        );
     }
 
     #[test]
