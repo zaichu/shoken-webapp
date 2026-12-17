@@ -9,6 +9,7 @@
       :root {
         color-scheme: light;
         --page: #f3f5f8;
+        --surface: #fff;
         --text: #111827;
         --brand: #0f2a4a;
         --border: #d1d5db;
@@ -28,10 +29,8 @@
       }
 
       body {
-        display: grid;
-        grid-template-rows: 56px minmax(0, 1fr);
         min-width: 320px;
-        min-height: 100svh;
+        min-height: 100dvh;
         margin: 0;
         background: var(--page);
         color: var(--text);
@@ -40,59 +39,80 @@
         line-height: 1.5;
       }
 
-      .site-header {
-        border-bottom: 1px solid var(--border);
+      .chart-area,
+      .chart-line {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
       }
 
-      .header-inner {
-        display: flex;
-        align-items: center;
-        width: min(calc(100% - 32px), 1184px);
-        height: 100%;
-        margin-inline: auto;
+      .chart-area {
+        z-index: 0;
+      }
+
+      .chart-line {
+        z-index: 3;
+      }
+
+      .mobile-chart {
+        display: none;
+      }
+
+      main {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 100dvh;
+        padding: 24px 20px 8dvh;
+      }
+
+      .login-card {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        justify-items: center;
+        gap: 28px;
+        width: min(100%, 448px);
+        padding: 40px 36px 36px;
+        border-radius: 12px;
+        box-shadow: 0 14px 38px -32px rgba(15, 23, 42, 0.85);
+      }
+
+      .login-card::before {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--surface);
+        content: "";
       }
 
       .brand {
+        position: relative;
+        z-index: 4;
         display: inline-flex;
         align-items: center;
-        gap: 10px;
+        gap: 12px;
+        margin: 0;
         color: var(--brand);
-        font-size: 16px;
+        font-size: 26px;
         font-weight: 700;
         line-height: 1.25;
       }
 
       .brand-mark {
         display: block;
-        width: 28px;
-        height: 28px;
+        width: 48px;
+        height: 48px;
         flex: none;
       }
 
-      main {
-        display: grid;
-        place-items: center;
-        min-height: 0;
-        padding: 24px 16px;
-      }
-
-      .login-group {
-        width: min(100%, 448px);
-        padding: 32px;
-        border: 1px solid var(--border);
-      }
-
-      h1 {
-        margin: 0 0 24px;
-        color: var(--brand);
-        font-size: 24px;
-        font-weight: 700;
-        line-height: 1.25;
-        text-align: center;
-        text-wrap: balance;
-      }
-
       .google-button {
+        position: relative;
+        z-index: 4;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -124,38 +144,90 @@
       }
 
       @media (max-width: 1023px) {
-        .login-group {
-          padding: 24px 20px;
+        .login-card {
+          gap: 24px;
+          padding: 32px 24px 28px;
         }
 
-        h1 {
-          font-size: 20px;
+        .brand {
+          gap: 10px;
+          font-size: 22px;
+        }
+
+        .brand-mark {
+          width: 42px;
+          height: 42px;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .desktop-chart {
+          display: none;
+        }
+
+        .mobile-chart {
+          display: block;
         }
       }
     </style>
   </head>
   <body>
-    <header class="site-header">
-      <div class="header-inner">
-        <div class="brand">
-          <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-            <rect width="28" height="28" rx="7" fill="#f3f5f8"/>
-            <rect x="7" y="17" width="4" height="6" rx="1" fill="#767f8a"/>
-            <rect x="12" y="12" width="4" height="11" rx="1" fill="#767f8a"/>
-            <rect x="17" y="7" width="4" height="16" rx="1" fill="#767f8a"/>
+    <svg class="chart-area" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="chart-fill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="#2a78d6" stop-opacity="0.11"/>
+          <stop offset="1" stop-color="#2a78d6" stop-opacity="0.015"/>
+        </linearGradient>
+      </defs>
+      <path
+        class="desktop-chart"
+        d="M-40 650 C120 642 198 596 318 612 S490 566 590 576 S762 520 866 526 S1038 426 1142 442 S1305 322 1480 292 V940 H-40 Z"
+        fill="url(#chart-fill)"
+      />
+      <path
+        class="mobile-chart"
+        d="M-40 590 C120 582 205 560 318 566 S470 548 600 548 S790 532 920 532 S1090 510 1210 506 S1370 494 1480 490 V940 H-40 Z"
+        fill="url(#chart-fill)"
+      />
+    </svg>
+    <main>
+      <section class="login-card" aria-label="証券Web">
+        <h1 class="brand">
+          <svg class="brand-mark" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <rect width="48" height="48" rx="12" fill="#f3f5f8"/>
+            <rect x="12" y="29" width="6" height="10" rx="1.5" fill="#767f8a"/>
+            <rect x="21" y="21" width="6" height="18" rx="1.5" fill="#767f8a"/>
+            <rect x="30" y="12" width="6" height="27" rx="1.5" fill="#767f8a"/>
           </svg>
           <span>証券Web</span>
-        </div>
-      </div>
-    </header>
-    <main>
-      <section class="login-group" aria-labelledby="login-heading">
-        <h1 id="login-heading">ログイン</h1>
+        </h1>
         <button class="google-button" type="button">
           <img class="google-logo" src="google-g.png" width="200" height="204" alt="" aria-hidden="true">
           <span>Googleでログイン</span>
         </button>
       </section>
     </main>
+    <svg class="chart-line" viewBox="0 0 1440 900" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        class="desktop-chart"
+        d="M-40 650 C120 642 198 596 318 612 S490 566 590 576 S762 520 866 526 S1038 426 1142 442 S1305 322 1480 292"
+        fill="none"
+        stroke="#2a78d6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-opacity="0.22"
+        stroke-width="2.5"
+      />
+      <path
+        class="mobile-chart"
+        d="M-40 590 C120 582 205 560 318 566 S470 548 600 548 S790 532 920 532 S1090 510 1210 506 S1370 494 1480 490"
+        fill="none"
+        stroke="#2a78d6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        stroke-opacity="0.22"
+        stroke-width="2.5"
+      />
+    </svg>
   </body>
 </html>
