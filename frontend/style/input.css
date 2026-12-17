@@ -216,6 +216,7 @@
   --space-intro-feature-mobile-gap: 1.125rem;
   --space-intro-hero-frame: 0.625rem;
   --text-intro-hero: clamp(1.75rem, 3.45vw, 2.875rem);
+  --text-intro-hero-narrow: 1.4375rem;
   --text-intro-feature: clamp(1.5rem, 3vw, 2.5rem);
   --text-login-brand: 1.625rem;
   --text-login-brand-mobile: 1.375rem;
@@ -796,6 +797,12 @@
 
     .intro-bottom-cta {
       @apply py-6;
+    }
+  }
+
+  @media (width <= 22.5rem) {
+    .intro-hero-copy h1 {
+      font-size: var(--text-intro-hero-narrow);
     }
   }
 
