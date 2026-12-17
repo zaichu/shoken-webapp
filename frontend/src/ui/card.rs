@@ -13,6 +13,8 @@ pub enum CardVariant {
     Group,
     /// グループのラベル行(開閉なし)
     GroupLabel,
+    /// Googleログイン案内
+    Login,
 }
 
 impl CardVariant {
@@ -22,6 +24,7 @@ impl CardVariant {
             Self::Item => "rounded-lg border border-border-strong bg-surface",
             Self::Group => "overflow-hidden rounded-lg border border-border-subtle",
             Self::GroupLabel => "flex min-h-11 items-center rounded-lg bg-surface-raised px-3 py-2",
+            Self::Login => "login-card",
         };
         class.to_string()
     }

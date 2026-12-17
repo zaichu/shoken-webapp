@@ -34,19 +34,19 @@ async function mockAuthenticated(page: Page) {
   );
 }
 
-// ログインが要る画面で出す案内。ログイン画面・ログアウト中のホームと同じ部品
+// ログインが要る画面で出す案内カード
 function loginGuidance(page: Page) {
-  return page.getByTestId('empty-state');
+  return page.getByTestId('login-prompt');
 }
 
-test('未ログインのホームはログインの案内だけになり、CSV管理の操作は出ない', async ({ page }) => {
+test('未ログインのホームは紹介ページを表示し、ログイン後の操作は出ない', async ({ page }) => {
   await mockAnonymous(page);
 
   await page.goto('/');
 
-  const guidance = loginGuidance(page);
-  await expect(guidance).toBeVisible();
-  await expect(guidance.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '資産と損益を、ひと目で。' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toHaveCount(0);
   // ログイン前に使えない操作は出さない
   await expect(page.getByRole('link', { name: 'CSV管理', exact: true })).toHaveCount(0);
 });

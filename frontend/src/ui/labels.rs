@@ -176,6 +176,34 @@ pub const CLEAR_SEARCH_CONDITIONS: &str = "検索条件を解除";
 pub const LOGIN_REQUIRED_TITLE: &str = "ログインしてください";
 /// Googleアカウントでのログイン操作
 pub const GOOGLE_LOGIN: &str = "Googleでログイン";
+/// ログイン画面のブランド領域名
+pub const LOGIN_PROMPT_LABEL: &str = "証券Webへのログイン";
+/// ホーム紹介: ヒーローの見出し
+pub const INTRO_HERO_TITLE: &str = "資産と損益を、ひと目で。";
+/// ホーム紹介: ヒーローの説明
+pub const INTRO_HERO_DESCRIPTION: &str = "保有資産、取引明細、配当をひとつの場所に。";
+/// ホーム紹介: ヒーロー画像の代替テキスト
+pub const INTRO_HERO_IMAGE_ALT: &str =
+    "証券Webのホーム画面。評価額と評価損益の集計、月別の配当グラフと資産の内訳";
+/// ホーム紹介: 保有資産の節
+pub const INTRO_HOLDINGS_TITLE: &str = "保有資産を一覧で";
+/// ホーム紹介: 保有資産の説明
+pub const INTRO_HOLDINGS_DESCRIPTION: &str = "株式と投資信託の評価額を、口座をまたいで確認。";
+/// ホーム紹介: 保有資産画像の代替テキスト
+pub const INTRO_HOLDINGS_IMAGE_ALT: &str = "架空の銘柄、評価額、口座区分が並ぶ保有資産一覧";
+/// ホーム紹介: 取引明細の節
+pub const INTRO_TRANSACTIONS_TITLE: &str = "取引明細を月ごとに";
+/// ホーム紹介: 取引明細の説明
+pub const INTRO_TRANSACTIONS_DESCRIPTION: &str = "売却した銘柄と税引後の損益を振り返る。";
+/// ホーム紹介: 取引明細画像の代替テキスト
+pub const INTRO_TRANSACTIONS_IMAGE_ALT: &str = "架空の国内株式取引を月ごとにまとめた明細";
+/// ホーム紹介: 配当と評価損益の節
+pub const INTRO_DIVIDENDS_TITLE: &str = "配当と評価損益を追う";
+/// ホーム紹介: 配当と評価損益の説明
+pub const INTRO_DIVIDENDS_DESCRIPTION: &str = "月別配当を前年と比べ、いまの評価損益も確認。";
+/// ホーム紹介: 配当画像の代替テキスト
+pub const INTRO_DIVIDENDS_IMAGE_ALT: &str =
+    "架空データの評価損益と、今年と前年の月別配当を並べたグラフ";
 /// 上バーのアカウントボタン(丸いアイコンの右に出す文字)
 pub const ACCOUNT_BUTTON: &str = "アカウント";
 /// 検索を実行するボタン

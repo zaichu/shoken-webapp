@@ -64,26 +64,40 @@ pub fn PageFrame(
     /// true のとき本文の余白を各部品に任せる(ワークスペース系ページ)
     #[prop(optional)]
     full_bleed: bool,
+    #[prop(optional)] hide_guest_header: bool,
     children: Children,
 ) -> impl IntoView {
     let body = children();
     let head = NodeRef::<leptos::html::Header>::new();
     let head_hidden = header_scroll::use_header_hidden(head);
+    let session = crate::session::use_session();
+    let guest_header_hidden = move || {
+        hide_guest_header
+            && session.user.get().is_none()
+            && session.connection_error.get().is_none()
+    };
 
     view! {
         <div class="page-frame">
-            <PcHeader />
+            <Show when=move || !guest_header_hidden()>
+                <PcHeader />
+            </Show>
             <header
                 class="page-frame-head no-print"
                 class:is-scrolled-away=move || head_hidden.get()
+                class:hidden=move || guest_header_hidden()
                 node_ref=head
             >
                 <div class="page-gutter flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
-                    <h1 class="page-frame-title order-1 shrink-0">{title}</h1>
+                    <Show when=move || !guest_header_hidden()>
+                        <h1 class="page-frame-title order-1 shrink-0">{title.clone()}</h1>
+                    </Show>
                     <div class="order-2 ml-auto flex shrink-0 items-center gap-3 lg:order-3">
                         {links.map(|links| links())}
                         <div class="lg:hidden">
-                            <AccountMenu hide_name=true />
+                            <Show when=move || !guest_header_hidden()>
+                                <AccountMenu hide_name=true />
+                            </Show>
                         </div>
                     </div>
                 </div>

@@ -2,15 +2,9 @@ use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::card::{Card, CardVariant};
 use crate::ui::labels;
-use crate::ui::login_prompt::LoginPrompt;
 use crate::ui::more_link::MoreLink;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry, RetryPad};
 use leptos::prelude::*;
-
-#[component]
-pub fn HomeLogin() -> impl IntoView {
-    view! { <LoginPrompt class="mx-auto w-full max-w-md" /> }
-}
 
 #[component]
 pub fn HomePartialError(#[prop(into)] message: String) -> impl IntoView {
