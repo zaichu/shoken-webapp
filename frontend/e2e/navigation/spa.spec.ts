@@ -246,17 +246,23 @@ test('未ログインで保護ページに行くと /login に置き換え遷移
 
   await page.goto('/');
   await expect(page.getByTestId('home-overview')).toHaveCount(0);
-  // 未ログイン時はPCヘッダーにグローバルナビを出さない。
-  // 読み込み中の素通りを避けるため、ヘッダー描画を待ってから確認する
-  await expect(page.locator('.pc-header')).toBeVisible();
-  await expect(page.locator('.pc-header nav')).toHaveCount(0);
-
-  // スマホ幅では下部ナビが出るので、SPA遷移での置き換えを確認する
+  await expect(page.getByRole('heading', { name: '資産と損益を、ひと目で。' })).toBeVisible();
+  // 紹介ページでは PC ヘッダーもスマホの下部ナビも出ない
+  await expect(page.locator('.pc-header')).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(nav(page, '取引明細')).toBeVisible();
-  await setMarker(page);
+  await expect(page.locator('.app-bottom-nav')).toHaveCount(0);
 
-  await nav(page, '取引明細').click();
+  await setMarker(page);
+  // 紹介ページには保護ページへのナビが無いため、リンクを置いて SPA 遷移を発火させる
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.href = '/receipts';
+    link.textContent = '取引明細';
+    document.body.append(link);
+    link.click();
+    link.remove();
+  });
+
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
   expect(await marker(page)).toBe(42);

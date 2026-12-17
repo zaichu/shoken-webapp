@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, MOCK_USER, mockSession } from '../support/test';
+import { expect, loggedOutHomeIndicator, test, MOCK_USER, mockSession } from '../support/test';
 
 async function mockAuthorizedAuth(page: Page) {
   await mockSession(page);
@@ -160,7 +160,7 @@ test('ログアウトが実行されると未認証表示になる', async ({ pa
   await page.getByRole('menuitem', { name: 'ログアウト' }).click();
 
   await expect.poll(() => logoutCalls.join(',')).toBe('logout');
-  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(page)).toBeVisible();
 });
 
 test('設定ページの危険な操作からアカウント削除確認ダイアログが開く', async ({ page }) => {

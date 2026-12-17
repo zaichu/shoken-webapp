@@ -51,6 +51,7 @@ pub enum ButtonVariant {
     MenuItemDanger,
     /// 取引明細・ホームの配当入金の行全体ボタン(2行の ListRow を包む)
     RowButton,
+    GoogleLogin,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -117,7 +118,8 @@ impl ButtonVariant {
             | Self::Segmented
             | Self::PageTab
             | Self::MenuItemDanger
-            | Self::RowButton => unreachable!("用途群は purpose_class で返す"),
+            | Self::RowButton
+            | Self::GoogleLogin => unreachable!("用途群は purpose_class で返す"),
         }
     }
 
@@ -147,6 +149,7 @@ impl ButtonVariant {
             Self::RowButton => {
                 Some("list-row-action border-0 bg-transparent cursor-pointer text-left")
             }
+            Self::GoogleLogin => Some("google-login-button"),
             Self::Primary(_)
             | Self::Header(_)
             | Self::Secondary(_)

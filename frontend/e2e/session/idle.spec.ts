@@ -1,4 +1,4 @@
-import { expect, test, MOCK_USER } from '../support/test';
+import { expect, loggedOutHomeIndicator, test, MOCK_USER } from '../support/test';
 
 const MINUTE = 60 * 1000;
 
@@ -35,7 +35,7 @@ test('30分無操作でログアウトし、操作で延長され、ログアウ
 
   await page.clock.fastForward(2 * MINUTE);
   await expect.poll(() => sessionDeletes).toBe(1);
-  await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(page)).toBeVisible();
 
   await page.mouse.move(300, 300);
   await page.clock.fastForward(30 * MINUTE);

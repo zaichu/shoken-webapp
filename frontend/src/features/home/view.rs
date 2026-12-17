@@ -3,12 +3,14 @@
 
 mod composition_card;
 mod dividend_card;
+mod introduction;
 mod pnl_ranking;
 mod recent_dividends;
 mod summary_band;
 
 use self::composition_card::CompositionCard;
 use self::dividend_card::DividendCard;
+use self::introduction::HomeIntroduction;
 use self::pnl_ranking::PnlRankingCard;
 use self::recent_dividends::RecentDividendsCard;
 use self::summary_band::SummaryBand;
@@ -18,7 +20,7 @@ use crate::api::dto::{AssetBalance, FundBalance};
 use crate::features::asset_balance;
 use crate::features::asset_balance::{LoadedAssetBalances, LoadedFundBalances};
 use crate::session;
-use crate::ui::home::{HomeLogin, HomeMain, HomePartialError, HomeStatusNote, HomeSummarySection};
+use crate::ui::home::{HomeMain, HomePartialError, HomeStatusNote, HomeSummarySection};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::page_frame::PageFrame;
@@ -76,7 +78,7 @@ pub fn HomePage() -> impl IntoView {
         store::refresh_loaded(session, session.generation.get_untracked(), data);
     }
     view! {
-        <PageFrame title=labels::HOME_TITLE full_bleed=true>
+        <PageFrame title=labels::HOME_TITLE full_bleed=true hide_guest_header=true>
             <HomeDashboard data=data />
         </PageFrame>
     }
@@ -102,7 +104,7 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
             when=move || session.user.get().is_some()
             fallback=move || {
                 session.connection_error.get().map_or_else(
-                    || view! { <HomeLogin /> }.into_any(),
+                    || view! { <HomeIntroduction /> }.into_any(),
                     |error| {
                         view! {
                             <crate::ui::state::ListLoadError

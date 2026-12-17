@@ -450,7 +450,14 @@ pub fn App() -> impl IntoView {
             navigate(path, &return_path, true);
         }
     });
-    let show_bottom_nav = move || show_bottom_nav_for(route.get());
+    let public_home = move || {
+        route.get() == Route::Home
+            && session.loaded.get()
+            && session.user.get().is_none()
+            && session.connection_error.get().is_none()
+    };
+    let public_screen = move || public_home() || route.get() == Route::Login;
+    let show_bottom_nav = move || show_bottom_nav_for(route.get()) && !public_home();
     view! {
         <div class="app-shell">
             <a
@@ -463,6 +470,7 @@ pub fn App() -> impl IntoView {
                 id="main-content"
                 tabindex="-1"
                 class="app-scroll"
+                class:public-screen=public_screen
             >
                 {move || {
                     // ?code= などクエリだけの遷移でも再マウントさせるためパス全体を追跡する
@@ -510,7 +518,7 @@ pub fn App() -> impl IntoView {
                         _ => view! { <NotFoundPage /> }.into_any(),
                     }
                 }}
-                <SiteFooter />
+                {move || (!public_screen()).then(|| view! { <SiteFooter /> })}
             </main>
             {move || show_bottom_nav().then(|| view! { <BottomNav class="lg:hidden" /> })}
             <AccountDeleteDialog />
