@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, test, MOCK_USER, mockSession } from '../support/test';
+import { expect, loggedOutHomeIndicator, test, MOCK_USER, mockSession } from '../support/test';
 
 const ACTIVITY_KEY = 'last_activity_at';
 const MINUTE = 60_000;
@@ -48,8 +48,8 @@ test('片方のタブでログアウトするともう片方も未認証にな�
 
   await logoutViaUserMenu(pageA);
 
-  await expect(pageA.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
-  await expect(pageB.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageA)).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageB)).toBeVisible();
   await expect.poll(() => deleteCount).toBe(1);
   await pageA.waitForTimeout(500);
   expect(deleteCount).toBe(1);
@@ -74,7 +74,7 @@ test('片方のタブでアカウント削除するともう片方も未認証�
 
   // セッションを失ったタブは /login に誘導され、もう片方はホームの案内にログインの操作が出る
   await expect(pageA.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
-  await expect(pageB.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageB)).toBeVisible();
 });
 
 test('BroadcastChannelが無い環境ではstorageイベントでログアウトを共有する', async ({ context }) => {
@@ -89,8 +89,8 @@ test('BroadcastChannelが無い環境ではstorageイベントでログアウト
 
   await logoutViaUserMenu(pageA);
 
-  await expect(pageA.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
-  await expect(pageB.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageA)).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageB)).toBeVisible();
   await expect.poll(() => deleteCount).toBe(1);
 });
 
@@ -132,8 +132,8 @@ test('片方のタブで操作を続けるともう片方もログアウトせ�
   // どのタブでも操作が止まって 30 分経つとログアウトし、両方が未認証になる
   await pageA.clock.fastForward(29 * MINUTE);
   await expect.poll(() => deleteCount).toBe(1);
-  await expect(pageB.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
-  await expect(pageA.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageB)).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageA)).toBeVisible();
 });
 
 test('未認証のタブの操作は最終操作時刻に記録されず、認証済みタブのログアウトを延ばさない', async ({
@@ -148,7 +148,7 @@ test('未認証のタブの操作は最終操作時刻に記録されず、認�
   await pageA.goto('/');
   await pageB.goto('/');
   await expect(pageA.getByRole('button', { name: 'メニュー' })).toBeVisible();
-  await expect(pageB.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageB)).toBeVisible();
 
   await pageA.clock.fastForward(29 * MINUTE);
   const activityBefore = await pageA.evaluate(
@@ -162,5 +162,5 @@ test('未認証のタブの操作は最終操作時刻に記録されず、認�
   ).toBe(activityBefore);
 
   await pageA.clock.fastForward(2 * MINUTE);
-  await expect(pageA.getByRole('button', { name: 'ログイン', exact: true })).toBeVisible();
+  await expect(loggedOutHomeIndicator(pageA)).toBeVisible();
 });

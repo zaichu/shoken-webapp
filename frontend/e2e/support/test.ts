@@ -99,6 +99,12 @@ export function paginated(data: unknown[], extra: Record<string, unknown> = {}) 
   return { data, total: data.length, page: 1, per_page: Math.max(data.length, 1), ...extra };
 }
 
+// 未ログインの / は紹介ページで、ヘッダーのログインボタンは出ない。
+// 見出しで未認証を確認する。
+export function loggedOutHomeIndicator(page: Page) {
+  return page.getByRole('heading', { name: '資産と損益を、ひと目で。' });
+}
+
 export const MOCK_USER = {
   id: '00000000-0000-0000-0000-000000000002',
   email: 'test@example.com',

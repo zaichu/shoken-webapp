@@ -84,7 +84,8 @@ test('CSP 下で wasm が起動して画面が描画され、API が埋め込み
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'ホーム' })).toBeVisible();
+  // 未ログインの / は紹介ページ。ヘッダーのページ名「ホーム」は出ない
+  await expect(page.getByRole('heading', { name: '資産と損益を、ひと目で。' })).toBeVisible();
 
   await expect
     .poll(() => apiRequestUrl, { message: 'session API が埋め込み先へ向かない' })
