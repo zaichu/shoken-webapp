@@ -25,6 +25,18 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                     </div>
                     <picture class="intro-hero-visual">
                         <source
+                            media="(prefers-color-scheme: dark) and (max-width: 760px)"
+                            srcset="/images/login/home-mobile-dark.png"
+                            width="390"
+                            height="512"
+                        />
+                        <source
+                            media="(prefers-color-scheme: dark)"
+                            srcset="/images/login/home-desktop-dark.png"
+                            width="1280"
+                            height="585"
+                        />
+                        <source
                             media="(max-width: 760px)"
                             srcset="/images/login/home-mobile.png"
                             width="390"
@@ -48,13 +60,16 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                     <p>{labels::INTRO_HOLDINGS_DESCRIPTION}</p>
                 </div>
                 <figure class="intro-feature-visual">
-                    <img
-                        src="/images/login/holdings.png"
-                        width="390"
-                        height="270"
-                        alt=labels::INTRO_HOLDINGS_IMAGE_ALT
-                        loading="lazy"
-                    />
+                    <picture class="contents">
+                        <source media="(prefers-color-scheme: dark)" srcset="/images/login/holdings-dark.png" />
+                        <img
+                            src="/images/login/holdings.png"
+                            width="390"
+                            height="270"
+                            alt=labels::INTRO_HOLDINGS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
                 </figure>
             </section>
             <section class="intro-feature">
@@ -63,13 +78,16 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                     <p>{labels::INTRO_TRANSACTIONS_DESCRIPTION}</p>
                 </div>
                 <figure class="intro-feature-visual">
-                    <img
-                        src="/images/login/transactions.png"
-                        width="390"
-                        height="254"
-                        alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
-                        loading="lazy"
-                    />
+                    <picture class="contents">
+                        <source media="(prefers-color-scheme: dark)" srcset="/images/login/transactions-dark.png" />
+                        <img
+                            src="/images/login/transactions.png"
+                            width="390"
+                            height="254"
+                            alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
                 </figure>
             </section>
             <section class="intro-feature">
@@ -79,6 +97,18 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                 </div>
                 <figure class="intro-feature-visual">
                     <picture>
+                        <source
+                            media="(prefers-color-scheme: dark) and (max-width: 760px)"
+                            srcset="/images/login/dividends-mobile-dark.png"
+                            width="366"
+                            height="464"
+                        />
+                        <source
+                            media="(prefers-color-scheme: dark)"
+                            srcset="/images/login/dividends-desktop-dark.png"
+                            width="796"
+                            height="451"
+                        />
                         <source
                             media="(max-width: 760px)"
                             srcset="/images/login/dividends-mobile.png"

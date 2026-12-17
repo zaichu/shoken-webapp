@@ -19,6 +19,26 @@ test('未ログインのホームに紹介と2つのログイン操作が表示�
   await expect(page.getByRole('button', { name: 'Googleでログイン' })).toHaveCount(2);
 });
 
+for (const [width, variant] of [[1280, 'desktop'], [390, 'mobile']] as const) {
+  test(`ダークモードの紹介画像を選択する (${variant})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await mockAnonymous(page);
+    await page.goto('/');
+
+    const images = page.locator('.home-introduction picture img');
+    const names = [`home-${variant}`, 'holdings', 'transactions', `dividends-${variant}`];
+    await expect(images).toHaveCount(names.length);
+    for (const [index, name] of names.entries()) {
+      const image = images.nth(index);
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) =>
+        element.naturalWidth > 0 ? new URL(element.currentSrc).pathname : '',
+      )).toBe(`/images/login/${name}-dark.png`);
+    }
+  });
+}
+
 test('ホームのGoogleログイン操作でOAuth認証を開始する', async ({ page }) => {
   await mockAnonymous(page);
   await page.route(/\/api\/v1\/oauth\/google\/authorize$/, (route) =>
