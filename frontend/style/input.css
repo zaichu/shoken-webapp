@@ -704,6 +704,33 @@
     @apply flex flex-wrap items-center justify-between gap-4;
   }
 
+  @media screen {
+    :root[data-theme="dark"] .intro-hero {
+      background-image: linear-gradient(var(--color-brand), var(--color-surface));
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-copy h1, .intro-feature-copy h2) {
+      color: var(--color-text-strong);
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-copy p, .intro-feature-copy p) {
+      color: var(--color-text-soft);
+    }
+
+    :root[data-theme="dark"] .intro-hero-visual::before,
+    :root[data-theme="dark"] :is(.intro-hero-visual, .intro-feature-visual) img {
+      border-color: var(--color-border-strong);
+    }
+
+    :root[data-theme="dark"] .intro-hero-visual::before {
+      background: var(--color-brand);
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-visual img, .intro-feature-visual) {
+      background: var(--color-surface-raised);
+    }
+  }
+
   @media (width >= 47.5625rem) {
     .intro-feature:nth-child(even) {
       grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

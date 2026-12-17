@@ -1,9 +1,22 @@
+use crate::settings::{self, Theme};
 use crate::ui::labels;
 use crate::ui::login_prompt::GoogleLoginButton;
 use leptos::prelude::*;
 
 #[component]
 pub(super) fn HomeIntroduction() -> impl IntoView {
+    let theme = settings::use_settings().theme;
+    let dark_media = move || match theme.get() {
+        Theme::System => "(prefers-color-scheme: dark)",
+        Theme::Dark => "all",
+        Theme::Light => "not all",
+    };
+    let dark_mobile_media = move || match theme.get() {
+        Theme::System => "(prefers-color-scheme: dark) and (max-width: 760px)",
+        Theme::Dark => "(max-width: 760px)",
+        Theme::Light => "not all",
+    };
+
     view! {
         <div class="home-introduction">
         <header class="intro-hero">
@@ -24,6 +37,18 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                         <GoogleLoginButton />
                     </div>
                     <picture class="intro-hero-visual">
+                        <source
+                            media=dark_mobile_media
+                            srcset="/images/login/home-mobile-dark.png"
+                            width="390"
+                            height="512"
+                        />
+                        <source
+                            media=dark_media
+                            srcset="/images/login/home-desktop-dark.png"
+                            width="1280"
+                            height="585"
+                        />
                         <source
                             media="(max-width: 760px)"
                             srcset="/images/login/home-mobile.png"
@@ -48,13 +73,16 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                     <p>{labels::INTRO_HOLDINGS_DESCRIPTION}</p>
                 </div>
                 <figure class="intro-feature-visual">
-                    <img
-                        src="/images/login/holdings.png"
-                        width="390"
-                        height="270"
-                        alt=labels::INTRO_HOLDINGS_IMAGE_ALT
-                        loading="lazy"
-                    />
+                    <picture class="contents">
+                        <source media=dark_media srcset="/images/login/holdings-dark.png" />
+                        <img
+                            src="/images/login/holdings.png"
+                            width="390"
+                            height="270"
+                            alt=labels::INTRO_HOLDINGS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
                 </figure>
             </section>
             <section class="intro-feature">
@@ -63,13 +91,16 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                     <p>{labels::INTRO_TRANSACTIONS_DESCRIPTION}</p>
                 </div>
                 <figure class="intro-feature-visual">
-                    <img
-                        src="/images/login/transactions.png"
-                        width="390"
-                        height="254"
-                        alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
-                        loading="lazy"
-                    />
+                    <picture class="contents">
+                        <source media=dark_media srcset="/images/login/transactions-dark.png" />
+                        <img
+                            src="/images/login/transactions.png"
+                            width="390"
+                            height="254"
+                            alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
                 </figure>
             </section>
             <section class="intro-feature">
@@ -79,6 +110,18 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                 </div>
                 <figure class="intro-feature-visual">
                     <picture>
+                        <source
+                            media=dark_mobile_media
+                            srcset="/images/login/dividends-mobile-dark.png"
+                            width="366"
+                            height="464"
+                        />
+                        <source
+                            media=dark_media
+                            srcset="/images/login/dividends-desktop-dark.png"
+                            width="796"
+                            height="451"
+                        />
                         <source
                             media="(max-width: 760px)"
                             srcset="/images/login/dividends-mobile.png"
