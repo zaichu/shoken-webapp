@@ -61,3 +61,10 @@ Google のガイドはボタンを画面幅に合わせて拡大縮小するこ�
 - ボタン文言の日本語化は可能。ユーザーが Google アカウントを作成するのではなく、対象サービスへログインする動作だと明確にする。
 - Google Identity Services のボタンを使う方法が推奨。独自見本でも公式ボタンの色・ロゴ・余白規則を採用する。
 - ロゴ画像 `google-g.png` は [Google 公式ロゴ素材](https://developers.google.com/static/identity/images/g-logo.png) を使用。
+
+## 未ログインホームの紹介ページ見本
+
+- `introduction.html` はホーム(`/`)の紹介ページ、`login.html` は `/login` のログイン見本として別にする。
+- 紹介ページは、ロゴ・一行の見出し・Google ボタンの上段と、実際のナビ項目「資産管理」「取引明細」「ホーム」の画面画像と短い見出しを並べる下段で構成する。ページ末尾にも Google ボタンを置く。
+- 画面画像は `docs/design/work/phase1-opencode/shots/` の実画面キャプチャを使う。同画像の撮影データは `frontend/scripts/ui-shots/data.mjs` の架空フィクスチャのみで、本番データは使わない(`docs/screenshots.md`)。
+- ページ全体は承認済みホームの型に合わせ、紺の見出し・細い区切り線・画像の枠を使い、機能ごとの大きなカードや長文説明は足さない。
