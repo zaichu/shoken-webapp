@@ -198,19 +198,35 @@
 
       @media (max-width: 760px) {
         :root { --section-gap: 44px; --gutter: 20px; }
-        .hero { padding-block: 18px 26px; }
-        .hero-layout, .feature { grid-template-columns: minmax(0, 1fr); gap: 18px; }
-        .hero-layout { margin-block-start: 20px; }
+        .hero {
+          --hero-top: 18px;
+          --hero-bottom: 26px;
+          padding-block: var(--hero-top) var(--hero-bottom);
+        }
+
+        .hero > .container {
+          display: grid;
+          grid-template-rows: auto auto minmax(0, 1fr);
+          justify-items: start;
+          gap: 18px;
+          max-block-size: calc(100svh - var(--hero-top) - var(--hero-bottom));
+        }
+
+        .hero-layout { display: contents; }
         .hero p { margin-block: 10px 16px; font-size: .9375rem; }
-        .hero-screen { width: min(calc(100% - 10px), 410px); margin: 0 10px 10px 0; }
+        .hero-screen {
+          width: min(calc(100% - 10px), 410px);
+          min-block-size: 0;
+          margin: 0 10px 10px 0;
+        }
         .hero-screen::before { inset: 10px -10px -10px 10px; }
-        .hero-screen img { max-height: max(130px, calc(100svh - 264px)); }
+        .hero-screen img { max-block-size: 100%; }
+        .feature { grid-template-columns: minmax(0, 1fr); gap: 18px; }
         .feature-visual { padding: 10px; border-radius: 12px; }
       }
 
       @media (max-width: 360px) {
         h1 { font-size: 1.4375rem; }
-        .hero-screen img { max-height: max(130px, calc(100svh - 290px)); }
       }
     </style>
   </head>
