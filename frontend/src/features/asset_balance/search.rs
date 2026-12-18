@@ -58,5 +58,25 @@ pub fn stock_accounts(data: &[AssetBalanceRow]) -> Vec<String> {
     out
 }
 
+/// 株と投信で表記が違う口座を選択肢の表示名で1つにまとめる
+pub(crate) fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for account in accounts {
+        let display = crate::ui::badge::account_display_name(account).to_string();
+        if !out.iter().any(|item| item == &display) {
+            out.push(display);
+        }
+    }
+    out
+}
+
+/// 表記違いの口座も選択肢の表示名で比べる
+pub(crate) fn all_account_matches(account: Option<&str>, selected: &[String]) -> bool {
+    account.is_some_and(|account| {
+        let display = crate::ui::badge::account_display_name(account);
+        selected.iter().any(|item| item == display)
+    })
+}
+
 #[cfg(test)]
 mod tests;

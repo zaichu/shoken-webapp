@@ -1,4 +1,4 @@
-use super::{filter_asset_balances, stock_accounts};
+use super::{all_account_matches, all_account_options, filter_asset_balances, stock_accounts};
 use crate::api::dto::AssetBalance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::AssetSearch;
@@ -140,4 +140,23 @@ fn account_filter_and_options() {
         .map(|row| row_id(row))
         .collect();
     assert_eq!(actual, ["with-account"]);
+}
+
+#[test]
+fn all_account_options_merges_stock_and_fund_spellings() {
+    assert_eq!(
+        all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
+        ["特定".to_string(), "NISA".to_string()]
+    );
+    assert!(all_account_options([]).is_empty());
+}
+
+#[test]
+fn all_account_matches_uses_display_name() {
+    let selected = ["特定".to_string()];
+    assert!(all_account_matches(Some("特定"), &selected));
+    assert!(all_account_matches(Some("特定口座"), &selected));
+    assert!(!all_account_matches(Some("NISA"), &selected));
+    assert!(!all_account_matches(None, &selected));
+    assert!(!all_account_matches(Some("特定"), &[]));
 }
