@@ -1,50 +1,13 @@
 use crate::features::receipts;
 use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsTab};
-use crate::settings;
 use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
+use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
-/// 帯の内訳に出す項目が税額かどうか。税額は出ていくお金として符号を反転する
-fn is_band_tax(label: &str) -> bool {
-    label == labels::TAX
-}
-
-/// 帯の内訳に出す項目が税引前・受取額・損益かどうか。詳細ダイアログ・PCの表と同じ決まりで符号と色を付ける
-fn is_band_profit(label: &str) -> bool {
-    label == labels::DIVIDEND_AMOUNT || label == labels::REALIZED_PROFIT_LOSS
-}
-
-/// 帯の内訳の表示値・正負・PC用の種別。税額は出ていくお金として符号を反転する。
-/// 反転後の表示(納税「-」・還付「+」)に合わせて正負と色の種類も付ける
-pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, bool, bool, SummaryTone) {
-    let oriented = if is_band_tax(label) { -value } else { value };
-    let (negative, positive) = summary::band_signs(oriented);
-    let signed = settings::format_amount(oriented);
-    let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
-    if is_band_tax(label) && value < Decimal::ZERO {
-        let text = if positive {
-            format!("+{body} {}", labels::TAX_REFUND)
-        } else {
-            format!("{body} {}", labels::TAX_REFUND)
-        };
-        return (text, false, false, SummaryTone::Neutral);
-    }
-    if is_band_tax(label) || is_band_profit(label) {
-        if negative {
-            (format!("-{body}"), true, false, SummaryTone::Loss)
-        } else if positive {
-            (format!("+{body}"), false, true, SummaryTone::Gain)
-        } else {
-            (body, false, false, SummaryTone::Neutral)
-        }
-    } else {
-        (body, false, false, SummaryTone::Neutral)
-    }
-}
+pub(crate) use super::amounts::{band_value, signed_yen_text};
 
 pub(crate) fn value_signs(value: Decimal) -> (bool, bool) {
     summary::band_signs(value)
@@ -127,18 +90,7 @@ pub fn SummaryStrip(
     let mut secondary = items;
     let primary = secondary.pop();
     let primary_mark = marks.pop().unwrap_or(false);
-    let format_signed = |value: Decimal, is_profit: bool| {
-        let (negative, positive) = summary::band_signs(value);
-        let signed = settings::format_amount(value);
-        let body = signed.strip_prefix('-').unwrap_or(&signed);
-        if negative {
-            format!("-{body}")
-        } else if is_profit && positive {
-            format!("+{body}")
-        } else {
-            body.to_string()
-        }
-    };
+    let format_signed = |value: Decimal, is_profit: bool| signed_yen_text(value, is_profit);
     let to_breakdown = |(label, value, _): (&'static str, Decimal, StatTone)| {
         let (text, negative, positive, _) = band_value(label, value);
         SummaryBreakdownEntry {

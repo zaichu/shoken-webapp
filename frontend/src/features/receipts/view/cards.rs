@@ -1,6 +1,5 @@
 use crate::features::receipts::kind::{CardFields, CardRole};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
-use crate::settings;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::{AccountBadge, CodeBadge};
 use crate::ui::button::{Button, ButtonVariant};
@@ -21,265 +20,16 @@ use crate::ui::security_link::SecurityCodeLink;
 use crate::ui::stat_row::StatRow;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
-use rust_decimal::RoundingStrategy;
 use std::collections::HashSet;
 
-// 税引前(配当金・実現損益・ダイアログの税引前)と税引後はお金の出入りとして Delta。
-pub(crate) fn is_profit_label(_tab: ReceiptsTab, label: &str) -> bool {
-    matches!(
-        label,
-        labels::REALIZED_PROFIT_LOSS
-            | labels::AFTER_TAX
-            | labels::DIVIDEND_AMOUNT
-            | labels::BEFORE_TAX
-    )
-}
-
-pub(crate) fn is_tax_label(label: &str) -> bool {
-    label == labels::TAX
-}
-
-pub(crate) fn tax_signed_text(raw: &str) -> String {
-    if is_positive_text(raw) {
-        format!("-{raw}")
-    } else if is_negative_text(raw) {
-        tax_refund_text(&format!("+{}", raw.trim_start_matches('-')))
-    } else {
-        raw.to_string()
-    }
-}
-
-fn is_negative_amount(value: Decimal) -> bool {
-    value < Decimal::ZERO
-}
-
-fn is_positive_amount(value: Decimal) -> bool {
-    value > Decimal::ZERO
-}
-
-/// format_amount と同じ丸めで表示ゼロになる正値は符号なしにし、-0.0 と出る負値は負のままにする。
-pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
-    if value <= Decimal::ZERO {
-        return value;
-    }
-    let rounded = match settings::current_amount_unit() {
-        settings::AmountUnit::Yen => {
-            value.round_dp_with_strategy(15, RoundingStrategy::MidpointAwayFromZero)
-        }
-        unit => (value / unit.divisor())
-            .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero),
-    };
-    if rounded.is_zero() {
-        Decimal::ZERO
-    } else {
-        value
-    }
-}
-
-pub(crate) fn amount_for_label(
-    label: &str,
-    amounts: (Decimal, Decimal, Decimal),
-) -> Option<Decimal> {
-    if label == labels::TAX {
-        Some(amounts.1)
-    } else if label == labels::AFTER_TAX {
-        Some(amounts.2)
-    } else if label == labels::DIVIDEND_AMOUNT
-        || label == labels::REALIZED_PROFIT_LOSS
-        || label == labels::BEFORE_TAX
-    {
-        Some(amounts.0)
-    } else {
-        None
-    }
-}
-
-pub(crate) fn is_negative_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
-    if is_tax_label(label) {
-        return is_positive_amount(amount);
-    }
-    is_profit_label(tab, label) && is_negative_amount(amount)
-}
-
-pub(crate) fn is_positive_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
-    if is_tax_label(label) {
-        return false;
-    }
-    is_profit_label(tab, label) && is_positive_amount(amount)
-}
-
-fn tax_refund_text(signed: &str) -> String {
-    format!("{signed} {}", labels::TAX_REFUND)
-}
-
-fn tax_signed_text_amount(raw: &str, amount: Decimal) -> String {
-    if is_positive_amount(amount) {
-        format!("-{raw}")
-    } else if is_negative_amount(amount) {
-        tax_refund_text(&format!("+{}", raw.trim_start_matches('-')))
-    } else {
-        raw.to_string()
-    }
-}
-
-pub(crate) fn signed_text_for_profit_amount(
-    tab: ReceiptsTab,
-    label: &str,
-    value: &str,
-    amount: Decimal,
-) -> String {
-    if is_tax_label(label) {
-        return tax_signed_text_amount(value, amount);
-    }
-    if is_profit_label(tab, label)
-        && is_positive_amount(amount)
-        && !value.trim_start().starts_with('+')
-    {
-        format!("+{value}")
-    } else {
-        value.to_string()
-    }
-}
-
-pub(crate) fn amount_kind_for_label_amount(
-    tab: ReceiptsTab,
-    label: &str,
-    amount: Decimal,
-) -> AmountKind {
-    if is_tax_label(label) {
-        if is_negative_amount(amount) {
-            return AmountKind::Plain;
-        }
-        if is_positive_amount(amount) {
-            return AmountKind::Delta;
-        }
-        return AmountKind::Plain;
-    }
-    if is_profit_label(tab, label) {
-        return AmountKind::Delta;
-    }
-    AmountKind::Plain
-}
-
-pub(crate) fn amount_display(
-    tab: ReceiptsTab,
-    label: &str,
-    raw: &str,
-    amount: Option<Decimal>,
-) -> (String, bool, bool, AmountKind) {
-    amount
-        .filter(|_| is_profit_label(tab, label) || is_tax_label(label))
-        .map_or_else(
-            || {
-                (
-                    signed_text_for_profit(tab, label, raw),
-                    is_negative_labeled_value(tab, label, raw),
-                    is_positive_labeled_value(tab, label, raw),
-                    amount_kind_for_label(tab, label, raw),
-                )
-            },
-            |value| {
-                (
-                    signed_text_for_profit_amount(tab, label, raw, value),
-                    is_negative_amount_for_label(tab, label, value),
-                    is_positive_amount_for_label(tab, label, value),
-                    amount_kind_for_label_amount(tab, label, value),
-                )
-            },
-        )
-}
-
-fn stripped_amount_text(value: &str) -> String {
-    let without_symbols: String = value
-        .trim()
-        .chars()
-        .filter(|c| !matches!(c, '¥' | '￥' | '$' | '€' | '£' | ',') && !c.is_whitespace())
-        .collect();
-    // 表示単位(円/千円/万円)を除く。長い接尾辞から剥がす
-    for suffix in [labels::THOUSAND_YEN, labels::TEN_THOUSAND_YEN, labels::YEN] {
-        if let Some(stripped) = without_symbols.strip_suffix(suffix) {
-            return stripped.to_string();
-        }
-    }
-    without_symbols
-}
-
-fn valid_amount_digits(normalized: &str) -> bool {
-    let digits = normalized
-        .strip_prefix('-')
-        .or_else(|| normalized.strip_prefix('+'))
-        .unwrap_or(normalized);
-    !digits.is_empty()
-        && digits
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-}
-
-pub(crate) fn is_negative_text(value: &str) -> bool {
-    let normalized = stripped_amount_text(value);
-    if !valid_amount_digits(&normalized) {
-        return false;
-    }
-    // 「-¥0」のような真のゼロは負としないが、小数部を持つ -0.0 は
-    // 丸め前の符号を残した表示なので負とする
-    normalized.parse::<f64>().is_ok_and(|n| {
-        n < 0.0 || (n == 0.0 && normalized.starts_with('-') && normalized.contains('.'))
-    })
-}
-
-pub(crate) fn is_negative_labeled_value(tab: ReceiptsTab, label: &str, value: &str) -> bool {
-    if is_tax_label(label) {
-        return is_positive_text(value);
-    }
-    is_profit_label(tab, label) && is_negative_text(value)
-}
-
-pub(crate) fn is_positive_text(value: &str) -> bool {
-    let normalized = stripped_amount_text(value);
-    if !valid_amount_digits(&normalized) {
-        return false;
-    }
-    normalized.parse::<f64>().is_ok_and(|n| n > 0.0)
-}
-
-pub(crate) fn is_positive_labeled_value(tab: ReceiptsTab, label: &str, value: &str) -> bool {
-    if is_tax_label(label) {
-        return false;
-    }
-    is_profit_label(tab, label) && is_positive_text(value)
-}
-
-/// 損益と税額の正値に符号を付ける。税額は出ていくお金として反転する。
-/// 0・欠損・既に符号付き・対象外はそのまま返す。
-pub(crate) fn signed_text_for_profit(tab: ReceiptsTab, label: &str, value: &str) -> String {
-    if is_tax_label(label) {
-        return tax_signed_text(value);
-    }
-    if is_profit_label(tab, label)
-        && is_positive_text(value)
-        && !value.trim_start().starts_with('+')
-    {
-        format!("+{value}")
-    } else {
-        value.to_string()
-    }
-}
-
-pub(crate) fn amount_kind_for_label(tab: ReceiptsTab, label: &str, value: &str) -> AmountKind {
-    if is_tax_label(label) {
-        if is_negative_text(value) {
-            return AmountKind::Plain;
-        }
-        if is_positive_text(value) {
-            return AmountKind::Delta;
-        }
-        return AmountKind::Plain;
-    }
-    if is_profit_label(tab, label) {
-        return AmountKind::Delta;
-    }
-    AmountKind::Plain
-}
+#[allow(unused_imports)]
+pub(crate) use super::amounts::{
+    amount_display, amount_for_label, amount_kind_for_label, amount_kind_for_label_amount,
+    is_negative_amount_for_label, is_negative_labeled_value, is_negative_text,
+    is_positive_amount_for_label, is_positive_labeled_value, is_positive_text, is_profit_label,
+    is_tax_label, round_for_summary_display, signed_text_for_profit, signed_text_for_profit_amount,
+    tax_signed_text,
+};
 
 #[derive(Clone)]
 pub(crate) enum CardDetailValue {
@@ -722,39 +472,12 @@ pub(crate) fn group_headline_summary(
         .and_then(|index| values.get(index).copied())
         .or_else(|| values.last().copied())
         .map(round_for_summary_display);
-    let (text, negative, positive) = amount.map_or_else(
-        || {
-            (
-                if is_positive_text(raw) && !raw.trim_start().starts_with('+') {
-                    format!("+{raw}")
-                } else {
-                    raw.to_string()
-                },
-                is_negative_labeled_value(tab, labels::AFTER_TAX, raw),
-                is_positive_labeled_value(tab, labels::AFTER_TAX, raw),
-            )
-        },
-        |value| {
-            (
-                if is_positive_amount(value) && !raw.trim_start().starts_with('+') {
-                    format!("+{raw}")
-                } else {
-                    raw.to_string()
-                },
-                is_negative_amount_for_label(tab, labels::AFTER_TAX, value),
-                is_positive_amount_for_label(tab, labels::AFTER_TAX, value),
-            )
-        },
-    );
+    let (text, negative, positive, kind) = amount_display(tab, labels::AFTER_TAX, raw, amount);
     let label = tab.headline_label();
     Some(GroupSummary {
         label: label.to_string(),
         value: text,
-        kind: if is_profit_label(tab, labels::AFTER_TAX) {
-            AmountKind::Delta
-        } else {
-            AmountKind::Plain
-        },
+        kind,
         negative,
         positive,
     })
