@@ -7,10 +7,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{
-    AuxLine, DateNote, SummaryBand as UiSummaryBand, SummaryBreakdownEntry, SummarySubItem,
-    SummaryTone,
-};
+use crate::ui::summary::{AuxLine, DateNote, SummaryBand as UiSummaryBand};
 use leptos::prelude::*;
 
 #[component]
@@ -167,6 +164,42 @@ fn BandTiles(
         }
         _ => String::new(),
     };
+    let (pc_items, breakdown) = summary::build_metric_rows(
+        summary::MetricRow {
+            label: labels::DAY_CHANGE_TOTAL.to_string(),
+            value: daily_text,
+            negative: daily_negative,
+            positive: daily_positive,
+            pc_note: daily_rate_text.clone(),
+            mobile_rate: daily_rate_text,
+            rate_negative: daily_rate_value
+                .is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
+            rate_positive: daily_rate_value
+                .is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
+        },
+        vec![
+            summary::MetricRow {
+                label: labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+                value: dividend_text,
+                negative: false,
+                positive: false,
+                pc_note: String::new(),
+                mobile_rate: estimate_pending_text,
+                rate_negative: false,
+                rate_positive: false,
+            },
+            summary::MetricRow {
+                label: labels::TOTAL_ACQUISITION.to_string(),
+                value: purchase_text,
+                negative: false,
+                positive: false,
+                pc_note: String::new(),
+                mobile_rate: String::new(),
+                rate_negative: false,
+                rate_positive: false,
+            },
+        ],
+    );
     view! {
         <UiSummaryBand
             primary_label=labels::MARKET_VALUE
@@ -181,72 +214,8 @@ fn BandTiles(
                 negative: pnl_negative,
                 positive: pnl_positive,
             }
-            pc_items=vec![
-                SummarySubItem {
-                    label: labels::DAY_CHANGE_TOTAL.to_string(),
-                    value: daily_text.clone(),
-                    note: daily_rate_text.clone(),
-                    tone: if daily_negative {
-                        SummaryTone::Loss
-                    } else if daily_positive {
-                        SummaryTone::Gain
-                    } else {
-                        SummaryTone::Neutral
-                    },
-                    note_negative: daily_rate_value
-                        .is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
-                    note_positive: daily_rate_value
-                        .is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
-                    extra_class: String::new(),
-                },
-                SummarySubItem {
-                    label: labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-                    value: dividend_text.clone(),
-                    note: String::new(),
-                    tone: SummaryTone::Neutral,
-                    note_negative: false,
-                    note_positive: false,
-                    extra_class: String::new(),
-                },
-                SummarySubItem {
-                    label: labels::TOTAL_ACQUISITION.to_string(),
-                    value: purchase_text.clone(),
-                    note: String::new(),
-                    tone: SummaryTone::Neutral,
-                    note_negative: false,
-                    note_positive: false,
-                    extra_class: String::new(),
-                },
-            ]
-            breakdown=vec![
-                SummaryBreakdownEntry {
-                    label: labels::DAY_CHANGE_TOTAL.to_string(),
-                    value: daily_text,
-                    negative: daily_negative,
-                    positive: daily_positive,
-                    rate: daily_rate_text,
-                    rate_negative: daily_rate_value.is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
-                    rate_positive: daily_rate_value.is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
-                },
-                SummaryBreakdownEntry {
-                    label: labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-                    value: dividend_text,
-                    negative: false,
-                    positive: false,
-                    rate: estimate_pending_text,
-                    rate_negative: false,
-                    rate_positive: false,
-                },
-                SummaryBreakdownEntry {
-                    label: labels::TOTAL_ACQUISITION.to_string(),
-                    value: purchase_text,
-                    negative: false,
-                    positive: false,
-                    rate: String::new(),
-                    rate_negative: false,
-                    rate_positive: false,
-                },
-            ]
+            pc_items=pc_items
+            breakdown=breakdown
         />
     }
 }

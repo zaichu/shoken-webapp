@@ -11,9 +11,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{
-    AuxLine, DateNote, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone,
-};
+use crate::ui::summary::{AuxLine, DateNote, SummaryBand};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -319,87 +317,49 @@ pub(crate) fn AssetSummaryBand(
     let (profit_negative, profit_positive) = summary::band_valuation_signs(profit);
     let (daily_negative, daily_positive) = summary::band_valuation_signs(daily_change);
     let purchase_text = balance_format::format_valuation_amount(purchase);
-    let pc_items: Vec<SummarySubItem> = {
-        let mut items = vec![SummarySubItem {
-            label: labels::DAY_CHANGE_TOTAL.to_string(),
-            value: daily_text.clone(),
-            note: daily_rate_text.clone(),
-            tone: if daily_negative {
-                SummaryTone::Loss
-            } else if daily_positive {
-                SummaryTone::Gain
-            } else {
-                SummaryTone::Neutral
-            },
-            note_negative: daily_rate_value
-                .is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
-            note_positive: daily_rate_value
-                .is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
-            extra_class: String::new(),
-        }];
-        for tag in &tags {
-            items.push(SummarySubItem {
-                label: tag.label.to_string(),
-                value: tag.value.clone(),
-                note: String::new(),
-                tone: SummaryTone::Neutral,
-                note_negative: false,
-                note_positive: false,
-                extra_class: String::new(),
-            });
-        }
-        if !tags
-            .iter()
-            .any(|tag| tag.label == labels::TOTAL_ACQUISITION)
-        {
-            items.push(SummarySubItem {
-                label: labels::TOTAL_ACQUISITION.to_string(),
-                value: purchase_text.clone(),
-                note: String::new(),
-                tone: SummaryTone::Neutral,
-                note_negative: false,
-                note_positive: false,
-                extra_class: String::new(),
-            });
-        }
-        items
-    };
-    let mut breakdown_entries = vec![SummaryBreakdownEntry {
-        label: labels::DAY_CHANGE_TOTAL.to_string(),
-        value: daily_text,
-        negative: daily_negative,
-        positive: daily_positive,
-        rate: daily_rate_text,
-        rate_negative: daily_rate_value
-            .is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
-        rate_positive: daily_rate_value
-            .is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
-    }];
-    for tag in &tags {
-        breakdown_entries.push(SummaryBreakdownEntry {
+    let mut tails: Vec<summary::MetricRow> = tags
+        .iter()
+        .map(|tag| summary::MetricRow {
             label: tag.label.to_string(),
             value: tag.value.clone(),
             negative: false,
             positive: false,
-            rate: String::new(),
+            pc_note: String::new(),
+            mobile_rate: String::new(),
             rate_negative: false,
             rate_positive: false,
-        });
-    }
+        })
+        .collect();
     if !tags
         .iter()
         .any(|tag| tag.label == labels::TOTAL_ACQUISITION)
     {
-        breakdown_entries.push(SummaryBreakdownEntry {
+        tails.push(summary::MetricRow {
             label: labels::TOTAL_ACQUISITION.to_string(),
             value: purchase_text,
             negative: false,
             positive: false,
-            rate: String::new(),
+            pc_note: String::new(),
+            mobile_rate: String::new(),
             rate_negative: false,
             rate_positive: false,
         });
     }
+    let (pc_items, breakdown_entries) = summary::build_metric_rows(
+        summary::MetricRow {
+            label: labels::DAY_CHANGE_TOTAL.to_string(),
+            value: daily_text,
+            negative: daily_negative,
+            positive: daily_positive,
+            pc_note: daily_rate_text.clone(),
+            mobile_rate: daily_rate_text,
+            rate_negative: daily_rate_value
+                .is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
+            rate_positive: daily_rate_value
+                .is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
+        },
+        tails,
+    );
     view! {
         <section
             id="assetbalance-summary"
