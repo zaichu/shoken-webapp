@@ -5,7 +5,7 @@ use super::fund_table::{FundHoldingsList, FundHoldingsTable};
 use super::holdings_list::HoldingsList;
 use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
 use super::summary::{self, AssetSummaryBand};
-use crate::api::dto::{AssetBalanceSummary, FundBalanceSummary};
+use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format;
@@ -25,7 +25,6 @@ use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::asset_balance::{AssetEmptyPanel, AssetFilteredEmpty};
-use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
@@ -54,14 +53,6 @@ fn sorted_views(
     portfolio::sort_holdings(inputs, key, order)
 }
 
-/// 並べ替え結果の添字を行データに適用する。PC/モバイルの両表示で同じ順序を使う
-fn apply_order<T: Clone>(views: &[T], order: Vec<usize>) -> Vec<T> {
-    order
-        .into_iter()
-        .map(|index| views[index].clone())
-        .collect()
-}
-
 /// 株式行を並べ替えた結果。PC表とモバイル一覧で共有する
 fn sorted_stock_views(
     views: &[HoldingView],
@@ -69,54 +60,12 @@ fn sorted_stock_views(
     key: SortKey,
     order: SortOrder,
 ) -> Vec<HoldingView> {
-    apply_order(views, sorted_views(views, dividends, key, order))
+    asset_balance::model::apply_order(views, sorted_views(views, dividends, key, order))
 }
 
 /// 投信行を並べ替えた結果。PC表とモバイル一覧で共有する
 fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> Vec<FundView> {
-    apply_order(views, fund::sort_fund_views(views, key, order))
-}
-
-/// 損益率。取得総額が0のときは出さない
-fn profit_rate(profit: f64, purchase: f64) -> Option<f64> {
-    (purchase != 0.0).then_some(profit / purchase * 100.0)
-}
-
-/// 株と投信の前日比を合算する。片方だけあるときはある方を使う
-fn combined_daily(stock: Option<f64>, fund: Option<f64>) -> Option<f64> {
-    match (stock, fund) {
-        (Some(stock), Some(fund)) => Some(stock + fund),
-        (stock, fund) => stock.or(fund),
-    }
-}
-
-/// 投信の集計値。API集計があるときはそれを使い、無ければ行から求める
-fn fund_summary(
-    views: &[FundView],
-    fallback: Option<&FundBalanceSummary>,
-) -> (f64, f64, f64, Option<f64>) {
-    let totals = fund::fund_totals(views);
-    fallback.map_or_else(
-        || {
-            (
-                totals.market,
-                totals.purchase,
-                totals.profit,
-                totals.has_daily_change.then_some(totals.daily_change),
-            )
-        },
-        |summary| {
-            (
-                crate::features::asset_balance::dec_to_f64(&summary.total_market_value),
-                crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
-                crate::features::asset_balance::dec_to_f64(&summary.total_market_value)
-                    - crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
-                (summary.latest_nav_count > 0).then(|| {
-                    crate::features::asset_balance::dec_to_f64(&summary.total_daily_change)
-                }),
-            )
-        },
-    )
+    asset_balance::model::apply_order(views, fund::sort_fund_views(views, key, order))
 }
 
 /// 検索で全行が消えたときの文面。3タブで同じ文言を使う
@@ -337,22 +286,24 @@ fn FundContent(
         let filtering = !search.with(AssetSearch::is_empty);
         if filtering {
             let views = filtered.get();
-            let (market, purchase, profit, daily) = fund_summary(&views, None);
+            let (market, purchase, profit, daily) =
+                asset_balance::model::fund_summary(&views, None);
             (
                 market,
                 purchase,
                 profit,
                 daily,
-                profit_rate(profit, purchase),
+                asset_balance::model::profit_rate(profit, purchase),
             )
         } else {
-            let (market, purchase, profit, daily) = fund_summary(&all_views, fallback.as_ref());
+            let (market, purchase, profit, daily) =
+                asset_balance::model::fund_summary(&all_views, fallback.as_ref());
             (
                 market,
                 purchase,
                 profit,
                 daily,
-                profit_rate(profit, purchase),
+                asset_balance::model::profit_rate(profit, purchase),
             )
         }
     });
@@ -472,26 +423,6 @@ fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<Fun
         .collect()
 }
 
-/// 株と投信で表記が違う口座を選択肢の表示名で1つにまとめる
-fn all_account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for account in accounts {
-        let display = badge::account_display_name(account).to_string();
-        if !out.iter().any(|item| item == &display) {
-            out.push(display);
-        }
-    }
-    out
-}
-
-/// 表記違いの口座も選択肢の表示名で比べる
-fn all_account_matches(account: Option<&str>, selected: &[String]) -> bool {
-    account.is_some_and(|account| {
-        let display = badge::account_display_name(account);
-        selected.iter().any(|item| item == display)
-    })
-}
-
 #[component]
 fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,
@@ -544,7 +475,9 @@ fn AllContent(
             return rows;
         }
         rows.into_iter()
-            .filter(|row| all_account_matches(row.account.as_deref(), &search.accounts))
+            .filter(|row| {
+                asset_balance::search::all_account_matches(row.account.as_deref(), &search.accounts)
+            })
             .collect()
     };
     let initial = build_rows(&search.get_untracked());
@@ -576,13 +509,13 @@ fn AllContent(
     let fund_rows = fund_resolved.rows.clone();
     let fund_views: Vec<_> = fund_rows.iter().map(fund::fund_view).collect();
     let (fund_market_full, fund_purchase_full, fund_profit_full, fund_daily_full) =
-        fund_summary(&fund_views, fund_resolved.fallback_totals.as_ref());
+        asset_balance::model::fund_summary(&fund_views, fund_resolved.fallback_totals.as_ref());
     let stock_profit_full = stock_market_full - stock_purchase_full;
     let market_full = stock_market_full + fund_market_full;
     let purchase_full = stock_purchase_full + fund_purchase_full;
     let profit_full = stock_profit_full + fund_profit_full;
-    let daily_full = combined_daily(stock_daily_full, fund_daily_full);
-    let profit_rate_full = profit_rate(profit_full, purchase_full);
+    let daily_full = asset_balance::model::combined_daily(stock_daily_full, fund_daily_full);
+    let profit_rate_full = asset_balance::model::profit_rate(profit_full, purchase_full);
     let pending_full = asset_balance::valuation_has_pending(
         summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
         summary::fund_has_pending(&fund_resolved),
@@ -599,7 +532,7 @@ fn AllContent(
     let account_options = Memo::new(move |_| {
         let mut accounts = search::stock_accounts(&stock_rows_for_options);
         accounts.extend(fund::fund_accounts(&fund_rows_for_options));
-        all_account_options(accounts.iter().map(String::as_str))
+        asset_balance::search::all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
     let summary = Memo::new(move |_| {
@@ -732,7 +665,7 @@ fn AllContent(
                     {move || {
                         let rows = filtered.get();
                         let order = asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get());
-                        let sorted = apply_order(&rows, order);
+                        let sorted = asset_balance::model::apply_order(&rows, order);
                         view! { <AssetMergedList rows=sorted /> }
                     }}
                 </div>
@@ -851,59 +784,6 @@ mod tests {
             "created_at": "2026-10-17T00:00:00Z"
         }))
         .unwrap()
-    }
-
-    #[test]
-    fn apply_order_maps_sorted_index_to_rows() {
-        let rows = vec!["a", "b", "c"];
-        assert_eq!(apply_order(&rows, vec![2, 0]), vec!["c", "a"]);
-        let empty: Vec<String> = Vec::new();
-        assert!(apply_order(&empty, Vec::new()).is_empty());
-    }
-
-    #[test]
-    fn all_account_options_merges_stock_and_fund_spellings() {
-        assert_eq!(
-            all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
-            ["特定".to_string(), "NISA".to_string()]
-        );
-        assert!(all_account_options([]).is_empty());
-    }
-
-    #[test]
-    fn all_account_matches_uses_display_name() {
-        let selected = ["特定".to_string()];
-        assert!(all_account_matches(Some("特定"), &selected));
-        assert!(all_account_matches(Some("特定口座"), &selected));
-        assert!(!all_account_matches(Some("NISA"), &selected));
-        assert!(!all_account_matches(None, &selected));
-        assert!(!all_account_matches(Some("特定"), &[]));
-    }
-
-    #[test]
-    fn profit_rate_returns_none_when_purchase_is_zero() {
-        assert_eq!(profit_rate(100.0, 1000.0), Some(10.0));
-        assert_eq!(profit_rate(-50.0, 1000.0), Some(-5.0));
-        assert_eq!(profit_rate(100.0, 0.0), None);
-    }
-
-    #[test]
-    fn combined_daily_prefers_sum_then_either_side() {
-        assert_eq!(combined_daily(Some(10.0), Some(20.0)), Some(30.0));
-        assert_eq!(combined_daily(Some(10.0), None), Some(10.0));
-        assert_eq!(combined_daily(None, Some(20.0)), Some(20.0));
-        assert_eq!(combined_daily(None, None), None);
-    }
-
-    #[test]
-    fn fund_summary_uses_rows_when_no_fallback() {
-        let rows = [fund_row("100", "10", None), fund_row("300", "-5", None)];
-        let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
-        let (market, purchase, profit, daily) = fund_summary(&views, None);
-        assert_eq!(market, 400.0);
-        assert_eq!(purchase, 2000.0);
-        assert_eq!(profit, 5.0);
-        assert_eq!(daily, None);
     }
 
     #[test]
@@ -1162,9 +1042,10 @@ mod tests {
             latest_nav_count: 0,
             ..Default::default()
         };
-        let (full_market, _, _, _) = fund_summary(&views, Some(&fallback));
+        let (full_market, _, _, _) = asset_balance::model::fund_summary(&views, Some(&fallback));
         assert_eq!(full_market, 9999.0);
-        let (filtered_market, filtered_purchase, _, _) = fund_summary(&views[..1], None);
+        let (filtered_market, filtered_purchase, _, _) =
+            asset_balance::model::fund_summary(&views[..1], None);
         assert_eq!(filtered_market, 100.0);
         assert_eq!(filtered_purchase, 1000.0);
     }

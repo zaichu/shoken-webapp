@@ -275,6 +275,56 @@ pub fn calculate_portfolio_kpi(
     }
 }
 
+/// 損益率。取得総額が0のときは出さない
+pub(crate) fn profit_rate(profit: f64, purchase: f64) -> Option<f64> {
+    (purchase != 0.0).then_some(profit / purchase * 100.0)
+}
+
+/// 株と投信の前日比を合算する。片方だけあるときはある方を使う
+pub(crate) fn combined_daily(stock: Option<f64>, fund: Option<f64>) -> Option<f64> {
+    match (stock, fund) {
+        (Some(stock), Some(fund)) => Some(stock + fund),
+        (stock, fund) => stock.or(fund),
+    }
+}
+
+/// 投信の集計値。API集計があるときはそれを使い、無ければ行から求める
+pub(crate) fn fund_summary(
+    views: &[super::fund::FundView],
+    fallback: Option<&crate::api::dto::FundBalanceSummary>,
+) -> (f64, f64, f64, Option<f64>) {
+    let totals = super::fund::fund_totals(views);
+    fallback.map_or_else(
+        || {
+            (
+                totals.market,
+                totals.purchase,
+                totals.profit,
+                totals.has_daily_change.then_some(totals.daily_change),
+            )
+        },
+        |summary| {
+            (
+                crate::features::asset_balance::dec_to_f64(&summary.total_market_value),
+                crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
+                crate::features::asset_balance::dec_to_f64(&summary.total_market_value)
+                    - crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
+                (summary.latest_nav_count > 0).then(|| {
+                    crate::features::asset_balance::dec_to_f64(&summary.total_daily_change)
+                }),
+            )
+        },
+    )
+}
+
+/// 並べ替え結果の添字を行データに適用する。PC/モバイルの両表示で同じ順序を使う
+pub(crate) fn apply_order<T: Clone>(views: &[T], order: Vec<usize>) -> Vec<T> {
+    order
+        .into_iter()
+        .map(|index| views[index].clone())
+        .collect()
+}
+
 pub use shared::normalize::{normalize_display_name, normalize_security_code};
 
 #[cfg(test)]

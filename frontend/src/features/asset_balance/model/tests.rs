@@ -645,3 +645,69 @@ proptest::proptest! {
         proptest::prop_assert_eq!(kpi.total_purchase_amount, expected_purchase);
     }
 }
+
+fn fund_row(
+    market: &str,
+    profit: &str,
+    day_change: Option<i64>,
+) -> crate::features::asset_balance::fund::FundBalanceRow {
+    serde_json::from_value(serde_json::json!({
+        "id": format!("fund-{market}-{profit}"),
+        "fund_name": format!("ファンド{market}"),
+        "dividends_course": null,
+        "account": "特定",
+        "shares": 10000,
+        "average_purchase_price": 10000,
+        "total_purchase_amount": 1000,
+        "base_price": 11000,
+        "base_price_day_change": day_change,
+        "base_price_month_change": null,
+        "market_value": market.parse::<rust_decimal::Decimal>().unwrap(),
+        "profit_loss": profit.parse::<rust_decimal::Decimal>().unwrap(),
+        "profit_loss_rate": null,
+        "total_return": null,
+        "price_as_of": "2026-10-10",
+        "price_source": "csv",
+        "nav_is_latest": true,
+        "expected_nav_date": null,
+        "created_at": "2026-10-17T00:00:00Z"
+    }))
+    .unwrap()
+}
+
+#[test]
+fn apply_order_maps_sorted_index_to_rows() {
+    let rows = vec!["a", "b", "c"];
+    assert_eq!(apply_order(&rows, vec![2, 0]), vec!["c", "a"]);
+    let empty: Vec<String> = Vec::new();
+    assert!(apply_order(&empty, Vec::new()).is_empty());
+}
+
+#[test]
+fn profit_rate_returns_none_when_purchase_is_zero() {
+    assert_eq!(profit_rate(100.0, 1000.0), Some(10.0));
+    assert_eq!(profit_rate(-50.0, 1000.0), Some(-5.0));
+    assert_eq!(profit_rate(100.0, 0.0), None);
+}
+
+#[test]
+fn combined_daily_prefers_sum_then_either_side() {
+    assert_eq!(combined_daily(Some(10.0), Some(20.0)), Some(30.0));
+    assert_eq!(combined_daily(Some(10.0), None), Some(10.0));
+    assert_eq!(combined_daily(None, Some(20.0)), Some(20.0));
+    assert_eq!(combined_daily(None, None), None);
+}
+
+#[test]
+fn fund_summary_uses_rows_when_no_fallback() {
+    let rows = [fund_row("100", "10", None), fund_row("300", "-5", None)];
+    let views: Vec<_> = rows
+        .iter()
+        .map(crate::features::asset_balance::fund::fund_view)
+        .collect();
+    let (market, purchase, profit, daily) = fund_summary(&views, None);
+    assert_eq!(market, 400.0);
+    assert_eq!(purchase, 2000.0);
+    assert_eq!(profit, 5.0);
+    assert_eq!(daily, None);
+}
