@@ -1,0 +1,100 @@
+use crate::api::dto::StockCandidates;
+
+use super::SearchRequest;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SearchBodyKind {
+    SingleCandidateJump,
+    Candidates,
+    SearchFailed,
+    BalanceFailed,
+    Found,
+    NotFound,
+    InitialWithHoldings,
+    InitialEmpty,
+    Loading,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SearchBodyInput {
+    pub has_candidates: bool,
+    pub candidates_empty: bool,
+    pub is_single_candidate_jump: bool,
+    pub has_search_error: bool,
+    pub has_balance_error: bool,
+    pub has_stock_data: bool,
+    pub is_not_found: bool,
+    pub is_loading: bool,
+    pub has_held_views: bool,
+}
+
+pub(crate) const fn resolve_search_body_kind(input: SearchBodyInput) -> SearchBodyKind {
+    if input.has_candidates {
+        if input.is_single_candidate_jump {
+            return SearchBodyKind::SingleCandidateJump;
+        }
+        if !input.candidates_empty {
+            return SearchBodyKind::Candidates;
+        }
+        if !input.has_balance_error {
+            return SearchBodyKind::NotFound;
+        }
+    }
+    if input.has_search_error {
+        SearchBodyKind::SearchFailed
+    } else if input.has_balance_error {
+        SearchBodyKind::BalanceFailed
+    } else if input.has_stock_data {
+        SearchBodyKind::Found
+    } else if input.is_not_found {
+        SearchBodyKind::NotFound
+    } else if !input.is_loading {
+        if input.has_held_views {
+            SearchBodyKind::InitialWithHoldings
+        } else {
+            SearchBodyKind::InitialEmpty
+        }
+    } else {
+        SearchBodyKind::Loading
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FocusResultInput {
+    pub is_loading: bool,
+    pub is_confirm_request: bool,
+    pub is_single_candidate_jump: bool,
+    pub has_status: bool,
+    pub has_error: bool,
+    pub has_candidates: bool,
+}
+
+pub(crate) const fn should_focus_search_result(input: FocusResultInput) -> bool {
+    if input.is_loading {
+        return false;
+    }
+    if !input.is_confirm_request {
+        return false;
+    }
+    if input.is_single_candidate_jump {
+        return false;
+    }
+    input.has_status || input.has_error || input.has_candidates
+}
+
+pub(crate) const fn is_confirm_request(request: Option<&SearchRequest>) -> bool {
+    matches!(
+        request,
+        Some(SearchRequest::Stock(_) | SearchRequest::Query(_, _))
+    )
+}
+
+pub(crate) fn is_single_candidate_jump(
+    request: Option<&SearchRequest>,
+    candidates: &StockCandidates,
+) -> bool {
+    super::single_candidate_code(request, candidates).is_some()
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,4 +1,5 @@
 mod holding;
+mod search_state;
 mod view;
 
 pub(crate) use view::StockSearchPage;
