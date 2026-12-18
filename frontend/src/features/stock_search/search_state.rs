@@ -37,6 +37,7 @@ pub(crate) const fn resolve_search_body_kind(input: SearchBodyInput) -> SearchBo
             return SearchBodyKind::Candidates;
         }
         if !input.has_balance_error {
+            // ?code= 直開きでマスタ未収録の保有銘柄を出せるよう、候補0件でも NotFound 扱いにする
             return SearchBodyKind::NotFound;
         }
     }
@@ -74,6 +75,7 @@ pub(crate) const fn should_focus_search_result(input: FocusResultInput) -> bool 
         return false;
     }
     if !input.is_confirm_request {
+        // 逐次検索の完了では入力フォーカスを奪わない
         return false;
     }
     if input.is_single_candidate_jump {
@@ -89,11 +91,71 @@ pub(crate) const fn is_confirm_request(request: Option<&SearchRequest>) -> bool 
     )
 }
 
+pub(crate) const fn is_confirm_pending(pending: bool, request: Option<&SearchRequest>) -> bool {
+    pending && is_confirm_request(request)
+}
+
 pub(crate) fn is_single_candidate_jump(
     request: Option<&SearchRequest>,
     candidates: &StockCandidates,
 ) -> bool {
     super::single_candidate_code(request, candidates).is_some()
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SubmitTarget {
+    None,
+    OpenCandidate(String),
+    Search(String),
+}
+
+pub(crate) fn resolve_submit_target(
+    confirm_pending: bool,
+    first_candidate: Option<String>,
+    current_input: &str,
+) -> SubmitTarget {
+    if confirm_pending {
+        return SubmitTarget::None;
+    }
+    if let Some(code) = first_candidate {
+        return SubmitTarget::OpenCandidate(code);
+    }
+    let query = current_input.trim();
+    if query.is_empty() {
+        SubmitTarget::None
+    } else {
+        SubmitTarget::Search(query.to_string())
+    }
+}
+
+pub(crate) fn fresh_first_candidate_code(
+    is_pending: bool,
+    last_request_query: Option<&str>,
+    current_input: &str,
+    first_candidate: Option<String>,
+) -> Option<String> {
+    if is_pending {
+        return None;
+    }
+    let query = last_request_query?;
+    if query.trim() != current_input.trim() {
+        return None;
+    }
+    first_candidate
+}
+
+pub(crate) fn should_schedule_live_search(is_composing: bool, trimmed: &str) -> bool {
+    !is_composing && super::holding::is_live_searchable(trimmed)
+}
+
+pub(crate) fn is_live_search_stale(
+    expected_version: u32,
+    current_version: u32,
+    is_composing: bool,
+    current_input_trimmed: &str,
+    trimmed: &str,
+) -> bool {
+    current_version != expected_version || is_composing || current_input_trimmed != trimmed
 }
 
 #[cfg(test)]

@@ -109,6 +109,17 @@ fn body_kind_orders_search_error_balance_found_not_found_initial_loading() {
     assert_eq!(
         resolve_search_body_kind(SearchBodyInput {
             has_search_error: true,
+            has_balance_error: true,
+            has_stock_data: true,
+            is_not_found: true,
+            is_loading: true,
+            ..base_input()
+        }),
+        SearchBodyKind::SearchFailed
+    );
+    assert_eq!(
+        resolve_search_body_kind(SearchBodyInput {
+            has_search_error: true,
             ..base_input()
         }),
         SearchBodyKind::SearchFailed
@@ -116,6 +127,16 @@ fn body_kind_orders_search_error_balance_found_not_found_initial_loading() {
     assert_eq!(
         resolve_search_body_kind(SearchBodyInput {
             has_balance_error: true,
+            has_stock_data: true,
+            is_not_found: false,
+            ..base_input()
+        }),
+        SearchBodyKind::BalanceFailed
+    );
+    assert_eq!(
+        resolve_search_body_kind(SearchBodyInput {
+            has_balance_error: true,
+            is_not_found: true,
             ..base_input()
         }),
         SearchBodyKind::BalanceFailed
@@ -123,6 +144,8 @@ fn body_kind_orders_search_error_balance_found_not_found_initial_loading() {
     assert_eq!(
         resolve_search_body_kind(SearchBodyInput {
             has_stock_data: true,
+            is_not_found: true,
+            is_loading: true,
             ..base_input()
         }),
         SearchBodyKind::Found
@@ -130,6 +153,7 @@ fn body_kind_orders_search_error_balance_found_not_found_initial_loading() {
     assert_eq!(
         resolve_search_body_kind(SearchBodyInput {
             is_not_found: true,
+            is_loading: true,
             ..base_input()
         }),
         SearchBodyKind::NotFound
@@ -212,6 +236,18 @@ fn confirm_request_matches_stock_and_query_only() {
 }
 
 #[test]
+fn confirm_pending_only_for_pending_confirm_request() {
+    let stock = SearchRequest::Stock("9905".to_string());
+    let query = SearchRequest::Query("架空".to_string(), 20);
+    let live = SearchRequest::Live("架空".to_string(), 20);
+    assert!(is_confirm_pending(true, Some(&stock)));
+    assert!(is_confirm_pending(true, Some(&query)));
+    assert!(!is_confirm_pending(true, Some(&live)));
+    assert!(!is_confirm_pending(false, Some(&stock)));
+    assert!(!is_confirm_pending(true, None));
+}
+
+#[test]
 fn single_candidate_jump_only_for_single_query_item() {
     let query = SearchRequest::Query("架空".to_string(), 20);
     assert!(is_single_candidate_jump(
@@ -226,4 +262,60 @@ fn single_candidate_jump_only_for_single_query_item() {
         Some(&SearchRequest::Live("架空".to_string(), 20)),
         &candidates(&["9905"])
     ));
+}
+
+#[test]
+fn submit_target_prefers_pending_guard_then_candidate_then_input() {
+    assert_eq!(
+        resolve_submit_target(true, Some("9905".to_string()), "架空"),
+        SubmitTarget::None
+    );
+    assert_eq!(
+        resolve_submit_target(false, Some("9905".to_string()), "架空"),
+        SubmitTarget::OpenCandidate("9905".to_string())
+    );
+    assert_eq!(
+        resolve_submit_target(false, None, "  架空  "),
+        SubmitTarget::Search("架空".to_string())
+    );
+    assert_eq!(
+        resolve_submit_target(false, None, "   "),
+        SubmitTarget::None
+    );
+}
+
+#[test]
+fn fresh_candidate_code_requires_non_pending_matching_query() {
+    assert_eq!(
+        fresh_first_candidate_code(false, Some("架空"), "架空", Some("9905".to_string())),
+        Some("9905".to_string())
+    );
+    assert_eq!(
+        fresh_first_candidate_code(true, Some("架空"), "架空", Some("9905".to_string())),
+        None
+    );
+    assert_eq!(
+        fresh_first_candidate_code(false, Some("別"), "架空", Some("9905".to_string())),
+        None
+    );
+    assert_eq!(
+        fresh_first_candidate_code(false, None, "架空", Some("9905".to_string())),
+        None
+    );
+    assert_eq!(
+        fresh_first_candidate_code(false, Some("架空"), "架空", None),
+        None
+    );
+}
+
+#[test]
+fn live_search_schedule_and_stale_checks_match_current_guards() {
+    assert!(should_schedule_live_search(false, "99"));
+    assert!(!should_schedule_live_search(true, "99"));
+    assert!(!should_schedule_live_search(false, "9"));
+
+    assert!(!is_live_search_stale(1, 1, false, "9905", "9905"));
+    assert!(is_live_search_stale(1, 2, false, "9905", "9905"));
+    assert!(is_live_search_stale(1, 1, true, "9905", "9905"));
+    assert!(is_live_search_stale(1, 1, false, "9906", "9905"));
 }

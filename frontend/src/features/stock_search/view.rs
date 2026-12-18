@@ -107,21 +107,17 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let cancel_live = move || {
         live_version.update(|version| *version += 1);
     };
-    let go_to_first_candidate = move || {
-        if let Some(code) = stock_search.fresh_first_candidate_code() {
-            cancel_live();
+    let apply_submit_target = move |target: super::search_state::SubmitTarget| match target {
+        super::search_state::SubmitTarget::None => {}
+        super::search_state::SubmitTarget::OpenCandidate(code) => {
             if !super::navigate_to_search(&code) {
                 stock_search.search_by_code(code);
             }
-            return true;
         }
-        false
-    };
-    let search_current_input = move || {
-        let input = stock_search.stock_code.get_untracked();
-        let query = input.trim();
-        if !query.is_empty() && !super::navigate_to_search(query) {
-            stock_search.search_for(query.to_string());
+        super::search_state::SubmitTarget::Search(query) => {
+            if !super::navigate_to_search(&query) {
+                stock_search.search_for(query);
+            }
         }
     };
     let on_enter = move || {
@@ -129,10 +125,11 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
             return;
         }
         cancel_live();
-        if go_to_first_candidate() {
-            return;
-        }
-        search_current_input();
+        apply_submit_target(super::search_state::resolve_submit_target(
+            false,
+            stock_search.fresh_first_candidate_code(),
+            &stock_search.stock_code.get_untracked(),
+        ));
     };
     let on_submit = move |ev: web_sys::SubmitEvent| {
         ev.prevent_default();
@@ -140,10 +137,11 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
             return;
         }
         cancel_live();
-        if go_to_first_candidate() {
-            return;
-        }
-        search_current_input();
+        apply_submit_target(super::search_state::resolve_submit_target(
+            false,
+            stock_search.fresh_first_candidate_code(),
+            &stock_search.stock_code.get_untracked(),
+        ));
     };
     let on_select = move |code: String| {
         cancel_live();
@@ -158,24 +156,22 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
 
     Effect::new(move |_| {
         let input = stock_search.stock_code.get();
-        if is_composing.get() {
-            return;
-        }
         let trimmed = input.trim().to_string();
-        if !super::holding::is_live_searchable(&trimmed) {
+        if !super::search_state::should_schedule_live_search(is_composing.get(), &trimmed) {
             return;
         }
         live_version.update(|version| *version += 1);
         let version = live_version.get_untracked();
         leptos::task::spawn_local(async move {
             gloo_timers::future::TimeoutFuture::new(300).await;
-            if live_version.get_untracked() != version {
-                return;
-            }
-            if is_composing.get_untracked() {
-                return;
-            }
-            if stock_search.stock_code.get_untracked().trim() != trimmed {
+            let current_input = stock_search.stock_code.get_untracked();
+            if super::search_state::is_live_search_stale(
+                version,
+                live_version.get_untracked(),
+                is_composing.get_untracked(),
+                current_input.trim(),
+                &trimmed,
+            ) {
                 return;
             }
             stock_search.search_live(trimmed);
@@ -272,39 +268,6 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     }
 }
 
-#[cfg(test)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SearchBodyState {
-    SearchFailed,
-    BalanceFailed,
-    Found,
-    NotFound,
-    Initial,
-    Loading,
-}
-
-#[cfg(test)]
-const fn resolve_search_body_state(
-    has_search_error: bool,
-    has_balance_error: bool,
-    has_data: bool,
-    is_not_found: bool,
-    is_loading: bool,
-) -> SearchBodyState {
-    if has_search_error {
-        SearchBodyState::SearchFailed
-    } else if has_balance_error {
-        SearchBodyState::BalanceFailed
-    } else if has_data {
-        SearchBodyState::Found
-    } else if is_not_found {
-        SearchBodyState::NotFound
-    } else if !is_loading {
-        SearchBodyState::Initial
-    } else {
-        SearchBodyState::Loading
-    }
-}
 /// 検索欄(本文直上)・結果・保有情報をまとめた本文。戻りの有無で枠を
 /// 作り分けても中身は同じものを使う
 #[component]

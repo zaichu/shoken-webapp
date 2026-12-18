@@ -34,10 +34,6 @@ impl SearchRequest {
             Self::Stock(query) | Self::Query(query, _) | Self::Live(query, _) => query,
         }
     }
-
-    const fn is_live(&self) -> bool {
-        matches!(self, Self::Live(_, _))
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -147,21 +143,21 @@ impl StockSearch {
         if self.search.pending().get_untracked() {
             return None;
         }
-        let query = self.last_request.get_untracked()?;
-        if query.query().trim() != self.stock_code.get_untracked().trim() {
-            return None;
-        }
-        self.first_candidate_code()
+        let last_request = self.last_request.get_untracked();
+        search_state::fresh_first_candidate_code(
+            false,
+            last_request.as_ref().map(SearchRequest::query),
+            &self.stock_code.get_untracked(),
+            self.first_candidate_code(),
+        )
     }
 
     /// 確定の検索だけ取得中か。入力中の逐次検索では入力欄を止めない
     fn is_confirm_pending(&self) -> bool {
-        self.search.pending().get()
-            && self
-                .last_request
-                .get()
-                .as_ref()
-                .is_some_and(|request| !request.is_live())
+        search_state::is_confirm_pending(
+            self.search.pending().get(),
+            self.last_request.get().as_ref(),
+        )
     }
 
     /// 失敗したリクエストの種類(単数/候補)を保ったまま再送する
