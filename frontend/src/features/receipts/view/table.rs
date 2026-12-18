@@ -1,7 +1,5 @@
-use super::cards::{
-    CardRowData, CompactReceiptGroup, MobileCardGroup, amount_display, amount_for_label,
-    card_row_data, round_for_summary_display,
-};
+use super::amounts::{amount_display, amount_for_label, round_for_summary_display};
+use super::cards::{CardRowData, CompactReceiptGroup, MobileCardGroup, card_row_data};
 use crate::features::receipts::filter;
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnSpec;

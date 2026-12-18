@@ -1791,3 +1791,105 @@ fn tax_refund_shows_refund_word_and_stays_neutral() {
     assert!(paid_negative);
     assert_eq!(paid_kind, AmountKind::Delta);
 }
+
+#[test]
+fn amount_display_sign_and_tax_rules() {
+    let cases = [
+        (
+            ReceiptsTab::DomesticStock,
+            labels::REALIZED_PROFIT_LOSS,
+            "¥1,000",
+            Some(dec!(1000)),
+            ("+¥1,000", false, true, AmountKind::Delta),
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            labels::REALIZED_PROFIT_LOSS,
+            "-¥500",
+            Some(dec!(-500)),
+            ("-¥500", true, false, AmountKind::Delta),
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            labels::REALIZED_PROFIT_LOSS,
+            "¥0",
+            Some(dec!(0)),
+            ("¥0", false, false, AmountKind::Delta),
+        ),
+        (
+            ReceiptsTab::Dividend,
+            labels::TAX,
+            "¥100",
+            Some(dec!(100)),
+            ("-¥100", true, false, AmountKind::Delta),
+        ),
+        (
+            ReceiptsTab::Dividend,
+            labels::TAX,
+            "-¥100",
+            Some(dec!(-100)),
+            ("+¥100 還付", false, false, AmountKind::Plain),
+        ),
+        (
+            ReceiptsTab::Dividend,
+            labels::TAX,
+            "¥0",
+            Some(dec!(0)),
+            ("¥0", false, false, AmountKind::Plain),
+        ),
+    ];
+    for (tab, label, raw, amount, expected) in cases {
+        let actual = amount_display(tab, label, raw, amount);
+        assert_eq!(
+            (actual.0.as_str(), actual.1, actual.2, actual.3),
+            (expected.0, expected.1, expected.2, expected.3),
+            "label={label} raw={raw} amount={amount:?}"
+        );
+    }
+}
+
+#[test]
+fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
+    use crate::settings;
+    use crate::settings::AmountUnit;
+    use leptos::prelude::Set;
+    let unit = settings::amount_unit_signal();
+    let prev = unit.get_untracked();
+    unit.set(AmountUnit::Yen);
+    assert_eq!(round_for_summary_display(dec!(0)), dec!(0));
+    assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
+    assert_eq!(round_for_summary_display(dec!(1)), dec!(1));
+
+    unit.set(AmountUnit::Man);
+    assert_eq!(round_for_summary_display(dec!(1)), dec!(0));
+    assert_eq!(round_for_summary_display(dec!(499)), dec!(0));
+    assert_eq!(round_for_summary_display(dec!(500)), dec!(500));
+    assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
+    unit.set(prev);
+}
+
+#[test]
+fn band_value_rules_match_receipt_signs() {
+    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(1000));
+    assert_eq!(
+        (text.as_str(), negative, positive),
+        ("+¥1,000", false, true)
+    );
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
+
+    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
+    assert_eq!((text.as_str(), negative, positive), ("-¥500", true, false));
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
+
+    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(100));
+    assert_eq!((text.as_str(), negative, positive), ("-¥100", true, false));
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
+
+    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(0));
+    assert_eq!((text.as_str(), negative, positive), ("¥0", false, false));
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Neutral);
+
+    let (text, negative, positive, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(500));
+    assert_eq!((text.as_str(), negative, positive), ("+¥500", false, true));
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
+}

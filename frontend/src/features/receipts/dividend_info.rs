@@ -6,7 +6,6 @@ use crate::features::dividend_per_share;
 use crate::features::receipts::model::DividendTotals;
 use crate::features::receipts::view::summary as receipt_summary;
 use crate::session::{Generation, SessionStore};
-use crate::settings;
 use crate::support::list_search;
 use crate::support::list_search::group_key;
 use crate::ui::format;
@@ -182,16 +181,7 @@ impl DividendInfoStore {
 }
 
 fn format_primary_signed(value: Decimal) -> String {
-    let (negative, positive) = receipt_summary::value_signs(value);
-    let signed = settings::format_amount(value);
-    let body = signed.strip_prefix('-').unwrap_or(&signed);
-    if negative {
-        format!("-{body}")
-    } else if positive {
-        format!("+{body}")
-    } else {
-        body.to_string()
-    }
+    super::view::amounts::signed_yen_text(value, true)
 }
 
 fn rate_parts(rate: f64) -> (String, bool, bool) {
