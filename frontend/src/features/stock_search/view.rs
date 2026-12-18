@@ -272,6 +272,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     }
 }
 
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SearchBodyState {
     SearchFailed,
@@ -282,6 +283,7 @@ enum SearchBodyState {
     Loading,
 }
 
+#[cfg(test)]
 const fn resolve_search_body_state(
     has_search_error: bool,
     has_balance_error: bool,
@@ -332,26 +334,22 @@ fn SearchPageBody(
         )
     });
     Effect::new(move |_| {
-        if loading.get() {
-            return;
-        }
-        // 入力中の逐次検索ではフォーカスを奪わない(確定検索だけ移す)
-        if !matches!(
-            stock_search.last_request.get().as_ref(),
-            Some(super::SearchRequest::Stock(_) | super::SearchRequest::Query(_, _))
-        ) {
-            return;
-        }
-        if let Some(candidates) = stock_search.candidates()
-            && super::single_candidate_code(stock_search.last_request.get().as_ref(), &candidates)
-                .is_some()
-        {
-            return;
-        }
-        let has_result = status_message.get().is_some()
-            || stock_search.error_message().is_some()
-            || stock_search.candidates().is_some();
-        if has_result {
+        let last_request = stock_search.last_request.get();
+        let candidates = stock_search.candidates();
+        let is_single_candidate_jump = candidates.as_ref().is_some_and(|candidates| {
+            super::search_state::is_single_candidate_jump(last_request.as_ref(), candidates)
+        });
+        let should_focus = super::search_state::should_focus_search_result(
+            super::search_state::FocusResultInput {
+                is_loading: loading.get(),
+                is_confirm_request: super::search_state::is_confirm_request(last_request.as_ref()),
+                is_single_candidate_jump,
+                has_status: status_message.get().is_some(),
+                has_error: stock_search.error_message().is_some(),
+                has_candidates: candidates.is_some(),
+            },
+        );
+        if should_focus {
             gloo_timers::callback::Timeout::new(0, focus_search_result_heading).forget();
         }
     });
@@ -379,101 +377,87 @@ fn SearchPageBody(
                 })
         }}
         {move || {
-            if let Some(candidates) = stock_search.candidates() {
-                if super::single_candidate_code(
-                    stock_search.last_request.get().as_ref(),
-                    &candidates,
-                )
-                .is_some()
-                {
-                    return view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }
-                        .into_any();
-                }
-                if !candidates.items.is_empty() {
-                    let views = portfolio_views.get().unwrap_or_default();
-                    let query = stock_search.stock_code.get();
-                    return view! {
-                        <CandidatesBody
-                            candidates=candidates
-                            views=views
-                            query=query
-                            loading=loading.into()
-                            on_select=on_select
-                            on_more=on_more
-                        />
-                    }
-                        .into_any();
-                }
-                // 候補が空でも行の方で銘柄コードが分かるときは保有情報を出す。
-                // ?code= 直開きでマスタ未収録の保有銘柄を開いたときのため。
-                // ただし保有一覧の取得自体が失敗しているときは下の分岐に
-                // 落としてエラーと再読み込みを出す
-                if balance_error.get().is_none() {
-                    return view! { <NotFoundBody holding=holding_group.get() dividends=dividends /> }.into_any();
-                }
-            }
-            let search_error = stock_search.error_message();
+            let candidates = stock_search.candidates();
+            let last_request = stock_search.last_request.get();
+            let is_single_candidate_jump = candidates.as_ref().is_some_and(|candidates| {
+                super::search_state::is_single_candidate_jump(last_request.as_ref(), candidates)
+            });
             let balance_message = balance_error.get();
+            let search_error = stock_search.error_message();
             let data = stock_search.stock_data();
-            let state = resolve_search_body_state(
-                search_error.is_some(),
-                balance_message.is_some(),
-                data.is_some(),
-                stock_search.is_not_found(),
-                loading.get(),
+            let held_views = portfolio_views.get();
+            let kind = super::search_state::resolve_search_body_kind(
+                super::search_state::SearchBodyInput {
+                    has_candidates: candidates.is_some(),
+                    candidates_empty: candidates
+                        .as_ref()
+                        .is_some_and(|candidates| candidates.items.is_empty()),
+                    is_single_candidate_jump,
+                    has_search_error: search_error.is_some(),
+                    has_balance_error: balance_message.is_some(),
+                    has_stock_data: data.is_some(),
+                    is_not_found: stock_search.is_not_found(),
+                    is_loading: loading.get(),
+                    has_held_views: held_views.as_ref().is_some_and(|views| !views.is_empty()),
+                },
             );
-            match state {
-                SearchBodyState::SearchFailed => {
-                    view! {
-                        <SearchFailedBody
-                            message=search_error.clone().unwrap_or_default()
-                            stock_search=stock_search
-                        />
-                    }
-                        .into_any()
+            match kind {
+                super::search_state::SearchBodyKind::SingleCandidateJump => {
+                    view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
                 }
-                SearchBodyState::BalanceFailed => {
-                    view! {
-                        <BalanceFailedBody
-                            stock=data.clone()
-                            message=balance_message.clone().unwrap_or_default()
-                            on_retry_balances=on_retry_balances
-                        />
-                    }
-                        .into_any()
-                }
-                SearchBodyState::Found => {
-                    data.clone()
-                        .map_or_else(
-                            || {
-                                view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }
-                                    .into_any()
-                            },
-                            |stock| {
-                                view! {
-                                    <FoundBody stock=stock holding=holding_group.get() dividends=dividends />
-                                }
-                                    .into_any()
-                            },
-                        )
-                }
-                SearchBodyState::NotFound => {
-                    view! {
-                        <NotFoundBody holding=holding_group.get() dividends=dividends />
-                    }
-                        .into_any()
-                }
-                SearchBodyState::Initial => {
-                    let views = portfolio_views.get().unwrap_or_default();
-                    if views.is_empty() {
-                        return view! {
-                            <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
+                super::search_state::SearchBodyKind::Candidates => candidates.map_or_else(
+                    || view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
+                    |candidates| {
+                        let views = held_views.unwrap_or_default();
+                        let query = stock_search.stock_code.get();
+                        view! {
+                            <CandidatesBody
+                                candidates=candidates
+                                views=views
+                                query=query
+                                loading=loading.into()
+                                on_select=on_select
+                                on_more=on_more
+                            />
                         }
-                            .into_any();
-                    }
-                    view! { <HeldInitialBody views=views on_select=on_select /> }.into_any()
+                        .into_any()
+                    },
+                ),
+                super::search_state::SearchBodyKind::SearchFailed => view! {
+                    <SearchFailedBody
+                        message=search_error.clone().unwrap_or_default()
+                        stock_search=stock_search
+                    />
                 }
-                SearchBodyState::Loading => {
+                .into_any(),
+                super::search_state::SearchBodyKind::BalanceFailed => view! {
+                    <BalanceFailedBody
+                        stock=data.clone()
+                        message=balance_message.clone().unwrap_or_default()
+                        on_retry_balances=on_retry_balances
+                    />
+                }
+                .into_any(),
+                super::search_state::SearchBodyKind::Found => data.clone().map_or_else(
+                    || view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
+                    |stock| {
+                        view! { <FoundBody stock=stock holding=holding_group.get() dividends=dividends /> }
+                            .into_any()
+                    },
+                ),
+                super::search_state::SearchBodyKind::NotFound => {
+                    view! { <NotFoundBody holding=holding_group.get() dividends=dividends /> }
+                        .into_any()
+                }
+                super::search_state::SearchBodyKind::InitialWithHoldings => view! {
+                    <HeldInitialBody views=held_views.unwrap_or_default() on_select=on_select />
+                }
+                .into_any(),
+                super::search_state::SearchBodyKind::InitialEmpty => view! {
+                    <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
+                }
+                .into_any(),
+                super::search_state::SearchBodyKind::Loading => {
                     view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
                 }
             }
