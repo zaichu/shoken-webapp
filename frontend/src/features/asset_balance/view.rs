@@ -1,9 +1,11 @@
 mod all_list;
+mod all_tab;
 mod asset_columns;
 mod asset_table;
 mod composition_page;
 mod day_change;
 mod fund_detail_page;
+mod fund_tab;
 mod fund_table;
 mod holding_detail_page;
 mod holdings_list;
@@ -11,6 +13,7 @@ mod kind_tabs;
 mod main_content;
 mod search_bar;
 mod sort_header;
+mod stock_tab;
 mod summary;
 
 #[cfg(test)]
