@@ -323,3 +323,42 @@ fn filtered_band_primary_signs_follow_value() {
     assert!(negative.primary_negative);
     assert!(!negative.primary_positive);
 }
+
+#[test]
+fn filtered_band_formats_values() {
+    let band = filtered_band_values(
+        &totals(dec!(3000), dec!(609), dec!(2391)),
+        Some(&asset(dec!(2500), dec!(100))),
+        Some(50.0),
+        false,
+    );
+    assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
+    assert_eq!(band.primary_value, "+¥2,391");
+    assert!(!band.primary_negative);
+    assert!(band.primary_positive);
+    assert_eq!(band.primary_note, "0.96%");
+    assert!(!band.primary_note_negative);
+    assert!(band.primary_note_positive);
+
+    assert_eq!(band.pc_items[0].value, "+¥3,000");
+    assert_eq!(band.pc_items[0].note, "1.20%");
+    assert!(!band.pc_items[0].note_negative);
+    assert!(band.pc_items[0].note_positive);
+    assert_eq!(band.pc_items[1].value, "-¥609");
+    assert_eq!(band.pc_items[1].note, "");
+    assert_eq!(band.pc_items[2].value, "¥2,500");
+    assert_eq!(band.pc_items[3].value, "100");
+    assert_eq!(band.pc_items[4].value, "¥50");
+
+    assert_eq!(band.breakdown[0].value, "+¥3,000");
+    assert_eq!(band.breakdown[0].rate, "1.20%");
+    assert!(!band.breakdown[0].negative);
+    assert!(band.breakdown[0].positive);
+    assert_eq!(band.breakdown[1].value, "-¥609");
+    assert!(band.breakdown[1].negative);
+    assert!(!band.breakdown[1].positive);
+    assert_eq!(band.breakdown[1].rate, "");
+    assert_eq!(band.breakdown[2].value, "¥2,500");
+    assert_eq!(band.breakdown[3].value, "100");
+    assert_eq!(band.breakdown[4].value, "¥50");
+}
