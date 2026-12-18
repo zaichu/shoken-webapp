@@ -172,6 +172,54 @@ pub struct SummaryBreakdownEntry {
     pub rate_positive: bool,
 }
 
+/// 前日比・指標・取得総額の1行分
+#[derive(Clone, Debug, PartialEq)]
+pub struct MetricRow {
+    pub label: String,
+    pub value: String,
+    pub negative: bool,
+    pub positive: bool,
+    pub pc_note: String,
+    pub mobile_rate: String,
+    pub rate_negative: bool,
+    pub rate_positive: bool,
+}
+
+/// 前日比の行と続く指標行を、PC/スマホ2表現に組み立てる
+pub fn build_metric_rows(
+    daily: MetricRow,
+    tails: Vec<MetricRow>,
+) -> (Vec<SummarySubItem>, Vec<SummaryBreakdownEntry>) {
+    let mut rows = Vec::with_capacity(1 + tails.len());
+    rows.push(daily);
+    rows.extend(tails);
+    let pc_items = rows
+        .iter()
+        .map(|row| SummarySubItem {
+            label: row.label.clone(),
+            value: row.value.clone(),
+            note: row.pc_note.clone(),
+            tone: tone_of(row.negative, row.positive),
+            note_negative: row.rate_negative,
+            note_positive: row.rate_positive,
+            extra_class: String::new(),
+        })
+        .collect();
+    let breakdown = rows
+        .into_iter()
+        .map(|row| SummaryBreakdownEntry {
+            label: row.label,
+            value: row.value,
+            negative: row.negative,
+            positive: row.positive,
+            rate: row.mobile_rate,
+            rate_negative: row.rate_negative,
+            rate_positive: row.rate_positive,
+        })
+        .collect();
+    (pc_items, breakdown)
+}
+
 /// 補助1行(ホーム・資産管理の評価損益と率。取引明細はなし)。
 /// 空のラベルは行なし扱いにする。
 #[derive(Clone, Debug, Default, PartialEq)]

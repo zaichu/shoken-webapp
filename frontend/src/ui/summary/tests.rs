@@ -94,6 +94,138 @@ fn tone_of_maps_sign_and_zero() {
 }
 
 #[test]
+fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
+    let (pc, mobile) = super::build_metric_rows(
+        super::MetricRow {
+            label: "前日比".to_string(),
+            value: "+¥1,000".to_string(),
+            negative: false,
+            positive: true,
+            pc_note: "(+1.5%)".to_string(),
+            mobile_rate: "(+1.5%)".to_string(),
+            rate_negative: false,
+            rate_positive: true,
+        },
+        vec![
+            super::MetricRow {
+                label: "年間予想配当金".to_string(),
+                value: "¥2,000".to_string(),
+                negative: false,
+                positive: false,
+                pc_note: String::new(),
+                mobile_rate: String::new(),
+                rate_negative: false,
+                rate_positive: false,
+            },
+            super::MetricRow {
+                label: "取得総額".to_string(),
+                value: "¥100,000".to_string(),
+                negative: false,
+                positive: false,
+                pc_note: String::new(),
+                mobile_rate: String::new(),
+                rate_negative: false,
+                rate_positive: false,
+            },
+        ],
+    );
+
+    assert_eq!(
+        pc,
+        vec![
+            super::SummarySubItem {
+                label: "前日比".to_string(),
+                value: "+¥1,000".to_string(),
+                note: "(+1.5%)".to_string(),
+                tone: SummaryTone::Gain,
+                note_negative: false,
+                note_positive: true,
+                extra_class: String::new(),
+            },
+            super::SummarySubItem {
+                label: "年間予想配当金".to_string(),
+                value: "¥2,000".to_string(),
+                note: String::new(),
+                tone: SummaryTone::Neutral,
+                note_negative: false,
+                note_positive: false,
+                extra_class: String::new(),
+            },
+            super::SummarySubItem {
+                label: "取得総額".to_string(),
+                value: "¥100,000".to_string(),
+                note: String::new(),
+                tone: SummaryTone::Neutral,
+                note_negative: false,
+                note_positive: false,
+                extra_class: String::new(),
+            },
+        ]
+    );
+    assert_eq!(
+        mobile,
+        vec![
+            super::SummaryBreakdownEntry {
+                label: "前日比".to_string(),
+                value: "+¥1,000".to_string(),
+                negative: false,
+                positive: true,
+                rate: "(+1.5%)".to_string(),
+                rate_negative: false,
+                rate_positive: true,
+            },
+            super::SummaryBreakdownEntry {
+                label: "年間予想配当金".to_string(),
+                value: "¥2,000".to_string(),
+                negative: false,
+                positive: false,
+                rate: String::new(),
+                rate_negative: false,
+                rate_positive: false,
+            },
+            super::SummaryBreakdownEntry {
+                label: "取得総額".to_string(),
+                value: "¥100,000".to_string(),
+                negative: false,
+                positive: false,
+                rate: String::new(),
+                rate_negative: false,
+                rate_positive: false,
+            },
+        ]
+    );
+}
+
+#[test]
+fn build_metric_rows_keeps_mobile_rate_separate_from_pc_note() {
+    let (pc, mobile) = super::build_metric_rows(
+        super::MetricRow {
+            label: "前日比".to_string(),
+            value: "—".to_string(),
+            negative: false,
+            positive: false,
+            pc_note: String::new(),
+            mobile_rate: String::new(),
+            rate_negative: false,
+            rate_positive: false,
+        },
+        vec![super::MetricRow {
+            label: "年間予想配当金".to_string(),
+            value: "—".to_string(),
+            negative: false,
+            positive: false,
+            pc_note: String::new(),
+            mobile_rate: "見積りの更新待ちがあります".to_string(),
+            rate_negative: false,
+            rate_positive: false,
+        }],
+    );
+
+    assert_eq!(pc[1].note, "");
+    assert_eq!(mobile[1].rate, "見積りの更新待ちがあります");
+}
+
+#[test]
 fn breakdown_keeps_item_order() {
     let entries = [
         SummaryBreakdownEntry {
