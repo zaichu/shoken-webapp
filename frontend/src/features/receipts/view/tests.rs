@@ -1893,3 +1893,117 @@ fn band_value_rules_match_receipt_signs() {
     assert_eq!((text.as_str(), negative, positive), ("+¥500", false, true));
     assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
 }
+
+#[test]
+fn receipt_detail_cells_dividend() {
+    let row = receipts::dividends().remove(0);
+    let card = card_for(ReceiptsTab::Dividend, row);
+    let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
+    let (qty, _, _, _) = detail_value(&card, labels::QUANTITY);
+    let (per_share, _, _, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
+
+    assert_eq!(
+        left,
+        vec![
+            crate::ui::detail_dialog::DetailCell::plain(
+                labels::PAYMENT_DATE.to_string(),
+                crate::ui::format::format_iso_date("2024-06-21"),
+            ),
+            crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY.to_string(), qty),
+            crate::ui::detail_dialog::DetailCell::plain(
+                labels::PER_SHARE_DIVIDEND.to_string(),
+                per_share,
+            ),
+        ]
+    );
+    assert_eq!(right.len(), 3);
+    assert_eq!(right[0].label, labels::BEFORE_TAX);
+    assert_eq!(right[0].value, "+¥500");
+    assert!(!right[0].negative);
+    assert!(right[0].positive);
+    assert!(!right[0].bold);
+    assert_eq!(right[0].kind, AmountKind::Delta);
+    assert_eq!(right[1].label, labels::TAX);
+    assert_eq!(right[1].value, "-¥100");
+    assert!(right[1].negative);
+    assert!(!right[1].positive);
+    assert_eq!(right[1].kind, AmountKind::Delta);
+    assert_eq!(right[2].label, labels::AFTER_TAX);
+    assert_eq!(right[2].value, "+¥400");
+    assert!(!right[2].negative);
+    assert!(right[2].positive);
+    assert!(right[2].bold);
+    assert_eq!(right[2].kind, AmountKind::Delta);
+}
+
+#[test]
+fn receipt_detail_cells_domestic_stock() {
+    let row = receipts::domestic().remove(0);
+    let card = card_for(ReceiptsTab::DomesticStock, row);
+    let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
+    let (qty, _, _, _) = detail_value(&card, labels::QUANTITY);
+    let (amount, _, _, _) = detail_value(&card, labels::SELLING_AMOUNT);
+    let (cost, _, _, _) = detail_value(&card, labels::ACQUISITION_PRICE);
+
+    assert_eq!(left[0].label, labels::TRADE_DATE);
+    assert_eq!(
+        left[1],
+        crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY.to_string(), qty)
+    );
+    assert_eq!(
+        left[2],
+        crate::ui::detail_dialog::DetailCell::plain(labels::SELLING_AMOUNT.to_string(), amount)
+    );
+    assert_eq!(
+        left[3],
+        crate::ui::detail_dialog::DetailCell::plain(labels::ACQUISITION_PRICE.to_string(), cost)
+    );
+
+    assert_eq!(right[0].label, labels::BEFORE_TAX);
+    assert_eq!(right[0].value, "+¥1,000");
+    assert_eq!(right[0].kind, AmountKind::Delta);
+    assert_eq!(right[1].label, labels::TAX);
+    assert_eq!(right[1].value, "-¥888");
+    assert!(right[1].negative);
+    assert_eq!(right[1].kind, AmountKind::Delta);
+    assert_eq!(right[2].label, labels::AFTER_TAX);
+    assert_eq!(right[2].value, "+¥112");
+    assert!(right[2].bold);
+    assert_eq!(right[2].kind, AmountKind::Delta);
+}
+
+#[test]
+fn receipt_detail_cells_mutualfund_uses_average_price_label() {
+    let row = receipts::funds().remove(0);
+    let card = card_for(ReceiptsTab::MutualFund, row);
+    let (left, right) = receipt_detail_cells(ReceiptsTab::MutualFund, &card);
+    assert_eq!(left[2].label, labels::REDEMPTION_AMOUNT);
+    assert_eq!(left[3].label, labels::AVERAGE_PRICE_PER_10K);
+    assert_eq!(right[0].label, labels::BEFORE_TAX);
+    assert_eq!(right[2].label, labels::AFTER_TAX);
+}
+
+#[test]
+fn group_headline_helpers() {
+    assert_eq!(group_headline_value(&[]), "");
+    let summary = vec![
+        (labels::DIVIDEND_AMOUNT, "¥500".to_string()),
+        (labels::TAX, "¥100".to_string()),
+        (labels::AFTER_TAX, "¥400".to_string()),
+    ];
+    assert_eq!(group_headline_value(&summary), "¥400");
+
+    let row = receipts::dividends().remove(0);
+    let card = card_for(ReceiptsTab::Dividend, row);
+    let single = single_row_headline(&[card]);
+    assert_eq!(single, vec![(labels::AFTER_TAX, "+¥400".to_string())]);
+    assert!(single_row_headline(&[]).is_empty());
+
+    let values = vec![dec!(500), dec!(100), dec!(400)];
+    let headline = group_headline_summary(ReceiptsTab::Dividend, &summary, &values).unwrap();
+    assert_eq!(headline.label, labels::DIVIDEND_AMOUNT);
+    assert_eq!(headline.value, "+¥400");
+    assert_eq!(headline.kind, AmountKind::Delta);
+    assert!(!headline.negative);
+    assert!(headline.positive);
+}

@@ -1,0 +1,464 @@
+use crate::features::receipts::ReceiptsTab;
+use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::badge::{AccountBadge, CodeBadge};
+use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::card::{Card, CardVariant};
+use crate::ui::detail_dialog::DetailDialog;
+use crate::ui::disclosure::{ChevronIcon, DisclosureStyle, DisclosureToggle};
+use crate::ui::format;
+use crate::ui::labels;
+use crate::ui::list_row::{ListGroupHeader, ListRowButtonWithoutSecondary};
+use crate::ui::receipts::{
+    ReceiptGroupBreakdown, ReceiptGroupCount, ReceiptGroupDetails, ReceiptGroupHeadLabel,
+    ReceiptGroupLabel, ReceiptGroupSummaryMeta, ReceiptGroupSummaryValue, ReceiptItemDetails,
+    ReceiptItemHead, ReceiptItemMeta, ReceiptItemTitleName, ReceiptItemTitleRow,
+    ReceiptMobileGroupList,
+};
+use crate::ui::security_link;
+use crate::ui::security_link::SecurityCodeLink;
+use crate::ui::stat_row::StatRow;
+use leptos::prelude::*;
+use rust_decimal::Decimal;
+use std::collections::HashSet;
+
+use super::super::amounts::{
+    amount_kind_for_label, amount_kind_for_label_amount, is_negative_amount_for_label,
+    is_negative_labeled_value, is_positive_amount_for_label, is_positive_labeled_value,
+    is_profit_label, round_for_summary_display, signed_text_for_profit,
+    signed_text_for_profit_amount,
+};
+use super::data::{
+    CardDetailValue, CardRowData, compact_value, group_headline_summary, receipt_detail_cells,
+    single_row_headline,
+};
+
+pub(crate) fn card_detail_view(value: &CardDetailValue) -> (AnyView, Option<String>) {
+    match value {
+        CardDetailValue::Text {
+            text,
+            negative,
+            positive,
+            is_profit,
+        } => (
+            view! {
+                <Amount
+                    kind=if *is_profit {
+                        AmountKind::Delta
+                    } else {
+                        AmountKind::Plain
+                    }
+                    text=text.clone()
+                    negative=*negative
+                    positive=*positive
+                />
+            }
+            .into_any(),
+            Some(text.clone()),
+        ),
+        CardDetailValue::CopyName { display, copy } => {
+            let copy_text = copy.clone();
+            let aria_label = labels::copy_aria_label(copy);
+            let display = display.clone();
+            (
+                view! {
+                    <Button
+                        variant=ButtonVariant::CopyName
+                        class="group min-h-11 min-w-11 items-center"
+                        aria_label=aria_label
+                        on_click=move |_| security_link::copy_to_clipboard(copy_text.clone())
+                    >
+                        <span class="min-w-0 break-words">{move || display.clone()}</span>
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            width="12"
+                            height="12"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                            class="copy-icon"
+                        >
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                        </svg>
+                    </Button>
+                }
+                .into_any(),
+                None,
+            )
+        }
+    }
+}
+
+#[component]
+fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
+    let CardRowData {
+        name,
+        code,
+        date,
+        account,
+        details,
+        ..
+    } = card;
+    let (hero_value, hero_negative, hero_positive) = compact_value(&details, labels::AFTER_TAX);
+    let hero_is_profit = is_profit_label(tab, labels::AFTER_TAX);
+    let hero_kind = if hero_is_profit {
+        AmountKind::Delta
+    } else {
+        AmountKind::Plain
+    };
+    let name_text = match &name {
+        CardDetailValue::Text { text, .. } => text.clone(),
+        CardDetailValue::CopyName { display, .. } => display.clone(),
+    };
+    let row_name = name_text.clone();
+    let sheet_title = name_text.clone();
+    let short_date = format::format_short_date(&date.replace('/', "-"));
+    let sheet_open = RwSignal::new(false);
+    let account_for_meta = account.clone();
+    let code_for_meta = code.clone();
+    let short_date_for_meta = short_date.clone();
+    let sheet_card = CardRowData {
+        name,
+        code,
+        date,
+        account: account_for_meta.clone(),
+        details,
+    };
+
+    let dialog_open = sheet_open;
+    let dialog_card = sheet_card.clone();
+    let (dialog_left, dialog_right) = receipt_detail_cells(tab, &dialog_card);
+    let dialog_name = sheet_title.clone();
+    let dialog_code = code_for_meta.clone();
+    let dialog_account = account_for_meta.clone();
+
+    view! {
+        <li class="list-row-item" data-testid="receipt-card">
+            <ListRowButtonWithoutSecondary
+                testid="receipt-row-button"
+                on_click=move |_| sheet_open.set(true)
+                name=move || {
+                    let text = row_name.clone();
+                    view! { <span class="block truncate">{text}</span> }
+                }
+                primary=move || view! {
+                    <span class="receipt-compact-value">
+                        <Amount
+                            kind=hero_kind
+                            text=hero_value.clone()
+                            negative=hero_negative
+                            positive=hero_positive
+                        />
+                    </span>
+                }
+                meta=move || view! {
+                    {short_date_for_meta.clone()}
+                    {code_for_meta
+                        .clone()
+                        .and_then(|code| {
+                            let trimmed = code.trim().to_string();
+                            (!trimmed.is_empty()).then_some(trimmed)
+                        })
+                        .map(|trimmed| {
+                            view! { {" · "} <span class="receipt-compact-code">{trimmed}</span> }
+                        })}
+                    {" · "}
+                    <AccountBadge label=account_for_meta.clone() />
+                }
+            />
+            <Show when=move || dialog_open.get()>
+                <DetailDialog
+                    name=dialog_name.clone()
+                    code=dialog_code.clone().unwrap_or_default()
+                    account=dialog_account.clone()
+                    left=dialog_left.clone()
+                    right=dialog_right.clone()
+                    on_close=move || dialog_open.set(false)
+                    testid="receipt-detail-dialog"
+                />
+            </Show>
+        </li>
+    }
+}
+
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub(crate) fn CompactReceiptGroup(
+    tab: ReceiptsTab,
+    label: String,
+    count: usize,
+    summary: Vec<(&'static str, String)>,
+    summary_values: Vec<Decimal>,
+    cards: Vec<CardRowData>,
+) -> impl IntoView {
+    let single = summary.is_empty();
+    let values: Vec<Decimal> = if single { Vec::new() } else { summary_values };
+    let summary: Vec<(&'static str, String)> = if single {
+        single_row_headline(&cards)
+    } else {
+        summary
+    };
+    let headline = group_headline_summary(tab, &summary, &values);
+    view! {
+        <section data-testid="receipt-card-group">
+            <ListGroupHeader label=labels::group_count(&label, count) summary=headline />
+            <ul class="receipt-compact-list">
+                {cards
+                    .into_iter()
+                    .map(|card| view! {
+                        <CompactReceiptRow tab=tab card=card />
+                    })
+                    .collect_view()}
+            </ul>
+        </section>
+    }
+}
+
+#[component]
+fn ReceiptItemCard(card: CardRowData) -> impl IntoView {
+    let CardRowData {
+        name,
+        code,
+        date,
+        account,
+        details,
+        ..
+    } = card;
+    let (name_view, name_title) = card_detail_view(&name);
+    view! {
+        <Card variant=CardVariant::Item class="border-l-4 border-l-accent" testid="receipt-card">
+            <ReceiptItemHead>
+                <ReceiptItemTitleRow>
+                    {code.map(|code| {
+                        view! {
+                            <CodeBadge flush=true testid="receipt-card-code">
+                                <SecurityCodeLink
+                                    value=code
+                                    class="min-h-11 min-w-11 items-center justify-center no-underline hover:underline".to_string()
+                                />
+                            </CodeBadge>
+                        }
+                    })}
+                    <ReceiptItemTitleName title=name_title>
+                        {name_view}
+                    </ReceiptItemTitleName>
+                </ReceiptItemTitleRow>
+                <ReceiptItemMeta>
+                    <span class="shrink-0">{date}</span>
+                    {(!account.is_empty()).then(|| view! { <AccountBadge label=account /> })}
+                </ReceiptItemMeta>
+            </ReceiptItemHead>
+            <ReceiptItemDetails>
+                {details
+                    .iter()
+                    .map(|detail| {
+                        let (content, _) = card_detail_view(&detail.value);
+                        view! {
+                            <StatRow label=detail.label.clone() numeric=true>
+                                {content}
+                            </StatRow>
+                        }
+                    })
+                    .collect_view()}
+            </ReceiptItemDetails>
+        </Card>
+    }
+}
+
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub(crate) fn MobileCardGroup(
+    tab: ReceiptsTab,
+    label: String,
+    count: usize,
+    summary: Vec<(&'static str, String)>,
+    summary_values: Vec<Decimal>,
+    cards: Vec<CardRowData>,
+    id_prefix: String,
+    expanded_key: String,
+    expanded_ids: RwSignal<HashSet<String>>,
+) -> impl IntoView {
+    let expanded_id = expanded_key;
+    let toggle_id = expanded_id.clone();
+    let expanded = Memo::new(move |_| expanded_ids.with(|set| set.contains(&expanded_id)));
+    let button_id = format!("{id_prefix}-group-button");
+    let details_id = format!("{id_prefix}-group-details");
+    let card_list = view! {
+        <ReceiptMobileGroupList>
+            {cards
+                .into_iter()
+                .map(|card| view! { <ReceiptItemCard card=card /> })
+                .collect_view()}
+        </ReceiptMobileGroupList>
+    };
+    if summary.is_empty() {
+        return view! {
+            <section data-testid="receipt-card-group">
+                <Card variant=CardVariant::GroupLabel>
+                    <ReceiptGroupLabel>{label}</ReceiptGroupLabel>
+                    <ReceiptGroupCount text=labels::count(count) />
+                </Card>
+                {card_list}
+            </section>
+        }
+        .into_any();
+    }
+    let (_, primary_raw) = summary.last().cloned().unwrap_or_default();
+    let primary_amount = summary_values
+        .last()
+        .copied()
+        .map(round_for_summary_display);
+    let primary_label: &'static str = tab.headline_label();
+    let (primary_negative, primary_positive, primary_value, primary_kind) = primary_amount
+        .map_or_else(
+            || {
+                (
+                    is_negative_labeled_value(tab, primary_label, &primary_raw),
+                    is_positive_labeled_value(tab, primary_label, &primary_raw),
+                    signed_text_for_profit(tab, primary_label, &primary_raw),
+                    amount_kind_for_label(tab, primary_label, &primary_raw),
+                )
+            },
+            |amount| {
+                (
+                    is_negative_amount_for_label(tab, primary_label, amount),
+                    is_positive_amount_for_label(tab, primary_label, amount),
+                    signed_text_for_profit_amount(tab, primary_label, &primary_raw, amount),
+                    amount_kind_for_label_amount(tab, primary_label, amount),
+                )
+            },
+        );
+    let aria_label = format!(
+        "{} {} {} {}",
+        label,
+        labels::count(count),
+        primary_label,
+        primary_value
+    );
+    view! {
+        <section data-testid="receipt-card-group">
+            <Card variant=CardVariant::Group>
+                <DisclosureToggle
+                    id=button_id.clone()
+                    style=DisclosureStyle::GroupCard
+                    expanded=Signal::derive(move || expanded.get())
+                    controls=details_id.clone()
+                    aria_label=aria_label
+                    on_toggle=move || {
+                        expanded_ids.update(|set| {
+                            if !set.remove(&toggle_id) {
+                                set.insert(toggle_id.clone());
+                            }
+                        });
+                    }
+                >
+                    <ReceiptGroupHeadLabel>
+                        {label}
+                        <ReceiptGroupCount text=labels::count(count) />
+                    </ReceiptGroupHeadLabel>
+                    <ReceiptGroupSummaryMeta>
+                        <span class="text-cell text-text-muted">{primary_label}</span>
+                        <ReceiptGroupSummaryValue
+                            kind=primary_kind
+                            text=primary_value.clone()
+                            negative=primary_negative
+                            positive=primary_positive
+                        />
+                        <ChevronIcon
+                            expanded=Signal::derive(move || expanded.get())
+                            class="h-4 w-4 shrink-0 self-center text-text-muted"
+                        />
+                    </ReceiptGroupSummaryMeta>
+                </DisclosureToggle>
+                <ReceiptGroupDetails
+                    id=details_id
+                    labelledby=button_id
+                    expanded=expanded
+                >
+                    {move || {
+                        let summary = summary.clone();
+                        let summary_values = summary_values.clone();
+                        expanded
+                            .get()
+                            .then(|| {
+                                view! {
+                                    <ReceiptGroupBreakdown>
+                                        {summary
+                                            .iter()
+                                            .enumerate()
+                                            .map(|(index, (label, value))| {
+                                                let amount = summary_values
+                                                    .get(index)
+                                                    .copied()
+                                                    .map(round_for_summary_display);
+                                                let (negative, positive, text, kind) =
+                                                    amount.map_or_else(
+                                                        || {
+                                                            (
+                                                                is_negative_labeled_value(
+                                                                    tab, label, value,
+                                                                ),
+                                                                is_positive_labeled_value(
+                                                                    tab, label, value,
+                                                                ),
+                                                                signed_text_for_profit(
+                                                                    tab, label, value,
+                                                                ),
+                                                                amount_kind_for_label(
+                                                                    tab, label, value,
+                                                                ),
+                                                            )
+                                                        },
+                                                        |amount| {
+                                                            (
+                                                                is_negative_amount_for_label(
+                                                                    tab, label, amount,
+                                                                ),
+                                                                is_positive_amount_for_label(
+                                                                    tab, label, amount,
+                                                                ),
+                                                                signed_text_for_profit_amount(
+                                                                    tab, label, value, amount,
+                                                                ),
+                                                                amount_kind_for_label_amount(
+                                                                    tab, label, amount,
+                                                                ),
+                                                            )
+                                                        },
+                                                    );
+                                                view! {
+                                                    <StatRow
+                                                        label=label.to_string()
+                                                        numeric=true
+                                                    >
+                                                        <Amount
+                                                            kind=kind
+                                                            text=text
+                                                            negative=negative
+                                                            positive=positive
+                                                        />
+                                                    </StatRow>
+                                                }
+                                            })
+                                            .collect_view()}
+                                    </ReceiptGroupBreakdown>
+                                }
+                            })
+                    }}
+                </ReceiptGroupDetails>
+            </Card>
+            {card_list}
+        </section>
+    }
+    .into_any()
+}
