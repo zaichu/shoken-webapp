@@ -108,13 +108,10 @@ pub async fn get_session(
         .ok_or_else(|| ApiError::Unauthorized("セッションが無効または期限切れです"))?;
 
     let is_admin = state.config.is_admin_email(&user.email);
-    let mut response = Json(SessionResponse {
+    Ok(Json(SessionResponse {
         user: user.into(),
         is_admin,
-    })
-    .into_response();
-    auth_oauth::migrate_session_cookie(&mut response, &jar, state.config.secure_cookie)?;
-    Ok(response)
+    }))
 }
 
 /// セッションを削除してログアウト（v1）
@@ -314,12 +311,7 @@ mod tests {
                         .method(method.clone())
                         .uri("/api/v1/session");
                     if let Some(token) = token {
-                        let name = if token == "invalid-uuid" {
-                            auth_service::SESSION_COOKIE_NAME
-                        } else {
-                            auth_service::LEGACY_SESSION_COOKIE_NAME
-                        };
-                        let cookie = format!("{name}={token}");
+                        let cookie = format!("{}={token}", auth_service::SESSION_COOKIE_NAME);
                         request = request.header("cookie", cookie);
                     }
                     let response = app
@@ -337,20 +329,16 @@ mod tests {
                                 .filter_map(|value| value.to_str().ok())
                                 .filter_map(|value| Cookie::parse(value).ok())
                                 .collect::<Vec<_>>();
-                            let expected = [
-                                auth_service::SESSION_COOKIE_NAME,
-                                auth_service::LEGACY_SESSION_COOKIE_NAME,
-                            ];
-                            for name in expected {
-                                let cookie =
-                                    cookies.iter().find(|cookie| cookie.name() == name).unwrap();
-                                assert_eq!(cookie.path(), Some("/"));
-                                assert_eq!(cookie.http_only(), Some(true));
-                                assert_eq!(cookie.secure().unwrap_or(false), secure);
-                                assert_eq!(cookie.same_site(), Some(auth_oauth::same_site(secure)));
-                                assert_eq!(cookie.max_age(), Some(time::Duration::ZERO));
-                                assert!(cookie.expires().is_some() || cookie.max_age().is_some());
-                            }
+                            let cookie = cookies
+                                .iter()
+                                .find(|cookie| cookie.name() == auth_service::SESSION_COOKIE_NAME)
+                                .unwrap();
+                            assert_eq!(cookie.path(), Some("/"));
+                            assert_eq!(cookie.http_only(), Some(true));
+                            assert_eq!(cookie.secure().unwrap_or(false), secure);
+                            assert_eq!(cookie.same_site(), Some(auth_oauth::same_site(secure)));
+                            assert_eq!(cookie.max_age(), Some(time::Duration::ZERO));
+                            assert!(cookie.expires().is_some() || cookie.max_age().is_some());
                         }
                         let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
                         assert_eq!(
@@ -368,79 +356,7 @@ mod tests {
                     }
                 }
             }
-
-            let response = app
-                .clone()
-                .oneshot(
-                    Request::builder()
-                        .uri("/api/v1/session")
-                        .header(
-                            "cookie",
-                            format!(
-                                "{}=550e8400-e29b-41d4-a716-446655440000",
-                                auth_service::LEGACY_SESSION_COOKIE_NAME
-                            ),
-                        )
-                        .body(Body::empty())
-                        .unwrap(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         }
-    }
-
-    #[tokio::test]
-    async fn logout_clears_both_current_and_legacy_session_cookies() {
-        use axum::{
-            body::Body,
-            http::{Method, Request, header::SET_COOKIE},
-        };
-        use tower::ServiceExt;
-
-        let mut state = make_test_state();
-        state.config = Arc::new(crate::config::Config {
-            runtime_env: crate::config::RuntimeEnv::Development,
-            secure_cookie: true,
-            ..crate::config::Config::default()
-        });
-        state.pool.close().await;
-        let response = crate::handlers::v1::auth_routes()
-            .with_state(state)
-            .oneshot(
-                Request::builder()
-                    .method(Method::DELETE)
-                    .uri("/api/v1/session")
-                    .header(
-                        "cookie",
-                        format!(
-                            "session_token={}; __Host-session_token={}",
-                            auth_service::SessionToken::new(),
-                            auth_service::SessionToken::new()
-                        ),
-                    )
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let cookies = response
-            .headers()
-            .get_all(SET_COOKIE)
-            .iter()
-            .filter_map(|value| value.to_str().ok())
-            .collect::<Vec<_>>();
-        assert!(
-            cookies
-                .iter()
-                .any(|value| value.starts_with("__Host-session_token=")
-                    && value.contains("Max-Age=0"))
-        );
-        assert!(
-            cookies
-                .iter()
-                .any(|value| value.starts_with("session_token=") && value.contains("Max-Age=0"))
-        );
     }
 
     #[test]

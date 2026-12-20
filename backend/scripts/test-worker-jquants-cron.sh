@@ -48,7 +48,7 @@ psql "DELETE FROM stock" >/dev/null
 STATUS=$(curl -s -b "$JAR" -c "$JAR" -o "$BODY" -w "%{http_code}" \
   -X POST "http://127.0.0.1:$WORKER_PORT/api/v1/dividend-per-share-estimates" \
   -H "content-type: application/json" \
-  -H "Cookie: session_token=$TOKEN" \
+  -H "Cookie: __Host-session_token=$TOKEN" \
   -d '{"security_codes":["9904"]}')
 [[ "$STATUS" == "200" ]] || { cat "$WRANGLER_LOG" >&2; fail "batch POST が $STATUS: $(cat "$BODY")"; }
 grep -q '"status":"pending"' "$BODY" || fail "レスポンスが pending でない: $(cat "$BODY")"

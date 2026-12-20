@@ -599,7 +599,7 @@ pub async fn post_csv(
             Request::builder()
                 .method(Method::POST)
                 .uri(path)
-                .header("cookie", format!("session_token={session}"))
+                .header("cookie", format!("__Host-session_token={session}"))
                 .header("content-type", "multipart/form-data; boundary=csv-boundary")
                 .body(Body::from(body))
                 .unwrap(),

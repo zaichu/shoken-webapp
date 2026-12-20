@@ -75,29 +75,13 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
         .oneshot(
             Request::builder()
                 .uri("/api/v1/session")
-                .header("cookie", format!("session_token={valid_token}"))
+                .header("cookie", format!("__Host-session_token={valid_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    let cookies = response
-        .headers()
-        .get_all(SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .collect::<Vec<_>>();
-    assert!(
-        cookies
-            .iter()
-            .any(|value| value.starts_with("__Host-session_token="))
-    );
-    assert!(
-        cookies
-            .iter()
-            .any(|value| value.starts_with("session_token=") && value.contains("Expires="))
-    );
 
     db::query(
         "UPDATE sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE token_hash = $1",
@@ -110,7 +94,7 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
         .oneshot(
             Request::builder()
                 .uri("/api/v1/session")
-                .header("cookie", format!("session_token={valid_token}"))
+                .header("cookie", format!("__Host-session_token={valid_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -123,7 +107,7 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 #[allow(clippy::literal_string_with_formatting_args)]
-async fn deleting_current_device_clears_both_session_cookie_names() {
+async fn deleting_current_device_clears_session_cookie() {
     use axum::{
         Router,
         body::Body,
@@ -190,7 +174,7 @@ async fn deleting_current_device_clears_both_session_cookie_names() {
                 .uri(format!("/api/v1/devices/{id}"))
                 .header(
                     "cookie",
-                    format!("device_id={device_token}; session_token={session_token}"),
+                    format!("device_id={device_token}; __Host-session_token={session_token}"),
                 )
                 .body(Body::empty())
                 .unwrap(),
@@ -207,11 +191,6 @@ async fn deleting_current_device_clears_both_session_cookie_names() {
     assert!(cookies.iter().any(|value| {
         value.starts_with("__Host-session_token=") && value.contains("Max-Age=0")
     }));
-    assert!(
-        cookies
-            .iter()
-            .any(|value| { value.starts_with("session_token=") && value.contains("Max-Age=0") })
-    );
 }
 
 #[tokio::test]
@@ -483,7 +462,7 @@ async fn account_delete_confirmation_http_lifecycle() {
             Request::builder()
                 .method(Method::POST)
                 .uri("/api/v1/account-deletion-confirmations")
-                .header("cookie", format!("session_token={session_token}"))
+                .header("cookie", format!("__Host-session_token={session_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -513,7 +492,7 @@ async fn account_delete_confirmation_http_lifecycle() {
                 .header(
                     "cookie",
                     format!(
-                        "session_token={session_token}; account_delete_confirmation={confirmation}"
+                        "__Host-session_token={session_token}; account_delete_confirmation={confirmation}"
                     ),
                 )
                 .body(Body::empty())
@@ -528,7 +507,7 @@ async fn account_delete_confirmation_http_lifecycle() {
         .iter()
         .filter_map(|v| v.to_str().ok().map(String::from))
         .collect();
-    for name in ["session_token", "account_delete_confirmation"] {
+    for name in ["__Host-session_token", "account_delete_confirmation"] {
         let cleared = cookies
             .iter()
             .any(|c| c.starts_with(&format!("{name}=")) && c.contains("Max-Age=0"));
@@ -556,7 +535,7 @@ async fn account_delete_confirmation_http_lifecycle() {
             Request::builder()
                 .method(Method::GET)
                 .uri("/api/v1/session")
-                .header("cookie", format!("session_token={session_token}"))
+                .header("cookie", format!("__Host-session_token={session_token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -599,7 +578,7 @@ async fn account_delete_with_invalid_session_returns_unauthorized() {
             Request::builder()
                 .method(Method::POST)
                 .uri("/api/v1/account-deletion-confirmations")
-                .header("cookie", format!("session_token={token}"))
+                .header("cookie", format!("__Host-session_token={token}"))
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -676,7 +655,7 @@ async fn account_delete_with_invalid_session_returns_unauthorized() {
                     .uri("/api/v1/account")
                     .header(
                         "cookie",
-                        format!("session_token={invalid_token}; account_delete_confirmation={confirmation}"),
+                        format!("__Host-session_token={invalid_token}; account_delete_confirmation={confirmation}"),
                     )
                     .body(Body::empty())
                     .unwrap(),

@@ -57,7 +57,7 @@ echo "0. テストユーザー+セッション投入: OK"
 # 1. validate: multipart + Shift_JIS デコード + 行 transform(純 CPU 経路)
 T_VALIDATE=$(curl -s -b "$JAR" -c "$JAR" -o "$BODY" -w "%{time_total}" \
   -X POST "http://127.0.0.1:$WORKER_PORT/api/v1/dividend-import-validations" \
-  -H "Cookie: session_token=$TOKEN" \
+  -H "Cookie: __Host-session_token=$TOKEN" \
   -F "file=@$CSV_FILE;type=text/csv;filename=dividends.csv")
 grep -q "\"total_rows\":$ROWS" "$BODY" || { cat "$WRANGLER_LOG" >&2; fail "validate 応答が不正: $(head -c 300 "$BODY")"; }
 grep -q "\"valid_rows\":$ROWS" "$BODY" || fail "valid_rows != $ROWS: $(head -c 300 "$BODY")"
@@ -66,7 +66,7 @@ echo "1. validate($ROWS 行, Shift_JIS) -> 200 + 全行 valid: OK (${T_VALIDATE}
 # 2. import: bulk insert まで(DB 書き込みあり)
 T_IMPORT=$(curl -s -b "$JAR" -c "$JAR" -o "$BODY" -w "%{time_total}" \
   -X POST "http://127.0.0.1:$WORKER_PORT/api/v1/dividend-imports" \
-  -H "Cookie: session_token=$TOKEN" \
+  -H "Cookie: __Host-session_token=$TOKEN" \
   -F "file=@$CSV_FILE;type=text/csv;filename=dividends.csv")
 grep -q "\"inserted\":$ROWS" "$BODY" || { cat "$WRANGLER_LOG" >&2; fail "import 応答が不正: $(head -c 300 "$BODY")"; }
 COUNT=$(psql "SELECT COUNT(*) FROM dividends WHERE user_id='$USER_ID'")
@@ -83,7 +83,7 @@ echo "3. Shift_JIS 固有文字(ＵＦＪ/㈱)の復元: OK"
 # 4. エラー経路: .csv 以外の拡張子は 400
 STATUS=$(curl -s -o "$BODY" -w "%{http_code}" \
   -X POST "http://127.0.0.1:$WORKER_PORT/api/v1/dividend-imports" \
-  -H "Cookie: session_token=$TOKEN" \
+  -H "Cookie: __Host-session_token=$TOKEN" \
   -F "file=@$CSV_FILE;type=text/plain;filename=dividends.txt")
 [[ "$STATUS" == "400" ]] || fail "拡張子違反が 400 でない: $STATUS"
 echo "4. 拡張子違反 -> 400 CSV_ERROR: OK"
