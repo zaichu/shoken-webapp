@@ -109,7 +109,7 @@ mod tests {
             };
             let response = crate::handlers::v1::data_routes().with_state(state).oneshot(Request::builder()
                 .uri("/api/v1/admin/logins?per_page=5000&page=0&email=admin&place=Tokyo&sort_by=email&sort_order=asc")
-                .header("cookie", format!("session_token={token}"))
+                .header("cookie", format!("__Host-session_token={token}"))
                 .body(Body::empty()).unwrap()).await.unwrap();
             assert_eq!(response.status(), expected);
             if expected == StatusCode::OK {

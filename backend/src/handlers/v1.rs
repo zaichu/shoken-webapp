@@ -203,7 +203,10 @@ mod tests {
                 Request::builder()
                     .method(Method::DELETE)
                     .uri("/api/v1/account")
-                    .header("cookie", format!("session_token={}", uuid::Uuid::new_v4()))
+                    .header(
+                        "cookie",
+                        format!("__Host-session_token={}", uuid::Uuid::new_v4()),
+                    )
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -225,7 +228,7 @@ mod tests {
                     .header(
                         "cookie",
                         format!(
-                            "session_token={}; account_delete_confirmation=not-a-uuid",
+                            "__Host-session_token={}; account_delete_confirmation=not-a-uuid",
                             uuid::Uuid::new_v4()
                         ),
                     )
