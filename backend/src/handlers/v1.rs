@@ -276,7 +276,10 @@ mod tests {
                 Request::builder()
                     .method(Method::POST)
                     .uri("/api/v1/stocks")
-                    .header("cookie", format!("session_token={}", uuid::Uuid::new_v4()))
+                    .header(
+                        "cookie",
+                        format!("__Host-session_token={}", uuid::Uuid::new_v4()),
+                    )
                     .header("content-type", "application/json")
                     .body(Body::from("{}"))
                     .unwrap(),

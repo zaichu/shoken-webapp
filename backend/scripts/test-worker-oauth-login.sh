@@ -65,11 +65,11 @@ STATUS=$(curl -s -b "$JAR" -c "$JAR" -D "$HEADERS" -o /dev/null -w "%{http_code}
   "http://127.0.0.1:$WORKER_PORT/api/v1/oauth/google/callback?code=mock-auth-code&state=$STATE")
 [[ "$STATUS" == "303" ]] || { cat "$WRANGLER_LOG" >&2; fail "callback が $STATUS"; }
 grep -qi "login=success" "$HEADERS" || fail "callback の Location が login=success でない"
-grep -q "session_token" "$JAR" || fail "session_token Cookie が発行されていない"
+grep -q "__Host-session_token" "$JAR" || fail "__Host-session_token Cookie が発行されていない"
 grep -q "code=mock-auth-code" "$MOCK_LOG" || fail "モックが token 交換を受けていない"
 grep -q "code_verifier=" "$MOCK_LOG" || fail "PKCE verifier が送られていない"
 grep -q "GET /tokeninfo" "$MOCK_LOG" || fail "モックが tokeninfo を受けていない"
-echo "3. callback -> セッション発行 + session_token Cookie + 303(login=success): OK"
+echo "3. callback -> セッション発行 + __Host-session_token Cookie + 303(login=success): OK"
 
 # 4. 発行されたセッションで /api/v1/session が通ること
 BODY=$(curl -s -b "$JAR" -w $'\n%{http_code}' \
