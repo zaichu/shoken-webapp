@@ -192,6 +192,22 @@ fn holding_single_account_tiles_keep_unit_price_and_badge() {
 }
 
 #[test]
+fn holding_average_price_shows_at_most_two_decimals() {
+    for (purchase, expected) in [
+        (dec!(1000), "¥333.33"),
+        (dec!(7501.5), "¥2,500.5"),
+        (dec!(7500), "¥2,500"),
+    ] {
+        let group = tile_group(vec![tile_row("特定", dec!(3), purchase)]);
+        let maps = DividendMaps::default();
+        let total = HoldingTilesData::total(&group, &maps);
+        assert_eq!(total.average_price.as_deref(), Some(expected));
+        let account = HoldingTilesData::account(&group.rows[0], &group, &maps);
+        assert_eq!(account.average_price.as_deref(), Some(expected));
+    }
+}
+
+#[test]
 fn holding_total_tiles_keep_large_amounts_and_rates() {
     let row = HoldingView {
         id: None,
