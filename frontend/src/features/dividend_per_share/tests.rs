@@ -108,6 +108,73 @@ fn dividend_poll_budget_stops_after_network_retries() {
 }
 
 #[test]
+fn dividend_poll_failed_matches_home_estimates_rule() {
+    assert!(!dividend_poll_failed(false, true, false));
+    assert!(!dividend_poll_failed(false, false, true));
+    assert!(dividend_poll_failed(true, true, false));
+    assert!(dividend_poll_failed(true, false, true));
+    assert!(dividend_poll_failed(false, false, false));
+}
+
+#[test]
+fn poll_keeps_a_partial_stock_response_after_network_retries() {
+    let codes = ["9904".to_owned()];
+    let mut requests = 0;
+    let mut waits = 0;
+    let mut published = Vec::new();
+    let result = testing::block_on(poll_dividends_with(
+        &codes,
+        || true,
+        |_| {},
+        |maps| {
+            published.push(maps);
+            ControlFlow::Continue(true)
+        },
+        std::future::ready(Ok(FundDistributions {
+            total: 200.into(),
+            ..FundDistributions::default()
+        })),
+        || {
+            requests += 1;
+            std::future::ready(if requests == 1 {
+                Ok(serde_json::from_value(serde_json::json!({
+                    "items": [{"security_code": "9904", "status": "pending"}]
+                }))
+                .unwrap())
+            } else {
+                Err(ApiError::Network)
+            })
+        },
+        || {
+            waits += 1;
+            std::future::ready(())
+        },
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(requests, 2 + DIVIDEND_NETWORK_MAX_RETRIES);
+    assert_eq!(waits, 1 + DIVIDEND_NETWORK_MAX_RETRIES);
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0].fund_distributions, 200.into());
+    assert!(result.stock_received);
+    assert!(!result.failed);
+}
+
+#[test]
+fn poll_stops_on_an_unauthorized_stock_response() {
+    let result = testing::block_on(poll_dividends_with(
+        &["9904".to_owned()],
+        || true,
+        |_| {},
+        |_| panic!("an unauthorized response must not publish estimates"),
+        std::future::ready(Ok(FundDistributions::default())),
+        || std::future::ready(Err(ApiError::http(401))),
+        || -> std::future::Ready<()> { panic!("an unauthorized response must not retry") },
+    ));
+    assert!(matches!(result, Err(error) if error.is_unauthorized()));
+}
+
+#[test]
 fn fetch_dividend_batch_uses_shared_request_without_changing_wire_codes() {
     let codes = vec![
         "9904".to_string(),
