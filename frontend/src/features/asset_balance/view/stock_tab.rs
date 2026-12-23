@@ -93,31 +93,13 @@ pub(super) fn StockContent(
     let course_options = Memo::new(|_| Vec::<String>::new());
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let filtering = !search.with(AssetSearch::is_empty);
-        if filtering {
-            let (values, tags) = filtered_views
-                .with(|views| summary::stock_summary_values(views, None, &dividends.get()));
-            let purchase = filtered_views.with(|views| {
-                let total: f64 = views.iter().map(|view| view.purchase).sum();
-                Some(total)
-            });
-            (values, tags, purchase)
-        } else {
-            let (values, tags) = all_views.with(|views| {
+        if search.with(AssetSearch::is_empty) {
+            all_views.with(|views| {
                 summary::stock_summary_values(views, summary_fallback.as_ref(), &dividends.get())
-            });
-            let purchase = summary_fallback
-                .as_ref()
-                .map(|summary| {
-                    crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount)
-                })
-                .or_else(|| {
-                    all_views.with(|views| {
-                        let total: f64 = views.iter().map(|view| view.purchase).sum();
-                        Some(total)
-                    })
-                });
-            (values, tags, purchase)
+            })
+        } else {
+            filtered_views
+                .with(|views| summary::stock_summary_values(views, None, &dividends.get()))
         }
     });
     let pending = Memo::new(move |_| {
@@ -141,7 +123,7 @@ pub(super) fn StockContent(
         <section id="assetbalance-stock-list">
             {move || {
                 (!empty).then(|| {
-                    let (values, tags, purchase) = summary.get();
+                    let (values, tags) = summary.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
@@ -150,8 +132,8 @@ pub(super) fn StockContent(
                                 profit_rate=values.profit_rate
                                 daily_change=values.daily_change
                                 tags=tags
-                                purchase=purchase
-                                        show_pending=pending.get()
+                                purchase=Some(values.purchase)
+                                show_pending=pending.get()
                             />
                         </SkeletonSummary>
                     }

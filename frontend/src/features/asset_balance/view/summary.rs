@@ -49,13 +49,13 @@ pub(crate) struct SummaryTag {
     pub value: String,
 }
 
-/// 集計帯の主要3項目(評価額・評価損益・前日比)
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PortfolioSummaryValues {
     pub market: Option<f64>,
     pub profit: Option<f64>,
     pub profit_rate: Option<f64>,
     pub daily_change: Option<f64>,
+    pub purchase: f64,
 }
 
 /// 国内株式タブの集計値。合計は絞り込み前の全保有分から求める
@@ -82,11 +82,16 @@ pub(crate) fn stock_summary_values(
         .map(|summary| balance_format::dec_to_f64(&summary.total_daily_change))
         .or_else(|| holdings::stock_daily_change_total(all_views));
     let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
+    let purchase = fallback_totals.map_or_else(
+        || all_views.iter().map(|view| view.purchase).sum(),
+        |summary| balance_format::dec_to_f64(&summary.total_purchase_amount),
+    );
     let values = PortfolioSummaryValues {
         market: valuation.market_value,
         profit: valuation.profit_loss.amount,
         profit_rate: valuation.profit_loss.rate,
         daily_change,
+        purchase,
     };
     let tags = if kpi.total_annual_dividends.is_none()
         && is_stock_views_no_dividend_only(all_views, dividends)
