@@ -586,6 +586,12 @@ async fn insert_migration_tx(
 mod tests {
     use std::collections::HashMap;
 
+    #[test]
+    fn lock_id_matches_sqlx_formula() {
+        assert_eq!(super::lock_id("postgres"), 368_907_709_894_077_238);
+        assert_eq!(super::lock_id("shoken"), 7_667_245_235_212_750);
+    }
+
     fn archive_checksums() -> Vec<(i64, Vec<u8>)> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/archive");
         let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(&dir)
