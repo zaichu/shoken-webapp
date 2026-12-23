@@ -191,35 +191,14 @@ fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<Fun
 mod tests {
     use super::*;
     use crate::features::asset_balance::portfolio::SortOrder;
-
-    fn fund_row(market: &str, profit: &str, day_change: Option<i64>) -> FundBalanceRow {
-        serde_json::from_value(serde_json::json!({
-            "id": format!("fund-{market}-{profit}"),
-            "fund_name": format!("ファンド{market}"),
-            "dividends_course": null,
-            "account": "特定",
-            "shares": 10000,
-            "average_purchase_price": 10000,
-            "total_purchase_amount": 1000,
-            "base_price": 11000,
-            "base_price_day_change": day_change,
-            "base_price_month_change": null,
-            "market_value": market.parse::<rust_decimal::Decimal>().unwrap(),
-            "profit_loss": profit.parse::<rust_decimal::Decimal>().unwrap(),
-            "profit_loss_rate": null,
-            "total_return": null,
-            "price_as_of": "2026-10-10",
-            "price_source": "csv",
-            "nav_is_latest": true,
-            "expected_nav_date": null,
-            "created_at": "2026-10-17T00:00:00Z"
-        }))
-        .unwrap()
-    }
+    use crate::testing::asset_balance;
 
     #[test]
     fn sorted_fund_views_keeps_table_and_list_order_same() {
-        let rows = [fund_row("100", "10", None), fund_row("300", "-5", None)];
+        let rows = [
+            asset_balance::fund_row("100", "10", None),
+            asset_balance::fund_row("300", "-5", None),
+        ];
         let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
         let sorted = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Desc);
         assert_eq!(sorted[0].market_value, 300.0);

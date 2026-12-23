@@ -1,4 +1,6 @@
-use crate::api::dto::{AssetBalance, AssetBalanceListResponse, AssetBalanceSummary, SessionUser};
+use crate::api::dto::{
+    AssetBalance, AssetBalanceListResponse, AssetBalanceSummary, FundBalance, SessionUser,
+};
 use crate::features::asset_balance::{
     AssetBalanceCsvStore, AssetBalanceLookupStore, BalanceSlot, DataOps, FundSlot,
 };
@@ -32,6 +34,31 @@ pub(crate) fn balance_row(id: usize) -> AssetBalance {
         prev_close: Some(rust_decimal_macros::dec!(2550)),
         created_at: String::new(),
     }
+}
+
+pub(crate) fn fund_row(market: &str, profit: &str, day_change: Option<i64>) -> FundBalance {
+    serde_json::from_value(serde_json::json!({
+        "id": format!("fund-{market}-{profit}"),
+        "fund_name": format!("ファンド{market}"),
+        "dividends_course": null,
+        "account": "特定",
+        "shares": 10000,
+        "average_purchase_price": 10000,
+        "total_purchase_amount": 1000,
+        "base_price": 11000,
+        "base_price_day_change": day_change,
+        "base_price_month_change": null,
+        "market_value": market.parse::<rust_decimal::Decimal>().unwrap(),
+        "profit_loss": profit.parse::<rust_decimal::Decimal>().unwrap(),
+        "profit_loss_rate": null,
+        "total_return": null,
+        "price_as_of": "2026-10-10",
+        "price_source": "csv",
+        "nav_is_latest": true,
+        "expected_nav_date": null,
+        "created_at": "2026-10-17T00:00:00Z"
+    }))
+    .unwrap()
 }
 
 pub(crate) fn balance_page(
@@ -70,3 +97,6 @@ pub(crate) fn csv_store(
         RwSignal::new(DataOps::default()),
     )
 }
+
+#[cfg(test)]
+mod tests;
