@@ -1,4 +1,5 @@
 use super::CsvKindExt;
+use super::SyncNotice;
 use super::use_csv_sync;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::csv_sync as csv_sync_ui;
@@ -49,14 +50,14 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
                     </csv_sync_ui::CsvSyncNotice>
                 }
             })}
-            {state.cancelled.then(|| {
+            {(state.notice == Some(SyncNotice::Cancelled)).then(|| {
                 view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning testid="csv-sync-cancelled">
                         {labels::CSV_SYNC_CANCELLED}
                     </csv_sync_ui::CsvSyncNotice>
                 }
             })}
-            {state.missing.then(|| {
+            {(state.notice == Some(SyncNotice::Missing)).then(|| {
                 view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning>
                         <strong>{labels::CSV_SYNC_MISSING_TITLE}</strong>
@@ -76,7 +77,11 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
                     </csv_sync_ui::CsvSyncNotice>
                 }
             })}
-            {state.error.clone().map(|message| {
+            {match state.notice.clone() {
+                Some(SyncNotice::Error(message)) => Some(message),
+                _ => None,
+            }
+            .map(|message| {
                 view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Danger>
                         <strong>{labels::ERROR_PREFIX}</strong>
