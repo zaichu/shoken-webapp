@@ -362,13 +362,11 @@ mod tests {
             latest_nav_count: 0,
             ..Default::default()
         };
-        let (full_market, _, _, _) =
-            crate::features::asset_balance::model::fund_summary(&views, Some(&fallback));
-        assert_eq!(full_market, 9999.0);
-        let (filtered_market, filtered_purchase, _, _) =
-            crate::features::asset_balance::model::fund_summary(&views[..1], None);
-        assert_eq!(filtered_market, 100.0);
-        assert_eq!(filtered_purchase, 1000.0);
+        let full = crate::features::asset_balance::model::fund_summary(&views, Some(&fallback));
+        assert_eq!(full.market, 9999.0);
+        let filtered = crate::features::asset_balance::model::fund_summary(&views[..1], None);
+        assert_eq!(filtered.market, 100.0);
+        assert_eq!(filtered.purchase, 1000.0);
     }
 
     #[test]

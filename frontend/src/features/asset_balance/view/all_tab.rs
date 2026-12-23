@@ -12,6 +12,7 @@ use crate::features::asset_balance::fund::{AssetSearch, FundSortKey};
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model::ValuationInput;
+use crate::features::asset_balance::model::ValuationTotals;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store;
@@ -109,18 +110,27 @@ pub(super) fn AllContent(
         .or_else(|| holdings::stock_daily_change_total(&stock_all_views));
     let fund_rows = fund_resolved.rows.clone();
     let fund_views: Vec<_> = fund_rows.iter().map(fund::fund_view).collect();
-    let (fund_market_full, fund_purchase_full, fund_profit_full, fund_daily_full) =
-        asset_balance::model::fund_summary(&fund_views, fund_resolved.fallback_totals.as_ref());
-    let stock_profit_full = stock_market_full - stock_purchase_full;
-    let market_full = stock_market_full + fund_market_full;
-    let purchase_full = stock_purchase_full + fund_purchase_full;
-    let profit_full = stock_profit_full + fund_profit_full;
-    let daily_full = asset_balance::model::combined_daily(stock_daily_full, fund_daily_full);
-    let profit_rate_full = asset_balance::model::profit_rate(profit_full, purchase_full);
-    let pending_full = asset_balance::valuation_has_pending(
-        summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
-        summary::fund_has_pending(&fund_resolved),
-    );
+    let stock_full = ValuationTotals {
+        market: stock_market_full,
+        purchase: stock_purchase_full,
+        profit: stock_market_full - stock_purchase_full,
+        daily_change: stock_daily_full,
+    };
+    let full = stock_full.combine(asset_balance::model::fund_summary(
+        &fund_views,
+        fund_resolved.fallback_totals.as_ref(),
+    ));
+    let full_summary = summary::UnifiedSummary {
+        market: Some(full.market),
+        profit: Some(full.profit),
+        profit_rate: full.profit_rate(),
+        daily_change: full.daily_change,
+        purchase: Some(full.purchase),
+        pending: asset_balance::valuation_has_pending(
+            summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
+            summary::fund_has_pending(&fund_resolved),
+        ),
+    };
     let kpi_holdings_full: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
         .iter()
         .map(|view| crate::features::asset_balance::model::KpiHolding {
@@ -137,26 +147,11 @@ pub(super) fn AllContent(
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
     let summary = Memo::new(move |_| {
-        let filtering = !search.with(AssetSearch::is_empty);
-        if !filtering {
-            return (
-                Some(market_full),
-                Some(profit_full),
-                profit_rate_full,
-                daily_full,
-                Some(purchase_full),
-                pending_full,
-            );
+        if search.with(AssetSearch::is_empty) {
+            full_summary.clone()
+        } else {
+            summary::summarize_unified_rows(&filtered.get())
         }
-        let summarized = summary::summarize_unified_rows(&filtered.get());
-        (
-            summarized.market,
-            summarized.profit,
-            summarized.profit_rate,
-            summarized.daily_change,
-            summarized.purchase,
-            summarized.pending,
-        )
     });
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
@@ -173,7 +168,7 @@ pub(super) fn AllContent(
             return summary::all_summary_tags(
                 stock_kpi.total_annual_dividends,
                 dividends.get().fund_distributions,
-                purchase_full,
+                full.purchase,
                 no_dividend,
             );
         }
@@ -206,17 +201,17 @@ pub(super) fn AllContent(
             {move || {
                 (!empty).then(|| {
                     let current_tags = tags.get();
-                    let (market, profit, profit_rate, daily, purchase, pending) = summary.get();
+                    let totals = summary.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=market
-                                profit=profit
-                                profit_rate=profit_rate
-                                daily_change=daily
+                                market=totals.market
+                                profit=totals.profit
+                                profit_rate=totals.profit_rate
+                                daily_change=totals.daily_change
                                 tags=current_tags
-                                purchase=purchase
-                                show_pending=pending
+                                purchase=totals.purchase
+                                show_pending=totals.pending
                             />
                         </SkeletonSummary>
                     }

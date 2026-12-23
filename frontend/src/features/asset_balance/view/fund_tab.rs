@@ -44,28 +44,10 @@ pub(super) fn FundContent(
     let all_views: Vec<_> = resolved.rows.iter().map(fund::fund_view).collect();
     let fallback = resolved.fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let filtering = !search.with(AssetSearch::is_empty);
-        if filtering {
-            let views = filtered.get();
-            let (market, purchase, profit, daily) =
-                asset_balance::model::fund_summary(&views, None);
-            (
-                market,
-                purchase,
-                profit,
-                daily,
-                asset_balance::model::profit_rate(profit, purchase),
-            )
+        if search.with(AssetSearch::is_empty) {
+            asset_balance::model::fund_summary(&all_views, fallback.as_ref())
         } else {
-            let (market, purchase, profit, daily) =
-                asset_balance::model::fund_summary(&all_views, fallback.as_ref());
-            (
-                market,
-                purchase,
-                profit,
-                daily,
-                asset_balance::model::profit_rate(profit, purchase),
-            )
+            asset_balance::model::fund_summary(&filtered.get(), None)
         }
     });
     let empty = total_count == 0;
@@ -92,8 +74,7 @@ pub(super) fn FundContent(
             );
             summary::fund_summary_tags(distributions, purchase)
         } else {
-            let (_, purchase, _, _, _) = summary.get();
-            summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+            summary::fund_summary_tags(dividends.get().fund_distributions, summary.get().purchase)
         }
     });
     view! {
@@ -102,16 +83,16 @@ pub(super) fn FundContent(
             {move || {
                 (!empty).then(|| {
                     let current_tags = tags.get();
-                    let (market, purchase, profit, daily, profit_rate) = summary.get();
+                    let totals = summary.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=Some(market)
-                                profit=Some(profit)
-                                profit_rate=profit_rate
-                                daily_change=daily
+                                market=Some(totals.market)
+                                profit=Some(totals.profit)
+                                profit_rate=totals.profit_rate()
+                                daily_change=totals.daily_change
                                 tags=current_tags
-                                purchase=Some(purchase)
+                                purchase=Some(totals.purchase)
                                 show_pending=pending.get()
                             />
                         </SkeletonSummary>

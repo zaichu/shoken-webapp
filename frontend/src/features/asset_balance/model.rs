@@ -288,33 +288,52 @@ pub(crate) fn combined_daily(stock: Option<f64>, fund: Option<f64>) -> Option<f6
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ValuationTotals {
+    pub market: f64,
+    pub purchase: f64,
+    pub profit: f64,
+    pub daily_change: Option<f64>,
+}
+
+impl ValuationTotals {
+    pub(crate) fn profit_rate(&self) -> Option<f64> {
+        profit_rate(self.profit, self.purchase)
+    }
+
+    pub(crate) fn combine(self, other: Self) -> Self {
+        Self {
+            market: self.market + other.market,
+            purchase: self.purchase + other.purchase,
+            profit: self.profit + other.profit,
+            daily_change: combined_daily(self.daily_change, other.daily_change),
+        }
+    }
+}
+
 /// 投信の集計値。API集計があるときはそれを使い、無ければ行から求める
 pub(crate) fn fund_summary(
     views: &[super::fund::FundView],
     fallback: Option<&crate::api::dto::FundBalanceSummary>,
-) -> (f64, f64, f64, Option<f64>) {
-    let totals = super::fund::fund_totals(views);
-    fallback.map_or_else(
-        || {
-            (
-                totals.market,
-                totals.purchase,
-                totals.profit,
-                totals.has_daily_change.then_some(totals.daily_change),
-            )
-        },
-        |summary| {
-            (
-                crate::features::asset_balance::dec_to_f64(&summary.total_market_value),
-                crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
-                crate::features::asset_balance::dec_to_f64(&summary.total_market_value)
-                    - crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount),
-                (summary.latest_nav_count > 0).then(|| {
-                    crate::features::asset_balance::dec_to_f64(&summary.total_daily_change)
-                }),
-            )
-        },
-    )
+) -> ValuationTotals {
+    let Some(summary) = fallback else {
+        let totals = super::fund::fund_totals(views);
+        return ValuationTotals {
+            market: totals.market,
+            purchase: totals.purchase,
+            profit: totals.profit,
+            daily_change: totals.has_daily_change.then_some(totals.daily_change),
+        };
+    };
+    let market = super::dec_to_f64(&summary.total_market_value);
+    let purchase = super::dec_to_f64(&summary.total_purchase_amount);
+    ValuationTotals {
+        market,
+        purchase,
+        profit: market - purchase,
+        daily_change: (summary.latest_nav_count > 0)
+            .then(|| super::dec_to_f64(&summary.total_daily_change)),
+    }
 }
 
 /// 並べ替え結果の添字を行データに適用する。PC/モバイルの両表示で同じ順序を使う

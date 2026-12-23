@@ -680,9 +680,47 @@ fn fund_summary_uses_rows_when_no_fallback() {
         .iter()
         .map(crate::features::asset_balance::fund::fund_view)
         .collect();
-    let (market, purchase, profit, daily) = fund_summary(&views, None);
-    assert_eq!(market, 400.0);
-    assert_eq!(purchase, 2000.0);
-    assert_eq!(profit, 5.0);
-    assert_eq!(daily, None);
+    assert_eq!(
+        fund_summary(&views, None),
+        ValuationTotals {
+            market: 400.0,
+            purchase: 2000.0,
+            profit: 5.0,
+            daily_change: None,
+        }
+    );
+}
+
+#[test]
+fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
+    let stock = ValuationTotals {
+        market: 1200.0,
+        purchase: 1000.0,
+        profit: 200.0,
+        daily_change: None,
+    };
+    let fund = ValuationTotals {
+        market: 300.0,
+        purchase: 400.0,
+        profit: -100.0,
+        daily_change: Some(-15.0),
+    };
+    let all = stock.combine(fund);
+    assert_eq!(
+        all,
+        ValuationTotals {
+            market: 1500.0,
+            purchase: 1400.0,
+            profit: 100.0,
+            daily_change: Some(-15.0),
+        }
+    );
+    assert_eq!(all.profit_rate(), Some(100.0 / 1400.0 * 100.0));
+    let empty = ValuationTotals {
+        market: 0.0,
+        purchase: 0.0,
+        profit: 0.0,
+        daily_change: None,
+    };
+    assert_eq!(empty.profit_rate(), None);
 }
