@@ -293,7 +293,8 @@ mod tests {
                 total: 7000.into(),
                 by_account: std::collections::HashMap::from([
                     (
-                        dividend_per_share::fund_distribution_key("架空ファンドA", "特定").unwrap(),
+                        dividend_per_share::fund_distribution_key("架空ファンドA", "特定・一般")
+                            .unwrap(),
                         5000.into(),
                     ),
                     (
@@ -388,6 +389,7 @@ mod tests {
         let holdings = [
             ("架空ファンドA", "特定"),
             ("架空ファンドＡ", "特定口座"),
+            ("架空ファンドA", "一般"),
             ("架空ファンドA", "NISA"),
         ];
         let total = |rows: &[(&str, &str)]| {
@@ -395,7 +397,9 @@ mod tests {
         };
         assert_eq!(total(&holdings), 7000.into());
         assert_eq!(total(&holdings[..2]), 5000.into());
-        assert_eq!(total(&holdings[2..]), 2000.into());
+        assert_eq!(total(&holdings[..3]), 5000.into());
+        assert_eq!(total(&holdings[2..3]), 5000.into());
+        assert_eq!(total(&holdings[3..]), 2000.into());
         assert_eq!(
             total(&[("架空ファンドB", "特定")]),
             rust_decimal::Decimal::ZERO

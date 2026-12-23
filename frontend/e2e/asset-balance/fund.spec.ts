@@ -122,7 +122,7 @@ test('同名投信の分配金を口座別に表示し、絞り込み後の合�
       id: fund.id,
       settlement_date: date,
       product: '投資信託',
-      account: fund.account,
+      account: fund.account === '特定' ? '特定・一般' : fund.account,
       security_name: fund.fund_name,
       security_code: '',
       shares: 1,

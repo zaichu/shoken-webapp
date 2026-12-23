@@ -44,7 +44,12 @@ pub(crate) struct FundDistributions {
 
 pub(crate) fn fund_distribution_key(name: &str, account: &str) -> Option<(String, Account)> {
     let normalized = normalize::normalize_display_name(account.trim()).to_uppercase();
-    let account = Account::try_from(badge::account_display_name(&normalized)).ok()?;
+    // 配当明細では特定と一般を区別できないため、分配金の照合時だけまとめる。
+    let account = match badge::account_display_name(&normalized) {
+        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL => labels::ACCOUNT_SPECIFIC_GENERAL,
+        other => other,
+    };
+    let account = Account::try_from(account).ok()?;
     Some((normalize::normalize_display_name(name.trim()), account))
 }
 

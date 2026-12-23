@@ -43,7 +43,7 @@ fn fund_distributions_match_holdings_by_normalized_name() {
     let row = |name: &str, product: &str, date: &str, gross: i32| {
         serde_json::from_value::<Dividend>(serde_json::json!({
             "id": "00000000-0000-0000-0000-000000000001", "product": product,
-            "security_code": "", "security_name": name, "account": "特定",
+            "security_code": "", "security_name": name, "account": "特定・一般",
             "settlement_date": date, "unit_price": 0, "shares": 1,
             "dividends_before_tax": gross, "taxes": 0, "net_amount_received": gross,
             "created_at": "2026-11-28T00:00:00Z"
@@ -71,11 +71,13 @@ fn fund_distributions_match_holdings_by_normalized_name() {
     assert_eq!(maps.fund_distributions.total, 9300.into());
     assert_eq!(maps.fund_distributions.by_account.len(), 3);
     let amount = |name, account| super::fund_distribution_for(name, account, &maps);
+    assert_eq!(amount("架空ファンドA", "特定"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", "特定口座"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", "NISA"), Some(2000.0));
-    assert_eq!(amount("架空ファンドA", "一般"), None);
+    assert_eq!(amount("架空ファンドA", "一般"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", " "), None);
     assert_eq!(amount("架空ファンドB", "特定"), Some(2000.0));
+    assert_eq!(amount("架空ファンドB", "NISA"), None);
     assert_eq!(amount("架空ファンドC", "特定"), None);
 }
 
