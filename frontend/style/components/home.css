@@ -1,0 +1,295 @@
+@layer components {
+  /* ホームのカード置き場。1920 以上は左列(2fr)に配当・内訳、右列(1fr)に最近・損益の
+     独立した縦列。狭い幅では DOM 順(配当→内訳→最近→損益)にそのまま積む */
+  .home-card-grid {
+    @apply grid grid-cols-1 items-start lg:grid-cols-[2fr_1fr];
+    gap: var(--space-card);
+    margin-top: var(--space-card);
+  }
+
+  /* 列の包み。狭い幅では透過して4枚を DOM 順のまま並べ、1920 以上でのみ
+     左右の独立した縦列になる(行を共有しないため片列の空きが出ない) */
+  .home-card-col {
+    display: contents;
+  }
+
+  @media (width >= 120rem) {
+    .home-card-col {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-card);
+      min-width: 0;
+    }
+  }
+
+  @media (width < 64rem) {
+    .home-card-grid {
+      @apply px-0;
+      margin-top: 0;
+      gap: var(--space-table);
+    }
+
+    .home-card-grid .home-card-col > * {
+      @apply rounded-xl border border-border-subtle bg-surface;
+    }
+
+    .home-card-grid .list-row-action {
+      @apply py-2;
+    }
+  }
+
+  /* ホーム最下部の CSV 導線。中央に置く */
+  .home-footlink {
+    @apply mt-3 flex items-center justify-center;
+  }
+
+  .home-pnl-list .list-row-main {
+    @apply items-start;
+  }
+
+  .home-pnl-list .list-row-primary {
+    @apply max-w-[45%] whitespace-normal break-words;
+  }
+
+  .home-pnl-list .list-row-secondary {
+    @apply max-w-[45%] whitespace-normal break-words;
+  }
+
+  /* 一覧の行末・カード内の「詳しく見る」導線。行の右端に寄せるのが既定で、
+     中央に置くときは呼び出し側が more-link-centered を足す */
+  .more-link {
+    @apply ml-auto inline-flex min-h-11 items-center whitespace-nowrap text-label font-bold text-accent-text no-underline hover:text-accent-text-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:min-h-6;
+  }
+
+  .more-link-centered {
+    margin-left: 0;
+  }
+
+  /* チャートの凡例スウォッチ。塗りは呼び出し側がクラスで渡す(style 属性は本番 CSP で止まる) */
+  .home-swatch {
+    @apply inline-block h-2.5 w-2.5 shrink-0 rounded-sm;
+  }
+
+  .home-chart-plot {
+    @apply relative mt-1 h-55 max-sm:h-28;
+  }
+
+  .home-chart-grid {
+    @apply pointer-events-none absolute inset-0;
+  }
+
+  .home-chart-grid-line {
+    @apply absolute inset-x-0 border-t border-border;
+  }
+
+  .home-chart {
+    @apply flex gap-1.5;
+  }
+
+  .home-cum-layout {
+    display: grid;
+    grid-template-columns: 3rem minmax(0, 1fr);
+    gap: 0 var(--space-card);
+  }
+
+  .home-cum-summary-axis {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .home-cum-summary-main {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .home-cum-layout > .home-chart {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .home-cum-main {
+    @apply min-w-0 flex-1;
+  }
+
+  .home-cum-axis {
+    @apply relative mt-1 h-55 w-12 shrink-0 max-sm:h-28;
+  }
+
+  .home-cum-tick {
+    @apply absolute right-0 -translate-y-1/2 text-eyebrow tabular-nums text-text-muted;
+  }
+
+  .home-cum-lines {
+    @apply pointer-events-none absolute inset-0 h-full w-full;
+  }
+
+  .home-cum-summary {
+    @apply flex flex-wrap items-center gap-x-3 text-eyebrow leading-tight text-text;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .home-cum-summary-current,
+  .home-cum-summary-previous {
+    @apply whitespace-nowrap;
+  }
+
+  .home-cum-summary-current-dot {
+    color: var(--color-chart-1);
+  }
+
+  .home-cum-line-current {
+    fill: none;
+    stroke: var(--color-chart-1);
+    stroke-width: 2.5;
+    vector-effect: non-scaling-stroke;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+
+  .home-cum-line-previous {
+    fill: none;
+    stroke: var(--color-text-muted);
+    stroke-width: 2;
+    vector-effect: non-scaling-stroke;
+    stroke-dasharray: 6 4;
+  }
+
+  /* 描画域全体が1つのスライダー。押した位置に最も近い月を選び、
+     矢印キーで月を移動する。12等分の帯は見た目の配置だけに使う */
+  .home-chart-plot:focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+
+  .home-cum-cols {
+    @apply pointer-events-none absolute inset-0 flex;
+  }
+
+  .home-cum-col {
+    @apply relative flex h-full min-w-0 flex-1 items-stretch justify-center;
+  }
+
+  /* 丸の横位置は帯の中心。帯(押せる範囲・目盛りの文字)と同じ12等分で、
+     x_percent と一致する */
+  .home-cum-dot {
+    @apply absolute -translate-x-1/2 -translate-y-1/2 rounded-full;
+    left: 50%;
+  }
+
+  /* 今年の丸は塗りの小さな丸(直径 6px)。線と同じ x/y の関数で置く */
+  .home-cum-dot-current {
+    width: 6px;
+    height: 6px;
+    background-color: var(--color-chart-1);
+  }
+
+  /* 前年の丸は白抜きの小さな丸(直径 5px)。面の色で抜き、枠は線と同じ灰 */
+  .home-cum-dot-previous {
+    width: 5px;
+    height: 5px;
+    background-color: var(--color-surface);
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--color-text-muted);
+  }
+
+  /* 今月の丸だけ今の大きい丸のまま(直径 10px) */
+  .home-cum-col[data-current="true"] .home-cum-dot-current {
+    width: 10px;
+    height: 10px;
+  }
+
+  .home-cum-col[data-selected="true"] .home-cum-dot-current {
+    @apply outline-2 outline-offset-2 outline-accent-text;
+  }
+
+  .home-cum-tip {
+    @apply pointer-events-none absolute z-20 hidden w-max rounded-lg border border-border bg-surface px-2.5 py-2 text-cell text-text shadow-elevation-2;
+  }
+
+  .home-cum-tip dt {
+    @apply inline-block;
+  }
+
+  .home-cum-col[data-selected="true"] .home-cum-tip {
+    @apply block;
+  }
+
+  /* 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。縦は点の高さを中心にし
+     (Rust 側で style:top に寄せ済み)、点との間は 8px 空ける */
+  .home-cum-col[data-side="right"] .home-cum-tip {
+    right: auto;
+    bottom: auto;
+    left: calc(50% + 8px);
+    translate: none;
+    transform: translateY(-50%);
+  }
+
+  .home-cum-col[data-side="left"] .home-cum-tip {
+    right: calc(50% + 8px);
+    bottom: auto;
+    left: auto;
+    translate: none;
+    transform: translateY(-50%);
+  }
+
+  /* 読み上げ用の表。幅を 1px に固定し、狭い画面で横スクロールを出さない */
+  .home-cum-table {
+    @apply table-fixed;
+  }
+
+  .home-chart-month-labels {
+    @apply mt-1.5 flex;
+  }
+
+  .home-chart-month-label {
+    @apply block min-w-0 flex-1 text-center text-eyebrow text-text-muted;
+  }
+
+  .home-chart-month-unit {
+    @apply max-sm:hidden;
+  }
+
+  .home-chart-month-label[data-current="true"] {
+    @apply font-bold text-text;
+  }
+
+  .home-chart-month-label[data-current="true"]::after {
+    @apply mx-auto mt-0.5 block h-1 w-1 rounded-full bg-chart-1;
+    content: "";
+  }
+
+  .home-progress {
+    @apply mx-4 mt-1.5 h-2.5 overflow-hidden rounded bg-row-group;
+  }
+
+  .home-progress-fill {
+    @apply h-full rounded bg-chart-1;
+  }
+
+  .home-composition-total {
+    @apply flex items-baseline justify-between gap-3 text-body;
+  }
+
+  .home-composition-rows {
+    @apply m-0 list-none p-0;
+  }
+
+  .home-composition-row {
+    @apply flex min-h-12 items-center gap-3 border-b border-border py-2;
+  }
+
+  .home-composition-row:last-child {
+    @apply border-b-0;
+  }
+
+  /* 内訳の一覧の行頭の色の印。横棒と同じ色・同じ並びにする */
+  .home-composition-name {
+    @apply flex min-w-0 flex-1 items-center gap-2;
+  }
+
+  /* 系列の境目は面の色の隙間にする(gap の下を面と同じ色で透かす) */
+  .home-stacked-bar {
+    @apply flex h-2.5 gap-0.5 overflow-hidden rounded-full bg-surface;
+  }
+}

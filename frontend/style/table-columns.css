@@ -1,0 +1,56 @@
+.receipt-instrument-cell .copyable-name {
+  @apply flex w-fit max-w-full min-w-0 items-start;
+}
+
+.receipt-instrument-cell .copyable-name > span {
+  @apply min-w-0 whitespace-normal break-words line-clamp-2;
+}
+
+.receipt-instrument-cell .copy-icon {
+  @apply mt-0.5 shrink-0;
+}
+
+.receipt-tier-wide {
+  @apply hidden xl:table-cell print:table-cell;
+}
+
+.asset-tier-wider {
+  @apply hidden print:table-cell;
+}
+
+@media (min-width: 1650px) {
+  .asset-tier-wider {
+    display: table-cell;
+  }
+}
+
+/* グループ見出し行の colspan は帯(画面幅)ごとに切り替える */
+.receipt-span-sm {
+  @apply md:hidden print:hidden;
+}
+
+.receipt-span-mid {
+  @apply hidden md:table-cell lg:hidden print:hidden;
+}
+
+.receipt-span-lg {
+  @apply hidden lg:table-cell xl:hidden print:hidden;
+}
+
+.receipt-span-xl {
+  @apply hidden xl:table-cell print:hidden;
+}
+
+.receipt-span-all {
+  @apply hidden print:table-cell;
+}
+
+@media (min-width: 1650px) {
+  .receipt-span-xl {
+    display: none;
+  }
+
+  .receipt-span-all {
+    display: table-cell;
+  }
+}

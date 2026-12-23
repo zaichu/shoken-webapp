@@ -90,7 +90,7 @@ pub fn account_display_name(value: &str) -> &str {
     }
 }
 
-/// 口座区分のバッジ。配色は input.css の --color-badge-* トークンで決まる。
+/// 口座区分のバッジ。配色は tokens.css の --color-badge-* トークンで決まる。
 /// 対応表にない口座名は一般と同じ中立色にする
 #[component]
 #[expect(

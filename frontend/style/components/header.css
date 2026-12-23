@@ -1,0 +1,63 @@
+@layer components {
+  .header-logo {
+    @apply h-7 w-7;
+  }
+
+  .header-wordmark {
+    color: var(--color-design-header-wordmark);
+  }
+
+  .pc-header [class*="bg-gold"][class*="text-brand"],
+  .page-frame-head [class*="bg-gold"][class*="text-brand"] {
+    color: var(--color-header-avatar-text);
+  }
+
+  .pc-header {
+    @apply sticky top-0 z-40 text-design-header-text;
+    background: var(--color-design-header);
+    border-bottom: var(--border-width-1) solid var(--color-border);
+  }
+
+  .pc-nav-link {
+    @apply flex h-14 items-center px-3.5 text-sm text-design-header-muted no-underline transition-colors hover:text-design-header-text;
+  }
+
+  .header-user-name {
+    color: var(--color-design-header-muted);
+  }
+
+  .pc-nav-link[aria-current] {
+    @apply relative font-bold text-design-header-text;
+  }
+
+  .pc-nav-link[aria-current]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.875rem;
+    inset-block-end: 0;
+    border-block-end: 3px solid var(--color-design-header-mark);
+  }
+
+  /* 設定の左目次。押した項目・読んでいる項目だけ aria-current を付ける。
+     基本の並び・余白・文字はここに寄せ、呼び出し側に直書きしない。
+     未選択は 400・選択中は 700 で、選択状態を色だけでなく太さでも示す */
+  .settings-toc-link {
+    @apply flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-label font-normal text-text-deep transition-colors no-underline hover:bg-surface-raised;
+  }
+
+  .settings-toc-link[aria-current="true"] {
+    @apply bg-surface-raised font-bold text-text-deep;
+  }
+
+  /* 一覧ページの本文列。スマホは全幅のまま、PC だけページ枠の余白と最大幅を持つ */
+  .content-gutter {
+    @apply mx-auto w-full;
+  }
+
+  @media (width >= 64rem) {
+    .content-gutter {
+      max-width: var(--container-page);
+      padding-inline: clamp(1rem, 3.5vw, 3rem);
+    }
+  }
+}

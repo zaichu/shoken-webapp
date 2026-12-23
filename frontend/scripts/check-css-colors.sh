@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Rust 側の色の直書きと、Rust の style 属性での色・寸法の指定を検出する。
-# 色は style/input.css の @theme トークン経由(var(--color-*))だけを使い、
+# 色は style/tokens.css の @theme トークン経由(var(--color-*))だけを使い、
 # 16進・rgb/hsl 系の直書きと style 属性での色・寸法は増やさないこと。
-# CSS ファイル側(style/input.css)の宣言は Stylelint が見る。
+# CSS ファイル側(style/)の宣言は Stylelint が見る。
 # 既存の違反は css-color-baseline.txt(検査種別・ファイル・件数)で許し、
 # 新しい違反(基準超え)だけを落とす。基準は減る方向にだけ変える。
 # 使い方: frontend/ で `bash scripts/check-css-colors.sh`

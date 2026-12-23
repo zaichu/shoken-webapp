@@ -119,21 +119,22 @@ src/
 - `aria-*` の真偽値は `"true"`/`"false"` 文字列で出す(bool のまま置かない)
 - タブの `aria-controls` は読み込み中も実在する要素を指す(非選択タブのパネルは `hidden` で出す)
 - 読み込み中・失敗・CSV 結果は `role="status"`/`role="alert"` と `aria-live` で伝え、操作中は `aria-busy` を付ける
-- `prefers-reduced-motion` ではアニメーションを止める(`style/input.css` のメディアクエリ)
+- `prefers-reduced-motion` ではアニメーションを止める(`style/reduced-motion.css` のメディアクエリ)
 - プラスは緑、マイナスは赤、0 は色なし。符号も表示し、色だけに頼らない。文字色は AA コントラストを満たすものだけ使う
 - 直せない違反は除外リストに Issue 番号付きで載せる(今はなし)
 
 ## CSS
 
 `style/input.css` を Trunk の pre_build フックで `style/output.css` に生成し、`index.html` から読み込みます。生成物は Git 管理外です。
+`input.css` は読み込みの並びだけを持ちます。後に読むファイルほど優先されるので、並びは変えません。トークンは `tokens.css`、画面と部品の見た目は `components/`、層の外の指定は `table-columns.css`・`print-and-overrides.css` にあります。
 
 ### 色・値はトークンとコンポーネントで再利用する
 
-- 色・影・角丸・幅は `style/input.css` の `@theme` に意味で名前を付けたトークンで使う: 面 `surface`・文字 `text`・プラス `positive`・マイナス `negative`・アクセント `accent`・情報 `info`・口座札 `badge-*`・図 `chart-*`、余白 `space-*`、文字の大きさ `text-eyebrow`・`text-cell`・`text-summary-*`、角丸 `radius-note` と `rounded-xl`・`rounded-lg`・`rounded-full`、影 `shadow-elevation-*`・`shadow-card`・`shadow-header` など。選び方は `docs/design/mobile-ui-rules.md` のトークン表が正本
-- 生のパレット(`slate-500`・`amber-50`・`red-700` など色名+番号)と白・黒の直書き(`bg-white`・`text-black` など)、任意値(`shadow-[...]`・`text-[10px]`・`min-h-[44px]` など `[...]` 指定)を `src/` のクラスに直書きしない。同じ見た目が必要ならトークンを追加するか、`ui/` か `input.css` の `@layer components` の部品(`.panel-card`・`.empty-state`・`.page-tab`・`.security-code-link` など)を使う
+- 色・影・角丸・幅は `style/tokens.css` の `@theme` に意味で名前を付けたトークンで使う: 面 `surface`・文字 `text`・プラス `positive`・マイナス `negative`・アクセント `accent`・情報 `info`・口座札 `badge-*`・図 `chart-*`、余白 `space-*`、文字の大きさ `text-eyebrow`・`text-cell`・`text-summary-*`、角丸 `radius-note` と `rounded-xl`・`rounded-lg`・`rounded-full`、影 `shadow-elevation-*`・`shadow-card`・`shadow-header` など。選び方は `docs/design/mobile-ui-rules.md` のトークン表が正本
+- 生のパレット(`slate-500`・`amber-50`・`red-700` など色名+番号)と白・黒の直書き(`bg-white`・`text-black` など)、任意値(`shadow-[...]`・`text-[10px]`・`min-h-[44px]` など `[...]` 指定)を `src/` のクラスに直書きしない。同じ見た目が必要ならトークンを追加するか、`ui/` か `style/components/` の `@layer components` の部品(`.panel-card`・`.empty-state`・`.page-tab`・`.security-code-link` など)を使う
 - `@apply` は `@layer base` と、コンポーネント化できない最小限にとどめる
 - 1つのクラス内で同じプロパティを二度指定しない(打ち消し合う指定は効いている方だけ残す)
-- `npm run check:css`が検査する。`style/input.css` の宣言の色・文字の大きさ・余白の直書きは Stylelint(`.stylelintrc.json` の許可リスト・行単位の無効化に理由付きで載せる)が検出し、CI(`frontend.yml`)でも実行する。Rust 側(`src/` のクラス文字列の生パレット・旧トークン・白黒直書き・任意値・`text-*`・16進色・`style:`)は `check-css-tokens.sh`(続けて `check-ui-primitives.sh`・`check-css-colors.sh` を実行)が baseline 付きで検出する
+- `npm run check:css`が検査する。`style/` の宣言の色・文字の大きさ・余白の直書きは Stylelint(`.stylelintrc.json` の許可リスト・行単位の無効化に理由付きで載せる)が検出し、CI(`frontend.yml`)でも実行する。Rust 側(`src/` のクラス文字列の生パレット・旧トークン・白黒直書き・任意値・`text-*`・16進色・`style:`)は `check-css-tokens.sh`(続けて `check-ui-primitives.sh`・`check-css-colors.sh` を実行)が baseline 付きで検出する
 - 同じ検査で `scripts/check-ui-primitives.sh` も動き、`features/` での `<button>`/`<select>` の直書き、コンポーネントクラスの直書き、カードに相当するユーティリティの組み合わせ(`rounded-*`+`border`+`bg-surface`)、`aria-expanded` を持つ独自の開閉要素を落とす。違反が出たら下の画面部品を使う
 
 ### 画面の基本部品(`src/ui/`)

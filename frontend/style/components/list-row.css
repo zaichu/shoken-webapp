@@ -1,0 +1,109 @@
+@layer components {
+  .asset-list-surface {
+    /* overflow-clip はスクロールコンテナを作らないため、中の見出しの sticky が
+       main のスクロールに追従する */
+    @apply overflow-clip bg-surface lg:rounded-lg lg:border lg:border-border;
+  }
+
+  /* 資産管理・取引明細・ホームの配当入金で共通の2行の行。
+     1行目=名前(左、折り返して全文)・主役の金額(右、折り返さない・桁そろえ)。
+     2行目=左に小さく補助色で日付・コード・口座など、右に補助の金額。
+     PCの表は変えない(スマホのリスト専用) */
+  .list-row {
+    @apply flex min-w-0 flex-col gap-y-0.5;
+  }
+
+  .list-row-main {
+    @apply flex min-w-0 items-baseline justify-between gap-3;
+  }
+
+  .list-row-name {
+    @apply min-w-0 flex-1 break-words text-base font-bold text-text-deep;
+  }
+
+  .list-row-primary {
+    @apply shrink-0 whitespace-nowrap text-right text-base font-bold tabular-nums;
+  }
+
+  .list-row-sub {
+    @apply flex min-w-0 items-baseline justify-between gap-3 text-label;
+  }
+
+  .list-row-meta {
+    @apply min-w-0 flex-1 break-words text-text-muted;
+  }
+
+  .list-row-secondary {
+    @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
+  }
+
+  /* 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
+     率の枠は一覧で一番長い率が入る固定幅にして行をまたいで縦にそろえる */
+  .pnl-pair {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: var(--space-note);
+    max-width: 100%;
+  }
+
+  .pnl-rate {
+    display: inline-block;
+    text-align: right;
+  }
+
+  /* 一覧で一番長い率を全行で共有する枠(中身の最長で幅が決まる) */
+  .pnl-rate-shared {
+    display: inline-grid;
+  }
+
+  .pnl-rate-shared > * {
+    grid-area: 1 / 1;
+  }
+
+  /* 幅決めの最長率。見せず・読み上げず・選択させない */
+  .pnl-sizer {
+    visibility: hidden;
+    user-select: none;
+  }
+
+  .pnl-rate-value {
+    justify-self: end;
+  }
+
+  .list-row-item {
+    @apply border-b border-border-strong list-none;
+  }
+
+  .list-row-action,
+  .list-row-action-static {
+    @apply block w-full px-4 py-3 no-underline text-text-deep;
+  }
+
+  .list-row-action:hover,
+  .list-row-action:active {
+    @apply bg-surface-sunken;
+  }
+
+  .list-row-action:focus-visible,
+  .list-row-action-static:focus-visible {
+    @apply outline-2 -outline-offset-2 outline-ink;
+  }
+
+  /* 一覧のグループ見出しの正本。月の見出しなどは `ListGroupHeader` と
+     このクラスに寄せ、アクセントの左線・`bg-row-group` をここで持つ。
+     表のグループ行(`receipts-table-group-label`)も同じトークンを使う */
+  .list-group-header {
+    @apply flex items-center justify-between gap-2 px-4 bg-row-group border-b border-border-strong;
+    min-height: 44px;
+    border-left: 3px solid var(--color-accent);
+  }
+
+  .list-group-title {
+    @apply text-sm font-bold text-text-deep;
+  }
+
+  .list-group-summary {
+    @apply text-xs whitespace-nowrap text-text-deep tabular-nums;
+  }
+}

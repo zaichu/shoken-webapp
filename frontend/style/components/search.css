@@ -1,0 +1,50 @@
+@layer components {
+  .active-condition-chip {
+    @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep;
+  }
+
+  /* 検索欄(銘柄検索・資産管理・取引明細で共有)。
+     虫眼鏡アイコン・入力欄・実行ボタン・条件タグを1つの面にまとめる */
+  .search-field {
+    @apply flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-surface p-1.5 focus-within:border-accent-strong focus-within:ring-2 focus-within:ring-accent-bright/20;
+  }
+
+  /* PC の検索欄の置き場所(小窓の座標の基準にする) */
+  .pc-search-area {
+    @apply relative;
+  }
+
+  .search-field-input {
+    /* iPhone Safari は 16px 未満の入力欄でフォーカス時に自動ズームする。
+       下部操作帯は lg 未満で出続けるため、16px のまま lg まで保つ */
+    @apply block h-11 min-w-0 flex-1 rounded-md border-0 bg-surface px-2 text-base font-normal text-ink shadow-none placeholder:text-text-soft focus:outline-none lg:h-9 lg:text-sm;
+  }
+
+  .receipts-search-count {
+    @apply shrink-0 whitespace-nowrap px-1 text-label tabular-nums text-text-soft;
+  }
+
+  .receipts-search-clear {
+    @apply inline-flex min-h-11 shrink-0 items-center px-1.5 text-label font-bold text-info hover:text-info-deep disabled:text-text-soft lg:min-h-8;
+  }
+
+  /* 検索欄のすぐ下に常設する「条件を足す」。押すと小窓(PC)/シート(スマホ)を出す */
+  .add-condition-row {
+    @apply relative flex flex-wrap items-center gap-1.5;
+    margin-top: var(--space-condition);
+  }
+
+  .add-condition-label {
+    @apply text-label text-text-soft;
+  }
+
+  .add-condition-button {
+    @apply inline-flex min-h-11 items-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 text-label font-bold text-text transition-colors hover:bg-surface-sunken;
+  }
+
+  @media (width < 64rem) {
+    .add-condition-row .add-condition-button {
+      @apply flex-1 justify-center;
+    }
+  }
+}

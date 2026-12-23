@@ -1,0 +1,201 @@
+@theme {
+  --color-design-header: var(--color-white);
+  --color-design-header-text: #111827;
+  --color-design-header-muted: #4b5563;
+  --color-header-avatar-text: var(--color-white);
+  --color-design-header-border: #767f8a;
+  --color-design-page-title: #111827;
+  --color-design-header-mark: var(--color-accent);
+  --color-design-header-logo: var(--color-page);
+  --color-design-header-logo-mark: #767f8a;
+  --color-design-header-wordmark: #111827;
+  --color-page: #f3f5f8;
+  --color-surface: var(--color-white);
+  --color-surface-sunken: #f9fafb;
+  --color-surface-raised: #f8f9fb;
+  --color-segment: #e9ebef;
+  --color-row-group: #eef2f8;
+
+  /* ブランド色はヘッダーと主操作、アクセント色は選択状態とリンクに使う */
+  --color-brand: #0f2a4a;
+  --color-brand-deep: #0b1f38;
+  --color-brand-border: #3b5675;
+  --color-brand-muted: #c9d3e1;
+  /* 面の上に置くブランド色の文字。ダークでは brand(紺塗りに使う)を残せないため別トークンにする */
+  --color-brand-text: var(--color-brand);
+  --color-gold: #f2b33d;
+  --color-border-link: #d5dce6;
+  --color-band: #fff8e6;
+  --color-band-border: #f5dfa6;
+  --color-warn-ink: #92400e;
+  --color-nisa-soft: #fef3c7;
+  --color-fill: var(--color-slate-200);
+  --color-fill-strong: var(--color-slate-400);
+  --color-scrollbar-track: #e5e7eb;
+  --color-scrollbar-thumb: #94a3b8;
+  --color-scrollbar-thumb-hover: #64748b;
+
+  --color-night: #111827;
+  --color-night-soft: var(--color-slate-700);
+  --color-scrim: var(--color-black);
+
+  --color-ink: #0f172a;
+  --color-ink-hover: #1e293b;
+  --color-text: #111827;
+  --color-text-deep: #111827;
+  --color-text-strong: #111827;
+  --color-text-soft: #4b5563;
+  --color-text-muted: #5f6b7a;
+  --color-text-subtle: #5f6b7a;
+  --color-text-quiet: #5f6b7a;
+  --color-text-faint: #9ca3af;
+  --color-text-inverse: var(--color-white);
+  --color-text-inverse-muted: var(--color-slate-300);
+
+  --color-close: var(--color-gray-500);
+  --color-close-hover: var(--color-gray-700);
+  --color-icon: var(--color-gray-400);
+  --color-icon-hover: var(--color-gray-600);
+
+  --color-border: #d1d5db;
+  --color-border-faint: #e5e7eb;
+  --color-border-subtle: #e5e7eb;
+  --color-border-strong: #767f8a;
+  --color-border-xstrong: #767f8a;
+  --color-border-bold: #767f8a;
+
+  --color-negative: #c0362c;
+  --color-negative-vivid: #c0362c;
+  --color-negative-strong: #9f2d25;
+  --color-negative-soft: #fdecea;
+  --color-negative-border: #f1c7c3;
+
+  --color-positive: #0b7a4b;
+  --color-positive-strong: #0b7a4b;
+  --color-positive-vivid: #0b7a4b;
+  --color-positive-soft: #e7f6ee;
+  --color-positive-softer: #dcf5e9;
+  --color-positive-border: #b9e7d1;
+
+  --color-accent: #1d4ed8;
+  --color-accent-bright: #1d4ed8;
+  --color-accent-ring: #1d4ed8;
+  --color-accent-strong: #1e40af;
+  --color-accent-vivid: #1e40af;
+  --color-accent-text: #1e40af;
+  --color-accent-text-soft: #1e40af;
+  --color-accent-soft: #eff4ff;
+  --color-accent-softer: #e4ecff;
+  --color-accent-border: #8ba9ef;
+  --color-accent-border-strong: #1d4ed8;
+  --color-avatar: #1d4ed8;
+  --color-avatar-ink: #fff;
+
+  --color-info: #1d4ed8;
+  --color-info-strong: #1e3a8a;
+  --color-info-deep: #1e3a8a;
+  --color-info-soft: #eff4ff;
+  --color-info-border: #a9bff4;
+  --color-info-focus: #1d4ed8;
+
+  /* 口座区分の札(特定・一般・NISA系・旧NISA)。bg/text/border の3つで1組 */
+  --color-badge-specific: transparent;
+  --color-badge-specific-text: #5f6b7a;
+  --color-badge-specific-border: #9ca3af;
+  --color-badge-general: transparent;
+  --color-badge-general-text: #5f6b7a;
+  --color-badge-general-border: #9ca3af;
+  --color-badge-nisa: transparent;
+  --color-badge-nisa-text: #5f6b7a;
+  --color-badge-nisa-border: #9ca3af;
+  --color-badge-old-nisa: transparent;
+  --color-badge-old-nisa-text: #5f6b7a;
+  --color-badge-old-nisa-border: #9ca3af;
+
+  /* グラフの系列色は面・部品の色と別に持ち、商品・口座ごとに固定で割り当てる。
+     前年の棒は系列ではなく比較の基準として落ち着いた色にする */
+  --color-chart-1: #2a78d6;
+  --color-chart-2: #eb6834;
+  --color-chart-3: #6250d6;
+  --color-chart-4: #1baf7a;
+  --color-chart-5: #eda100;
+  --color-chart-6: #e87ba4;
+  --color-chart-previous: var(--color-chart-1);
+
+  --shadow-elevation-1: 0 12px 34px -30px rgba(15, 23, 42, 0.85);
+  --shadow-elevation-2: 0 16px 44px -36px rgba(15, 23, 42, 0.9);
+  --shadow-card: 0 14px 38px -32px rgba(15, 23, 42, 0.85);
+  --shadow-card-hover: 0 18px 40px -32px rgba(15, 23, 42, 0.85);
+  --shadow-header: 0 18px 44px -34px rgba(15, 23, 42, 0.95);
+  /* 下から出るシートの上端の影(下地の明細との境目用) */
+  --shadow-sheet-up: 0 -16px 40px -22px rgba(15, 23, 42, 0.55);
+  --shadow-edge-lit: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  /* 選択状態のインジケータはテーマ共通で accent の色相に統一する */
+  --shadow-edge-accent: inset 0 3px 0 var(--color-accent);
+  --shadow-edge-brand: inset 0 -3px 0 color-mix(in srgb, var(--color-gold) 38%, transparent);
+
+  --radius-note: 1.35rem;
+
+  /* ページの骨格の余白。見出し行・タブ行・帯・注記・検索・条件・表の間隔を
+     1セットのトークンで決め、資産管理・取引明細で同じ値を使う。
+     PC の値は変えない。スマホだけ別値が必要な箇所は -mobile 側を使う */
+  --space-tabs: 0.75rem;
+  --space-tabs-mobile: 1rem;
+  --space-summary: 0.75rem;
+  --space-note: 0.25rem;
+  --space-search: 0.75rem;
+  --space-search-mobile: 0.5rem;
+  --space-condition: 0.5rem;
+  --space-table: 0.75rem;
+  --space-page: 1rem;
+  --space-card: 1rem;
+  --space-row: 3.5rem;
+  --space-row-compact: 3.25rem;
+  --space-tap: 2.75rem;
+
+  --text-eyebrow: 0.75rem;
+  --text-cell: 0.75rem;
+  --text-body: 0.9375rem;
+  --text-label: 0.8125rem;
+  --text-heading: 1.0625rem;
+  --text-subhero: 1.125rem;
+  /* ページ名(h1)。カード見出しより一目で大きいと分かる段にする */
+  --text-page-title: 1.375rem;
+
+  /* 集計帯の金額の段。主は1つだけ、従はすべて同じ大きさにする。
+     PC は主 32px・従 24px、スマホは主 30px・従 16px */
+  --text-summary-primary: 2rem;
+  --text-summary-secondary: 1.5rem;
+  --text-summary-primary-compact: 1rem;
+  --text-summary-secondary-compact: 1rem;
+
+  --container-wide: 1680px;
+  /* 上部ヘッダーと本文の端をそろえる共通の本文幅(page-gutter / content-gutter) */
+  --container-page: 90rem;
+  --container-intro: 72rem;
+  --container-intro-hero-image: 25.625rem;
+  --gutter-intro: clamp(1.5rem, 5vw, 4rem);
+  --space-intro-section: 4.5rem;
+  --space-intro-section-mobile: 2.75rem;
+  --space-intro-hero-top: 1.75rem;
+  --space-intro-hero-bottom: 3rem;
+  --space-intro-hero-top-mobile: 1.125rem;
+  --space-intro-hero-bottom-mobile: 1.625rem;
+  --space-intro-hero-gap: clamp(1.5rem, 4vw, 3.25rem);
+  --space-intro-hero-mobile-gap: 1.125rem;
+  --space-intro-feature-gap: clamp(1.5rem, 5vw, 4.5rem);
+  --space-intro-feature-mobile-gap: 1.125rem;
+  --space-intro-hero-frame: 0.625rem;
+  --text-intro-hero: clamp(1.75rem, 3.45vw, 2.875rem);
+  --text-intro-hero-narrow: 1.4375rem;
+  --text-intro-feature: clamp(1.5rem, 3vw, 2.5rem);
+  --text-login-brand: 1.625rem;
+  --text-login-brand-mobile: 1.375rem;
+  --space-login-brand-mark-mobile: 2.625rem;
+  --leading-intro: 1.7;
+
+  /* stylelint-disable-next-line value-keyword-case -- 書体の固有名詞の表記のため */
+  --font-sans: 'Noto Sans JP', 'Yu Gothic', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+  /* 金額・率の数字と記号。範囲外の文字は Noto に落ちる */
+  --font-numerals: 'Shoken Numerals', var(--font-sans);
+}

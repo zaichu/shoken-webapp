@@ -4,18 +4,18 @@
 # data-testid/testid のみの一致は未使用と数える。
 # 使い方: frontend/ で `bash scripts/check-css-unused.sh`
 set -euo pipefail
-shopt -s globstar nullglob
+shopt -s extglob globstar nullglob
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 SCRIPT_PATH="$SCRIPT_DIR/$(basename "$0")"
 cd "$SCRIPT_DIR/.."
 
-CSS_FILE="style/input.css"
+CSS_FILES=(style/!(input|output).css style/components/*.css)
 RS_FILES=(src/**/*.rs)
 
 # 引数があるときは自己テスト用の指定として扱う(第1引数=CSS、第2引数以降=Rust)
 if [ "$#" -gt 0 ]; then
-  CSS_FILE="$1"
+  CSS_FILES=("$1")
   shift
   RS_FILES=("$@")
 fi
@@ -69,14 +69,12 @@ strip_rs_comments() {
 }
 
 check_unused() {
-  local css="$1"
-  shift
   local defined corpus tmp_corpus
   tmp_corpus=$(mktemp)
   for file in "$@"; do
     strip_rs_comments <"$file" | strip_testids >>"$tmp_corpus"
   done
-  defined=$(strip_css_comments <"$css" | strip_urls | grep -oE '\.[a-z][a-z0-9_-]*' | sed 's/^\.//' | sort -u)
+  defined=$(cat "${CSS_FILES[@]}" | strip_css_comments | strip_urls | grep -oE '\.[a-z][a-z0-9_-]*' | sed 's/^\.//' | sort -u)
   local fail=0 class
   for class in $defined; do
     if grep -Eq "$TEST_BACKED" <<<"$class"; then
@@ -95,7 +93,7 @@ check_unused() {
 }
 
 if [ "$#" -eq 0 ]; then
-  check_unused "$CSS_FILE" "${RS_FILES[@]}"
+  check_unused "${RS_FILES[@]}"
   status=$?
   [ "$status" -ne 0 ] && exit "$status"
 
@@ -156,4 +154,4 @@ EOF
   exit 0
 fi
 
-check_unused "$CSS_FILE" "${RS_FILES[@]}"
+check_unused "${RS_FILES[@]}"

@@ -1,0 +1,169 @@
+@layer components {
+  .asset-table {
+    @apply w-full border-collapse text-sm;
+  }
+
+  .asset-table thead {
+    @apply bg-surface;
+  }
+
+  /* 見出しは上部ヘッダー(h-14)の下に固定する */
+  .asset-table thead th {
+    @apply sticky top-14 z-10 bg-surface-sunken;
+  }
+
+  .asset-table th {
+    @apply whitespace-nowrap;
+  }
+
+  .asset-table tbody tr {
+    @apply border-t border-border-faint;
+  }
+
+  .asset-table tbody tr:hover {
+    @apply bg-surface-sunken;
+  }
+
+  .asset-table td {
+    @apply whitespace-nowrap py-2.5 text-text;
+  }
+
+  /* 資産管理の表の値なし表示(対象外・取得できません・未設定・無配)。
+     数字列でも折り返し、表の横スクロールを出さない。数字(Amount)は折り返さない */
+  .asset-table td .asset-marker {
+    @apply break-words font-normal;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 表は1行1段。名前列は残り幅を使うが、広い画面で独占しないよう上限を付ける
+     (全文はセルの title)。他列は nowrap なので先に幅を取り、
+     残り幅は名前列が使うが 30em を上限としてそれ以上は広げない */
+  .asset-table td.asset-name-cell {
+    @apply truncate;
+    width: 30em;
+    max-width: 30em;
+  }
+
+  /* 列が多い表(国内株式)は名前列を狭めて、右の列まで枠に収める。
+     年間予想配当の列見出しが「年間配当」4字から「年間予想配当」6字に
+     広がった分(1280 で約15pxはみ出す)、名前列の上限を詰める */
+  .asset-table td.asset-name-cell-narrow {
+    width: 16.5em;
+    max-width: 16.5em;
+  }
+
+  /* ログイン履歴の表。asset-table を土台に、長いブラウザ名は折り返して
+     横スクロールを出さない(日時・結果・場所は折り返さない) */
+  .login-history-table th,
+  .login-history-table td {
+    @apply px-2.5 text-left;
+  }
+
+  .login-history-table td {
+    @apply whitespace-normal break-words;
+  }
+
+  .login-history-table td.login-history-datetime,
+  .login-history-table td.login-history-result,
+  .login-history-table td.login-history-place {
+    @apply whitespace-nowrap;
+  }
+
+  .login-history-table td.login-history-agent {
+    min-width: 0;
+    overflow-wrap: break-word;
+    word-break: keep-all;
+  }
+
+  /* ブラウザ名は縮めず2行目全体に送り、単語の途中では割らない */
+  .login-history-compact .list-row-name {
+    @apply whitespace-nowrap;
+  }
+
+  .login-history-compact .list-row-sub {
+    flex-wrap: wrap;
+  }
+
+  .login-history-compact .list-row-meta {
+    @apply flex-none whitespace-nowrap;
+  }
+
+  .login-history-compact .list-row-secondary {
+    @apply flex-auto text-right;
+    white-space: normal;
+    overflow-wrap: break-word;
+    word-break: keep-all;
+  }
+
+  @media screen and (min-width: 1024px) and (max-width: 1279px) {
+    /* 名前列で率の固定枠分を吸収し1024pxに収める(省略より金額列優先) */
+    .asset-table td.asset-name-cell {
+      min-width: 8.5em;
+      max-width: 0;
+    }
+    /* 投資信託の表は年間予想分配金の列がある分、名前列をさらに詰める。
+       国内株式の表には触らない(別タブの id で絞る) */
+    #assetbalance-fund-list .asset-table td.asset-name-cell-narrow {
+      min-width: 7em;
+    }
+  }
+
+  /* 最終列がカードの縁に触れないよう右側だけ余白を残す */
+  .asset-table th:last-child,
+  .asset-table td:last-child {
+    @apply pr-4;
+  }
+
+  .asset-panel {
+    @apply bg-surface;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .holding-tiles {
+    @apply grid grid-cols-2 gap-2 lg:gap-3 lg:grid-cols-4;
+  }
+
+  .holding-tile {
+    @apply flex min-h-16 flex-col justify-center rounded-xl border border-border bg-surface px-4 py-3;
+  }
+
+  .holding-tile-wide {
+    @apply col-span-2;
+  }
+
+  .holding-tile-label {
+    @apply text-xs font-bold text-text-muted;
+  }
+
+  .holding-tile-value {
+    @apply mt-1 font-bold break-words tabular-nums text-text-deep;
+  }
+
+  .holding-tile-wide .holding-tile-value {
+    @apply text-xl;
+  }
+
+  .asset-panel-padded {
+    @apply bg-surface border border-border rounded-lg p-6;
+  }
+
+  .asset-th-sort {
+    @apply min-h-6 p-0;
+    text-align: inherit;
+  }
+
+  .asset-th-sort[aria-pressed="true"] {
+    @apply font-bold text-text-deep;
+  }
+
+  /* 並べ替えの矢印は幅を固定して常に確保する。矢印の有無で文字が動くと、
+     並べ替えのたびに見出しの文字がずれて列の境目が読めなくなる */
+  .asset-sort-arrow {
+    @apply font-bold text-accent;
+    display: inline-block;
+    width: 1.5em;
+    text-align: center;
+  }
+}

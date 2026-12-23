@@ -1,0 +1,51 @@
+@media print {
+  @page {
+    margin: 10mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .receipt-instrument-cell .copyable-name > span {
+    display: inline;
+    overflow: visible;
+    -webkit-line-clamp: unset;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* 狭い幅で印刷するときも compact 表を出す */
+  .receipts-table {
+    width: 100%;
+    max-width: 100%;
+    table-layout: auto;
+    font-size: 9px;
+    line-height: 1.25;
+  }
+
+  .receipts-table th,
+  .receipts-table td {
+    padding: 2px !important;
+  }
+}
+
+/* utilities 層の指定に勝つよう層の外に置く */
+[hidden] {
+  display: none !important;
+}
+
+/* variant の utilities に勝つため層の外に置く([hidden] と同じ) */
+button.mobile-sort-entry {
+  @apply h-12 min-h-12 rounded-lg border-border-strong px-3 py-2 text-base;
+}
+
+@media print {
+  .app-shell {
+    height: auto;
+  }
+
+  .app-scroll {
+    overflow: visible;
+  }
+}
