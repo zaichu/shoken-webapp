@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, paginated } from '../support/test';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -95,6 +95,83 @@ async function setupMocks(page: Page) {
     );
   });
 }
+
+test('投信の初回取得失敗時は一覧の代わりに再試行を出し、成功後に一覧を表示する', async ({ page }) => {
+  await setupMocks(page);
+  let failed = true;
+  await page.route(ROUTES.fundBalances, (route) =>
+    failed ? route.abort() : route.fulfill(json(paginated(FUND_ROWS))),
+  );
+  await page.goto('/assetbalance');
+  const error = page.getByTestId('list-load-error');
+  await expect(error.getByRole('alert')).toBeVisible();
+  await expect(page.getByTestId('asset-portfolio-summary')).toBeHidden();
+  failed = false;
+  await error.getByRole('button').click();
+  await expect(page.getByTestId('asset-merged-table').locator('tbody tr')).toHaveCount(2);
+  await expect(error).toBeHidden();
+});
+
+test('同名投信の分配金を口座別に表示し、絞り込み後の合計に反映する', async ({ page }) => {
+  await setupMocks(page);
+  const funds = FUND_ROWS.map((row) => ({ ...row, fund_name: FUND_ROWS[0].fund_name }));
+  await page.route(ROUTES.fundBalances, (route) => route.fulfill(json(paginated(funds))));
+  await page.route(/\/api\/v1\/dividends\?/, (route) => {
+    const date = new URL(route.request().url()).searchParams.get('date_to');
+    const rows = funds.map((fund, index) => ({
+      id: fund.id,
+      settlement_date: date,
+      product: '投資信託',
+      account: fund.account,
+      security_name: fund.fund_name,
+      security_code: '',
+      shares: 1,
+      unit_price: 1,
+      dividends_before_tax: index === 0 ? 5000 : 2000,
+      taxes: 0,
+      net_amount_received: index === 0 ? 5000 : 2000,
+      created_at: fund.created_at,
+    }));
+    return route.fulfill(json(paginated(rows)));
+  });
+  await page.goto('/assetbalance?tab=fund');
+  const table = page.getByTestId('asset-fund-table');
+  await expect(table.getByRole('row', { name: /特定/ })).toContainText('5,000');
+  await expect(table.getByRole('row', { name: /NISA/ })).toContainText('2,000');
+  for (const tab of ['fund', 'all']) {
+    await page.getByTestId(`asset-kind-tab-${tab}`).click();
+    const summary = page.getByTestId('portfolio-kpi-grid');
+    await expect(summary).toContainText('7,000');
+    await page.getByTestId('asset-condition-account').click();
+    await page.getByRole('button', { name: 'NISA' }).click();
+    await expect(summary).toContainText('2,000');
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('評価損益の設定を両タブに反映し、手動の並べ替えをタブごとに保持する', async ({ page }) => {
+  await setupMocks(page);
+  await page.route(ROUTES.fundBalances, (route) =>
+    route.fulfill(json(paginated([{ ...FUND_ROWS[0], profit_loss: -1000 }, FUND_ROWS[1]]))),
+  );
+  await page.addInitScript(() => localStorage.setItem('setting_asset_sort', 'profit_loss:asc'));
+  await page.goto('/assetbalance');
+  const all = page.getByTestId('asset-merged-table');
+  const funds = page.getByTestId('asset-fund-table');
+  for (const table of [all, funds]) {
+    if (table === funds) await page.getByTestId('asset-kind-tab-fund').click();
+    const column = table.getByRole('columnheader', { name: /評価損益/ });
+    await expect(column).toHaveAttribute('aria-sort', 'ascending');
+    await expect(table.locator('tbody tr').first()).toContainText(FUND_ROWS[0].fund_name);
+  }
+  const shares = funds.getByRole('columnheader', { name: /保有口数/ });
+  await shares.getByRole('button').click();
+  await expect(funds.locator('tbody tr').first()).toContainText(FUND_ROWS[1].fund_name);
+  await page.getByTestId('asset-kind-tab-all').click();
+  await expect(all.getByRole('columnheader', { name: /評価損益/ })).toHaveAttribute('aria-sort', 'ascending');
+  await page.getByTestId('asset-kind-tab-fund').click();
+  await expect(shares).toHaveAttribute('aria-sort', 'descending');
+});
 
 test('PC: 「条件を足す」の小窓はどのボタンでもその行のすぐ下に出る', async ({
   page,

@@ -196,8 +196,8 @@ fn initial_estimates_publish_only_when_no_holdings() {
     use rust_decimal::Decimal;
     let fund = |total: Decimal| dividend_per_share::FundDistributions {
         total,
-        by_name: [(
-            crate::features::asset_balance::normalize_display_name("架空ファンド"),
+        by_account: [(
+            dividend_per_share::fund_distribution_key("架空ファンド", "特定").unwrap(),
             Decimal::from(7_000),
         )]
         .into_iter()
@@ -210,8 +210,8 @@ fn initial_estimates_publish_only_when_no_holdings() {
     let maps = initial_estimates_publish(true, &fund(Decimal::from(7_000)))
         .expect("保有なしは投信分で確定させる");
     assert!(maps.responded);
-    assert_eq!(maps.fund_distributions, Decimal::from(7_000));
-    assert_eq!(maps.fund_by_name.len(), 1);
+    assert_eq!(maps.fund_distributions.total, Decimal::from(7_000));
+    assert_eq!(maps.fund_distributions.by_account.len(), 1);
     assert!(maps.per_share.is_empty());
 }
 
@@ -222,15 +222,18 @@ fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
     let displayed = (
         generation,
         Fetched::Loaded(DividendMaps {
-            fund_distributions: Decimal::from(7_000),
+            fund_distributions: crate::features::dividend_per_share::FundDistributions {
+                total: Decimal::from(7_000),
+                ..Default::default()
+            },
             responded: true,
             ..DividendMaps::default()
         }),
     );
     let some_fund = || dividend_per_share::FundDistributions {
         total: Decimal::from(7_000),
-        by_name: [(
-            crate::features::asset_balance::normalize_display_name("架空ファンド"),
+        by_account: [(
+            dividend_per_share::fund_distribution_key("架空ファンド", "特定").unwrap(),
             Decimal::from(7_000),
         )]
         .into_iter()
@@ -253,7 +256,7 @@ fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
         settled
             .1
             .loaded()
-            .is_some_and(|maps| !maps.fund_distributions.is_zero())
+            .is_some_and(|maps| !maps.fund_distributions.total.is_zero())
     );
     let failed = settle_estimates_failure(None, generation, &no_fund())
         .expect("初回で両方なければ失敗として書く");

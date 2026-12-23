@@ -101,6 +101,7 @@ async function mockEmptyLists(page: Page) {
   await page.route(ROUTES.domesticStocks, (route) => route.fulfill(json(EMPTY_PAGE)));
   await page.route(ROUTES.mutualfunds, (route) => route.fulfill(json(EMPTY_PAGE)));
   await page.route(ROUTES.assetBalances, (route) => route.fulfill(json(EMPTY_PAGE)));
+  await page.route(ROUTES.fundBalances, (route) => route.fulfill(json(EMPTY_PAGE)));
   await page.route(ROUTES.stock, (route) => route.fulfill(json([])));
   await page.route(ROUTES.dividendPerShare, (route) => route.fulfill(json({ items: [] })));
 }

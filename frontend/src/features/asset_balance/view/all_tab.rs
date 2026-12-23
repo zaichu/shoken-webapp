@@ -14,7 +14,7 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store;
-use crate::features::asset_balance::store::csv::ResolvedFundBalance;
+use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use leptos::prelude::*;
@@ -92,10 +92,13 @@ fn matched_summary_tags(
     unfiltered: bool,
 ) -> Vec<SummaryTag> {
     let distributions = if unfiltered {
-        dividends.fund_distributions
+        dividends.fund_distributions.total
     } else {
         summary::filtered_fund_distributions(
-            matched.funds.iter().map(|row| row.fund_name.clone()),
+            matched
+                .funds
+                .iter()
+                .map(|row| (row.fund_name.as_str(), row.account.as_str())),
             dividends,
         )
     };
@@ -213,7 +216,7 @@ pub(super) fn AllContent(
                 sort_options=&FundSortKey::MERGED
                 key_label=FundSortKey::label
                 key_value=FundSortKey::value
-                key_from_value=FundSortKey::from_value
+                key_from_value=|value| FundSortKey::MERGED.into_iter().find(|key| key.value() == value)
                 sort_key=sort_key
                 sort_order=sort_order
             />

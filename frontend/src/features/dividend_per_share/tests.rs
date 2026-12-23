@@ -2,7 +2,7 @@ use super::*;
 use crate::testing;
 
 #[test]
-fn fund_receipts_add_to_stocks_by_settlement_date_and_security() {
+fn fund_receipts_add_to_stocks_by_settlement_date() {
     let row = |code, product, date, gross| {
         serde_json::from_value(serde_json::json!({
             "id": "00000000-0000-0000-0000-000000000001", "product": product,
@@ -21,16 +21,14 @@ fn fund_receipts_add_to_stocks_by_settlement_date_and_security() {
         row("9901", "投資信託", "2026-11-29", 800),
         row("9903", "国内株式", "2026-11-28", 800),
     ];
-    let by_code = fund_distributions_by_code(&rows, "2025-11-28", "2026-11-28");
-    assert_eq!(by_code["9901"], 300.into());
-    assert_eq!(by_code["9902"], 400.into());
-    assert_eq!(by_code.len(), 2);
+    let distributions = super::fund_distributions(&rows, "2025-11-28", "2026-11-28");
+    assert_eq!(distributions.total, 700.into());
     assert_eq!(
-        combine_annual_forecast(Some(1_000.0), by_code.values().copied().sum()),
+        super::combine_annual_forecast(Some(1_000.0), distributions.total),
         Some(1_700.0)
     );
     assert_eq!(
-        combine_annual_forecast(None, by_code.values().copied().sum()),
+        super::combine_annual_forecast(None, distributions.total),
         Some(700.0)
     );
     assert_eq!(
@@ -53,29 +51,32 @@ fn fund_distributions_match_holdings_by_normalized_name() {
         .unwrap()
     };
     let rows = [
-        row("架空ファンドA", "投資信託", "2026-06-15", 5000),
+        row("架空ファンドＡ", "投資信託", "2026-06-15", 5000),
+        Dividend {
+            account: " ＮＩＳＡ口座 ".parse().unwrap(),
+            ..row("架空ファンドA", "投資信託", "2026-06-15", 2000)
+        },
+        Dividend {
+            account: " ".parse().unwrap(),
+            ..row("架空ファンドA", "投資信託", "2026-06-15", 300)
+        },
         row("架空ファンドA", "投資信託", "2025-11-29", 9000),
         row("架空ファンドB", "投資信託", "2026-09-15", 2000),
         row("架空ファンドB", "国内株式", "2026-09-15", 2000),
     ];
-    let by_name = fund_distributions_by_name(&rows, "2025-11-30", "2026-11-30");
-    assert_eq!(by_name["架空ファンドA"], 5000.into());
-    assert_eq!(by_name["架空ファンドB"], 2000.into());
-    assert_eq!(by_name.len(), 2);
     let maps = DividendMaps {
-        fund_distributions: by_name.values().copied().sum(),
-        fund_by_name: by_name,
-        responded: true,
+        fund_distributions: super::fund_distributions(&rows, "2025-11-30", "2026-11-30"),
         ..DividendMaps::default()
     };
-    assert_eq!(maps.fund_distributions, 7000.into());
-    assert_eq!(fund_distribution_for("架空ファンドA", &maps), Some(5000.0));
-    assert_eq!(fund_distribution_for("架空ファンドB", &maps), Some(2000.0));
-    assert_eq!(fund_distribution_for("架空ファンドC", &maps), None);
-    assert_eq!(
-        fund_distribution_for("架空ファンドA", &DividendMaps::default()),
-        None
-    );
+    assert_eq!(maps.fund_distributions.total, 9300.into());
+    assert_eq!(maps.fund_distributions.by_account.len(), 3);
+    let amount = |name, account| super::fund_distribution_for(name, account, &maps);
+    assert_eq!(amount("架空ファンドA", "特定口座"), Some(5000.0));
+    assert_eq!(amount("架空ファンドA", "NISA"), Some(2000.0));
+    assert_eq!(amount("架空ファンドA", "一般"), None);
+    assert_eq!(amount("架空ファンドA", " "), None);
+    assert_eq!(amount("架空ファンドB", "特定"), Some(2000.0));
+    assert_eq!(amount("架空ファンドC", "特定"), None);
 }
 
 #[test]
@@ -155,7 +156,7 @@ fn poll_keeps_a_partial_stock_response_after_network_retries() {
     assert_eq!(requests, 2 + DIVIDEND_NETWORK_MAX_RETRIES);
     assert_eq!(waits, 1 + DIVIDEND_NETWORK_MAX_RETRIES);
     assert_eq!(published.len(), 1);
-    assert_eq!(published[0].fund_distributions, 200.into());
+    assert_eq!(published[0].fund_distributions.total, 200.into());
     assert!(result.stock_received);
     assert!(!result.failed);
 }
@@ -268,7 +269,7 @@ fn portfolio_kpi_with_forecast_combines_stocks_and_funds() {
         portfolio_kpi_with_forecast(&holdings, &maps).total_annual_dividends,
         Some(5_000.0)
     );
-    maps.fund_distributions = Decimal::from(7_000);
+    maps.fund_distributions.total = Decimal::from(7_000);
     let kpi = portfolio_kpi_with_forecast(&holdings, &maps);
     assert_eq!(kpi.total_annual_dividends, Some(12_000.0));
     assert_eq!(

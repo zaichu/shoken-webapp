@@ -86,7 +86,6 @@ fn FundHoldingRow(
     let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
     let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
     let href = view.id.as_ref().map(urls::fund_holding_href);
-    let fund_name = view.name.clone();
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
     let base_price_text = format::format_price(view.base_price, base_price_decimals);
     let open_view = view.clone();
@@ -156,7 +155,8 @@ fn FundHoldingRow(
                             .into_any();
                     }
                     let text = crate::features::dividend_per_share::fund_distribution_for(
-                            &fund_name,
+                            &view.name,
+                            &view.account,
                             &maps,
                         )
                         .map_or_else(

@@ -634,7 +634,7 @@ fn annual_forecast_uses_per_share_and_shares() {
     let kpi = annual_dividend_forecast(&stocks, &maps);
     assert_eq!(kpi.total_annual_dividends, Some(5_000.0));
     assert_eq!(kpi.dividend_yield, Some(10.0));
-    maps.fund_distributions = Decimal::from(7_000);
+    maps.fund_distributions.total = Decimal::from(7_000);
     assert_eq!(
         annual_dividend_forecast(&stocks, &maps).total_annual_dividends,
         Some(12_000.0)
@@ -669,7 +669,10 @@ fn annual_forecast_partial_inputs_return_partial_value() {
         "株式だけ届いた状態は株式分だけになる",
     );
     let mut fund_only = DividendMaps {
-        fund_distributions: Decimal::from(7_000),
+        fund_distributions: crate::features::dividend_per_share::FundDistributions {
+            total: Decimal::from(7_000),
+            ..Default::default()
+        },
         responded: true,
         ..DividendMaps::default()
     };

@@ -234,7 +234,8 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
 }
 
 pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> UnifiedRow {
-    let fund_annual = crate::features::dividend_per_share::fund_distribution_for(&view.name, maps);
+    let fund_annual =
+        crate::features::dividend_per_share::fund_distribution_for(&view.name, &view.account, maps);
     UnifiedRow {
         name: view.name.clone(),
         kind: labels::MUTUAL_FUND,
@@ -288,11 +289,12 @@ pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> i
 }
 
 pub(crate) fn sort_unified(rows: &[UnifiedRow], key: FundSortKey, order: SortOrder) -> Vec<usize> {
-    let value = |row: &UnifiedRow| match key {
-        FundSortKey::MarketValue => row.market,
-        _ => row.profit,
-    };
     let mut indexed: Vec<usize> = (0..rows.len()).collect();
+    let value: fn(&UnifiedRow) -> Option<Decimal> = match key {
+        FundSortKey::MarketValue => |row| row.market,
+        FundSortKey::ProfitLoss => |row| row.profit,
+        FundSortKey::Shares | FundSortKey::BasePrice => return indexed,
+    };
     indexed.sort_by(|&a, &b| {
         portfolio::compare_sort_values(
             value(&rows[a]),
@@ -386,7 +388,8 @@ pub(crate) fn fund_detail_cells(
     view: &FundView,
     maps: &DividendMaps,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let fund_annual = crate::features::dividend_per_share::fund_distribution_for(&view.name, maps);
+    let fund_annual =
+        crate::features::dividend_per_share::fund_distribution_for(&view.name, &view.account, maps);
     let annual_text =
         fund_annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let base_text = format::format_price(

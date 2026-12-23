@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, paginated, mockSession } from '../support/test';
+import { expect, test, json, paginated, mockSession, mockEmptyFundBalances } from '../support/test';
 
 /** 検索欄と並べ替えを同高にする。16px は iOS の入力時拡大防止、44px は押せる高さ */
 
@@ -36,6 +36,7 @@ const DIVIDENDS = [
 
 async function mockAsset(page: Page) {
   await mockSession(page);
+  await mockEmptyFundBalances(page);
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json(paginated(STOCKS))),
   );

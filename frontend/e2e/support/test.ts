@@ -95,6 +95,12 @@ export function json(body: unknown, status = 200) {
   return { status, contentType: 'application/json', body: JSON.stringify(body) };
 }
 
+export async function mockEmptyFundBalances(page: Page) {
+  await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
+}
+
 export function paginated(data: unknown[], extra: Record<string, unknown> = {}) {
   return { data, total: data.length, page: 1, per_page: Math.max(data.length, 1), ...extra };
 }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, mockEmptyFundBalances } from '../support/test';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -38,6 +38,7 @@ const API_SUMMARY = {
 
 async function setupAssetBalanceMocks(page: Page) {
   await mockSession(page);
+  await mockEmptyFundBalances(page);
 
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) => {
     if (route.request().method() !== 'GET') {

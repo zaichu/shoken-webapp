@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, mockSession } from '../support/test';
+import { expect, test, mockSession, mockEmptyFundBalances } from '../support/test';
 
 const MOCK_STOCK = {
   date: '2024-03-01',
@@ -312,6 +312,7 @@ test('資産管理の行から銘柄画面を開ける', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
 
+  await mockEmptyFundBalances(page);
   await page.goto('/assetbalance?tab=stock');
   await expect(page.getByTestId('asset-holdings-table')).toBeVisible();
   await page.getByTestId('asset-holdings-table').getByText('架空ゲーム').click();

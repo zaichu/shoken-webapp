@@ -5,8 +5,8 @@ use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi, ValuationTotals};
-use crate::features::asset_balance::store::csv::ResolvedFundBalance;
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::asset_balance::store::ResolvedFundBalance;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
@@ -136,19 +136,17 @@ pub(crate) fn is_stock_views_no_dividend_only(
     })
 }
 
-pub(crate) fn filtered_fund_distributions(
-    names: impl IntoIterator<Item = String>,
+pub(crate) fn filtered_fund_distributions<'a>(
+    holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
     maps: &DividendMaps,
 ) -> Decimal {
-    let mut seen = std::collections::HashSet::new();
-    names
+    // 配当明細には分配金コースがないため、同じファンド・口座は一度だけ数える。
+    holdings
         .into_iter()
-        .filter_map(|name| {
-            let key = crate::features::asset_balance::normalize_display_name(&name);
-            seen.insert(key.clone())
-                .then(|| maps.fund_by_name.get(&key).copied())
-                .flatten()
-        })
+        .filter_map(|(name, account)| dividend_per_share::fund_distribution_key(name, account))
+        .collect::<std::collections::HashSet<_>>()
+        .iter()
+        .filter_map(|key| maps.fund_distributions.by_account.get(key))
         .sum()
 }
 

@@ -199,8 +199,7 @@ pub(crate) fn settle_estimates_failure(
         Some((
             generation,
             Fetched::Loaded(DividendMaps {
-                fund_distributions: fund.total,
-                fund_by_name: fund.by_name.clone(),
+                fund_distributions: fund.clone(),
                 responded: true,
                 ..DividendMaps::default()
             }),
@@ -376,8 +375,7 @@ pub(crate) fn initial_estimates_publish(
     fund: &dividend_per_share::FundDistributions,
 ) -> Option<DividendMaps> {
     codes_empty.then(|| DividendMaps {
-        fund_distributions: fund.total,
-        fund_by_name: fund.by_name.clone(),
+        fund_distributions: fund.clone(),
         responded: true,
         ..DividendMaps::default()
     })
