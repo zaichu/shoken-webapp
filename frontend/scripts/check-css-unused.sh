@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # CSS で定義した独自クラスが Rust 側で使われているかを確かめる。
-# 棚卸し(docs/design/css-inventory.md §2)の手順を固定したもので、
 # class="..."・class:name= 指令・文字列リテラル・format! の静的部分を拾い、
 # data-testid/testid のみの一致は未使用と数える。
 # 使い方: frontend/ で `bash scripts/check-css-unused.sh`
@@ -21,7 +20,7 @@ if [ "$#" -gt 0 ]; then
   RS_FILES=("$@")
 fi
 
-# テストで CSS 対応を保証している動的クラス(棚卸し§2の要確認)。
+# テストで CSS 対応を保証している動的クラス。
 # 文字列合成のため静的検索では拾えないが、Rust テストが対応を保証する
 TEST_BACKED='^(receipt-tier-|receipt-span-|comp-slice-|comp-bar-fill|comp-legend-dot)'
 
