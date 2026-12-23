@@ -193,7 +193,7 @@ pub(super) fn AllContent(
             }
         }
         let maps = dividends.get();
-        let fund_annual = summary::filtered_unified_fund_distributions(fund_names, &maps);
+        let fund_annual = summary::filtered_fund_distributions(fund_names, &maps);
         let stock_total = (stock_annual != 0.0).then_some(stock_annual);
         let no_dividend = stock_total.is_none()
             && fund_annual == rust_decimal::Decimal::ZERO
