@@ -812,11 +812,11 @@ fn table_groups_carry_group_key_and_row_ids() {
 
 #[test]
 fn group_label_formats_iso_keys_only() {
-    assert!(kind::is_date_group_key("2026-06"));
-    assert!(kind::is_date_group_key("2024-03-05"));
-    assert!(!kind::is_date_group_key("架空電信電話"));
-    assert!(!kind::is_date_group_key("SBI証券"));
-    assert!(!kind::is_date_group_key("2026-6"));
+    assert!(kind::grouping::is_date_group_key("2026-06"));
+    assert!(kind::grouping::is_date_group_key("2024-03-05"));
+    assert!(!kind::grouping::is_date_group_key("架空電信電話"));
+    assert!(!kind::grouping::is_date_group_key("SBI証券"));
+    assert!(!kind::grouping::is_date_group_key("2026-6"));
     assert_eq!(kind::group_label("2026-06"), "2026年6月");
     assert_eq!(kind::group_label("2024-03-05"), "2024年3月5日");
     assert_eq!(kind::group_label("特定"), "特定");
