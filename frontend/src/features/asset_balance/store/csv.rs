@@ -74,10 +74,8 @@ impl AssetBalanceCsvStore {
         slot: RwSignal<LoadedSlotValue<T, S>>,
     ) -> Option<String> {
         let generation = self.session.generation.get();
-        slot.with(|slot| match slot {
-            Some((cached, Err(message))) if *cached == generation => Some(message.clone()),
-            _ => self.data_ops.with(|ops| ops.refresh_error.clone()),
-        })
+        slot.with(|slot| super::list_error(generation, slot))
+            .or_else(|| self.data_ops.with(|ops| ops.refresh_error.clone()))
     }
 
     pub(crate) fn new(

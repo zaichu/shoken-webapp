@@ -303,6 +303,17 @@ impl DataOps {
     }
 }
 
+/// 今の世代の取得が失敗したときのメッセージ。未取得や読み込めた一覧とは区別する
+pub(crate) fn list_error<T, S>(
+    generation: Generation,
+    slot: &LoadedSlotValue<T, S>,
+) -> Option<String> {
+    match slot {
+        Some((cached, Err(message))) if *cached == generation => Some(message.clone()),
+        _ => None,
+    }
+}
+
 pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -> bool {
     matches!(slot, Some((cached, _)) if *cached == generation)
 }

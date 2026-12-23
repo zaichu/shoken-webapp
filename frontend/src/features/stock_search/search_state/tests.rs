@@ -265,23 +265,16 @@ fn single_candidate_jump_only_for_single_query_item() {
 }
 
 #[test]
-fn submit_target_prefers_pending_guard_then_candidate_then_input() {
+fn submit_target_prefers_candidate_then_input() {
     assert_eq!(
-        resolve_submit_target(true, Some("9905".to_string()), "架空"),
-        SubmitTarget::None
-    );
-    assert_eq!(
-        resolve_submit_target(false, Some("9905".to_string()), "架空"),
+        resolve_submit_target(Some("9905".to_string()), "架空"),
         SubmitTarget::OpenCandidate("9905".to_string())
     );
     assert_eq!(
-        resolve_submit_target(false, None, "  架空  "),
+        resolve_submit_target(None, "  架空  "),
         SubmitTarget::Search("架空".to_string())
     );
-    assert_eq!(
-        resolve_submit_target(false, None, "   "),
-        SubmitTarget::None
-    );
+    assert_eq!(resolve_submit_target(None, "   "), SubmitTarget::None);
 }
 
 #[test]
