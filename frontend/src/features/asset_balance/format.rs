@@ -1,6 +1,7 @@
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
+use crate::ui::summary::SummaryTone;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use shared::format::format_currency as format_currency_decimal;
@@ -37,23 +38,26 @@ pub(crate) fn format_amount(value: f64) -> String {
 }
 
 pub(crate) fn is_negative_valuation(amount: Option<f64>) -> bool {
-    summary::band_valuation_signs(amount).0
+    summary::band_valuation_tone(amount) == SummaryTone::Loss
 }
 
 pub(crate) fn is_positive_valuation(amount: Option<f64>) -> bool {
-    summary::band_valuation_signs(amount).1
+    summary::band_valuation_tone(amount) == SummaryTone::Gain
 }
 
-/// 率の正負判定。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
-/// is_negative_valuation たちでは 0 になる。丸めずに直接比べる。
+/// 率の正負。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
+/// band_valuation_tone では 0 になる。丸めずに直接比べ、欠測・非数値は中立にする。
+pub(crate) fn rate_tone(rate: Option<f64>) -> SummaryTone {
+    rate.and_then(|value| value.partial_cmp(&0.0))
+        .map_or(SummaryTone::Neutral, SummaryTone::of_sign)
+}
+
 pub(crate) fn is_negative_rate(rate: Option<f64>) -> bool {
-    rate.is_some_and(|value| value < 0.0)
+    rate_tone(rate) == SummaryTone::Loss
 }
 
-/// 率の正負判定。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
-/// is_positive_valuation たちでは 0 になる。丸めずに直接比べる。
 pub(crate) fn is_positive_rate(rate: Option<f64>) -> bool {
-    rate.is_some_and(|value| value > 0.0)
+    rate_tone(rate) == SummaryTone::Gain
 }
 
 /// 日付群の代表(最も多い日付。同数なら新しい方)。日付の無いものは比較に含めない。
@@ -140,7 +144,10 @@ pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String 
 
 fn format_signed_with(amount: Option<f64>, format: fn(Option<f64>) -> String) -> String {
     match amount {
-        Some(value) if value.is_finite() && summary::band_valuation_signs(Some(value)).1 => {
+        Some(value)
+            if value.is_finite()
+                && summary::band_valuation_tone(Some(value)) == SummaryTone::Gain =>
+        {
             format!("+{}", format(amount))
         }
         _ => format(amount),

@@ -1,6 +1,7 @@
 use super::*;
 use crate::api::dto::Dividend;
 use crate::features::receipts::ReceiptItem;
+use crate::ui::summary::SummaryTone;
 use rust_decimal_macros::dec;
 
 fn dividend(code: &str, name: &str) -> ReceiptRow {
@@ -289,8 +290,7 @@ fn filtered_band_tax_uses_band_signs() {
         Some(50.0),
         false,
     );
-    assert!(band.breakdown[1].negative);
-    assert!(!band.breakdown[1].positive);
+    assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
     assert!(band.pc_items[1].tone == crate::ui::summary::SummaryTone::Loss);
 }
 
@@ -316,12 +316,10 @@ fn filtered_band_primary_signs_follow_value() {
         None,
         false,
     );
-    assert!(!positive.primary_negative);
-    assert!(positive.primary_positive);
+    assert_eq!(positive.primary_tone, SummaryTone::Gain);
     let negative =
         filtered_band_values(&totals(dec!(-100), dec!(0), dec!(-100)), None, None, false);
-    assert!(negative.primary_negative);
-    assert!(!negative.primary_positive);
+    assert_eq!(negative.primary_tone, SummaryTone::Loss);
 }
 
 #[test]
@@ -334,16 +332,13 @@ fn filtered_band_formats_values() {
     );
     assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
     assert_eq!(band.primary_value, "+¥2,391");
-    assert!(!band.primary_negative);
-    assert!(band.primary_positive);
+    assert_eq!(band.primary_tone, SummaryTone::Gain);
     assert_eq!(band.primary_note, "0.96%");
-    assert!(!band.primary_note_negative);
-    assert!(band.primary_note_positive);
+    assert_eq!(band.primary_note_tone, SummaryTone::Gain);
 
     assert_eq!(band.pc_items[0].value, "+¥3,000");
     assert_eq!(band.pc_items[0].note, "1.20%");
-    assert!(!band.pc_items[0].note_negative);
-    assert!(band.pc_items[0].note_positive);
+    assert_eq!(band.pc_items[0].note_tone, SummaryTone::Gain);
     assert_eq!(band.pc_items[1].value, "-¥609");
     assert_eq!(band.pc_items[1].note, "");
     assert_eq!(band.pc_items[2].value, "¥2,500");
@@ -352,11 +347,9 @@ fn filtered_band_formats_values() {
 
     assert_eq!(band.breakdown[0].value, "+¥3,000");
     assert_eq!(band.breakdown[0].rate, "1.20%");
-    assert!(!band.breakdown[0].negative);
-    assert!(band.breakdown[0].positive);
+    assert_eq!(band.breakdown[0].tone, SummaryTone::Gain);
     assert_eq!(band.breakdown[1].value, "-¥609");
-    assert!(band.breakdown[1].negative);
-    assert!(!band.breakdown[1].positive);
+    assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
     assert_eq!(band.breakdown[1].rate, "");
     assert_eq!(band.breakdown[2].value, "¥2,500");
     assert_eq!(band.breakdown[3].value, "100");

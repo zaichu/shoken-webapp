@@ -10,7 +10,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{AuxLine, DateNote, SummaryBand};
+use crate::ui::summary::{AuxLine, DateNote, SummaryBand, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -305,20 +305,18 @@ pub(crate) fn AssetSummaryBand(
     let daily_rate_value = summary::daily_rate(market, daily_change);
     let daily_rate_text = daily_rate_value
         .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
-    let (profit_negative, profit_positive) = summary::band_valuation_signs(profit);
-    let (daily_negative, daily_positive) = summary::band_valuation_signs(daily_change);
+    let profit_tone = summary::band_valuation_tone(profit);
+    let daily_tone = summary::band_valuation_tone(daily_change);
     let purchase_text = balance_format::format_valuation_amount(purchase);
     let mut tails: Vec<summary::MetricRow> = tags
         .iter()
         .map(|tag| summary::MetricRow {
             label: tag.label.to_string(),
             value: tag.value.clone(),
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             pc_note: String::new(),
             mobile_rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         })
         .collect();
     if !tags
@@ -328,26 +326,20 @@ pub(crate) fn AssetSummaryBand(
         tails.push(summary::MetricRow {
             label: labels::TOTAL_ACQUISITION.to_string(),
             value: purchase_text,
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             pc_note: String::new(),
             mobile_rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         });
     }
     let (pc_items, breakdown_entries) = summary::build_metric_rows(
         summary::MetricRow {
             label: labels::DAY_CHANGE_TOTAL.to_string(),
             value: daily_text,
-            negative: daily_negative,
-            positive: daily_positive,
+            tone: daily_tone,
             pc_note: daily_rate_text.clone(),
             mobile_rate: daily_rate_text,
-            rate_negative: daily_rate_value
-                .is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
-            rate_positive: daily_rate_value
-                .is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
+            rate_tone: balance_format::rate_tone(daily_rate_value),
         },
         tails,
     );
@@ -369,10 +361,8 @@ pub(crate) fn AssetSummaryBand(
                     label: labels::VALUATION_PROFIT_LOSS.to_string(),
                     value: profit_text,
                     rate: rate_text,
-                    rate_negative: profit_rate.is_some_and(|rate| balance_format::is_negative_rate(Some(rate))),
-                    rate_positive: profit_rate.is_some_and(|rate| balance_format::is_positive_rate(Some(rate))),
-                    negative: profit_negative,
-                    positive: profit_positive,
+                    rate_tone: balance_format::rate_tone(profit_rate),
+                    tone: profit_tone,
                 }
                 pc_items=pc_items
                 breakdown=breakdown_entries

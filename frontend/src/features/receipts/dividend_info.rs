@@ -181,12 +181,10 @@ pub(crate) fn DividendSummarySection(
                     <SummaryBand
                         primary_label=band.primary_label
                         primary_value=band.primary_value
-                        primary_negative=band.primary_negative
-                        primary_positive=band.primary_positive
+                        primary_tone=band.primary_tone
                         primary_sub=period.clone()
                         primary_note=band.primary_note
-                        primary_note_negative=band.primary_note_negative
-                        primary_note_positive=band.primary_note_positive
+                        primary_note_tone=band.primary_note_tone
                         pc_items=band.pc_items
                         breakdown=band.breakdown
                         testid_band="kpi-grid"

@@ -7,7 +7,7 @@ use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
-use crate::ui::summary::{SummaryItem, SummarySize, SummaryTone};
+use crate::ui::summary::{SummaryItem, SummarySize};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -618,16 +618,6 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
     }
 }
 
-const fn row_tone(negative: bool, positive: bool) -> SummaryTone {
-    if negative {
-        SummaryTone::Loss
-    } else if positive {
-        SummaryTone::Gain
-    } else {
-        SummaryTone::Neutral
-    }
-}
-
 #[component]
 fn HoldingRows(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
     view! {
@@ -635,7 +625,6 @@ fn HoldingRows(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
             {rows
                 .into_iter()
                 .map(|row| {
-                    let tone = row_tone(row.negative, row.positive);
                     view! {
                         <SummaryItem
                             label=row.label
@@ -643,10 +632,9 @@ fn HoldingRows(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
                             value=row.value
                             size=SummarySize::Secondary
                             note=row.rate
-                            note_negative=row.rate_negative
-                            note_positive=row.rate_positive
+                            note_tone=row.rate_tone
                             note_class="pnl-rate"
-                            tone=tone
+                            tone=row.tone
                         />
                     }
                 })

@@ -1311,67 +1311,53 @@ fn summary_band_pc_and_mobile_share_tax_basis_labels() {
 }
 
 #[test]
-fn primary_value_signs_follow_value_for_dividend_too() {
-    assert_eq!(super::summary::value_signs(dec!(-1200)), (true, false));
-    assert_eq!(super::summary::value_signs(dec!(1200)), (false, true));
-    assert_eq!(super::summary::value_signs(Decimal::ZERO), (false, false));
+fn primary_value_tone_follows_value_for_dividend_too() {
+    use crate::ui::summary::SummaryTone;
+    assert_eq!(super::summary::value_tone(dec!(-1200)), SummaryTone::Loss);
+    assert_eq!(super::summary::value_tone(dec!(1200)), SummaryTone::Gain);
+    assert_eq!(
+        super::summary::value_tone(Decimal::ZERO),
+        SummaryTone::Neutral
+    );
 }
 
 #[test]
 fn band_breakdown_signs_match_detail_dialog() {
     use crate::ui::summary::SummaryTone;
-    let (text, negative, positive, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(2000));
+    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(2000));
     assert_eq!(text, "+¥2,000");
-    assert!(!negative);
-    assert!(positive);
     assert_eq!(tone, SummaryTone::Gain);
-    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
+    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
     assert_eq!(text, "-¥500");
-    assert!(negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Loss);
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(406));
+    let (text, tone) = band_value(labels::TAX, dec!(406));
     assert_eq!(text, "-¥406");
-    assert!(negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Loss);
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(-100));
+    let (text, tone) = band_value(labels::TAX, dec!(-100));
     assert_eq!(text, format!("+¥100 {}", labels::TAX_REFUND));
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
-    let (text, negative, positive, tone) = band_value(labels::TAX, Decimal::ZERO);
+    let (text, tone) = band_value(labels::TAX, Decimal::ZERO);
     assert_eq!(text, "¥0");
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
 }
 
 #[test]
 fn band_breakdown_treats_dust_as_neutral() {
     use crate::ui::summary::SummaryTone;
-    let (text, negative, positive, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(0.4));
+    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(0.4));
     assert_eq!(text, "¥0.4");
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
-    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-0.4));
+    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-0.4));
     assert_eq!(text, "¥0.4");
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(0.4));
+    let (text, tone) = band_value(labels::TAX, dec!(0.4));
     assert_eq!(text, "¥0.4");
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(-0.4));
+    let (text, tone) = band_value(labels::TAX, dec!(-0.4));
     assert_eq!(text, format!("¥0.4 {}", labels::TAX_REFUND));
-    assert!(!negative);
-    assert!(!positive);
     assert_eq!(tone, SummaryTone::Neutral);
-    assert_eq!(value_signs(dec!(0.4)), (false, false));
-    assert_eq!(value_signs(dec!(-0.4)), (false, false));
+    assert_eq!(value_tone(dec!(0.4)), SummaryTone::Neutral);
+    assert_eq!(value_tone(dec!(-0.4)), SummaryTone::Neutral);
 }
 
 #[test]
@@ -1381,14 +1367,12 @@ fn band_value_keeps_man_decimal_for_dust_loss() {
     use leptos::prelude::Set;
     let unit = settings::amount_unit_signal();
     unit.set(AmountUnit::Man);
-    let (text, negative, positive, _) = band_value(labels::DIVIDEND_AMOUNT, dec!(-99));
+    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(-99));
     assert_eq!(text, "-0.0万円");
-    assert!(negative);
-    assert!(!positive);
-    let (text, negative, positive, _) = band_value(labels::DIVIDEND_AMOUNT, dec!(99));
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
+    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(99));
     assert_eq!(text, "+0万円");
-    assert!(!negative);
-    assert!(positive);
+    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
     unit.set(AmountUnit::Yen);
 }
 
@@ -1776,10 +1760,8 @@ fn tax_refund_shows_refund_word_and_stays_neutral() {
     assert!(!negative);
     assert!(!positive);
     assert_eq!(kind, AmountKind::Plain);
-    let (band_text, band_negative, band_positive, band_tone) = band_value(labels::TAX, dec!(-100));
+    let (band_text, band_tone) = band_value(labels::TAX, dec!(-100));
     assert!(band_text.contains(labels::TAX_REFUND));
-    assert!(!band_negative);
-    assert!(!band_positive);
     assert_eq!(band_tone, crate::ui::summary::SummaryTone::Neutral);
     let (paid_text, paid_negative, _, paid_kind) = amount_display(
         ReceiptsTab::DomesticStock,
@@ -1870,27 +1852,24 @@ fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
 
 #[test]
 fn band_value_rules_match_receipt_signs() {
-    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(1000));
-    assert_eq!(
-        (text.as_str(), negative, positive),
-        ("+¥1,000", false, true)
-    );
+    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(1000));
+    assert_eq!(text, "+¥1,000");
     assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
 
-    let (text, negative, positive, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
-    assert_eq!((text.as_str(), negative, positive), ("-¥500", true, false));
+    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
+    assert_eq!(text, "-¥500");
     assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
 
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(100));
-    assert_eq!((text.as_str(), negative, positive), ("-¥100", true, false));
+    let (text, tone) = band_value(labels::TAX, dec!(100));
+    assert_eq!(text, "-¥100");
     assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
 
-    let (text, negative, positive, tone) = band_value(labels::TAX, dec!(0));
-    assert_eq!((text.as_str(), negative, positive), ("¥0", false, false));
+    let (text, tone) = band_value(labels::TAX, dec!(0));
+    assert_eq!(text, "¥0");
     assert_eq!(tone, crate::ui::summary::SummaryTone::Neutral);
 
-    let (text, negative, positive, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(500));
-    assert_eq!((text.as_str(), negative, positive), ("+¥500", false, true));
+    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(500));
+    assert_eq!(text, "+¥500");
     assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
 }
 
