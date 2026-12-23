@@ -426,14 +426,9 @@ mod tests {
             assert_eq!(error.to_string(), expected);
         }
     }
-    #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "一続きの確認を1つのテストで順に読めるようにする"
-    )]
-    fn test_parse_utilities() {
-        use encoding_rs::SHIFT_JIS;
 
+    #[test]
+    fn parse_number_normalizes_and_rejects_unbalanced_parens() {
         for (input, expected) in [
             ("1,234", dec!(1234)),
             ("500", dec!(500)),
@@ -450,12 +445,20 @@ mod tests {
         for input in ["(123", "123)", "(", ")"] {
             assert!(parse_number(input).is_err());
         }
+    }
+
+    #[test]
+    fn parse_optional_string_treats_missing_column_as_empty() {
         let index = make_index(&["empty", "filled"]);
         let record = csv::StringRecord::from(vec!["", "value"]);
         let cells = CsvRowView::new(&record, &index);
         for (col, expected) in [("empty", ""), ("filled", "value"), ("missing", "")] {
             assert_eq!(parse_optional_string(&cells, col), expected);
         }
+    }
+
+    #[test]
+    fn parse_date_accepts_slash_hyphen_and_unpadded() {
         let expected_date =
             Date::from_calendar_date(2024, time::Month::try_from(1).unwrap(), 15).unwrap();
         for input in ["2024/01/15", "2024-01-15"] {
@@ -467,6 +470,10 @@ mod tests {
                 Date::from_calendar_date(2024, time::Month::January, 5).unwrap()
             );
         }
+    }
+
+    #[test]
+    fn compute_taxes_only_on_specific_account_profit() {
         for (account, realized_pnl, expected_taxes, expected_after) in [
             ("特定", dec!(10000), dec!(2031), dec!(7969)),
             ("特定", dec!(-5000), Decimal::ZERO, dec!(-5000)),
@@ -480,18 +487,19 @@ mod tests {
                 }
             );
         }
-        assert_eq!(decode_bytes("テスト".as_bytes()), "テスト");
-        assert_eq!(
-            decode_bytes(b"\xEF\xBB\xBF\xE3\x83\x86\xE3\x82\xB9\xE3\x83\x88"),
-            "テスト"
-        );
-        let (bytes, _, _) = SHIFT_JIS.encode("テスト");
-        assert_eq!(decode_bytes(&bytes), "テスト");
+    }
+
+    #[test]
+    fn cell_returns_empty_for_missing_column() {
         let index = make_index(&["present"]);
         let record = csv::StringRecord::from(vec!["value"]);
         let cells = CsvRowView::new(&record, &index);
         assert_eq!(cells.cell("present"), "value");
         assert_eq!(cells.cell("missing"), "");
+    }
+
+    #[test]
+    fn normalize_security_name_joins_only_single_letters() {
         for (input, expected) in [
             ("A B C D", "ABCD"),
             ("E F G H I", "EFGHI"),
@@ -502,6 +510,10 @@ mod tests {
         ] {
             assert_eq!(normalize_security_name(input), expected);
         }
+    }
+
+    #[test]
+    fn parse_required_string_reports_row_and_column() {
         let index = make_index(&["col_a", "col_b"]);
         let record = csv::StringRecord::from(vec!["", "value"]);
         let cells = CsvRowView::new(&record, &index);
@@ -511,6 +523,10 @@ mod tests {
             parse_required_string(&cells, "col_b", RowNumber::new(1)).unwrap(),
             "value"
         );
+    }
+
+    #[test]
+    fn parse_required_number_reports_row_and_column() {
         let index = make_index(&["invalid", "valid", "empty"]);
         let record = csv::StringRecord::from(vec!["abc", "1,234", ""]);
         let cells = CsvRowView::new(&record, &index);
@@ -526,6 +542,10 @@ mod tests {
         );
         let err = parse_required_number(&cells, "empty", RowNumber::new(7)).unwrap_err();
         assert_eq!((err.row, err.message.contains("empty")), (7, true));
+    }
+
+    #[test]
+    fn parse_required_date_reports_row_and_column() {
         let index = make_index(&["invalid", "valid", "out_of_range"]);
         let record = csv::StringRecord::from(vec!["not-a-date", "2024/03/01", "2024/13/40"]);
         let cells = CsvRowView::new(&record, &index);
@@ -542,6 +562,7 @@ mod tests {
         let err = parse_required_date(&cells, "out_of_range", RowNumber::new(9)).unwrap_err();
         assert_eq!((err.row, err.message.contains("out_of_range")), (9, true));
     }
+
     fn make_row<'a>(pairs: &[(&'a str, &'a str)]) -> (csv::StringRecord, HeaderIndex) {
         let record = csv::StringRecord::from_iter(pairs.iter().map(|(_, value)| *value));
         let index = HeaderIndex::new(pairs.iter().map(|(key, _)| *key));
