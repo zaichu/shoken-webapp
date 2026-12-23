@@ -5,6 +5,8 @@ pub mod dividend;
 pub mod dividend_cache;
 pub mod domain;
 pub mod domestic_stock;
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) mod dormant_user;
 pub mod encoding;
 pub mod fund_balance;
 pub mod fund_balance_summary;

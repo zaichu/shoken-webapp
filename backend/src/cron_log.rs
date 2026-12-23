@@ -2,10 +2,6 @@
 
 use crate::services::price_cron;
 
-#[cfg(any(target_arch = "wasm32", test))]
-#[path = "services/dormant_user.rs"]
-pub(crate) mod dormant_user;
-
 /// cron で順に回す処理。ログ名は固定値だけを使い、呼び出し側が任意文字列を渡せないようにする
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CronStep {

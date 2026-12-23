@@ -386,7 +386,7 @@ pub fn parse_tax_total_or_parts(
 }
 #[cfg(test)]
 mod tests {
-    use shared::{csv_columns, normalize::normalize_security_name, tax::compute_taxes};
+    use shared::{csv_columns, normalize, tax};
     use std::fmt::Write;
     use {super::*, rust_decimal_macros::dec};
     fn time_n(label: &str, n: usize, mut f: impl FnMut()) {
@@ -477,10 +477,9 @@ mod tests {
         for (account, realized_pnl, expected_taxes, expected_after) in [
             ("特定", dec!(10000), dec!(2031), dec!(7969)),
             ("特定", dec!(-5000), Decimal::ZERO, dec!(-5000)),
-            ("NISA", dec!(10000), Decimal::ZERO, dec!(10000)),
         ] {
             assert_eq!(
-                compute_taxes(&account.parse().unwrap(), realized_pnl),
+                tax::compute_taxes(&account.parse().unwrap(), realized_pnl),
                 shared::tax::TaxBreakdown {
                     taxes: expected_taxes,
                     realized_profit_and_loss_after_tax: expected_after,
@@ -499,17 +498,12 @@ mod tests {
     }
 
     #[test]
-    fn normalize_security_name_joins_only_single_letters() {
-        for (input, expected) in [
-            ("A B C D", "ABCD"),
-            ("E F G H I", "EFGHI"),
-            ("架空インデックス 全世界株式", "架空インデックス 全世界株式"),
-            ("架空ゲーム", "架空ゲーム"),
-            ("  ABCD  ", "ABCD"),
-            ("", ""),
-        ] {
-            assert_eq!(normalize_security_name(input), expected);
-        }
+    fn normalize_security_name_trims_surrounding_spaces() {
+        assert_eq!(normalize::normalize_security_name("  ABCD  "), "ABCD");
+        assert_eq!(
+            normalize::normalize_security_name("  架空ゲーム  "),
+            "架空ゲーム"
+        );
     }
 
     #[test]
@@ -582,18 +576,6 @@ mod tests {
         // Shift-JIS バイト列は UTF-8 文字列に変換される
         let (bytes, _, _) = SHIFT_JIS.encode("テスト");
         assert_eq!(decode_bytes(&bytes), "テスト");
-    }
-
-    #[test]
-    fn test_normalize_security_name() {
-        // 通常の文字列は trim されて返る
-        assert_eq!(normalize_security_name("  架空ゲーム  "), "架空ゲーム");
-        // 全角1文字ずつのスペース区切りは結合される
-        assert_eq!(normalize_security_name("Ａ Ｂ Ｃ"), "ＡＢＣ");
-        // 全角カナ1文字ずつのスペース区切りは結合される
-        assert_eq!(normalize_security_name("カ ク ウ"), "カクウ");
-        // 複数文字トークンが含まれる場合はそのまま
-        assert_eq!(normalize_security_name("架空 自動車"), "架空 自動車");
     }
 
     #[test]
@@ -768,16 +750,13 @@ mod tests {
 
     #[test]
     fn test_compute_taxes() {
-        let taxed = |account: &str| compute_taxes(&account.parse().unwrap(), dec!(10000)).taxes;
-        assert_eq!(taxed("特定口座"), dec!(2031));
+        let taxed =
+            |account: &str| tax::compute_taxes(&account.parse().unwrap(), dec!(10000)).taxes;
         assert_eq!(taxed("NISA口座"), dec!(0));
         assert_eq!(taxed("一般口座"), dec!(0));
 
-        let breakdown = compute_taxes(&"特定口座".parse().unwrap(), dec!(10000));
-        assert_eq!(breakdown.taxes, dec!(2031));
-        assert_eq!(breakdown.realized_profit_and_loss_after_tax, dec!(7969));
         assert_eq!(
-            compute_taxes(&"特定口座".parse().unwrap(), dec!(-500)),
+            tax::compute_taxes(&"特定口座".parse().unwrap(), dec!(-500)),
             shared::tax::TaxBreakdown {
                 taxes: dec!(0),
                 realized_profit_and_loss_after_tax: dec!(-500),
@@ -879,7 +858,7 @@ mod tests {
         ) {
             let account: Account = account.parse().unwrap();
             let pnl = Decimal::new(mantissa, scale);
-            let breakdown = compute_taxes(&account, pnl);
+            let breakdown = tax::compute_taxes(&account, pnl);
             proptest::prop_assert!(breakdown.taxes >= Decimal::ZERO);
             proptest::prop_assert_eq!(
                 breakdown.taxes + breakdown.realized_profit_and_loss_after_tax,

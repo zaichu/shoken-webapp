@@ -18,7 +18,7 @@ use crate::cron_log::{CronStep, CronTimer};
 use crate::middleware as app_middleware;
 use crate::services::jquants::JQuantsClient;
 use crate::services::{
-    auth, dividend_cache, fund_price, jquants, login_event, stock_master, stock_price,
+    auth, dividend_cache, dormant_user, fund_price, jquants, login_event, stock_master, stock_price,
 };
 use crate::state::{AppState, Secrets};
 use crate::{db, handlers};
@@ -313,7 +313,7 @@ async fn scheduled(event: ScheduledEvent, env: Env, _ctx: ScheduleContext) {
         CronStep::DormantUsers,
         "休眠ユーザー処理",
         &mut ran,
-        cron_log::dormant_user::run(&state, event.schedule()),
+        dormant_user::run(&state, event.schedule()),
     )
     .await;
     run_cron_step(
