@@ -269,16 +269,16 @@ fn filtered_band_rates_have_no_parentheses() {
         assert!(!rate.contains('('));
         assert!(!rate.contains(')'));
     }
-    assert!(!band.primary_note.is_empty());
-    assert!(!band.pc_items[0].note.is_empty());
+    assert_ne!(band.primary_note, "");
+    assert_ne!(band.pc_items[0].note, "");
     let empty = filtered_band_values(
         &totals(dec!(3000), dec!(609), dec!(2391)),
         None,
         None,
         false,
     );
-    assert!(empty.primary_note.is_empty());
-    assert!(empty.pc_items[0].note.is_empty());
+    assert_eq!(empty.primary_note, "");
+    assert_eq!(empty.pc_items[0].note, "");
 }
 
 #[test]
@@ -305,7 +305,7 @@ fn filtered_band_missing_asset_shows_placeholder_without_rate() {
     assert_eq!(band.pc_items[2].value, labels::MISSING);
     assert_eq!(band.pc_items[3].value, labels::MISSING);
     assert_eq!(band.pc_items[4].value, labels::MISSING);
-    assert!(band.primary_note.is_empty());
+    assert_eq!(band.primary_note, "");
 }
 
 #[test]

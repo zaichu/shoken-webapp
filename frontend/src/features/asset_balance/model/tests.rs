@@ -462,7 +462,7 @@ fn largest_remainder_percents_sum_to_100() {
     let up = largest_remainder_percents(&[2.0, 2.0, 2.0, 2.0, 2.0, 2.0, 2.0], 0);
     assert_eq!(up.iter().sum::<f64>(), 100.0);
     // 0 件・1 件
-    assert!(largest_remainder_percents(&[], 0).is_empty());
+    assert_eq!(largest_remainder_percents(&[], 0), Vec::<f64>::new());
     assert_eq!(largest_remainder_percents(&[500.0], 0), vec![100.0]);
     // 小数1桁でも合計 100%
     let one_decimal = largest_remainder_percents(&[1.0, 1.0, 1.0], 1);
@@ -652,7 +652,7 @@ fn apply_order_maps_sorted_index_to_rows() {
     let rows = vec!["a", "b", "c"];
     assert_eq!(apply_order(&rows, vec![2, 0]), vec!["c", "a"]);
     let empty: Vec<String> = Vec::new();
-    assert!(apply_order(&empty, Vec::new()).is_empty());
+    assert_eq!(apply_order(&empty, Vec::new()), Vec::<String>::new());
 }
 
 #[test]

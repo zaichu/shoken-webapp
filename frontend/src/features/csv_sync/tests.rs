@@ -408,7 +408,7 @@ fn cancel_returns_to_before_fetch_with_notice() {
         assert!(!state.login_wait);
         assert!(state.finished);
         assert!(state.cancelled);
-        assert!(state.kinds.is_empty());
+        assert_eq!(state.kinds, Vec::<(CsvKind, KindStatus)>::new());
         assert!(state.error.is_none());
         assert_ne!(store.epoch.get_untracked(), before);
         store.hold_confirm(import::PendingImport {

@@ -257,7 +257,7 @@ fn composition_sources_keep_fixed_sub_per_product() {
     assert_eq!(sources[0].sub, "9936");
     assert_eq!(sources[1].sub, "再投資型");
     assert_eq!(sources[2].sub, crate::ui::labels::FETCH_UNAVAILABLE);
-    assert!(!sources[2].sub.is_empty());
+    assert_ne!(sources[2].sub, "");
 }
 
 #[test]

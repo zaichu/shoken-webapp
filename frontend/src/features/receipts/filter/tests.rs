@@ -478,7 +478,10 @@ fn fund_account_filter_matches_and_promotes_account_column() {
         filter_receipts(ReceiptsTab::MutualFund, &rows, "NISA"),
         rows
     );
-    assert!(filter_receipts(ReceiptsTab::MutualFund, &rows, "特定").is_empty());
+    assert_eq!(
+        filter_receipts(ReceiptsTab::MutualFund, &rows, "特定"),
+        Vec::<ReceiptRow>::new()
+    );
     assert_eq!(
         promoted_column(ReceiptsTab::MutualFund, &rows, "nisa"),
         Some(2)

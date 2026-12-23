@@ -67,7 +67,7 @@ fn holding_dividend_matches_component_cases() {
     assert_eq!(with_data.per_share, Some(50.0));
     assert_eq!(with_data.annual, Some(5000.0));
     assert_eq!(with_data.yield_value, Some(2.0));
-    assert!(!format_dividend_yield(&with_data).is_empty());
+    assert_ne!(format_dividend_yield(&with_data), "");
 
     let missing = holding_dividend("9999", 10.0, 100.0, &maps);
     assert_eq!(missing.per_share, None);
@@ -120,7 +120,7 @@ fn security_name_normalization_cases() {
 
 #[test]
 fn valuation_amount_uses_the_settings_unit() {
-    assert!(!format_valuation_amount(Some(1e29)).is_empty());
+    assert_ne!(format_valuation_amount(Some(1e29)), "");
 }
 
 #[test]

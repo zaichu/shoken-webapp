@@ -257,14 +257,14 @@ fn y_percent_scales_to_top() {
 #[test]
 fn line_points_joins_month_centers() {
     assert_eq!(line_points(&[0.0, 100.0], 100.0), "4.17,100.00 12.50,0.00");
-    assert!(line_points(&[], 100.0).is_empty());
+    assert_eq!(line_points(&[], 100.0), "");
     let points = line_points(&[0.0; 12], 10_000.0);
     assert_eq!(points.split(' ').count(), 12);
 }
 
 #[test]
 fn area_points_closes_shape_along_bottom() {
-    assert!(area_points(&[], 10_000.0).is_empty());
+    assert_eq!(area_points(&[], 10_000.0), "");
     let area = area_points(&[0.0; 12], 10_000.0);
     assert!(area.starts_with(&line_points(&[0.0; 12], 10_000.0)));
     assert!(area.ends_with("95.83,100.00 0.00,100.00"));

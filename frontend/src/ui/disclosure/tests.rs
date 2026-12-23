@@ -2,5 +2,5 @@ use super::*;
 
 #[test]
 fn disclosure_style_has_class() {
-    assert!(!DisclosureStyle::GroupCard.class().is_empty());
+    assert_ne!(DisclosureStyle::GroupCard.class(), "");
 }

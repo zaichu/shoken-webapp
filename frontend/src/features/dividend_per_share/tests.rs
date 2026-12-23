@@ -245,7 +245,7 @@ fn sorted_codes_collects_unique_sorted_security_codes() {
         sorted_codes(&rows),
         vec!["9904".to_string(), "9914".to_string()]
     );
-    assert!(sorted_codes(&[]).is_empty());
+    assert_eq!(sorted_codes(&[]), Vec::<String>::new());
 }
 
 #[test]
