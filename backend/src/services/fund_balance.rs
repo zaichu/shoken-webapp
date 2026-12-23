@@ -3,7 +3,7 @@ use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
 use crate::models::fund_balance::{
-    CreateFundBalanceRequest, FundBalance, FundBalanceSearchQueryParams, FundBalanceSummary,
+    self, CreateFundBalanceRequest, FundBalance, FundBalanceSearchQueryParams, FundBalanceSummary,
 };
 use crate::services::csv::pipeline;
 use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
@@ -17,7 +17,7 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
-use shared::normalize::normalize_security_name;
+use shared::normalize;
 use shared::value::{Account, UserId};
 
 /// 投資信託残高（保有ファンド）ドメイン
@@ -137,8 +137,7 @@ impl CsvImport for FundBalanceDomain {
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
-        let (items, errors) = pipeline::validate_csv_rows(table, transform_fund_balance_row);
-        (items.into_iter().flatten().collect(), errors)
+        pipeline::validate_csv_rows(table, transform_fund_balance_row)
     }
 
     async fn bulk_create(
@@ -220,7 +219,6 @@ pub async fn bulk_create(
 }
 
 /// 投資信託残高 CSV に混ざる合計・罫線行を除外する。
-/// 「ファンド」が空の行は保有行になりえない（口座ごとの合計行や空行）ため取り込み対象外。
 /// 種別欄が空・または「合計」を含む値がある行だけに絞り、ファンド名を持つ行は誤除外しない
 fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
     row.cell("ファンド").trim().is_empty()
@@ -235,26 +233,34 @@ fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
 fn transform_fund_balance_row(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
-) -> Result<Option<CreateFundBalanceRequest>, CsvRowError> {
+) -> Result<CreateFundBalanceRequest, CsvRowError> {
     let fund_name = util::check_max_chars(
-        normalize_security_name(&util::parse_optional_dash_string(row, "ファンド")),
+        normalize::normalize_security_name(&util::parse_optional_dash_string(row, "ファンド")),
         "ファンド",
         200,
         row_num,
     )?;
     if fund_name.is_empty() {
-        return Ok(None);
+        return Err(CsvRowError {
+            row: row_num.get(),
+            message: "必須列 'ファンド' が空または値なし".to_string(),
+        });
     }
     let account_raw = util::parse_optional_dash_string(row, "口座区分");
     let account = Account::try_from(account_raw.as_str()).map_err(|e| CsvRowError {
         row: row_num.get(),
         message: format!("口座区分: {e}"),
     })?;
-    Ok(Some(CreateFundBalanceRequest {
+    Ok(CreateFundBalanceRequest {
         fund_name,
         account,
         dividends_course: {
-            let course = util::parse_optional_dash_string(row, "分配金コース");
+            let course = util::check_max_chars(
+                util::parse_optional_dash_string(row, "分配金コース"),
+                "分配金コース",
+                fund_balance::MAX_DIVIDENDS_COURSE_CHARS,
+                row_num,
+            )?;
             (!course.is_empty()).then_some(course)
         },
         shares: util::parse_required_strict_number(row, "保有数量[口]", row_num)?,
@@ -279,7 +285,7 @@ fn transform_fund_balance_row(
         profit_loss: util::parse_required_strict_number(row, "評価損益[円]", row_num)?,
         profit_loss_rate: util::parse_optional_dash_number(row, "評価損益[％]", row_num)?,
         total_return: util::parse_optional_dash_number(row, "トータルリターン[円]", row_num)?,
-    }))
+    })
 }
 
 #[cfg(test)]
@@ -412,6 +418,34 @@ mod tests {
         assert!(items.is_empty());
         assert_eq!(errors.len(), 1);
         assert!(errors[0].message.contains("保有数量"), "{errors:?}");
+    }
+
+    #[test]
+    fn missing_fund_name_blocks_replacement() {
+        for name in ["", "-"] {
+            let missing_name = ROW_DASH.replace("架空バランスファンド", name);
+            let (items, errors) = transform(&[ROW_A, &missing_name, ACCOUNT_TOTAL_ROW]);
+            assert_eq!(items.len(), 1);
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].row, 2);
+            assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
+        }
+    }
+
+    #[test]
+    fn dividends_course_length_is_checked_before_replacement() {
+        let course = "あ".repeat(50);
+        let valid = ROW_A.replace("受取型", &course);
+        let invalid = ROW_B.replace("再投資型", &"あ".repeat(51));
+        let empty = ROW_A.replace("受取型", "");
+        let (items, errors) = transform(&[&valid, &invalid, &empty]);
+
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].dividends_course.as_deref(), Some(course.as_str()));
+        assert_eq!(items[1].dividends_course, None);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 2);
+        assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
     }
 
     #[test]

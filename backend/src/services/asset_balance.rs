@@ -279,45 +279,29 @@ fn convert_holding_rows(
             continue;
         };
         match transform_asset_balance_row(row, row_num, account) {
-            Ok(Some(item)) => items.push(item),
-            Ok(None) => {}
+            Ok(item) => items.push(item),
             Err(error) => errors.push(error),
         }
     }
     (items, errors)
 }
 
-fn fallback_amount(row: &CsvRowView<'_>, col: &str) -> Decimal {
-    util::parse_number(&util::parse_optional_string(row, col)).unwrap_or(Decimal::ZERO)
-}
-
 fn holding_security_code(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
-) -> Result<Option<SecurityCode>, CsvRowError> {
-    let code_raw = util::parse_optional_string(row, csv_columns::SECURITY_CODE).replace('"', "");
-    if code_raw.trim().is_empty() {
-        return Ok(None);
-    }
-    SecurityCode::try_from(code_raw.as_str())
-        .map(Some)
-        .map_err(|e| CsvRowError {
-            row: row_num.get(),
-            message: format!("{}: {e}", csv_columns::SECURITY_CODE),
-        })
+) -> Result<SecurityCode, CsvRowError> {
+    let code_raw = row.cell(csv_columns::SECURITY_CODE).replace('"', "");
+    SecurityCode::try_from(code_raw).map_err(|e| CsvRowError {
+        row: row_num.get(),
+        message: format!("{}: {e}", csv_columns::SECURITY_CODE),
+    })
 }
 
-/// 保有銘柄 CSV の1行をパースして CreateAssetBalanceRequest に変換
-///
-/// 数値パース失敗は CsvRowError として返す。
-/// ただし以下の列は "-" / 空欄が仕様上ありうるため 0.0 フォールバックを維持する:
-///   - 現在値（前日比）: 変動なし時は 0 または "-"
-///   - 評価損益（%）: NISA 等で表示されない場合に "-"
 fn transform_asset_balance_row(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
     account: Account,
-) -> Result<Option<CreateAssetBalanceRequest>, CsvRowError> {
+) -> Result<CreateAssetBalanceRequest, CsvRowError> {
     // 必須の数値を先に検証し、銘柄コードが空でも不正な行はエラーとして報告する
     let shares = util::parse_required_strict_number(row, "保有数量［株］", row_num)?;
     let average_purchase_price =
@@ -326,12 +310,8 @@ fn transform_asset_balance_row(
     let current_price = util::parse_required_strict_number(row, "現在値［円］", row_num)?;
     let market_value = util::parse_required_strict_number(row, "時価評価額［円］", row_num)?;
 
-    // 銘柄コードが空の行（「口座合計」以外の集計・罫線行）は取り込み対象外
-    let Some(security_code) = holding_security_code(row, row_num)? else {
-        return Ok(None);
-    };
-    Ok(Some(CreateAssetBalanceRequest {
-        security_code,
+    Ok(CreateAssetBalanceRequest {
+        security_code: holding_security_code(row, row_num)?,
         account,
         security_name: util::parse_optional_normalized_string(
             row,
@@ -343,12 +323,10 @@ fn transform_asset_balance_row(
         average_purchase_price,
         total_purchase_amount,
         current_price,
-        // 前日比は変動なし時に 0 または "-" が仕様上ありうるため 0.0 フォールバック
-        daily_change: fallback_amount(row, "現在値（前日比）［円］"),
+        daily_change: util::parse_optional_number(row, "現在値（前日比）［円］", row_num)?,
         market_value,
-        // 評価損益は NISA 等で表示されない場合に "-" が仕様上ありうるため 0.0 フォールバック
-        profit_loss_rate: fallback_amount(row, "評価損益［％］"),
-    }))
+        profit_loss_rate: util::parse_optional_number(row, "評価損益［％］", row_num)?,
+    })
 }
 
 #[cfg(test)]
@@ -558,6 +536,32 @@ mod tests {
                 expected_codes
             );
         }
+    }
+
+    #[test]
+    fn missing_holding_code_blocks_replacement() {
+        let missing_code = TEST_ROW_2.replace("9932", "");
+        let csv = make_asset_balance_csv(&[TEST_ROW_1, &missing_code, ACCOUNT_SUMMARY_ROW]);
+        let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+
+        assert_eq!(preview.valid_rows, 1);
+        assert_eq!(preview.errors.len(), 1);
+        assert!(
+            preview.errors[0]
+                .message
+                .contains(csv_columns::SECURITY_CODE)
+        );
+        assert!(AssetBalanceDomain::ensure_importable(&preview.rows, &preview.errors).is_err());
+    }
+
+    #[test]
+    fn optional_amounts_reject_invalid_numbers() {
+        assert_row_error("9931,テスト,1,-,10,10,11,N/A,11,10", "前日比");
+        assert_row_error("9931,テスト,1,-,10,10,11,1,11,不明", "評価損益");
+        let (items, errors) = parse_row_csv("9931,テスト,1,-,10,10,11,,11,");
+        assert!(errors.is_empty(), "unexpected errors: {errors:?}");
+        assert_eq!(items[0].daily_change, Decimal::ZERO);
+        assert_eq!(items[0].profit_loss_rate, Decimal::ZERO);
     }
 
     /// 置換型のため、エラー行・有効行0件のCSVは DB に触れる前に拒否する。
