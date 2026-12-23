@@ -428,255 +428,360 @@ fn clear_slides(track: &web_sys::HtmlDivElement) {
     }
 }
 
-fn request_frame(
-    gesture: &Rc<RefCell<SwipeGesture>>,
-    mounted: &Arc<AtomicBool>,
-    track: NodeRef<leptos::html::Div>,
-    count: Signal<usize>,
-    current: Signal<usize>,
-    on_select: Callback<usize>,
-    motion: SwipeMotion,
-) {
-    if gesture.borrow().frame.is_some() {
-        return;
-    }
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let tick_gesture = gesture.clone();
-    let tick_mounted = mounted.clone();
-    let tick = Closure::once(move || {
-        tick_gesture.borrow_mut().frame = None;
-        if !tick_mounted.load(Ordering::Relaxed) {
-            return;
-        }
-        let action = {
-            let mut gesture = tick_gesture.borrow_mut();
-            if let Some(settle) = gesture.settle.take() {
-                let rate =
-                    ((js_sys::Date::now() - settle.started) / SWIPE_SETTLE_MS).clamp(0.0, 1.0);
-                let eased = 1.0 - (1.0 - rate).powi(3);
-                let drag = settle.from + (settle.to - settle.from) * eased;
-                if rate < 1.0 {
-                    gesture.settle = Some(settle);
-                    TickAction::Apply { drag, again: true }
-                } else {
-                    TickAction::Finish {
-                        target: settle.target,
-                    }
-                }
-            } else if gesture.axis == SwipeAxis::Horizontal {
-                TickAction::Apply {
-                    drag: clamp_drag_offset(
-                        gesture.latest_dx,
-                        count.get_untracked(),
-                        current.get_untracked(),
-                        gesture.width,
-                    ),
-                    again: false,
-                }
-            } else {
-                TickAction::None
-            }
-        };
-        match action {
-            TickAction::None => {}
-            TickAction::Apply { drag, again } => {
-                if let Some(track) = track.get() {
-                    let width = tick_gesture.borrow().width;
-                    place_slides(&track, current.get_untracked(), drag, width);
-                    motion.progress.set(swipe_progress(drag, width));
-                }
-                if again {
-                    request_frame(
-                        &tick_gesture,
-                        &tick_mounted,
-                        track,
-                        count,
-                        current,
-                        on_select,
-                        motion,
-                    );
-                }
-            }
-            TickAction::Finish { target } => {
-                if let Some(track) = track.get() {
-                    clear_slides(&track);
-                }
-                motion.progress.set(0.0);
-                motion.dragging.set(false);
-                motion.settling.set(false);
-                tick_gesture.borrow_mut().axis = SwipeAxis::Undecided;
-                if target != current.get_untracked() {
-                    on_select.run(target);
-                }
-            }
-        }
-    });
-    let id = window
-        .request_animation_frame(tick.as_ref().unchecked_ref())
-        .ok();
-    gesture.borrow_mut().frame = id;
-    tick.forget();
-}
-
-fn cancel_frame(gesture: &Rc<RefCell<SwipeGesture>>) {
-    if let Some(id) = gesture.borrow_mut().frame.take()
-        && let Some(window) = web_sys::window()
-    {
-        let _ = window.cancel_animation_frame(id);
-    }
-    gesture.borrow_mut().settle = None;
-}
-
-fn arm_settle_guard(
-    gesture: &Rc<RefCell<SwipeGesture>>,
-    mounted: &Arc<AtomicBool>,
-    track: NodeRef<leptos::html::Div>,
-    current: Signal<usize>,
-    on_select: Callback<usize>,
-    motion: SwipeMotion,
-) {
-    let guard_gesture = gesture.clone();
-    let guard_mounted = mounted.clone();
-    gloo_timers::callback::Timeout::new(
-        SWIPE_SETTLE_GUARD_MS.to_u32().unwrap_or(u32::MAX),
-        move || {
-            if !guard_mounted.load(Ordering::Relaxed) {
-                return;
-            }
-            if !motion.settling.get_untracked() {
-                return;
-            }
-            let target = {
-                let mut gesture = guard_gesture.borrow_mut();
-                let Some(settle) = gesture.settle.take() else {
-                    return;
-                };
-                if let Some(id) = gesture.frame.take()
-                    && let Some(window) = web_sys::window()
-                {
-                    let _ = window.cancel_animation_frame(id);
-                }
-                gesture.axis = SwipeAxis::Undecided;
-                settle.target
-            };
-            if let Some(track) = track.get() {
-                clear_slides(&track);
-            }
-            motion.progress.set(0.0);
-            motion.dragging.set(false);
-            motion.settling.set(false);
-            if target != current.get_untracked() {
-                on_select.run(target);
-            }
-        },
-    )
-    .forget();
-}
-
 enum TickAction {
     None,
     Apply { drag: f64, again: bool },
     Finish { target: usize },
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the swipe handlers share these signals; splitting the function is handled separately"
-)]
-fn finish_swipe(
-    gesture: &Rc<RefCell<SwipeGesture>>,
-    mounted: &Arc<AtomicBool>,
+/// 1つの面のスワイプを受け持ち、指の状態から面・下線・選択中のタブを動かす
+#[derive(Clone)]
+struct SwipeController {
+    gesture: Rc<RefCell<SwipeGesture>>,
+    mounted: Arc<AtomicBool>,
     track: NodeRef<leptos::html::Div>,
     count: Signal<usize>,
     current: Signal<usize>,
     on_select: Callback<usize>,
     motion: SwipeMotion,
-    event: &web_sys::TouchEvent,
-    cancelled: bool,
-) {
-    cancel_frame(gesture);
-    let (locked, start_x, suppressed, width, latest, samples) = {
-        let mut gesture = gesture.borrow_mut();
-        let state = (
-            gesture.axis == SwipeAxis::Horizontal,
-            gesture.start_x,
+}
+
+impl SwipeController {
+    fn new(
+        track: NodeRef<leptos::html::Div>,
+        count: Signal<usize>,
+        current: Signal<usize>,
+        on_select: Callback<usize>,
+        motion: SwipeMotion,
+    ) -> Self {
+        let mounted = Arc::new(AtomicBool::new(true));
+        on_cleanup({
+            let mounted = mounted.clone();
+            move || mounted.store(false, Ordering::Relaxed)
+        });
+        Self {
+            gesture: Rc::default(),
+            mounted,
+            track,
+            count,
+            current,
+            on_select,
+            motion,
+        }
+    }
+
+    fn touch_start(&self, event: &web_sys::TouchEvent) {
+        if swipe_should_ignore_touchstart(
+            self.motion.settling.get_untracked(),
+            prefers_reduced_motion(),
+            event.touches().length() as usize,
+        ) {
+            return;
+        }
+        self.cancel_frame();
+        self.reset_view();
+        *self.gesture.borrow_mut() = SwipeGesture {
+            reduced: prefers_reduced_motion(),
+            ..SwipeGesture::default()
+        };
+        let Some(touch) = event.touches().get(0) else {
+            return;
+        };
+        let suppressed = event
+            .target()
+            .is_some_and(|target| swipe_start_suppressed(&target));
+        let mut gesture = self.gesture.borrow_mut();
+        gesture.start_x = f64::from(touch.client_x());
+        gesture.start_y = f64::from(touch.client_y());
+        gesture.suppressed = suppressed;
+    }
+
+    fn touch_move(&self, event: &web_sys::TouchEvent) {
+        if !is_mobile_width() {
+            return;
+        }
+        if self.gesture.borrow().settle.is_some() {
+            return;
+        }
+        if event.touches().length() > 1 {
+            return;
+        }
+        let Some(touch) = event.touches().get(0) else {
+            return;
+        };
+        let x = f64::from(touch.client_x());
+        let y = f64::from(touch.client_y());
+        let mut gesture = self.gesture.borrow_mut();
+        if gesture.reduced {
+            return;
+        }
+        let dx = x - gesture.start_x;
+        let dy = y - gesture.start_y;
+        if gesture.axis == SwipeAxis::Undecided {
+            self.decide_axis(&mut gesture, dx, dy);
+        }
+        if gesture.axis != SwipeAxis::Horizontal {
+            return;
+        }
+        gesture.latest_dx = dx;
+        gesture.latest_dy = dy;
+        gesture.samples.push((event.time_stamp(), x));
+        if gesture.samples.len() > 8 {
+            gesture.samples.remove(0);
+        }
+        drop(gesture);
+        self.request_frame();
+    }
+
+    fn decide_axis(&self, gesture: &mut SwipeGesture, dx: f64, dy: f64) {
+        if dx.abs() < SWIPE_AXIS_RATIO * dy.abs() {
+            if dy.abs() >= SWIPE_LOCK_PX {
+                gesture.axis = SwipeAxis::Vertical;
+            }
+            return;
+        }
+        if dx.abs() < SWIPE_LOCK_PX {
+            return;
+        }
+        if !swipe_lock_allowed(
             gesture.suppressed,
-            gesture.width,
-            (gesture.latest_dx, gesture.latest_dy),
-            std::mem::take(&mut gesture.samples),
-        );
-        gesture.axis = SwipeAxis::Undecided;
-        state
-    };
-    let reset_view = || {
-        if let Some(track) = track.get() {
+            has_open_dialog(),
+            gesture.start_x,
+            viewport_width(),
+        ) {
+            gesture.axis = SwipeAxis::Vertical;
+            return;
+        }
+        gesture.width = self.track_width();
+        if gesture.width <= 0.0 {
+            gesture.axis = SwipeAxis::Vertical;
+            return;
+        }
+        gesture.axis = SwipeAxis::Horizontal;
+        self.motion.dragging.set(true);
+        self.motion.settling.set(true);
+    }
+
+    fn touch_end(&self, event: &web_sys::TouchEvent, cancelled: bool) {
+        if self.gesture.borrow().settle.is_some() {
+            return;
+        }
+        self.cancel_frame();
+        let (locked, start_x, suppressed, width, latest, samples) = {
+            let mut gesture = self.gesture.borrow_mut();
+            let state = (
+                gesture.axis == SwipeAxis::Horizontal,
+                gesture.start_x,
+                gesture.suppressed,
+                gesture.width,
+                (gesture.latest_dx, gesture.latest_dy),
+                std::mem::take(&mut gesture.samples),
+            );
+            gesture.axis = SwipeAxis::Undecided;
+            state
+        };
+        if cancelled
+            || suppressed
+            || has_open_dialog()
+            || !is_mobile_width()
+            || viewport_width().is_none_or(|viewport| is_edge_start(start_x, viewport))
+        {
+            self.reset_view();
+            return;
+        }
+        let count = self.count.get_untracked();
+        let current = self.current.get_untracked();
+        let (mut dx, mut dy) = latest;
+        if let Some(touch) = event.changed_touches().get(0) {
+            dx = f64::from(touch.client_x()) - start_x;
+            dy = f64::from(touch.client_y()) - self.gesture.borrow().start_y;
+        }
+        if self.gesture.borrow().reduced {
+            self.reset_view();
+            if let Some(next) = next_swipe_index(count, current, dx, dy) {
+                self.on_select.run(next);
+            }
+            return;
+        }
+        let (width, from) = if locked {
+            (width, clamp_drag_offset(dx, count, current, width))
+        } else {
+            (self.track_width(), 0.0)
+        };
+        let velocity = swipe_velocity(&samples);
+        let target = swipe_commit_index(count, current, dx, dy, width, velocity).unwrap_or(current);
+        self.settle(SwipeSettle {
+            from,
+            to: swipe_settle_offset(current, target, width),
+            target,
+            started: js_sys::Date::now(),
+        });
+    }
+
+    fn settle(&self, settle: SwipeSettle) {
+        if settle.from == 0.0 && settle.to == 0.0 {
+            self.reset_view();
+            return;
+        }
+        self.gesture.borrow_mut().settle = Some(settle);
+        self.motion.settling.set(true);
+        self.arm_settle_guard();
+        self.request_frame();
+    }
+
+    fn arm_settle_guard(&self) {
+        let controller = self.clone();
+        gloo_timers::callback::Timeout::new(
+            SWIPE_SETTLE_GUARD_MS.to_u32().unwrap_or(u32::MAX),
+            move || controller.finish_stalled_settle(),
+        )
+        .forget();
+    }
+
+    fn finish_stalled_settle(&self) {
+        if !self.mounted.load(Ordering::Relaxed) || !self.motion.settling.get_untracked() {
+            return;
+        }
+        let Some(settle) = self.gesture.borrow_mut().settle.take() else {
+            return;
+        };
+        self.cancel_frame();
+        self.gesture.borrow_mut().axis = SwipeAxis::Undecided;
+        self.reset_view();
+        self.select(settle.target);
+    }
+
+    fn request_frame(&self) {
+        if self.gesture.borrow().frame.is_some() {
+            return;
+        }
+        let Some(window) = web_sys::window() else {
+            return;
+        };
+        let controller = self.clone();
+        let tick = Closure::once(move || controller.tick());
+        let id = window
+            .request_animation_frame(tick.as_ref().unchecked_ref())
+            .ok();
+        self.gesture.borrow_mut().frame = id;
+        tick.forget();
+    }
+
+    fn cancel_frame(&self) {
+        let mut gesture = self.gesture.borrow_mut();
+        if let Some(id) = gesture.frame.take()
+            && let Some(window) = web_sys::window()
+        {
+            let _ = window.cancel_animation_frame(id);
+        }
+        gesture.settle = None;
+    }
+
+    fn tick(&self) {
+        self.gesture.borrow_mut().frame = None;
+        if !self.mounted.load(Ordering::Relaxed) {
+            return;
+        }
+        match self.next_action() {
+            TickAction::None => {}
+            TickAction::Apply { drag, again } => {
+                if let Some(track) = self.track.get() {
+                    let width = self.gesture.borrow().width;
+                    place_slides(&track, self.current.get_untracked(), drag, width);
+                    self.motion.progress.set(swipe_progress(drag, width));
+                }
+                if again {
+                    self.request_frame();
+                }
+            }
+            TickAction::Finish { target } => {
+                self.reset_view();
+                self.gesture.borrow_mut().axis = SwipeAxis::Undecided;
+                self.select(target);
+            }
+        }
+    }
+
+    fn next_action(&self) -> TickAction {
+        let mut gesture = self.gesture.borrow_mut();
+        if let Some(settle) = gesture.settle.take() {
+            let rate = ((js_sys::Date::now() - settle.started) / SWIPE_SETTLE_MS).clamp(0.0, 1.0);
+            if rate >= 1.0 {
+                return TickAction::Finish {
+                    target: settle.target,
+                };
+            }
+            let eased = 1.0 - (1.0 - rate).powi(3);
+            let drag = settle.from + (settle.to - settle.from) * eased;
+            gesture.settle = Some(settle);
+            TickAction::Apply { drag, again: true }
+        } else if gesture.axis == SwipeAxis::Horizontal {
+            TickAction::Apply {
+                drag: clamp_drag_offset(
+                    gesture.latest_dx,
+                    self.count.get_untracked(),
+                    self.current.get_untracked(),
+                    gesture.width,
+                ),
+                again: false,
+            }
+        } else {
+            TickAction::None
+        }
+    }
+
+    fn reset_view(&self) {
+        if let Some(track) = self.track.get() {
             clear_slides(&track);
         }
-        motion.progress.set(0.0);
-        motion.dragging.set(false);
-        motion.settling.set(false);
-    };
-    if cancelled || suppressed || has_open_dialog() || !is_mobile_width() {
-        reset_view();
-        return;
+        self.motion.progress.set(0.0);
+        self.motion.dragging.set(false);
+        self.motion.settling.set(false);
     }
-    let count_value = count.get_untracked();
-    let current_value = current.get_untracked();
-    let Some(viewport) = viewport_width() else {
-        reset_view();
-        return;
-    };
-    if is_edge_start(start_x, viewport) {
-        reset_view();
-        return;
-    }
-    let (mut dx, mut dy) = latest;
-    if !cancelled && let Some(touch) = event.changed_touches().get(0) {
-        dx = f64::from(touch.client_x()) - start_x;
-        dy = f64::from(touch.client_y()) - gesture.borrow().start_y;
-    }
-    if gesture.borrow().reduced {
-        reset_view();
-        if !cancelled && let Some(next) = next_swipe_index(count_value, current_value, dx, dy) {
-            on_select.run(next);
+
+    fn select(&self, target: usize) {
+        if target != self.current.get_untracked() {
+            self.on_select.run(target);
         }
-        return;
     }
-    if !locked && cancelled {
-        reset_view();
-        return;
-    }
-    let width = if locked {
-        width
-    } else {
-        track
+
+    fn track_width(&self) -> f64 {
+        self.track
             .get()
             .map_or(0.0, |track| f64::from(track.client_width()))
-    };
-    let from = if locked {
-        clamp_drag_offset(dx, count_value, current_value, width)
-    } else {
-        0.0
-    };
-    let velocity = swipe_velocity(&samples);
-    let target = swipe_commit_index(count_value, current_value, dx, dy, width, velocity)
-        .unwrap_or(current_value);
-    let to = swipe_settle_offset(current_value, target, width);
-    if from == 0.0 && to == 0.0 {
-        reset_view();
-        return;
     }
-    gesture.borrow_mut().settle = Some(SwipeSettle {
-        from,
-        to,
-        target,
-        started: js_sys::Date::now(),
+}
+
+/// 面が滑っている間のクリックを、中の部品へ届く前に止める
+fn block_clicks_while_settling(area: NodeRef<leptos::html::Div>, settling: RwSignal<bool>) {
+    Effect::new(move || {
+        let Some(element) = area.get() else {
+            return;
+        };
+        let guard = SendWrapper::new(Closure::wrap(Box::new(move |event: web_sys::MouseEvent| {
+            if event.detail() == 0 {
+                return;
+            }
+            if settling.get_untracked() {
+                event.prevent_default();
+                event.stop_propagation();
+            }
+        }) as Box<dyn FnMut(_)>));
+        let _ = element.add_event_listener_with_callback_and_bool(
+            "click",
+            guard.as_ref().unchecked_ref(),
+            true,
+        );
+        let pair = SendWrapper::new((element, guard));
+        on_cleanup(move || {
+            let (target, guard) = &*pair;
+            let _ = target.remove_event_listener_with_callback_and_bool(
+                "click",
+                guard.as_ref().unchecked_ref(),
+                true,
+            );
+        });
     });
-    motion.settling.set(true);
-    arm_settle_guard(gesture, mounted, track, current, on_select, motion);
-    request_frame(gesture, mounted, track, count, current, on_select, motion);
 }
 
 /// タブ1枚分の器。表示中のものだけ描き、指で引いている間だけ隣を足す
@@ -710,10 +815,6 @@ pub fn SwipeSlide(
 /// ダイアログや開閉ボタンの操作中は切り替えない。PC幅では何もしない。
 /// 帯(`tabs`)は面の外に1つだけ置き、集計から一覧までを1枚の面として滑らせる
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn SwipeArea(
     /// 中身のスクロール面の data-testid(資産管理・取引明細で既存の値をそのまま渡す)
     #[prop(into)]
@@ -728,167 +829,21 @@ pub fn SwipeArea(
 ) -> impl IntoView {
     let track = NodeRef::<leptos::html::Div>::new();
     let area = NodeRef::<leptos::html::Div>::new();
-    let gesture: Rc<RefCell<SwipeGesture>> = Rc::new(RefCell::new(SwipeGesture::default()));
-    let mounted = Arc::new(AtomicBool::new(true));
-    {
-        let mounted = mounted.clone();
-        on_cleanup(move || {
-            mounted.store(false, Ordering::Relaxed);
-        });
-    }
-    {
-        Effect::new(move || {
-            let Some(element) = area.get() else {
-                return;
-            };
-            let guard =
-                SendWrapper::new(Closure::wrap(Box::new(move |event: web_sys::MouseEvent| {
-                    if event.detail() == 0 {
-                        return;
-                    }
-                    if motion.settling.get_untracked() {
-                        event.prevent_default();
-                        event.stop_propagation();
-                    }
-                }) as Box<dyn FnMut(_)>));
-            let _ = element.add_event_listener_with_callback_and_bool(
-                "click",
-                guard.as_ref().unchecked_ref(),
-                true,
-            );
-            let pair = SendWrapper::new((element, guard));
-            on_cleanup(move || {
-                let (target, guard) = &*pair;
-                let _ = target.remove_event_listener_with_callback_and_bool(
-                    "click",
-                    guard.as_ref().unchecked_ref(),
-                    true,
-                );
-            });
-        });
-    }
+    let controller = SwipeController::new(track, count, current, on_select, motion);
+    block_clicks_while_settling(area, motion.settling);
     let on_touchstart = {
-        let gesture = gesture.clone();
-        move |event: web_sys::TouchEvent| {
-            if swipe_should_ignore_touchstart(
-                motion.settling.get_untracked(),
-                prefers_reduced_motion(),
-                event.touches().length() as usize,
-            ) {
-                return;
-            }
-            cancel_frame(&gesture);
-            if let Some(track) = track.get() {
-                clear_slides(&track);
-            }
-            motion.progress.set(0.0);
-            motion.dragging.set(false);
-            motion.settling.set(false);
-            {
-                let mut gesture = gesture.borrow_mut();
-                *gesture = SwipeGesture::default();
-                gesture.reduced = prefers_reduced_motion();
-            }
-            let Some(touch) = event.touches().get(0) else {
-                return;
-            };
-            let suppressed = event
-                .target()
-                .is_some_and(|target| swipe_start_suppressed(&target));
-            let mut gesture = gesture.borrow_mut();
-            gesture.start_x = f64::from(touch.client_x());
-            gesture.start_y = f64::from(touch.client_y());
-            gesture.suppressed = suppressed;
-        }
+        let controller = controller.clone();
+        move |event: web_sys::TouchEvent| controller.touch_start(&event)
     };
     let on_touchmove = {
-        let gesture = gesture.clone();
-        let mounted = mounted.clone();
-        move |event: web_sys::TouchEvent| {
-            if !is_mobile_width() {
-                return;
-            }
-            if gesture.borrow().settle.is_some() {
-                return;
-            }
-            if event.touches().length() > 1 {
-                return;
-            }
-            let Some(touch) = event.touches().get(0) else {
-                return;
-            };
-            let x = f64::from(touch.client_x());
-            let y = f64::from(touch.client_y());
-            let mut locked = gesture.borrow_mut();
-            if locked.reduced || locked.axis == SwipeAxis::Vertical {
-                return;
-            }
-            let dx = x - locked.start_x;
-            let dy = y - locked.start_y;
-            if locked.axis == SwipeAxis::Undecided {
-                if dx.abs() < SWIPE_AXIS_RATIO * dy.abs() {
-                    if dy.abs() >= SWIPE_LOCK_PX {
-                        locked.axis = SwipeAxis::Vertical;
-                    }
-                    return;
-                }
-                if dx.abs() < SWIPE_LOCK_PX {
-                    return;
-                }
-                if !swipe_lock_allowed(
-                    locked.suppressed,
-                    has_open_dialog(),
-                    locked.start_x,
-                    viewport_width(),
-                ) {
-                    locked.axis = SwipeAxis::Vertical;
-                    return;
-                }
-                locked.axis = SwipeAxis::Horizontal;
-                locked.width = track
-                    .get()
-                    .map_or(0.0, |track| f64::from(track.client_width()));
-                if locked.width <= 0.0 {
-                    locked.axis = SwipeAxis::Vertical;
-                    return;
-                }
-                motion.dragging.set(true);
-                motion.settling.set(true);
-            }
-            locked.latest_dx = dx;
-            locked.latest_dy = dy;
-            locked.samples.push((event.time_stamp(), x));
-            if locked.samples.len() > 8 {
-                locked.samples.remove(0);
-            }
-            drop(locked);
-            request_frame(&gesture, &mounted, track, count, current, on_select, motion);
-        }
+        let controller = controller.clone();
+        move |event: web_sys::TouchEvent| controller.touch_move(&event)
     };
     let on_touchend = {
-        let gesture = gesture.clone();
-        let mounted = mounted.clone();
-        move |event: web_sys::TouchEvent| {
-            if gesture.borrow().settle.is_some() {
-                return;
-            }
-            finish_swipe(
-                &gesture, &mounted, track, count, current, on_select, motion, &event, false,
-            );
-        }
+        let controller = controller.clone();
+        move |event: web_sys::TouchEvent| controller.touch_end(&event, false)
     };
-    let on_touchcancel = {
-        let gesture = gesture.clone();
-        let mounted = mounted.clone();
-        move |event: web_sys::TouchEvent| {
-            if gesture.borrow().settle.is_some() {
-                return;
-            }
-            finish_swipe(
-                &gesture, &mounted, track, count, current, on_select, motion, &event, true,
-            );
-        }
-    };
+    let on_touchcancel = move |event: web_sys::TouchEvent| controller.touch_end(&event, true);
     view! {
         <div
             class="content-gutter tab-swipe-area flex-1 min-h-0 overflow-y-auto lg:flex-none lg:overflow-visible"
