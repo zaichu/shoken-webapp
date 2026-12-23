@@ -4,42 +4,14 @@
 //! 読み上げ用の表までを部品が持つ。目盛りの段数は axis_ticks が決め、
 //! 線の高さは目盛りの上限にそろえる。
 
+mod geometry;
+
 use crate::ui::amount::Amount;
 use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
-
-/// 縦軸の目盛り(0 を含むきりのよい 3〜4 本)。上限が最大値を覆う最小の段になる
-pub fn axis_ticks(max: f64) -> Vec<f64> {
-    if !max.is_finite() || max <= 0.0 {
-        return vec![0.0, 5_000.0, 10_000.0];
-    }
-    let min_step = if max >= 10_000.0 { 10_000.0 } else { 0.0 };
-    let mut best: Option<(f64, Vec<f64>)> = None;
-    for intervals in [2u32, 3u32] {
-        let step = nice_step(max / f64::from(intervals), min_step);
-        let top = step * f64::from(intervals);
-        let ticks: Vec<f64> = (0..=intervals)
-            .map(|index| step * f64::from(index))
-            .collect();
-        best = Some(match best {
-            Some((best_top, best_ticks)) if best_top < top => (best_top, best_ticks),
-            _ => (top, ticks),
-        });
-    }
-    best.map_or_else(|| vec![0.0], |(_, ticks)| ticks)
-}
-
-fn nice_step(raw: f64, min_step: f64) -> f64 {
-    let magnitude = 10f64.powf(raw.log10().floor()).max(1.0);
-    [1.0, 2.0, 5.0, 10.0]
-        .into_iter()
-        .map(|factor| factor * magnitude)
-        .find(|step| *step >= raw && *step >= min_step)
-        .unwrap_or(10.0 * magnitude)
-}
 
 /// 月別入金の累計(running total)。有限でない月は 0 として足す
 pub fn cumulative_sums(monthly: &[f64]) -> Vec<f64> {
@@ -55,61 +27,67 @@ pub fn cumulative_sums(monthly: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-/// 目盛りの上限の材料になる最大値。今年は今月まで、前年は12か月すべてを見る
-pub fn chart_max(current_cum: &[f64], previous_cum: Option<&[f64]>, current_month: u32) -> f64 {
-    let months = current_month.clamp(1, 12) as usize;
-    current_cum
+#[derive(Clone, Debug, PartialEq)]
+struct Yen {
+    value: f64,
+    text: String,
+}
+
+impl Yen {
+    fn new(value: f64) -> Self {
+        Self {
+            value,
+            text: format::format_currency(value),
+        }
+    }
+}
+
+/// 1か月分の値。未来の月はまだ受取がないため monthly と cumulative が None。
+/// 前年を取得できなかったときは previous_cumulative が None
+#[derive(Clone, Debug, PartialEq)]
+struct ChartMonth {
+    month: u32,
+    monthly: Option<Yen>,
+    cumulative: Option<Yen>,
+    previous_cumulative: Option<Yen>,
+}
+
+impl ChartMonth {
+    fn slider_text(&self) -> Option<String> {
+        Some(labels::cumulative_slider_valuetext(
+            self.month,
+            &self.monthly.as_ref()?.text,
+            &self.cumulative.as_ref()?.text,
+            self.previous_cumulative
+                .as_ref()
+                .map(|yen| yen.text.as_str()),
+        ))
+    }
+}
+
+fn chart_months(current: &[f64], previous: Option<&[f64]>, current_month: u32) -> Vec<ChartMonth> {
+    let cumulative = cumulative_sums(current);
+    let previous_cumulative = previous.map_or_default(cumulative_sums);
+    let yen_at = |values: &[f64], month: u32| values.get(month as usize - 1).copied().map(Yen::new);
+    (1..=12)
+        .map(|month| {
+            let received = month <= current_month;
+            ChartMonth {
+                month,
+                monthly: received.then(|| yen_at(current, month)).flatten(),
+                cumulative: received.then(|| yen_at(&cumulative, month)).flatten(),
+                previous_cumulative: yen_at(&previous_cumulative, month),
+            }
+        })
+        .collect()
+}
+
+fn values_of(months: &[ChartMonth], pick: fn(&ChartMonth) -> Option<&Yen>) -> Vec<f64> {
+    months
         .iter()
-        .take(months)
-        .chain(previous_cum.iter().flat_map(|sums| sums.iter()))
-        .filter(|value| value.is_finite())
-        .fold(0.0f64, |a, b| a.max(*b))
-}
-
-pub fn area_points(cumulative: &[f64], top: f64) -> String {
-    if cumulative.is_empty() {
-        return String::new();
-    }
-    let points = line_points(cumulative, top);
-    let end_x = x_percent(u32::try_from(cumulative.len()).unwrap_or(u32::MAX));
-    format!("{points} {end_x:.2},100.00 0.00,100.00")
-}
-
-/// 読み上げ表の今年の欄。未来の月はまだ受取がないため None(「—」で出す)
-pub fn table_current_text(month: u32, current_month: u32, cumulative: &[f64]) -> Option<String> {
-    if month == 0 || month > current_month {
-        return None;
-    }
-    cumulative
-        .get(month as usize - 1)
-        .map(|value| format::format_currency(*value))
-}
-
-/// 読み上げ表の月の受取の欄。未来の月はまだ受取がないため None(「—」で出す)
-pub fn table_monthly_text(month: u32, current_month: u32, monthly: &[f64]) -> Option<String> {
-    if month == 0 || month > current_month {
-        return None;
-    }
-    monthly
-        .get(month as usize - 1)
-        .map(|value| format::format_currency(*value))
-}
-
-/// タップ位置から最も近い月を返す。x は描画域の左端からの距離、width は描画域の幅。
-/// 12等分の境界で分け、描画域の外は端に寄せる。選べる月は 1..=current_month のため、
-/// 未来月の領域を押したときは今月に寄せる
-pub fn month_for_position(x: f64, width: f64, current_month: u32) -> u32 {
-    let max = current_month.clamp(1, 12);
-    if !x.is_finite() || !width.is_finite() || width <= 0.0 {
-        return 1;
-    }
-    let scaled = (x / width * 12.0).floor();
-    if scaled < 0.0 {
-        return 1;
-    }
-    (1..=max)
-        .find(|month| scaled < f64::from(*month))
-        .unwrap_or(max)
+        .filter_map(pick)
+        .map(|yen| yen.value)
+        .collect()
 }
 
 /// クリック後の選択。ホバー可能なPCではホバーが既に同じ月を選んでいるため、
@@ -125,37 +103,6 @@ pub fn next_selected(current: Option<u32>, month: u32, hover: bool) -> Option<u3
     }
 }
 
-/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す。
-/// ただし狭い画面の6月は右に出すとカードをはみ出すため(360pxでCIが検出)、左に出す。
-/// 左側は縦軸の分だけ余白があるためカードに収まる
-pub const fn tip_side(month: u32, narrow: bool) -> &'static str {
-    if month >= 7 || (narrow && month == 6) {
-        "left"
-    } else {
-        "right"
-    }
-}
-
-/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
-const TIP_HEIGHT_PX: f64 = 100.0;
-/// 描画域の高さ(px)。`h-55`(style/input.css)。狭い画面は `max-sm:h-28` で112px
-const PLOT_HEIGHT_PX: f64 = 220.0;
-const PLOT_HEIGHT_NARROW_PX: f64 = 112.0;
-
-/// 吹き出しの縦の中心(描画域の上端からの%)。点の高さを中心にし、
-/// 描画域の中に収まるよう上下だけ寄せる
-pub fn tip_center_percent(anchor_top_percent: f64, plot_height_px: f64) -> f64 {
-    if !anchor_top_percent.is_finite() || !plot_height_px.is_finite() || plot_height_px <= 0.0 {
-        return 50.0;
-    }
-    let half = TIP_HEIGHT_PX / 2.0;
-    let min = half / plot_height_px * 100.0;
-    if min >= 100.0 - min {
-        return 50.0;
-    }
-    anchor_top_percent.clamp(min, 100.0 - min)
-}
-
 /// スライダーのキー操作で月を1つ動かす。範囲外は端に寄せる
 pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
     let max = current_month.clamp(1, 12);
@@ -169,10 +116,26 @@ pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
     u32::try_from(next).unwrap_or(max)
 }
 
-// 月の x 座標。押せる帯・目盛りの文字は12等分の帯の中心にいるため、
-// 線と丸も同じ帯中心から出す(全幅に広げると端で半月ずれる)
-pub fn x_percent(month: u32) -> f64 {
-    (f64::from(month.saturating_sub(1)) + 0.5) / 12.0 * 100.0
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KeyAction {
+    Show(u32),
+    Close,
+}
+
+/// スライダーのキー操作。受け持たないキーは None
+fn key_action(key: &str, selected: Option<u32>, current_month: u32) -> Option<KeyAction> {
+    let base = selected.unwrap_or(current_month);
+    match key {
+        "Escape" => Some(KeyAction::Close),
+        // div のスライダーはボタンと違い Enter/Space の既定動作が無いため、
+        // ここで吹き出しの開閉を受け持つ(主要な操作は Enter/Space で操作できること)
+        "Enter" | " " if selected.is_some() => Some(KeyAction::Close),
+        "Enter" | " " | "End" => Some(KeyAction::Show(current_month)),
+        "ArrowLeft" | "ArrowDown" => Some(KeyAction::Show(step_month(base, -1, current_month))),
+        "ArrowRight" | "ArrowUp" => Some(KeyAction::Show(step_month(base, 1, current_month))),
+        "Home" => Some(KeyAction::Show(1)),
+        _ => None,
+    }
 }
 
 fn hover_capable() -> bool {
@@ -194,69 +157,18 @@ fn narrow_screen() -> bool {
         .is_some_and(|width| width < 640.0)
 }
 
-pub fn tick_top_percent(tick: f64, top: f64) -> f64 {
-    if top > 0.0 {
-        (1.0 - tick / top) * 100.0
-    } else {
-        100.0
+fn dismiss(selected: RwSignal<Option<u32>>) {
+    if selected.get_untracked().is_some() {
+        selected.set(None);
     }
 }
 
-pub fn y_percent(value: f64, top: f64) -> f64 {
-    if top <= 0.0 || !value.is_finite() {
-        return 100.0;
-    }
-    ((1.0 - value / top) * 100.0).clamp(0.0, 100.0)
-}
-
-pub fn line_points(cumulative: &[f64], top: f64) -> String {
-    cumulative
-        .iter()
-        .enumerate()
-        .map(|(index, value)| {
-            let month = u32::try_from(index + 1).unwrap_or(u32::MAX);
-            format!("{:.2},{:.2}", x_percent(month), y_percent(*value, top))
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-#[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub fn CumulativeChart(
-    /// 今年12か月分の入金(月別)。1月から順に12件
-    current: Vec<f64>,
-    /// 前年12か月分の入金(月別)。取得失敗のとき None で線と差を出さない
-    previous: Option<Vec<f64>>,
-    current_year: u32,
-    previous_year: u32,
-    #[prop(into)] aria_label: String,
-    /// 今月(1..=12)。今年の線と押せる点はここまで
-    current_month: u32,
-) -> impl IntoView {
-    let current_month = current_month.clamp(1, 12);
-    let current_cum = cumulative_sums(&current);
-    let previous_cum = previous.as_ref().map(|monthly| cumulative_sums(monthly));
-    let max = chart_max(&current_cum, previous_cum.as_deref(), current_month);
-    let ticks = axis_ticks(max);
-    let top = ticks.last().copied().unwrap_or(0.0);
-    let selected = RwSignal::new(None::<u32>);
-    let chart_ref = NodeRef::<leptos::html::Div>::new();
-    let plot_ref = NodeRef::<leptos::html::Div>::new();
-    let dismiss = move || {
-        if selected.get_untracked().is_some() {
-            selected.set(None);
-        }
-    };
-    // 吹き出しが開いている間だけ、ページ全体に1つずつ検知を付ける。
-    // 描画域の内側は押した位置の月の切替えに任せ、閉じたら外す
+/// 吹き出しが開いている間だけ、ページ全体に1つずつ検知を付ける。
+/// グラフの内側は押した位置の月の切替えに任せ、閉じたら外す
+fn dismiss_on_outside_press_or_scroll(
+    selected: RwSignal<Option<u32>>,
+    chart_ref: NodeRef<leptos::html::Div>,
+) {
     Effect::new(move |_| {
         if selected.get().is_none() {
             return;
@@ -274,7 +186,7 @@ pub fn CumulativeChart(
                 )
                 .is_some_and(|(chart, target)| chart.contains(Some(&target)));
             if !inside {
-                dismiss();
+                dismiss(selected);
             }
         }) as Box<dyn FnMut(_)>);
         let _ = document.add_event_listener_with_callback_and_bool(
@@ -283,7 +195,7 @@ pub fn CumulativeChart(
             true,
         );
         // scroll はバブルしないため document のキャプチャ段で拾う
-        let on_scroll = Closure::wrap(Box::new(dismiss) as Box<dyn FnMut()>);
+        let on_scroll = Closure::wrap(Box::new(move || dismiss(selected)) as Box<dyn FnMut()>);
         let _ = document.add_event_listener_with_callback_and_bool(
             "scroll",
             on_scroll.as_ref().unchecked_ref(),
@@ -304,347 +216,400 @@ pub fn CumulativeChart(
             );
         });
     });
-    let current_label = labels::cumulative_year_label(current_year);
-    let previous_label = labels::cumulative_year_label(previous_year);
-    let current_values = &current_cum[..(current_month as usize).min(current_cum.len())];
-    let current_line = line_points(current_values, top);
-    let current_area = area_points(current_values, top);
-    let previous_line = previous_cum.as_ref().map(|sums| line_points(sums, top));
-    let current_end = current_values.last().copied().unwrap_or(0.0);
-    let previous_end = previous_cum
-        .as_ref()
-        .and_then(|sums| sums.get(current_month as usize - 1).copied());
-    let current_end_text = format::format_currency(current_end);
-    let previous_end_text = previous_end.map(format::format_currency);
-    let previous_end_label = labels::cumulative_previous_label(current_month);
-    // スライダーの読み上げ文(「6月 配当金 ¥… / 累計 ¥…」)の材料。月ごとに先に作り、
-    // 選んだ月で引く。未来月は選べないため今月まで
-    let slider_texts: Vec<(String, String, Option<String>)> = (1..=current_month)
-        .map(|month| {
-            let monthly =
-                format::format_currency(current.get(month as usize - 1).copied().unwrap_or(0.0));
-            let cumulative = format::format_currency(
-                current_cum.get(month as usize - 1).copied().unwrap_or(0.0),
-            );
-            let previous = previous_cum
-                .as_ref()
-                .and_then(|sums| sums.get(month as usize - 1).copied())
-                .map(format::format_currency);
-            (monthly, cumulative, previous)
-        })
-        .collect();
+}
 
-    let months: Vec<u32> = (1..=12).collect();
-    // 前年の丸は未来月にも置く(前年の線は12か月あるため)。
-    // 横は帯の中心で、線の x_percent と一致する
-    let previous_dot = |month: u32| {
-        previous_cum
-            .as_ref()
-            .and_then(|sums| sums.get(month as usize - 1).copied())
-            .map(|value| {
-                let top_pos = y_percent(value, top);
-                view! {
-                    <span
-                        class="home-cum-dot home-cum-dot-previous"
-                        style:top=format!("{top_pos}%")
-                    />
-                }
-            })
-    };
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub fn CumulativeChart(
+    /// 今年12か月分の入金(月別)。1月から順に12件
+    current: Vec<f64>,
+    /// 前年12か月分の入金(月別)。取得失敗のとき None で線と差を出さない
+    previous: Option<Vec<f64>>,
+    current_year: u32,
+    previous_year: u32,
+    #[prop(into)] aria_label: String,
+    /// 今月(1..=12)。今年の線と押せる点はここまで
+    current_month: u32,
+) -> impl IntoView {
+    let current_month = current_month.clamp(1, 12);
+    let months = chart_months(&current, previous.as_deref(), current_month);
+    let current_values = values_of(&months, |month| month.cumulative.as_ref());
+    let previous_values = values_of(&months, |month| month.previous_cumulative.as_ref());
+    let ticks = geometry::axis_ticks(geometry::max_value(&current_values, &previous_values));
+    let top = ticks.last().copied().unwrap_or(0.0);
+    let selected = RwSignal::new(None::<u32>);
+    let chart_ref = NodeRef::<leptos::html::Div>::new();
+    dismiss_on_outside_press_or_scroll(selected, chart_ref);
+    let narrow = narrow_screen();
+    let this_month = months.get(current_month as usize - 1).cloned();
+    let columns = months
+        .iter()
+        .cloned()
+        .map(|month| {
+            view! {
+                <ChartColumn
+                    is_current=month.month == current_month
+                    month
+                    top
+                    narrow
+                    selected
+                    current_year
+                    previous_year
+                />
+            }
+        })
+        .collect_view();
     view! {
         <div class="home-cum-layout" node_ref=chart_ref>
             <div class="home-cum-summary-axis" aria-hidden="true"></div>
             <div class="home-cum-summary-main">
-                <div class="home-cum-summary">
-                    <span class="home-cum-summary-current">
-                        <span class="home-cum-summary-current-dot" aria-hidden="true">{"●"}</span>{" "}{labels::CUMULATIVE_THIS_YEAR}{" "}<Amount text=current_end_text.clone() />
-                    </span>
-                    {previous_end_text.map(|text| view! {
-                        <span class="home-cum-summary-previous">
-                            <span aria-hidden="true">{"○"}</span>{" "}{previous_end_label}{" "}<Amount text=text />
-                        </span>
-                    })}
-                </div>
+                {this_month.map(|month| view! { <ChartSummary month /> })}
             </div>
             <div class="home-chart">
-                <div class="home-cum-axis" aria-hidden="true">
-                    {ticks
-                        .iter()
-                        .rev()
-                        .map(|tick| {
-                            let position = tick_top_percent(*tick, top);
-                            view! {
-                                <span class="home-cum-tick" style:top=format!("{position}%")>
-                                    {labels::axis_yen_short(*tick)}
-                                </span>
-                            }
-                        })
-                        .collect_view()}
-                </div>
+                <ChartAxis ticks=ticks.clone() top />
                 <div class="home-cum-main">
-                <div
-                    class="home-chart-plot"
-                    node_ref=plot_ref
-                    tabindex="0"
-                    role="slider"
-                    aria-label=aria_label.clone()
-                    aria-valuemin="1"
-                    aria-valuemax=current_month.to_string()
-                    aria-valuenow=move || selected.get().unwrap_or(current_month).to_string()
-                    aria-valuetext=move || {
-                        let month = selected.get().unwrap_or(current_month);
-                        slider_texts.get(month as usize - 1).map_or_default(
-                            |(monthly, cumulative, previous)| {
-                                labels::cumulative_slider_valuetext(
-                                    month,
-                                    monthly,
-                                    cumulative,
-                                    previous.as_deref(),
-                                )
-                            },
-                        )
-                    }
-                    aria-orientation="horizontal"
-                    on:click=move |event| {
-                        let Some(plot) = plot_ref.get() else { return };
-                        let rect = plot.get_bounding_client_rect();
-                        let month = month_for_position(
-                            f64::from(event.client_x()) - rect.left(),
-                            rect.width(),
-                            current_month,
-                        );
-                        let hover = hover_capable();
-                        selected.update(|state| {
-                            *state = next_selected(*state, month, hover);
-                        });
-                    }
-                    on:pointermove=move |event| {
-                        if !hover_capable() {
-                            return;
-                        }
-                        let Some(plot) = plot_ref.get() else { return };
-                        let rect = plot.get_bounding_client_rect();
-                        let month = month_for_position(
-                            f64::from(event.client_x()) - rect.left(),
-                            rect.width(),
-                            current_month,
-                        );
-                        selected.update(|state| {
-                            if *state != Some(month) {
-                                *state = Some(month);
-                            }
-                        });
-                    }
-                    on:pointerleave=move |_| {
-                        if hover_capable() {
-                            dismiss();
-                        }
-                    }
-                    on:keydown=move |event| {
-                        let key = event.key();
-                        if key == "Escape" {
-                            event.prevent_default();
-                            dismiss();
-                            return;
-                        }
-                        // div のスライダーはボタンと違い Enter/Space の既定動作が無いため、
-                        // ここで吹き出しの開閉を受け持つ(主要な操作は Enter/Space で操作できること)
-                        if key == "Enter" || key == " " {
-                            event.prevent_default();
-                            selected.update(|state| {
-                                *state = if state.is_some() {
-                                    None
-                                } else {
-                                    Some(state.unwrap_or(current_month))
-                                };
-                            });
-                            return;
-                        }
-                        let base = selected.get_untracked().unwrap_or(current_month);
-                        let next = match key.as_str() {
-                            "ArrowLeft" | "ArrowDown" => Some(step_month(base, -1, current_month)),
-                            "ArrowRight" | "ArrowUp" => {
-                                Some(step_month(base, 1, current_month))
-                            }
-                            "Home" => Some(1),
-                            "End" => Some(current_month),
-                            _ => None,
-                        };
-                        if let Some(month) = next {
-                            event.prevent_default();
-                            selected.set(Some(month));
-                        }
-                    }
-                >
-                <div class="home-chart-grid" aria-hidden="true">
-                    {ticks
-                        .iter()
-                        .rev()
-                        .map(|tick| {
-                            let position = tick_top_percent(*tick, top);
-                            view! {
-                                <span class="home-chart-grid-line" style:top=format!("{position}%") />
-                            }
-                        })
-                        .collect_view()}
-                </div>
-                <svg
-                    class="home-cum-lines"
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                >
-                    <defs>
-                        <linearGradient id="home-cum-area-gradient" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stop-color="var(--color-chart-1)" stop-opacity="0.18" />
-                            <stop offset="100%" stop-color="var(--color-chart-1)" stop-opacity="0" />
-                        </linearGradient>
-                    </defs>
-                    <polygon
-                        class="home-cum-area-current"
-                        fill="url(#home-cum-area-gradient)"
-                        points=current_area
-                    />
-                    {previous_line
-                        .map(|points| view! {
-                            <polyline class="home-cum-line-previous" points=points />
-                        })}
-                    <polyline class="home-cum-line-current" points=current_line />
-                </svg>
-                <div class="home-cum-cols" aria-hidden="true">
-                    {months
-                    .iter()
-                    .map(|month| {
-                        let month = *month;
-                        if month > current_month {
-                            // 未来の月も同じ幅の枠だけ置く。線の12か月座標と
-                            // 点と月ラベルをずらさないため
-                            return view! {
-                                <div class="home-cum-col">{previous_dot(month)}</div>
-                            }
-                                .into_any();
-                        }
-                        let current_value = current_cum.get(month as usize - 1).copied().unwrap_or(0.0);
-                        let monthly_text = format::format_currency(
-                            current.get(month as usize - 1).copied().unwrap_or(0.0),
-                        );
-                        let receipt_label = labels::cumulative_month_receipt_label(month);
-                        let previous_value = previous_cum
-                            .as_ref()
-                            .and_then(|sums| sums.get(month as usize - 1).copied());
-                        let current_text = format::format_currency(current_value);
-                        let previous_text = previous_value.map(format::format_currency);
-                        let current_cell = current_label.clone();
-                        let previous_cell = previous_label.clone();
-                        let dot_top = y_percent(current_value, top);
-                        // 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。
-                        // 縦は点の高さを中心にし、描画域の中に収まるよう上下だけ寄せる。
-                        // 点との間は 8px 空ける(CSS 側)
-                        let narrow = narrow_screen();
-                        let side = tip_side(month, narrow);
-                        let plot_height_px = if narrow {
-                            PLOT_HEIGHT_NARROW_PX
-                        } else {
-                            PLOT_HEIGHT_PX
-                        };
-                        let tip_center = tip_center_percent(dot_top, plot_height_px);
-                        let is_current = month == current_month;
-                        view! {
-                            <div
-                                class="home-cum-col"
-                                data-selected=move || (selected.get() == Some(month)).to_string()
-                                data-current=is_current.to_string()
-                                data-side=side
-                            >
-                                {previous_dot(month)}
-                                <span
-                                    class="home-cum-dot home-cum-dot-current"
-                                    style:top=format!("{dot_top}%")
-                                />
-                                <div
-                                    class="home-cum-tip"
-                                    aria-hidden="true"
-                                    style:top=format!("{tip_center:.2}%")
-                                >
-                                    <dl class="space-y-0.5">
-                                        <div class="flex items-center gap-1.5">
-                                            <dt class="text-text-muted">{receipt_label}</dt>
-                                            <dd><Amount text=monthly_text /></dd>
-                                        </div>
-                                        <div class="flex items-center gap-1.5">
-                                            <dt class="home-cum-key home-cum-key-solid"></dt>
-                                            <dd>{current_cell}<Amount text=current_text /></dd>
-                                        </div>
-                                        {previous_text
-                                            .map(|text| {
-                                                let cell = previous_cell.clone();
-                                                view! {
-                                                    <div class="flex items-center gap-1.5">
-                                                        <dt class="home-cum-key home-cum-key-dash"></dt>
-                                                        <dd>{cell}<Amount text=text /></dd>
-                                                    </div>
-                                                }
-                                            })}
-                                    </dl>
-                                </div>
-                            </div>
-                        }
-                            .into_any()
-                    })
-                    .collect_view()}
-                </div>
-                </div>
-                <div class="home-chart-month-labels" aria-hidden="true">
-                    {months
-                        .iter()
-                        .map(|month| {
-                            let is_current = *month == current_month;
-                            view! {
-                                <span class="home-chart-month-label" data-current=is_current.to_string()>
-                                    {month.to_string()}<span
-                                        class="home-chart-month-unit"
-                                        aria-hidden="true"
-                                    >
-                                        {labels::MONTH}
-                                    </span>
-                                </span>
-                            }
-                        })
-                        .collect_view()}
-                </div>
+                    <ChartSlider
+                        selected
+                        months=months.clone()
+                        current_month
+                        aria_label=aria_label.clone()
+                    >
+                        <ChartGrid ticks top />
+                        <ChartLines current_values previous_values top />
+                        <div class="home-cum-cols" aria-hidden="true">{columns}</div>
+                    </ChartSlider>
+                    <ChartMonthLabels current_month />
                 </div>
             </div>
         </div>
+        <ChartTable
+            caption=aria_label
+            months
+            has_previous=previous.is_some()
+            current_year
+            previous_year
+        />
+    }
+}
+
+/// 今月までの今年と前年の累計
+#[component]
+fn ChartSummary(month: ChartMonth) -> impl IntoView {
+    view! {
+        <div class="home-cum-summary">
+            <span class="home-cum-summary-current">
+                <span class="home-cum-summary-current-dot" aria-hidden="true">{"●"}</span>{" "}{labels::CUMULATIVE_THIS_YEAR}{" "}
+                {month.cumulative.map(|yen| view! { <Amount text=yen.text /> })}
+            </span>
+            {month.previous_cumulative.map(|yen| view! {
+                <span class="home-cum-summary-previous">
+                    <span aria-hidden="true">{"○"}</span>{" "}{labels::cumulative_previous_label(month.month)}{" "}<Amount text=yen.text />
+                </span>
+            })}
+        </div>
+    }
+}
+
+#[component]
+fn ChartAxis(ticks: Vec<f64>, top: f64) -> impl IntoView {
+    view! {
+        <div class="home-cum-axis" aria-hidden="true">
+            {ticks
+                .into_iter()
+                .rev()
+                .map(|tick| {
+                    let position = geometry::tick_top_percent(tick, top);
+                    view! {
+                        <span class="home-cum-tick" style:top=format!("{position}%")>
+                            {labels::axis_yen_short(tick)}
+                        </span>
+                    }
+                })
+                .collect_view()}
+        </div>
+    }
+}
+
+#[component]
+fn ChartGrid(ticks: Vec<f64>, top: f64) -> impl IntoView {
+    view! {
+        <div class="home-chart-grid" aria-hidden="true">
+            {ticks
+                .into_iter()
+                .rev()
+                .map(|tick| {
+                    let position = geometry::tick_top_percent(tick, top);
+                    view! {
+                        <span class="home-chart-grid-line" style:top=format!("{position}%") />
+                    }
+                })
+                .collect_view()}
+        </div>
+    }
+}
+
+/// 押す・なぞる・キーで月を選ぶ描画域
+#[component]
+fn ChartSlider(
+    selected: RwSignal<Option<u32>>,
+    months: Vec<ChartMonth>,
+    current_month: u32,
+    aria_label: String,
+    children: Children,
+) -> impl IntoView {
+    let plot_ref = NodeRef::<leptos::html::Div>::new();
+    let shown_month = move || selected.get().unwrap_or(current_month);
+    let month_at = move |event: &web_sys::MouseEvent| {
+        plot_ref.get_untracked().map(|plot| {
+            let rect = plot.get_bounding_client_rect();
+            geometry::month_for_position(
+                f64::from(event.client_x()) - rect.left(),
+                rect.width(),
+                current_month,
+            )
+        })
+    };
+    view! {
+        <div
+            class="home-chart-plot"
+            node_ref=plot_ref
+            tabindex="0"
+            role="slider"
+            aria-label=aria_label
+            aria-valuemin="1"
+            aria-valuemax=current_month.to_string()
+            aria-valuenow=move || shown_month().to_string()
+            aria-valuetext=move || {
+                months
+                    .get(shown_month() as usize - 1)
+                    .and_then(ChartMonth::slider_text)
+                    .unwrap_or_default()
+            }
+            aria-orientation="horizontal"
+            on:click=move |event| {
+                if let Some(month) = month_at(&event) {
+                    let hover = hover_capable();
+                    selected.update(|state| *state = next_selected(*state, month, hover));
+                }
+            }
+            on:pointermove=move |event| {
+                if !hover_capable() {
+                    return;
+                }
+                if let Some(month) = month_at(&event) {
+                    selected.set(Some(month));
+                }
+            }
+            on:pointerleave=move |_| {
+                if hover_capable() {
+                    dismiss(selected);
+                }
+            }
+            on:keydown=move |event| {
+                let Some(action) = key_action(
+                    &event.key(),
+                    selected.get_untracked(),
+                    current_month,
+                ) else {
+                    return;
+                };
+                event.prevent_default();
+                match action {
+                    KeyAction::Show(month) => selected.set(Some(month)),
+                    KeyAction::Close => dismiss(selected),
+                }
+            }
+        >
+            {children()}
+        </div>
+    }
+}
+
+#[component]
+fn ChartLines(current_values: Vec<f64>, previous_values: Vec<f64>, top: f64) -> impl IntoView {
+    view! {
+        <svg
+            class="home-cum-lines"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+        >
+            <defs>
+                <linearGradient id="home-cum-area-gradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="var(--color-chart-1)" stop-opacity="0.18" />
+                    <stop offset="100%" stop-color="var(--color-chart-1)" stop-opacity="0" />
+                </linearGradient>
+            </defs>
+            <polygon
+                class="home-cum-area-current"
+                fill="url(#home-cum-area-gradient)"
+                points=geometry::area_points(&current_values, top)
+            />
+            {(!previous_values.is_empty())
+                .then(|| view! {
+                    <polyline
+                        class="home-cum-line-previous"
+                        points=geometry::line_points(&previous_values, top)
+                    />
+                })}
+            <polyline
+                class="home-cum-line-current"
+                points=geometry::line_points(&current_values, top)
+            />
+        </svg>
+    }
+}
+
+/// 1か月分の丸と吹き出し。未来の月も同じ幅の枠と前年の丸は置き、
+/// 線の12か月座標と点と月ラベルをずらさない
+#[component]
+fn ChartColumn(
+    month: ChartMonth,
+    is_current: bool,
+    top: f64,
+    narrow: bool,
+    selected: RwSignal<Option<u32>>,
+    current_year: u32,
+    previous_year: u32,
+) -> impl IntoView {
+    let previous_dot = month.previous_cumulative.as_ref().map(|yen| {
+        let dot_top = geometry::y_percent(yen.value, top);
+        view! {
+            <span
+                class="home-cum-dot home-cum-dot-previous"
+                style:top=format!("{dot_top}%")
+            />
+        }
+    });
+    let number = month.month;
+    let Some(dot_top) = month
+        .cumulative
+        .as_ref()
+        .map(|yen| geometry::y_percent(yen.value, top))
+    else {
+        return view! { <div class="home-cum-col">{previous_dot}</div> }.into_any();
+    };
+    view! {
+        <div
+            class="home-cum-col"
+            data-selected=move || (selected.get() == Some(number)).to_string()
+            data-current=is_current.to_string()
+            data-side=geometry::tip_side(number, narrow)
+        >
+            {previous_dot}
+            <span
+                class="home-cum-dot home-cum-dot-current"
+                style:top=format!("{dot_top}%")
+            />
+            <ChartTip
+                month
+                center=geometry::tip_center_percent(dot_top, geometry::plot_height_px(narrow))
+                current_year
+                previous_year
+            />
+        </div>
+    }
+    .into_any()
+}
+
+/// 選んだ月の値の吹き出し。横は点の隣、縦は点の高さを中心に描画域へ収める
+#[component]
+fn ChartTip(
+    month: ChartMonth,
+    center: f64,
+    current_year: u32,
+    previous_year: u32,
+) -> impl IntoView {
+    view! {
+        <div class="home-cum-tip" aria-hidden="true" style:top=format!("{center:.2}%")>
+            <dl class="space-y-0.5">
+                {month.monthly.map(|yen| view! {
+                    <div class="flex items-center gap-1.5">
+                        <dt class="text-text-muted">
+                            {labels::cumulative_month_receipt_label(month.month)}
+                        </dt>
+                        <dd><Amount text=yen.text /></dd>
+                    </div>
+                })}
+                {month.cumulative.map(|yen| view! {
+                    <div class="flex items-center gap-1.5">
+                        <dt class="home-cum-key home-cum-key-solid"></dt>
+                        <dd>{labels::cumulative_year_label(current_year)}<Amount text=yen.text /></dd>
+                    </div>
+                })}
+                {month.previous_cumulative.map(|yen| view! {
+                    <div class="flex items-center gap-1.5">
+                        <dt class="home-cum-key home-cum-key-dash"></dt>
+                        <dd>{labels::cumulative_year_label(previous_year)}<Amount text=yen.text /></dd>
+                    </div>
+                })}
+            </dl>
+        </div>
+    }
+}
+
+#[component]
+fn ChartMonthLabels(current_month: u32) -> impl IntoView {
+    view! {
+        <div class="home-chart-month-labels" aria-hidden="true">
+            {(1..=12u32)
+                .map(|month| {
+                    let is_current = month == current_month;
+                    view! {
+                        <span class="home-chart-month-label" data-current=is_current.to_string()>
+                            {month.to_string()}<span
+                                class="home-chart-month-unit"
+                                aria-hidden="true"
+                            >
+                                {labels::MONTH}
+                            </span>
+                        </span>
+                    }
+                })
+                .collect_view()}
+        </div>
+    }
+}
+
+/// 読み上げ用の表。未来の月の欄は「—」で出す
+#[component]
+fn ChartTable(
+    caption: String,
+    months: Vec<ChartMonth>,
+    has_previous: bool,
+    current_year: u32,
+    previous_year: u32,
+) -> impl IntoView {
+    let text_or_missing =
+        |yen: Option<Yen>| yen.map_or_else(|| labels::MISSING.to_string(), |yen| yen.text);
+    view! {
         <table class="home-cum-table sr-only">
-            <caption>{aria_label}</caption>
+            <caption>{caption}</caption>
             <thead>
                 <tr>
                     <th scope="col">{labels::MONTH}</th>
                     <th scope="col">{labels::CUMULATIVE_MONTHLY_RECEIPT}</th>
-                    <th scope="col">{current_label}</th>
-                    {previous_cum.is_some().then(|| view! {
-                        <th scope="col">{previous_label.clone()}</th>
+                    <th scope="col">{labels::cumulative_year_label(current_year)}</th>
+                    {has_previous.then(|| view! {
+                        <th scope="col">{labels::cumulative_year_label(previous_year)}</th>
                     })}
                 </tr>
             </thead>
             <tbody>
-                {(1..=12u32)
+                {months
+                    .into_iter()
                     .map(|month| {
-                        let monthly_text = table_monthly_text(month, current_month, &current)
-                            .unwrap_or_else(|| labels::MISSING.to_string());
-                        let current_text = table_current_text(month, current_month, &current_cum)
-                            .unwrap_or_else(|| labels::MISSING.to_string());
-                        let previous_text = previous_cum
-                            .as_ref()
-                            .and_then(|sums| sums.get(month as usize - 1).copied())
-                            .map(format::format_currency);
                         view! {
                             <tr>
-                                <th scope="row">{labels::receipt_month_label(month)}</th>
-                                <td>{monthly_text}</td>
-                                <td>{current_text}</td>
-                                {previous_text
-                                    .map(|text| view! { <td>{text}</td> })}
+                                <th scope="row">{labels::receipt_month_label(month.month)}</th>
+                                <td>{text_or_missing(month.monthly)}</td>
+                                <td>{text_or_missing(month.cumulative)}</td>
+                                {month
+                                    .previous_cumulative
+                                    .map(|yen| view! { <td>{yen.text}</td> })}
                             </tr>
                         }
                     })
