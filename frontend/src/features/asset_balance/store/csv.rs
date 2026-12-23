@@ -325,6 +325,7 @@ impl AssetBalanceCsvStore {
         slot: RwSignal<csv_flow::CsvSlot>,
         generation: Generation,
         result: Result<(), ApiError>,
+        refresh: fn(&Self),
         on_deleted: impl FnOnce(&Self),
     ) {
         if !self.session.is_current(generation) {
@@ -340,9 +341,13 @@ impl AssetBalanceCsvStore {
                 on_deleted(self);
             }
             Err(error) => {
+                let uncertain = error.is_retryable();
                 slot.update(|slot| {
                     csv_flow::csv_state_mut(slot, generation).set_delete_result(Err(error));
                 });
+                if uncertain {
+                    refresh(self);
+                }
             }
         }
     }
@@ -352,17 +357,23 @@ impl AssetBalanceCsvStore {
         generation: Generation,
         result: Result<(), ApiError>,
     ) {
-        self.apply_delete_in(self.csv_fund, generation, result, |store| {
-            store.funds.set(Some((
-                generation,
-                Ok(LoadedFundBalances {
-                    rows: Vec::new(),
-                    total: 0,
-                    summary: None,
-                    truncated: false,
-                }),
-            )));
-        });
+        self.apply_delete_in(
+            self.csv_fund,
+            generation,
+            result,
+            Self::refresh_fund_for_delete,
+            |store| {
+                store.funds.set(Some((
+                    generation,
+                    Ok(LoadedFundBalances {
+                        rows: Vec::new(),
+                        total: 0,
+                        summary: None,
+                        truncated: false,
+                    }),
+                )));
+            },
+        );
     }
 
     pub(crate) fn open_delete_confirm(&self) {
@@ -387,22 +398,28 @@ impl AssetBalanceCsvStore {
     }
 
     pub(crate) fn apply_delete_result(&self, generation: Generation, result: Result<(), ApiError>) {
-        self.apply_delete_in(self.csv, generation, result, |store| {
-            // DELETE 成功後は DB が空なので、未取得でも空を確定して読み込み表示を残さない
-            store.balances.set(Some((
-                generation,
-                Ok(LoadedAssetBalances {
-                    rows: Vec::new(),
-                    total: 0,
-                    summary: None,
-                    truncated: false,
-                }),
-            )));
-            store.dividends.set(DividendMaps::default());
-            store
-                .lookup
-                .update(super::super::lookup::AssetBalanceLookupStore::clear);
-        });
+        self.apply_delete_in(
+            self.csv,
+            generation,
+            result,
+            Self::refresh_for_delete,
+            |store| {
+                // DELETE 成功後は DB が空なので、未取得でも空を確定して読み込み表示を残さない
+                store.balances.set(Some((
+                    generation,
+                    Ok(LoadedAssetBalances {
+                        rows: Vec::new(),
+                        total: 0,
+                        summary: None,
+                        truncated: false,
+                    }),
+                )));
+                store.dividends.set(DividendMaps::default());
+                store
+                    .lookup
+                    .update(super::super::lookup::AssetBalanceLookupStore::clear);
+            },
+        );
     }
 }
 

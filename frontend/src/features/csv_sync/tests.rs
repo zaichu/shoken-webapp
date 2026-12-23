@@ -463,7 +463,7 @@ fn starting_another_fetch_preserves_cancelled_import_refresh() {
         });
         store.cancel();
 
-        store.prepare_fetch();
+        store.prepare_fetch(&CsvKind::ALL);
 
         assert!(store.cancelled_imports.with_untracked(|pending| {
             pending.contains(&(epoch, generation, CsvKind::AssetBalance))

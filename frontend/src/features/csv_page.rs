@@ -105,6 +105,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
     let running = RwSignal::new(false);
     let handled_finished = RwSignal::new(false);
     Effect::new(move |_| running.set(csv_sync.running()));
+    let deleting = Memo::new(move |_| csv_sync.deleting(&CsvKind::ALL));
 
     // csv_syncの完了を監視して保存済み件数を取り直す
     Effect::new(move |_| {
@@ -138,6 +139,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
                 {/* 取得カード */}
                 <CsvManageFetchCard
                     running=running.read_only()
+                    deleting=deleting
                     on_fetch=Callback::new(move |_| csv_sync.start())
                     on_cancel=Callback::new(move |_| csv_sync.cancel())
                 />

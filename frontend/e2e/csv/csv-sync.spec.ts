@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { expect, test, json, paginated } from '../support/test';
-import { csvRow, mockCsvKindStats, savedCount } from '../support/csv-page';
+import { csvRow, mockCsvKindStats, openCsvDelete, openCsvMenu, savedCount } from '../support/csv-page';
 
 /**
  * 「CSV 最新取得」ボタンの E2E。拡張機能は window.chrome をモックして、
@@ -430,6 +430,146 @@ test.describe('CSV 最新取得', () => {
     }
     expect(calls.import).toContain('assetbalance');
   });
+
+  test('ファイル読み込み中に中止して再実行すると旧ファイルの検証を送らない', async ({ page }) => {
+    await mockSession(page);
+    const calls = await mockSyncApis(page);
+    await page.goto('/csv');
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = async function () {
+        if (this.name === 'old.csv') {
+          await new Promise<void>((resolve) => {
+            window.addEventListener('resume-read', () => resolve(), { once: true });
+          });
+        }
+        return read.call(this);
+      };
+    });
+    const file = csvRow(page, 'assetbalance').getByTestId('csv-file-input');
+    const data = { mimeType: 'text/csv', buffer: Buffer.from(SYNC_KINDS[0].csv) };
+    await file.setInputFiles({ name: 'old.csv', ...data });
+    await page.getByTestId('csv-fetch-button').click();
+    await expect(page.getByTestId('csv-sync-cancelled')).toBeVisible();
+    await page.evaluate(() => window.dispatchEvent(new Event('resume-read')));
+    await file.setInputFiles({ name: 'new.csv', ...data });
+    await expect.poll(() => calls.import).toEqual(['assetbalance']);
+    expect(calls.preview).toEqual(['assetbalance']);
+  });
+
+  test('分割検証中にキャンセルすると次の検証も保存も送らず、削除を再開できる', async ({ page }) => {
+    await mockSession(page);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const calls = await mockSyncApis(page, { heldPreview: { kind: 'dividend', gate } });
+    await mockCsvKindStats(page, { counts: () => ({ dividend: 3 }) });
+    await page.goto('/csv');
+    const csv = SYNC_KINDS[2].csv + Array.from({ length: 500 }, (_, i) =>
+      '2026/10/01,国内株式,特定,架空配当' + i).join('\n');
+    await csvRow(page, 'dividend').getByTestId('csv-file-input').setInputFiles({
+      name: 'dividend.csv', mimeType: 'text/csv', buffer: Buffer.from(csv),
+    });
+    await expect.poll(() => calls.preview.length).toBe(1);
+    await page.getByTestId('csv-fetch-button').click();
+    await expect(page.getByTestId('csv-sync-cancelled')).toBeVisible();
+    const response = page.waitForResponse(SYNC_KINDS[2].previewPath);
+    release();
+    await (await response).finished();
+    await openCsvMenu(page, 'dividend');
+    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeEnabled();
+    expect(calls.preview).toEqual(['dividend']);
+    expect(calls.import).toEqual([]);
+  });
+
+  test('取り込み中は同じ種類の削除だけを止め、開いていた確認画面でも確定できない', async ({ page }) => {
+    await mockSession(page);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const calls = await mockSyncApis(page, { assetSavedTotal: 1, heldImport: { kind: 'assetbalance', gate } });
+    await mockCsvKindStats(page, { counts: () => ({ assetbalance: 1, dividend: 3 }) });
+    await page.goto('/csv');
+    await openCsvDelete(page, 'assetbalance');
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    await expect(confirm).toBeEnabled();
+    await csvRow(page, 'assetbalance').getByTestId('csv-file-input').setInputFiles({
+      name: 'balance.csv', mimeType: 'text/csv', buffer: Buffer.from(SYNC_KINDS[0].csv),
+    });
+    await expect.poll(() => calls.import.length).toBe(1);
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('button', { name: 'キャンセル' }).click();
+    const remove = page.getByRole('button', { name: '削除', exact: true });
+    await openCsvMenu(page, 'assetbalance');
+    await expect(remove).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await openCsvMenu(page, 'dividend');
+    await expect(remove).toBeEnabled();
+    await page.keyboard.press('Escape');
+    release();
+    await openCsvMenu(page, 'assetbalance');
+    await expect(remove).toBeEnabled();
+  });
+
+  test('削除中は取り込みを止め、応答が失われても再送せず件数と一覧を取り直す', async ({ page }) => {
+    await mockSession(page);
+    await mockSyncApis(page, { assetSavedTotal: 1 });
+    let deletes = 0;
+    let refreshed = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    await mockCsvKindStats(page, { counts: () => ({ assetbalance: deletes ? 0 : 1 }) });
+    await page.route(SYNC_KINDS[0].listPath, async (route) => {
+      if (route.request().method() === 'DELETE') {
+        deletes += 1;
+        await gate;
+        return deletes === 1 ? route.abort() : route.fulfill(json({}));
+      }
+      if (!deletes) return route.fallback();
+      refreshed = true;
+      return route.fulfill(json(paginated([])));
+    });
+    await page.goto('/csv');
+    await openCsvDelete(page, 'assetbalance');
+    await page.getByRole('dialog').getByRole('button', { name: /1件を削除/ }).click();
+    await expect.poll(() => deletes).toBe(1);
+    const fetch = page.getByTestId('csv-fetch-button');
+    const file = csvRow(page, 'assetbalance').getByTestId('csv-file-input');
+    await expect(fetch).toBeDisabled();
+    await expect(file).toBeDisabled();
+    await expect(csvRow(page, 'dividend').getByTestId('csv-file-input')).toBeEnabled();
+    release();
+    await expect(savedCount(page, 'assetbalance')).toContainText('0');
+    expect(deletes).toBe(1);
+    await expect.poll(() => refreshed).toBe(true);
+    await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('dialog').getByRole('button', { name: /件を削除/ })).toBeDisabled();
+    await expect(fetch).toBeEnabled();
+    await expect(file).toBeEnabled();
+  });
+
+  for (const kind of ['assetbalance', 'dividend'] as const) {
+    test(kind + ' の保存結果が不明なら再送せず件数と一覧を取り直す', async ({ page }) => {
+      await mockSession(page);
+      const calls = await mockSyncApis(page);
+      const fixture = SYNC_KINDS.find((item) => item.kind === kind)!;
+      let writes = 0;
+      await mockCsvKindStats(page, { counts: () => ({ [kind]: writes ? 2 : 1 }) });
+      await page.route(fixture.importPath, (route) => {
+        writes += 1;
+        calls.list.length = 0;
+        return route.fulfill({ status: writes === 1 ? 503 : 400, body: '{}' });
+      });
+      await page.goto('/csv');
+      await expect(savedCount(page, kind)).toContainText('1');
+      await csvRow(page, kind).getByTestId('csv-file-input').setInputFiles({
+        name: kind + '.csv', mimeType: 'text/csv', buffer: Buffer.from(fixture.csv),
+      });
+      await expect(csvRow(page, kind).getByTestId('status-detail')).toBeVisible();
+      expect(writes).toBe(1);
+      await expect(savedCount(page, kind)).toContainText('2');
+      await expect.poll(() => calls.list).toContain(kind);
+    });
+  }
 
   test('取り込み応答待ちにログアウトすると残りの取り込み POST は送らない', async ({ page }) => {
     // ログアウト(DELETE)で以後は未認証に切り替わるセッション

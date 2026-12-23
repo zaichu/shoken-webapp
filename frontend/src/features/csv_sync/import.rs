@@ -177,12 +177,13 @@ async fn import_with_file(
         return Outcome::Skipped(reason);
     }
     let plan = plan_of(kind);
+    let alive = || store.alive(epoch, generation);
     let preview: CsvPreviewResponse =
-        match csv_flow::preview_csv(plan.preview_path, file, plan.chunking).await {
+        match csv_flow::preview_csv(plan.preview_path, file, plan.chunking, alive).await {
             Ok(preview) => preview,
             Err(error) => return Outcome::Failed(error.message()),
         };
-    if !store.alive(epoch, generation) {
+    if !alive() {
         return Outcome::Stale;
     }
     if preview.valid_rows == 0 {
@@ -206,7 +207,7 @@ async fn import_with_file(
             Ok(_) => {}
             Err(_) => return Outcome::Skipped(SkipReason::CountUnknown),
         }
-        if !store.alive(epoch, generation) {
+        if !alive() {
             return Outcome::Stale;
         }
     }
@@ -215,21 +216,27 @@ async fn import_with_file(
         plan.import_path,
         file,
         plan.chunking,
-        move || store.alive(epoch, generation),
+        alive,
         || wrote_chunk.set(true),
     )
     .await
     {
-        // 中断(世代切替)で返った分は旧実行の結果なので画面に出さない
-        Err(_) if !store.alive(epoch, generation) => {
-            if wrote_chunk.get() {
-                Outcome::CancelledAfterWrite
-            } else {
-                Outcome::Stale
-            }
-        }
         Ok(result) => Outcome::Imported(result),
-        Err(error) => Outcome::Failed(error.message()),
+        Err(error) => {
+            let uncertain = error.is_retryable() || error == crate::api::ApiError::Parse;
+            if !alive() {
+                return if wrote_chunk.get() || uncertain {
+                    Outcome::CancelledAfterWrite
+                } else {
+                    Outcome::Stale
+                };
+            }
+            if uncertain {
+                store.refresh_lists(&[kind]);
+                store.state.update(|state| state.finished = true);
+            }
+            Outcome::Failed(error.message())
+        }
     }
 }
 
@@ -282,6 +289,9 @@ pub(crate) async fn import_single_file(
         .as_string()
         .unwrap_or_default();
     let content = read_file_text(&file).await.unwrap_or_default();
+    if !store.alive(epoch, generation) {
+        return;
+    }
     store.set_kind(kind, KindStatus::Importing);
     let outcome = import_with_file(store, epoch, generation, kind, &file, &content, false).await;
     if !store.alive(epoch, generation) {
