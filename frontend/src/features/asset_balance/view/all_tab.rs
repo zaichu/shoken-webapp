@@ -8,7 +8,8 @@ use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
-use crate::features::asset_balance::fund::{AssetSearch, FundSortKey};
+use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey};
+use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -21,11 +22,63 @@ use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
+use rust_decimal::Decimal;
+use shared::value::Account;
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
+#[derive(Clone, Debug, PartialEq)]
+struct MatchedRows {
+    stocks: Vec<AssetBalanceRow>,
+    funds: Vec<FundBalanceRow>,
+}
+
+/// 絞り込みに合う行。一覧と合計がずれないよう、どちらもこの行から作る
+fn matching_rows(
+    stock_rows: &[AssetBalanceRow],
+    fund_rows: &[FundBalanceRow],
+    search: &AssetSearch,
+    lookup: RwSignal<AssetBalanceLookupStore>,
+    generation: Generation,
+) -> MatchedRows {
+    // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
+    let scoped = fund::text_only_search(search);
+    let account_matches = |account: Option<&str>| {
+        search.accounts.is_empty()
+            || asset_balance::search::all_account_matches(account, &search.accounts)
+    };
+    let mut stocks = store::resolved_rows(
+        search::filter_asset_balances(stock_rows, &scoped),
+        lookup,
+        generation,
+    );
+    stocks.retain(|row| account_matches(row.account.as_ref().map(Account::as_str)));
+    let funds = fund::filter_fund_rows(fund_rows, &scoped)
+        .into_iter()
+        .filter(|row| account_matches(Some(row.account.as_str())))
+        .cloned()
+        .collect();
+    MatchedRows { stocks, funds }
+}
+
+fn unified_rows(
+    matched: &MatchedRows,
+    dividends: &DividendMaps,
+    stock_date_rep: Option<&str>,
+) -> Vec<UnifiedRow> {
+    let mut rows: Vec<UnifiedRow> = matched
+        .stocks
+        .iter()
+        .map(|row| asset_columns::unified_from_stock(&holdings::holding_view(row), dividends))
+        .collect();
+    asset_columns::mark_stock_date_outliers(&mut rows, stock_date_rep);
+    rows.extend(
+        matched
+            .funds
+            .iter()
+            .map(|row| asset_columns::unified_from_fund(&fund::fund_view(row), dividends)),
+    );
+    rows
+}
+
 #[component]
 #[expect(
     clippy::too_many_lines,
@@ -43,141 +96,95 @@ pub(super) fn AllContent(
     lookup: RwSignal<AssetBalanceLookupStore>,
     generation: Generation,
 ) -> impl IntoView {
-    let stock_total = stock_rows.len();
-    let fund_total = fund_resolved.rows.len();
-    let total_count = stock_total + fund_total;
-    let stock_rows_for_search = stock_rows.clone();
-    let fund_rows_for_search = fund_resolved.rows.clone();
+    let total_count = stock_rows.len() + fund_resolved.rows.len();
+    let empty = total_count == 0;
     // 株の見出しと同じ代表を行の日付出し分けに使う(絞り込み前の全行)。
     // 投信の行は日付を出さない(基準日は title にだけ入れる)
     let stock_date_rep = {
-        let dates = summary::stock_price_dates(&stock_rows_for_search);
+        let dates = summary::stock_price_dates(&stock_rows);
         format::price_date_representative(dates.into_iter()).map(str::to_string)
     };
-    let stock_rows_for_options = stock_rows_for_search.clone();
-    let fund_rows_for_options = fund_rows_for_search.clone();
-    let stock_rows_for_filter = stock_rows_for_search.clone();
-    let fund_rows_for_filter = fund_rows_for_search.clone();
-    let build_rows = move |search: &AssetSearch| -> Vec<UnifiedRow> {
-        // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
-        let scoped = fund::text_only_search(search);
-        let views =
-            store::filtered_portfolio_views(&stock_rows_for_filter, &scoped, lookup, generation);
-        let dividend_maps = dividends.get();
-        let mut rows: Vec<UnifiedRow> = views
-            .iter()
-            .map(|view| asset_columns::unified_from_stock(view, &dividend_maps))
-            .collect();
-        asset_columns::mark_stock_date_outliers(&mut rows, stock_date_rep.as_deref());
-        let fund_rows: Vec<UnifiedRow> = fund::filter_fund_rows(&fund_rows_for_filter, &scoped)
-            .into_iter()
-            .map(fund::fund_view)
-            .map(|view| {
-                let maps = dividends.get();
-                asset_columns::unified_from_fund(&view, &maps)
-            })
-            .collect();
-        rows.extend(fund_rows);
-        if search.accounts.is_empty() {
-            return rows;
-        }
-        rows.into_iter()
-            .filter(|row| {
-                asset_balance::search::all_account_matches(row.account.as_deref(), &search.accounts)
-            })
-            .collect()
-    };
-    let initial = build_rows(&search.get_untracked());
-    search_count.set((initial.len(), total_count));
-    let filtered = RwSignal::new(initial);
-    Effect::new(move |_| {
-        let next = build_rows(&search.get());
-        search_count.set((next.len(), total_count));
-        filtered.set(next);
-    });
-    let stock_all_views = store::all_portfolio_views(&stock_rows, lookup, generation);
-    let fund_rows = fund_resolved.rows.clone();
-    let has_funds = !fund_rows.is_empty();
-    let resolved_stock_rows = store::resolved_rows(&stock_rows, lookup, generation);
-    let full = model::stock_summary(&resolved_stock_rows, stock_fallback.as_ref()).combine(
-        model::fund_summary(
-            &fund_rows.iter().collect::<Vec<_>>(),
-            fund_resolved.fallback_totals.as_ref(),
-        ),
-    );
-    let full_purchase = format::dec_to_f64(&full.purchase);
-    let full_summary = summary::UnifiedSummary {
-        market: full.market.as_ref().map(format::dec_to_f64),
-        profit: full.profit.as_ref().map(format::dec_to_f64),
-        profit_rate: full.profit_rate(),
-        daily_change: full.daily_change.as_ref().map(format::dec_to_f64),
-        purchase: Some(full_purchase),
-        pending: asset_balance::valuation_has_pending(
-            summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
-            summary::fund_has_pending(&fund_resolved),
-        ),
-    };
-    let kpi_holdings_full: Vec<model::KpiHolding> = stock_all_views
-        .iter()
-        .map(|view| model::KpiHolding {
-            security_code: view.code.clone(),
-            shares: view.shares,
-            total_purchase_amount: view.purchase,
-        })
-        .collect();
-    let empty = total_count == 0;
+    let stock_rows_for_options = stock_rows.clone();
+    let fund_rows_for_options = fund_resolved.rows.clone();
     let account_options = Memo::new(move |_| {
         let mut accounts = search::stock_accounts(&stock_rows_for_options);
         accounts.extend(fund::fund_accounts(&fund_rows_for_options));
         asset_balance::search::all_account_options(accounts.iter().map(String::as_str))
     });
     let course_options = Memo::new(|_| Vec::<String>::new());
+    let stock_rows_for_match = stock_rows.clone();
+    let fund_rows_for_match = fund_resolved.rows.clone();
+    let matched = Memo::new(move |_| {
+        matching_rows(
+            &stock_rows_for_match,
+            &fund_rows_for_match,
+            &search.get(),
+            lookup,
+            generation,
+        )
+    });
+    let filtered = Memo::new(move |_| {
+        let maps = dividends.get();
+        matched.with(|matched| unified_rows(matched, &maps, stock_date_rep.as_deref()))
+    });
+    search_count.set((filtered.with_untracked(std::vec::Vec::len), total_count));
+    Effect::new(move |_| {
+        search_count.set((filtered.with(std::vec::Vec::len), total_count));
+    });
+    let stock_totals = stock_fallback.clone();
+    let fund_totals = fund_resolved.fallback_totals.clone();
     let summary = Memo::new(move |_| {
+        let unfiltered = search.with(AssetSearch::is_empty);
+        matched.with(|matched| {
+            model::stock_summary(
+                &matched.stocks,
+                stock_totals.as_ref().filter(|_| unfiltered),
+            )
+            .combine(model::fund_summary(
+                &matched.funds.iter().collect::<Vec<_>>(),
+                fund_totals.as_ref().filter(|_| unfiltered),
+            ))
+        })
+    });
+    let pending = Memo::new(move |_| {
         if search.with(AssetSearch::is_empty) {
-            full_summary.clone()
+            asset_balance::valuation_has_pending(
+                summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
+                summary::fund_has_pending(&fund_resolved),
+            )
         } else {
-            summary::summarize_unified_rows(&filtered.get())
+            matched.with(|matched| {
+                asset_balance::valuation_has_pending(
+                    matched
+                        .stocks
+                        .iter()
+                        .any(|row| row.current_price <= Decimal::ZERO),
+                    matched.funds.iter().any(|row| !row.nav_is_latest),
+                )
+            })
         }
     });
     let tags = Memo::new(move |_| {
-        let filtering = !search.with(AssetSearch::is_empty);
-        if !filtering {
-            let stock_kpi =
-                model::calculate_portfolio_kpi(&kpi_holdings_full, &dividends.get().per_share);
-            let maps = dividends.get();
-            let no_dividend = stock_kpi.total_annual_dividends.is_none()
-                && maps.fund_distributions == rust_decimal::Decimal::ZERO
-                && !has_funds
-                && summary::is_stock_views_no_dividend_only(&stock_all_views, &maps);
-            return summary::all_summary_tags(
-                stock_kpi.total_annual_dividends,
-                dividends.get().fund_distributions,
-                full_purchase,
-                no_dividend,
-            );
-        }
-        let rows = filtered.get();
-        let mut stock_annual = 0.0;
-        let mut purchase_sum = 0.0;
-        let mut fund_names = Vec::new();
-        for row in &rows {
-            if let Some(purchase) = row.purchase {
-                purchase_sum += purchase;
-            }
-            if let Some(annual) = row.dividend.as_ref().and_then(|dividend| dividend.annual) {
-                stock_annual += annual;
-            }
-            if row.fund_annual.is_some() {
-                fund_names.push(row.name.clone());
-            }
-        }
         let maps = dividends.get();
-        let fund_annual = summary::filtered_fund_distributions(fund_names, &maps);
-        let stock_total = (stock_annual != 0.0).then_some(stock_annual);
-        let no_dividend = stock_total.is_none()
-            && fund_annual == rust_decimal::Decimal::ZERO
-            && summary::is_unified_rows_no_dividend_only(&rows, &maps);
-        summary::all_summary_tags(stock_total, fund_annual, purchase_sum, no_dividend)
+        let purchase = format::dec_to_f64(&summary.get().purchase);
+        let unfiltered = search.with(AssetSearch::is_empty);
+        matched.with(|matched| {
+            let distributions = if unfiltered {
+                maps.fund_distributions
+            } else {
+                summary::filtered_fund_distributions(
+                    matched.funds.iter().map(|row| row.fund_name.clone()),
+                    &maps,
+                )
+            };
+            let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
+            let stock_total = summary::stock_kpi(&views, &maps).total_annual_dividends;
+            let no_dividend = stock_total.is_none()
+                && distributions == Decimal::ZERO
+                && matched.funds.is_empty()
+                && summary::is_stock_views_no_dividend_only(&views, &maps);
+            summary::all_summary_tags(stock_total, distributions, purchase, no_dividend)
+        })
     });
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
@@ -186,16 +193,17 @@ pub(super) fn AllContent(
                 (!empty).then(|| {
                     let current_tags = tags.get();
                     let totals = summary.get();
+                    let show_pending = pending.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=totals.market
-                                profit=totals.profit
-                                profit_rate=totals.profit_rate
-                                daily_change=totals.daily_change
+                                market=totals.market.as_ref().map(format::dec_to_f64)
+                                profit=totals.profit.as_ref().map(format::dec_to_f64)
+                                profit_rate=totals.profit_rate()
+                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
                                 tags=current_tags
-                                purchase=totals.purchase
-                                show_pending=totals.pending
+                                purchase=Some(format::dec_to_f64(&totals.purchase))
+                                show_pending=show_pending
                             />
                         </SkeletonSummary>
                     }
@@ -260,4 +268,50 @@ pub(super) fn AllContent(
         </section>
     }
     .into_any()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::asset_balance;
+    use rust_decimal_macros::dec;
+
+    #[test]
+    fn matching_rows_filters_stocks_and_funds_and_uses_refreshed_rows() {
+        Owner::new().with(|| {
+            let generation = Generation::new(1);
+            let mut specific = asset_balance::balance_row(9904);
+            specific.account = Some("特定".parse().unwrap());
+            let without_account = asset_balance::balance_row(9914);
+            let mut refreshed = specific.clone();
+            refreshed.current_price = dec!(3000);
+            let lookup = RwSignal::new(AssetBalanceLookupStore::new());
+            lookup.update(|store| store.seed(generation, &[refreshed]));
+            let stocks = [specific, without_account];
+            let mut nisa = asset_balance::fund_row("300", "-5", None);
+            nisa.account = "NISA".parse().unwrap();
+            let funds = [asset_balance::fund_row("100", "10", None), nisa];
+            let matched =
+                |search: &AssetSearch| matching_rows(&stocks, &funds, search, lookup, generation);
+
+            let all = matched(&AssetSearch::default());
+            assert_eq!((all.stocks.len(), all.funds.len()), (2, 2));
+
+            let by_account = matched(&AssetSearch {
+                accounts: vec!["特定".to_string()],
+                ..Default::default()
+            });
+            assert_eq!(by_account.stocks.len(), 1);
+            assert_eq!(by_account.stocks[0].current_price, dec!(3000));
+            assert_eq!(by_account.funds.len(), 1);
+            assert_eq!(by_account.funds[0].market_value, dec!(100));
+
+            let by_text = matched(&AssetSearch {
+                text: "ファンド300".to_string(),
+                ..Default::default()
+            });
+            assert_eq!(by_text.stocks.len(), 0);
+            assert_eq!(by_text.funds.len(), 1);
+        });
+    }
 }

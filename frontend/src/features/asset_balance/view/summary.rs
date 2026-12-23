@@ -4,7 +4,7 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::KpiHolding;
+use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi};
 use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
@@ -49,11 +49,7 @@ pub(crate) struct SummaryTag {
     pub value: String,
 }
 
-/// 国内株式タブの補助の札(年間予想配当・利回り)
-pub(crate) fn stock_summary_tags(
-    views: &[HoldingView],
-    dividends: &DividendMaps,
-) -> Vec<SummaryTag> {
+pub(crate) fn stock_kpi(views: &[HoldingView], dividends: &DividendMaps) -> PortfolioKpi {
     let kpi_holdings: Vec<KpiHolding> = views
         .iter()
         .map(|view| KpiHolding {
@@ -62,7 +58,15 @@ pub(crate) fn stock_summary_tags(
             total_purchase_amount: view.purchase,
         })
         .collect();
-    let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
+    model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share)
+}
+
+/// 国内株式タブの補助の札(年間予想配当・利回り)
+pub(crate) fn stock_summary_tags(
+    views: &[HoldingView],
+    dividends: &DividendMaps,
+) -> Vec<SummaryTag> {
+    let kpi = stock_kpi(views, dividends);
     if kpi.total_annual_dividends.is_none() && is_stock_views_no_dividend_only(views, dividends) {
         no_dividend_tags()
     } else {
@@ -141,66 +145,6 @@ pub(crate) fn filtered_fund_distributions(
         .sum()
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct UnifiedSummary {
-    pub market: Option<f64>,
-    pub profit: Option<f64>,
-    pub profit_rate: Option<f64>,
-    pub daily_change: Option<f64>,
-    pub purchase: Option<f64>,
-    pub pending: bool,
-}
-
-pub(crate) fn summarize_unified_rows(rows: &[super::asset_columns::UnifiedRow]) -> UnifiedSummary {
-    let mut market_sum = 0.0;
-    let mut market_present = false;
-    let mut profit_sum = 0.0;
-    let mut profit_present = false;
-    let mut purchase_sum = 0.0;
-    // 価格の取れていない株の取得総額は、損益率の分母に入れない
-    let mut priced_purchase_sum = 0.0;
-    let mut daily_sum = 0.0;
-    let mut daily_present = false;
-    let mut pending = false;
-    for row in rows {
-        if let Some(market) = row.market {
-            market_sum += market;
-            market_present = true;
-        } else if row.kind == labels::DOMESTIC_STOCK {
-            pending = true;
-        }
-        if let Some(profit) = row.profit {
-            profit_sum += profit;
-            priced_purchase_sum += row.purchase.unwrap_or(0.0);
-            profit_present = true;
-        }
-        if let Some(purchase) = row.purchase {
-            purchase_sum += purchase;
-        }
-        if let Some(daily) = row.day_change_total {
-            daily_sum += daily;
-            daily_present = true;
-        }
-        if row.nav_pending {
-            pending = true;
-        }
-    }
-    let market = market_present.then_some(market_sum);
-    let profit = profit_present.then_some(profit_sum);
-    let profit_rate = match (profit, priced_purchase_sum) {
-        (Some(profit), purchase) if purchase != 0.0 => Some(profit / purchase * 100.0),
-        _ => None,
-    };
-    UnifiedSummary {
-        market,
-        profit,
-        profit_rate,
-        daily_change: daily_present.then_some(daily_sum),
-        purchase: Some(purchase_sum),
-        pending,
-    }
-}
-
 pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<SummaryTag> {
     let total = crate::features::dividend_per_share::combine_annual_forecast(None, distributions);
     let mut tags = forecast_tags(total, forecast_yield(total, purchase));
@@ -223,20 +167,6 @@ pub(crate) fn all_summary_tags(
     };
     tags.push(purchase_summary_tag(purchase));
     tags
-}
-
-pub(crate) fn is_unified_rows_no_dividend_only(
-    rows: &[super::asset_columns::UnifiedRow],
-    dividends: &DividendMaps,
-) -> bool {
-    if rows.is_empty() || !dividends.responded {
-        return false;
-    }
-    if rows.iter().any(|row| row.kind != labels::DOMESTIC_STOCK) {
-        return false;
-    }
-    rows.iter()
-        .all(|row| row.dividend.as_ref().is_some_and(holdings::is_no_dividend))
 }
 
 /// 投資信託・すべてのタブの補助の札(取得総額)

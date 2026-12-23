@@ -104,7 +104,7 @@ mod tests {
     use crate::features::asset_balance::fund::{self, FundBalanceRow};
     use crate::features::asset_balance::holdings::{self, HoldingView};
     use crate::features::asset_balance::model;
-    use crate::features::asset_balance::view::{asset_columns, summary};
+    use crate::features::asset_balance::view::summary;
     use crate::features::dividend_per_share::DividendMaps;
     use crate::testing::asset_balance;
 
@@ -410,79 +410,5 @@ mod tests {
             ),
             rust_decimal::Decimal::from(5000)
         );
-    }
-
-    #[test]
-    fn summarize_unified_rows_matches_visible_totals() {
-        let rows = [
-            asset_columns::UnifiedRow {
-                name: "stock-a".to_string(),
-                kind: labels::DOMESTIC_STOCK,
-                sub: String::new(),
-                code: None,
-                account: None,
-                course: None,
-                quantity: String::new(),
-                day_change: None,
-                day_change_total: Some(100.0),
-                price_as_of: None,
-                date_outlier: false,
-                nav_pending: false,
-                day_change_title: None,
-                market: Some(1000.0),
-                profit: Some(100.0),
-                rate: None,
-                href: None,
-                dividend: None,
-                fund_annual: None,
-                current_price: None,
-                average_price: None,
-                purchase: Some(900.0),
-            },
-            asset_columns::UnifiedRow {
-                name: "fund-a".to_string(),
-                kind: labels::MUTUAL_FUND,
-                sub: String::new(),
-                code: None,
-                account: None,
-                course: None,
-                quantity: String::new(),
-                day_change: None,
-                day_change_total: Some(50.0),
-                price_as_of: None,
-                date_outlier: false,
-                nav_pending: false,
-                day_change_title: None,
-                market: Some(2000.0),
-                profit: Some(200.0),
-                rate: None,
-                href: None,
-                dividend: None,
-                fund_annual: Some(300.0),
-                current_price: None,
-                average_price: None,
-                purchase: Some(1800.0),
-            },
-        ];
-        let summarized = summary::summarize_unified_rows(&rows);
-        assert_eq!(summarized.market, Some(3000.0));
-        assert_eq!(summarized.profit, Some(300.0));
-        assert_eq!(summarized.purchase, Some(2700.0));
-        assert_eq!(summarized.daily_change, Some(150.0));
-        assert!(!summarized.pending);
-        let unpriced = asset_columns::UnifiedRow {
-            market: None,
-            profit: None,
-            purchase: Some(5000.0),
-            ..rows[0].clone()
-        };
-        let with_unpriced =
-            summary::summarize_unified_rows(&[rows[0].clone(), rows[1].clone(), unpriced]);
-        assert_eq!(with_unpriced.profit, summarized.profit);
-        assert_eq!(with_unpriced.profit_rate, summarized.profit_rate);
-        assert_eq!(with_unpriced.purchase, Some(7700.0));
-        let empty = summary::summarize_unified_rows(&[]);
-        assert_eq!(empty.market, None);
-        assert_eq!(empty.purchase, Some(0.0));
     }
 }

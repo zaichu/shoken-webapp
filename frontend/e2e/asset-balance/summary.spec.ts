@@ -85,6 +85,85 @@ test('絞り込み中はKPIが絞り込んだ行の集計になる', async ({ pa
   await expect(kpi).toContainText('¥420,000');
 });
 
+test('「すべて」タブの帯は株と投信の絞り込んだ行の集計になる', async ({ page }) => {
+  await setupAssetBalanceMocks(page);
+  const unpriced = {
+    ...SYN_ELECTRONICS,
+    id: 'asset-balance-3',
+    security_code: '9924',
+    security_name: '架空価格待ち',
+    current_price: 0,
+    daily_change: 0,
+  };
+  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(
+      json({
+        data: [SYN_AUTO, SYN_ELECTRONICS, unpriced],
+        total: 3,
+        page: 1,
+        per_page: 1000,
+        summary: API_SUMMARY,
+      }),
+    ),
+  );
+  await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(
+      json({
+        data: [
+          {
+            id: 'fund-1',
+            created_at: `${THIS_YEAR}-01-01T00:00:00Z`,
+            fund_name: '架空自動車ファンド',
+            account: '特定',
+            dividends_course: '受取型',
+            shares: 10000,
+            average_purchase_price: 10000,
+            total_purchase_amount: 100000,
+            base_price: 11000,
+            base_price_day_change: 50,
+            base_price_month_change: null,
+            market_value: 110000,
+            profit_loss: 10000,
+            profit_loss_rate: 10.0,
+            total_return: 10000,
+            price_as_of: `${THIS_YEAR}-01-05`,
+            price_source: 'api',
+            nav_is_latest: true,
+            expected_nav_date: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        per_page: 1000,
+      }),
+    ),
+  );
+
+  await page.goto('/assetbalance');
+
+  const band = page.getByTestId('asset-portfolio-summary');
+  const search = page.getByTestId('asset-search-input-pc');
+  await expect(band).toContainText('¥530,000');
+  await expect(band).toContainText('+¥30,000');
+  await expect(band).toContainText('¥650,000');
+  await expect(band).toContainText('一部更新待ち');
+
+  await search.fill('自動車');
+  await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 4件');
+  await expect(band).toContainText('¥370,000');
+  await expect(band).toContainText('+¥20,000');
+  await expect(band).toContainText('¥350,000');
+  await expect(band).not.toContainText('一部更新待ち');
+
+  await search.fill('価格待ち');
+  await expect(band).toContainText('¥150,000');
+  await expect(band).not.toContainText('¥370,000');
+  await expect(band).toContainText('一部更新待ち');
+
+  await page.getByTestId('asset-search-clear').click();
+  await expect(band).toContainText('¥530,000');
+});
+
 test('評価額のそばに取り込み日も時点も出さない', async ({
   page,
 }) => {
