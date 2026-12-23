@@ -57,18 +57,17 @@ impl crate::db::FromRow for HashRow {
 }
 
 const DEVICE_LIST_SQL: &str = "SELECT DISTINCT ON (s.device_hash) s.device_hash,
-                COALESCE(le.occurred_at, s.created_at) AS last_used_at,
-                le.country, le.region, le.browser, le.os
+                s.last_used_at, le.country, le.region, le.browser, le.os
          FROM sessions s
          LEFT JOIN LATERAL (
-             SELECT occurred_at, country, region, browser, os
+             SELECT country, region, browser, os
              FROM login_events
              WHERE user_id = s.user_id AND device_hash = s.device_hash
              ORDER BY occurred_at DESC
              LIMIT 1
          ) le ON TRUE
          WHERE s.user_id = $1 AND s.expires_at > NOW() AND s.device_hash IS NOT NULL
-         ORDER BY s.device_hash, last_used_at DESC";
+         ORDER BY s.device_hash, s.last_used_at DESC";
 
 const ACTIVE_DEVICE_HASHES_SQL: &str = "SELECT DISTINCT device_hash FROM sessions
          WHERE user_id = $1 AND expires_at > NOW() AND device_hash IS NOT NULL";
