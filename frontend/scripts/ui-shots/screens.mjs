@@ -26,6 +26,10 @@ export const VIEWPORTS = [
 
 export const THEMES = ['light', 'dark'];
 
+export function shouldScroll(screen, viewport) {
+  return Boolean(screen.scroll) && viewport.width > 768;
+}
+
 const CURRENT_YEAR = 2026;
 const PREVIOUS_YEAR = 2025;
 
