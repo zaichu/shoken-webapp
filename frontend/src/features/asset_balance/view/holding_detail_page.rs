@@ -16,7 +16,7 @@ use leptos::prelude::*;
 pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    state.load_stocks(session);
+    state.refresh_stocks(session);
     // 行が見つかれば銘柄画面へ置き換える(履歴は残さない)。描画の副作用で1度だけ行う
     let redirected = std::cell::Cell::new(false);
     let redirect_to_search = move |code: &str| {
@@ -24,6 +24,7 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
             return;
         }
         redirected.set(true);
+        state.skip_next_stock_refresh();
         let path = holdings::holding_stock_href(code);
         if let Some(window) = web_sys::window()
             && let Ok(history) = window.history()

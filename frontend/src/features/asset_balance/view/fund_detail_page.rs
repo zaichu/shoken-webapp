@@ -21,7 +21,7 @@ use leptos::prelude::*;
 pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    state.load_funds(session);
+    state.refresh_funds(session);
     view! {
         <PageFrame
             title=labels::ASSET_FUND_DETAIL_TITLE

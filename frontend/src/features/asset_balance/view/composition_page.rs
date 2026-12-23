@@ -108,8 +108,8 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let state = use_asset_balance_state(session);
     let dividends = state.dividends;
     let lookup = state.lookup;
-    state.load_stocks(session);
-    state.load_funds(session);
+    state.refresh_stocks(session);
+    state.refresh_funds(session);
     let reload = move || {
         state.reload_stocks(session);
         state.reload_funds(session);

@@ -33,7 +33,9 @@ use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::csv;
 use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
-use crate::features::asset_balance::store::{BalanceSlot, DataOps, FundSlot, LoadedSlotValue};
+use crate::features::asset_balance::store::{
+    BalanceKind, BalanceSlot, DataOps, FundSlot, LoadedSlotValue,
+};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::session::{Generation, SessionStore};
@@ -131,6 +133,7 @@ pub(crate) struct AssetBalanceState {
     fund_sort_order: RwSignal<SortOrder>,
     pub(crate) kind: RwSignal<AssetKind>,
     data_ops: RwSignal<DataOps>,
+    skip_next_stock_refresh: StoredValue<bool>,
     pub(crate) csv: AssetBalanceCsvStore,
 }
 
@@ -177,6 +180,31 @@ impl AssetBalanceState {
             self.funds,
             self.data_ops,
         );
+    }
+
+    /// 画面を開いたときに国内株式の一覧を読み込む。もう取得中ならその結果を使う
+    pub(crate) fn refresh_stocks(&self, session: SessionStore) {
+        let skip = self.skip_next_stock_refresh.get_value();
+        self.skip_next_stock_refresh.set_value(false);
+        if !skip && !self.is_fetching(BalanceKind::Stock) {
+            self.load_stocks(session);
+        }
+    }
+
+    /// 画面を開いたときに投資信託の一覧を読み込む。もう取得中ならその結果を使う
+    fn refresh_funds(&self, session: SessionStore) {
+        if !self.is_fetching(BalanceKind::Fund) {
+            self.load_funds(session);
+        }
+    }
+
+    fn is_fetching(&self, kind: BalanceKind) -> bool {
+        self.data_ops.with_untracked(|ops| ops.is_fetching(kind))
+    }
+
+    /// 読み込んだばかりの一覧を持って別の画面へ置き換えるとき、次の画面で取り直さない
+    fn skip_next_stock_refresh(&self) {
+        self.skip_next_stock_refresh.set_value(true);
     }
 
     /// 国内株式の一覧を空にしてから読み込む
@@ -244,9 +272,10 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         fund_sort_order,
         kind,
         data_ops,
+        skip_next_stock_refresh: StoredValue::new(false),
         csv: csv_store,
     };
-    Effect::new(move |_| {
+    Effect::new(move |previous: Option<Generation>| {
         let generation = session.generation.get();
         if session.user.get().is_none() {
             lookup.update(super::lookup::AssetBalanceLookupStore::clear);
@@ -255,15 +284,22 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
             dividends.set(DividendMaps::default());
             data_ops.update(DataOps::reset);
             reset_search.set(AssetSearch::default());
-            return;
+            return generation;
+        }
+        // 前の利用者の取得が残っていると、新しい利用者の一覧を取得中とみなしてしまう
+        if previous.is_some_and(|previous| previous != generation) {
+            data_ops.update(DataOps::reset);
         }
         lookup.update(|store| store.clear_if_stale(generation));
-        if !store::has_current_balances(&balances.get_untracked(), generation) {
+        if !store::has_current_balances(&balances.get_untracked(), generation)
+            && !state.is_fetching(BalanceKind::Stock)
+        {
             state.load_stocks(session);
         }
         if !matches!(funds.get_untracked(), Some((cached, _)) if cached == generation) {
-            state.load_funds(session);
+            state.refresh_funds(session);
         }
+        generation
     });
     state
 }
@@ -292,20 +328,6 @@ fn apply_url_kind(state: &AssetBalanceState) {
             .search
             .update(|search| *search = fund::text_only_search(search));
         state.kind.set(AssetKind::All);
-    }
-}
-
-/// 読み込み済みの一覧を、ページを開いたときに取り直す
-fn refresh_loaded_lists(session: SessionStore, state: &AssetBalanceState) {
-    let generation = session.generation.get_untracked();
-    if session.user.get_untracked().is_some()
-        && store::has_current_balances(&state.balances.get_untracked(), generation)
-        && !state
-            .data_ops
-            .with_untracked(super::store::DataOps::list_fetch_in_flight)
-    {
-        state.load_stocks(session);
-        state.load_funds(session);
     }
 }
 
@@ -389,7 +411,8 @@ pub fn AssetBalancePage() -> impl IntoView {
             .search
             .update(|search| *search = fund::text_only_search(search));
     });
-    refresh_loaded_lists(session, &state);
+    state.refresh_stocks(session);
+    state.refresh_funds(session);
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {
