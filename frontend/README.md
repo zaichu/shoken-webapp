@@ -74,6 +74,8 @@ src/
     receipts/        取引明細。model・store(+store/csv)・filter・csv・view(画面)
     asset_balance/   資産管理。model・store(+store/csv)・format・csv・view(画面)など
     stock_search.rs, stock_search/view.rs  銘柄検索の状態と画面
+    csv_page, csv_sync  CSV 管理の画面と、証券会社からの一括取得
+    settings, admin_logins  設定と、管理者向けのログイン履歴
     home, login, not_found, dividend_per_share
   support/           list_search・pagination・csv_flow など機能をまたぐ処理
   testing/           テスト用の補助(cfg(test) のみ)
