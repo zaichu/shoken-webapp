@@ -16,8 +16,8 @@ use crate::api::dto::{
 use crate::features::receipts::{
     ReceiptCell, ReceiptItem, ReceiptSummary, ReceiptTabData, ReceiptsTab,
 };
-use crate::support::list_search::FilterConfig;
 use crate::support::list_search::support::ColumnReorderRule;
+use crate::support::list_search::{DateMatch, FilterConfig};
 use crate::support::pagination;
 use crate::support::pagination::ListEndpoint;
 use crate::ui::format;
@@ -729,10 +729,7 @@ impl ReceiptsTab {
             string_fields: Some(kind.string_fields.to_vec()),
             partial_string_fields: Some(vec![ReceiptRow::code, ReceiptRow::name]),
             date_field: Some(ReceiptRow::date),
-            year_search: true,
-            year_month_search: true,
-            date_search: true,
-            date_range_search: true,
+            date_matches: DateMatch::ALL.to_vec(),
             amount_fields: (!kind.search_amounts.is_empty()).then(|| kind.search_amounts.to_vec()),
         }
     }

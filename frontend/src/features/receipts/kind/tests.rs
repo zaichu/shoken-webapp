@@ -146,12 +146,7 @@ fn tab_filters_keep_distinct_amount_and_category_rules() {
         );
         assert_eq!(tab.product_category(), tab == ReceiptsTab::Dividend);
         assert!(tab.account_category());
-        assert!(
-            config.year_search
-                && config.year_month_search
-                && config.date_search
-                && config.date_range_search
-        );
+        assert_eq!(config.date_matches, DateMatch::ALL);
     }
 }
 

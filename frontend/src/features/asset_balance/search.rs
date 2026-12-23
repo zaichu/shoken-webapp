@@ -16,10 +16,7 @@ fn asset_balance_filter_config() -> FilterConfig<AssetBalanceRow> {
             },
         ]),
         date_field: None,
-        year_search: false,
-        year_month_search: false,
-        date_search: false,
-        date_range_search: false,
+        date_matches: Vec::new(),
         amount_fields: None,
     }
 }

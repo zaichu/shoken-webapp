@@ -13,6 +13,10 @@ struct Item {
 }
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mirrors the field names and shape of the fixture JSON"
+)]
 struct Config {
     string_fields: Vec<String>,
     partial_string_fields: Vec<String>,
@@ -72,10 +76,15 @@ fn check(case: &Case) {
             .date_field
             .as_ref()
             .map(|_| (|r: &Item| r.date.as_str()) as fn(&Item) -> &str),
-        year_search: c.year_search,
-        year_month_search: c.year_month_search,
-        date_search: c.date_search,
-        date_range_search: c.date_range_search,
+        date_matches: [
+            (c.year_search, DateMatch::Year),
+            (c.year_month_search, DateMatch::YearMonth),
+            (c.date_search, DateMatch::Date),
+            (c.date_range_search, DateMatch::Range),
+        ]
+        .into_iter()
+        .filter_map(|(enabled, date_match)| enabled.then_some(date_match))
+        .collect(),
         amount_fields: if c.amount_fields.is_empty() {
             None
         } else {
@@ -291,10 +300,7 @@ fn string_item_config() -> FilterConfig<String> {
         string_fields: None,
         partial_string_fields: Some(vec![|item: &String| item.as_str()]),
         date_field: None,
-        year_search: false,
-        year_month_search: false,
-        date_search: false,
-        date_range_search: false,
+        date_matches: Vec::new(),
         amount_fields: None,
     }
 }
