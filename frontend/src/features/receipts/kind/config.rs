@@ -1,6 +1,4 @@
-use super::{
-    CardRole, ColumnAlign, ColumnSpec, ColumnTier, ReceiptRow, account_matches, product_matches,
-};
+use super::{CardRole, ColumnAlign, ColumnSpec, ReceiptRow, account_matches, product_matches};
 use crate::support::list_search::support::ColumnReorderRule;
 use crate::ui::labels;
 use rust_decimal::Decimal;
@@ -34,24 +32,17 @@ pub(super) struct ReceiptKind {
     pub(super) reorder_fixed: usize,
 }
 
-const fn col(header: &'static str, tier: ColumnTier, align: ColumnAlign) -> ColumnSpec {
+const fn col(header: &'static str, align: ColumnAlign) -> ColumnSpec {
     ColumnSpec {
         header,
-        tier,
         align,
         card_role: CardRole::None,
     }
 }
 
-const fn card_col(
-    header: &'static str,
-    tier: ColumnTier,
-    align: ColumnAlign,
-    card_role: CardRole,
-) -> ColumnSpec {
+const fn card_col(header: &'static str, align: ColumnAlign, card_role: CardRole) -> ColumnSpec {
     ColumnSpec {
         header,
-        tier,
         align,
         card_role,
     }
@@ -65,44 +56,16 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         preview_path: "/api/v1/dividend-import-validations",
         import_path: "/api/v1/dividend-imports",
         columns: &[
-            card_col(
-                labels::PAYMENT_DATE,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Date,
-            ),
-            card_col(
-                labels::SECURITY_CODE,
-                ColumnTier::Wide,
-                ColumnAlign::Left,
-                CardRole::Code,
-            ),
-            card_col(
-                labels::SECURITY_NAME,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Name,
-            ),
-            card_col(
-                labels::ACCOUNT,
-                ColumnTier::Wider,
-                ColumnAlign::Left,
-                CardRole::Account,
-            ),
-            col(labels::PRODUCT, ColumnTier::Wider, ColumnAlign::Left),
-            col(
-                labels::PER_SHARE_DIVIDEND,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(labels::QUANTITY, ColumnTier::Md, ColumnAlign::Right),
-            col(
-                labels::DIVIDEND_AMOUNT,
-                ColumnTier::Core,
-                ColumnAlign::Right,
-            ),
-            col(labels::TAX, ColumnTier::Core, ColumnAlign::Right),
-            col(labels::AFTER_TAX, ColumnTier::Core, ColumnAlign::Right),
+            card_col(labels::PAYMENT_DATE, ColumnAlign::Left, CardRole::Date),
+            card_col(labels::SECURITY_CODE, ColumnAlign::Left, CardRole::Code),
+            card_col(labels::SECURITY_NAME, ColumnAlign::Left, CardRole::Name),
+            card_col(labels::ACCOUNT, ColumnAlign::Left, CardRole::Account),
+            col(labels::PRODUCT, ColumnAlign::Left),
+            col(labels::PER_SHARE_DIVIDEND, ColumnAlign::Right),
+            col(labels::QUANTITY, ColumnAlign::Right),
+            col(labels::DIVIDEND_AMOUNT, ColumnAlign::Right),
+            col(labels::TAX, ColumnAlign::Right),
+            col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
         header_items: [
             (labels::DIVIDEND_AMOUNT, false),
@@ -158,53 +121,17 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         preview_path: "/api/v1/domestic-stock-import-validations",
         import_path: "/api/v1/domestic-stock-imports",
         columns: &[
-            card_col(
-                labels::TRADE_DATE,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Date,
-            ),
-            card_col(
-                labels::SECURITY_CODE,
-                ColumnTier::Wide,
-                ColumnAlign::Left,
-                CardRole::Code,
-            ),
-            card_col(
-                labels::SECURITY_NAME,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Name,
-            ),
-            card_col(
-                labels::ACCOUNT,
-                ColumnTier::Wider,
-                ColumnAlign::Left,
-                CardRole::Account,
-            ),
-            col(labels::QUANTITY, ColumnTier::Wide, ColumnAlign::Right),
-            col(
-                labels::SELLING_UNIT_PRICE,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::SELLING_AMOUNT,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::ACQUISITION_PRICE,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::REALIZED_PROFIT_LOSS,
-                ColumnTier::Core,
-                ColumnAlign::Right,
-            ),
-            col(labels::TAX, ColumnTier::Core, ColumnAlign::Right),
-            col(labels::AFTER_TAX, ColumnTier::Core, ColumnAlign::Right),
+            card_col(labels::TRADE_DATE, ColumnAlign::Left, CardRole::Date),
+            card_col(labels::SECURITY_CODE, ColumnAlign::Left, CardRole::Code),
+            card_col(labels::SECURITY_NAME, ColumnAlign::Left, CardRole::Name),
+            card_col(labels::ACCOUNT, ColumnAlign::Left, CardRole::Account),
+            col(labels::QUANTITY, ColumnAlign::Right),
+            col(labels::SELLING_UNIT_PRICE, ColumnAlign::Right),
+            col(labels::SELLING_AMOUNT, ColumnAlign::Right),
+            col(labels::ACQUISITION_PRICE, ColumnAlign::Right),
+            col(labels::REALIZED_PROFIT_LOSS, ColumnAlign::Right),
+            col(labels::TAX, ColumnAlign::Right),
+            col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
         header_items: [
             (labels::REALIZED_PROFIT_LOSS, true),
@@ -251,47 +178,16 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         preview_path: "/api/v1/mutual-fund-import-validations",
         import_path: "/api/v1/mutual-fund-imports",
         columns: &[
-            card_col(
-                labels::TRADE_DATE,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Date,
-            ),
-            card_col(
-                labels::FUND_NAME,
-                ColumnTier::Core,
-                ColumnAlign::Left,
-                CardRole::Name,
-            ),
-            card_col(
-                labels::ACCOUNT,
-                ColumnTier::Wider,
-                ColumnAlign::Left,
-                CardRole::Account,
-            ),
-            col(labels::QUANTITY, ColumnTier::Wide, ColumnAlign::Right),
-            col(
-                labels::REDEMPTION_UNIT_PRICE,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::REDEMPTION_AMOUNT,
-                ColumnTier::Wide,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::AVERAGE_PRICE_PER_10K,
-                ColumnTier::Wider,
-                ColumnAlign::Right,
-            ),
-            col(
-                labels::REALIZED_PROFIT_LOSS,
-                ColumnTier::Core,
-                ColumnAlign::Right,
-            ),
-            col(labels::TAX, ColumnTier::Core, ColumnAlign::Right),
-            col(labels::AFTER_TAX, ColumnTier::Core, ColumnAlign::Right),
+            card_col(labels::TRADE_DATE, ColumnAlign::Left, CardRole::Date),
+            card_col(labels::FUND_NAME, ColumnAlign::Left, CardRole::Name),
+            card_col(labels::ACCOUNT, ColumnAlign::Left, CardRole::Account),
+            col(labels::QUANTITY, ColumnAlign::Right),
+            col(labels::REDEMPTION_UNIT_PRICE, ColumnAlign::Right),
+            col(labels::REDEMPTION_AMOUNT, ColumnAlign::Right),
+            col(labels::AVERAGE_PRICE_PER_10K, ColumnAlign::Right),
+            col(labels::REALIZED_PROFIT_LOSS, ColumnAlign::Right),
+            col(labels::TAX, ColumnAlign::Right),
+            col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
         header_items: [
             (labels::REALIZED_PROFIT_LOSS, true),

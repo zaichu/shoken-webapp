@@ -481,9 +481,9 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
     assert_eq!(
         newest
             .iter()
-            .map(|group| group.key.clone())
+            .map(|group| group.label.as_str())
             .collect::<Vec<_>>(),
-        ["2024-06", "2024-05"]
+        ["2024-06", "2024-05"].map(kind::group_label)
     );
     assert_eq!(newest[0].rows.len(), 2);
     assert_eq!(newest[0].row_amounts.len(), 2);
@@ -492,9 +492,9 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
     assert_eq!(
         oldest
             .iter()
-            .map(|group| group.key.clone())
+            .map(|group| group.label.as_str())
             .collect::<Vec<_>>(),
-        ["2024-05", "2024-06"]
+        ["2024-05", "2024-06"].map(kind::group_label)
     );
     for groups in [&newest, &oldest] {
         for group in groups {

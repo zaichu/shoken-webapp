@@ -494,26 +494,18 @@ impl ReceiptRowData for ReceiptItem {
     }
 }
 
-/// 非 Core の列は画面帯で段階的に出す(input.css の .receipt-tier-* と対になる)。
-/// 左パネルは常時 18rem を占有するため、開閉では段階を変えない
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
 pub(crate) enum ColumnTier {
     Core,
-    /// lg 帯だけ隠す
-    Md,
     /// xl から出す
     Wide,
-    /// 1650px から出す
-    Wider,
 }
 
 impl ColumnTier {
     pub(crate) const fn class(self) -> &'static str {
         match self {
             Self::Core => "",
-            Self::Md => " receipt-tier-md",
             Self::Wide => " receipt-tier-wide",
-            Self::Wider => " receipt-tier-wider",
         }
     }
 }
@@ -548,7 +540,6 @@ pub(crate) enum CardRole {
 /// 1列分の表示属性。列の追加・並び替えはこの組で編集する
 pub(crate) struct ColumnSpec {
     pub(crate) header: &'static str,
-    pub(crate) tier: ColumnTier,
     pub(crate) align: ColumnAlign,
     pub(crate) card_role: CardRole,
 }

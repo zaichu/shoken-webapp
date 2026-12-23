@@ -8,69 +8,22 @@ use crate::ui::list_row::GroupSummary;
 use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
 
-use super::super::amounts::{
-    amount_display, amount_for_label, is_profit_label, round_for_summary_display,
-};
-
-#[derive(Clone)]
-pub(crate) enum CardDetailValue {
-    Text {
-        text: String,
-        tone: SummaryTone,
-        is_profit: bool,
-    },
-    CopyName {
-        display: String,
-        copy: String,
-    },
-}
+use super::super::amounts;
 
 #[derive(Clone)]
 pub(crate) struct CardDetail {
     pub(crate) label: String,
-    pub(crate) value: CardDetailValue,
+    pub(crate) text: String,
+    pub(crate) tone: SummaryTone,
 }
 
 #[derive(Clone)]
 pub(crate) struct CardRowData {
-    pub(crate) name: CardDetailValue,
+    pub(crate) name: String,
     pub(crate) code: Option<String>,
     pub(crate) date: String,
     pub(crate) account: String,
     pub(crate) details: Vec<CardDetail>,
-}
-
-pub(crate) fn card_detail_value(
-    tab: ReceiptsTab,
-    label: &str,
-    index: usize,
-    cells: &[ReceiptCell],
-    amount: Option<Decimal>,
-) -> CardDetailValue {
-    if let Some(ReceiptCell::InstrumentName { name, code }) = cells.get(index) {
-        let trimmed = name.trim();
-        let display = if trimmed.is_empty() {
-            labels::MISSING.to_string()
-        } else {
-            trimmed.to_string()
-        };
-        let copy = code
-            .as_deref()
-            .map(crate::features::receipts::model::normalize_security_code)
-            .filter(|code| !code.is_empty())
-            .map_or_else(|| display.clone(), |code| format!("{display}({code})"));
-        CardDetailValue::CopyName { display, copy }
-    } else {
-        let raw = cells
-            .get(index)
-            .map_or_default(|cell| cell.text().to_string());
-        let (text, tone, _) = amount_display(tab, label, &raw, amount);
-        CardDetailValue::Text {
-            tone,
-            is_profit: is_profit_label(tab, label),
-            text,
-        }
-    }
 }
 
 // 見出し(銘柄コード・銘柄名・日付・口座)を除き、
@@ -88,8 +41,15 @@ pub(crate) fn card_row_data(
             .get(index)
             .map_or_default(|cell| cell.text().to_string())
     };
+    let name = text(fields.name);
+    let name = name.trim();
     CardRowData {
-        name: card_detail_value(tab, columns[fields.name].header, fields.name, cells, None),
+        name: if name.is_empty() {
+            labels::MISSING
+        } else {
+            name
+        }
+        .to_string(),
         // コード列を持つタブでは空コードも欠損値として見出しに出す
         code: fields
             .code
@@ -99,15 +59,19 @@ pub(crate) fn card_row_data(
         details: order
             .iter()
             .filter(|&&i| columns[i].card_role == CardRole::None)
-            .map(|&i| CardDetail {
-                label: columns[i].header.to_string(),
-                value: card_detail_value(
+            .map(|&i| {
+                let label = columns[i].header;
+                let (text, tone, _) = amounts::amount_display(
                     tab,
-                    columns[i].header,
-                    i,
-                    cells,
-                    amount_for_label(columns[i].header, amounts),
-                ),
+                    label,
+                    &text(i),
+                    amounts::amount_for_label(label, amounts),
+                );
+                CardDetail {
+                    label: label.to_string(),
+                    text,
+                    tone,
+                }
             })
             .collect(),
     }
@@ -117,20 +81,7 @@ pub(crate) fn compact_value(details: &[CardDetail], label: &str) -> (String, Sum
     details
         .iter()
         .find(|detail| detail.label == label)
-        .map_or_default(|detail| match &detail.value {
-            CardDetailValue::Text { text, tone, .. } => (text.clone(), *tone),
-            CardDetailValue::CopyName { display, .. } => (display.clone(), SummaryTone::Neutral),
-        })
-}
-
-fn detail_text(details: &[CardDetail], label: &str) -> (String, SummaryTone) {
-    details
-        .iter()
-        .find(|detail| detail.label == label)
-        .map_or_default(|detail| match &detail.value {
-            CardDetailValue::Text { text, tone, .. } => (text.clone(), *tone),
-            CardDetailValue::CopyName { display, .. } => (display.clone(), SummaryTone::Neutral),
-        })
+        .map_or_default(|detail| (detail.text.clone(), detail.tone))
 }
 
 pub(crate) fn receipt_detail_cells(
@@ -140,11 +91,11 @@ pub(crate) fn receipt_detail_cells(
     let date_text = format::format_iso_date(&card.date.replace('/', "-"));
     let date_label = tab.date_label();
     if tab == ReceiptsTab::Dividend {
-        let (qty, _) = detail_text(&card.details, labels::QUANTITY);
-        let (per_share, _) = detail_text(&card.details, labels::PER_SHARE_DIVIDEND);
-        let (gross, gross_tone) = detail_text(&card.details, labels::DIVIDEND_AMOUNT);
-        let (tax, tax_tone) = detail_text(&card.details, labels::TAX);
-        let (net, net_tone) = detail_text(&card.details, labels::AFTER_TAX);
+        let (qty, _) = compact_value(&card.details, labels::QUANTITY);
+        let (per_share, _) = compact_value(&card.details, labels::PER_SHARE_DIVIDEND);
+        let (gross, gross_tone) = compact_value(&card.details, labels::DIVIDEND_AMOUNT);
+        let (tax, tax_tone) = compact_value(&card.details, labels::TAX);
+        let (net, net_tone) = compact_value(&card.details, labels::AFTER_TAX);
         let left = vec![
             DetailCell::plain(date_label.to_string(), date_text),
             DetailCell::plain(labels::QUANTITY.to_string(), qty),
@@ -190,12 +141,12 @@ pub(crate) fn receipt_detail_cells(
         } else {
             labels::ACQUISITION_PRICE
         };
-        let (qty, _) = detail_text(&card.details, labels::QUANTITY);
-        let (amount, _) = detail_text(&card.details, amount_label);
-        let (cost, _) = detail_text(&card.details, cost_label);
-        let (pnl, pnl_tone) = detail_text(&card.details, labels::REALIZED_PROFIT_LOSS);
-        let (tax, tax_tone) = detail_text(&card.details, labels::TAX);
-        let (net, net_tone) = detail_text(&card.details, labels::AFTER_TAX);
+        let (qty, _) = compact_value(&card.details, labels::QUANTITY);
+        let (amount, _) = compact_value(&card.details, amount_label);
+        let (cost, _) = compact_value(&card.details, cost_label);
+        let (pnl, pnl_tone) = compact_value(&card.details, labels::REALIZED_PROFIT_LOSS);
+        let (tax, tax_tone) = compact_value(&card.details, labels::TAX);
+        let (net, net_tone) = compact_value(&card.details, labels::AFTER_TAX);
         let left = vec![
             DetailCell::plain(date_label.to_string(), date_text),
             DetailCell::plain(labels::QUANTITY.to_string(), qty),
@@ -277,8 +228,8 @@ pub(crate) fn group_headline_summary(
         .position(|(label, _)| *label == labels::AFTER_TAX)
         .and_then(|index| values.get(index).copied())
         .or_else(|| values.last().copied())
-        .map(round_for_summary_display);
-    let (text, tone, kind) = amount_display(tab, labels::AFTER_TAX, raw, amount);
+        .map(amounts::round_for_summary_display);
+    let (text, tone, kind) = amounts::amount_display(tab, labels::AFTER_TAX, raw, amount);
     let label = tab.headline_label();
     Some(GroupSummary {
         label: label.to_string(),

@@ -2741,24 +2741,6 @@
 
 }
 
-/* セル側の utility(whitespace-normal・border-*)を子孫セレクタが上書きしていた関係を
-   維持するため、@layer の外に置く(層なしは utilities 層より強い)。 */
-.receipt-table {
-  @apply w-full table-fixed print:table-auto print:[&_th]:whitespace-normal print:[&_td]:whitespace-normal border-collapse text-left text-cell leading-5 [&_th]:border [&_th]:border-border-subtle [&_td]:border [&_td]:border-border-subtle print:[&_th]:border-black print:[&_td]:border-black [&_th]:py-1.5 [&_th]:px-2 [&_td]:py-1.5 [&_td]:px-2 sm:[&_th]:py-2 sm:[&_th]:px-2.5 sm:[&_td]:py-2 sm:[&_td]:px-2.5 [&_th]:whitespace-nowrap [&_td]:whitespace-nowrap [&_th]:overflow-hidden [&_td]:overflow-hidden [&_th]:text-ellipsis [&_td]:text-ellipsis [&_tbody_td]:border-b [&_tbody_td]:border-border-faint [&_tbody_th]:border-b [&_tbody_th]:border-border-faint;
-}
-
-/* 金額・数量セルは桁数に上限がない(NUMERIC)。固定幅を超える値は … で省略せず
-   折り返して全桁を出す(印刷では下の td.col-num nowrap が後勝ちする)。
-   列幅は CSS の幅指定と対で、桁数の多い金額は左右の余白を詰めて
-   同じ固定幅の中で内容幅を広く取る */
-.receipt-table td.col-num {
-  @apply px-1;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* 旧型の段別表・PC の compact 表で銘柄名を折り返して2行に収める。
-   コードと名前は flex の1行にまとめ、名前だけが折り返す */
 .receipt-instrument-cell .copyable-name {
   @apply flex w-fit max-w-full min-w-0 items-start;
 }
@@ -2771,26 +2753,10 @@
   @apply mt-0.5 shrink-0;
 }
 
-/* 列の表示段階。左パネルは常時 18rem を占有するため、段階は画面幅だけで決める */
-.receipt-tier-md {
-  @apply hidden md:table-cell lg:hidden xl:table-cell print:table-cell;
-}
-
 .receipt-tier-wide {
   @apply hidden xl:table-cell print:table-cell;
 }
 
-.receipt-tier-wider {
-  @apply hidden print:table-cell;
-}
-
-@media (min-width: 1650px) {
-  .receipt-tier-wider {
-    display: table-cell;
-  }
-}
-
-/* 国内株式の表の取得単価・1株配当は明細の Wider 段と同じ 1650px から出す */
 .asset-tier-wider {
   @apply hidden print:table-cell;
 }
@@ -2799,11 +2765,6 @@
   .asset-tier-wider {
     display: table-cell;
   }
-}
-
-/* 表の中ではコードバッジを詰める(等幅数字に 0.16em の字間は要らない) */
-.receipt-table .badge-code {
-  @apply px-1 tracking-normal;
 }
 
 /* グループ見出し行の colspan は帯(画面幅)ごとに切り替える */
@@ -2846,50 +2807,11 @@
     display: none !important;
   }
 
-  .receipt-table {
-    width: 100%;
-    max-width: 100%;
-    table-layout: auto;
-    font-size: 9px;
-    line-height: 1.25;
-  }
-
-  .receipt-table th {
-    width: auto !important;
-    max-width: none !important;
-  }
-
-  .receipt-table th,
-  .receipt-table td {
-    padding: 2px !important;
-  }
-
-  .receipt-table td.col-num {
-    white-space: nowrap;
-  }
-
   .receipt-instrument-cell .copyable-name > span {
     display: inline;
     overflow: visible;
     -webkit-line-clamp: unset;
     white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  /* 集計行の見出しは帯別の colspan を1つだけ出す設計。印刷は全列なので
-     all だけを出し、画面帯の variant は必ず隠す */
-  .receipt-table .receipt-span-sm,
-  .receipt-table .receipt-span-mid,
-  .receipt-table .receipt-span-lg,
-  .receipt-table .receipt-span-xl {
-    display: none !important;
-  }
-
-  .receipt-table .receipt-span-all {
-    display: table-cell !important;
-  }
-
-  .receipt-table td:not(.col-num) {
     overflow-wrap: anywhere;
   }
 
@@ -2902,12 +2824,10 @@
     line-height: 1.25;
   }
 
-  /* stylelint-disable no-descending-specificity -- 印刷ブロックは層なしで末尾に置く必要があり、対象の表が別(.receipt-table と .receipts-table)のため */
   .receipts-table th,
   .receipts-table td {
     padding: 2px !important;
   }
-  /* stylelint-enable no-descending-specificity */
 }
 
 /* utilities 層の指定に勝つよう層の外に置く */

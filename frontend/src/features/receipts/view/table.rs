@@ -1,5 +1,5 @@
-use super::amounts::{amount_display, amount_for_label, round_for_summary_display};
-use super::cards::{CardRowData, CompactReceiptGroup, MobileCardGroup, card_row_data};
+use super::amounts;
+use super::cards::{self, CardRowData, CompactReceiptGroup};
 use crate::features::receipts::filter;
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnSpec;
@@ -9,28 +9,10 @@ use crate::features::receipts::{ReceiptCell, ReceiptRow, ReceiptsTab};
 use crate::ui::amount::Amount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
-use crate::ui::receipts::{ReceiptMobileCardList, ReceiptTableBody, ReceiptTableGroupCount};
+use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
-use std::collections::HashSet;
-
-pub fn displayed_tiers(
-    tab: ReceiptsTab,
-    order: &[usize],
-    promoted: Option<usize>,
-) -> Vec<ColumnTier> {
-    order
-        .iter()
-        .map(|&column| {
-            if promoted == Some(column) {
-                ColumnTier::Core
-            } else {
-                tab.columns()[column].tier
-            }
-        })
-        .collect()
-}
 
 // PC の表は lg 以上でしか出ないため、段は「常時」と「xl から」の2つにまとめる。
 // 口座は lg でも出す(この幅ではモバイル行も出ないため口座が見えなくなる)。
@@ -79,8 +61,6 @@ pub fn ReceiptTable(
     rows: Vec<ReceiptRow>,
     all_rows: Vec<ReceiptRow>,
     query: String,
-    expanded_ids: RwSignal<HashSet<String>>,
-    #[prop(optional)] compact_mobile: bool,
     #[prop(optional)] sort_order: Option<crate::features::receipts::filter::ReceiptSortOrder>,
 ) -> impl IntoView {
     let columns = tab.columns();
@@ -90,11 +70,9 @@ pub fn ReceiptTable(
     let promoted = filter::promoted_column(tab, &rows, &query);
     let fields = tab.card_fields();
     let labels = tab.summary_labels();
-    let slug = tab.slug();
     let card_groups: Vec<_> = groups
         .iter()
-        .enumerate()
-        .map(|(group_index, group)| {
+        .map(|group| {
             let summary: Vec<(&'static str, String)> = labels
                 .iter()
                 .copied()
@@ -104,11 +82,11 @@ pub fn ReceiptTable(
                 .rows
                 .iter()
                 .zip(group.row_amounts.iter().copied())
-                .map(|((_, _, cells), amounts)| card_row_data(tab, cells, &order, fields, amounts))
+                .map(|((_, _, cells), amounts)| {
+                    cards::card_row_data(tab, cells, &order, fields, amounts)
+                })
                 .collect();
             (
-                group_index,
-                group.key.clone(),
                 group.label.clone(),
                 group.rows.len(),
                 summary,
@@ -117,25 +95,17 @@ pub fn ReceiptTable(
             )
         })
         .collect();
-    let desktop_order: Vec<usize> = if compact_mobile {
-        columns
-            .iter()
-            .enumerate()
-            .filter_map(|(index, column)| {
-                tab.compact_headers()
-                    .contains(&column.header)
-                    .then_some(index)
-            })
-            .collect()
-    } else {
-        order.clone()
-    };
+    let desktop_order: Vec<usize> = columns
+        .iter()
+        .enumerate()
+        .filter_map(|(index, column)| {
+            tab.compact_headers()
+                .contains(&column.header)
+                .then_some(index)
+        })
+        .collect();
     let headers: Vec<_> = desktop_order.iter().map(|i| columns[*i].header).collect();
-    let tiers = if compact_mobile {
-        compact_tiers(&desktop_order, promoted, columns)
-    } else {
-        displayed_tiers(tab, &desktop_order, promoted)
-    };
+    let tiers = compact_tiers(&desktop_order, promoted, columns);
     let cell_classes: Vec<String> = desktop_order
         .iter()
         .zip(tiers.iter())
@@ -143,10 +113,10 @@ pub fn ReceiptTable(
         .collect();
     let span_masks: [(&'static str, ColumnTier); 5] = [
         (" receipt-span-sm", ColumnTier::Core),
-        (" receipt-span-mid", ColumnTier::Md),
+        (" receipt-span-mid", ColumnTier::Core),
         (" receipt-span-lg", ColumnTier::Core),
         (" receipt-span-xl", ColumnTier::Wide),
-        (" receipt-span-all", ColumnTier::Wider),
+        (" receipt-span-all", ColumnTier::Wide),
     ];
     let group_label_spans: Vec<(&'static str, usize)> = span_masks
         .into_iter()
@@ -155,34 +125,13 @@ pub fn ReceiptTable(
             (class, visible.saturating_sub(labels.len()))
         })
         .collect();
-    let surface_class = if compact_mobile {
-        "receipt-list-surface"
-    } else {
-        "table-card"
-    };
     // 印刷は幅に関係なく表を出し、行リストは出さない
-    let desktop_class = if compact_mobile {
-        "hidden lg:block print:block"
-    } else {
-        "hidden sm:block print:block"
-    };
-    let mobile_class = if compact_mobile {
-        "lg:hidden print:hidden"
-    } else {
-        "sm:hidden print:hidden"
-    };
-    let table_card_class = if compact_mobile { "" } else { "table-card" };
-    let table_class = if compact_mobile {
-        "receipts-table"
-    } else {
-        "receipt-table"
-    };
     view! {
-        <div class=surface_class data-testid="receipt-table-card">
+        <div class="receipt-list-surface" data-testid="receipt-table-card">
             <ReceiptTableBody>
-                <div class=desktop_class>
-                    <div class=table_card_class>
-                        <table class=table_class>
+                <div class="hidden lg:block print:block">
+                    <div class="">
+                        <table class="receipts-table">
                             <thead>
                                 <tr>
                                     {headers
@@ -214,15 +163,8 @@ pub fn ReceiptTable(
                             <tbody>
                                 {groups
                                     .iter()
-                                    .enumerate()
-                                    .map(|(group_index, group)| {
+                                    .map(|group| {
                                         let count = group.rows.len();
-                                        let top = if group_index > 0 {
-                                            if compact_mobile { "" } else { " border-t-2 border-border-strong" }
-                                        } else {
-                                            ""
-                                        };
-                                        let group_class = "receipts-table-group";
                                         view! {
                                             <tr>
                                                 {group_label_spans
@@ -232,7 +174,7 @@ pub fn ReceiptTable(
                                                             <td
                                                                 colspan=*span + if group.summary.is_empty() { labels.len() } else { 0 }
                                                                 class=format!(
-                                                                    "col-text {group_class}{top}{class} receipts-table-group-label"
+                                                                    "col-text receipts-table-group{class} receipts-table-group-label"
                                                                 )
                                                             >
                                                                 <span class="font-bold">{group.label.clone()}</span>
@@ -250,20 +192,19 @@ pub fn ReceiptTable(
                                                     .zip(group.summary_values.iter().copied())
                                                     .map(|((value, label), amount)| {
                                                         let (text, tone, kind) =
-                                                            amount_display(
+                                                            amounts::amount_display(
                                                                 tab,
                                                                 label,
                                                                 value,
-                                                                Some(round_for_summary_display(
+                                                                Some(amounts::round_for_summary_display(
                                                                     amount,
                                                                 )),
                                                             );
-                                                        let bold = compact_mobile
-                                                            && *label == labels::AFTER_TAX;
+                                                        let bold = *label == labels::AFTER_TAX;
                                                         view! {
                                                             <td
                                                                 class=format!(
-                                                                    "col-num whitespace-nowrap receipts-table-group{}{top}",
+                                                                    "col-num whitespace-nowrap receipts-table-group{}",
                                                                     if bold { " font-bold" } else { "" },
                                                                 )
                                                                 title=text.clone()
@@ -318,11 +259,11 @@ pub fn ReceiptTable(
                                                                         ReceiptCell::Text(value) => {
                                                                             let header = columns[desktop_order[col_index]].header;
                                                                             let (text, tone, kind) =
-                                                                                amount_display(
+                                                                                amounts::amount_display(
                                                                                     tab,
                                                                                     header,
                                                                                     &value,
-                                                                                    amount_for_label(header, amounts),
+                                                                                    amounts::amount_for_label(header, amounts),
                                                                                 );
                                                                             let is_trio = [
                                                                                 labels::DIVIDEND_AMOUNT,
@@ -331,8 +272,7 @@ pub fn ReceiptTable(
                                                                                 labels::AFTER_TAX,
                                                                             ]
                                                                             .contains(&header);
-                                                                            let is_net = compact_mobile
-                                                                                && header == labels::AFTER_TAX;
+                                                                            let is_net = header == labels::AFTER_TAX;
                                                                             let bold_class = if is_net {
                                                                                 " font-bold"
                                                                             } else {
@@ -340,7 +280,6 @@ pub fn ReceiptTable(
                                                                             };
                                                                             // 対象の3列以外は従来のまま(日付・数量は薄色)
                                                                             let muted_class = if !is_trio
-                                                                                && compact_mobile
                                                                                 && [
                                                                                     labels::PAYMENT_DATE,
                                                                                     labels::TRADE_DATE,
@@ -397,53 +336,24 @@ pub fn ReceiptTable(
                         </table>
                     </div>
                 </div>
-                <div class=mobile_class data-testid="receipt-card-list">
-                    {if compact_mobile {
-                        view! {
-                            <div>
-                                {card_groups
-                                    .into_iter()
-                                    .map(|(_, _, label, count, summary, summary_values, cards)| {
-                                        view! {
-                                            <CompactReceiptGroup
-                                                tab=tab
-                                                label=label
-                                                count=count
-                                                summary=summary
-                                                summary_values=summary_values
-                                                cards=cards
-                                            />
-                                        }
-                                    })
-                                    .collect_view()}
-                            </div>
-                        }
-                        .into_any()
-                    } else {
-                        view! {
-                            <ReceiptMobileCardList>
-                                {card_groups
-                                    .into_iter()
-                                    .map(|(group_index, key, label, count, summary, summary_values, cards)| {
-                                        view! {
-                                            <MobileCardGroup
-                                                tab=tab
-                                                label=label
-                                                count=count
-                                                summary=summary
-                                                summary_values=summary_values
-                                                cards=cards
-                                                id_prefix=format!("receipt-{slug}-group-{group_index}")
-                                                expanded_key=format!("{slug}:g:{key}")
-                                                expanded_ids=expanded_ids
-                                            />
-                                        }
-                                    })
-                                    .collect_view()}
-                            </ReceiptMobileCardList>
-                        }
-                        .into_any()
-                    }}
+                <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
+                    <div>
+                        {card_groups
+                            .into_iter()
+                            .map(|(label, count, summary, summary_values, cards)| {
+                                view! {
+                                    <CompactReceiptGroup
+                                        tab=tab
+                                        label=label
+                                        count=count
+                                        summary=summary
+                                        summary_values=summary_values
+                                        cards=cards
+                                    />
+                                }
+                            })
+                            .collect_view()}
+                    </div>
                 </div>
             </ReceiptTableBody>
         </div>

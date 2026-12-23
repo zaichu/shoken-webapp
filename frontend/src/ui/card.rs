@@ -7,12 +7,8 @@ use leptos::prelude::*;
 pub enum CardVariant {
     /// フォーム・一覧の外枠
     Panel,
-    /// 明細カード(スマホの行カード)
-    Item,
     /// グループの外枠(月ごとの明細)
     Group,
-    /// グループのラベル行(開閉なし)
-    GroupLabel,
     /// Googleログイン案内
     Login,
 }
@@ -21,9 +17,7 @@ impl CardVariant {
     fn class(self) -> String {
         let class = match self {
             Self::Panel => "panel-card",
-            Self::Item => "rounded-lg border border-border-strong bg-surface",
             Self::Group => "overflow-hidden rounded-lg border border-border-subtle",
-            Self::GroupLabel => "flex min-h-11 items-center rounded-lg bg-surface-raised px-3 py-2",
             Self::Login => "login-card",
         };
         class.to_string()

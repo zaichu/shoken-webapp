@@ -16,7 +16,6 @@ use super::ReceiptRow;
 
 /// 表の1グループ。行識別子は保存済み行の id。
 pub(crate) struct TableGroup {
-    pub(crate) key: String,
     pub(crate) label: String,
     pub(crate) summary: Vec<String>,
     pub(crate) summary_values: Vec<Decimal>,
@@ -96,7 +95,6 @@ pub(super) fn summarize_groups(
             .map(|index| sorted[*index].summary_amounts())
             .collect();
         TableGroup {
-            key: summary.filter.clone(),
             label: group_label(&summary.filter),
             summary: summary
                 .values

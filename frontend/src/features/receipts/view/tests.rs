@@ -13,7 +13,6 @@ use crate::features::receipts::filter::ReceiptSearch;
 
 use crate::features::receipts::kind;
 use crate::features::receipts::kind::ColumnTier;
-use crate::features::receipts::view::table;
 use crate::features::receipts::{
     ReceiptCell, ReceiptItem, ReceiptRow, ReceiptSummary, ReceiptTabData, ReceiptsTab,
 };
@@ -504,50 +503,18 @@ fn card_fields_point_at_expected_columns() {
     );
 }
 
-// 「表示項目は極力削らない」方針: 数量はできるだけ早い帯から出す。
-// 配当金は列が少なく md(768px)帯でも入るため Md。国内株式・投資信託は金額列が多く
-// md 帯で数量まで出すと銘柄名が潰れるため Wide(レールを畳んだ lg・xl から)にとどめる
 #[test]
-fn quantity_column_tiers_match_width_budget() {
-    let index_of = |tab: ReceiptsTab| {
-        tab.columns()
-            .iter()
-            .position(|column| column.header == "数量")
-            .expect("数量列がある")
-    };
-    assert_eq!(
-        ReceiptsTab::Dividend.columns()[index_of(ReceiptsTab::Dividend)].tier,
-        ColumnTier::Md
-    );
-    for tab in [ReceiptsTab::DomesticStock, ReceiptsTab::MutualFund] {
-        assert_eq!(tab.columns()[index_of(tab)].tier, ColumnTier::Wide);
-    }
-}
-
-#[test]
-fn non_core_tiers_have_distinct_non_empty_classes() {
+fn wide_tier_has_a_distinct_non_empty_class() {
     assert_eq!(ColumnTier::Core.class().trim(), "");
 
-    let classes: Vec<&str> = [ColumnTier::Md, ColumnTier::Wide, ColumnTier::Wider]
-        .iter()
-        .map(|tier| tier.class().trim())
-        .collect();
-    for (index, class) in classes.iter().enumerate() {
-        assert_ne!(*class, "");
-        assert!(!classes[..index].contains(class));
-    }
+    assert_ne!(ColumnTier::Wide.class().trim(), "");
 }
 
 // span_masks が `tier <= max` で集計見出しの結合幅を数えるため、宣言順の大小関係に依存する
 #[test]
 fn column_tier_declares_core_as_narrowest_then_widening() {
-    assert!(ColumnTier::Core < ColumnTier::Md);
-    assert!(ColumnTier::Md < ColumnTier::Wide);
-    assert!(ColumnTier::Wide < ColumnTier::Wider);
+    assert!(ColumnTier::Core < ColumnTier::Wide);
 }
-
-// パネルは常時マウントし、トグルも取得状態にかかわらず出す。
-// 開閉では表の列幅を変えないため、表示強制の分岐は持たない
 
 #[test]
 fn card_row_data_maps_card_fields() {
@@ -561,10 +528,7 @@ fn card_row_data_maps_card_fields() {
         ReceiptsTab::Dividend.card_fields(),
         rows[0].summary_amounts(),
     );
-    assert!(matches!(
-        &card.name,
-        CardDetailValue::CopyName { display, .. } if display == "架空電信電話"
-    ));
+    assert_eq!(card.name, "架空電信電話");
     assert_eq!(card.code.as_deref(), Some("9910"));
     assert_eq!(card.date, "2024/06/21");
     assert_eq!(card.account, "特定");
@@ -575,29 +539,16 @@ fn card_row_data_maps_card_fields() {
         !["銘柄コード", "銘柄名", "入金日", "口座"].contains(&detail.label.as_str())
     }));
     // 税額は符号を反転するため、保存済みの符号付き表示からは再計算しない。既知の値で確かめる
-    let (gross_text, gross_tone, gross_profit) = detail_value(&card, "配当金");
+    let (gross_text, gross_tone) = detail_value(&card, "配当金");
     assert_eq!(gross_text, "+¥500");
     assert_eq!(gross_tone, SummaryTone::Gain);
-    assert!(gross_profit);
-    let (tax_text, tax_tone, _) = detail_value(&card, "税額");
+    let (tax_text, tax_tone) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥100");
     assert_eq!(tax_tone, SummaryTone::Loss);
 }
 
-fn detail_value(card: &CardRowData, label: &str) -> (String, SummaryTone, bool) {
-    card.details
-        .iter()
-        .find(|detail| detail.label == label)
-        .map_or_default(|detail| match &detail.value {
-            CardDetailValue::Text {
-                text,
-                tone,
-                is_profit,
-            } => (text.clone(), *tone, *is_profit),
-            CardDetailValue::CopyName { display, .. } => {
-                (display.clone(), SummaryTone::Neutral, false)
-            }
-        })
+fn detail_value(card: &CardRowData, label: &str) -> (String, SummaryTone) {
+    compact_value(&card.details, label)
 }
 
 fn card_for(tab: ReceiptsTab, row: ReceiptRow) -> CardRowData {
@@ -621,7 +572,7 @@ fn tax_outflow_uses_inverted_sign() {
         ReceiptItem::DomesticStock(stock.clone()),
     );
     assert_eq!(detail_value(&card, "実現損益").1, SummaryTone::Loss);
-    let (refund_text, refund_tone, _) = detail_value(&card, "税額");
+    let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥203 {}", labels::TAX_REFUND));
     assert_eq!(refund_tone, SummaryTone::Neutral);
 
@@ -807,7 +758,7 @@ fn tax_signed_text_inverts_outflow() {
 }
 
 #[test]
-fn card_header_carries_code_badge_value_and_copy_name() {
+fn card_header_carries_code_and_name() {
     let rows = receipts::dividends();
     let cells = rows[0].cells();
     let order = filter::column_order(ReceiptsTab::Dividend, &rows, "");
@@ -825,17 +776,11 @@ fn card_header_carries_code_badge_value_and_copy_name() {
             .iter()
             .all(|detail| detail.label != "銘柄コード")
     );
-    // 銘柄名は見出し側でコピーできるため明細には入れない
-    assert!(matches!(
-        &card.name,
-        CardDetailValue::CopyName { display, copy }
-            if display == "架空電信電話" && copy == "架空電信電話(9910)"
-    ));
+    assert_eq!(card.name, "架空電信電話");
     assert!(
-        !card
-            .details
+        card.details
             .iter()
-            .any(|detail| matches!(&detail.value, CardDetailValue::CopyName { .. }))
+            .all(|detail| detail.label != labels::SECURITY_NAME)
     );
 
     let rows = receipts::funds();
@@ -849,10 +794,10 @@ fn card_header_carries_code_badge_value_and_copy_name() {
         rows[0].summary_amounts(),
     );
     assert_eq!(card.code, None);
-    assert!(matches!(
-        &card.name,
-        CardDetailValue::CopyName { display, copy } if display == copy
-    ));
+    assert_eq!(
+        card.name,
+        cells[ReceiptsTab::MutualFund.card_fields().name].text()
+    );
 
     // コード列を持つタブで空コードは欠損値としてバッジに残す
     let row: crate::api::dto::Dividend = serde_json::from_value(serde_json::json!({
@@ -876,7 +821,7 @@ fn card_header_carries_code_badge_value_and_copy_name() {
 }
 
 #[test]
-fn table_groups_carry_group_key_and_row_ids() {
+fn table_groups_carry_group_label_and_row_ids() {
     let rows = receipts::dividends();
     let groups = ReceiptsTab::Dividend.table_groups(
         &rows,
@@ -884,7 +829,6 @@ fn table_groups_carry_group_key_and_row_ids() {
         "",
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
-    assert_eq!(groups[0].key, "2026-06");
     assert_eq!(groups[0].label, "2026年6月");
     let ids: Vec<Option<&str>> = groups
         .iter()
@@ -954,46 +898,6 @@ fn group_rows_contain_only_matching_rows() {
 }
 
 #[test]
-fn displayed_tiers_returns_non_empty_for_each_tab() {
-    for tab in ReceiptsTab::ALL {
-        let rows = match tab {
-            ReceiptsTab::Dividend => receipts::dividends(),
-            ReceiptsTab::DomesticStock => receipts::domestic(),
-            ReceiptsTab::MutualFund => receipts::funds(),
-        };
-        let order = filter::column_order(tab, &rows, "");
-        let promoted = filter::promoted_column(tab, &rows, "");
-        let tiers = table::displayed_tiers(tab, &order, promoted);
-        assert_eq!(tiers.len(), order.len());
-        assert!(
-            !tiers.is_empty(),
-            "{tab:?}: displayed_tiers should not be empty"
-        );
-        assert!(
-            tiers.contains(&ColumnTier::Core),
-            "{tab:?}: should have Core tier"
-        );
-    }
-}
-
-#[test]
-fn displayed_tiers_promotes_column_to_core() {
-    use crate::features::receipts::filter;
-    use crate::features::receipts::view::table;
-
-    let rows = receipts::domestic();
-    let tab = ReceiptsTab::DomesticStock;
-    let order = filter::column_order(tab, &rows, "特定");
-    let promoted = filter::promoted_column(tab, &rows, "特定");
-    let tiers = table::displayed_tiers(tab, &order, promoted);
-    if let Some(p) = promoted {
-        // promoted は列 id なので、order 内の位置で tiers を引く
-        let pos = order.iter().position(|&c| c == p).unwrap();
-        assert_eq!(tiers[pos], ColumnTier::Core);
-    }
-}
-
-#[test]
 fn card_row_data_details_follow_column_reorder() {
     let rows = receipts::dividends();
     let query = "特定";
@@ -1010,10 +914,7 @@ fn card_row_data_details_follow_column_reorder() {
     // 口座は前に出ても見出し側の項目なので明細には入らない
     assert_eq!(card.details[0].label, "商品");
     assert!(card.details.iter().all(|detail| detail.label != "口座"));
-    assert!(matches!(
-        &card.name,
-        CardDetailValue::CopyName { display, .. } if display == "架空電信電話"
-    ));
+    assert_eq!(card.name, "架空電信電話");
     assert_eq!(card.account, "特定");
 }
 
@@ -1099,7 +1000,7 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
             right[1].kind == AmountKind::Delta || right[1].kind == AmountKind::Plain,
             "{tab:?}: 税額は符号に応じて色を出す"
         );
-        let (hero, _, _) = detail_value(&card, "税引後");
+        let (hero, _) = detail_value(&card, "税引後");
         assert!(!hero.is_empty(), "{tab:?}: 行の主役が無い");
         assert_eq!(right[2].value, hero, "{tab:?}: ダイアログは行と同じ基準");
     }
@@ -1196,7 +1097,7 @@ fn unit_suffixed_amounts_keep_sign_detection() {
 }
 
 #[test]
-fn profit_zero_keeps_delta_without_sign() {
+fn profit_zero_has_no_sign() {
     let ReceiptItem::DomesticStock(mut stock) = receipts::domestic().remove(0) else {
         unreachable!()
     };
@@ -1207,10 +1108,9 @@ fn profit_zero_keeps_delta_without_sign() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, tone, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "¥0");
     assert_eq!(tone, SummaryTone::Neutral);
-    assert!(is_profit);
 }
 
 #[test]
@@ -1225,18 +1125,15 @@ fn profit_positive_gets_plus_and_green_only_for_profit_labels() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, tone, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "+¥1,000");
     assert_eq!(tone, SummaryTone::Gain);
-    assert!(is_profit);
-    let (after_text, after_tone, after_profit) = detail_value(&card, "税引後");
+    let (after_text, after_tone) = detail_value(&card, "税引後");
     assert_eq!(after_text, "+¥797");
     assert_eq!(after_tone, SummaryTone::Gain);
-    assert!(after_profit);
-    let (tax_text, tax_tone, tax_profit) = detail_value(&card, "税額");
+    let (tax_text, tax_tone) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥203");
     assert_eq!(tax_tone, SummaryTone::Loss);
-    assert!(!tax_profit);
 }
 
 #[test]
@@ -1251,10 +1148,9 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock.clone()),
     );
-    let (zero_text, zero_tone, zero_profit) = detail_value(&card, "税額");
+    let (zero_text, zero_tone) = detail_value(&card, "税額");
     assert_eq!(zero_text, "¥0");
     assert_eq!(zero_tone, SummaryTone::Neutral);
-    assert!(!zero_profit);
     assert_eq!(
         amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "¥0"),
         AmountKind::Plain
@@ -1266,10 +1162,9 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (refund_text, refund_tone, refund_profit) = detail_value(&card, "税額");
+    let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
     assert_eq!(refund_tone, SummaryTone::Neutral);
-    assert!(!refund_profit);
     assert_eq!(
         amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "-¥100"),
         AmountKind::Plain
@@ -1288,10 +1183,9 @@ fn before_tax_loss_uses_minus_and_delta() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, tone, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "-¥1,000");
     assert_eq!(tone, SummaryTone::Loss);
-    assert!(is_profit);
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
     let _ = left;
     let before = right
@@ -1312,18 +1206,15 @@ fn dividend_receipt_gets_plus_as_inflow() {
     dividend.net_amount_received = dec!(400);
     dividend.taxes = dec!(100);
     let card = card_for(ReceiptsTab::Dividend, ReceiptItem::Dividend(dividend));
-    let (gross_text, gross_tone, gross_profit) = detail_value(&card, "配当金");
+    let (gross_text, gross_tone) = detail_value(&card, "配当金");
     assert_eq!(gross_text, "+¥500");
     assert_eq!(gross_tone, SummaryTone::Gain);
-    assert!(gross_profit);
-    let (net_text, net_tone, net_profit) = detail_value(&card, "税引後");
+    let (net_text, net_tone) = detail_value(&card, "税引後");
     assert_eq!(net_text, "+¥400");
     assert_eq!(net_tone, SummaryTone::Gain);
-    assert!(net_profit);
-    let (tax_text, tax_tone, tax_profit) = detail_value(&card, "税額");
+    let (tax_text, tax_tone) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥100");
     assert_eq!(tax_tone, SummaryTone::Loss);
-    assert!(!tax_profit);
 }
 
 #[test]
@@ -1944,8 +1835,8 @@ fn receipt_detail_cells_dividend() {
     let row = receipts::dividends().remove(0);
     let card = card_for(ReceiptsTab::Dividend, row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
-    let (qty, _, _) = detail_value(&card, labels::QUANTITY);
-    let (per_share, _, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
+    let (qty, _) = detail_value(&card, labels::QUANTITY);
+    let (per_share, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
 
     assert_eq!(
         left,
@@ -1983,9 +1874,9 @@ fn receipt_detail_cells_domestic_stock() {
     let row = receipts::domestic().remove(0);
     let card = card_for(ReceiptsTab::DomesticStock, row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
-    let (qty, _, _) = detail_value(&card, labels::QUANTITY);
-    let (amount, _, _) = detail_value(&card, labels::SELLING_AMOUNT);
-    let (cost, _, _) = detail_value(&card, labels::ACQUISITION_PRICE);
+    let (qty, _) = detail_value(&card, labels::QUANTITY);
+    let (amount, _) = detail_value(&card, labels::SELLING_AMOUNT);
+    let (cost, _) = detail_value(&card, labels::ACQUISITION_PRICE);
 
     assert_eq!(left[0].label, labels::TRADE_DATE);
     assert_eq!(

@@ -1,5 +1,3 @@
-use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
@@ -93,113 +91,6 @@ pub fn PeriodRangeField(
 }
 
 #[component]
-pub fn ReceiptItemHead(children: Children) -> impl IntoView {
-    view! { <div class="flex min-w-0 flex-col gap-1.5 px-3 py-3">{children()}</div> }
-}
-
-#[component]
-pub fn ReceiptItemTitleRow(children: Children) -> impl IntoView {
-    view! { <div class="flex min-w-0 items-center gap-2">{children()}</div> }
-}
-
-/// 明細カードの銘柄名行。銘柄名は見出しとして 700 に寄せる
-#[component]
-pub fn ReceiptItemTitleName(title: Option<String>, children: Children) -> impl IntoView {
-    view! {
-        <div class="min-w-0 break-words text-body font-bold text-ink" title=title>
-            {children()}
-        </div>
-    }
-}
-
-#[component]
-pub fn ReceiptItemMeta(children: Children) -> impl IntoView {
-    view! { <div class="flex items-center gap-2 text-cell text-text-muted">{children()}</div> }
-}
-
-#[component]
-pub fn ReceiptItemDetails(children: Children) -> impl IntoView {
-    view! { <dl class="space-y-1.5 border-t border-ink/10 px-3 py-2.5">{children()}</dl> }
-}
-
-#[component]
-pub fn ReceiptMobileGroupList(children: Children) -> impl IntoView {
-    view! { <div class="mt-2 space-y-2">{children()}</div> }
-}
-
-#[component]
-pub fn ReceiptGroupCount(#[prop(into)] text: String) -> impl IntoView {
-    view! { <span class="ml-2 text-cell font-normal text-text-muted">{text}</span> }
-}
-
-/// カード群ラベルの銘柄区分名。区分名は 700 に寄せる
-#[component]
-pub fn ReceiptGroupLabel(children: Children) -> impl IntoView {
-    view! { <span class="text-label font-bold text-text-soft">{children()}</span> }
-}
-
-/// 開閉ヘッダーの銘柄区分名。区分名は 700 に寄せる
-#[component]
-pub fn ReceiptGroupHeadLabel(children: Children) -> impl IntoView {
-    view! {
-        <span class="min-w-0 flex-1 truncate text-label font-bold text-text-soft">
-            {children()}
-        </span>
-    }
-}
-
-/// 開閉ヘッダーの集計値。金額は 700 に寄せる
-#[component]
-pub fn ReceiptGroupSummaryValue(
-    kind: AmountKind,
-    #[prop(into)] text: String,
-    tone: SummaryTone,
-) -> impl IntoView {
-    view! {
-        <Amount
-            kind=kind
-            text=text
-            tone=tone
-            class="text-body font-bold"
-        />
-    }
-}
-
-#[component]
-pub fn ReceiptGroupSummaryMeta(children: Children) -> impl IntoView {
-    view! {
-        <span class="flex shrink-0 items-baseline gap-1 whitespace-nowrap" aria-hidden="true">
-            {children()}
-        </span>
-    }
-}
-
-#[component]
-pub fn ReceiptGroupDetails(
-    #[prop(into)] id: String,
-    #[prop(into)] labelledby: String,
-    expanded: Memo<bool>,
-    children: Children,
-) -> impl IntoView {
-    view! {
-        <div
-            id=id
-            role="region"
-            aria-labelledby=labelledby
-            hidden=move || !expanded.get()
-            class="border-t border-border-subtle bg-surface px-3 py-1"
-        >
-            {children()}
-        </div>
-    }
-}
-
-#[component]
-pub fn ReceiptGroupBreakdown(children: Children) -> impl IntoView {
-    view! { <dl class="space-y-1.5">{children()}</dl> }
-}
-
-#[component]
 pub fn ReceiptTableBody(children: Children) -> impl IntoView {
     view! { <div class="p-0" data-testid="receipt-table-body">{children()}</div> }
 }
@@ -207,9 +98,4 @@ pub fn ReceiptTableBody(children: Children) -> impl IntoView {
 #[component]
 pub fn ReceiptTableGroupCount(#[prop(into)] text: String) -> impl IntoView {
     view! { <span class="ml-2 font-normal">{text}</span> }
-}
-
-#[component]
-pub fn ReceiptMobileCardList(children: Children) -> impl IntoView {
-    view! { <div class="space-y-3 p-2">{children()}</div> }
 }

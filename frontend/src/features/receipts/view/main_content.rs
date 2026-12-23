@@ -278,8 +278,6 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                                         rows=filtered_rows.get()
                                         all_rows=all_rows.get()
                                         query=search.with(|s| s.selected_queries.securities.clone())
-                                        expanded_ids=store.expanded
-                                        compact_mobile=true
                                         sort_order=store.sort_order.get()
                                     />
                                 }
