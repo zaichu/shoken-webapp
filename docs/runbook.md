@@ -54,10 +54,17 @@ curl https://shoken-backend.zaitomo41.workers.dev/health
 
 ## データベースマイグレーション
 
-Neon からの移行は [Supabase へのデータ移行手順](db-migration-supabase.md) を参照。
-空テーブルの作成、11月1日の書き出し・照合、Hyperdrive の付け替えと戻しを担当別に記載しています。
+本番では `deploy-cloudflare-worker.yml` が Worker の配信前に `cargo run --bin migrate` で Supabase に適用する。
+接続には GitHub secret の `MIGRATION_DATABASE_URL` を優先し、未登録なら `DATABASE_URL` を使う。
+移行用の `migration_admin` の資格情報はアプリ用の Hyperdrive やバックアップと共有しない。
 
-毎日のバックアップ (暗号化して artifact に 90 日保存) は [DB バックアップ](db-backup.md) を参照。
+新規 DB に土台から適用するときは、`NOSUPERUSER BYPASSRLS CREATEROLE` の移行ロールで対象オブジェクトの所有者として接続する。
+`citext`・`pg_trgm`・`pgcrypto` が導入済みの場合は、事前に `public` スキーマにあることを確認する。
+
+Supabase の Session pooler の証明書を検証するには、`sslmode=verify-full` と `sslrootcert` で Supabase の CA ファイルを指定する。
+`sslmode=require` の場合は通信を暗号化し、証明書は検証しない。
+
+毎日の暗号化バックアップと復元手順は [DB バックアップ](db-backup.md) を参照。
 
 ```bash
 # マイグレーション実行（ローカル Docker DB へ）

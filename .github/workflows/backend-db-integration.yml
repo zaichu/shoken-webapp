@@ -47,7 +47,6 @@ jobs:
               - '.github/workflows/backend-db-integration.yml'
               - 'scripts/check-migration-baseline.sh'
               - 'scripts/db-backup.sh'
-              - 'scripts/db_migration.py'
               - '.github/actions/rust-cache/**'
               - '!**/*.md'
 
