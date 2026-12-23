@@ -1,7 +1,6 @@
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format as balance_format;
-use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
@@ -154,20 +153,7 @@ pub(crate) fn is_stock_views_no_dividend_only(
     })
 }
 
-pub(crate) fn filtered_fund_distributions(views: &[FundView], maps: &DividendMaps) -> Decimal {
-    let mut seen = std::collections::HashSet::new();
-    views
-        .iter()
-        .filter_map(|view| {
-            let key = crate::features::asset_balance::normalize_display_name(&view.name);
-            seen.insert(key.clone())
-                .then(|| maps.fund_by_name.get(&key).copied())
-                .flatten()
-        })
-        .sum()
-}
-
-pub(crate) fn filtered_unified_fund_distributions(
+pub(crate) fn filtered_fund_distributions(
     names: impl IntoIterator<Item = String>,
     maps: &DividendMaps,
 ) -> Decimal {

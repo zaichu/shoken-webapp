@@ -407,15 +407,15 @@ mod tests {
             ]),
             ..DividendMaps::default()
         };
-        let views = ["架空ファンドA", "架空ファンドB"]
-            .iter()
-            .map(|name| fund::fund_view(&fund_row_for(name)))
+        let names = ["架空ファンドA", "架空ファンドB"]
+            .into_iter()
+            .map(str::to_string)
             .collect::<Vec<_>>();
-        let full = summary::filtered_fund_distributions(&views, &maps);
+        let full = summary::filtered_fund_distributions(names.clone(), &maps);
         assert_eq!(full, rust_decimal::Decimal::from(7000));
-        let filtered = summary::filtered_fund_distributions(&views[..1], &maps);
+        let filtered = summary::filtered_fund_distributions(names[..1].to_vec(), &maps);
         assert_eq!(filtered, rust_decimal::Decimal::from(5000));
-        let empty = summary::filtered_fund_distributions(&[], &maps);
+        let empty = summary::filtered_fund_distributions(Vec::<String>::new(), &maps);
         assert_eq!(empty, rust_decimal::Decimal::ZERO);
     }
 
@@ -428,16 +428,8 @@ mod tests {
             )]),
             ..DividendMaps::default()
         };
-        let views = ["架空ファンドA", "架空ファンドA"]
-            .iter()
-            .map(|name| fund::fund_view(&fund_row_for(name)))
-            .collect::<Vec<_>>();
         assert_eq!(
-            summary::filtered_fund_distributions(&views, &maps),
-            rust_decimal::Decimal::from(5000)
-        );
-        assert_eq!(
-            summary::filtered_unified_fund_distributions(
+            summary::filtered_fund_distributions(
                 ["架空ファンドA".to_string(), "架空ファンドA".to_string()],
                 &maps
             ),

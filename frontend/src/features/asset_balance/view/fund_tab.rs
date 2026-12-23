@@ -86,7 +86,10 @@ pub(super) fn FundContent(
             let views = filtered.get();
             let maps = dividends.get();
             let purchase: f64 = views.iter().map(|view| view.purchase).sum();
-            let distributions = summary::filtered_fund_distributions(&views, &maps);
+            let distributions = summary::filtered_fund_distributions(
+                views.iter().map(|view| view.name.clone()),
+                &maps,
+            );
             summary::fund_summary_tags(distributions, purchase)
         } else {
             let (_, purchase, _, _, _) = summary.get();
