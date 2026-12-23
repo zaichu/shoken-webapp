@@ -53,71 +53,31 @@ use main_content::AssetBalanceMainContent;
 #[derive(Clone, Copy)]
 struct KindContent {
     session: SessionStore,
-    balances: RwSignal<BalanceSlot>,
-    funds: RwSignal<FundSlot>,
-    search: RwSignal<AssetSearch>,
+    state: AssetBalanceState,
     counts: [RwSignal<(usize, usize)>; 3],
     kinds: [RwSignal<AssetKind>; 3],
-    sort_key: RwSignal<SortKey>,
-    sort_order: RwSignal<SortOrder>,
-    fund_sort_key: RwSignal<FundSortKey>,
-    fund_sort_order: RwSignal<SortOrder>,
-    dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    data_ops: RwSignal<DataOps>,
 }
 
 impl KindContent {
     fn new(session: SessionStore, state: &AssetBalanceState) -> Self {
         Self {
             session,
-            balances: state.balances,
-            funds: state.funds,
-            search: state.search,
+            state: *state,
             counts: std::array::from_fn(|_| RwSignal::new((0usize, 0usize))),
             kinds: std::array::from_fn(|index| RwSignal::new(AssetKind::ALL[index])),
-            sort_key: state.sort_key,
-            sort_order: state.sort_order,
-            fund_sort_key: state.fund_sort_key,
-            fund_sort_order: state.fund_sort_order,
-            dividends: state.dividends,
-            lookup: state.lookup,
-            data_ops: state.data_ops,
         }
-    }
-
-    fn reload(self) {
-        if self.session.user.get_untracked().is_none() {
-            return;
-        }
-        self.balances.set(None);
-        store::load_asset_balances(
-            self.session,
-            self.session.generation.get_untracked(),
-            self.balances,
-            self.dividends,
-            self.lookup,
-            self.data_ops,
-        );
-        self.funds.set(None);
-        store::load_fund_balances(
-            self.session,
-            self.session.generation.get_untracked(),
-            self.funds,
-            self.data_ops,
-        );
     }
 
     fn render(self, kind: AssetKind) -> AnyView {
         let generation = self.session.generation.get();
-        let list_error = self.balances.with(|slot| match slot {
-            Some((cached, Err(message))) if *cached == generation => Some(message.clone()),
-            _ => None,
-        });
-        let resolved = self
+        let state = self.state;
+        let list_error = state
+            .balances
+            .with(|slot| store::list_error(generation, slot));
+        let resolved = state
             .balances
             .with(|slot| csv::resolve_asset_balance(generation, slot));
-        let resolved_fund = self
+        let resolved_fund = state
             .funds
             .with(|slot| csv::resolve_fund_balance(generation, slot));
         let index = AssetKind::ALL
@@ -129,24 +89,27 @@ impl KindContent {
                 view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
             }
             (Some(_), _, Some(message)) => {
-                let this = self;
-                view! { <ListLoadError message=message on_retry=move || this.reload() /> }
-                    .into_any()
+                let session = self.session;
+                let reload = move || {
+                    state.reload_stocks(session);
+                    state.reload_funds(session);
+                };
+                view! { <ListLoadError message=message on_retry=reload /> }.into_any()
             }
             (Some(resolved), Some(resolved_fund), None) => view! {
                 <AssetBalanceMainContent
                     stock_rows=resolved.rows
                     fallback_totals=resolved.fallback_totals
                     fund_resolved=resolved_fund
-                    search=self.search
+                    search=state.search
                     search_count=self.counts[index]
-                    sort_key=self.sort_key
-                    sort_order=self.sort_order
-                    fund_sort_key=self.fund_sort_key
-                    fund_sort_order=self.fund_sort_order
+                    sort_key=state.sort_key
+                    sort_order=state.sort_order
+                    fund_sort_key=state.fund_sort_key
+                    fund_sort_order=state.fund_sort_order
                     kind=self.kinds[index]
-                    dividends=self.dividends
-                    lookup=self.lookup
+                    dividends=state.dividends
+                    lookup=state.lookup
                     generation=generation
                 />
             }
@@ -172,8 +135,6 @@ pub(crate) struct AssetBalanceState {
 }
 
 impl AssetBalanceState {
-    /// 銘柄画面が保有情報を出すときに使う。取得の仕組みは増やさず、
-    /// この状態と `load_asset_balances` をそのまま再利用する
     pub(crate) const fn balances(&self) -> RwSignal<BalanceSlot> {
         self.balances
     }
@@ -190,24 +151,47 @@ impl AssetBalanceState {
         self.data_ops
     }
 
-    /// CSV 最新取得など画面の保存操作を通らない取り込みのあと、保存済み一覧を取り直す
-    pub(crate) fn reload_lists(&self, session: SessionStore, stock: bool, fund: bool) {
+    /// 国内株式の一覧を読み込む。取り直している間も、今の一覧は表示したままにする
+    pub(crate) fn load_stocks(&self, session: SessionStore) {
         if session.user.get_untracked().is_none() {
             return;
         }
-        let generation = session.generation.get_untracked();
-        if stock {
-            store::load_asset_balances(
-                session,
-                generation,
-                self.balances,
-                self.dividends,
-                self.lookup,
-                self.data_ops,
-            );
+        store::load_asset_balances(
+            session,
+            session.generation.get_untracked(),
+            self.balances,
+            self.dividends,
+            self.lookup,
+            self.data_ops,
+        );
+    }
+
+    /// 投資信託の一覧を読み込む。取り直している間も、今の一覧は表示したままにする
+    pub(crate) fn load_funds(&self, session: SessionStore) {
+        if session.user.get_untracked().is_none() {
+            return;
         }
-        if fund {
-            store::load_fund_balances(session, generation, self.funds, self.data_ops);
+        store::load_fund_balances(
+            session,
+            session.generation.get_untracked(),
+            self.funds,
+            self.data_ops,
+        );
+    }
+
+    /// 国内株式の一覧を空にしてから読み込む
+    pub(crate) fn reload_stocks(&self, session: SessionStore) {
+        if session.user.get_untracked().is_some() {
+            self.balances.set(None);
+            self.load_stocks(session);
+        }
+    }
+
+    /// 投資信託の一覧を空にしてから読み込む
+    fn reload_funds(&self, session: SessionStore) {
+        if session.user.get_untracked().is_some() {
+            self.funds.set(None);
+            self.load_funds(session);
         }
     }
 }
@@ -248,6 +232,20 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
     let csv_store =
         AssetBalanceCsvStore::new(session, balances, funds, dividends, lookup, data_ops);
+    let state = AssetBalanceState {
+        balances,
+        funds,
+        dividends,
+        lookup,
+        search,
+        sort_key,
+        sort_order,
+        fund_sort_key,
+        fund_sort_order,
+        kind,
+        data_ops,
+        csv: csv_store,
+    };
     Effect::new(move |_| {
         let generation = session.generation.get();
         if session.user.get().is_none() {
@@ -261,26 +259,13 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         }
         lookup.update(|store| store.clear_if_stale(generation));
         if !store::has_current_balances(&balances.get_untracked(), generation) {
-            store::load_asset_balances(session, generation, balances, dividends, lookup, data_ops);
+            state.load_stocks(session);
         }
         if !matches!(funds.get_untracked(), Some((cached, _)) if cached == generation) {
-            store::load_fund_balances(session, generation, funds, data_ops);
+            state.load_funds(session);
         }
     });
-    AssetBalanceState {
-        balances,
-        funds,
-        dividends,
-        lookup,
-        search,
-        sort_key,
-        sort_order,
-        fund_sort_key,
-        fund_sort_order,
-        kind,
-        data_ops,
-        csv: csv_store,
-    }
+    state
 }
 
 /// 今の世代で読み込めた一覧の総件数
@@ -319,7 +304,8 @@ fn refresh_loaded_lists(session: SessionStore, state: &AssetBalanceState) {
             .data_ops
             .with_untracked(super::store::DataOps::list_fetch_in_flight)
     {
-        state.reload_lists(session, true, true);
+        state.load_stocks(session);
+        state.load_funds(session);
     }
 }
 

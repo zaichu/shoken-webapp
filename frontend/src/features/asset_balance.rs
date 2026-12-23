@@ -32,7 +32,7 @@ pub(crate) use store::csv::AssetBalanceCsvStore;
 pub(crate) use store::csv::resolve_asset_balance;
 pub(crate) use store::{
     LoadedAssetBalances, LoadedFundBalances, all_portfolio_views, fetch_asset_balances,
-    fetch_fund_balances, load_asset_balances,
+    fetch_fund_balances, list_error,
 };
 pub(crate) use view::{
     AssetBalanceCompositionPage, AssetBalanceHoldingPage, AssetBalancePage, AssetBalanceState,

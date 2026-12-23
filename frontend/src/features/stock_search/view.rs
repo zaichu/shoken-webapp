@@ -61,16 +61,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let dividends = balance_state.dividends();
     let lookup = balance_state.lookup();
     let data_ops = balance_state.data_ops();
-    if session.user.get_untracked().is_some() {
-        asset_balance::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            balances,
-            dividends,
-            lookup,
-            data_ops,
-        );
-    }
+    balance_state.load_stocks(session);
     let loading = stock_search.search.pending();
     // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
     // (止めるとフォーカスが外れてIMEの変換が切れる)
@@ -187,23 +178,10 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let balance_error = Memo::new(move |_| {
         session.user.get()?;
         let generation = session.generation.get();
-        balances.with(|slot| super::holding::balance_error_message(slot.as_ref(), generation))
+        balances.with(|slot| asset_balance::list_error(generation, slot))
     });
     let refresh_error = Memo::new(move |_| data_ops.with(|ops| ops.refresh_error.clone()));
-    let reload_balances = move || {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        balances.set(None);
-        asset_balance::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            balances,
-            dividends,
-            lookup,
-            data_ops,
-        );
-    };
+    let reload_balances = move || balance_state.reload_stocks(session);
     Effect::new(move |_| {
         let request = stock_search.last_request.get();
         let code = stock_search

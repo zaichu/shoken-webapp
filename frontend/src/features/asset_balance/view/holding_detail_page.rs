@@ -13,47 +13,10 @@ use leptos::prelude::*;
 /// 旧 `/assetbalance/holdings/:id` は銘柄画面(`/search?code=`)へ置き換える。
 /// 保存済み行の ID から銘柄コードを引いて同じ銘柄の画面を開く
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    let balances = state.balances;
-    let dividends = state.dividends;
-    let lookup = state.lookup;
-    let data_ops = state.data_ops;
-    if session.user.get_untracked().is_some() {
-        store::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            balances,
-            dividends,
-            lookup,
-            data_ops,
-        );
-    }
-    let resolved = move || {
-        let generation = session.generation.get();
-        balances.with(|slot| {
-            crate::features::asset_balance::store::csv::resolve_asset_balance(generation, slot)
-        })
-    };
-    let reload = move || {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        balances.set(None);
-        store::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            balances,
-            dividends,
-            lookup,
-            data_ops,
-        );
-    };
+    state.load_stocks(session);
     // 行が見つかれば銘柄画面へ置き換える(履歴は残さない)。描画の副作用で1度だけ行う
     let redirected = std::cell::Cell::new(false);
     let redirect_to_search = move |code: &str| {
@@ -79,7 +42,8 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
         >
             <div class="flex flex-1 flex-col">
                 {move || {
-                    data_ops
+                    state
+                        .data_ops
                         .with(|ops| ops.refresh_error.clone())
                         .map(|message| {
                             view! { <AssetPageError message=message /> }
@@ -87,15 +51,17 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
                 }}
                 {move || {
                     let generation = session.generation.get();
-                    let list_error = balances.with(|slot| match slot {
-                        Some((cached, Err(message))) if *cached == generation => {
-                            Some(message.clone())
-                        }
-                        _ => None,
-                    });
-                    let view = resolved();
+                    let list_error = state.balances.with(|slot| store::list_error(generation, slot));
+                    let view = state
+                        .balances
+                        .with(|slot| store::csv::resolve_asset_balance(generation, slot));
                     if let Some(message) = list_error {
-                        return view! { <ListLoadError message=message on_retry=reload /> }
+                        return view! {
+                            <ListLoadError
+                                message=message
+                                on_retry=move || state.reload_stocks(session)
+                            />
+                        }
                             .into_any();
                     }
                     match view {

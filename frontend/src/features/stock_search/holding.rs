@@ -1,10 +1,7 @@
 use crate::api::dto::Stock;
 use crate::features::asset_balance;
-use crate::features::asset_balance::{
-    HoldingGroup, HoldingView, LoadedAssetBalances, ValuationInput,
-};
+use crate::features::asset_balance::{HoldingGroup, HoldingView, ValuationInput};
 use crate::features::dividend_per_share::DividendMaps;
-use crate::session::Generation;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
@@ -38,17 +35,6 @@ pub(crate) fn find_holding_group(views: &[HoldingView], code: &str) -> Option<Ho
     asset_balance::group_holdings_by_code(views)
         .into_iter()
         .find(|group| group.code == code)
-}
-
-/// 保有一覧の取得失敗は非保有と区別し、再試行できるようにする
-pub(crate) fn balance_error_message(
-    slot: Option<&(Generation, Result<LoadedAssetBalances, String>)>,
-    generation: Generation,
-) -> Option<String> {
-    match slot {
-        Some((cached, Err(message))) if *cached == generation => Some(message.clone()),
-        _ => None,
-    }
 }
 
 /// 表は表示側(`ui::stock_search`)に置き、ここではコードの埋め込みだけする

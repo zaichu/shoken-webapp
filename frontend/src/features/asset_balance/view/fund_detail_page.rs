@@ -1,6 +1,7 @@
 use super::use_asset_balance_state;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
+use crate::features::asset_balance::store;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::{
@@ -23,34 +24,7 @@ use leptos::prelude::*;
 pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    let funds = state.funds;
-    let data_ops = state.data_ops;
-    if session.user.get_untracked().is_some() {
-        crate::features::asset_balance::store::load_fund_balances(
-            session,
-            session.generation.get_untracked(),
-            funds,
-            data_ops,
-        );
-    }
-    let resolved = move || {
-        let generation = session.generation.get();
-        funds.with(|slot| {
-            crate::features::asset_balance::store::csv::resolve_fund_balance(generation, slot)
-        })
-    };
-    let reload = move || {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        funds.set(None);
-        crate::features::asset_balance::store::load_fund_balances(
-            session,
-            session.generation.get_untracked(),
-            funds,
-            data_ops,
-        );
-    };
+    state.load_funds(session);
     view! {
         <PageFrame
             title=labels::ASSET_FUND_DETAIL_TITLE
@@ -59,7 +33,8 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
         >
             <div class="flex flex-1 flex-col">
                 {move || {
-                    data_ops
+                    state
+                        .data_ops
                         .with(|ops| ops.refresh_error.clone())
                         .map(|message| {
                             view! { <AssetPageError message=message /> }
@@ -67,15 +42,17 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                 }}
                 {move || {
                     let generation = session.generation.get();
-                    let list_error = funds.with(|slot| match slot {
-                        Some((cached, Err(message))) if *cached == generation => {
-                            Some(message.clone())
-                        }
-                        _ => None,
-                    });
-                    let view = resolved();
+                    let list_error = state.funds.with(|slot| store::list_error(generation, slot));
+                    let view = state
+                        .funds
+                        .with(|slot| store::csv::resolve_fund_balance(generation, slot));
                     if let Some(message) = list_error {
-                        return view! { <ListLoadError message=message on_retry=reload /> }
+                        return view! {
+                            <ListLoadError
+                                message=message
+                                on_retry=move || state.reload_funds(session)
+                            />
+                        }
                             .into_any();
                     }
                     match view {

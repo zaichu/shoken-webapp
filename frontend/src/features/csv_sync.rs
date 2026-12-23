@@ -640,26 +640,21 @@ impl CsvSyncStore {
 
     /// 取り込めた種類の一覧を取り直す。ページ未訪問のスロットは未生成なので何もしない
     fn refresh_lists(&self, imported: &[CsvKind]) {
-        let mut stock = false;
-        let mut fund = false;
         for kind in imported {
-            match kind {
-                CsvKind::AssetBalance => stock = true,
-                CsvKind::FundBalance => fund = true,
-                _ => {
-                    if let (Some(tab), Some((_, store))) = (
-                        import::receipts_tab_of(*kind),
-                        self.pages.receipts.get_untracked(),
-                    ) {
-                        store.reload(tab);
-                    }
-                }
+            if let (Some(tab), Some((_, store))) = (
+                import::receipts_tab_of(*kind),
+                self.pages.receipts.get_untracked(),
+            ) {
+                store.reload(tab);
             }
         }
-        if (stock || fund)
-            && let Some((_, state)) = self.pages.asset_balance.get_untracked()
-        {
-            state.reload_lists(self.session, stock, fund);
+        if let Some((_, state)) = self.pages.asset_balance.get_untracked() {
+            if imported.contains(&CsvKind::AssetBalance) {
+                state.load_stocks(self.session);
+            }
+            if imported.contains(&CsvKind::FundBalance) {
+                state.load_funds(self.session);
+            }
         }
     }
 

@@ -161,6 +161,26 @@ fn apply_loaded_replaces_same_generation_lookup_values() {
 }
 
 #[test]
+fn list_error_reports_only_current_generation_failure() {
+    let generation = Generation::default();
+    let failed: FundSlot = Some((generation, Err("取得失敗".to_string())));
+    assert_eq!(list_error(generation, &failed).as_deref(), Some("取得失敗"));
+    assert!(list_error(generation.next(), &failed).is_none());
+
+    let loaded: BalanceSlot = Some((
+        generation,
+        Ok(LoadedAssetBalances {
+            rows: vec![],
+            total: 0,
+            summary: None,
+            truncated: false,
+        }),
+    ));
+    assert!(list_error(generation, &loaded).is_none());
+    assert!(list_error(generation, &BalanceSlot::None).is_none());
+}
+
+#[test]
 fn list_error_keeps_cached_rows_and_reports_refresh_error() {
     let owner = Owner::new();
     owner.with(|| {

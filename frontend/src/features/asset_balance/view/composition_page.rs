@@ -106,45 +106,20 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
 pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    let balances = state.balances;
-    let funds = state.funds;
     let dividends = state.dividends;
     let lookup = state.lookup;
-    let data_ops = state.data_ops;
-    if session.user.get_untracked().is_some() {
-        let generation = session.generation.get_untracked();
-        crate::features::asset_balance::store::load_asset_balances(
-            session, generation, balances, dividends, lookup, data_ops,
-        );
-        store::load_fund_balances(session, generation, funds, data_ops);
-    }
-    let resolved = move || {
-        let generation = session.generation.get();
-        balances.with(|slot| {
-            crate::features::asset_balance::store::csv::resolve_asset_balance(generation, slot)
-        })
-    };
-    let resolved_funds = move || {
-        let generation = session.generation.get();
-        funds.with(|slot| {
-            crate::features::asset_balance::store::csv::resolve_fund_balance(generation, slot)
-        })
-    };
+    state.load_stocks(session);
+    state.load_funds(session);
     let reload = move || {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        let generation = session.generation.get_untracked();
-        balances.set(None);
-        store::load_asset_balances(session, generation, balances, dividends, lookup, data_ops);
-        funds.set(None);
-        store::load_fund_balances(session, generation, funds, data_ops);
+        state.reload_stocks(session);
+        state.reload_funds(session);
     };
     view! {
         <PageFrame title=labels::COMPOSITION back_href="/assetbalance" back_label=labels::ASSET_BALANCE_BACK>
             <div class="flex flex-1 flex-col">
                 {move || {
-                    data_ops
+                    state
+                        .data_ops
                         .with(|ops| ops.refresh_error.clone())
                         .map(|message| {
                             view! { <AssetPageError message=message /> }
@@ -152,20 +127,14 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                 }}
                 {move || {
                     let generation = session.generation.get();
-                    let list_error = balances.with(|slot| match slot {
-                        Some((cached, Err(message))) if *cached == generation => {
-                            Some(message.clone())
-                        }
-                        _ => None,
-                    });
-                    let fund_error = funds.with(|slot| match slot {
-                        Some((cached, Err(message))) if *cached == generation => {
-                            Some(message.clone())
-                        }
-                        _ => None,
-                    });
-                    let view = resolved();
-                    let fund_resolved = resolved_funds();
+                    let list_error = state.balances.with(|slot| store::list_error(generation, slot));
+                    let fund_error = state.funds.with(|slot| store::list_error(generation, slot));
+                    let view = state
+                        .balances
+                        .with(|slot| store::csv::resolve_asset_balance(generation, slot));
+                    let fund_resolved = state
+                        .funds
+                        .with(|slot| store::csv::resolve_fund_balance(generation, slot));
                     if let Some(message) = list_error.or(fund_error) {
                         return view! { <ListLoadError message=message on_retry=reload /> }
                             .into_any();
@@ -173,7 +142,6 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                     match (view, fund_resolved) {
                         (None, _) | (_, None) => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
                         (Some(view), Some(fund_data)) => {
-                            let generation = session.generation.get();
                             let views = store::all_portfolio_views(
                                 &view.rows,
                                 lookup,

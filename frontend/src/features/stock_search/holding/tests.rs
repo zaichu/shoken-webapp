@@ -2,7 +2,6 @@ use super::*;
 use crate::api::dto::Stock;
 use crate::features::asset_balance::HoldingGroup;
 use crate::features::asset_balance::HoldingView;
-use crate::session::Generation;
 use rust_decimal_macros::dec;
 
 fn tile_group(rows: Vec<HoldingView>) -> HoldingGroup {
@@ -409,31 +408,6 @@ fn find_holding_group_matches_code_and_rejects_empty() {
     );
     assert!(find_holding_group(&views, "9921").is_none());
     assert!(find_holding_group(&views, "").is_none());
-}
-
-#[test]
-fn balance_error_message_shows_only_current_generation_failure() {
-    let generation = Generation::default();
-    let current: Option<(Generation, Result<LoadedAssetBalances, String>)> =
-        Some((generation, Err("取得失敗".to_string())));
-    assert_eq!(
-        balance_error_message(current.as_ref(), generation).as_deref(),
-        Some("取得失敗")
-    );
-    let stale: Option<(Generation, Result<LoadedAssetBalances, String>)> =
-        Some((generation.next(), Err("取得失敗".to_string())));
-    assert!(balance_error_message(stale.as_ref(), generation).is_none());
-    let loaded: Option<(Generation, Result<LoadedAssetBalances, String>)> = Some((
-        generation,
-        Ok(LoadedAssetBalances {
-            rows: vec![],
-            total: 0,
-            summary: None,
-            truncated: false,
-        }),
-    ));
-    assert!(balance_error_message(loaded.as_ref(), generation).is_none());
-    assert!(balance_error_message(None, generation).is_none());
 }
 
 #[test]
