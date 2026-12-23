@@ -169,17 +169,12 @@ pub fn StockInfoCard(
                         {meta
                             .into_iter()
                             .map(|(label, value)| {
-                                let display = if value.is_empty() {
-                                    labels::MISSING.to_string()
-                                } else {
-                                    value
-                                };
                                 view! {
                                     <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
                                         <dt class="text-cell font-bold text-text-muted">
                                             {label}
                                         </dt>
-                                        <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">{display}</dd>
+                                        <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">{text_or_missing(value)}</dd>
                                     </div>
                                 }
                             })
@@ -421,11 +416,135 @@ fn candidate_row_dialog_key(key: &str) -> bool {
     key == "Enter" || key == " "
 }
 
+fn candidate_href(code: &str) -> String {
+    format!("/search?code={}", urlencoding::encode(code))
+}
+
+fn text_or_missing(text: String) -> String {
+    if text.is_empty() {
+        labels::MISSING.to_string()
+    } else {
+        text
+    }
+}
+
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
+fn HeldBadge() -> impl IntoView {
+    view! { <Badge variant=BadgeVariant::Positive>{labels::DIVIDEND_HELD_BADGE}</Badge> }
+}
+
+#[component]
+fn CandidateTableItem(
+    item: CandidateTableRow,
+    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    let CandidateTableRow {
+        row,
+        name_parts,
+        code_parts,
+    } = item;
+    let href = candidate_href(&row.code);
+    let select_code = row.code.clone();
+    let key_code = row.code;
+    view! {
+        <tr
+            tabindex="0"
+            class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+            data-testid="stock-candidate-row"
+            on:click=move |event| {
+                if candidate_row_inner_action(event.target()) {
+                    return;
+                }
+                on_select(select_code.clone());
+            }
+            on:keydown=move |event| {
+                if !candidate_row_dialog_key(&event.key()) {
+                    return;
+                }
+                if candidate_row_inner_action(event.target()) {
+                    return;
+                }
+                event.prevent_default();
+                on_select(key_code.clone());
+            }
+        >
+            <td class="col-text">
+                <HighlightedText parts=code_parts />
+            </td>
+            <td class="asset-name-cell asset-name-cell-narrow col-text" title=row.name>
+                <a
+                    href=href
+                    class="inline-block min-h-6 underline-offset-2 hover:underline"
+                >
+                    <HighlightedText parts=name_parts />
+                </a>
+            </td>
+            <td class="col-text">{text_or_missing(row.market)}</td>
+            <td class="col-num">
+                <Amount text=row.price_text />
+            </td>
+            <td class="col-num">
+                <Amount
+                    kind=AmountKind::Delta
+                    text=row.day_change_text
+                    tone=row.day_change_tone
+                    class="font-bold"
+                />
+            </td>
+            <td class="col-text">{row.held.then(|| view! { <HeldBadge /> })}</td>
+        </tr>
+    }
+}
+
+#[component]
+fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
+    let CandidateTableRow {
+        row,
+        name_parts,
+        code_parts,
+    } = item;
+    view! {
+        <li class="list-row-item" data-testid="stock-candidate-row">
+            <a class="list-row-action" href=candidate_href(&row.code)>
+                <span class="flex min-w-0 items-center gap-2">
+                    <span class="min-w-0 flex-1">
+                        <span class="list-row">
+                            <span class="list-row-main">
+                                <span class="list-row-name">
+                                    <HighlightedText parts=name_parts />
+                                </span>
+                                <span class="list-row-primary">
+                                    <Amount text=row.price_text />
+                                </span>
+                            </span>
+                            <span class="list-row-sub">
+                                <span class="list-row-meta">
+                                    <HighlightedText parts=code_parts />
+                                    {" · "}
+                                    {text_or_missing(row.market)}
+                                    {row.held.then(|| view! {
+                                        {" · "}
+                                        <HeldBadge />
+                                    })}
+                                </span>
+                                <span class="list-row-secondary">
+                                    <Amount
+                                        kind=AmountKind::Delta
+                                        text=row.day_change_text
+                                        tone=row.day_change_tone
+                                    />
+                                </span>
+                            </span>
+                        </span>
+                    </span>
+                    <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
+                </span>
+            </a>
+        </li>
+    }
+}
+
+#[component]
 pub fn CandidatesTable(
     rows: Vec<CandidateTableRow>,
     total: u64,
@@ -434,7 +553,7 @@ pub fn CandidatesTable(
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
-    let pc_rows = rows.clone();
+    let table_rows = rows.clone();
     view! {
         <CandidatesCount total=total />
         <div class="hidden lg:block" data-testid="stock-candidates-table">
@@ -450,84 +569,9 @@ pub fn CandidatesTable(
                     </tr>
                 </thead>
                 <tbody>
-                    {pc_rows
+                    {table_rows
                         .into_iter()
-                        .map(|item| {
-                            let row = item.row;
-                            let name_parts = item.name_parts;
-                            let code_parts = item.code_parts;
-                            let href = format!("/search?code={}", urlencoding::encode(&row.code));
-                            let select_code = row.code.clone();
-                            let key_code = row.code.clone();
-                            let held = row.held;
-                            view! {
-                                <tr
-                                    tabindex="0"
-                                    class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
-                                    data-testid="stock-candidate-row"
-                                    on:click=move |event| {
-                                        if candidate_row_inner_action(
-                                            event.target(),
-                                        ) {
-                                            return;
-                                        }
-                                        on_select(select_code.clone());
-                                    }
-                                    on:keydown=move |event| {
-                                        if !candidate_row_dialog_key(
-                                            &event.key(),
-                                        ) {
-                                            return;
-                                        }
-                                        if candidate_row_inner_action(event.target()) {
-                                            return;
-                                        }
-                                        event.prevent_default();
-                                        on_select(key_code.clone());
-                                    }
-                                >
-                                    <td class="col-text">
-                                        <HighlightedText parts=code_parts />
-                                    </td>
-                                    <td
-                                        class="asset-name-cell asset-name-cell-narrow col-text"
-                                        title=row.name.clone()
-                                    >
-                                        <a
-                                            href=href
-                                            class="inline-block min-h-6 underline-offset-2 hover:underline"
-                                        >
-                                            <HighlightedText parts=name_parts />
-                                        </a>
-                                    </td>
-                                    <td class="col-text">
-                                        {if row.market.is_empty() {
-                                            view! { {labels::MISSING} }.into_any()
-                                        } else {
-                                            view! { {row.market.clone()} }.into_any()
-                                        }}
-                                    </td>
-                                    <td class="col-num">
-                                        <Amount text=row.price_text.clone() />
-                                    </td>
-                                    <td class="col-num">
-                                        <Amount
-                                            kind=AmountKind::Delta
-                                            text=row.day_change_text.clone()
-                                            tone=row.day_change_tone
-                                            class="font-bold"
-                                        />
-                                    </td>
-                                    <td class="col-text">
-                                        {held.then(|| view! {
-                                            <Badge variant=BadgeVariant::Positive>
-                                                {labels::DIVIDEND_HELD_BADGE}
-                                            </Badge>
-                                        })}
-                                    </td>
-                                </tr>
-                            }
-                        })
+                        .map(|item| view! { <CandidateTableItem item=item on_select=on_select /> })
                         .collect_view()}
                 </tbody>
             </table>
@@ -536,58 +580,7 @@ pub fn CandidatesTable(
             <ul class="asset-compact-list" data-testid="stock-candidates-list">
                 {rows
                     .into_iter()
-                    .map(|item| {
-                        let row = item.row;
-                        let name_parts = item.name_parts;
-                        let code_parts = item.code_parts;
-                        let href = format!("/search?code={}", urlencoding::encode(&row.code));
-                        let held = row.held;
-                        view! {
-                            <li class="list-row-item" data-testid="stock-candidate-row">
-                                <a class="list-row-action" href=href>
-                                    <span class="flex min-w-0 items-center gap-2">
-                                        <span class="min-w-0 flex-1">
-                                            <span class="list-row">
-                                                <span class="list-row-main">
-                                                    <span class="list-row-name">
-                                                        <HighlightedText parts=name_parts />
-                                                    </span>
-                                                    <span class="list-row-primary">
-                                                        <Amount text=row.price_text.clone() />
-                                                    </span>
-                                                </span>
-                                                <span class="list-row-sub">
-                                                    <span class="list-row-meta">
-                                                        <HighlightedText parts=code_parts />
-                                                        {" · "}
-                                                        {if row.market.is_empty() {
-                                                            view! { {labels::MISSING} }.into_any()
-                                                        } else {
-                                                            view! { {row.market.clone()} }.into_any()
-                                                        }}
-                                                        {held.then(|| view! {
-                                                            {" · "}
-                                                            <Badge variant=BadgeVariant::Positive>
-                                                                {labels::DIVIDEND_HELD_BADGE}
-                                                            </Badge>
-                                                        })}
-                                                    </span>
-                                                    <span class="list-row-secondary">
-                                                        <Amount
-                                                            kind=AmountKind::Delta
-                                                            text=row.day_change_text.clone()
-                                                            tone=row.day_change_tone
-                                                        />
-                                                    </span>
-                                                </span>
-                                            </span>
-                                        </span>
-                                        <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
-                                    </span>
-                                </a>
-                            </li>
-                        }
-                    })
+                    .map(|item| view! { <CandidateListItem item=item /> })
                     .collect_view()}
             </ul>
         </div>

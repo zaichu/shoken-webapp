@@ -10,7 +10,7 @@ use crate::features::not_found::NotFoundPage;
 use crate::features::receipts::{ReceiptsPage, ReceiptsStore};
 use crate::features::settings::SettingsPage;
 use crate::features::stock_search::StockSearchPage;
-use crate::session;
+use crate::session::{self, SessionStore};
 use crate::ui::labels;
 use crate::ui::site::{AccountDeleteConfirm, AccountDeleteDialog, BottomNav, SiteFooter};
 use crate::ui::state::{ListLoadError, Loading};
@@ -270,6 +270,19 @@ pub(crate) fn page_state<T: Copy + 'static>(
     state
 }
 
+// 遷移先の描画を待ってから該当セクションへ移る(アカウントメニューの「データをエクスポート」等)
+fn scroll_to_fragment(fragment: String) {
+    gloo_timers::callback::Timeout::new(0, move || {
+        if let Some(element) = web_sys::window()
+            .and_then(|window| window.document())
+            .and_then(|document| document.get_element_by_id(&fragment))
+        {
+            element.scroll_into_view();
+        }
+    })
+    .forget();
+}
+
 fn navigate(path: RwSignal<String>, to: &str, replace: bool) {
     let Some(window) = web_sys::window() else {
         return;
@@ -284,17 +297,7 @@ fn navigate(path: RwSignal<String>, to: &str, replace: bool) {
     }
     path.set(to.to_string());
     if let Some(fragment) = to.split_once('#').map(|(_, fragment)| fragment.to_string()) {
-        // 遷移先の描画を待ってから該当セクションへ移る(アカウントメニューの「データをエクスポート」等)
-        let window = window.clone();
-        gloo_timers::callback::Timeout::new(0, move || {
-            if let Some(element) = window
-                .document()
-                .and_then(|document| document.get_element_by_id(&fragment))
-            {
-                element.scroll_into_view();
-            }
-        })
-        .forget();
+        scroll_to_fragment(fragment);
     } else {
         scroll_top(&window);
     }
@@ -315,21 +318,9 @@ const fn show_bottom_nav_for(route: Route) -> bool {
     route.shows_bottom_nav()
 }
 
-#[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub fn App() -> impl IntoView {
-    let path = RwSignal::new(current_location());
-    provide_context(CurrentPath(path));
-    provide_context(AppOwner(Owner::current().unwrap_or_default()));
-    provide_context(PageStates::default());
-    provide_context(AccountDeleteConfirm(RwSignal::new(false)));
-    let route = Memo::new(move |_| route_for_path(pathname_of(&path.get())));
-
-    // 同一オリジンのリンクをクリック遷移に変え、wasm とセッション確認のやり直しを省く
-    let on_click = window_event_listener(ev::click, move |ev| {
+// 同一オリジンのリンクをクリック遷移に変え、wasm とセッション確認のやり直しを省く
+fn intercept_link_clicks(path: RwSignal<String>) {
+    let handle = window_event_listener(ev::click, move |ev| {
         if ev.default_prevented()
             || ev.button() != 0
             || ev.meta_key()
@@ -362,9 +353,11 @@ pub fn App() -> impl IntoView {
         }
         navigate(path, &to, false);
     });
-    on_cleanup(move || drop(on_click));
+    on_cleanup(move || drop(handle));
+}
 
-    let on_popstate = window_event_listener(ev::popstate, move |_| {
+fn follow_browser_history(path: RwSignal<String>) {
+    let handle = window_event_listener(ev::popstate, move |_| {
         // #フラグメント遷移でも popstate は発火するので、パスが変わらない限り再描画しない
         let next = current_location();
         if same_route_path(&path.get_untracked(), &next) {
@@ -377,49 +370,40 @@ pub fn App() -> impl IntoView {
             focus_main(&window);
         }
     });
-    on_cleanup(move || drop(on_popstate));
+    on_cleanup(move || drop(handle));
+}
 
-    let settings = crate::settings::provide_settings();
-    let session = session::provide_session(settings.idle_logout_minutes);
-    let csv_sync = crate::features::csv_sync::CsvSyncStore::new();
-    provide_context(csv_sync);
-    // 受け取った CSV は本人のデータのため、ログアウト・ユーザー切替で必ず捨てる
-    Effect::new(move |_| {
-        if session.user.get().is_none() {
-            csv_sync.reset();
-        }
-    });
-    // /settings#data などフラグメント付きで直接開いたときは描画後にそのセクションへ移る
-    if let Some(fragment) = web_sys::window().and_then(|window| window.location().hash().ok()) {
-        let fragment = fragment.trim_start_matches('#').to_string();
-        if !fragment.is_empty() {
-            let done = std::cell::Cell::new(false);
-            Effect::new(move |_| {
-                // 認証読み込み前はセクション未描画で要素が見つからない。
-                // ログイン済みが確定してから1度だけ実行し、未認証のログイン遷移では実行しない
-                if done.get() || !session.loaded.get() || session.user.get().is_none() {
-                    return;
-                }
-                done.set(true);
-                let fragment = fragment.clone();
-                gloo_timers::callback::Timeout::new(0, move || {
-                    if let Some(element) = web_sys::window()
-                        .and_then(|window| window.document())
-                        .and_then(|document| document.get_element_by_id(&fragment))
-                    {
-                        element.scroll_into_view();
-                    }
-                })
-                .forget();
-            });
-        }
+// /settings#data などフラグメント付きで直接開いたときは描画後にそのセクションへ移る
+fn scroll_to_initial_fragment(session: SessionStore) {
+    let Some(hash) = web_sys::window().and_then(|window| window.location().hash().ok()) else {
+        return;
+    };
+    let fragment = hash.trim_start_matches('#').to_string();
+    if fragment.is_empty() {
+        return;
     }
+    let done = std::cell::Cell::new(false);
+    Effect::new(move |_| {
+        // 認証読み込み前はセクション未描画で要素が見つからない。
+        // ログイン済みが確定してから1度だけ実行し、未認証のログイン遷移では実行しない
+        if done.get() || !session.loaded.get() || session.user.get().is_none() {
+            return;
+        }
+        done.set(true);
+        scroll_to_fragment(fragment.clone());
+    });
+}
+
+fn redirect_unknown_path(path: RwSignal<String>, route: Memo<Route>) {
     // route だけを見ると不明パス同士の遷移(NotFound→NotFound)で再発火しないため path を追跡する
     Effect::new(move |_| {
         if route.get() == Route::NotFound && pathname_of(&path.get()) != "/404" {
             navigate(path, "/404", true);
         }
     });
+}
+
+fn sync_document_title(route: Memo<Route>, session: SessionStore) {
     Effect::new(move |_| {
         let title = if route.get() == Route::AdminLogins && !session.is_admin.get() {
             Route::NotFound.title()
@@ -430,6 +414,9 @@ pub fn App() -> impl IntoView {
             document.set_title(&format!("{title} - {}", labels::APP_NAME));
         }
     });
+}
+
+fn redirect_by_login_state(path: RwSignal<String>, route: Memo<Route>, session: SessionStore) {
     Effect::new(move |_| {
         if !session.loaded.get() {
             return;
@@ -453,6 +440,83 @@ pub fn App() -> impl IntoView {
             navigate(path, &return_path, true);
         }
     });
+}
+
+#[component]
+fn CurrentPage(path: RwSignal<String>, route: Memo<Route>, session: SessionStore) -> impl IntoView {
+    move || {
+        // ?code= などクエリだけの遷移でも再マウントさせるためパス全体を追跡する
+        let current = path.get();
+        if !session.loaded.get() {
+            return view! { <Loading /> }.into_any();
+        }
+        if requires_login(&current, session.user.get().is_some()) {
+            return session.connection_error.get().map_or_else(
+                || view! { <Loading /> }.into_any(),
+                |error| {
+                    view! {
+                        <ListLoadError
+                            message=error.user_message()
+                            on_retry=move || {
+                                leptos::task::spawn_local(async move { session.check().await; });
+                            }
+                        />
+                    }
+                    .into_any()
+                },
+            );
+        }
+        match route.get() {
+            Route::Home => view! { <HomePage /> }.into_any(),
+            Route::Search => view! { <StockSearchPage /> }.into_any(),
+            Route::Receipts => view! { <ReceiptsPage /> }.into_any(),
+            Route::Csv => view! { <CsvPage /> }.into_any(),
+            Route::AssetBalance => view! { <AssetBalancePage /> }.into_any(),
+            Route::AssetBalanceComposition => view! { <AssetBalanceCompositionPage /> }.into_any(),
+            Route::AssetBalanceHolding => {
+                let id = holding_id(&current).unwrap_or_default().to_string();
+                view! { <AssetBalanceHoldingPage id=id /> }.into_any()
+            }
+            Route::AssetFundHolding => {
+                let id = fund_holding_id(&current).unwrap_or_default().to_string();
+                view! { <AssetFundHoldingPage id=id /> }.into_any()
+            }
+            Route::Settings => view! { <SettingsPage /> }.into_any(),
+            Route::AdminLogins if session.is_admin.get() => {
+                view! { <AdminLoginsPage /> }.into_any()
+            }
+            Route::Login => view! { <LoginPage /> }.into_any(),
+            _ => view! { <NotFoundPage /> }.into_any(),
+        }
+    }
+}
+
+#[component]
+pub fn App() -> impl IntoView {
+    let path = RwSignal::new(current_location());
+    provide_context(CurrentPath(path));
+    provide_context(AppOwner(Owner::current().unwrap_or_default()));
+    provide_context(PageStates::default());
+    provide_context(AccountDeleteConfirm(RwSignal::new(false)));
+    let route = Memo::new(move |_| route_for_path(pathname_of(&path.get())));
+    intercept_link_clicks(path);
+    follow_browser_history(path);
+
+    let settings = crate::settings::provide_settings();
+    let session = session::provide_session(settings.idle_logout_minutes);
+    let csv_sync = crate::features::csv_sync::CsvSyncStore::new();
+    provide_context(csv_sync);
+    // 受け取った CSV は本人のデータのため、ログアウト・ユーザー切替で必ず捨てる
+    Effect::new(move |_| {
+        if session.user.get().is_none() {
+            csv_sync.reset();
+        }
+    });
+    scroll_to_initial_fragment(session);
+    redirect_unknown_path(path, route);
+    sync_document_title(route, session);
+    redirect_by_login_state(path, route, session);
+
     let public_home = move || {
         route.get() == Route::Home
             && session.loaded.get()
@@ -475,52 +539,7 @@ pub fn App() -> impl IntoView {
                 class="app-scroll"
                 class:public-screen=public_screen
             >
-                {move || {
-                    // ?code= などクエリだけの遷移でも再マウントさせるためパス全体を追跡する
-                    path.get();
-                    if !session.loaded.get() {
-                        return view! { <Loading /> }.into_any();
-                    }
-                    if requires_login(&path.get(), session.user.get().is_some()) {
-                        if let Some(error) = session.connection_error.get() {
-                            let message = error.user_message();
-                            return view! {
-                                <ListLoadError
-                                    message=message
-                                    on_retry=move || {
-                                        let session = session;
-                                        leptos::task::spawn_local(async move { session.check().await; });
-                                    }
-                                />
-                            }
-                            .into_any();
-                        }
-                        return view! { <Loading /> }.into_any();
-                    }
-                    match route.get() {
-                        Route::Home => view! { <HomePage /> }.into_any(),
-                        Route::Search => view! { <StockSearchPage /> }.into_any(),
-                        Route::Receipts => view! { <ReceiptsPage /> }.into_any(),
-                        Route::Csv => view! { <CsvPage /> }.into_any(),
-                        Route::AssetBalance => view! { <AssetBalancePage /> }.into_any(),
-                        Route::AssetBalanceComposition => {
-                            view! { <AssetBalanceCompositionPage /> }.into_any()
-                        }
-                        Route::AssetBalanceHolding => {
-                            let id = holding_id(&path.get()).unwrap_or_default().to_string();
-                            view! { <AssetBalanceHoldingPage id=id /> }.into_any()
-                        }
-                        Route::AssetFundHolding => {
-                            let id =
-                                fund_holding_id(&path.get()).unwrap_or_default().to_string();
-                            view! { <AssetFundHoldingPage id=id /> }.into_any()
-                        }
-                        Route::Settings => view! { <SettingsPage /> }.into_any(),
-                        Route::AdminLogins if session.is_admin.get() => view! { <AdminLoginsPage /> }.into_any(),
-                        Route::Login => view! { <LoginPage /> }.into_any(),
-                        _ => view! { <NotFoundPage /> }.into_any(),
-                    }
-                }}
+                <CurrentPage path=path route=route session=session />
                 {move || (!public_screen()).then(|| view! { <SiteFooter /> })}
             </main>
             {move || show_bottom_nav().then(|| view! { <BottomNav class="lg:hidden" /> })}
