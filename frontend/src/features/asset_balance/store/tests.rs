@@ -197,7 +197,7 @@ fn list_error_keeps_cached_rows_and_reports_refresh_error() {
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_fetch(rev));
+        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
 
         apply_list_error(
             generation,
@@ -232,7 +232,7 @@ fn list_error_without_cache_sets_error_slot() {
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_fetch(rev));
+        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
 
         apply_list_error(
             generation,
@@ -303,7 +303,9 @@ fn list_loading_counts_inflight_fetch() {
         let rev = store.data_ops.with_untracked(|ops| ops.list_rev);
         assert!(store.list_loading(), "キャッシュがあっても再取得中は true");
 
-        store.data_ops.update(|ops| ops.end_fetch(rev));
+        store
+            .data_ops
+            .update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
         assert!(!store.list_loading());
     });
 }
@@ -396,12 +398,42 @@ fn stale_list_completion_does_not_clear_inflight_of_current_generation() {
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let current_rev = data_ops.with_untracked(|ops| ops.list_rev);
 
-        data_ops.update(|ops| ops.end_fetch(stale_rev));
+        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, stale_rev));
         assert!(data_ops.with_untracked(|ops| !ops.inflight.is_empty()));
 
-        data_ops.update(|ops| ops.end_fetch(current_rev));
+        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, current_rev));
         assert!(data_ops.with_untracked(|ops| ops.inflight.is_empty()));
     });
+}
+
+#[test]
+fn finishing_one_kind_keeps_the_other_kind_fetching() {
+    let mut ops = DataOps::default();
+    ops.begin_fetch(BalanceKind::Stock);
+    ops.begin_fetch(BalanceKind::Fund);
+    assert_eq!(ops.list_rev, ops.fund_list_rev);
+
+    ops.end_fetch(BalanceKind::Stock, ops.list_rev);
+    assert!(!ops.is_fetching(BalanceKind::Stock));
+    assert!(ops.is_fetching(BalanceKind::Fund));
+    assert!(ops.list_fetch_in_flight());
+}
+
+#[test]
+fn invalidated_fetch_is_not_counted_as_fetching() {
+    let mut ops = DataOps::default();
+    ops.begin_fetch(BalanceKind::Stock);
+    assert!(ops.is_fetching(BalanceKind::Stock));
+
+    ops.invalidate();
+    assert!(
+        !ops.is_fetching(BalanceKind::Stock),
+        "捨てられる応答を待つと、一覧が読み込まれないまま残る"
+    );
+    assert!(ops.list_fetch_in_flight());
+
+    ops.begin_fetch(BalanceKind::Stock);
+    assert!(ops.is_fetching(BalanceKind::Stock));
 }
 
 #[test]
@@ -428,7 +460,7 @@ fn data_ops_reset_clears_inflight_and_error() {
         list_rev: 2,
         fund_list_rev: 0,
         poll_rev: 3,
-        inflight: std::collections::HashSet::from([2]),
+        inflight: std::collections::HashSet::from([(BalanceKind::Stock, 2)]),
         refresh_error: Some("x".to_string()),
         dividend_failed: true,
     };

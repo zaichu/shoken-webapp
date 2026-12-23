@@ -467,9 +467,8 @@ test('保有一覧の取得失敗は再試行できる', async ({ page }) => {
   let listCalls = 0;
   await page.route(ASSET_ROUTES.assetBalances, (route) => {
     listCalls += 1;
-    // 500 はクライアント側でリトライされ、銘柄画面では取得が2回走るため、
-    // 初回表示の2回分(最大4リクエスト)を失敗させる
-    if (listCalls <= 4) {
+    // 500 はクライアント側で1回リトライされるので、初回表示は2リクエスト分を失敗させる
+    if (listCalls <= 2) {
       return route.fulfill({
         status: 500,
         contentType: 'application/json',
@@ -556,9 +555,8 @@ test('候補が空でも保有一覧の取得失敗は再試行できる', async
   let listCalls = 0;
   await page.route(ASSET_ROUTES.assetBalances, (route) => {
     listCalls += 1;
-    // 500 はクライアント側でリトライされ、銘柄画面では取得が2回走るため、
-    // 初回表示の2回分(最大4リクエスト)を失敗させる
-    if (listCalls <= 4) {
+    // 500 はクライアント側で1回リトライされるので、初回表示は2リクエスト分を失敗させる
+    if (listCalls <= 2) {
       return route.fulfill({
         status: 500,
         contentType: 'application/json',

@@ -216,7 +216,9 @@ fn saved_count_ready_waits_for_inflight_refresh() {
         );
 
         // 取り直しが失敗しても古い件数を確定扱いに戻さない
-        store.data_ops.update(|ops| ops.end_fetch(ops.list_rev));
+        store
+            .data_ops
+            .update(|ops| ops.end_fetch(BalanceKind::Stock, ops.list_rev));
         store
             .data_ops
             .update(|ops| ops.refresh_error = Some("error".to_string()));

@@ -78,7 +78,7 @@ pub(crate) fn load_fund_balances(
     leptos::task::spawn_local(async move {
         match fetch_fund_balances().await {
             Err(error) => {
-                data_ops.update(|ops| ops.end_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(BalanceKind::Fund, rev));
                 if session.is_current(generation)
                     && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
                 {
@@ -86,7 +86,7 @@ pub(crate) fn load_fund_balances(
                 }
             }
             Ok(loaded) => {
-                data_ops.update(|ops| ops.end_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(BalanceKind::Fund, rev));
                 if session.is_current(generation)
                     && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
                 {
@@ -238,7 +238,7 @@ pub(crate) fn filtered_portfolio_views(
         .collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum BalanceKind {
     Stock,
     Fund,
@@ -250,7 +250,7 @@ pub(crate) struct DataOps {
     pub(crate) fund_list_rev: u64,
     pub(crate) poll_rev: u64,
     // 完了時に世代をまたいで減算されないよう、取得中の rev をそのまま持つ
-    pub(crate) inflight: HashSet<u64>,
+    pub(crate) inflight: HashSet<(BalanceKind, u64)>,
     pub(crate) refresh_error: Option<String>,
     pub(crate) dividend_failed: bool,
 }
@@ -262,12 +262,12 @@ impl DataOps {
             BalanceKind::Fund => &mut self.fund_list_rev,
         };
         *rev += 1;
-        self.inflight.insert(*rev);
+        self.inflight.insert((kind, *rev));
         self.refresh_error = None;
     }
 
-    pub(crate) fn end_fetch(&mut self, rev: u64) {
-        self.inflight.remove(&rev);
+    pub(crate) fn end_fetch(&mut self, kind: BalanceKind, rev: u64) {
+        self.inflight.remove(&(kind, rev));
     }
 
     pub(crate) const fn is_current(&self, kind: BalanceKind, rev: u64) -> bool {
@@ -283,6 +283,13 @@ impl DataOps {
 
     pub(crate) const fn is_current_poll(&self, rev: u64) -> bool {
         self.poll_rev == rev
+    }
+
+    /// 結果が一覧に反映される取得が飛んでいるか。削除などで無効になった取得は数えない
+    pub(crate) fn is_fetching(&self, kind: BalanceKind) -> bool {
+        self.inflight
+            .iter()
+            .any(|(fetching, rev)| *fetching == kind && self.is_current(kind, *rev))
     }
 
     pub(crate) fn list_fetch_in_flight(&self) -> bool {
@@ -332,13 +339,13 @@ pub(crate) fn load_asset_balances(
     leptos::task::spawn_local(async move {
         match fetch_asset_balances().await {
             Err(error) => {
-                data_ops.update(|ops| ops.end_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
                 if session.is_current(generation) {
                     apply_list_error(generation, rev, error.message(), balances, data_ops);
                 }
             }
             Ok(loaded) => {
-                data_ops.update(|ops| ops.end_fetch(rev));
+                data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
                 if !session.is_current(generation)
                     || !data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
                 {

@@ -163,7 +163,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let balances = balance_state.balances();
     let dividends = balance_state.dividends();
     let data_ops = balance_state.data_ops();
-    balance_state.load_stocks(session);
+    balance_state.refresh_stocks(session);
     let loading = stock_search.search.pending();
     // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
     // (止めるとフォーカスが外れてIMEの変換が切れる)
