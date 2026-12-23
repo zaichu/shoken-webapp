@@ -261,59 +261,73 @@ pub(crate) fn AttentionBadge(result: String) -> impl IntoView {
     }
 }
 
-#[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub fn SectionLoginHistory() -> impl IntoView {
-    let entries = RwSignal::new(Vec::<LoginHistoryEntry>::new());
-    let initial = RwSignal::new(Option::<Result<(), String>>::None);
-    let has_more = RwSignal::new(false);
-    let loading_more = RwSignal::new(false);
-    let more_error = RwSignal::new(Option::<String>::None);
-    let load = move || {
-        initial.set(None);
-        more_error.set(None);
-        has_more.set(false);
+#[derive(Clone, Copy)]
+struct LoginHistory {
+    entries: RwSignal<Vec<LoginHistoryEntry>>,
+    initial: RwSignal<Option<Result<(), String>>>,
+    has_more: RwSignal<bool>,
+    loading_more: RwSignal<bool>,
+    more_error: RwSignal<Option<String>>,
+}
+
+impl LoginHistory {
+    fn new() -> Self {
+        Self {
+            entries: RwSignal::new(Vec::new()),
+            initial: RwSignal::new(None),
+            has_more: RwSignal::new(false),
+            loading_more: RwSignal::new(false),
+            more_error: RwSignal::new(None),
+        }
+    }
+
+    fn load(self) {
+        self.initial.set(None);
+        self.more_error.set(None);
+        self.has_more.set(false);
         leptos::task::spawn_local(async move {
             match fetch_history_page(HISTORY_PAGE_SIZE, 0).await {
                 Ok(rows) => {
-                    has_more.set(pagination::page_is_full(rows.len(), history_page_size()));
-                    entries.set(rows);
-                    initial.set(Some(Ok(())));
+                    self.has_more
+                        .set(pagination::page_is_full(rows.len(), history_page_size()));
+                    self.entries.set(rows);
+                    self.initial.set(Some(Ok(())));
                 }
-                Err(error) => initial.set(Some(Err(error.user_message()))),
+                Err(error) => self.initial.set(Some(Err(error.user_message()))),
             }
         });
-    };
-    let load_more = move || {
-        if loading_more.get_untracked() {
+    }
+
+    fn load_more(self) {
+        if self.loading_more.get_untracked() {
             return;
         }
-        loading_more.set(true);
-        more_error.set(None);
+        self.loading_more.set(true);
+        self.more_error.set(None);
         leptos::task::spawn_local(async move {
-            let offset = i64::try_from(entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
+            let offset = i64::try_from(self.entries.with_untracked(Vec::len)).unwrap_or(i64::MAX);
             match fetch_history_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
                     let exhausted = !pagination::page_is_full(rows.len(), history_page_size());
-                    entries.update(|all| {
+                    self.entries.update(|all| {
                         all.extend(rows);
                         all.truncate(HISTORY_MAX_TOTAL);
                     });
-                    if exhausted || entries.with_untracked(Vec::len) >= HISTORY_MAX_TOTAL {
-                        has_more.set(false);
+                    if exhausted || self.entries.with_untracked(Vec::len) >= HISTORY_MAX_TOTAL {
+                        self.has_more.set(false);
                     }
                 }
-                Err(error) => more_error.set(Some(error.user_message())),
+                Err(error) => self.more_error.set(Some(error.user_message())),
             }
-            loading_more.set(false);
+            self.loading_more.set(false);
         });
-    };
-    Effect::new(move |_| {
-        load();
-    });
+    }
+}
+
+#[component]
+pub fn SectionLoginHistory() -> impl IntoView {
+    let history = LoginHistory::new();
+    Effect::new(move |_| history.load());
 
     view! {
         <settings_ui::SettingsSection id="login-history" labelledby="login-history-heading">
@@ -321,106 +335,46 @@ pub fn SectionLoginHistory() -> impl IntoView {
                 <SectionHeading id="login-history-heading">
                     {labels::LOGIN_HISTORY_SECTION}
                 </SectionHeading>
-                {move || match initial.get() {
+                {move || match history.initial.get() {
                     None => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
                     Some(Err(message)) => {
-                        view! {
-                            <ListLoadError message=message on_retry=move || load() />
-                        }
+                        view! { <ListLoadError message=message on_retry=move || history.load() /> }
                             .into_any()
                     }
                     Some(Ok(())) => {
-                        if entries.with(Vec::is_empty) {
+                        let entries = history.entries.get();
+                        if entries.is_empty() {
                             view! { <EmptyState title=labels::LOGIN_HISTORY_EMPTY.to_string() /> }
                                 .into_any()
                         } else {
-                            let desktop_rows = entries.with(std::clone::Clone::clone);
-                            let mobile_rows = entries.with(std::clone::Clone::clone);
                             view! {
-                                <div class="table-card max-sm:hidden">
-                                    <table class="asset-table login-history-table">
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">{labels::LOGIN_HISTORY_COL_DATETIME}</th>
-                                                <th scope="col">{labels::LOGIN_HISTORY_COL_RESULT}</th>
-                                                <th scope="col">{labels::LOGIN_HISTORY_COL_ATTENTION}</th>
-                                                <th scope="col">{labels::LOGIN_HISTORY_COL_PLACE}</th>
-                                                <th scope="col">{labels::LOGIN_HISTORY_COL_AGENT}</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {desktop_rows
-                                                .into_iter()
-                                                .map(|entry| {
-                                                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
-                                                    let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
-                                                    view! {
-                                                        <tr>
-                                                            <td class="login-history-datetime tabular-nums">
-                                                                {self::format_datetime(&entry.occurred_at)}
-                                                            </td>
-                                                            <td class="login-history-result">
-                                                                <ResultBadge result=entry.result.clone() />
-                                                            </td>
-                                                            <td class="login-history-result">
-                                                                <AttentionCell result=entry.result.clone() />
-                                                            </td>
-                                                            <td class="login-history-place">{place}</td>
-                                                            <td class="login-history-agent">{agent}</td>
-                                                        </tr>
-                                                    }
-                                                })
-                                                .collect_view()}
-                                        </tbody>
-                                    </table>
-                                </div>
-                                <ul class="asset-compact-list login-history-compact sm:hidden" role="list">
-                                    {mobile_rows
-                                        .into_iter()
-                                        .map(|entry| {
-                                            let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
-                                            let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
-                                            let datetime = self::format_datetime(&entry.occurred_at);
-                                            view! {
-                                                <li class="list-row-item">
-                                                    <ListRowStatic
-                                                        name=move || datetime.clone()
-                                                        primary=move || view! {
-                                                            <ResultBadge result=entry.result.clone() />
-                                                            {" "}
-                                                            <AttentionBadge result=entry.result.clone() />
-                                                        }
-                                                        meta=move || place.clone()
-                                                        secondary=move || agent.clone()
-                                                    />
-                                                </li>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </ul>
+                                <LoginHistoryTable entries=entries.clone() />
+                                <LoginHistoryCompactList entries=entries />
                                 {move || {
-                                    more_error
+                                    history
+                                        .more_error
                                         .get()
                                         .map(|message| {
                                             view! {
                                                 <settings_ui::SettingsRetry>
                                                     <ListLoadError
                                                         message=message
-                                                        on_retry=move || load_more()
+                                                        on_retry=move || history.load_more()
                                                     />
                                                 </settings_ui::SettingsRetry>
                                             }
                                         })
                                 }}
                                 {move || {
-                                    has_more
+                                    history
+                                        .has_more
                                         .get()
                                         .then(|| {
                                             view! {
                                                 <ShowMoreButton
                                                     testid="login-history-more"
-                                                    disabled=Signal::derive(move || loading_more.get())
-                                                    on_click=load_more
+                                                    disabled=history.loading_more.into()
+                                                    on_click=move || history.load_more()
                                                 />
                                             }
                                         })
@@ -432,6 +386,79 @@ pub fn SectionLoginHistory() -> impl IntoView {
                 }}
             </settings_ui::SettingsPanel>
         </settings_ui::SettingsSection>
+    }
+}
+
+#[component]
+fn LoginHistoryTable(entries: Vec<LoginHistoryEntry>) -> impl IntoView {
+    view! {
+        <div class="table-card max-sm:hidden">
+            <table class="asset-table login-history-table">
+                <thead>
+                    <tr>
+                        <th scope="col">{labels::LOGIN_HISTORY_COL_DATETIME}</th>
+                        <th scope="col">{labels::LOGIN_HISTORY_COL_RESULT}</th>
+                        <th scope="col">{labels::LOGIN_HISTORY_COL_ATTENTION}</th>
+                        <th scope="col">{labels::LOGIN_HISTORY_COL_PLACE}</th>
+                        <th scope="col">{labels::LOGIN_HISTORY_COL_AGENT}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {entries
+                        .into_iter()
+                        .map(|entry| {
+                            let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+                            let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
+                            view! {
+                                <tr>
+                                    <td class="login-history-datetime tabular-nums">
+                                        {self::format_datetime(&entry.occurred_at)}
+                                    </td>
+                                    <td class="login-history-result">
+                                        <ResultBadge result=entry.result.clone() />
+                                    </td>
+                                    <td class="login-history-result">
+                                        <AttentionCell result=entry.result />
+                                    </td>
+                                    <td class="login-history-place">{place}</td>
+                                    <td class="login-history-agent">{agent}</td>
+                                </tr>
+                            }
+                        })
+                        .collect_view()}
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+#[component]
+fn LoginHistoryCompactList(entries: Vec<LoginHistoryEntry>) -> impl IntoView {
+    view! {
+        <ul class="asset-compact-list login-history-compact sm:hidden" role="list">
+            {entries
+                .into_iter()
+                .map(|entry| {
+                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+                    let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
+                    let datetime = self::format_datetime(&entry.occurred_at);
+                    view! {
+                        <li class="list-row-item">
+                            <ListRowStatic
+                                name=move || datetime.clone()
+                                primary=move || view! {
+                                    <ResultBadge result=entry.result.clone() />
+                                    {" "}
+                                    <AttentionBadge result=entry.result.clone() />
+                                }
+                                meta=move || place.clone()
+                                secondary=move || agent.clone()
+                            />
+                        </li>
+                    }
+                })
+                .collect_view()}
+        </ul>
     }
 }
 
