@@ -478,6 +478,17 @@ mod tests {
         assert_eq!(summarized.purchase, Some(2700.0));
         assert_eq!(summarized.daily_change, Some(150.0));
         assert!(!summarized.pending);
+        let unpriced = asset_columns::UnifiedRow {
+            market: None,
+            profit: None,
+            purchase: Some(5000.0),
+            ..rows[0].clone()
+        };
+        let with_unpriced =
+            summary::summarize_unified_rows(&[rows[0].clone(), rows[1].clone(), unpriced]);
+        assert_eq!(with_unpriced.profit, summarized.profit);
+        assert_eq!(with_unpriced.profit_rate, summarized.profit_rate);
+        assert_eq!(with_unpriced.purchase, Some(7700.0));
         let empty = summary::summarize_unified_rows(&[]);
         assert_eq!(empty.market, None);
         assert_eq!(empty.purchase, Some(0.0));

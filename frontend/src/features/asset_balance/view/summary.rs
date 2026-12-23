@@ -190,6 +190,8 @@ pub(crate) fn summarize_unified_rows(rows: &[super::asset_columns::UnifiedRow]) 
     let mut profit_sum = 0.0;
     let mut profit_present = false;
     let mut purchase_sum = 0.0;
+    // 価格の取れていない株の取得総額は、損益率の分母に入れない
+    let mut priced_purchase_sum = 0.0;
     let mut daily_sum = 0.0;
     let mut daily_present = false;
     let mut pending = false;
@@ -202,6 +204,7 @@ pub(crate) fn summarize_unified_rows(rows: &[super::asset_columns::UnifiedRow]) 
         }
         if let Some(profit) = row.profit {
             profit_sum += profit;
+            priced_purchase_sum += row.purchase.unwrap_or(0.0);
             profit_present = true;
         }
         if let Some(purchase) = row.purchase {
@@ -217,7 +220,7 @@ pub(crate) fn summarize_unified_rows(rows: &[super::asset_columns::UnifiedRow]) 
     }
     let market = market_present.then_some(market_sum);
     let profit = profit_present.then_some(profit_sum);
-    let profit_rate = match (profit, purchase_sum) {
+    let profit_rate = match (profit, priced_purchase_sum) {
         (Some(profit), purchase) if purchase != 0.0 => Some(profit / purchase * 100.0),
         _ => None,
     };
