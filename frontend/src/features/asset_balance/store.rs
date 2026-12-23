@@ -29,6 +29,44 @@ pub(crate) struct LoadedRows<T, S> {
     pub(crate) truncated: bool,
 }
 
+#[derive(Clone)]
+pub(crate) struct ResolvedRows<R, S> {
+    pub(crate) rows: Vec<R>,
+    pub(crate) warning: Option<String>,
+    /// 取得上限超過で行が欠けるときの API 集計。行が揃う通常時は None
+    pub(crate) fallback_totals: Option<S>,
+}
+
+pub(crate) type ResolvedFundBalance = ResolvedRows<FundBalance, FundBalanceSummary>;
+pub(crate) type ResolvedAssetBalance = ResolvedRows<AssetBalanceRow, AssetBalanceSummary>;
+
+fn resolve_balance<T: Clone, S: Clone>(
+    generation: Generation,
+    slot: &LoadedSlotValue<T, S>,
+) -> Option<ResolvedRows<T, S>> {
+    let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
+    let loaded = result.as_ref().ok()?;
+    Some(ResolvedRows {
+        rows: loaded.rows.clone(),
+        warning: loaded.truncated.then(self::truncated_list_warning),
+        fallback_totals: loaded.truncated.then(|| loaded.summary.clone()).flatten(),
+    })
+}
+
+pub(crate) fn resolve_fund_balance(
+    generation: Generation,
+    slot: &FundSlot,
+) -> Option<ResolvedFundBalance> {
+    self::resolve_balance(generation, slot)
+}
+
+pub(crate) fn resolve_asset_balance(
+    generation: Generation,
+    slot: &BalanceSlot,
+) -> Option<ResolvedAssetBalance> {
+    self::resolve_balance(generation, slot)
+}
+
 pub(crate) type LoadedAssetBalances = LoadedRows<AssetBalance, AssetBalanceSummary>;
 pub(crate) type LoadedFundBalances = LoadedRows<FundBalance, FundBalanceSummary>;
 
@@ -170,8 +208,7 @@ pub(crate) async fn poll_dividend_maps(
             generation,
             dividend_per_share::DividendMaps {
                 responded: true,
-                fund_distributions: result.fund_distributions.total,
-                fund_by_name: result.fund_distributions.by_name,
+                fund_distributions: result.fund_distributions,
                 ..dividend_per_share::DividendMaps::default()
             },
         );

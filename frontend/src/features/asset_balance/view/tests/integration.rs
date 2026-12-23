@@ -1,7 +1,6 @@
 use crate::api::ApiError;
 use crate::api::dto::{AssetBalance, AssetBalanceListResponse, AssetBalanceSummary};
 use crate::features::asset_balance::store;
-use crate::features::asset_balance::store::csv;
 use crate::features::asset_balance::store::{BalanceSlot, LoadedAssetBalances};
 use crate::session::Generation;
 use crate::support::pagination;
@@ -69,10 +68,10 @@ fn loaded(rows: Vec<AssetBalance>, truncated: bool) -> LoadedAssetBalances {
 #[test]
 fn resolve_loading_for_missing_or_stale_slot() {
     let empty: BalanceSlot = None;
-    assert!(csv::resolve_asset_balance(Generation::new(1), &empty).is_none());
+    assert!(store::resolve_asset_balance(Generation::new(1), &empty).is_none());
 
     let stale: BalanceSlot = Some((Generation::new(1), Ok(loaded(vec![balance(1)], false))));
-    assert!(csv::resolve_asset_balance(Generation::new(2), &stale).is_none());
+    assert!(store::resolve_asset_balance(Generation::new(2), &stale).is_none());
 }
 
 #[test]
@@ -81,7 +80,7 @@ fn resolve_ready_uses_db_rows_and_warns_truncation() {
         Generation::new(7),
         Ok(loaded(vec![balance(1), balance(2)], true)),
     ));
-    let Some(resolved) = csv::resolve_asset_balance(Generation::new(7), &slot) else {
+    let Some(resolved) = store::resolve_asset_balance(Generation::new(7), &slot) else {
         panic!("expected ready");
     };
     assert_eq!(resolved.rows.len(), 2);
@@ -91,7 +90,7 @@ fn resolve_ready_uses_db_rows_and_warns_truncation() {
 #[test]
 fn resolve_without_truncation_has_no_warning() {
     let slot: BalanceSlot = Some((Generation::new(7), Ok(loaded(vec![balance(1)], false))));
-    let Some(resolved) = csv::resolve_asset_balance(Generation::new(7), &slot) else {
+    let Some(resolved) = store::resolve_asset_balance(Generation::new(7), &slot) else {
         panic!("expected ready");
     };
     assert!(resolved.warning.is_none());
@@ -110,7 +109,7 @@ fn resolve_truncated_uses_summary_as_fallback_totals() {
     let mut loaded_balances = loaded(vec![balance(1)], true);
     loaded_balances.summary = Some(summary.clone());
     let slot: BalanceSlot = Some((Generation::new(7), Ok(loaded_balances)));
-    let Some(resolved) = csv::resolve_asset_balance(Generation::new(7), &slot) else {
+    let Some(resolved) = store::resolve_asset_balance(Generation::new(7), &slot) else {
         panic!("expected ready");
     };
     assert_eq!(resolved.fallback_totals, Some(summary));
@@ -129,7 +128,7 @@ fn resolve_full_rows_skips_fallback_totals() {
         has_missing_daily_change: false,
     });
     let slot: BalanceSlot = Some((Generation::new(7), Ok(loaded_balances)));
-    let Some(resolved) = csv::resolve_asset_balance(Generation::new(7), &slot) else {
+    let Some(resolved) = store::resolve_asset_balance(Generation::new(7), &slot) else {
         panic!("expected ready");
     };
     assert!(resolved.fallback_totals.is_none());
@@ -138,9 +137,5 @@ fn resolve_full_rows_skips_fallback_totals() {
 #[test]
 fn resolve_list_error_returns_no_rows() {
     let slot: BalanceSlot = Some((Generation::new(5), Err("取得失敗".to_string())));
-    let Some(resolved) = csv::resolve_asset_balance(Generation::new(5), &slot) else {
-        panic!("expected ready");
-    };
-    assert_eq!(resolved.rows, [] as [AssetBalance; 0]);
-    assert!(resolved.warning.is_none());
+    assert!(store::resolve_asset_balance(Generation::new(5), &slot).is_none());
 }

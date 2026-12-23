@@ -31,7 +31,6 @@ use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
-use crate::features::asset_balance::store::csv;
 use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
 use crate::features::asset_balance::store::{
     BalanceKind, BalanceSlot, DataOps, FundSlot, LoadedSlotValue,
@@ -76,29 +75,30 @@ impl KindContent {
         let list_error = state
             .balances
             .with(|slot| store::list_error(generation, slot));
+        let fund_error = state.funds.with(|slot| store::list_error(generation, slot));
+        if let Some(message) = list_error.or(fund_error) {
+            let session = self.session;
+            let reload = move || {
+                state.reload_stocks(session);
+                state.reload_funds(session);
+            };
+            return view! { <ListLoadError message=message on_retry=reload /> }.into_any();
+        }
         let resolved = state
             .balances
-            .with(|slot| csv::resolve_asset_balance(generation, slot));
+            .with(|slot| store::resolve_asset_balance(generation, slot));
         let resolved_fund = state
             .funds
-            .with(|slot| csv::resolve_fund_balance(generation, slot));
+            .with(|slot| store::resolve_fund_balance(generation, slot));
         let index = AssetKind::ALL
             .iter()
             .position(|item| *item == kind)
             .unwrap_or(0);
-        match (resolved, resolved_fund, list_error) {
-            (None, _, _) | (_, None, _) => {
+        match (resolved, resolved_fund) {
+            (None, _) | (_, None) => {
                 view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
             }
-            (Some(_), _, Some(message)) => {
-                let session = self.session;
-                let reload = move || {
-                    state.reload_stocks(session);
-                    state.reload_funds(session);
-                };
-                view! { <ListLoadError message=message on_retry=reload /> }.into_any()
-            }
-            (Some(resolved), Some(resolved_fund), None) => view! {
+            (Some(resolved), Some(resolved_fund)) => view! {
                 <AssetBalanceMainContent
                     stock_rows=resolved.rows
                     fallback_totals=resolved.fallback_totals
@@ -107,6 +107,8 @@ impl KindContent {
                     search_count=self.counts[index]
                     sort_key=state.sort_key
                     sort_order=state.sort_order
+                    all_sort_key=state.all_sort_key
+                    all_sort_order=state.all_sort_order
                     fund_sort_key=state.fund_sort_key
                     fund_sort_order=state.fund_sort_order
                     kind=self.kinds[index]
@@ -129,6 +131,8 @@ pub(crate) struct AssetBalanceState {
     search: RwSignal<AssetSearch>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
+    all_sort_key: RwSignal<FundSortKey>,
+    all_sort_order: RwSignal<SortOrder>,
     fund_sort_key: RwSignal<FundSortKey>,
     fund_sort_order: RwSignal<SortOrder>,
     pub(crate) kind: RwSignal<AssetKind>,
@@ -247,15 +251,26 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     let reset_search = search;
     let sort_key = RwSignal::new(SortKey::MarketValue);
     let sort_order = RwSignal::new(SortOrder::Desc);
+    let all_sort_key = RwSignal::new(FundSortKey::MarketValue);
+    let all_sort_order = RwSignal::new(SortOrder::Desc);
+    let fund_sort_key = RwSignal::new(FundSortKey::MarketValue);
+    let fund_sort_order = RwSignal::new(SortOrder::Desc);
     // 初期の並び順は設定から。設定が変わったら並び順に反映する(ユーザーの手動選択は設定変更まで保持)
     let configured_sort = crate::settings::try_use_settings().asset_sort;
     Effect::new(move |_| {
         let sort = configured_sort.get();
         sort_key.set(sort.key);
         sort_order.set(sort.order);
+        let common_key = match sort.key {
+            SortKey::MarketValue => FundSortKey::MarketValue,
+            SortKey::ProfitLoss => FundSortKey::ProfitLoss,
+            SortKey::Dividend | SortKey::Yield => return,
+        };
+        all_sort_key.set(common_key);
+        all_sort_order.set(sort.order);
+        fund_sort_key.set(common_key);
+        fund_sort_order.set(sort.order);
     });
-    let fund_sort_key = RwSignal::new(FundSortKey::MarketValue);
-    let fund_sort_order = RwSignal::new(SortOrder::Desc);
     let kind = RwSignal::new(AssetKind::All);
     let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
     let csv_store =
@@ -268,6 +283,8 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         search,
         sort_key,
         sort_order,
+        all_sort_key,
+        all_sort_order,
         fund_sort_key,
         fund_sort_order,
         kind,
@@ -355,7 +372,7 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
             let generation = session.generation.get();
             state
                 .balances
-                .with(|slot| csv::resolve_asset_balance(generation, slot))
+                .with(|slot| store::resolve_asset_balance(generation, slot))
                 .and_then(|view| view.warning)
                 .map(|message| {
                     view! {
@@ -367,7 +384,7 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
             let generation = session.generation.get();
             state
                 .funds
-                .with(|slot| csv::resolve_fund_balance(generation, slot))
+                .with(|slot| store::resolve_fund_balance(generation, slot))
                 .and_then(|view| view.warning)
                 .map(|message| {
                     view! {

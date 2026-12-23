@@ -1,11 +1,9 @@
 use super::{
     BalanceSlot, DataOps, FundSlot, LoadedAssetBalances, LoadedFundBalances, LoadedRows,
-    LoadedSlotValue, load_fund_balances, truncated_list_warning,
+    LoadedSlotValue, load_fund_balances,
 };
 use crate::api::ApiError;
-use crate::api::dto::AssetBalanceSummary;
-use crate::features::asset_balance::csv::{self, AssetBalanceRow};
-use crate::features::asset_balance::fund::FundBalanceRow;
+use crate::features::asset_balance::csv;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
@@ -421,55 +419,6 @@ impl AssetBalanceCsvStore {
             },
         );
     }
-}
-
-#[derive(Clone)]
-pub(crate) struct ResolvedRows<R, S> {
-    pub(crate) rows: Vec<R>,
-    pub(crate) warning: Option<String>,
-    /// 取得上限超過で行が欠けるときの API 集計。行が揃う通常時は None
-    pub(crate) fallback_totals: Option<S>,
-}
-
-pub(crate) type ResolvedFundBalance =
-    ResolvedRows<FundBalanceRow, crate::api::dto::FundBalanceSummary>;
-pub(crate) type ResolvedAssetBalance = ResolvedRows<AssetBalanceRow, AssetBalanceSummary>;
-
-fn resolve_balance<T: Clone, S: Clone>(
-    generation: Generation,
-    slot: &LoadedSlotValue<T, S>,
-) -> Option<ResolvedRows<T, S>> {
-    let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
-    Some(result.as_ref().ok().map_or_else(
-        || ResolvedRows {
-            rows: Vec::new(),
-            warning: None,
-            fallback_totals: None,
-        },
-        |loaded| ResolvedRows {
-            rows: loaded.rows.clone(),
-            warning: loaded.truncated.then(truncated_list_warning),
-            fallback_totals: if loaded.truncated {
-                loaded.summary.clone()
-            } else {
-                None
-            },
-        },
-    ))
-}
-
-pub(crate) fn resolve_fund_balance(
-    generation: Generation,
-    slot: &FundSlot,
-) -> Option<ResolvedFundBalance> {
-    resolve_balance(generation, slot)
-}
-
-pub(crate) fn resolve_asset_balance(
-    generation: Generation,
-    slot: &BalanceSlot,
-) -> Option<ResolvedAssetBalance> {
-    resolve_balance(generation, slot)
 }
 
 #[cfg(test)]

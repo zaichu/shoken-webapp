@@ -5,7 +5,8 @@ use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde::Deserialize;
 use shared::dividend_per_share::DividendPerShareBatchRequest;
-use shared::value::SecurityCode;
+use shared::normalize;
+use shared::value::{Account, SecurityCode};
 use std::collections::HashMap;
 use std::future::Future;
 use std::ops::ControlFlow;
@@ -13,9 +14,10 @@ use std::ops::ControlFlow;
 use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
 use crate::api::{ApiClient, ApiError};
+use crate::csv_input;
 use crate::features::asset_balance::{KpiHolding, PortfolioKpi};
 use crate::support::pagination;
-use crate::ui::labels;
+use crate::ui::{badge, labels};
 
 pub(crate) const DIVIDEND_RETRY_DELAY_MS: u32 = 15_000;
 pub(crate) const DIVIDEND_NETWORK_MAX_RETRIES: u32 = 3;
@@ -29,47 +31,72 @@ pub(crate) struct DividendMaps {
     pub per_share: HashMap<String, f64>,
     pub interim_per_share: HashMap<String, f64>,
     pub final_per_share: HashMap<String, f64>,
-    pub fund_distributions: Decimal,
-    pub fund_by_name: HashMap<String, Decimal>,
+    pub fund_distributions: FundDistributions,
     pub status: HashMap<String, String>,
     /// 推定の応答を1度でも受けたか。未応答の空と応答後の欠測を区別する
     pub responded: bool,
 }
 
-fn fund_distributions_by_code<'a>(
-    rows: &'a [Dividend],
-    from: &str,
-    to: &str,
-) -> HashMap<&'a str, Decimal> {
-    let mut totals = HashMap::new();
-    for row in rows {
-        if row.product.trim() == labels::MUTUAL_FUND
-            && (from..=to).contains(&row.settlement_date.as_str())
-        {
-            *totals.entry(row.security_code.as_str()).or_default() += row.dividends_before_tax;
-        }
-    }
-    totals
-}
-
-fn fund_distributions_by_name(rows: &[Dividend], from: &str, to: &str) -> HashMap<String, Decimal> {
-    let mut totals = HashMap::new();
-    for row in rows {
-        if row.product.trim() == labels::MUTUAL_FUND
-            && (from..=to).contains(&row.settlement_date.as_str())
-        {
-            let key =
-                crate::features::asset_balance::normalize_display_name(row.security_name.as_str());
-            *totals.entry(key).or_default() += row.dividends_before_tax;
-        }
-    }
-    totals
-}
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct FundDistributions {
     pub total: Decimal,
-    pub by_name: HashMap<String, Decimal>,
+    pub by_account: HashMap<(String, Account), Decimal>,
+}
+
+pub(crate) fn account_name(raw: &str) -> String {
+    let normalized = normalize::normalize_display_name(raw.trim()).to_uppercase();
+    badge::account_display_name(&normalized).to_string()
+}
+
+// 明細の口座区分を残し、保有側から照合するときだけまとめ表記も候補にする。
+pub(crate) fn grouped_dividend_account(holding: &str) -> Option<&'static str> {
+    match holding {
+        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL => {
+            Some(labels::ACCOUNT_SPECIFIC_GENERAL)
+        }
+        labels::ACCOUNT_NISA_GROWTH | labels::ACCOUNT_NISA_TSUMITATE => {
+            Some(csv_input::ACCOUNT_NISA_SHORT)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn fund_distribution_key(name: &str, account: &str) -> Option<(String, Account)> {
+    let account = Account::try_from(self::account_name(account)).ok()?;
+    Some((normalize::normalize_display_name(name.trim()), account))
+}
+
+pub(crate) fn fund_distribution_keys_for_holding(
+    name: &str,
+    account: &str,
+) -> impl Iterator<Item = (String, Account)> {
+    let exact = self::fund_distribution_key(name, account);
+    let grouped = exact.as_ref().and_then(|(name, account)| {
+        let group = self::grouped_dividend_account(account.as_str())?;
+        Some((name.clone(), Account::try_from(group).ok()?))
+    });
+    exact.into_iter().chain(grouped)
+}
+
+fn fund_distributions(rows: &[Dividend], from: &str, to: &str) -> FundDistributions {
+    let mut by_account = HashMap::new();
+    let mut unassigned = Decimal::ZERO;
+    for row in rows {
+        if row.product.trim() != labels::MUTUAL_FUND
+            || !(from..=to).contains(&row.settlement_date.as_str())
+        {
+            continue;
+        }
+        if let Some(key) = self::fund_distribution_key(&row.security_name, row.account.as_str()) {
+            *by_account.entry(key).or_default() += row.dividends_before_tax;
+        } else {
+            unassigned += row.dividends_before_tax;
+        }
+    }
+    FundDistributions {
+        total: by_account.values().copied().sum::<Decimal>() + unassigned,
+        by_account,
+    }
 }
 
 pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Decimal) -> Option<f64> {
@@ -101,20 +128,13 @@ pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiE
     if page.truncated {
         return Err(ApiError::Parse);
     }
-    Ok(FundDistributions {
-        total: fund_distributions_by_code(&page.rows, &from, &to)
-            .into_values()
-            .sum(),
-        by_name: fund_distributions_by_name(&page.rows, &from, &to),
-    })
+    Ok(self::fund_distributions(&page.rows, &from, &to))
 }
 
-/// 投信1件あたりの直近1年分配金。保有ファンド名と配当明細の銘柄名を
-/// 表示名の正規化で突き合わせる(投信の保有側に証券コードが無いため)
-pub(crate) fn fund_distribution_for(fund_name: &str, maps: &DividendMaps) -> Option<f64> {
-    let key = crate::features::asset_balance::normalize_display_name(fund_name);
-    maps.fund_by_name
-        .get(&key)?
+pub(crate) fn fund_distribution_for(name: &str, account: &str, maps: &DividendMaps) -> Option<f64> {
+    self::fund_distribution_keys_for_holding(name, account)
+        .filter_map(|key| maps.fund_distributions.by_account.get(&key))
+        .sum::<Decimal>()
         .to_f64()
         .filter(|amount| *amount != 0.0)
 }
@@ -162,7 +182,7 @@ pub(crate) fn portfolio_kpi_with_forecast(
     let mut kpi =
         crate::features::asset_balance::calculate_portfolio_kpi(holdings, &maps.per_share);
     kpi.total_annual_dividends =
-        combine_annual_forecast(kpi.total_annual_dividends, maps.fund_distributions);
+        self::combine_annual_forecast(kpi.total_annual_dividends, maps.fund_distributions.total);
     kpi
 }
 
@@ -301,8 +321,7 @@ where
         match fetch_batch().await {
             Ok(batch) => {
                 let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
-                maps.fund_distributions = fund_distributions.total;
-                maps.fund_by_name.clone_from(&fund_distributions.by_name);
+                maps.fund_distributions.clone_from(&fund_distributions);
                 let ControlFlow::Continue(published) = on_batch(maps) else {
                     return Ok(None);
                 };

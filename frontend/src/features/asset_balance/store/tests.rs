@@ -181,6 +181,32 @@ fn list_error_reports_only_current_generation_failure() {
 }
 
 #[test]
+fn fund_refresh_failure_keeps_the_loaded_balance() {
+    Owner::new().with(|| {
+        let generation = Generation::default();
+        let row = crate::testing::asset_balance::fund_row("100", "10", None);
+        let funds = RwSignal::new(Some((
+            generation,
+            Ok(LoadedFundBalances {
+                rows: vec![row.clone()],
+                total: 1,
+                summary: None,
+                truncated: false,
+            }),
+        )));
+        let ops = RwSignal::new(DataOps::default());
+        super::set_slot_error(funds, generation, "取得失敗".to_string(), ops);
+        let slot = funds.get_untracked();
+        assert!(super::list_error(generation, &slot).is_none());
+        assert_eq!(
+            super::resolve_fund_balance(generation, &slot).unwrap().rows,
+            [row]
+        );
+        assert!(ops.with_untracked(|ops| ops.refresh_error.is_some()));
+    });
+}
+
+#[test]
 fn list_error_keeps_cached_rows_and_reports_refresh_error() {
     let owner = Owner::new();
     owner.with(|| {

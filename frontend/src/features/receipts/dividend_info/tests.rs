@@ -182,6 +182,35 @@ fn holdings_use_the_displayed_accounts_and_weight_prices_by_shares() {
 }
 
 #[test]
+fn grouped_dividend_accounts_use_combined_purchase_for_yield() {
+    use rust_decimal::prelude::ToPrimitive;
+
+    let rows = [
+        self::balance("特定", dec!(1000), dec!(100)),
+        self::balance("NISA成長投資枠", dec!(2000), dec!(50)),
+        self::balance("旧NISA", dec!(3000), dec!(100)),
+    ];
+    let accounts = ["特定・一般".into(), "NISA".into()];
+    let group = super::holding_for_accounts(&rows, &accounts).unwrap();
+    assert_eq!(group.total_shares, dec!(150));
+    assert_eq!(group.total_purchase, dec!(200000));
+    let rate = super::dividend_rate(6000.0, group.total_purchase.to_f64().unwrap());
+    assert!((rate - 3.0).abs() < 1e-9);
+}
+
+#[test]
+fn overlapping_nisa_accounts_count_each_holding_once() {
+    let rows = [
+        self::balance("NISA成長投資枠", dec!(1000), dec!(100)),
+        self::balance("NISAつみたて投資枠", dec!(2000), dec!(50)),
+    ];
+    let growth = super::holding_for_accounts(&rows, &["NISA成長".into()]).unwrap();
+    assert_eq!(growth.total_purchase, dec!(100000));
+    let both = super::holding_for_accounts(&rows, &["NISA".into(), "NISA成長".into()]).unwrap();
+    assert_eq!(both.total_purchase, dec!(200000));
+}
+
+#[test]
 fn missing_one_dividend_account_cannot_use_the_other_accounts_cost() {
     let accounts = ["特定".into(), "NISA".into()];
     let specific = balance("特定", dec!(1000), dec!(100));

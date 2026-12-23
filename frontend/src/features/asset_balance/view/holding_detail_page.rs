@@ -55,7 +55,7 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
                     let list_error = state.balances.with(|slot| store::list_error(generation, slot));
                     let view = state
                         .balances
-                        .with(|slot| store::csv::resolve_asset_balance(generation, slot));
+                        .with(|slot| store::resolve_asset_balance(generation, slot));
                     if let Some(message) = list_error {
                         return view! {
                             <ListLoadError

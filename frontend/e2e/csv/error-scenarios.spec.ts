@@ -6,7 +6,7 @@
  * Leptos の開発サーバーで実行する。
  */
 import type { Page } from '@playwright/test';
-import { expect, test, MOCK_USER } from '../support/test';
+import { expect, test, MOCK_USER, mockEmptyFundBalances } from '../support/test';
 import { csvRow, importCsvFile, rowStatus } from '../support/csv-page';
 import * as path from 'path';
 const FIXTURE_DIR = path.resolve(process.cwd(), 'e2e/fixtures/csv');
@@ -71,6 +71,7 @@ test('資産管理一覧取得が 401 のときエラー Alert が表示され�
     }),
   );
 
+  await mockEmptyFundBalances(page);
   await page.goto('/assetbalance');
 
   await expect(

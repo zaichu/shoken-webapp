@@ -131,10 +131,10 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                     let fund_error = state.funds.with(|slot| store::list_error(generation, slot));
                     let view = state
                         .balances
-                        .with(|slot| store::csv::resolve_asset_balance(generation, slot));
+                        .with(|slot| store::resolve_asset_balance(generation, slot));
                     let fund_resolved = state
                         .funds
-                        .with(|slot| store::csv::resolve_fund_balance(generation, slot));
+                        .with(|slot| store::resolve_fund_balance(generation, slot));
                     if let Some(message) = list_error.or(fund_error) {
                         return view! { <ListLoadError message=message on_retry=reload /> }
                             .into_any();

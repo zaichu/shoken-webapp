@@ -6,7 +6,7 @@ use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
-use crate::features::asset_balance::store::csv::ResolvedFundBalance;
+use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::asset_balance::AssetFilteredEmpty;
@@ -38,6 +38,8 @@ pub(crate) fn AssetBalanceMainContent(
     search_count: RwSignal<(usize, usize)>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
+    all_sort_key: RwSignal<FundSortKey>,
+    all_sort_order: RwSignal<SortOrder>,
     fund_sort_key: RwSignal<FundSortKey>,
     fund_sort_order: RwSignal<SortOrder>,
     kind: RwSignal<AssetKind>,
@@ -84,8 +86,8 @@ pub(crate) fn AssetBalanceMainContent(
                         fund_resolved=fund_resolved.clone()
                         search=search
                         search_count=search_count
-                        sort_key=fund_sort_key
-                        sort_order=fund_sort_order
+                        sort_key=all_sort_key
+                        sort_order=all_sort_order
                         dividends=dividends
                         lookup=lookup
                         generation=generation
@@ -106,7 +108,7 @@ mod tests {
     use crate::features::asset_balance::holdings::{self, HoldingView};
     use crate::features::asset_balance::model;
     use crate::features::asset_balance::view::summary;
-    use crate::features::dividend_per_share::DividendMaps;
+    use crate::features::dividend_per_share::{self, DividendMaps, FundDistributions};
     use crate::testing::asset_balance;
 
     fn fund_row_for(name: &str) -> FundBalanceRow {
@@ -129,7 +131,7 @@ mod tests {
             let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
             let mut maps = DividendMaps::default();
             maps.per_share.insert("9904".to_string(), 50.0);
-            maps.fund_distributions = rust_decimal::Decimal::from(7000);
+            maps.fund_distributions.total = rust_decimal::Decimal::from(7000);
             maps.responded = true;
             let table_total: f64 = views
                 .iter()
@@ -285,43 +287,52 @@ mod tests {
         );
     }
 
-    #[test]
-    fn fund_row_annuals_sum_to_band_total() {
-        let maps = DividendMaps {
-            fund_distributions: rust_decimal::Decimal::from(7000),
-            fund_by_name: std::collections::HashMap::from([
-                (
-                    "架空ファンドA".to_string(),
-                    rust_decimal::Decimal::from(5000),
-                ),
-                (
-                    "架空ファンドB".to_string(),
-                    rust_decimal::Decimal::from(2000),
-                ),
-            ]),
+    fn fund_maps() -> DividendMaps {
+        DividendMaps {
+            fund_distributions: FundDistributions {
+                total: 7000.into(),
+                by_account: std::collections::HashMap::from([
+                    (
+                        dividend_per_share::fund_distribution_key("架空ファンドA", "特定・一般")
+                            .unwrap(),
+                        5000.into(),
+                    ),
+                    (
+                        dividend_per_share::fund_distribution_key("架空ファンドA", "NISA").unwrap(),
+                        2000.into(),
+                    ),
+                ]),
+            },
             responded: true,
             ..DividendMaps::default()
-        };
-        let rows = ["架空ファンドA", "架空ファンドB", "架空ファンドC"]
-            .iter()
-            .map(|name| fund::fund_view(&fund_row_for(name)))
-            .collect::<Vec<_>>();
+        }
+    }
+
+    #[test]
+    fn fund_row_annuals_sum_to_band_total() {
+        let maps = self::fund_maps();
+        let specific = self::fund_row_for("架空ファンドA");
+        let mut nisa = specific.clone();
+        nisa.account = "NISA".parse().unwrap();
+        let rows = [specific, nisa, self::fund_row_for("架空ファンドC")]
+            .each_ref()
+            .map(fund::fund_view);
         let table_total: f64 = rows
             .iter()
             .filter_map(|view| {
-                crate::features::dividend_per_share::fund_distribution_for(&view.name, &maps)
+                dividend_per_share::fund_distribution_for(&view.name, &view.account, &maps)
             })
             .sum();
         assert_eq!(table_total, 7000.0);
         let purchase: rust_decimal::Decimal = rows.iter().map(|view| view.purchase).sum();
-        let tags = summary::fund_summary_tags(maps.fund_distributions, purchase);
+        let tags = summary::fund_summary_tags(maps.fund_distributions.total, purchase);
         let band = tags
             .iter()
             .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
             .expect("投信の年間予想があるはず");
         assert_eq!(band.value, "¥7,000");
         let all_tags =
-            summary::all_summary_tags(Some(5000.0), maps.fund_distributions, purchase, false);
+            summary::all_summary_tags(Some(5000.0), maps.fund_distributions.total, purchase, false);
         let all_band = all_tags
             .iter()
             .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
@@ -373,47 +384,28 @@ mod tests {
     }
 
     #[test]
-    fn filtered_fund_distributions_sums_only_filtered_views() {
-        let maps = DividendMaps {
-            fund_by_name: std::collections::HashMap::from([
-                (
-                    "架空ファンドA".to_string(),
-                    rust_decimal::Decimal::from(5000),
-                ),
-                (
-                    "架空ファンドB".to_string(),
-                    rust_decimal::Decimal::from(2000),
-                ),
-            ]),
-            ..DividendMaps::default()
+    fn filtered_fund_distributions_sum_only_matching_accounts_once_across_courses() {
+        let maps = self::fund_maps();
+        let holdings = [
+            ("架空ファンドA", "特定"),
+            ("架空ファンドＡ", "特定口座"),
+            ("架空ファンドA", "一般"),
+            ("架空ファンドA", "NISA成長投資枠"),
+            ("架空ファンドA", "NISAつみたて投資枠"),
+        ];
+        let total = |rows: &[(&str, &str)]| {
+            summary::filtered_fund_distributions(rows.iter().copied(), &maps)
         };
-        let names = ["架空ファンドA", "架空ファンドB"]
-            .into_iter()
-            .map(str::to_string)
-            .collect::<Vec<_>>();
-        let full = summary::filtered_fund_distributions(names.clone(), &maps);
-        assert_eq!(full, rust_decimal::Decimal::from(7000));
-        let filtered = summary::filtered_fund_distributions(names[..1].to_vec(), &maps);
-        assert_eq!(filtered, rust_decimal::Decimal::from(5000));
-        let empty = summary::filtered_fund_distributions(Vec::<String>::new(), &maps);
-        assert_eq!(empty, rust_decimal::Decimal::ZERO);
-    }
-
-    #[test]
-    fn filtered_fund_distributions_counts_same_name_once() {
-        let maps = DividendMaps {
-            fund_by_name: std::collections::HashMap::from([(
-                "架空ファンドA".to_string(),
-                rust_decimal::Decimal::from(5000),
-            )]),
-            ..DividendMaps::default()
-        };
+        assert_eq!(total(&holdings), 7000.into());
+        assert_eq!(total(&holdings[..2]), 5000.into());
+        assert_eq!(total(&holdings[..3]), 5000.into());
+        assert_eq!(total(&holdings[2..3]), 5000.into());
+        assert_eq!(total(&holdings[3..]), 2000.into());
+        assert_eq!(total(&holdings[4..]), 2000.into());
         assert_eq!(
-            summary::filtered_fund_distributions(
-                ["架空ファンドA".to_string(), "架空ファンドA".to_string()],
-                &maps
-            ),
-            rust_decimal::Decimal::from(5000)
+            total(&[("架空ファンドB", "特定")]),
+            rust_decimal::Decimal::ZERO
         );
+        assert_eq!(total(&[]), rust_decimal::Decimal::ZERO);
     }
 }

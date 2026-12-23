@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, mockEmptyFundBalances } from '../support/test';
 import { mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
 const CSV_FIXTURE_PATH = path.resolve(process.cwd(), 'e2e/fixtures/csv/assetbalance-base.csv');
@@ -87,6 +87,7 @@ async function setupAssetBalanceMocks(
   let uploadRequestCount = 0;
 
   await mockSession(page);
+  await mockEmptyFundBalances(page);
   await mockCsvKindStats(page, { counts: () => ({ assetbalance: assetBalances.length }) });
 
   await page.route(ROUTES.dividendPerShareBatch, (route) =>

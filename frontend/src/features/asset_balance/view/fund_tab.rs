@@ -6,7 +6,7 @@ use crate::features::asset_balance;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::features::asset_balance::store::csv::ResolvedFundBalance;
+use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use leptos::prelude::*;
 
@@ -60,12 +60,14 @@ pub(super) fn FundContent(
             let views = filtered.get();
             let maps = dividends.get();
             let distributions = summary::filtered_fund_distributions(
-                views.iter().map(|view| view.name.clone()),
+                views
+                    .iter()
+                    .map(|view| (view.name.as_str(), view.account.as_str())),
                 &maps,
             );
             summary::fund_summary_tags(distributions, purchase)
         } else {
-            summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
+            summary::fund_summary_tags(dividends.get().fund_distributions.total, purchase)
         }
     });
     view! {
