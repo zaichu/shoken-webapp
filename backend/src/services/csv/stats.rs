@@ -1,6 +1,6 @@
 use crate::db::{Bind, Db};
 use crate::errors::ApiError;
-use shared::csv_kind_stats::{CsvKindStat, CsvKindStatsResponse};
+use shared::csv_kind_stats::{CsvKind, CsvKindStat, CsvKindStatsResponse};
 use shared::value::UserId;
 use time::OffsetDateTime;
 
@@ -22,12 +22,12 @@ const STATS_SQL: &str = "SELECT agg.kind, agg.count, agg.max_created_at, h.last_
     ORDER BY agg.ord";
 
 /// 種類ごとの表示名。並びは `STATS_SQL` の `ORDER BY ord` と同じにする
-const KIND_LABELS: [(&str, &str); 5] = [
-    ("assetbalance", "資産管理(国内株式)"),
-    ("fundbalance", "資産管理(投資信託)"),
-    ("dividend", "取引明細(配当金)"),
-    ("domesticstock", "取引明細(国内株式)"),
-    ("mutualfund", "取引明細(投資信託)"),
+const KIND_LABELS: [(CsvKind, &str); 5] = [
+    (CsvKind::AssetBalance, "資産管理(国内株式)"),
+    (CsvKind::FundBalance, "資産管理(投資信託)"),
+    (CsvKind::Dividend, "取引明細(配当金)"),
+    (CsvKind::DomesticStock, "取引明細(国内株式)"),
+    (CsvKind::MutualFund, "取引明細(投資信託)"),
 ];
 
 struct CsvKindStatRow {
@@ -72,7 +72,10 @@ pub async fn collect_csv_kind_stats(
     let rows = crate::db::query(STATS_SQL, vec![Bind::from(user_id)])
         .fetch_all_with_user::<CsvKindStatRow>(pool, user_id)
         .await?;
-    let labels: std::collections::HashMap<&str, &str> = KIND_LABELS.into_iter().collect();
+    let labels: std::collections::HashMap<&str, &str> = KIND_LABELS
+        .into_iter()
+        .map(|(kind, label)| (kind.key(), label))
+        .collect();
     let kinds = rows
         .into_iter()
         .map(|row| CsvKindStat {
@@ -126,5 +129,27 @@ mod tests {
     #[test]
     fn zero_count_without_history_has_no_timestamp() {
         assert_eq!(resolve_latest(0, None, None), None);
+    }
+
+    #[test]
+    fn csv_kind_stats_queries_all_five_tables() {
+        let expected = [
+            ("assetbalance", "asset_balances"),
+            ("fundbalance", "fund_balances"),
+            ("dividend", "dividends"),
+            ("domesticstock", "domestic_stocks"),
+            ("mutualfund", "mutualfunds"),
+        ];
+        let mut last = 0;
+        for (kind, table) in expected {
+            let pos = STATS_SQL.find(&format!("'{kind}'")).unwrap();
+            assert!(pos >= last);
+            assert!(STATS_SQL.contains(table));
+            last = pos;
+        }
+        assert_eq!(KIND_LABELS.len(), expected.len());
+        for ((kind, _), (key, _)) in KIND_LABELS.iter().zip(expected) {
+            assert_eq!(kind.key(), key);
+        }
     }
 }

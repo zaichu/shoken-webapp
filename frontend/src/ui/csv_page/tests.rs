@@ -1,11 +1,11 @@
 use super::*;
-use crate::features::csv_page::CsvKind;
+use crate::features::csv_sync::CsvKind;
 use crate::features::csv_sync::KindStatus;
 
 #[test]
 fn stale_status_uses_same_text_as_fresh_and_differs_only_by_key() {
     for days in 1..=7 {
-        let stale = dated_status(CsvKind::AssetStock, days, "2026/10/20", "12:00");
+        let stale = dated_status(CsvKind::AssetBalance, days, "2026/10/20", "12:00");
         let fresh = dated_status(CsvKind::Dividend, days, "2026/10/20", "12:00");
         assert_eq!(stale.text, fresh.text);
         assert_ne!(stale.key, fresh.key);
@@ -15,8 +15,8 @@ fn stale_status_uses_same_text_as_fresh_and_differs_only_by_key() {
 #[test]
 fn dated_status_key_marks_fresh_and_stale_by_kind() {
     for (kind, days, key, stale) in [
-        (CsvKind::AssetStock, 0, "fresh", false),
-        (CsvKind::AssetFund, 1, "stale", true),
+        (CsvKind::AssetBalance, 0, "fresh", false),
+        (CsvKind::FundBalance, 1, "stale", true),
         (CsvKind::Dividend, 7, "fresh", false),
         (CsvKind::DomesticStock, 8, "stale", true),
         (CsvKind::MutualFund, 40, "stale", true),
