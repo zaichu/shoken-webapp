@@ -371,13 +371,21 @@ struct SwipeSettle {
     started: f64,
 }
 
+/// 指の動きをどちらの向きの操作として受けたか
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum SwipeAxis {
+    #[default]
+    Undecided,
+    Horizontal,
+    Vertical,
+}
+
 #[derive(Default)]
 struct SwipeGesture {
     start_x: f64,
     start_y: f64,
     suppressed: bool,
-    locked: bool,
-    vertical: bool,
+    axis: SwipeAxis,
     reduced: bool,
     width: f64,
     latest_dx: f64,
@@ -457,7 +465,7 @@ fn request_frame(
                         target: settle.target,
                     }
                 }
-            } else if gesture.locked && !gesture.vertical {
+            } else if gesture.axis == SwipeAxis::Horizontal {
                 TickAction::Apply {
                     drag: clamp_drag_offset(
                         gesture.latest_dx,
@@ -498,7 +506,7 @@ fn request_frame(
                 motion.progress.set(0.0);
                 motion.dragging.set(false);
                 motion.settling.set(false);
-                tick_gesture.borrow_mut().locked = false;
+                tick_gesture.borrow_mut().axis = SwipeAxis::Undecided;
                 if target != current.get_untracked() {
                     on_select.run(target);
                 }
@@ -550,7 +558,7 @@ fn arm_settle_guard(
                 {
                     let _ = window.cancel_animation_frame(id);
                 }
-                gesture.locked = false;
+                gesture.axis = SwipeAxis::Undecided;
                 settle.target
             };
             if let Some(track) = track.get() {
@@ -589,15 +597,14 @@ fn finish_swipe(
     let (locked, start_x, suppressed, width, latest, samples) = {
         let mut gesture = gesture.borrow_mut();
         let state = (
-            gesture.locked,
+            gesture.axis == SwipeAxis::Horizontal,
             gesture.start_x,
             gesture.suppressed,
             gesture.width,
             (gesture.latest_dx, gesture.latest_dy),
             std::mem::take(&mut gesture.samples),
         );
-        gesture.locked = false;
-        gesture.vertical = false;
+        gesture.axis = SwipeAxis::Undecided;
         state
     };
     let reset_view = || {
@@ -806,15 +813,15 @@ pub fn SwipeArea(
             let x = f64::from(touch.client_x());
             let y = f64::from(touch.client_y());
             let mut locked = gesture.borrow_mut();
-            if locked.reduced || locked.vertical {
+            if locked.reduced || locked.axis == SwipeAxis::Vertical {
                 return;
             }
             let dx = x - locked.start_x;
             let dy = y - locked.start_y;
-            if !locked.locked {
+            if locked.axis == SwipeAxis::Undecided {
                 if dx.abs() < SWIPE_AXIS_RATIO * dy.abs() {
                     if dy.abs() >= SWIPE_LOCK_PX {
-                        locked.vertical = true;
+                        locked.axis = SwipeAxis::Vertical;
                     }
                     return;
                 }
@@ -827,16 +834,15 @@ pub fn SwipeArea(
                     locked.start_x,
                     viewport_width(),
                 ) {
-                    locked.vertical = true;
+                    locked.axis = SwipeAxis::Vertical;
                     return;
                 }
-                locked.locked = true;
+                locked.axis = SwipeAxis::Horizontal;
                 locked.width = track
                     .get()
                     .map_or(0.0, |track| f64::from(track.client_width()));
                 if locked.width <= 0.0 {
-                    locked.locked = false;
-                    locked.vertical = true;
+                    locked.axis = SwipeAxis::Vertical;
                     return;
                 }
                 motion.dragging.set(true);
