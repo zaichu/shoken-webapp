@@ -3,7 +3,6 @@ use super::search_bar::{AssetSearchControls, ConditionKind};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
 use crate::features::asset_balance;
-use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -56,7 +55,7 @@ pub(super) fn FundContent(
     });
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
-        let purchase = format::dec_to_f64(&summary.get().purchase);
+        let purchase = summary.get().purchase;
         if filtering {
             let views = filtered.get();
             let maps = dividends.get();
@@ -125,6 +124,7 @@ mod tests {
     use super::*;
     use crate::features::asset_balance::portfolio::SortOrder;
     use crate::testing::asset_balance;
+    use rust_decimal_macros::dec;
 
     #[test]
     fn sorted_fund_views_keeps_table_and_list_order_same() {
@@ -134,9 +134,9 @@ mod tests {
         ];
         let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
         let sorted = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Desc);
-        assert_eq!(sorted[0].market_value, 300.0);
-        assert_eq!(sorted[1].market_value, 100.0);
+        assert_eq!(sorted[0].market_value, dec!(300));
+        assert_eq!(sorted[1].market_value, dec!(100));
         let ascending = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Asc);
-        assert_eq!(ascending[0].market_value, 100.0);
+        assert_eq!(ascending[0].market_value, dec!(100));
     }
 }

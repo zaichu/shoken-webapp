@@ -48,7 +48,10 @@ fn basis_cells(
         .iter()
         .map(|view| match basis {
             CompositionBasis::MarketValue => {
-                let value = model::holding_valuation(&ValuationInput::from(view)).market_value;
+                let value = model::holding_valuation(&ValuationInput::from(view))
+                    .market_value
+                    .as_ref()
+                    .map(balance_format::dec_to_f64);
                 let cause = match value.filter(|value| *value != 0.0) {
                     Some(_) => None,
                     None => Some(Unavailable),
@@ -58,8 +61,8 @@ fn basis_cells(
             CompositionBasis::Dividend => {
                 let dividend = holdings::holding_dividend(
                     &view.code,
-                    view.shares,
-                    view.average_price,
+                    balance_format::dec_to_f64(&view.shares),
+                    balance_format::dec_to_f64(&view.average_price),
                     dividends,
                 );
                 let cause = if !dividends.responded || dividend.status.as_deref() == Some("pending")
@@ -77,11 +80,8 @@ fn basis_cells(
         })
         .chain(funds.iter().map(|view| match basis {
             CompositionBasis::MarketValue => {
-                let cause = match Some(view.market_value).filter(|value| *value != 0.0) {
-                    Some(_) => None,
-                    None => Some(Unavailable),
-                };
-                (Some(view.market_value), cause)
+                let cause = view.market_value.is_zero().then_some(Unavailable);
+                (Some(balance_format::dec_to_f64(&view.market_value)), cause)
             }
             CompositionBasis::Dividend => (None, Some(OutOfScope)),
         }))
@@ -312,7 +312,7 @@ fn CompositionContent(
                 };
                 view! {
                     <SkeletonNote note=labels::composition_basis_note(current_basis.label())>
-                        <Amount text=balance_format::format_valuation_amount(Some(total)) />
+                        <Amount text=balance_format::format_valuation_amount(format::f64_to_decimal(total)) />
                     </SkeletonNote>
                     {if total <= 0.0 {
                         view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }
@@ -355,7 +355,7 @@ fn CompositionContent(
                                                     || view! { {missing_primary.clone()} }.into_any(),
                                                     |value| view! {
                                                         <Amount
-                                                            text=balance_format::format_row_valuation_amount(Some(value))
+                                                            text=balance_format::format_row_valuation_amount(format::f64_to_decimal(value))
                                                         />
                                                     }.into_any(),
                                                 )
@@ -406,7 +406,7 @@ fn CompositionContent(
                                                                 || view! { {static_primary_missing.clone()} }.into_any(),
                                                                 |value| view! {
                                                                     <Amount
-                                                                        text=balance_format::format_row_valuation_amount(Some(value))
+                                                                        text=balance_format::format_row_valuation_amount(format::f64_to_decimal(value))
                                                                     />
                                                                 }.into_any(),
                                                             )
@@ -600,17 +600,19 @@ mod tests {
     use crate::features::asset_balance::portfolio::CompositionBasis;
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::labels::UnavailableKind;
+    use rust_decimal::Decimal;
+    use rust_decimal_macros::dec;
     use std::collections::HashMap;
 
-    fn holding(code: &str, current_price: f64) -> HoldingView {
+    fn holding(code: &str, current_price: Decimal) -> HoldingView {
         HoldingView {
             id: None,
             code: code.to_string(),
             name: "架空銘柄".to_string(),
             account: Some("特定".to_string()),
-            shares: 100.0,
-            average_price: 1000.0,
-            purchase: 100_000.0,
+            shares: dec!(100),
+            average_price: dec!(1000),
+            purchase: dec!(100_000),
             current_price,
             day_change: None,
             price_as_of: Some("2026-10-20".to_string()),
@@ -623,14 +625,14 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
-            shares: 10000.0,
-            average_purchase_price: 10000.0,
-            purchase: 100_000.0,
-            base_price: 11000.0,
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            purchase: dec!(100_000),
+            base_price: dec!(11000),
             base_price_day_change: None,
             base_price_month_change: None,
-            market_value: 110_000.0,
-            profit_loss: 10000.0,
+            market_value: dec!(110_000),
+            profit_loss: dec!(10000),
             profit_loss_rate: None,
             total_return: None,
             price_as_of: Some("2026-10-20".to_string()),
@@ -658,10 +660,10 @@ mod tests {
     #[test]
     fn dividend_basis_distinguishes_fund_and_stock_reasons() {
         let views = vec![
-            holding("9904", 2600.0),
-            holding("9914", 2600.0),
-            holding("9920", 2600.0),
-            holding("9921", 2600.0),
+            holding("9904", dec!(2600)),
+            holding("9914", dec!(2600)),
+            holding("9920", dec!(2600)),
+            holding("9921", dec!(2600)),
         ];
         let funds = vec![fund("A")];
         // 9904 は値あり、9914 は取得失敗、9920 は取得中、9921 は無配
@@ -704,7 +706,7 @@ mod tests {
 
     #[test]
     fn market_basis_marks_unpriced_as_unavailable() {
-        let views = vec![holding("9904", 2600.0), holding("9914", 0.0)];
+        let views = vec![holding("9904", dec!(2600)), holding("9914", dec!(0))];
         let cells = basis_cells(
             &views,
             &[],
@@ -718,7 +720,7 @@ mod tests {
 
     #[test]
     fn dividend_basis_shows_pending_before_first_response() {
-        let views = vec![holding("9904", 2600.0)];
+        let views = vec![holding("9904", dec!(2600))];
         let funds = vec![fund("A")];
         // 推定の応答前は空のマップ。株式は取得中、投信は対象外のまま
         let cells = basis_cells(

@@ -145,7 +145,7 @@ fn saved(prev_close: Option<rust_decimal::Decimal>) -> AssetBalanceRow {
 #[test]
 fn day_change_maps_per_share_value() {
     let view = holding_view(&saved(Some(dec!(2550))));
-    assert_eq!(view.day_change, Some(50.0));
+    assert_eq!(view.day_change, Some(dec!(50)));
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn day_change_uses_row_value_without_price_date() {
     let mut balance = asset_balance::balance_row(9904);
     balance.price_as_of = None;
     let view = holding_view(&balance);
-    assert_eq!(view.day_change, Some(50.0));
+    assert_eq!(view.day_change, Some(dec!(50)));
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn day_change_keeps_present_value_and_none_without_it() {
     // 値がある行はそのまま使い、基準日があっても前日終値がなければ出さない
     let mut with_value = asset_balance::balance_row(9904);
     with_value.daily_change = dec!(-20);
-    assert_eq!(holding_view(&with_value).day_change, Some(-20.0));
+    assert_eq!(holding_view(&with_value).day_change, Some(dec!(-20)));
 
     let mut without_prev_close = asset_balance::balance_row(9904);
     without_prev_close.prev_close = None;
@@ -182,16 +182,21 @@ fn stock_href_points_to_search_page_with_code() {
     assert_eq!(holding_stock_href("9904"), "/search?code=9904");
 }
 
-fn grouped_view(code: &str, account: Option<&str>, shares: f64, purchase: f64) -> HoldingView {
+fn grouped_view(
+    code: &str,
+    account: Option<&str>,
+    shares: Decimal,
+    purchase: Decimal,
+) -> HoldingView {
     HoldingView {
         id: None,
         code: code.to_string(),
         name: "架空自動車".to_string(),
         account: account.map(str::to_string),
         shares,
-        average_price: 2500.0,
+        average_price: dec!(2500),
         purchase,
-        current_price: 2600.0,
+        current_price: dec!(2600),
         day_change: None,
         price_as_of: Some("2024-01-16".to_string()),
     }
@@ -200,17 +205,17 @@ fn grouped_view(code: &str, account: Option<&str>, shares: f64, purchase: f64) -
 #[test]
 fn group_holdings_collects_same_code_keeping_first_order() {
     let views = vec![
-        grouped_view("9904", Some("特定"), 100.0, 250_000.0),
-        grouped_view("9914", Some("特定"), 50.0, 150_000.0),
-        grouped_view("9904", Some("NISA成長"), 50.0, 130_000.0),
+        grouped_view("9904", Some("特定"), dec!(100), dec!(250_000)),
+        grouped_view("9914", Some("特定"), dec!(50), dec!(150_000)),
+        grouped_view("9904", Some("NISA成長"), dec!(50), dec!(130_000)),
     ];
     let groups = group_holdings_by_code(&views);
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0].code, "9904");
     assert_eq!(groups[0].rows.len(), 2);
-    assert_eq!(groups[0].total_shares, 150.0);
-    assert_eq!(groups[0].total_purchase, 380_000.0);
-    assert_eq!(groups[0].average_price(), 380_000.0 / 150.0);
+    assert_eq!(groups[0].total_shares, dec!(150));
+    assert_eq!(groups[0].total_purchase, dec!(380_000));
+    assert_eq!(groups[0].average_price(), dec!(380_000) / dec!(150));
     assert_eq!(groups[1].code, "9914");
     assert_eq!(groups[1].rows.len(), 1);
 }

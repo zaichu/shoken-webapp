@@ -3,6 +3,7 @@ use crate::api::dto::Stock;
 use crate::features::asset_balance::HoldingGroup;
 use crate::features::asset_balance::HoldingView;
 use crate::session::Generation;
+use rust_decimal_macros::dec;
 
 fn tile_group(rows: Vec<HoldingView>) -> HoldingGroup {
     let total_shares = rows.iter().map(|row| row.shares).sum();
@@ -10,7 +11,7 @@ fn tile_group(rows: Vec<HoldingView>) -> HoldingGroup {
     HoldingGroup {
         code: "9904".to_string(),
         name: "架空自動車".to_string(),
-        current_price: 2600.0,
+        current_price: dec!(2600),
         price_as_of: Some("2026-01-01".to_string()),
         rows,
         total_shares,
@@ -18,7 +19,7 @@ fn tile_group(rows: Vec<HoldingView>) -> HoldingGroup {
     }
 }
 
-fn tile_row(account: &str, shares: f64, purchase: f64) -> HoldingView {
+fn tile_row(account: &str, shares: Decimal, purchase: Decimal) -> HoldingView {
     HoldingView {
         id: None,
         code: "9904".to_string(),
@@ -27,7 +28,7 @@ fn tile_row(account: &str, shares: f64, purchase: f64) -> HoldingView {
         shares,
         average_price: purchase / shares,
         purchase,
-        current_price: 2600.0,
+        current_price: dec!(2600),
         day_change: None,
         price_as_of: Some("2026-01-01".to_string()),
     }
@@ -100,7 +101,7 @@ fn stock_card_parts_come_from_stock_master() {
 
 #[test]
 fn holding_section_data_splits_total_and_accounts() {
-    let single = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let single = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let one = super::holding_section_data(&single, &DividendMaps::default());
     assert!(!one.multi);
     assert_eq!(one.accounts.len(), 1);
@@ -108,8 +109,8 @@ fn holding_section_data_splits_total_and_accounts() {
     assert!(one.total.market.contains("260,000"));
 
     let group = tile_group(vec![
-        tile_row("特定", 100.0, 250_000.0),
-        tile_row("NISA成長", 50.0, 130_000.0),
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     let multi = super::holding_section_data(&group, &DividendMaps::default());
     assert!(multi.multi);
@@ -121,7 +122,7 @@ fn holding_section_data_splits_total_and_accounts() {
 
 #[test]
 fn holding_total_tiles_collapse_zero_dividends_into_single_item() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let zero = HoldingTilesData::total(&group, &zero_maps("9904"));
     assert!(zero.no_dividend);
     assert_eq!(zero.annual, labels::NO_DIVIDEND);
@@ -133,8 +134,8 @@ fn holding_total_tiles_collapse_zero_dividends_into_single_item() {
 #[test]
 fn holding_account_tiles_collapse_zero_dividends_into_single_item() {
     let group = tile_group(vec![
-        tile_row("特定", 100.0, 250_000.0),
-        tile_row("NISA成長", 50.0, 130_000.0),
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     for row in &group.rows {
         let zero = HoldingTilesData::account(row, &group, &zero_maps("9904"));
@@ -149,8 +150,8 @@ fn holding_account_tiles_collapse_zero_dividends_into_single_item() {
 #[test]
 fn holding_total_tiles_sum_accounts_without_unit_price() {
     let group = tile_group(vec![
-        tile_row("特定", 100.0, 250_000.0),
-        tile_row("NISA成長", 50.0, 130_000.0),
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
     assert!(data.market.contains("390,000"));
@@ -165,8 +166,8 @@ fn holding_total_tiles_sum_accounts_without_unit_price() {
 #[test]
 fn holding_account_tiles_hide_common_items() {
     let group = tile_group(vec![
-        tile_row("特定", 100.0, 250_000.0),
-        tile_row("NISA成長", 50.0, 130_000.0),
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     let total = HoldingTilesData::total(&group, &DividendMaps::default());
     assert!(total.show_common);
@@ -178,7 +179,7 @@ fn holding_account_tiles_hide_common_items() {
 
 #[test]
 fn holding_single_account_tiles_keep_unit_price_and_badge() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
     assert!(data.average_price.is_some());
     assert_eq!(data.account.as_deref(), Some("特定"));
@@ -197,15 +198,15 @@ fn holding_total_tiles_keep_large_amounts_and_rates() {
         code: "9904".to_string(),
         name: "架空自動車".to_string(),
         account: Some("特定".to_string()),
-        shares: 1200.0,
-        average_price: 1000.0,
-        purchase: 1_200_000.0,
-        current_price: 11000.0,
+        shares: dec!(1200),
+        average_price: dec!(1000),
+        purchase: dec!(1_200_000),
+        current_price: dec!(11000),
         day_change: None,
         price_as_of: Some("2026-12-01".to_string()),
     };
     let mut group = tile_group(vec![row]);
-    group.current_price = 11_000.0;
+    group.current_price = dec!(11_000);
     group.price_as_of = Some("2026-12-01".to_string());
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
     assert!(data.market.contains("13,200,000"));
@@ -223,15 +224,15 @@ fn holding_total_tiles_keep_negative_amounts() {
         code: "9904".to_string(),
         name: "架空自動車".to_string(),
         account: Some("特定".to_string()),
-        shares: 100.0,
-        average_price: 2600.0,
-        purchase: 260_000.0,
-        current_price: 1000.0,
+        shares: dec!(100),
+        average_price: dec!(2600),
+        purchase: dec!(260_000),
+        current_price: dec!(1000),
         day_change: None,
         price_as_of: Some("2026-12-01".to_string()),
     };
     let mut group = tile_group(vec![row]);
-    group.current_price = 1000.0;
+    group.current_price = dec!(1000);
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
     assert_eq!(data.pnl_tone, SummaryTone::Loss);
     assert!(data.pnl.contains("160,000"));
@@ -239,7 +240,7 @@ fn holding_total_tiles_keep_negative_amounts() {
 
 #[test]
 fn holding_rows_omit_date_note_without_hiding_value() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let mut missing_date = HoldingTilesData::total(&group, &DividendMaps::default());
     missing_date.price_as_of = String::new();
     let rows = super::holding_rows(&missing_date);
@@ -253,7 +254,7 @@ fn holding_rows_omit_date_note_without_hiding_value() {
 
 #[test]
 fn holding_rows_use_single_line_labels_without_parentheses() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
     let rows = super::holding_rows(&data);
     assert!(rows.iter().any(|row| row.label == labels::MARKET_VALUE));
@@ -279,7 +280,7 @@ fn holding_rows_use_single_line_labels_without_parentheses() {
 
 #[test]
 fn holding_rows_keep_dividends_neutral_for_positive_values() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
     let rows = super::holding_rows(&data);
     for label in [
@@ -309,7 +310,7 @@ fn holding_rows_keep_dividends_neutral_for_positive_values() {
 
 #[test]
 fn holding_rows_collapse_zero_dividends_into_single_item() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let zero = HoldingTilesData::total(&group, &zero_maps("9904"));
     let rows = super::holding_rows(&zero);
     assert_eq!(
@@ -331,8 +332,8 @@ fn holding_rows_collapse_zero_dividends_into_single_item() {
 #[test]
 fn holding_rows_hide_common_items_for_accounts() {
     let group = tile_group(vec![
-        tile_row("特定", 100.0, 250_000.0),
-        tile_row("NISA成長", 50.0, 130_000.0),
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     let total = HoldingTilesData::total(&group, &DividendMaps::default());
     let total_rows = super::holding_rows(&total);
@@ -384,7 +385,7 @@ fn select_holding_code_falls_back_to_url_only_for_matching_input() {
 
 #[test]
 fn find_holding_group_matches_code_and_rejects_empty() {
-    let group = tile_group(vec![tile_row("特定", 100.0, 250_000.0)]);
+    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let views = group.rows.clone();
     assert_eq!(
         find_holding_group(&views, "9904").map(|found| found.code),
@@ -457,7 +458,7 @@ fn highlight_splits_matched_and_unmatched_parts() {
 
 #[test]
 fn held_groups_sort_by_market_value_descending() {
-    fn view(code: &str, shares: f64, price: f64) -> HoldingView {
+    fn view(code: &str, shares: Decimal, price: Decimal) -> HoldingView {
         HoldingView {
             id: None,
             code: code.to_string(),
@@ -472,16 +473,19 @@ fn held_groups_sort_by_market_value_descending() {
         }
     }
     let views = vec![
-        view("9901", 10.0, 1000.0),
-        view("9902", 100.0, 500.0),
-        view("9903", 10.0, 1000.0),
+        view("9901", dec!(10), dec!(1000)),
+        view("9902", dec!(100), dec!(500)),
+        view("9903", dec!(10), dec!(1000)),
     ];
     let groups = super::held_groups_by_market_value(&views);
     assert_eq!(groups.len(), 3);
     assert_eq!(groups[0].code, "9902");
     assert_eq!(groups[1].code, "9901");
     assert_eq!(groups[2].code, "9903");
-    assert_eq!(super::price_for_code(&views, "9901"), Some((1000.0, None)));
+    assert_eq!(
+        super::price_for_code(&views, "9901"),
+        Some((dec!(1000), None))
+    );
     assert!(super::price_for_code(&views, "9999").is_none());
 }
 
@@ -493,11 +497,11 @@ fn candidate_rows_show_price_and_held_only_for_holdings() {
             code: code.to_string(),
             name: code.to_string(),
             account: Some("特定".to_string()),
-            shares: 10.0,
-            average_price: 1000.0,
-            purchase: 10000.0,
-            current_price: 1200.0,
-            day_change: Some(50.0),
+            shares: dec!(10),
+            average_price: dec!(1000),
+            purchase: dec!(10000),
+            current_price: dec!(1200),
+            day_change: Some(dec!(50)),
             price_as_of: None,
         }
     }
@@ -515,7 +519,7 @@ fn candidate_rows_show_price_and_held_only_for_holdings() {
 
 #[test]
 fn held_rows_sort_by_market_value_and_mark_held() {
-    fn view(code: &str, shares: f64, price: f64) -> HoldingView {
+    fn view(code: &str, shares: Decimal, price: Decimal) -> HoldingView {
         HoldingView {
             id: None,
             code: code.to_string(),
@@ -525,11 +529,14 @@ fn held_rows_sort_by_market_value_and_mark_held() {
             average_price: price,
             purchase: shares * price,
             current_price: price,
-            day_change: Some(10.0),
+            day_change: Some(dec!(10)),
             price_as_of: None,
         }
     }
-    let views = vec![view("9901", 10.0, 1000.0), view("9902", 100.0, 500.0)];
+    let views = vec![
+        view("9901", dec!(10), dec!(1000)),
+        view("9902", dec!(100), dec!(500)),
+    ];
     let groups = super::held_groups_by_market_value(&views);
     let rows = super::held_table_rows(&groups);
     assert_eq!(rows.len(), 2);

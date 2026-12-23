@@ -6,7 +6,6 @@ use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey};
 use crate::features::asset_balance::holdings;
@@ -89,7 +88,7 @@ fn matched_has_pending(matched: &MatchedRows) -> bool {
 fn matched_summary_tags(
     matched: &MatchedRows,
     dividends: &DividendMaps,
-    purchase: f64,
+    purchase: Decimal,
     unfiltered: bool,
 ) -> Vec<SummaryTag> {
     let distributions = if unfiltered {
@@ -181,7 +180,7 @@ pub(super) fn AllContent(
     });
     let tags = Memo::new(move |_| {
         let maps = dividends.get();
-        let purchase = format::dec_to_f64(&summary.get().purchase);
+        let purchase = summary.get().purchase;
         let unfiltered = search.with(AssetSearch::is_empty);
         matched.with(|matched| matched_summary_tags(matched, &maps, purchase, unfiltered))
     });

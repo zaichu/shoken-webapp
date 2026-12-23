@@ -9,8 +9,8 @@
 //!
 //! 欠測とゼロの使い分け: 対象外・取得不能・未取得は `labels::MISSING`(—)、
 //! 金額ゼロ・率ゼロは `¥0` / `0.00%` などを出す(ゼロを — にしない)。
-//! 1株・1口あたりの金額は列ごとに `unit_price_decimals` で桁をそろえ、
-//! `format_unit_price` で出す(整数のみの列は0桁、最大2桁)。
+//! 1株・1口あたりの金額は列ごとに `price_decimals` で桁をそろえ、
+//! `format_price` で出す(整数のみの列は0桁、最大2桁)。
 
 use crate::ui::labels;
 use rust_decimal::prelude::ToPrimitive;
@@ -90,7 +90,7 @@ pub fn f64_to_decimal(value: f64) -> Option<Decimal> {
 }
 
 // Decimal に収まらない合計でも、f64 のまま同じ書式で出す
-pub fn format_currency_beyond_decimal(value: f64) -> String {
+fn format_currency_beyond_decimal(value: f64) -> String {
     match format_abs_number(intl_fixed(value, 0)) {
         Some(body) if value < 0.0 => format!("-¥{body}"),
         Some(body) => format!("¥{body}"),
@@ -110,12 +110,17 @@ pub fn format_currency(value: f64) -> String {
 
 /// 列の中の値の小数桁(最大2桁)。同じ列の中の桁をそろえるための値で、
 /// 整数円の値しかない列は0桁になる(不要な .00 を付けない)
-pub fn unit_price_decimals(values: impl Iterator<Item = f64>) -> u32 {
+pub fn price_decimals(values: impl Iterator<Item = Decimal>) -> u32 {
     values
-        .filter_map(|value| decimal_places(&format_currency(value)))
+        .filter_map(|value| decimal_places(&format_currency_decimal(value)))
         .max()
         .unwrap_or(0)
         .min(UNIT_PRICE_DECIMALS_MAX)
+}
+
+/// f64 で届く1株配当の列の小数桁
+pub fn unit_price_decimals(values: impl Iterator<Item = f64>) -> u32 {
+    price_decimals(values.filter_map(f64_to_decimal))
 }
 
 fn decimal_places(text: &str) -> Option<u32> {
@@ -123,12 +128,17 @@ fn decimal_places(text: &str) -> Option<u32> {
     u32::try_from(fraction.len()).ok()
 }
 
-/// 1株・1口あたりの金額(取得単価・現在値・基準価額・1株配当)。
+/// 1株・1口あたりの金額(取得単価・現在値・基準価額)。
 /// 小数点以下は列ごとに決めた桁数(decimals)で固定する
+pub fn format_price(value: Decimal, decimals: u32) -> String {
+    format_currency_with_options(value, "¥", decimals, decimals)
+}
+
+/// f64 で届く1株配当。書式は `format_price` と同じ
 pub fn format_unit_price(value: f64, decimals: u32) -> String {
     f64_to_decimal(value).map_or_else(
         || format_unit_price_beyond_decimal(value, decimals),
-        |value| format_currency_with_options(value, "¥", decimals, decimals),
+        |value| format_price(value, decimals),
     )
 }
 

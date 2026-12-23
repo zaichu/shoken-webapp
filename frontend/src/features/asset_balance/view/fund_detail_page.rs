@@ -92,15 +92,15 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                             };
                                 let view = fund::fund_view(row);
                                 let shares_text =
-                                    labels::fund_units_label(&format::format_number_value(view.shares));
-                                let average_price_text = format::format_unit_price(
+                                    labels::fund_units_label(&shared::format::format_number(view.shares, 2));
+                                let average_price_text = format::format_price(
                                     view.average_purchase_price,
-                                    format::unit_price_decimals(
+                                    format::price_decimals(
                                         std::iter::once(view.average_purchase_price),
                                     ),
                                 );
-                                let purchase_text = format::format_currency(view.purchase);
-                                let base_price_text = format::format_currency(view.base_price);
+                                let purchase_text = shared::format::format_currency(view.purchase);
+                                let base_price_text = shared::format::format_currency(view.base_price);
                                 let market_text =
                                     balance_format::format_row_valuation_amount(Some(view.market_value));
                                 let pnl_text =

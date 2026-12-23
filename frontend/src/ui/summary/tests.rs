@@ -17,60 +17,22 @@ fn band_tone_uses_rounded_display_value() {
 }
 
 #[test]
-fn band_valuation_tone_matches_rounded_display_value() {
-    assert_eq!(super::band_valuation_tone(None), SummaryTone::Neutral);
-    assert_eq!(
-        super::band_valuation_tone(Some(f64::NAN)),
-        SummaryTone::Neutral
-    );
-    assert_eq!(super::band_valuation_tone(Some(0.0)), SummaryTone::Neutral);
-    assert_eq!(super::band_valuation_tone(Some(-0.0)), SummaryTone::Neutral);
-    assert_eq!(super::band_valuation_tone(Some(60000.0)), SummaryTone::Gain);
-    assert_eq!(super::band_valuation_tone(Some(-100.0)), SummaryTone::Loss);
-    assert_eq!(super::band_valuation_tone(Some(0.4)), SummaryTone::Neutral);
-    assert_eq!(super::band_valuation_tone(Some(-0.4)), SummaryTone::Neutral);
-    assert_eq!(super::band_valuation_tone(Some(1e29)), SummaryTone::Gain);
-    assert_eq!(super::band_valuation_tone(Some(-1e29)), SummaryTone::Loss);
-    assert_eq!(
-        super::band_valuation_tone(Some(f64::INFINITY)),
-        SummaryTone::Gain
-    );
-}
-
-#[test]
-fn band_valuation_tone_treats_rounding_residue_as_neutral() {
-    let residue = 0.1 + 0.2 - 0.3;
-    assert_eq!(
-        super::band_valuation_tone(Some(residue)),
-        SummaryTone::Neutral
-    );
-    assert_eq!(
-        super::band_valuation_tone(Some(1e-29)),
-        SummaryTone::Neutral
-    );
-    assert_eq!(
-        super::band_valuation_tone(Some(-1e-29)),
-        SummaryTone::Neutral
-    );
-}
-
-#[test]
 fn daily_rate_uses_previous_market_as_denominator() {
-    let rate = super::daily_rate(Some(110.0), Some(10.0)).expect("率が出る");
+    let rate = super::daily_rate(Some(dec!(110)), Some(dec!(10))).expect("率が出る");
     assert!((rate - 10.0).abs() < 1e-9);
 }
 
 #[test]
 fn daily_rate_returns_none_without_base() {
-    assert_eq!(super::daily_rate(None, Some(10.0)), None);
-    assert_eq!(super::daily_rate(Some(100.0), None), None);
-    assert_eq!(super::daily_rate(Some(100.0), Some(100.0)), None);
-    assert_eq!(super::daily_rate(Some(90.0), Some(100.0)), None);
+    assert_eq!(super::daily_rate(None, Some(dec!(10))), None);
+    assert_eq!(super::daily_rate(Some(dec!(100)), None), None);
+    assert_eq!(super::daily_rate(Some(dec!(100)), Some(dec!(100))), None);
+    assert_eq!(super::daily_rate(Some(dec!(90)), Some(dec!(100))), None);
 }
 
 #[test]
 fn daily_rate_keeps_sign_of_daily_change() {
-    let rate = super::daily_rate(Some(90.0), Some(-10.0)).expect("率が出る");
+    let rate = super::daily_rate(Some(dec!(90)), Some(dec!(-10))).expect("率が出る");
     assert!(rate < 0.0);
 }
 

@@ -293,6 +293,7 @@ mod tests {
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::labels;
+    use rust_decimal_macros::dec;
 
     fn sample_stock() -> HoldingView {
         HoldingView {
@@ -300,11 +301,11 @@ mod tests {
             code: "9904".to_string(),
             name: "架空自動車".to_string(),
             account: Some("特定".to_string()),
-            shares: 100.0,
-            average_price: 2500.0,
-            purchase: 250_000.0,
-            current_price: 2600.0,
-            day_change: Some(50.0),
+            shares: dec!(100),
+            average_price: dec!(2500),
+            purchase: dec!(250_000),
+            current_price: dec!(2600),
+            day_change: Some(dec!(50)),
             price_as_of: Some("2026-01-01".to_string()),
         }
     }
@@ -315,14 +316,14 @@ mod tests {
             name: "架空ファンド".to_string(),
             account: "特定".to_string(),
             course: Some("受取型".to_string()),
-            shares: 10000.0,
-            average_purchase_price: 10000.0,
-            purchase: 100_000.0,
-            base_price: 11000.0,
-            base_price_day_change: Some(50.0),
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            purchase: dec!(100_000),
+            base_price: dec!(11000),
+            base_price_day_change: Some(dec!(50)),
             base_price_month_change: None,
-            market_value: 110_000.0,
-            profit_loss: 10000.0,
+            market_value: dec!(110_000),
+            profit_loss: dec!(10000),
             profit_loss_rate: Some(10.0),
             total_return: None,
             price_as_of: Some("2026-01-05".to_string()),
@@ -402,8 +403,8 @@ mod tests {
 
         // 前日の評価額が0以下の行も出さない
         let row = UnifiedRow {
-            market: Some(100.0),
-            day_change_total: Some(100.0),
+            market: Some(dec!(100)),
+            day_change_total: Some(dec!(100)),
             ..asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default())
         };
         assert_eq!(asset_columns::unified_day_change_rate(&row), None);

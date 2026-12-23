@@ -87,8 +87,8 @@ fn FundHoldingRow(
     let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
     let href = view.id.as_ref().map(urls::fund_holding_href);
     let fund_name = view.name.clone();
-    let shares_text = labels::fund_units_label(&format::format_number_value(view.shares));
-    let base_price_text = format::format_unit_price(view.base_price, base_price_decimals);
+    let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
+    let base_price_text = format::format_price(view.base_price, base_price_decimals);
     let open_view = view.clone();
     view! {
         <DetailRow on_open=move || selected.set(Some(open_view.clone()))>
@@ -190,7 +190,7 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
                     let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
                     let shares_text =
-                        labels::fund_units_label(&format::format_number_value(view.shares));
+                        labels::fund_units_label(&shared::format::format_number(view.shares, 2));
                     let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
                     let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
@@ -263,6 +263,7 @@ mod tests {
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
     use crate::ui::summary::SummaryTone;
+    use rust_decimal_macros::dec;
 
     fn sample_fund() -> FundView {
         FundView {
@@ -270,16 +271,16 @@ mod tests {
             name: "架空ファンド".to_string(),
             account: "特定".to_string(),
             course: Some("受取型".to_string()),
-            shares: 10000.0,
-            average_purchase_price: 10000.0,
-            purchase: 100_000.0,
-            base_price: 11000.0,
-            base_price_day_change: Some(50.0),
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            purchase: dec!(100_000),
+            base_price: dec!(11000),
+            base_price_day_change: Some(dec!(50)),
             base_price_month_change: None,
-            market_value: 110_000.0,
-            profit_loss: 10000.0,
+            market_value: dec!(110_000),
+            profit_loss: dec!(10000),
             profit_loss_rate: Some(10.0),
-            total_return: Some(10000.0),
+            total_return: Some(dec!(10000)),
             price_as_of: Some("2026-01-05".to_string()),
             price_source: FundPriceSource::Api,
             is_nav_latest: true,
@@ -331,13 +332,13 @@ mod tests {
     #[test]
     fn fund_dialog_month_change_uses_delta_sign() {
         let mut view = sample_fund();
-        view.base_price_month_change = Some(-30.0);
+        view.base_price_month_change = Some(dec!(-30));
         let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
         assert_eq!(month.kind, AmountKind::Delta);
         assert_eq!(month.tone, SummaryTone::Loss);
         assert!(month.value.starts_with('-'));
-        view.base_price_month_change = Some(20.0);
+        view.base_price_month_change = Some(dec!(20));
         let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
         assert_eq!(month.tone, SummaryTone::Gain);

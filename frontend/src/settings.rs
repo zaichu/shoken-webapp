@@ -156,14 +156,6 @@ impl AmountUnit {
             Self::Man => Decimal::from(10_000),
         }
     }
-
-    pub(crate) const fn divisor_f64(self) -> f64 {
-        match self {
-            Self::Yen => 1.0,
-            Self::Sen => 1_000.0,
-            Self::Man => 10_000.0,
-        }
-    }
 }
 
 /// 画面のテーマ。System は OS の表示設定(優先カラースキーム)に従う

@@ -1,5 +1,6 @@
 use super::*;
 use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
 
 fn dec(value: &str) -> Decimal {
     value.parse().unwrap()
@@ -174,7 +175,7 @@ fn view_day_change_is_hidden_when_nav_is_pending() {
     let latest = saved_fund("B", "api", true, Some(50), "2026-10-17", None);
     let view = fund_view(&latest);
     assert!(!view.nav_pending());
-    assert_eq!(view.view_day_change(), Some(50.0));
+    assert_eq!(view.view_day_change(), Some(dec!(50)));
     let title = view.day_change_title().unwrap();
     assert!(title.contains("自動更新"));
     assert!(title.contains("10/17"));

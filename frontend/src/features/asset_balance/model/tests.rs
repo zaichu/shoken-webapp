@@ -153,10 +153,15 @@ fn shared_valuation_cases_match() {
     assert_eq!(fixture.valuation_cases.len(), 9);
     for case in &fixture.valuation_cases {
         let result = calculate_valuation(
-            to_finite_amount(&case.market_value),
-            to_finite_amount(&case.purchase_amount),
+            to_finite_amount(&case.market_value).and_then(format::f64_to_decimal),
+            to_finite_amount(&case.purchase_amount).and_then(format::f64_to_decimal),
         );
-        assert_optional_amount(result.amount, &case.expected.amount, &case.name, "amount");
+        assert_eq!(
+            result.amount,
+            expected_number(&case.expected.amount).and_then(format::f64_to_decimal),
+            "{} amount",
+            case.name
+        );
         assert_optional_rate(result.rate, &case.expected.rate, &case.name, "rate");
     }
 }
@@ -253,14 +258,9 @@ fn full_dividends() -> HashMap<String, f64> {
 
 #[test]
 fn calculate_valuation_rate_overflow_does_not_panic() {
-    let result = calculate_valuation(Some(1e28), Some(1e-10));
-    assert_eq!(result.amount, Some(1e28));
-    assert!(result.rate.is_some_and(|rate| rate > 1e30));
-
-    let result = calculate_valuation(Some(1e30), Some(1e29));
-    assert_eq!(result.amount, Some(9e29));
-    let rate = result.rate.expect("nonzero purchase must produce a rate");
-    assert!((rate - 900.0).abs() < 1e-6);
+    let result = calculate_valuation(Some(Decimal::MAX), Some(dec!(0.0000000001)));
+    assert!(result.amount.is_some());
+    assert_eq!(result.rate, None);
 }
 
 #[test]
@@ -272,7 +272,7 @@ fn kpi_totals_match_component_cases() {
     assert_eq!(kpi.holdings_count, 2);
 }
 
-fn priced(shares: f64, current_price: f64, purchase: f64) -> ValuationInput {
+fn priced(shares: Decimal, current_price: Decimal, purchase: Decimal) -> ValuationInput {
     ValuationInput {
         current_price,
         shares,
@@ -282,16 +282,23 @@ fn priced(shares: f64, current_price: f64, purchase: f64) -> ValuationInput {
 
 #[test]
 fn holding_valuation_gives_market_value_and_profit_loss() {
-    let valuation = holding_valuation(&priced(100.0, 2600.0, 250_000.0));
-    assert_eq!(valuation.market_value, Some(260_000.0));
-    assert_eq!(valuation.profit_loss.amount, Some(10000.0));
+    let valuation = holding_valuation(&priced(dec!(100), dec!(2600), dec!(250_000)));
+    assert_eq!(valuation.market_value, Some(dec!(260_000)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(10000)));
     assert_optional_rate(valuation.profit_loss.rate, &json!(4.0), "holding", "rate");
 }
 
 #[test]
+fn holding_valuation_multiplies_fractions_exactly() {
+    let valuation = holding_valuation(&priced(dec!(1.1), dec!(1.10), dec!(1.31)));
+    assert_eq!(valuation.market_value, Some(dec!(1.21)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(-0.10)));
+}
+
+#[test]
 fn holding_valuation_without_price_is_unpriced_not_loss() {
-    for current_price in [0.0, -1.0, f64::NAN] {
-        let valuation = holding_valuation(&priced(100.0, current_price, 250_000.0));
+    for current_price in [dec!(0), dec!(0.00), dec!(-1)] {
+        let valuation = holding_valuation(&priced(dec!(100), current_price, dec!(250_000)));
         assert_eq!(valuation.market_value, None, "price={current_price}");
         assert_eq!(valuation.profit_loss.amount, None, "price={current_price}");
         assert_eq!(valuation.profit_loss.rate, None, "price={current_price}");
@@ -300,8 +307,8 @@ fn holding_valuation_without_price_is_unpriced_not_loss() {
 
 #[test]
 fn holding_valuation_zero_purchase_has_amount_but_no_rate() {
-    let valuation = holding_valuation(&priced(100.0, 2600.0, 0.0));
-    assert_eq!(valuation.profit_loss.amount, Some(260_000.0));
+    let valuation = holding_valuation(&priced(dec!(100), dec!(2600), dec!(0)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(260_000)));
     assert_eq!(valuation.profit_loss.rate, None);
 }
 
@@ -324,8 +331,8 @@ fn summary_valuation_computes_totals_from_api_summary() {
         has_missing_daily_change: false,
     };
     let valuation = summary_valuation(&summary);
-    assert_eq!(valuation.market_value, Some(1_184_900.0));
-    assert_eq!(valuation.profit_loss.amount, Some(684_900.0));
+    assert_eq!(valuation.market_value, Some(dec!(1_184_900)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(684_900)));
     assert_optional_rate(
         valuation.profit_loss.rate,
         &json!(136.98),
@@ -348,8 +355,8 @@ fn summary_valuation_excludes_unpriced_purchase() {
         has_missing_daily_change: false,
     };
     let valuation = summary_valuation(&summary);
-    assert_eq!(valuation.market_value, Some(1000.0));
-    assert_eq!(valuation.profit_loss.amount, Some(500.0));
+    assert_eq!(valuation.market_value, Some(dec!(1000)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(500)));
     assert_optional_rate(valuation.profit_loss.rate, &json!(100.0), "summary", "rate");
     assert!(valuation.has_unpriced);
 }
@@ -383,7 +390,7 @@ fn summary_valuation_zero_purchase_has_amount_but_no_rate() {
         has_missing_daily_change: false,
     };
     let valuation = summary_valuation(&summary);
-    assert_eq!(valuation.profit_loss.amount, Some(100_000.0));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(100_000)));
     assert_eq!(valuation.profit_loss.rate, None);
 }
 
@@ -401,9 +408,11 @@ fn safe_add_rounds_floating_point_noise() {
 #[test]
 fn huge_values_do_not_panic() {
     assert_eq!(to_finite_amount(&json!(1e30)), Some(1e30));
-    let precision =
-        calculate_valuation(Some(9_007_199_254_740_993.0), Some(9_007_199_254_740_992.0));
-    assert_eq!(precision.amount, Some(0.0));
+    let precision = calculate_valuation(
+        Some(dec!(9_007_199_254_740_993)),
+        Some(dec!(9_007_199_254_740_992)),
+    );
+    assert_eq!(precision.amount, Some(dec!(1)));
     let overflow = safe_add(1e308, 1e308);
     assert!(overflow.is_infinite());
     assert_eq!(format::intl_fixed(f64::INFINITY, 2), f64::INFINITY);
@@ -522,43 +531,30 @@ proptest::proptest! {
     }
 
     #[test]
-    #[expect(clippy::float_cmp, reason = "the property requires exact equality")]
     fn prop_calculate_valuation(
-        market in proptest::option::of(-1e15f64..1e15f64),
-        purchase in proptest::option::of(-1e15f64..1e15f64),
+        market in proptest::option::of(-1_000_000_000_000_000i64..1_000_000_000_000_000i64),
+        purchase in proptest::option::of(-1_000_000_000_000_000i64..1_000_000_000_000_000i64),
     ) {
+        let market = market.map(|value| Decimal::new(value, 2));
+        let purchase = purchase.map(|value| Decimal::new(value, 2));
         let result = calculate_valuation(market, purchase);
-        if let (Some(m), Some(p)) = (market, purchase) {
-            let amount = result
-                .amount
-                .expect("finite inputs must produce an amount");
-            let diff = m - p;
-            proptest::prop_assert_eq!(amount.signum(), diff.signum());
-            proptest::prop_assert!(
-                (amount - diff).abs() <= 1e-9 * m.abs().max(p.abs()).max(1.0)
-            );
-            if p == 0.0 {
-                proptest::prop_assert_eq!(result.rate, None);
-            } else {
-                let rate = result
-                    .rate
-                    .expect("nonzero purchase must produce a rate");
-                proptest::prop_assert_eq!(
-                    rate.signum(),
-                    amount.signum() * p.signum()
-                );
-                if rate.is_finite() {
-                    let reconstructed = rate * p / 100.0;
-                    proptest::prop_assert!(
-                        (reconstructed - amount).abs()
-                            <= 1e-6 * amount.abs().max(1.0),
-                        "rate={rate} p={p} amount={amount}"
-                    );
-                }
-            }
-        } else {
+        let Some((market, purchase)) = market.zip(purchase) else {
             proptest::prop_assert_eq!(result.amount, None);
             proptest::prop_assert_eq!(result.rate, None);
+            return Ok(());
+        };
+        let amount = market - purchase;
+        proptest::prop_assert_eq!(result.amount, Some(amount));
+        if purchase.is_zero() {
+            proptest::prop_assert_eq!(result.rate, None);
+        } else {
+            let rate = result.rate.expect("nonzero purchase must produce a rate");
+            let amount = amount.to_f64().unwrap();
+            let reconstructed = rate * purchase.to_f64().unwrap() / 100.0;
+            proptest::prop_assert!(
+                (reconstructed - amount).abs() <= 1e-6 * amount.abs().max(1.0),
+                "rate={rate} purchase={purchase} amount={amount}"
+            );
         }
     }
 

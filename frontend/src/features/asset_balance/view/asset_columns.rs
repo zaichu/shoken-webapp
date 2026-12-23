@@ -13,20 +13,28 @@ use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::detail_dialog::DetailCell;
 use crate::ui::format;
 use crate::ui::labels;
+use crate::ui::summary;
 use crate::ui::summary::SummaryTone;
 use crate::urls;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 pub(crate) fn stock_table_decimals(
     views: &[HoldingView],
     dividends: &DividendMaps,
 ) -> (u32, u32, u32) {
     let average_price_decimals =
-        format::unit_price_decimals(views.iter().map(|view| view.average_price));
+        format::price_decimals(views.iter().map(|view| view.average_price));
     let current_price_decimals =
-        format::unit_price_decimals(views.iter().map(|view| view.current_price));
+        format::price_decimals(views.iter().map(|view| view.current_price));
     let dividend_decimals = format::unit_price_decimals(views.iter().filter_map(|view| {
-        holdings::holding_dividend(&view.code, view.shares, view.average_price, dividends).per_share
+        holdings::holding_dividend(
+            &view.code,
+            balance_format::dec_to_f64(&view.shares),
+            balance_format::dec_to_f64(&view.average_price),
+            dividends,
+        )
+        .per_share
     }));
     (
         average_price_decimals,
@@ -55,7 +63,7 @@ pub(crate) fn mark_stock_date_outliers(rows: &mut [UnifiedRow], rep: Option<&str
 }
 
 pub(crate) fn fund_base_price_decimals(views: &[FundView]) -> u32 {
-    format::unit_price_decimals(views.iter().map(|view| view.base_price))
+    format::price_decimals(views.iter().map(|view| view.base_price))
 }
 
 pub(crate) fn merged_dividend_decimals(rows: &[UnifiedRow]) -> u32 {
@@ -175,21 +183,21 @@ pub(crate) struct UnifiedRow {
     pub account: Option<String>,
     pub course: Option<String>,
     pub quantity: String,
-    pub day_change: Option<f64>,
-    pub day_change_total: Option<f64>,
+    pub day_change: Option<Decimal>,
+    pub day_change_total: Option<Decimal>,
     pub price_as_of: Option<String>,
     pub date_outlier: bool,
     pub nav_pending: bool,
     pub day_change_title: Option<String>,
-    pub market: Option<f64>,
-    pub profit: Option<f64>,
+    pub market: Option<Decimal>,
+    pub profit: Option<Decimal>,
     pub rate: Option<f64>,
     pub href: Option<String>,
     pub dividend: Option<HoldingDividend>,
     pub fund_annual: Option<f64>,
-    pub current_price: Option<f64>,
-    pub average_price: Option<f64>,
-    pub purchase: Option<f64>,
+    pub current_price: Option<Decimal>,
+    pub average_price: Option<Decimal>,
+    pub purchase: Option<Decimal>,
 }
 
 pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -> UnifiedRow {
@@ -201,7 +209,7 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         code: Some(view.code.clone()),
         account: view.account.clone(),
         course: None,
-        quantity: labels::stock_shares_label(&format::format_number_value(view.shares)),
+        quantity: labels::stock_shares_label(&shared::format::format_number(view.shares, 2)),
         day_change: view.day_change,
         day_change_total: view.day_change.map(|change| change * view.shares),
         price_as_of: view.price_as_of.clone(),
@@ -214,8 +222,8 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         href: Some(holdings::holding_stock_href(&view.code)),
         dividend: Some(holdings::holding_dividend(
             &view.code,
-            view.shares,
-            view.average_price,
+            balance_format::dec_to_f64(&view.shares),
+            balance_format::dec_to_f64(&view.average_price),
             dividends,
         )),
         fund_annual: None,
@@ -234,11 +242,11 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
         code: None,
         account: Some(view.account.clone()),
         course: view.course.clone(),
-        quantity: labels::fund_units_label(&format::format_number_value(view.shares)),
+        quantity: labels::fund_units_label(&shared::format::format_number(view.shares, 2)),
         day_change: view.view_day_change(),
         day_change_total: view
             .view_day_change()
-            .map(|change| change * view.shares / 10_000.0),
+            .map(|change| change * view.shares / model::FUND_UNITS_PER_BASE_PRICE),
         price_as_of: view.price_as_of.clone(),
         date_outlier: false,
         nav_pending: view.nav_pending(),
@@ -259,13 +267,7 @@ pub(crate) fn unified_day_change_rate(row: &UnifiedRow) -> Option<f64> {
     if row.nav_pending {
         return None;
     }
-    let (Some(market), Some(daily)) = (row.market, row.day_change_total) else {
-        return None;
-    };
-    if market - daily <= 0.0 {
-        return None;
-    }
-    Some(daily / (market - daily) * 100.0)
+    summary::daily_rate(row.market, row.day_change_total)
 }
 
 pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> impl IntoView {
@@ -295,6 +297,7 @@ pub(crate) fn sort_unified(rows: &[UnifiedRow], key: FundSortKey, order: SortOrd
         portfolio::compare_sort_values(
             value(&rows[a]),
             value(&rows[b]),
+            Decimal::cmp,
             order,
             rows[a].name.cmp(&rows[b].name),
         )
@@ -315,12 +318,16 @@ pub(crate) fn holding_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.day_change),
         balance_format::valuation_tone(view.day_change),
     );
-    let dividend =
-        holdings::holding_dividend(&view.code, view.shares, view.average_price, dividends);
-    let current_text = format::format_currency(view.current_price);
-    let average_text = format::format_currency(view.average_price);
-    let purchase_text = format::format_currency(view.purchase);
-    let shares_text = labels::stock_shares_label(&format::format_number_value(view.shares));
+    let dividend = holdings::holding_dividend(
+        &view.code,
+        balance_format::dec_to_f64(&view.shares),
+        balance_format::dec_to_f64(&view.average_price),
+        dividends,
+    );
+    let current_text = shared::format::format_currency(view.current_price);
+    let average_text = shared::format::format_currency(view.average_price);
+    let purchase_text = shared::format::format_currency(view.purchase);
+    let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
     let per_share = holdings::format_dividend_per_share(&dividend, 0);
     let annual = holdings::format_dividend_annual(&dividend);
     let yield_text = holdings::format_dividend_yield(&dividend);
@@ -382,9 +389,9 @@ pub(crate) fn fund_detail_cells(
     let fund_annual = crate::features::dividend_per_share::fund_distribution_for(&view.name, maps);
     let annual_text =
         fund_annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let base_text = format::format_unit_price(
+    let base_text = format::format_price(
         view.base_price,
-        format::unit_price_decimals(std::iter::once(view.base_price)),
+        format::price_decimals(std::iter::once(view.base_price)),
     );
     let day_text = if view.nav_pending() {
         labels::PENDING_UPDATE.to_string()
@@ -398,16 +405,16 @@ pub(crate) fn fund_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.base_price_month_change)
     };
     let month_tone = balance_format::valuation_tone(view.base_price_month_change);
-    let average_text = format::format_unit_price(
+    let average_text = format::format_price(
         view.average_purchase_price,
-        format::unit_price_decimals(std::iter::once(view.average_purchase_price)),
+        format::price_decimals(std::iter::once(view.average_purchase_price)),
     );
     let course_text = view
         .course
         .clone()
         .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
-    let shares_text = labels::fund_units_label(&format::format_number_value(view.shares));
-    let purchase_text = format::format_currency(view.purchase);
+    let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
+    let purchase_text = shared::format::format_currency(view.purchase);
     let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
     let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
     let pnl_rate = balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
@@ -545,15 +552,19 @@ fn unified_fund_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCe
         unified_market_cell(row),
         DetailCell::plain(
             labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-            currency_or_missing(row.fund_annual),
+            row.fund_annual
+                .map_or_else(|| labels::MISSING.to_string(), format::format_currency),
         ),
         DetailCell::plain(labels::BASE_PRICE_AS_OF.to_string(), as_of),
     ];
     (left, right)
 }
 
-fn currency_or_missing(value: Option<f64>) -> String {
-    value.map_or_else(|| labels::MISSING.to_string(), format::format_currency)
+fn currency_or_missing(value: Option<Decimal>) -> String {
+    value.map_or_else(
+        || labels::MISSING.to_string(),
+        shared::format::format_currency,
+    )
 }
 
 fn unified_price_cell(label: &str, row: &UnifiedRow) -> DetailCell {

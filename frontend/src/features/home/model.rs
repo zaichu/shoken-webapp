@@ -76,14 +76,12 @@ pub(crate) fn merged_daily_change(
     stock: Option<&AssetBalanceSummary>,
     has_stocks: bool,
     fund: Option<&FundBalanceSummary>,
-) -> Option<f64> {
+) -> Option<Decimal> {
     let stock_daily = has_stocks
-        .then(|| stock.map(|summary| asset_balance::dec_to_f64(&summary.total_daily_change)))
+        .then(|| stock.map(|summary| summary.total_daily_change))
         .flatten();
-    let fund_daily = fund.and_then(|summary| {
-        (summary.latest_nav_count > 0)
-            .then(|| asset_balance::dec_to_f64(&summary.total_daily_change))
-    });
+    let fund_daily = fund
+        .and_then(|summary| (summary.latest_nav_count > 0).then_some(summary.total_daily_change));
     match (stock_daily, fund_daily) {
         (Some(stock), Some(fund)) => Some(stock + fund),
         (stock, fund) => stock.or(fund),
@@ -439,7 +437,7 @@ pub(crate) struct HoldingPnl {
     pub(crate) name: String,
     /// 詳細ページへのパス(一覧の行と同じ保存済みレコード ID)
     pub(crate) href: String,
-    pub(crate) profit_loss: f64,
+    pub(crate) profit_loss: Decimal,
     pub(crate) rate: Option<f64>,
 }
 
@@ -447,9 +445,9 @@ pub(crate) struct HoldingPnl {
 pub(crate) fn holding_pnls(stocks: &[AssetBalance], funds: &[FundBalance]) -> Vec<HoldingPnl> {
     let stock_rows = stocks.iter().filter_map(|row| {
         let valuation = asset_balance::holding_valuation(&ValuationInput {
-            current_price: asset_balance::dec_to_f64(&row.current_price),
-            shares: asset_balance::dec_to_f64(&row.shares),
-            total_purchase_amount: asset_balance::dec_to_f64(&row.total_purchase_amount),
+            current_price: row.current_price,
+            shares: row.shares,
+            total_purchase_amount: row.total_purchase_amount,
         });
         let profit_loss = valuation.profit_loss.amount?;
         let name = if row.security_name.is_empty() {
@@ -469,7 +467,7 @@ pub(crate) fn holding_pnls(stocks: &[AssetBalance], funds: &[FundBalance]) -> Ve
         code: String::new(),
         name: asset_balance::normalize_display_name(&row.fund_name),
         href: urls::fund_holding_href(&row.id),
-        profit_loss: asset_balance::dec_to_f64(&row.profit_loss),
+        profit_loss: row.profit_loss,
         rate: row.profit_loss_rate.as_ref().map(asset_balance::dec_to_f64),
     });
     stock_rows.chain(fund_rows).collect()
@@ -484,16 +482,22 @@ pub(crate) fn pnl_extremes(
 ) -> (Vec<HoldingPnl>, Vec<HoldingPnl>) {
     let by_amount_desc = |a: &HoldingPnl, b: &HoldingPnl| {
         b.profit_loss
-            .total_cmp(&a.profit_loss)
+            .cmp(&a.profit_loss)
             .then_with(|| a.name.cmp(&b.name))
     };
-    let mut gains: Vec<&HoldingPnl> = holdings.iter().filter(|h| h.profit_loss > 0.0).collect();
+    let mut gains: Vec<&HoldingPnl> = holdings
+        .iter()
+        .filter(|h| h.profit_loss > Decimal::ZERO)
+        .collect();
     gains.sort_by(|a, b| by_amount_desc(a, b));
-    let mut losses: Vec<&HoldingPnl> = holdings.iter().filter(|h| h.profit_loss < 0.0).collect();
+    let mut losses: Vec<&HoldingPnl> = holdings
+        .iter()
+        .filter(|h| h.profit_loss < Decimal::ZERO)
+        .collect();
     // 損は絶対額が大きい(= 値が小さい)順
     losses.sort_by(|a, b| {
         a.profit_loss
-            .total_cmp(&b.profit_loss)
+            .cmp(&b.profit_loss)
             .then_with(|| a.name.cmp(&b.name))
     });
     (
