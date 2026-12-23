@@ -448,10 +448,10 @@ fn UserMenu(
                     node_ref=trigger_ref
                     on:click=move |_| {
                         menu_open.update(bool::toggle);
-                        if !menu_open.get() {
-                            focused_index.set(-1);
-                        } else {
+                        if menu_open.get() {
                             menu_generation.update(|g| *g = g.wrapping_add(1));
+                        } else {
+                            focused_index.set(-1);
                         }
                     }
                 >

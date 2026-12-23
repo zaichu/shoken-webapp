@@ -424,7 +424,7 @@ proptest::proptest! {
         let items: Vec<DividendEstimateItem> = items
             .into_iter()
             .map(|(code, per_share, status)| DividendEstimateItem {
-                security_code: code.to_string(),
+                security_code: code.clone(),
                 dividend_per_share: per_share,
                 interim_dividend_per_share: None,
                 final_dividend_per_share: None,

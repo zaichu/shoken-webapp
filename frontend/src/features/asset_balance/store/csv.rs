@@ -166,7 +166,7 @@ impl AssetBalanceCsvStore {
             loaded
                 .rows
                 .iter()
-                .map(|row| row.price_as_of.to_string())
+                .map(|row| row.price_as_of.clone())
                 .collect()
         })
     }
@@ -433,7 +433,7 @@ fn resolve_balance<T: Clone, S: Clone>(
             fallback_totals: None,
         },
         |loaded| ResolvedRows {
-            rows: loaded.rows.to_vec(),
+            rows: loaded.rows.clone(),
             warning: loaded.truncated.then(truncated_list_warning),
             fallback_totals: if loaded.truncated {
                 loaded.summary.clone()

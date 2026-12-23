@@ -187,7 +187,7 @@ fn dividends_csv(rows: &[Dividend]) -> String {
     ])];
     for row in sorted {
         lines.push(csv_line(&[
-            row.settlement_date.to_string(),
+            row.settlement_date.clone(),
             csv_text(&row.product),
             csv_text(row.account.as_str()),
             csv_text(&row.security_code),
@@ -261,7 +261,7 @@ fn transactions_csv(stocks: &[DomesticStock], funds: &[Mutualfund]) -> String {
     let mut entries: Vec<(String, &str, Vec<String>)> = Vec::new();
     for row in stocks {
         entries.push((
-            row.trade_date.to_string(),
+            row.trade_date.clone(),
             labels::DOMESTIC_STOCK,
             vec![
                 csv_text(row.security_code.as_str()),
@@ -279,7 +279,7 @@ fn transactions_csv(stocks: &[DomesticStock], funds: &[Mutualfund]) -> String {
     }
     for row in funds {
         entries.push((
-            row.trade_date.to_string(),
+            row.trade_date.clone(),
             labels::MUTUAL_FUND,
             vec![
                 String::new(),

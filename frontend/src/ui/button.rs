@@ -289,7 +289,7 @@ pub fn LinkButton(
 }
 
 fn switch_track_classes(on: bool) -> String {
-    format!("switch {}", if on { "switch-on" } else { "switch-off" },)
+    format!("switch {}", if on { "switch-on" } else { "switch-off" })
 }
 
 fn switch_thumb_classes(on: bool) -> String {

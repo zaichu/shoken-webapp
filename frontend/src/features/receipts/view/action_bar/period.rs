@@ -139,7 +139,7 @@ fn MonthButtonsWithoutYears(search: RwSignal<ReceiptSearch>) -> impl IntoView {
                         aria_pressed=Signal::derive(move || is_selected().to_string())
                         on_click=move |_| {
                             search.update(|s| {
-                                s.date_inputs.month_value = m_value.clone();
+                                s.date_inputs.month_value.clone_from(&m_value);
                                 let year = s.date_inputs.year_value.clone();
                                 if !year.is_empty() {
                                     s.set_date_query(format!("{year}-{m_value}"));
@@ -185,7 +185,7 @@ fn MonthYearSelects(
                 value=selected_month
                 on_change=move |month: String| {
                     search.update(|s| {
-                        s.date_inputs.month_value = month.clone();
+                        s.date_inputs.month_value.clone_from(&month);
                         let year = s.date_inputs.year_value.clone();
                         if year.is_empty() || month.is_empty() {
                             s.set_date_query(year);
@@ -216,7 +216,7 @@ fn DatePicker(search: RwSignal<ReceiptSearch>) -> impl IntoView {
             value=selected_date
             on_input=move |value: String| {
                 search.update(|s| {
-                    s.date_inputs.date_value = value.clone();
+                    s.date_inputs.date_value.clone_from(&value);
                     s.set_date_query(value);
                 });
             }

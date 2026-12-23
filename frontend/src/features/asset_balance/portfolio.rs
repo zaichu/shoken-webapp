@@ -358,14 +358,12 @@ pub fn composition_entries_with_causes(
         let is_new_holding = matches!(group, CompositionGroup::Holding);
         let position = if is_new_holding {
             entries.len()
+        } else if let Some(&position) = positions.get(&key) {
+            position
         } else {
-            if let Some(&position) = positions.get(&key) {
-                position
-            } else {
-                let position = entries.len();
-                positions.insert(key.clone(), position);
-                position
-            }
+            let position = entries.len();
+            positions.insert(key.clone(), position);
+            position
         };
         if position == entries.len() {
             entries.push(CompositionEntry {
@@ -403,7 +401,7 @@ pub fn composition_entries_with_causes(
         }
         entry.holdings += 1;
         if entry.holdings == 1 {
-            entry.href = source.href.clone();
+            entry.href.clone_from(&source.href);
         } else {
             entry.href = None;
         }

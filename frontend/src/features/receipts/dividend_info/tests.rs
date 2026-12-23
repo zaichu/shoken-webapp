@@ -291,7 +291,7 @@ fn filtered_band_tax_uses_band_signs() {
         false,
     );
     assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
-    assert!(band.pc_items[1].tone == crate::ui::summary::SummaryTone::Loss);
+    assert_eq!(band.pc_items[1].tone, SummaryTone::Loss);
 }
 
 #[test]
