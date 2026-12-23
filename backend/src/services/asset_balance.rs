@@ -6,9 +6,7 @@ use crate::models::asset_balance::{
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
 use crate::services::csv::account_blocks::{self, RowKind};
-#[cfg(test)]
-use crate::services::csv::pipeline;
-use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
+use crate::services::csv::pipeline::{self, CsvImport, CsvParserConfig, CsvTable};
 use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
@@ -140,23 +138,8 @@ impl CsvImport for AssetBalanceDomain {
         bulk_create(pool, user_id, items, limit).await
     }
 
-    /// 全置換のため、エラー行や有効行0件のCSVは保存前に拒否する
-    /// （有効行だけで既存の残高・共有価格を置き換えてしまわないように）
     fn ensure_importable(items: &[Self::Row], errors: &[CsvRowError]) -> Result<(), ApiError> {
-        if let Some(first) = errors.first() {
-            return Err(ApiError::Validation(format!(
-                "{}行目を含む{}件のエラーがあるため保有銘柄の取り込みを中止しました（既存のデータは変更されていません）",
-                first.row,
-                errors.len()
-            )));
-        }
-        if items.is_empty() {
-            return Err(ApiError::Validation(
-                "取り込める行がないため保有銘柄の取り込みを中止しました（既存のデータは変更されていません）"
-                    .to_string(),
-            ));
-        }
-        Ok(())
+        pipeline::ensure_full_replace_importable(items, errors, "保有銘柄")
     }
 }
 
@@ -583,8 +566,9 @@ mod tests {
     /// 到達していないことになる
     #[tokio::test]
     async fn test_upload_csv_rejects_invalid_or_empty_before_db() {
-        let pool = crate::db::connect_pool_lazy("postgresql://user:password@localhost/test_db", 1)
-            .expect("lazy pool の構築に失敗");
+        let pool =
+            crate::db::connect_pool_lazy("postgresql://user:password@127.0.0.1:1/test_db", 1)
+                .expect("lazy pool の構築に失敗");
         let user_id = UserId::default();
 
         for (label, csv) in [

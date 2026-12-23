@@ -234,6 +234,26 @@ const fn finish_csv_upload(
     }
 }
 
+pub fn ensure_full_replace_importable<T>(
+    items: &[T],
+    errors: &[CsvRowError],
+    label: &str,
+) -> Result<(), ApiError> {
+    if let Some(first) = errors.first() {
+        return Err(ApiError::Validation(format!(
+            "{}行目を含む{}件のエラーがあるため{label}の取り込みを中止しました（既存のデータは変更されていません）",
+            first.row,
+            errors.len()
+        )));
+    }
+    if items.is_empty() {
+        return Err(ApiError::Validation(format!(
+            "取り込める行がないため{label}の取り込みを中止しました（既存のデータは変更されていません）"
+        )));
+    }
+    Ok(())
+}
+
 /// CSV bytes をパース → 行 transform → preview response 化を共通化する
 fn build_csv_preview<T, F>(
     bytes: &[u8],
@@ -775,6 +795,29 @@ mod tests {
             !bulk_invoked.get(),
             "bulk_create must not run when parse fails"
         );
+    }
+
+    #[test]
+    fn test_ensure_full_replace_importable_rejects_errors_then_empty() {
+        let errors = vec![CsvRowError {
+            row: 3,
+            message: "bad".to_string(),
+        }];
+        let err =
+            ensure_full_replace_importable(&["ok".to_string()], &errors, "保有銘柄").unwrap_err();
+        let ApiError::Validation(msg) = err else {
+            panic!("expected Validation");
+        };
+        assert!(msg.contains("保有銘柄"));
+        assert!(msg.contains("3行目"));
+
+        let err = ensure_full_replace_importable::<String>(&[], &[], "投資信託残高").unwrap_err();
+        let ApiError::Validation(msg) = err else {
+            panic!("expected Validation");
+        };
+        assert!(msg.contains("投資信託残高"));
+
+        assert!(ensure_full_replace_importable(&["ok".to_string()], &[], "保有銘柄").is_ok());
     }
 
     /// 保存前ガードが Err を返すと bulk_create には到達しない
