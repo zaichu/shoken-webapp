@@ -73,18 +73,23 @@ pub(crate) fn amount_for_label(
     }
 }
 
-pub(crate) fn is_negative_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
+/// 税は支払いを赤にし、還付は色なし。損益の項目だけ正負で色を付ける
+pub(crate) fn amount_tone_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> SummaryTone {
     if is_tax_label(label) {
-        return is_positive_amount(amount);
+        if is_positive_amount(amount) {
+            SummaryTone::Loss
+        } else {
+            SummaryTone::Neutral
+        }
+    } else if !is_profit_label(tab, label) {
+        SummaryTone::Neutral
+    } else if is_negative_amount(amount) {
+        SummaryTone::Loss
+    } else if is_positive_amount(amount) {
+        SummaryTone::Gain
+    } else {
+        SummaryTone::Neutral
     }
-    is_profit_label(tab, label) && is_negative_amount(amount)
-}
-
-pub(crate) fn is_positive_amount_for_label(tab: ReceiptsTab, label: &str, amount: Decimal) -> bool {
-    if is_tax_label(label) {
-        return false;
-    }
-    is_profit_label(tab, label) && is_positive_amount(amount)
 }
 
 fn tax_signed_text_amount(raw: &str, amount: Decimal) -> String {
@@ -141,23 +146,21 @@ pub(crate) fn amount_display(
     label: &str,
     raw: &str,
     amount: Option<Decimal>,
-) -> (String, bool, bool, AmountKind) {
+) -> (String, SummaryTone, AmountKind) {
     amount
         .filter(|_| is_profit_label(tab, label) || is_tax_label(label))
         .map_or_else(
             || {
                 (
                     signed_text_for_profit(tab, label, raw),
-                    is_negative_labeled_value(tab, label, raw),
-                    is_positive_labeled_value(tab, label, raw),
+                    labeled_value_tone(tab, label, raw),
                     amount_kind_for_label(tab, label, raw),
                 )
             },
             |value| {
                 (
                     signed_text_for_profit_amount(tab, label, raw, value),
-                    is_negative_amount_for_label(tab, label, value),
-                    is_positive_amount_for_label(tab, label, value),
+                    amount_tone_for_label(tab, label, value),
                     amount_kind_for_label_amount(tab, label, value),
                 )
             },
@@ -199,13 +202,6 @@ pub(crate) fn is_negative_text(value: &str) -> bool {
     })
 }
 
-pub(crate) fn is_negative_labeled_value(tab: ReceiptsTab, label: &str, value: &str) -> bool {
-    if is_tax_label(label) {
-        return is_positive_text(value);
-    }
-    is_profit_label(tab, label) && is_negative_text(value)
-}
-
 pub(crate) fn is_positive_text(value: &str) -> bool {
     let normalized = stripped_amount_text(value);
     if !valid_amount_digits(&normalized) {
@@ -214,11 +210,23 @@ pub(crate) fn is_positive_text(value: &str) -> bool {
     normalized.parse::<f64>().is_ok_and(|n| n > 0.0)
 }
 
-pub(crate) fn is_positive_labeled_value(tab: ReceiptsTab, label: &str, value: &str) -> bool {
+/// `amount_tone_for_label` の、金額が数値で取れないときの版。表示文字列で決める
+pub(crate) fn labeled_value_tone(tab: ReceiptsTab, label: &str, value: &str) -> SummaryTone {
     if is_tax_label(label) {
-        return false;
+        if is_positive_text(value) {
+            SummaryTone::Loss
+        } else {
+            SummaryTone::Neutral
+        }
+    } else if !is_profit_label(tab, label) {
+        SummaryTone::Neutral
+    } else if is_negative_text(value) {
+        SummaryTone::Loss
+    } else if is_positive_text(value) {
+        SummaryTone::Gain
+    } else {
+        SummaryTone::Neutral
     }
-    is_profit_label(tab, label) && is_positive_text(value)
 }
 
 pub(crate) fn tax_signed_text(raw: &str) -> String {

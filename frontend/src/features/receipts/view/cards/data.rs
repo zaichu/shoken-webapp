@@ -16,8 +16,7 @@ use super::super::amounts::{
 pub(crate) enum CardDetailValue {
     Text {
         text: String,
-        negative: bool,
-        positive: bool,
+        tone: SummaryTone,
         is_profit: bool,
     },
     CopyName {
@@ -65,10 +64,9 @@ pub(crate) fn card_detail_value(
         let raw = cells
             .get(index)
             .map_or_default(|cell| cell.text().to_string());
-        let (text, negative, positive, _) = amount_display(tab, label, &raw, amount);
+        let (text, tone, _) = amount_display(tab, label, &raw, amount);
         CardDetailValue::Text {
-            negative,
-            positive,
+            tone,
             is_profit: is_profit_label(tab, label),
             text,
         }
@@ -115,33 +113,23 @@ pub(crate) fn card_row_data(
     }
 }
 
-pub(crate) fn compact_value(details: &[CardDetail], label: &str) -> (String, bool, bool) {
+pub(crate) fn compact_value(details: &[CardDetail], label: &str) -> (String, SummaryTone) {
     details
         .iter()
         .find(|detail| detail.label == label)
         .map_or_default(|detail| match &detail.value {
-            CardDetailValue::Text {
-                text,
-                negative,
-                positive,
-                ..
-            } => (text.clone(), *negative, *positive),
-            CardDetailValue::CopyName { display, .. } => (display.clone(), false, false),
+            CardDetailValue::Text { text, tone, .. } => (text.clone(), *tone),
+            CardDetailValue::CopyName { display, .. } => (display.clone(), SummaryTone::Neutral),
         })
 }
 
-fn detail_text(details: &[CardDetail], label: &str) -> (String, bool, bool, bool) {
+fn detail_text(details: &[CardDetail], label: &str) -> (String, SummaryTone) {
     details
         .iter()
         .find(|detail| detail.label == label)
         .map_or_default(|detail| match &detail.value {
-            CardDetailValue::Text {
-                text,
-                negative,
-                positive,
-                is_profit,
-            } => (text.clone(), *negative, *positive, *is_profit),
-            CardDetailValue::CopyName { display, .. } => (display.clone(), false, false, false),
+            CardDetailValue::Text { text, tone, .. } => (text.clone(), *tone),
+            CardDetailValue::CopyName { display, .. } => (display.clone(), SummaryTone::Neutral),
         })
 }
 
@@ -152,11 +140,11 @@ pub(crate) fn receipt_detail_cells(
     let date_text = format::format_iso_date(&card.date.replace('/', "-"));
     let date_label = tab.date_label();
     if tab == ReceiptsTab::Dividend {
-        let (qty, _, _, _) = detail_text(&card.details, labels::QUANTITY);
-        let (per_share, _, _, _) = detail_text(&card.details, labels::PER_SHARE_DIVIDEND);
-        let (gross, gross_neg, gross_pos, _) = detail_text(&card.details, labels::DIVIDEND_AMOUNT);
-        let (tax, tax_neg, tax_pos, _) = detail_text(&card.details, labels::TAX);
-        let (net, net_neg, net_pos, _) = detail_text(&card.details, labels::AFTER_TAX);
+        let (qty, _) = detail_text(&card.details, labels::QUANTITY);
+        let (per_share, _) = detail_text(&card.details, labels::PER_SHARE_DIVIDEND);
+        let (gross, gross_tone) = detail_text(&card.details, labels::DIVIDEND_AMOUNT);
+        let (tax, tax_tone) = detail_text(&card.details, labels::TAX);
+        let (net, net_tone) = detail_text(&card.details, labels::AFTER_TAX);
         let left = vec![
             DetailCell::plain(date_label.to_string(), date_text),
             DetailCell::plain(labels::QUANTITY.to_string(), qty),
@@ -169,7 +157,7 @@ pub(crate) fn receipt_detail_cells(
                 sub: None,
                 sub_rate: None,
                 sub_rate_tone: SummaryTone::Neutral,
-                tone: SummaryTone::of_flags(gross_neg, gross_pos),
+                tone: gross_tone,
                 bold: false,
                 kind: AmountKind::Delta,
             },
@@ -179,18 +167,18 @@ pub(crate) fn receipt_detail_cells(
                 sub: None,
                 sub_rate: None,
                 sub_rate_tone: SummaryTone::Neutral,
-                tone: SummaryTone::of_flags(tax_neg, tax_pos),
+                tone: tax_tone,
                 bold: false,
-                kind: if tax_neg || tax_pos {
-                    AmountKind::Delta
-                } else {
+                kind: if tax_tone == SummaryTone::Neutral {
                     AmountKind::Plain
+                } else {
+                    AmountKind::Delta
                 },
             },
             DetailCell::strong(
                 labels::AFTER_TAX.to_string(),
                 net,
-                SummaryTone::of_flags(net_neg, net_pos),
+                net_tone,
                 AmountKind::Delta,
             ),
         ];
@@ -202,12 +190,12 @@ pub(crate) fn receipt_detail_cells(
         } else {
             labels::ACQUISITION_PRICE
         };
-        let (qty, _, _, _) = detail_text(&card.details, labels::QUANTITY);
-        let (amount, _, _, _) = detail_text(&card.details, amount_label);
-        let (cost, _, _, _) = detail_text(&card.details, cost_label);
-        let (pnl, pnl_neg, pnl_pos, _) = detail_text(&card.details, labels::REALIZED_PROFIT_LOSS);
-        let (tax, tax_neg, tax_pos, _) = detail_text(&card.details, labels::TAX);
-        let (net, net_neg, net_pos, _) = detail_text(&card.details, labels::AFTER_TAX);
+        let (qty, _) = detail_text(&card.details, labels::QUANTITY);
+        let (amount, _) = detail_text(&card.details, amount_label);
+        let (cost, _) = detail_text(&card.details, cost_label);
+        let (pnl, pnl_tone) = detail_text(&card.details, labels::REALIZED_PROFIT_LOSS);
+        let (tax, tax_tone) = detail_text(&card.details, labels::TAX);
+        let (net, net_tone) = detail_text(&card.details, labels::AFTER_TAX);
         let left = vec![
             DetailCell::plain(date_label.to_string(), date_text),
             DetailCell::plain(labels::QUANTITY.to_string(), qty),
@@ -221,7 +209,7 @@ pub(crate) fn receipt_detail_cells(
                 sub: None,
                 sub_rate: None,
                 sub_rate_tone: SummaryTone::Neutral,
-                tone: SummaryTone::of_flags(pnl_neg, pnl_pos),
+                tone: pnl_tone,
                 bold: false,
                 kind: AmountKind::Delta,
             },
@@ -231,18 +219,18 @@ pub(crate) fn receipt_detail_cells(
                 sub: None,
                 sub_rate: None,
                 sub_rate_tone: SummaryTone::Neutral,
-                tone: SummaryTone::of_flags(tax_neg, tax_pos),
+                tone: tax_tone,
                 bold: false,
-                kind: if tax_neg || tax_pos {
-                    AmountKind::Delta
-                } else {
+                kind: if tax_tone == SummaryTone::Neutral {
                     AmountKind::Plain
+                } else {
+                    AmountKind::Delta
                 },
             },
             DetailCell::strong(
                 labels::AFTER_TAX.to_string(),
                 net,
-                SummaryTone::of_flags(net_neg, net_pos),
+                net_tone,
                 AmountKind::Delta,
             ),
         ];
@@ -265,7 +253,7 @@ pub(crate) fn single_row_headline(cards: &[CardRowData]) -> Vec<(&'static str, S
     let [card] = cards else {
         return Vec::new();
     };
-    let (text, _, _) = compact_value(&card.details, labels::AFTER_TAX);
+    let (text, _) = compact_value(&card.details, labels::AFTER_TAX);
     if text.is_empty() {
         Vec::new()
     } else {
@@ -290,12 +278,12 @@ pub(crate) fn group_headline_summary(
         .and_then(|index| values.get(index).copied())
         .or_else(|| values.last().copied())
         .map(round_for_summary_display);
-    let (text, negative, positive, kind) = amount_display(tab, labels::AFTER_TAX, raw, amount);
+    let (text, tone, kind) = amount_display(tab, labels::AFTER_TAX, raw, amount);
     let label = tab.headline_label();
     Some(GroupSummary {
         label: label.to_string(),
         value: text,
         kind,
-        tone: SummaryTone::of_flags(negative, positive),
+        tone,
     })
 }
