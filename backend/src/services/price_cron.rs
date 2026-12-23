@@ -48,7 +48,10 @@ pub fn upstream_status_error(status: u16, body: String) -> ApiError {
     }
 }
 
-#[expect(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "JS から渡るエポックミリ秒は f64 で、整数にする手段は as しかない。範囲外は飽和させて None にする"
+)]
 pub fn scheduled_time_ms(scheduled_ms: f64) -> Option<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp_nanos(i128::from(scheduled_ms as i64) * 1_000_000).ok()
 }
@@ -126,7 +129,6 @@ pub(crate) async fn sleep_millis(ms: u64) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;

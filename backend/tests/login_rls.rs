@@ -1,4 +1,8 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 
 use backend::{
     db::{self, Bind, Db, Executor},
@@ -278,6 +282,7 @@ async fn login_rls_transaction_settings_reset() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn auth_paths_use_limited_functions() {
     let (pool, _, _, _node) = owner_pool().await;
 

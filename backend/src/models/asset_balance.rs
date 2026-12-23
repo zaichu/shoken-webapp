@@ -174,7 +174,6 @@ impl SearchParamsAccessor for AssetBalanceSearchQueryParams {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use {super::*, rust_decimal_macros::dec};
 
@@ -217,10 +216,10 @@ mod tests {
                 "security_name": "テスト株式会社",
                 "shares": 100,
                 "average_purchase_price": 1500,
-                "total_purchase_amount": 150000,
+                "total_purchase_amount": 150_000,
                 "current_price": 1600,
                 "daily_change": 10,
-                "market_value": 160000,
+                "market_value": 160_000,
                 "profit_loss_rate": 6.67,
             }))
             .is_err(),

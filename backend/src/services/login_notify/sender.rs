@@ -5,7 +5,6 @@ use futures_util::future::{self, Either};
 #[cfg(any(target_arch = "wasm32", test))]
 use std::future::Future;
 
-#[allow(async_fn_in_trait)]
 pub trait MailSender {
     fn send_raw(
         &self,
@@ -175,7 +174,6 @@ async fn send_via_gmail(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::super::message;
     use super::*;

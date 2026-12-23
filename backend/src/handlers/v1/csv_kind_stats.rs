@@ -24,7 +24,7 @@ pub async fn csv_kind_stats(
     State(state): State<AppState>,
     auth_user: AuthenticatedUser,
 ) -> Result<impl IntoResponse, ApiError> {
-    let stats =
+    let kind_stats =
         crate::services::csv::stats::collect_csv_kind_stats(&state.pool, auth_user.id()).await?;
-    Ok((StatusCode::OK, Json(stats)))
+    Ok((StatusCode::OK, Json(kind_stats)))
 }

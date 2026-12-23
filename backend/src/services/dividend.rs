@@ -19,6 +19,7 @@ use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::csv_columns;
 use shared::value::UserId;
+use std::fmt::Write;
 
 /// 配当金ドメイン
 pub struct DividendDomain;
@@ -175,7 +176,7 @@ impl DividendDomain {
         for spec in <Self as Search>::FACETS {
             let slot = Self::aggregate_slot(spec.slot);
             let expr = Self::aggregate_group_expr(spec);
-            cases.push_str(&format!("WHEN GROUPING({expr}) = 0 THEN {slot} "));
+            let _ = write!(cases, "WHEN GROUPING({expr}) = 0 THEN {slot} ");
         }
         let values: Vec<&str> = <Self as Search>::FACETS
             .iter()
@@ -515,7 +516,6 @@ fn parse_taxes(row: &CsvRowView<'_>, row_num: RowNumber) -> Result<Decimal, CsvR
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::models::csv_import::CsvPreviewResponse;
@@ -593,7 +593,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    #[should_panic(expected = "internal error: entered unreachable code")]
     fn aggregate_slot_funds_is_unreachable() {
         let _ = DividendDomain::aggregate_slot(crate::services::domain::facets::FacetSlot::Funds);
     }

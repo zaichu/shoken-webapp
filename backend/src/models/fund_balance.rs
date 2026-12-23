@@ -126,7 +126,6 @@ impl SearchParamsAccessor for FundBalanceSearchQueryParams {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;

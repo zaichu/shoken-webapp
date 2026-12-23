@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use backend::services::csv::pipeline::CsvImport;
 use backend::test_constants::POSTGRES_TAG;
 use backend::{
@@ -139,6 +137,7 @@ async fn csv_import_history_rls_isolates_restricted_role() {
 /// 権限を絞ったロールでは利用者ごとに分離される
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn audit_tables_rls_isolates_restricted_role() {
     let node = Postgres::default()
         .with_tag(POSTGRES_TAG)
@@ -330,6 +329,7 @@ async fn audit_tables_rls_isolates_restricted_role() {
 /// 権限を絞ったロールでは利用者ごとに分離される
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn trading_tables_rls_isolates_restricted_role() {
     let node = Postgres::default()
         .with_tag(POSTGRES_TAG)
@@ -784,6 +784,7 @@ async fn trading_tables_rls_isolates_restricted_role() {
 /// (接続に残る空文字のプレースホルダは利用者の値ではなく、比較では不一致になる)
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn rls_set_local_wiring_scopes_authenticated_paths() {
     use backend::services::login_event::admin::record_view as record_admin_view;
 
@@ -1139,6 +1140,7 @@ async fn rls_set_local_wiring_scopes_authenticated_paths() {
 /// 権限を絞ったロールでは利用者ごとに分離される
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn sessions_users_rls_isolates_restricted_role() {
     let node = Postgres::default()
         .with_tag(POSTGRES_TAG)
@@ -1389,6 +1391,7 @@ async fn sessions_users_rls_isolates_restricted_role() {
 /// 本人表への読み書きと共有表・ビューへの読み取りだけを持ち、所有者は所属により切り替えできる
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn app_restricted_role_has_least_privilege() {
     async fn restricted_tx_with_user(pool: &Db, user: UserId) -> backend::db::Tx {
         let mut tx = pool.begin().await.expect("tx 開始に失敗");
@@ -1786,6 +1789,7 @@ async fn app_restricted_role_has_least_privilege() {
 /// 回転は設定と違う利用者 ID では失敗する
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn stage5b_definer_functions_and_app_enter() {
     let node = Postgres::default()
         .with_tag(POSTGRES_TAG)
@@ -2236,6 +2240,7 @@ async fn stage5b_definer_functions_and_app_enter() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn rls_5c_writes_via_app_enter() {
     async fn count_where(pool: &Db, table: &str, user: UserId) -> i64 {
         let sql = match table {
@@ -2673,11 +2678,11 @@ async fn operation_log_services_record_list_and_prune() {
     .await
     .expect("worker から掃除関数を実行");
     assert_eq!(pruned, 1);
-    assert!(
+    assert_eq!(
         backend::services::operation_log::list(&pool, user, 10, 0)
             .await
-            .expect("掃除後一覧")
-            .is_empty()
+            .expect("掃除後一覧"),
+        Vec::new()
     );
 }
 

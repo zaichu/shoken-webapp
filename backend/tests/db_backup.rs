@@ -1,5 +1,9 @@
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 #![cfg(target_os = "linux")]
-#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use backend::db::{self, Bind, Db, Executor, run_migrations};
 use shared::value::UserId;
@@ -316,6 +320,7 @@ fn decrypted_plaintext(encrypted: &Path, identity: &Path, workdir: &Workdir) -> 
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres containers"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn backup_roundtrip_keeps_all_table_counts() {
     require_pg_dump_17();
     let workdir = Workdir::new();
@@ -449,6 +454,7 @@ async fn backup_roundtrip_keeps_all_table_counts() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres containers"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn migration_role_runs_all_migrations_and_force_rls_is_verified_separately() {
     let node = Postgres::default().with_tag("17").start().await.unwrap();
     let port = node.get_host_port_ipv4(5432).await.unwrap();
@@ -659,8 +665,11 @@ async fn missing_recipient_fails_without_plaintext() {
     assert!(!out.exists(), "失敗したのに出力が残っています");
     for entry in fs::read_dir(&workdir.path).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        let is_sql = std::path::Path::new(&name)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("sql"));
         assert!(
-            !name.ends_with(".sql") && !name.ends_with(".sql.gz"),
+            !is_sql && !name.ends_with(".sql.gz"),
             "平文の dump が残っています: {name}"
         );
     }

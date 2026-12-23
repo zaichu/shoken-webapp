@@ -1,3 +1,11 @@
+#![cfg_attr(
+    feature = "utoipa",
+    expect(
+        clippy::option_if_let_else,
+        reason = "PaginatedSearchResponse の ToSchema の derive が生成する総称型のコードで誤検知し、derive の生成物は型の属性では止められない"
+    )
+)]
+
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{fmt::Display, str::FromStr};
 

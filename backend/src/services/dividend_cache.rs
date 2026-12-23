@@ -89,33 +89,7 @@ pub async fn get_batch(
         }
     }
 
-    if !refresh_codes.is_empty() {
-        if jquants_client.is_some() {
-            enqueue_refresh(pool, &refresh_codes).await?;
-            cache_info!(
-                "配当キャッシュ要求: requested={}, cached={}, pending={}, ok={}, error={}, none={}, refresh={}, enqueue=true",
-                requested,
-                cached,
-                pending,
-                ok,
-                error,
-                none,
-                refresh_codes.len(),
-            );
-        } else {
-            cache_warn!("JQUANTS_API_KEY が未設定のため更新キュー投入をスキップ");
-            cache_info!(
-                "配当キャッシュ要求: requested={}, cached={}, pending={}, ok={}, error={}, none={}, refresh={}, enqueue=false",
-                requested,
-                cached,
-                pending,
-                ok,
-                error,
-                none,
-                refresh_codes.len()
-            );
-        }
-    } else {
+    if refresh_codes.is_empty() {
         cache_info!(
             "配当キャッシュ要求: requested={}, cached={}, pending={}, ok={}, error={}, none={}, refresh=0, enqueue=false",
             requested,
@@ -124,6 +98,30 @@ pub async fn get_batch(
             ok,
             error,
             none
+        );
+    } else if jquants_client.is_some() {
+        enqueue_refresh(pool, &refresh_codes).await?;
+        cache_info!(
+            "配当キャッシュ要求: requested={}, cached={}, pending={}, ok={}, error={}, none={}, refresh={}, enqueue=true",
+            requested,
+            cached,
+            pending,
+            ok,
+            error,
+            none,
+            refresh_codes.len(),
+        );
+    } else {
+        cache_warn!("JQUANTS_API_KEY が未設定のため更新キュー投入をスキップ");
+        cache_info!(
+            "配当キャッシュ要求: requested={}, cached={}, pending={}, ok={}, error={}, none={}, refresh={}, enqueue=false",
+            requested,
+            cached,
+            pending,
+            ok,
+            error,
+            none,
+            refresh_codes.len()
         );
     }
 
@@ -156,7 +154,7 @@ async fn fetch_cached_items(
 
     // DB からキャッシュを一括取得（ANY がDB側で重複を除く）
     let cached = crate::db::query_as::<DividendCache>(
-        r#"
+        r"
         SELECT security_code, dividend_per_share, status,
                fetched_at, stale_at, provider, created_at, updated_at,
                result_dividend_2q, result_dividend_fy,
@@ -164,7 +162,7 @@ async fn fetch_cached_items(
                next_forecast_dividend_2q, next_forecast_dividend_fy
         FROM dividend_per_share_cache
         WHERE security_code = ANY($1)
-        "#,
+        ",
         vec![Bind::from(codes.to_vec())],
     )
     .fetch_all(pool)
@@ -190,7 +188,7 @@ pub async fn drain_refresh_queue(
 ) -> Result<usize, ApiError> {
     // 予想改定を早く拾うため、取得成功時だけ保存済み TTL に上限をかける。
     let codes: Vec<SecurityCode> = crate::db::query(
-        r#"
+        r"
         SELECT security_code
         FROM (
             SELECT security_code, status, updated_at,
@@ -203,7 +201,7 @@ pub async fn drain_refresh_queue(
         WHERE status = 'pending' OR refresh_at IS NULL OR refresh_at < NOW()
         ORDER BY refresh_at ASC NULLS FIRST, updated_at ASC
         LIMIT $1
-        "#,
+        ",
         vec![
             Bind::from(MAX_DRAIN_CODES_PER_RUN),
             Bind::from(logic::FORECAST_TTL_SECS),
@@ -272,9 +270,8 @@ pub async fn drain_refresh_queue(
     Ok(attempted)
 }
 
-#[expect(clippy::needless_lifetimes)]
-fn build_batch_items<'a>(
-    codes: &'a [SecurityCode],
+fn build_batch_items(
+    codes: &[SecurityCode],
     cache_map: &std::collections::HashMap<&str, &DividendCache>,
     now: OffsetDateTime,
 ) -> (Vec<DividendPerShareItem>, Vec<SecurityCode>) {
@@ -371,7 +368,6 @@ async fn push_rate_control_cooldown(pool: &Db) -> Result<(), ApiError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use time::Duration;
@@ -407,7 +403,7 @@ mod tests {
     }
 
     fn fixed_now() -> time::OffsetDateTime {
-        OffsetDateTime::from_unix_timestamp(1704844800).expect("固定時刻の生成に失敗")
+        OffsetDateTime::from_unix_timestamp(1_704_844_800).expect("固定時刻の生成に失敗")
     }
 
     fn code(s: &str) -> SecurityCode {

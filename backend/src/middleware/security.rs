@@ -139,7 +139,6 @@ pub async fn validate_origin(
     }
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use axum::{Router, middleware, routing::post};
@@ -183,6 +182,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
     async fn test_validate_origin() {
         for (input, expected) in [
             (

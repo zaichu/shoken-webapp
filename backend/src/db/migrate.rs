@@ -214,7 +214,7 @@ fn migrations() -> Result<Vec<Migration>, String> {
 
 /// sqlx と同じ lock ID: `0x3d32ad9e * CRC32_ISO_HDLC(db名)`
 const fn lock_id(database: &str) -> i64 {
-    0x3d32ad9e_i64.wrapping_mul(
+    0x3d32_ad9e_i64.wrapping_mul(
         crc::Crc::<u32>::new(&crc::CRC_32_ISO_HDLC).checksum(database.as_bytes()) as i64,
     )
 }
@@ -583,9 +583,14 @@ async fn insert_migration_tx(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use std::collections::HashMap;
+
+    #[test]
+    fn lock_id_matches_sqlx_formula() {
+        assert_eq!(super::lock_id("postgres"), 368_907_709_894_077_238);
+        assert_eq!(super::lock_id("shoken"), 7_667_245_235_212_750);
+    }
 
     fn archive_checksums() -> Vec<(i64, Vec<u8>)> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations/archive");
@@ -740,7 +745,11 @@ mod tests {
                     .to_string_lossy()
                     .into_owned()
             })
-            .filter(|name| name.ends_with(".sql"))
+            .filter(|name| {
+                std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("sql"))
+            })
             .collect();
         files.sort();
         let registered: Vec<String> = super::MIGRATION_FILES

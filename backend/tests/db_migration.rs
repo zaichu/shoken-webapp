@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use axum::{
     body::{Body, to_bytes},
     http::{Method, Request, StatusCode, header::ACCESS_CONTROL_ALLOW_ORIGIN},
@@ -40,13 +38,13 @@ async fn db_integration_with_docker_and_migrations() {
         .expect("Failed to run migrations");
 
     db::query(
-        r#"
+        r"
         INSERT INTO stock
           (date, code, name, market_category, industry_category_33,
            industry_category_17, size_category)
         VALUES
           ($1, $2, $3, $4, $5, $6, $7)
-        "#,
+        ",
         vec![
             Bind::from(
                 Date::from_calendar_date(2025, time::Month::try_from(3).unwrap(), 24).unwrap(),

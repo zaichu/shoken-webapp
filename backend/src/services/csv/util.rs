@@ -385,9 +385,9 @@ pub fn parse_tax_total_or_parts(
         + parse_optional_number(row, domestic_col, row_num)?)
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use shared::{csv_columns, normalize::normalize_security_name, tax::compute_taxes};
+    use std::fmt::Write;
     use {super::*, rust_decimal_macros::dec};
     fn time_n(label: &str, n: usize, mut f: impl FnMut()) {
         let start = std::time::Instant::now();
@@ -427,6 +427,7 @@ mod tests {
         }
     }
     #[test]
+    #[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
     fn test_parse_utilities() {
         use encoding_rs::SHIFT_JIS;
 
@@ -703,12 +704,14 @@ mod tests {
         let csv_utf8: String = {
             let mut s = String::from("日付,銘柄コード,金額\n");
             for i in 0..ROWS {
-                s.push_str(&format!(
-                    "2024/{:02}/{:02},9931,{}\n",
+                writeln!(
+                    s,
+                    "2024/{:02}/{:02},9931,{}",
                     (i % 12) + 1,
                     (i % 28) + 1,
                     i * 100
-                ));
+                )
+                .unwrap();
             }
             s
         };
@@ -793,9 +796,8 @@ mod tests {
                 unsigned.to_string()
             };
             let input = match (negative, with_parens) {
-                (true, true) => format!("({body})"),
+                (_, true) => format!("({body})"),
                 (true, false) => format!("-{body}"),
-                (false, true) => format!("({body})"),
                 (false, false) => body,
             };
             let expected = match (negative, with_parens) {

@@ -1,6 +1,12 @@
 #![cfg(target_os = "linux")]
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(clippy::literal_string_with_formatting_args)]
+#![expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "bash スクリプトの ${変数} をそのまま文字列に書く"
+)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -12,6 +18,7 @@ struct Sandbox {
 }
 
 impl Sandbox {
+    #[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!("shoken-local-{}", uuid::Uuid::new_v4()));
         for directory in ["scripts", "backend", "frontend", "bin"] {

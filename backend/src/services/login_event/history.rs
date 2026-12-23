@@ -133,7 +133,6 @@ pub async fn prune_login_events(pool: &Db) -> Result<u64, ApiError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

@@ -1,6 +1,6 @@
 //! cron 実行の処理時間ログの形式と計測。ログに出すのは処理名・件数・経過 ms だけ。
 
-use time::OffsetDateTime;
+use crate::services::price_cron;
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[path = "services/dormant_user.rs"]
@@ -53,10 +53,8 @@ pub fn format_cron_noop(elapsed_ms: u64) -> String {
 }
 
 /// 接続ロールと共有表の RLS 状態を毎分出すと多いため、10 分に 1 回だけ出す
-#[expect(clippy::cast_possible_truncation)]
 pub fn should_log_db_access_at(scheduled_ms: f64) -> bool {
-    OffsetDateTime::from_unix_timestamp_nanos(scheduled_ms as i128 * 1_000_000)
-        .is_ok_and(|t| t.minute().is_multiple_of(10))
+    price_cron::scheduled_time_ms(scheduled_ms).is_some_and(|t| t.minute().is_multiple_of(10))
 }
 
 /// 接続ロール・共有表の RLS・限定書き込み関数の所有者・event trigger を 1 行ずつ返す。
@@ -237,7 +235,6 @@ impl ElapsedTimer {
 pub type CronTimer = ElapsedTimer;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -285,7 +282,7 @@ mod tests {
             "cron stock_price: 0件 0ms"
         );
         assert_eq!(
-            format_cron_step(CronStep::StockMaster, 10000, 123456),
+            format_cron_step(CronStep::StockMaster, 10000, 123_456),
             "cron stock_master: 10000件 123456ms"
         );
     }
@@ -329,7 +326,10 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "テストの時刻を JS と同じ f64 のエポックミリ秒で渡す。2^53 未満なので値は変わらない"
+    )]
     fn db_access_log_runs_every_ten_minutes() {
         let at = |h: u32, m: u32| {
             time::Date::from_calendar_date(2026, time::Month::try_from(11).unwrap(), 17)

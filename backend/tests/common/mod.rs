@@ -1,5 +1,9 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-#![allow(dead_code)]
+#![expect(dead_code, reason = "各テストクレートは共通の補助関数の一部だけを使う")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 
 use axum::{
     body::Body,
@@ -109,8 +113,10 @@ pub async fn master_refresh_gate(pool: &Db) -> Option<time::OffsetDateTime> {
     .unwrap()
 }
 
-// epoch ミリ秒は f64 でも 2^53 未満では正確に表せるため精度は落ちない
-#[expect(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "JS と同じ f64 のエポックミリ秒を作る。2^53 未満なので値は変わらない"
+)]
 pub fn scheduled_now_ms() -> f64 {
     OffsetDateTime::now_utc().unix_timestamp_nanos() as f64 / 1_000_000.0
 }
@@ -483,7 +489,10 @@ pub async fn listed_price_and_change(
 
 /// fund_balances に1行だけ足す。price_as_of(CSV の基準価額が指す日)と created_at を固定できる
 /// ため、「更新待ち」や共有値の鮮度判定を実行時刻に依らず確かめられる
-#[expect(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "fund_balances の1行の列をそのまま引数で受け取るテスト用の補助"
+)]
 pub async fn insert_fund_row(
     pool: &Db,
     user_id: UserId,
@@ -623,7 +632,7 @@ pub fn csv_kind_timestamp(
 
 pub async fn stock_price_targets(pool: &Db) -> Vec<String> {
     db::query(
-        r#"
+        r"
         SELECT ab.security_code
         FROM asset_balances ab
         LEFT JOIN security_prices sp ON sp.security_code = ab.security_code
@@ -631,7 +640,7 @@ pub async fn stock_price_targets(pool: &Db) -> Vec<String> {
         HAVING BOOL_OR(sp.price_as_of IS NULL) OR MIN(sp.price_as_of) < CURRENT_DATE
         ORDER BY MIN(sp.updated_at) ASC NULLS FIRST
         LIMIT 15
-        "#,
+        ",
         vec![],
     )
     .fetch_all::<(String,), _>(pool)
@@ -644,7 +653,7 @@ pub async fn stock_price_targets(pool: &Db) -> Vec<String> {
 
 pub async fn fund_price_targets(pool: &Db) -> Vec<String> {
     db::query(
-        r#"
+        r"
         SELECT fc.association_fund_cd
         FROM fund_balances fb
         JOIN fund_codes fc ON fc.normalized_name = fb.normalized_fund_name
@@ -653,7 +662,7 @@ pub async fn fund_price_targets(pool: &Db) -> Vec<String> {
         HAVING BOOL_OR(fp.price_as_of IS NULL) OR MIN(fp.price_as_of) < CURRENT_DATE
         ORDER BY MIN(fp.updated_at) ASC NULLS FIRST
         LIMIT 30
-        "#,
+        ",
         vec![],
     )
     .fetch_all::<(String,), _>(pool)
@@ -698,7 +707,7 @@ pub async fn fund_price_targets_limited(pool: &Db) -> Vec<String> {
 
 pub async fn stock_price_targets_as(pool: &Db, user_id: UserId) -> Vec<String> {
     db::query(
-        r#"
+        r"
         SELECT ab.security_code
         FROM asset_balances ab
         LEFT JOIN security_prices sp ON sp.security_code = ab.security_code
@@ -706,7 +715,7 @@ pub async fn stock_price_targets_as(pool: &Db, user_id: UserId) -> Vec<String> {
         HAVING BOOL_OR(sp.price_as_of IS NULL) OR MIN(sp.price_as_of) < CURRENT_DATE
         ORDER BY MIN(sp.updated_at) ASC NULLS FIRST
         LIMIT 15
-        "#,
+        ",
         vec![],
     )
     .fetch_all_with_user(pool, user_id)
@@ -719,7 +728,7 @@ pub async fn stock_price_targets_as(pool: &Db, user_id: UserId) -> Vec<String> {
 
 pub async fn fund_price_targets_as(pool: &Db, user_id: UserId) -> Vec<String> {
     db::query(
-        r#"
+        r"
         SELECT fc.association_fund_cd
         FROM fund_balances fb
         JOIN fund_codes fc ON fc.normalized_name = fb.normalized_fund_name
@@ -728,7 +737,7 @@ pub async fn fund_price_targets_as(pool: &Db, user_id: UserId) -> Vec<String> {
         HAVING BOOL_OR(fp.price_as_of IS NULL) OR MIN(fp.price_as_of) < CURRENT_DATE
         ORDER BY MIN(fp.updated_at) ASC NULLS FIRST
         LIMIT 30
-        "#,
+        ",
         vec![],
     )
     .fetch_all_with_user(pool, user_id)

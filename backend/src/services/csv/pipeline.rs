@@ -323,10 +323,10 @@ pub trait CsvImport: Send + Sync + 'static {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use shared::csv_columns;
+    use std::fmt::Write;
 
     const BASIC_CONFIG: CsvParserConfig = CsvParserConfig {
         exclude_row_fn: None,
@@ -502,7 +502,7 @@ mod tests {
     fn test_parse_csv_row_limit_boundary() {
         let mut csv = String::from("name\n");
         for i in 0..config::MAX_CSV_ROWS {
-            csv.push_str(&format!("a{i}\n"));
+            writeln!(csv, "a{i}").unwrap();
         }
         assert_eq!(
             parse_csv_with_config(csv.as_bytes(), &BASIC_CONFIG)

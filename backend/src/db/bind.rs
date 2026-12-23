@@ -217,7 +217,6 @@ impl From<shared::dividend_per_share::DividendCacheStatus> for Bind {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use shared::dividend_per_share::DividendCacheStatus;
@@ -244,7 +243,7 @@ mod tests {
             Bind::from(OffsetDateTime::now_utc()).declared_type(),
             Type::TIMESTAMPTZ
         );
-        let timestamp = Bind::from(OffsetDateTime::from_unix_timestamp(1705281825).unwrap());
+        let timestamp = Bind::from(OffsetDateTime::from_unix_timestamp(1_705_281_825).unwrap());
         assert_eq!(timestamp.declared_type(), Type::TIMESTAMPTZ);
         let date = Bind::from(
             Date::from_calendar_date(2024, time::Month::try_from(1).unwrap(), 15).unwrap(),

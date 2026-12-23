@@ -2,6 +2,8 @@
 //! `login_notify` の標準 Base64 と PKCE 用 base64url、`google_common` の
 //! 手書きパーセントエンコードをここに集約し、呼び出し側は薄い参照だけにする。
 
+use std::fmt::Write;
+
 const STANDARD_TABLE: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const URL_SAFE_TABLE: &[u8; 64] =
@@ -52,8 +54,7 @@ pub fn url_encode(value: &str) -> String {
                 out.push(b as char);
             }
             _ => {
-                out.push('%');
-                out.push_str(&format!("{b:02X}"));
+                let _ = write!(out, "%{b:02X}");
             }
         }
     }
@@ -61,7 +62,6 @@ pub fn url_encode(value: &str) -> String {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

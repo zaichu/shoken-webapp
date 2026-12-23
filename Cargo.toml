@@ -3,6 +3,50 @@ members = ["backend", "shared"]
 exclude = ["frontend"]
 resolver = "3"
 
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+doc_markdown = "allow"
+must_use_candidate = "allow"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+mod_module_files = "warn"
+use_self = "warn"
+missing_const_for_fn = "warn"
+manual_let_else = "warn"
+manual_is_variant_and = "warn"
+option_if_let_else = "warn"
+semicolon_if_nothing_returned = "warn"
+items_after_statements = "warn"
+unnested_or_patterns = "warn"
+ignored_unit_patterns = "warn"
+useless_let_if_seq = "warn"
+single_match_else = "warn"
+uninlined_format_args = "warn"
+literal_string_with_formatting_args = "warn"
+string_lit_as_bytes = "warn"
+map_unwrap_or = "warn"
+redundant_closure_for_method_calls = "warn"
+manual_string_new = "warn"
+explicit_iter_loop = "warn"
+needless_collect = "warn"
+format_collect = "warn"
+or_fun_call = "warn"
+cast_lossless = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+cast_precision_loss = "warn"
+needless_pass_by_value = "warn"
+unused_async = "warn"
+unused_async_trait_impl = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+
+[workspace.lints.cargo]
+unused_dependencies = "warn"
+
 # 開発ビルドはパニック時の行番号が読める範囲までデバッグ情報を残し、target を小さく保つ
 [profile.dev]
 debug = "line-tables-only"

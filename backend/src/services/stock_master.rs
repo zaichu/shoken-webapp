@@ -4,6 +4,7 @@
 use crate::db::{Bind, Db};
 use crate::errors::ApiError;
 use crate::services::jquants::{EquitiesMasterResponse, JQuantsClient};
+use crate::services::price_cron;
 use std::collections::HashSet;
 use time::{Date, OffsetDateTime};
 
@@ -156,14 +157,6 @@ async fn postpone_refresh_slot(pool: &Db) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// `scheduled_ms`(UTC エポックミリ秒)から UTC 時刻を得る。
-/// `OffsetDateTime::now_utc()` には依存しない(テスト可能なように scheduled イベント時刻のみを使う)
-// JS からのミリ秒は f64 のため切り捨て・飽和する。範囲外は None になる
-#[expect(clippy::cast_possible_truncation)]
-fn scheduled_time(scheduled_ms: f64) -> Option<OffsetDateTime> {
-    OffsetDateTime::from_unix_timestamp_nanos(i128::from(scheduled_ms as i64) * 1_000_000).ok()
-}
-
 /// market_data_provider_rate_control の行(次に更新してよい時刻)で更新要否を判定し、
 /// 枠を取れた回だけ stock を全置換する。stock が空の初回は枠の行が無いため投入される。
 /// 失敗時は次回を1時間後に遅らせる。戻り値は `Some(投入件数)`、スキップ時は `None`
@@ -172,7 +165,7 @@ pub async fn maybe_refresh(
     client: &JQuantsClient,
     scheduled_ms: f64,
 ) -> Result<Option<usize>, ApiError> {
-    let Some(now) = scheduled_time(scheduled_ms) else {
+    let Some(now) = price_cron::scheduled_time_ms(scheduled_ms) else {
         return Ok(None);
     };
     let next_available_at = refresh_gate_next_available_at(pool).await?;
@@ -206,7 +199,6 @@ pub async fn maybe_refresh(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::services::jquants::EquitiesMasterData;
@@ -305,12 +297,12 @@ mod tests {
                 .all(|v| v.as_deref() == Some("情報・通信業"))
         );
         let empty = columns(&[]);
-        assert!(empty.dates.is_empty());
-        assert!(empty.codes.is_empty());
+        assert_eq!(empty.dates, Vec::<Date>::new());
+        assert_eq!(empty.codes, Vec::<String>::new());
     }
 
     fn fixed_now() -> OffsetDateTime {
-        OffsetDateTime::from_unix_timestamp(1792324800).expect("固定時刻の生成に失敗")
+        OffsetDateTime::from_unix_timestamp(1_792_324_800).expect("固定時刻の生成に失敗")
     }
 
     #[test]
@@ -333,17 +325,5 @@ mod tests {
         // ちょうど・過去は実行する
         assert!(should_refresh(Some(now), now));
         assert!(should_refresh(Some(now - time::Duration::seconds(1)), now));
-    }
-
-    #[test]
-    fn test_scheduled_time_boundary_floats() {
-        // 範囲外の f64 は飽和する。NaN は 0（epoch）に飽和する
-        assert_eq!(
-            scheduled_time(f64::NAN),
-            OffsetDateTime::from_unix_timestamp_nanos(0).ok()
-        );
-        assert_eq!(scheduled_time(f64::INFINITY), None);
-        assert_eq!(scheduled_time(f64::NEG_INFINITY), None);
-        assert!(scheduled_time(-1.0).is_some());
     }
 }

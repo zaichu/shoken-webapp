@@ -342,7 +342,6 @@ pub fn should_fund_refresh_at(scheduled_ms: f64) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;
@@ -564,9 +563,11 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "テストの時刻を JS と同じ f64 のエポックミリ秒で渡す。2^53 未満なので値は変わらない"
+    )]
     fn test_should_fund_refresh_at_runs_at_jst_20_and_23() {
-        // epoch ミリ秒は f64 でも 2^53 未満では正確に表せるため精度は落ちない
         let ms = |y: i32, mo: u32, d: u32, h: u32, mi: u32| {
             (Date::from_calendar_date(
                 y,
@@ -591,7 +592,10 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "テストの時刻を JS と同じ f64 のエポックミリ秒で渡す。2^53 未満なので値は変わらない"
+    )]
     fn test_should_fund_refresh_at_boundary_floats() {
         // 範囲外の f64 は飽和して None→false になり、小数は切り捨てられる
         assert!(!should_fund_refresh_at(f64::NAN));

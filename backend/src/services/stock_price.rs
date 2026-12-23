@@ -202,7 +202,6 @@ pub async fn apply_close_price(
 /// 1つ前の平日を返す（土日・月曜は直前の金曜。祝日は扱わない）
 fn prev_weekday(date: Date) -> Date {
     date - time::Duration::days(match date.weekday() {
-        Weekday::Saturday => 1,
         Weekday::Sunday => 2,
         Weekday::Monday => 3,
         _ => 1,
@@ -300,7 +299,6 @@ pub fn should_refresh_at(scheduled_ms: f64) -> bool {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use rust_decimal_macros::dec;
@@ -321,7 +319,7 @@ mod tests {
     }
 
     // 2024-01-16 09:00 JST = 2024-01-16 00:00 UTC
-    const T20240116: i64 = 1705363200;
+    const T20240116: i64 = 1_705_363_200;
     const T20240117: i64 = T20240116 + 86400;
     const T20240118: i64 = T20240116 + 86400 * 2;
     const T20240119: i64 = T20240116 + 86400 * 3;
@@ -558,9 +556,11 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "テストの時刻を JS と同じ f64 のエポックミリ秒で渡す。2^53 未満なので値は変わらない"
+    )]
     fn test_should_refresh_at_runs_every_five_minutes() {
-        // epoch ミリ秒は f64 でも 2^53 未満では正確に表せるため精度は落ちない
         let ms = |h: u32, m: u32, s: u32| {
             Date::from_calendar_date(2026, time::Month::try_from(10).unwrap(), 14)
                 .unwrap()
