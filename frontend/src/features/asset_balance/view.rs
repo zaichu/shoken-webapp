@@ -16,6 +16,7 @@ mod search_bar;
 mod sort_header;
 mod stock_tab;
 mod summary;
+mod tab_frame;
 
 #[cfg(test)]
 #[path = "view/tests/suite.rs"]
@@ -32,10 +33,10 @@ use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::csv;
 use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
-use crate::features::asset_balance::store::{BalanceSlot, DataOps, FundSlot};
+use crate::features::asset_balance::store::{BalanceSlot, DataOps, FundSlot, LoadedSlotValue};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
-use crate::session::SessionStore;
+use crate::session::{Generation, SessionStore};
 use crate::ui::asset_balance::{
     AssetPageLinks, AssetWorkspaceError, AssetWorkspacePartialError, AssetWorkspaceWarning,
 };
@@ -67,6 +68,24 @@ struct KindContent {
 }
 
 impl KindContent {
+    fn new(session: SessionStore, state: &AssetBalanceState) -> Self {
+        Self {
+            session,
+            balances: state.balances,
+            funds: state.funds,
+            search: state.search,
+            counts: std::array::from_fn(|_| RwSignal::new((0usize, 0usize))),
+            kinds: std::array::from_fn(|index| RwSignal::new(AssetKind::ALL[index])),
+            sort_key: state.sort_key,
+            sort_order: state.sort_order,
+            fund_sort_key: state.fund_sort_key,
+            fund_sort_order: state.fund_sort_order,
+            dividends: state.dividends,
+            lookup: state.lookup,
+            data_ops: state.data_ops,
+        }
+    }
+
     fn reload(self) {
         if self.session.user.get_untracked().is_none() {
             return;
@@ -264,16 +283,15 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     }
 }
 
-#[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub fn AssetBalancePage() -> impl IntoView {
-    let session = session::use_session();
-    let busy_session = session;
-    let rail_session = session;
-    let state = use_asset_balance_state(session);
+/// 今の世代で読み込めた一覧の総件数
+fn loaded_total<T, S>(slot: &LoadedSlotValue<T, S>, generation: Generation) -> Option<usize> {
+    slot.as_ref()
+        .filter(|(cached, _)| *cached == generation)
+        .and_then(|(_, result)| result.as_ref().ok())
+        .map(|loaded| loaded.total)
+}
+
+fn apply_url_kind(state: &AssetBalanceState) {
     // URL の `?tab=` が有効なら既定(すべて)より優先する(再読み込み・共有・戻る/進む用)。
     // URL 指定でタブが変わるときは通常の切替と同じく選択条件だけ消す
     if let Some(kind) = fund::AssetKind::url_kind() {
@@ -290,27 +308,77 @@ pub fn AssetBalancePage() -> impl IntoView {
             .update(|search| *search = fund::text_only_search(search));
         state.kind.set(AssetKind::All);
     }
-    let balances = state.balances;
-    let funds = state.funds;
-    let dividends = state.dividends;
-    let lookup = state.lookup;
-    let search = state.search;
-    let data_ops = state.data_ops;
-    let busy_ops = data_ops;
+}
+
+/// 読み込み済みの一覧を、ページを開いたときに取り直す
+fn refresh_loaded_lists(session: SessionStore, state: &AssetBalanceState) {
+    let generation = session.generation.get_untracked();
+    if session.user.get_untracked().is_some()
+        && store::has_current_balances(&state.balances.get_untracked(), generation)
+        && !state
+            .data_ops
+            .with_untracked(super::store::DataOps::list_fetch_in_flight)
+    {
+        state.reload_lists(session, true, true);
+    }
+}
+
+/// 本文の上に出す知らせ。それぞれ別々に更新する
+#[component]
+fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> impl IntoView {
+    view! {
+        {move || {
+            state
+                .data_ops
+                .with(|ops| ops.refresh_error.clone())
+                .map(|message| {
+                    view! { <AssetWorkspaceError message=message /> }
+                })
+        }}
+        {move || {
+            state
+                .data_ops
+                .with(|ops| ops.dividend_failed)
+                .then(|| {
+                    view! { <AssetWorkspacePartialError /> }
+                })
+        }}
+        {move || {
+            let generation = session.generation.get();
+            state
+                .balances
+                .with(|slot| csv::resolve_asset_balance(generation, slot))
+                .and_then(|view| view.warning)
+                .map(|message| {
+                    view! {
+                        <AssetWorkspaceWarning message=message testid="truncated-list-warning" />
+                    }
+                })
+        }}
+        {move || {
+            let generation = session.generation.get();
+            state
+                .funds
+                .with(|slot| csv::resolve_fund_balance(generation, slot))
+                .and_then(|view| view.warning)
+                .map(|message| {
+                    view! {
+                        <AssetWorkspaceWarning message=message testid="fund-truncated-list-warning" />
+                    }
+                })
+        }}
+    }
+}
+
+#[component]
+pub fn AssetBalancePage() -> impl IntoView {
+    let session = session::use_session();
+    let state = use_asset_balance_state(session);
+    apply_url_kind(&state);
     let tab_counts = Memo::new(move |_| {
         let generation = session.generation.get();
-        let stock = balances.with(|slot| {
-            slot.as_ref()
-                .filter(|(cached, _)| *cached == generation)
-                .and_then(|(_, result)| result.as_ref().ok())
-                .map(|loaded| loaded.total)
-        });
-        let fund = funds.with(|slot| {
-            slot.as_ref()
-                .filter(|(cached, _)| *cached == generation)
-                .and_then(|(_, result)| result.as_ref().ok())
-                .map(|loaded| loaded.total)
-        });
+        let stock = state.balances.with(|slot| loaded_total(slot, generation));
+        let fund = state.funds.with(|slot| loaded_total(slot, generation));
         fund::tab_totals(stock, fund)
     });
     let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
@@ -321,21 +389,7 @@ pub fn AssetBalancePage() -> impl IntoView {
             kind.sync_kind_url();
         }),
     );
-    let content = KindContent {
-        session,
-        balances,
-        funds,
-        search,
-        counts: std::array::from_fn(|_| RwSignal::new((0usize, 0usize))),
-        kinds: std::array::from_fn(|index| RwSignal::new(AssetKind::ALL[index])),
-        sort_key: state.sort_key,
-        sort_order: state.sort_order,
-        fund_sort_key: state.fund_sort_key,
-        fund_sort_order: state.fund_sort_order,
-        dividends,
-        lookup,
-        data_ops,
-    };
+    let content = KindContent::new(session, &state);
     // 口座・コースの選択肢はタブごとに語彙が違うため、切替時は選択条件だけ消す
     // (テキストは全タブ共通で引き継ぐ)
     let prev_kind = RwSignal::new(state.kind.get_untracked());
@@ -345,26 +399,11 @@ pub fn AssetBalancePage() -> impl IntoView {
             return;
         }
         prev_kind.set(next);
-        search.update(|search| *search = fund::text_only_search(search));
+        state
+            .search
+            .update(|search| *search = fund::text_only_search(search));
     });
-    // タブ行をページレベルで描く
-    if session.user.get_untracked().is_some()
-        && store::has_current_balances(
-            &balances.get_untracked(),
-            session.generation.get_untracked(),
-        )
-        && !data_ops.with_untracked(super::store::DataOps::list_fetch_in_flight)
-    {
-        store::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            balances,
-            dividends,
-            lookup,
-            data_ops,
-        );
-        store::load_fund_balances(session, session.generation.get_untracked(), funds, data_ops);
-    }
+    refresh_loaded_lists(session, &state);
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {
@@ -389,12 +428,13 @@ pub fn AssetBalancePage() -> impl IntoView {
             class="flex flex-1 flex-col min-h-0 lg:flex-none"
             data-testid="assetbalance-workspace"
             aria-busy=move || {
-                if !busy_session.loaded.get()
-                    || busy_ops.with(|ops| !ops.inflight.is_empty())
-                    || (busy_session.user.get().is_some()
-                        && balances
+                if !session.loaded.get()
+                    || state.data_ops.with(|ops| !ops.inflight.is_empty())
+                    || (session.user.get().is_some()
+                        && state
+                            .balances
                             .get()
-                            .is_none_or(|(cached, _)| cached != busy_session.generation.get())) {
+                            .is_none_or(|(cached, _)| cached != session.generation.get())) {
                     "true"
                 } else {
                     "false"
@@ -415,48 +455,7 @@ pub fn AssetBalancePage() -> impl IntoView {
                 motion=motion
                 tabs=tabs
             >
-                {move || {
-                    data_ops
-                        .with(|ops| ops.refresh_error.clone())
-                        .map(|message| {
-                            view! { <AssetWorkspaceError message=message /> }
-                        })
-                }}
-                {move || {
-                    data_ops
-                        .with(|ops| ops.dividend_failed)
-                        .then(|| {
-                            view! { <AssetWorkspacePartialError /> }
-                        })
-                }}
-                {move || {
-                    let generation = rail_session.generation.get();
-                    balances
-                        .with(|slot| csv::resolve_asset_balance(generation, slot))
-                        .and_then(|view| view.warning)
-                        .map(|message| {
-                        view! {
-                            <AssetWorkspaceWarning
-                                message=message
-                                testid="truncated-list-warning"
-                            />
-                        }
-                    })
-                }}
-                {move || {
-                    let generation = rail_session.generation.get();
-                    funds
-                        .with(|slot| csv::resolve_fund_balance(generation, slot))
-                        .and_then(|view| view.warning)
-                        .map(|message| {
-                        view! {
-                            <AssetWorkspaceWarning
-                                message=message
-                                testid="fund-truncated-list-warning"
-                            />
-                        }
-                    })
-                }}
+                <AssetWorkspaceNotices session=session state=state />
                 {AssetKind::ALL
                     .iter()
                     .enumerate()

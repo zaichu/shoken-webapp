@@ -1,12 +1,11 @@
 use super::asset_table::AssetHoldingsTable;
 use super::holdings_list::HoldingsList;
-use super::main_content::EmptyFilteredSearch;
-use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
-use super::summary::{self, AssetSummaryBand};
+use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::summary;
+use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
@@ -18,9 +17,6 @@ use crate::features::asset_balance::search;
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
-use crate::ui::asset_balance::AssetEmptyPanel;
-use crate::ui::labels;
-use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
 
 fn sorted_views(
@@ -58,10 +54,6 @@ fn sorted_stock_views(
 }
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub(super) fn StockContent(
     rows: Vec<AssetBalanceRow>,
     fallback_totals: Option<AssetBalanceSummary>,
@@ -89,10 +81,7 @@ pub(super) fn StockContent(
         search_count.set((filtered_views.with(std::vec::Vec::len), total_count));
     });
     // 見出しの基準日と同じ代表を表の日付出し分けにも使う(絞り込み前の全行で決める)
-    let date_rep = {
-        let dates = summary::stock_price_dates(&rows);
-        format::price_date_representative(dates.into_iter()).map(str::to_string)
-    };
+    let date_rep = summary::stock_price_date_rep(&rows);
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
     let course_options = Memo::new(|_| Vec::<String>::new());
     let rows_for_summary = rows.clone();
@@ -127,98 +116,53 @@ pub(super) fn StockContent(
             )
         }
     });
+    let sorted_rows = move || {
+        sorted_stock_views(
+            &filtered_views.get(),
+            &dividends.get(),
+            sort_key.get(),
+            sort_order.get(),
+        )
+    };
     view! {
-        {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
-        <section id="assetbalance-stock-list">
-            {move || {
-                (!empty).then(|| {
-                    let totals = summary.get();
-                    let current_tags = tags.get();
-                    let show_pending = pending.get();
-                    view! {
-                        <SkeletonSummary>
-                            <AssetSummaryBand
-                                market=totals.market.as_ref().map(format::dec_to_f64)
-                                profit=totals.profit.as_ref().map(format::dec_to_f64)
-                                profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
-                                tags=current_tags
-                                purchase=Some(format::dec_to_f64(&totals.purchase))
-                                show_pending=show_pending
-                            />
-                        </SkeletonSummary>
-                    }
-                })
-            }}
-            {(!empty).then(|| view! {
-                <>
-            <SkeletonSearch>
-                <AssetSearchBar
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account]
-                    account_options=account_options
-                    course_options=course_options
-                />
-                <AssetMobileSearchEntry
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account]
-                    account_options=account_options
-                    course_options=course_options
-                    sort_options=&SortKey::ALL
-                    key_label=|key: SortKey| key.label()
-                    key_value=|key: SortKey| key.value()
-                    key_from_value=|value: &str| SortKey::from_value(value)
-                    sort_key=sort_key
-                    sort_order=sort_order
-                    composition=true
-                />
-            </SkeletonSearch>
-            <div class="asset-list-surface">
-                <div class="hidden lg:block print:block">
-                    {move || {
-                        let views = filtered_views.get();
-                        let sorted = sorted_stock_views(
-                            &views,
-                            &dividends.get(),
-                            sort_key.get(),
-                            sort_order.get(),
-                        );
-                        view! {
-                            <AssetHoldingsTable
-                                views=sorted
-                                price_date_rep=date_rep.clone()
-                                dividends=dividends
-                                sort_key=sort_key
-                                sort_order=sort_order
-                            />
-                        }
-                    }}
-                </div>
-                <div class="lg:hidden print:hidden">
-                    {move || {
-                        let views = filtered_views.get();
-                        let sorted = sorted_stock_views(
-                            &views,
-                            &dividends.get(),
-                            sort_key.get(),
-                            sort_order.get(),
-                        );
-                        view! { <HoldingsList views=sorted dividends=dividends /> }
-                    }}
-                </div>
-            </div>
-            {move || {
-                (!empty && filtered_views.with(std::vec::Vec::is_empty)).then(|| {
-                    view! { <EmptyFilteredSearch search=search /> }
-                })
-            }}
-                </>
-            })}
-        </section>
+        <AssetTabFrame
+            section_id="assetbalance-stock-list"
+            empty=empty
+            summary=summary
+            tags=tags
+            pending=pending
+            table=move || {
+                let sorted = sorted_rows();
+                view! {
+                    <AssetHoldingsTable
+                        views=sorted
+                        price_date_rep=date_rep.clone()
+                        dividends=dividends
+                        sort_key=sort_key
+                        sort_order=sort_order
+                    />
+                }
+            }
+            list=move || {
+                let sorted = sorted_rows();
+                view! { <HoldingsList views=sorted dividends=dividends /> }
+            }
+            search=search
+            no_match=Signal::derive(move || filtered_views.with(std::vec::Vec::is_empty))
+        >
+            <AssetSearchControls
+                search=search
+                search_count=search_count
+                conditions=&[ConditionKind::Account]
+                account_options=account_options
+                course_options=course_options
+                sort_options=&SortKey::ALL
+                key_label=SortKey::label
+                key_value=SortKey::value
+                key_from_value=SortKey::from_value
+                sort_key=sort_key
+                sort_order=sort_order
+            />
+        </AssetTabFrame>
     }
-    .into_any()
 }

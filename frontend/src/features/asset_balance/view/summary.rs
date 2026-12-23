@@ -16,11 +16,17 @@ use rust_decimal::Decimal;
 
 /// 見出しの基準日と表の日付出し分けで共通に使う、価格あり行の基準日一覧
 /// (価格が出ていない行の日付は「その時点の株価」と結びつかないので除く)
-pub(crate) fn stock_price_dates(rows: &[AssetBalanceRow]) -> Vec<&str> {
+fn stock_price_dates(rows: &[AssetBalanceRow]) -> Vec<&str> {
     rows.iter()
         .filter(|row| row.current_price > Decimal::ZERO)
         .filter_map(|row| row.price_as_of.as_deref())
         .collect()
+}
+
+/// 株の見出しと行で共通に使う代表の基準日。絞り込み前の全行を渡す
+pub(crate) fn stock_price_date_rep(rows: &[AssetBalanceRow]) -> Option<String> {
+    balance_format::price_date_representative(stock_price_dates(rows).into_iter())
+        .map(str::to_string)
 }
 
 /// 投信に更新待ちの行があるか。前日比の合計に入っていない行があれば true
