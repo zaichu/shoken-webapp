@@ -23,15 +23,6 @@ fn oauth_authorize_url() -> String {
     format!("{}/api/v1/oauth/google/authorize", ApiClient::base_url())
 }
 
-async fn session_invalidated() -> bool {
-    matches!(
-        ApiClient::auth_client()
-            .get_json::<SessionUser>("/api/v1/session", &[])
-            .await,
-        Err(error) if error.is_unauthorized()
-    )
-}
-
 const DELETE_ACCOUNT_MAX_RETRIES: u32 = 3;
 const DELETE_ACCOUNT_RETRY_DELAY_MS: u32 = 1_000;
 
@@ -39,9 +30,17 @@ const DELETE_ACCOUNT_RETRY_DELAY_MS: u32 = 1_000;
 const PROBE_FOLLOWUP_TIMEOUT_MS: u64 = 7_000;
 
 // 応答喪失はセッションの生死で再送可否を分ける(HTTP拒否は確定失敗)
-async fn delete_with_verification(client: &ApiClient) -> Result<(), ApiError> {
+async fn delete_with_verification(
+    client: &ApiClient,
+    session: SessionStore,
+    generation: Generation,
+    expected_user_id: &str,
+) -> Result<(), ApiError> {
     let mut retries = 0;
     loop {
+        if !session.is_current(generation) {
+            return Err(ApiError::Cancelled);
+        }
         let error = match client.delete_empty("/api/v1/account").await {
             Ok(()) => return Ok(()),
             Err(error) => error,
@@ -49,12 +48,14 @@ async fn delete_with_verification(client: &ApiClient) -> Result<(), ApiError> {
         if !matches!(error, ApiError::Network | ApiError::Timeout) {
             return Err(error);
         }
-        if session_invalidated().await {
+        match ApiClient::auth_client()
+            .get_json::<SessionUser>("/api/v1/session", &[])
+            .await
+        {
+            Ok(user) if user.id != expected_user_id => return Err(ApiError::Cancelled),
             // セッション失効は削除済みか通常の失効か区別できないため、成功とはみなさない
-            return Err(ApiError::Http {
-                status: 401,
-                server_message: None,
-            });
+            Err(error) if error.is_unauthorized() => return Err(error),
+            _ => {}
         }
         if retries >= DELETE_ACCOUNT_MAX_RETRIES {
             return Err(error);
@@ -190,41 +191,50 @@ impl SessionStore {
         }
     }
 
-    pub async fn logout(&self) {
-        // 送信途中で閉じられても起動時に再送できるよう、結果を待たず先に記録する
-        pending_logout::mark();
+    pub fn logout_all_tabs(&self) {
         self.mark_unauthenticated();
         self.loaded.set(true);
         cross_tab::notify_logout();
-        let client = ApiClient::default_client();
-        if pending_logout::is_finished(&client.delete_empty("/api/v1/session").await) {
-            pending_logout::clear();
-        } else {
-            pending_logout::start_retry_loop();
-        }
     }
 
-    pub async fn delete_account(&self) -> Result<(), ApiError> {
+    pub async fn logout(&self) {
+        // 送信途中で閉じられても起動時に再送できるよう、結果を待たず先に記録する
+        pending_logout::mark();
+        self.logout_all_tabs();
+        pending_logout::send().await;
+    }
+
+    pub async fn delete_account(
+        &self,
+        expected_user_id: &str,
+        generation: Generation,
+    ) -> Result<(), ApiError> {
+        if !self.is_current(generation)
+            || !self
+                .user
+                .with_untracked(|user| user.as_ref().is_some_and(|u| u.id == expected_user_id))
+        {
+            return Err(ApiError::Cancelled);
+        }
         let client = ApiClient::default_client().with_max_retries(0);
         let result = match client
             .post_json::<serde_json::Value, MessageResponse>(
                 "/api/v1/account-deletion-confirmations",
-                &serde_json::json!({}),
+                &serde_json::json!({"expected_user_id": expected_user_id}),
             )
             .await
         {
+            Err(ApiError::Http { status: 403, .. }) => Err(ApiError::Cancelled),
             Err(error) => Err(error),
-            Ok(_) => delete_with_verification(&client).await,
+            Ok(_) => delete_with_verification(&client, *self, generation, expected_user_id).await,
         };
-        // 削除失敗時はセッションを残し、呼び出し側がエラーを出して再試行できるようにする
-        let session_lost = match &result {
-            Ok(()) => true,
-            Err(error) => error.is_unauthorized(),
-        };
-        if session_lost {
-            self.mark_unauthenticated();
-            self.loaded.set(true);
-            cross_tab::notify_logout();
+        if self.is_current(generation) {
+            match &result {
+                Ok(()) | Err(ApiError::Http { status: 401, .. }) => self.logout_all_tabs(),
+                // 切り替え先の利用者のタブにはログアウトを通知しない
+                Err(ApiError::Cancelled) => self.mark_unauthenticated(),
+                Err(_) => {}
+            }
         }
         result
     }
@@ -232,10 +242,7 @@ impl SessionStore {
     pub fn login() {
         if pending_logout::is_pending() {
             leptos::task::spawn_local(async move {
-                let client = ApiClient::auth_client().with_max_retries(0);
-                // 失敗しても消す。記録を残すと戻ってきたとき新しいセッションまで消える
-                let _ = client.delete_empty("/api/v1/session").await;
-                pending_logout::clear();
+                pending_logout::finish_before_login().await;
                 Self::redirect_to(&oauth_authorize_url());
             });
         } else {

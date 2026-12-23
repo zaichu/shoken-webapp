@@ -515,6 +515,37 @@ async fn account_delete_confirmation_http_lifecycle() {
     };
     let app = backend::handlers::v1::auth_routes().with_state(state);
 
+    for (body, expected) in [
+        (
+            serde_json::json!({"expected_user_id": Uuid::new_v4()}),
+            StatusCode::FORBIDDEN,
+        ),
+        (
+            serde_json::json!({"expected_user_id": user_id}),
+            StatusCode::OK,
+        ),
+        (serde_json::json!({}), StatusCode::OK),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::POST)
+                    .uri("/api/v1/account-deletion-confirmations")
+                    .header("cookie", format!("__Host-session_token={session_token}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+        assert_eq!(
+            response.headers().contains_key("set-cookie"),
+            expected.is_success()
+        );
+    }
+
     let response = app
         .clone()
         .oneshot(

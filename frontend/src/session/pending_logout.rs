@@ -11,7 +11,7 @@ fn retry_delay_ms(attempt: u32) -> u32 {
 }
 
 // 401(サーバー側でセッションが既に無い)も成功扱いにして再試行を止める
-pub const fn is_finished(result: &Result<(), ApiError>) -> bool {
+const fn is_finished(result: &Result<(), ApiError>) -> bool {
     match result {
         Ok(()) => true,
         Err(error) => error.is_unauthorized(),
@@ -67,7 +67,7 @@ pub fn mark() {
     mark_in(&LocalStore);
 }
 
-pub fn clear() {
+fn clear() {
     clear_in(&LocalStore);
 }
 
@@ -75,12 +75,25 @@ thread_local! {
     static RETRY_RUNNING: Cell<bool> = const { Cell::new(false) };
 }
 
-pub fn start_retry_loop() {
+pub async fn finish_before_login() {
+    if is_pending() {
+        let client = ApiClient::auth_client().with_max_retries(0);
+        // 失敗しても消す。記録を残すと戻ってきたとき新しいセッションまで消える
+        let _ = client.delete_empty("/api/v1/session").await;
+        clear();
+    }
+}
+
+pub async fn send() {
+    let client = ApiClient::default_client().with_max_retries(0);
+    if is_finished(&client.delete_empty("/api/v1/session").await) {
+        clear();
+        return;
+    }
     if RETRY_RUNNING.with(|running| running.replace(true)) {
         return;
     }
     leptos::task::spawn_local(async move {
-        let client = ApiClient::default_client();
         let mut attempt = 0;
         while is_pending() {
             TimeoutFuture::new(retry_delay_ms(attempt)).await;

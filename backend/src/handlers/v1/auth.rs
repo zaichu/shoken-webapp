@@ -191,22 +191,35 @@ pub async fn delete_account(
     Ok(response)
 }
 
+#[derive(serde::Deserialize, utoipa::ToSchema)]
+pub struct AccountDeletionConfirmationRequest {
+    expected_user_id: Option<uuid::Uuid>,
+}
+
 /// アカウント削除確認を開始（v1）
 #[utoipa::path(
     post,
     path = "/api/v1/account-deletion-confirmations",
     operation_id = "v1_create_account_deletion_confirmation",
+    request_body = Option<AccountDeletionConfirmationRequest>,
     responses(
         (status = 200, description = "削除確認の Cookie を発行しました", body = MessageResponse),
         (status = 401, description = "認証が必要", body = ErrorResponse),
+        (status = 403, description = "確認画面を開いた利用者と異なる", body = ErrorResponse),
     ),
     security(("cookieAuth" = []))
 )]
 pub async fn create_account_deletion_confirmation(
     State(state): State<AppState>,
-    _auth_user: AuthenticatedUser,
+    auth_user: AuthenticatedUser,
     jar: CookieJar,
+    request: Option<Json<AccountDeletionConfirmationRequest>>,
 ) -> Result<impl IntoResponse, ApiError> {
+    if let Some(expected) = request.and_then(|Json(body)| body.expected_user_id)
+        && expected != auth_user.id().get()
+    {
+        return Err(ApiError::Forbidden);
+    }
     let session_id = crate::handlers::v1::auth::oauth::get_session_id_from_jar(&jar)?;
     let confirmation = issue_account_delete_confirmation(
         &session_id.to_string(),
@@ -434,6 +447,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn account_delete_confirmation_rejects_another_user() {
+        let jar = CookieJar::new().add(Cookie::new(
+            auth_service::SESSION_COOKIE_NAME,
+            uuid::Uuid::new_v4().to_string(),
+        ));
+        let result = super::create_account_deletion_confirmation(
+            State(make_test_state()),
+            AuthenticatedUser(self::test_user()),
+            jar,
+            Some(Json(AccountDeletionConfirmationRequest {
+                expected_user_id: Some(uuid::Uuid::new_v4()),
+            })),
+        )
+        .await;
+        assert!(matches!(result, Err(ApiError::Forbidden)));
+    }
+
+    #[tokio::test]
     async fn test_account_delete_confirmation_handler_lifecycle() {
         use axum::http::header::SET_COOKIE;
 
@@ -446,6 +477,7 @@ mod tests {
             State(make_test_state()),
             AuthenticatedUser(test_user()),
             jar,
+            None,
         )
         .await
         .expect("確認発行が失敗しないこと")
