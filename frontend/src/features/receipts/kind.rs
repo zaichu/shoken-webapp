@@ -1,7 +1,7 @@
 mod config;
+pub(crate) mod grouping;
 
 use config::{RECEIPT_KINDS, ReceiptKind};
-use std::collections::HashMap;
 
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
@@ -13,15 +13,10 @@ use crate::api::dto::{
     Dividend, DividendSummary, DomesticStock, DomesticStockSummary, Mutualfund, MutualfundSummary,
 };
 
-use crate::features::receipts::model;
 use crate::features::receipts::{
     ReceiptCell, ReceiptItem, ReceiptSummary, ReceiptTabData, ReceiptsTab,
 };
-use crate::settings;
 use crate::support::list_search::FilterConfig;
-use crate::support::list_search::group_key;
-use crate::support::list_search::group_key::GroupKeyRule;
-use crate::support::list_search::support;
 use crate::support::list_search::support::ColumnReorderRule;
 use crate::support::pagination;
 use crate::support::pagination::ListEndpoint;
@@ -571,43 +566,7 @@ pub(crate) struct CardFields {
     pub(crate) code: Option<usize>,
 }
 
-/// 表の1グループ。行識別子は保存済み行の id。
-pub(crate) struct TableGroup {
-    pub(crate) key: String,
-    pub(crate) label: String,
-    pub(crate) summary: Vec<String>,
-    pub(crate) summary_values: Vec<Decimal>,
-    pub(crate) rows: Vec<(Option<String>, String, Vec<ReceiptCell>)>,
-    pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
-}
-
-// 検索語が銘柄名・口座などに一致したグループはキーが日付形にならない
-pub(crate) fn is_date_group_key(key: &str) -> bool {
-    (key.len() == 7 || key.len() == 10)
-        && key.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
-}
-
-pub(crate) fn group_label(key: &str) -> String {
-    if !is_date_group_key(key) {
-        return normalize_display_name(key);
-    }
-    let parts: Vec<_> = key.split('-').collect();
-    match parts.as_slice() {
-        [year, month, day] => labels::receipt_year_month_day_label(
-            year,
-            month.parse::<u32>().unwrap_or(0),
-            day.parse::<u32>().unwrap_or(0),
-        ),
-        [year, month] => labels::receipt_year_month_label(year, month.parse::<u32>().unwrap_or(0)),
-        _ => key.to_string(),
-    }
-}
+pub(crate) use grouping::{TableGroup, dividend_totals, group_label};
 
 fn product_matches(row: &ReceiptRow, query: &str) -> bool {
     normalize_display_name(row.product())
@@ -619,81 +578,6 @@ fn account_matches(row: &ReceiptRow, query: &str) -> bool {
     normalize_display_name(row.account())
         .to_lowercase()
         .contains(query)
-}
-
-fn sorted_rows(
-    rows: &[ReceiptRow],
-    order: crate::features::receipts::filter::ReceiptSortOrder,
-) -> Vec<ReceiptRow> {
-    let mut sorted = rows.to_vec();
-    sorted.sort_by(|a, b| b.date().cmp(a.date()));
-    if order == crate::features::receipts::filter::ReceiptSortOrder::Oldest {
-        sorted.reverse();
-    }
-    sorted
-}
-
-fn row_tuple(row: &ReceiptRow) -> (Option<String>, String, Vec<ReceiptCell>) {
-    (
-        row.saved_id().map(str::to_string),
-        row.raw_key(),
-        row.cells(),
-    )
-}
-
-fn summarize_groups(
-    sorted: &[ReceiptRow],
-    key: impl Fn(&ReceiptRow) -> String,
-    descending: bool,
-) -> Vec<TableGroup> {
-    support::group_and_summarize(
-        sorted,
-        &key,
-        &[
-            |row: &ReceiptRow| row.summary_amounts().0,
-            |row: &ReceiptRow| row.summary_amounts().1,
-            |row: &ReceiptRow| row.summary_amounts().2,
-        ],
-        descending,
-    )
-    .into_iter()
-    .map(|summary| {
-        let rows = summary
-            .rows
-            .iter()
-            .map(|index| row_tuple(&sorted[*index]))
-            .collect();
-        let row_amounts = summary
-            .rows
-            .iter()
-            .map(|index| sorted[*index].summary_amounts())
-            .collect();
-        TableGroup {
-            key: summary.filter.clone(),
-            label: group_label(&summary.filter),
-            summary: summary
-                .values
-                .iter()
-                .map(|value| settings::format_amount(*value))
-                .collect(),
-            summary_values: summary.values.clone(),
-            rows,
-            row_amounts,
-        }
-    })
-    .collect()
-}
-
-fn totals_from_amounts<S>(
-    rows: &[ReceiptRow],
-    build: impl Fn((Decimal, Decimal, Decimal)) -> S,
-) -> S {
-    let mut sum = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
-    for row in rows {
-        let (a, b, c) = row.summary_amounts();
-        sum = (sum.0 + a, sum.1 + b, sum.2 + c);
-    }
-    build(sum)
 }
 
 /// 保存済み行を `shared::summary` の日次集計にそのまま渡せるようにする。
@@ -717,123 +601,16 @@ impl ListEndpoint for Dividend {
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::Dividend as usize].list_path;
 }
 
-pub(crate) fn dividend_totals(rows: &[ReceiptRow]) -> DividendSummary {
-    totals_from_amounts(rows, |(before_tax, taxes, net)| DividendSummary {
-        total_dividends_before_tax: before_tax,
-        total_taxes: taxes,
-        total_net_amount_received: net,
-    })
-}
-
-fn dividend_table_groups(
-    rows: &[ReceiptRow],
-    all_rows: &[ReceiptRow],
-    query: &str,
-    order: crate::features::receipts::filter::ReceiptSortOrder,
-) -> Vec<TableGroup> {
-    let sorted = sorted_rows(rows, order);
-    // 同じ銘柄コードでも新しい行の銘柄名を優先する。絞り込み前の全行から引く
-    let mut latest: HashMap<&str, (&str, &str)> = HashMap::new();
-    for row in all_rows {
-        match latest.get_mut(row.code()) {
-            Some(entry) if row.date() > entry.0 => {
-                *entry = (row.date(), row.name());
-            }
-            None => {
-                latest.insert(row.code(), (row.date(), row.name()));
-            }
-            _ => {}
-        }
-    }
-    let security_key = |row: &ReceiptRow| {
-        let name = latest
-            .get(row.code())
-            .map_or_else(|| row.name().to_string(), |(_, name)| (*name).to_string());
-        // 見出しは半角化して出すのでキーも揃え、全角・半角だけ違う名が別コード間で分かれないようにする
-        normalize_display_name(&name)
-    };
-    let rules = [
-        GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
-                row.code().to_lowercase() == token
-                    || normalize_display_name(row.name()).to_lowercase() == token
-            },
-            key_fn: &security_key,
-        },
-        GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
-                normalize_display_name(row.product()).to_lowercase() == token
-            },
-            key_fn: &|row: &ReceiptRow| normalize_display_name(row.product()),
-        },
-        GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
-                normalize_display_name(row.account()).to_lowercase() == token
-            },
-            key_fn: &|row: &ReceiptRow| normalize_display_name(row.account()),
-        },
-    ];
-    let key = group_key::create_group_key_fn(
-        query,
-        |row| model::create_year_month_key(row.date()),
-        &rules,
-    );
-    summarize_groups(
-        &sorted,
-        key,
-        order == crate::features::receipts::filter::ReceiptSortOrder::Newest,
-    )
-}
-
 impl ListEndpoint for DomesticStock {
     type Row = Self;
     type Summary = DomesticStockSummary;
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::DomesticStock as usize].list_path;
 }
 
-fn domestic_table_groups(
-    rows: &[ReceiptRow],
-    order: crate::features::receipts::filter::ReceiptSortOrder,
-) -> Vec<TableGroup> {
-    let sorted = sorted_rows(rows, order);
-    summarize_groups(
-        &sorted,
-        |row| model::create_year_month_key(row.date()),
-        order == crate::features::receipts::filter::ReceiptSortOrder::Newest,
-    )
-}
-
 impl ListEndpoint for Mutualfund {
     type Row = Self;
     type Summary = MutualfundSummary;
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::MutualFund as usize].list_path;
-}
-
-fn mutual_fund_table_groups(
-    rows: &[ReceiptRow],
-    query: &str,
-    order: crate::features::receipts::filter::ReceiptSortOrder,
-) -> Vec<TableGroup> {
-    let sorted = sorted_rows(rows, order);
-    let rules = [GroupKeyRule {
-        test: |row: &ReceiptRow, token| {
-            normalize_display_name(row.name())
-                .to_lowercase()
-                .contains(token)
-        },
-        // 見出しは半角化して出すのでキーも揃え、全角・半角だけ違う名をまとめる
-        key_fn: &|row: &ReceiptRow| normalize_display_name(row.name()),
-    }];
-    let key = group_key::create_group_key_fn(
-        query,
-        |row| model::create_year_month_key(row.date()),
-        &rules,
-    );
-    summarize_groups(
-        &sorted,
-        key,
-        order == crate::features::receipts::filter::ReceiptSortOrder::Newest,
-    )
 }
 
 impl ReceiptsTab {
@@ -968,9 +745,9 @@ impl ReceiptsTab {
         order: crate::features::receipts::filter::ReceiptSortOrder,
     ) -> Vec<TableGroup> {
         match self {
-            Self::Dividend => dividend_table_groups(rows, all_rows, query, order),
-            Self::DomesticStock => domestic_table_groups(rows, order),
-            Self::MutualFund => mutual_fund_table_groups(rows, query, order),
+            Self::Dividend => grouping::dividend_table_groups(rows, all_rows, query, order),
+            Self::DomesticStock => grouping::domestic_table_groups(rows, order),
+            Self::MutualFund => grouping::mutual_fund_table_groups(rows, query, order),
         }
     }
 
@@ -1007,7 +784,9 @@ impl ReceiptsTab {
                     summary.total_realized_profit_and_loss_after_tax,
                 ]
             }
-            Self::Dividend | Self::MutualFund => totals_from_amounts(rows, |(a, b, c)| [a, b, c]),
+            Self::Dividend | Self::MutualFund => {
+                grouping::totals_from_amounts(rows, |(a, b, c)| [a, b, c])
+            }
         }
     }
 
