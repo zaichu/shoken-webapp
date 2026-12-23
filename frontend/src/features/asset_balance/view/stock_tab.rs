@@ -11,6 +11,7 @@ use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
+use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{SortInput, SortKey, SortOrder};
 use crate::features::asset_balance::search;
@@ -94,16 +95,21 @@ pub(super) fn StockContent(
     };
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
     let course_options = Memo::new(|_| Vec::<String>::new());
+    let rows_for_summary = rows.clone();
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        if search.with(AssetSearch::is_empty) {
-            all_views.with(|views| {
-                summary::stock_summary_values(views, summary_fallback.as_ref(), &dividends.get())
-            })
+        let search = search.get();
+        let fallback = summary_fallback.as_ref().filter(|_| search.is_empty());
+        let targets = search::filter_asset_balances(&rows_for_summary, &search);
+        model::stock_summary(&store::resolved_rows(targets, lookup, generation), fallback)
+    });
+    let tags = Memo::new(move |_| {
+        let views = if search.with(AssetSearch::is_empty) {
+            all_views
         } else {
             filtered_views
-                .with(|views| summary::stock_summary_values(views, None, &dividends.get()))
-        }
+        };
+        views.with(|views| summary::stock_summary_tags(views, &dividends.get()))
     });
     let pending = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
@@ -126,17 +132,19 @@ pub(super) fn StockContent(
         <section id="assetbalance-stock-list">
             {move || {
                 (!empty).then(|| {
-                    let (values, tags) = summary.get();
+                    let totals = summary.get();
+                    let current_tags = tags.get();
+                    let show_pending = pending.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=values.market
-                                profit=values.profit
-                                profit_rate=values.profit_rate
-                                daily_change=values.daily_change
-                                tags=tags
-                                purchase=Some(values.purchase)
-                                show_pending=pending.get()
+                                market=totals.market.as_ref().map(format::dec_to_f64)
+                                profit=totals.profit.as_ref().map(format::dec_to_f64)
+                                profit_rate=totals.profit_rate()
+                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
+                                tags=current_tags
+                                purchase=Some(format::dec_to_f64(&totals.purchase))
+                                show_pending=show_pending
                             />
                         </SkeletonSummary>
                     }

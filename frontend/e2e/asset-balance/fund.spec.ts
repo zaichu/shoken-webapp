@@ -204,6 +204,20 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
   await expect(page.getByText('トータルリターン')).toBeVisible();
 });
 
+test('帯の更新待ちは絞り込んだファンドに合わせて変わる', async ({ page }) => {
+  await setupMocks(page);
+  await page.goto('/assetbalance?tab=fund');
+  const band = page.getByTestId('asset-portfolio-summary');
+  await expect(band).toContainText('一部更新待ち');
+
+  await page.getByTestId('asset-search-input-pc').fill('架空バランスファンドA号');
+  await expect(page.getByTestId('asset-search-count')).toContainText('1件 / 2件');
+  await expect(band).not.toContainText('一部更新待ち');
+
+  await page.getByTestId('asset-search-clear').click();
+  await expect(band).toContainText('一部更新待ち');
+});
+
 test('前日比は最新の基準価額の変動だけを出し、件数行には件数だけを出す', async ({
   page,
 }) => {

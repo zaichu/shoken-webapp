@@ -202,13 +202,13 @@ fn resolve_view(
     view
 }
 
-/// 合計用の全保有分。一覧の行と同じ値を足すため、lookup の代替行に置き換える
-pub(crate) fn resolved_rows(
-    rows: &[AssetBalanceRow],
+/// 合計用の行。一覧の行と同じ値を足すため、lookup の代替行に置き換える
+pub(crate) fn resolved_rows<'a>(
+    rows: impl IntoIterator<Item = &'a AssetBalanceRow>,
     lookup: RwSignal<AssetBalanceLookupStore>,
     generation: Generation,
 ) -> Vec<AssetBalanceRow> {
-    rows.iter()
+    rows.into_iter()
         .map(|row| resolve_row(row, lookup, generation))
         .collect()
 }
