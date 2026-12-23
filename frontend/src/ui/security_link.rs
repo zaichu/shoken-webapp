@@ -208,11 +208,11 @@ pub(crate) fn CopyableInstrumentName(
                             gloo_timers::future::TimeoutFuture::new(2000).await;
                             if current(now) {
                                 copied.set(false);
-                            };
-                        };
+                            }
+                        }
                     } else if current(now) {
                         copied.set(false);
-                    };
+                    }
                 });
             }
         >

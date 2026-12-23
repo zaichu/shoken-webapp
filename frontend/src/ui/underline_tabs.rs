@@ -648,12 +648,12 @@ fn finish_swipe(
         reset_view();
         return;
     }
-    let width = if !locked {
+    let width = if locked {
+        width
+    } else {
         track
             .get()
             .map_or(0.0, |track| f64::from(track.client_width()))
-    } else {
-        width
     };
     let from = if locked {
         clamp_drag_offset(dx, count_value, current_value, width)

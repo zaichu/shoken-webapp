@@ -142,7 +142,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         };
         let lookup = RwSignal::new(AssetBalanceLookupStore::new());
         lookup.update(|store| store.seed(Generation::new(1), &loaded.rows));
-        let saved_rows: Vec<AssetBalanceRow> = loaded.rows.to_vec();
+        let saved_rows: Vec<AssetBalanceRow> = loaded.rows.clone();
 
         let views = filtered_portfolio_views(
             &saved_rows,
@@ -200,7 +200,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         second.total_purchase_amount = rust_decimal_macros::dec!(2000.15);
         let decimal_rows = vec![first, second];
         lookup.update(|store| store.seed(Generation::new(2), &decimal_rows));
-        let decimal_saved: Vec<AssetBalanceRow> = decimal_rows.to_vec();
+        let decimal_saved: Vec<AssetBalanceRow> = decimal_rows.clone();
         let decimal_views = filtered_portfolio_views(
             &decimal_saved,
             &text_search("検証対象"),

@@ -13,6 +13,7 @@ use shared::summary::{
     domestic_daily as calculate_domestic_daily, domestic_total as calculate_domestic_total,
     mutualfund_totals as calculate_mutual_funds,
 };
+use shared::value::RecordId;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -863,7 +864,7 @@ fn domestic(
     taxes: rust_decimal::Decimal,
 ) -> DomesticStock {
     DomesticStock {
-        id: Default::default(),
+        id: RecordId::default(),
         trade_date: date.into(),
         settlement_date: date.into(),
         security_code: "0".parse().unwrap(),
@@ -886,7 +887,7 @@ fn dividend(
     net: rust_decimal::Decimal,
 ) -> Dividend {
     Dividend {
-        id: Default::default(),
+        id: RecordId::default(),
         settlement_date: "2024-03-01".into(),
         product: String::new(),
         account: "-".parse().unwrap(),
@@ -917,7 +918,7 @@ fn mutual_fund(
     after_tax: rust_decimal::Decimal,
 ) -> Mutualfund {
     Mutualfund {
-        id: Default::default(),
+        id: RecordId::default(),
         trade_date: "2024-03-01".into(),
         settlement_date: "2024-03-05".into(),
         fund_name: String::new(),

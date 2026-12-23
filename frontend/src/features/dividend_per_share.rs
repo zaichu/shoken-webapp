@@ -302,7 +302,7 @@ where
             Ok(batch) => {
                 let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
                 maps.fund_distributions = fund_distributions.total;
-                maps.fund_by_name = fund_distributions.by_name.clone();
+                maps.fund_by_name.clone_from(&fund_distributions.by_name);
                 let ControlFlow::Continue(published) = on_batch(maps) else {
                     return Ok(None);
                 };

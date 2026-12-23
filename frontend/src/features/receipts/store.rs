@@ -130,7 +130,9 @@ impl ReceiptsStore {
         let Some(generation) = self.current_generation() else {
             return;
         };
-        let tab = if self.expanded_epoch.get_untracked() != Some(generation) {
+        let tab = if self.expanded_epoch.get_untracked() == Some(generation) {
+            tab
+        } else {
             self.expanded_epoch.set(Some(generation));
             self.expanded.update(HashSet::clear);
             self.search.set(ReceiptSearch::default());
@@ -141,8 +143,6 @@ impl ReceiptsStore {
             self.active_tab.set(initial);
             self.visited.set(HashSet::new());
             initial
-        } else {
-            tab
         };
         let needs_prune = self
             .tabs

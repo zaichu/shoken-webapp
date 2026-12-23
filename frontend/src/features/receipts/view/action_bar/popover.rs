@@ -24,7 +24,9 @@ pub(crate) fn apply_period_draft(
             s.date_segment = draft.date_segment;
             s.date_inputs = draft.date_inputs.clone();
             s.date_all = false;
-            s.selected_queries.date = draft.selected_queries.date.clone();
+            s.selected_queries
+                .date
+                .clone_from(&draft.selected_queries.date);
             s.rebuild_query();
         }
     });

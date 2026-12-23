@@ -70,10 +70,9 @@ pub fn area_points(cumulative: &[f64], top: f64) -> String {
     if cumulative.is_empty() {
         return String::new();
     }
-    let mut points = line_points(cumulative, top);
+    let points = line_points(cumulative, top);
     let end_x = x_percent(u32::try_from(cumulative.len()).unwrap_or(u32::MAX));
-    points.push_str(&format!(" {end_x:.2},100.00 0.00,100.00"));
-    points
+    format!("{points} {end_x:.2},100.00 0.00,100.00")
 }
 
 /// 読み上げ表の今年の欄。未来の月はまだ受取がないため None(「—」で出す)

@@ -77,10 +77,10 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                     } else {
                         view! { <ProductDonut products=products /> }.into_any()
                     }}
-                    {if !accounts.is_empty() {
-                        view! { <AccountFundBar accounts=accounts total=product_total /> }.into_any()
-                    } else {
+                    {if accounts.is_empty() {
                         ().into_any()
+                    } else {
+                        view! { <AccountFundBar accounts=accounts total=product_total /> }.into_any()
                     }}
                 }
                     .into_any()

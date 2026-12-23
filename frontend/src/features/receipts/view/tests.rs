@@ -1615,7 +1615,7 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
         // 表示がゼロに丸まる正値は符号なし・中立のまま
         let raw = crate::settings::format_amount(tiny);
         assert!(
-            raw.starts_with("0"),
+            raw.starts_with('0'),
             "{amount_unit:?} {tiny} {raw}: 丸めゼロの表示のはず"
         );
         let zero = group_headline_summary(

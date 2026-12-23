@@ -2,9 +2,7 @@ use super::*;
 
 fn asset_csv(rows: usize) -> String {
     let mut csv = String::from("■特定口座\n\n銘柄コード,銘柄名,保有数量［株］\n");
-    for i in 0..rows {
-        csv.push_str(&format!("990{i},架空銘柄{i},100\n"));
-    }
+    csv.extend((0..rows).map(|i| format!("990{i},架空銘柄{i},100\n")));
     csv
 }
 
