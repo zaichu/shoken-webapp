@@ -6,10 +6,6 @@ use crate::ui::state::{Spinner, SpinnerSize};
 use leptos::prelude::*;
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn ConfirmDeleteModal(
     title: String,
     description: String,
@@ -21,7 +17,7 @@ pub fn ConfirmDeleteModal(
     confirm_ready: Option<Memo<bool>>,
     #[prop(into, optional)] error: Option<Signal<Option<String>>>,
     on_confirm: impl Fn() + Clone + 'static,
-    on_cancel: impl Fn() + Clone + 'static,
+    on_cancel: impl Fn() + Copy + 'static,
 ) -> impl IntoView {
     let cancel_button_ref = NodeRef::<leptos::html::Button>::new();
     let root_ref = NodeRef::<leptos::html::Div>::new();
@@ -38,18 +34,14 @@ pub fn ConfirmDeleteModal(
             on_cancel();
         }
     };
-    let overlay_cancel = try_cancel.clone();
-    let key_cancel = try_cancel.clone();
-    let close_cancel = try_cancel.clone();
-    let cancel = try_cancel.clone();
     view! {
         <div
             class="fixed inset-0 z-50 flex items-center justify-center bg-scrim/50 p-4"
             node_ref=root_ref
-            on:click=move |_| overlay_cancel()
+            on:click=move |_| try_cancel()
             on:keydown=move |event| {
                 if event.key() == "Escape" {
-                    key_cancel();
+                    try_cancel();
                     return;
                 }
                 if event.key() == "Tab" {
@@ -75,7 +67,7 @@ pub fn ConfirmDeleteModal(
                         <Button
                             variant=ButtonVariant::Secondary(ButtonSize::Xs)
                             disabled=move || loading.get()
-                            on_click=move |_| close_cancel()
+                            on_click=move |_| try_cancel()
                         >
                             {labels::DIALOG_CLOSE}
                         </Button>
@@ -92,26 +84,7 @@ pub fn ConfirmDeleteModal(
                                     </p>
                                 }
                             })}
-                        <div class="mt-3 flex items-start gap-2 rounded-md bg-negative/10 px-3 py-2 text-body text-negative">
-                            <svg
-                                class="mt-0.5 h-4 w-4 shrink-0"
-                                fill="none"
-                                stroke="currentColor"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    stroke-width="2"
-                                    d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
-                                />
-                            </svg>
-                            <p>
-                                <strong>{labels::CONFIRM_IRREVERSIBLE}</strong>
-                                {labels::CONFIRM_UNRECOVERABLE}
-                            </p>
-                        </div>
+                        <IrreversibleNotice />
                         {move || {
                             error
                                 .and_then(|error| error.get())
@@ -127,35 +100,82 @@ pub fn ConfirmDeleteModal(
                                 })
                         }}
                     </div>
-                    <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
-                        <Button
-                            variant=ButtonVariant::Secondary(ButtonSize::Md)
-                            class="no-print"
-                            disabled=move || loading.get()
-                            on_click=move |_| cancel()
-                            node_ref=cancel_button_ref
-                        >
-                            {labels::CANCEL}
-                        </Button>
-                        <Button
-                            variant=ButtonVariant::DangerSolid(ButtonSize::Md)
-                            class="no-print"
-                            disabled=move || {
-                                loading.get()
-                                    || confirm_ready.is_some_and(|ready| !ready.get())
-                            }
-                            on_click=move |_| on_confirm()
-                        >
-                            {move || {
-                                loading
-                                    .get()
-                                    .then(|| view! { <Spinner size=SpinnerSize::Sm class="mr-2" /> })
-                            }}
-                            {confirm_label}
-                        </Button>
-                    </div>
+                    <ConfirmFooter
+                        cancel_button_ref
+                        confirm_label
+                        loading
+                        confirm_ready
+                        on_cancel=try_cancel
+                        on_confirm
+                    />
                 </div>
             </div>
+        </div>
+    }
+}
+
+#[component]
+fn IrreversibleNotice() -> impl IntoView {
+    view! {
+        <div class="mt-3 flex items-start gap-2 rounded-md bg-negative/10 px-3 py-2 text-body text-negative">
+            <svg
+                class="mt-0.5 h-4 w-4 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+            >
+                <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
+                />
+            </svg>
+            <p>
+                <strong>{labels::CONFIRM_IRREVERSIBLE}</strong>
+                {labels::CONFIRM_UNRECOVERABLE}
+            </p>
+        </div>
+    }
+}
+
+#[component]
+fn ConfirmFooter(
+    cancel_button_ref: NodeRef<leptos::html::Button>,
+    confirm_label: String,
+    loading: Memo<bool>,
+    confirm_ready: Option<Memo<bool>>,
+    on_cancel: impl Fn() + 'static,
+    on_confirm: impl Fn() + 'static,
+) -> impl IntoView {
+    view! {
+        <div class="flex justify-end gap-2 border-t border-border px-4 py-3">
+            <Button
+                variant=ButtonVariant::Secondary(ButtonSize::Md)
+                class="no-print"
+                disabled=move || loading.get()
+                on_click=move |_| on_cancel()
+                node_ref=cancel_button_ref
+            >
+                {labels::CANCEL}
+            </Button>
+            <Button
+                variant=ButtonVariant::DangerSolid(ButtonSize::Md)
+                class="no-print"
+                disabled=move || {
+                    loading.get()
+                        || confirm_ready.is_some_and(|ready| !ready.get())
+                }
+                on_click=move |_| on_confirm()
+            >
+                {move || {
+                    loading
+                        .get()
+                        .then(|| view! { <Spinner size=SpinnerSize::Sm class="mr-2" /> })
+                }}
+                {confirm_label}
+            </Button>
         </div>
     }
 }
