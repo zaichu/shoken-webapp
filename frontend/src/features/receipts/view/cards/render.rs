@@ -17,15 +17,13 @@ use crate::ui::receipts::{
 use crate::ui::security_link;
 use crate::ui::security_link::SecurityCodeLink;
 use crate::ui::stat_row::StatRow;
-use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use std::collections::HashSet;
 
 use super::super::amounts::{
-    amount_kind_for_label, amount_kind_for_label_amount, is_negative_amount_for_label,
-    is_negative_labeled_value, is_positive_amount_for_label, is_positive_labeled_value,
-    is_profit_label, round_for_summary_display, signed_text_for_profit,
+    amount_kind_for_label, amount_kind_for_label_amount, amount_tone_for_label, is_profit_label,
+    labeled_value_tone, round_for_summary_display, signed_text_for_profit,
     signed_text_for_profit_amount,
 };
 use super::data::{
@@ -37,8 +35,7 @@ pub(crate) fn card_detail_view(value: &CardDetailValue) -> (AnyView, Option<Stri
     match value {
         CardDetailValue::Text {
             text,
-            negative,
-            positive,
+            tone,
             is_profit,
         } => (
             view! {
@@ -49,7 +46,7 @@ pub(crate) fn card_detail_view(value: &CardDetailValue) -> (AnyView, Option<Stri
                         AmountKind::Plain
                     }
                     text=text.clone()
-                    tone=SummaryTone::of_flags(*negative, *positive)
+                    tone=*tone
                 />
             }
             .into_any(),
@@ -103,7 +100,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
         details,
         ..
     } = card;
-    let (hero_value, hero_negative, hero_positive) = compact_value(&details, labels::AFTER_TAX);
+    let (hero_value, hero_tone) = compact_value(&details, labels::AFTER_TAX);
     let hero_is_profit = is_profit_label(tab, labels::AFTER_TAX);
     let hero_kind = if hero_is_profit {
         AmountKind::Delta
@@ -150,7 +147,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                         <Amount
                             kind=hero_kind
                             text=hero_value.clone()
-                            tone=SummaryTone::of_flags(hero_negative, hero_positive)
+                            tone=hero_tone
                         />
                     </span>
                 }
@@ -318,25 +315,22 @@ pub(crate) fn MobileCardGroup(
         .copied()
         .map(round_for_summary_display);
     let primary_label: &'static str = tab.headline_label();
-    let (primary_negative, primary_positive, primary_value, primary_kind) = primary_amount
-        .map_or_else(
-            || {
-                (
-                    is_negative_labeled_value(tab, primary_label, &primary_raw),
-                    is_positive_labeled_value(tab, primary_label, &primary_raw),
-                    signed_text_for_profit(tab, primary_label, &primary_raw),
-                    amount_kind_for_label(tab, primary_label, &primary_raw),
-                )
-            },
-            |amount| {
-                (
-                    is_negative_amount_for_label(tab, primary_label, amount),
-                    is_positive_amount_for_label(tab, primary_label, amount),
-                    signed_text_for_profit_amount(tab, primary_label, &primary_raw, amount),
-                    amount_kind_for_label_amount(tab, primary_label, amount),
-                )
-            },
-        );
+    let (primary_tone, primary_value, primary_kind) = primary_amount.map_or_else(
+        || {
+            (
+                labeled_value_tone(tab, primary_label, &primary_raw),
+                signed_text_for_profit(tab, primary_label, &primary_raw),
+                amount_kind_for_label(tab, primary_label, &primary_raw),
+            )
+        },
+        |amount| {
+            (
+                amount_tone_for_label(tab, primary_label, amount),
+                signed_text_for_profit_amount(tab, primary_label, &primary_raw, amount),
+                amount_kind_for_label_amount(tab, primary_label, amount),
+            )
+        },
+    );
     let aria_label = format!(
         "{} {} {} {}",
         label,
@@ -370,7 +364,7 @@ pub(crate) fn MobileCardGroup(
                         <ReceiptGroupSummaryValue
                             kind=primary_kind
                             text=primary_value.clone()
-                            tone=SummaryTone::of_flags(primary_negative, primary_positive)
+                            tone=primary_tone
                         />
                         <ChevronIcon
                             expanded=Signal::derive(move || expanded.get())
@@ -399,16 +393,11 @@ pub(crate) fn MobileCardGroup(
                                                     .get(index)
                                                     .copied()
                                                     .map(round_for_summary_display);
-                                                let (negative, positive, text, kind) =
+                                                let (tone, text, kind) =
                                                     amount.map_or_else(
                                                         || {
                                                             (
-                                                                is_negative_labeled_value(
-                                                                    tab, label, value,
-                                                                ),
-                                                                is_positive_labeled_value(
-                                                                    tab, label, value,
-                                                                ),
+                                                                labeled_value_tone(tab, label, value),
                                                                 signed_text_for_profit(
                                                                     tab, label, value,
                                                                 ),
@@ -419,12 +408,7 @@ pub(crate) fn MobileCardGroup(
                                                         },
                                                         |amount| {
                                                             (
-                                                                is_negative_amount_for_label(
-                                                                    tab, label, amount,
-                                                                ),
-                                                                is_positive_amount_for_label(
-                                                                    tab, label, amount,
-                                                                ),
+                                                                amount_tone_for_label(tab, label, amount),
                                                                 signed_text_for_profit_amount(
                                                                     tab, label, value, amount,
                                                                 ),
@@ -442,7 +426,7 @@ pub(crate) fn MobileCardGroup(
                                                         <Amount
                                                             kind=kind
                                                             text=text
-                                                            tone=SummaryTone::of_flags(negative, positive)
+                                                            tone=tone
                                                         />
                                                     </StatRow>
                                                 }

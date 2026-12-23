@@ -245,7 +245,7 @@ pub fn ReceiptTable(
                                                     .zip(labels.iter())
                                                     .zip(group.summary_values.iter().copied())
                                                     .map(|((value, label), amount)| {
-                                                        let (text, negative, positive, kind) =
+                                                        let (text, tone, kind) =
                                                             amount_display(
                                                                 tab,
                                                                 label,
@@ -263,12 +263,12 @@ pub fn ReceiptTable(
                                                                     if bold { " font-bold" } else { "" },
                                                                 )
                                                                 title=text.clone()
-                                                                data-negative=negative.then_some("true")
+                                                                data-negative=(tone == SummaryTone::Loss).then_some("true")
                                                             >
                                                                 <Amount
                                                                     kind=kind
                                                                     text=text.clone()
-                                                                    tone=SummaryTone::of_flags(negative, positive)
+                                                                    tone=tone
                                                                 />
                                                             </td>
                                                         }
@@ -313,7 +313,7 @@ pub fn ReceiptTable(
                                                                         }
                                                                         ReceiptCell::Text(value) => {
                                                                             let header = columns[desktop_order[col_index]].header;
-                                                                            let (text, negative, positive, kind) =
+                                                                            let (text, tone, kind) =
                                                                                 amount_display(
                                                                                     tab,
                                                                                     header,
@@ -356,7 +356,7 @@ pub fn ReceiptTable(
                                                                                     <Amount
                                                                                         kind=kind
                                                                                         text=text.clone()
-                                                                                        tone=SummaryTone::of_flags(negative, positive)
+                                                                                        tone=tone
                                                                                     />
                                                                                 }
                                                                                     .into_any()
@@ -372,7 +372,7 @@ pub fn ReceiptTable(
                                                                                         "{align}{bold_class}{muted_class}{account_class}",
                                                                                     )
                                                                                     title=title
-                                                                                    data-negative=negative.then_some("true")
+                                                                                    data-negative=(tone == SummaryTone::Loss).then_some("true")
                                                                                 >
                                                                                     {content}
                                                                                 </td>

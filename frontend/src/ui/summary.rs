@@ -76,16 +76,6 @@ impl SummaryTone {
         }
     }
 
-    pub const fn of_flags(negative: bool, positive: bool) -> Self {
-        if negative {
-            Self::Loss
-        } else if positive {
-            Self::Gain
-        } else {
-            Self::Neutral
-        }
-    }
-
     /// 丸めずに 0 と比べる。NaN は色なし
     pub fn of_value(value: f64) -> Self {
         value.partial_cmp(&0.0).map_or(Self::Neutral, Self::of_sign)

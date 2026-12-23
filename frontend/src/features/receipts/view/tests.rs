@@ -570,36 +570,28 @@ fn card_row_data_maps_card_fields() {
         !["銘柄コード", "銘柄名", "入金日", "口座"].contains(&detail.label.as_str())
     }));
     // 税額は符号を反転するため、保存済みの符号付き表示からは再計算しない。既知の値で確かめる
-    let (gross_text, gross_negative, gross_positive, gross_profit) = detail_value(&card, "配当金");
+    let (gross_text, gross_tone, gross_profit) = detail_value(&card, "配当金");
     assert_eq!(gross_text, "+¥500");
-    assert!(!gross_negative);
-    assert!(gross_positive);
+    assert_eq!(gross_tone, SummaryTone::Gain);
     assert!(gross_profit);
-    let (tax_text, tax_negative, tax_positive, _) = detail_value(&card, "税額");
+    let (tax_text, tax_tone, _) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥100");
-    assert!(tax_negative);
-    assert!(!tax_positive);
+    assert_eq!(tax_tone, SummaryTone::Loss);
 }
 
-fn detail_negative(card: &CardRowData, label: &str) -> bool {
-    card.details
-        .iter()
-        .find(|detail| detail.label == label)
-        .is_some_and(|detail| matches!(detail.value, CardDetailValue::Text { negative: true, .. }))
-}
-
-fn detail_value(card: &CardRowData, label: &str) -> (String, bool, bool, bool) {
+fn detail_value(card: &CardRowData, label: &str) -> (String, SummaryTone, bool) {
     card.details
         .iter()
         .find(|detail| detail.label == label)
         .map_or_default(|detail| match &detail.value {
             CardDetailValue::Text {
                 text,
-                negative,
-                positive,
+                tone,
                 is_profit,
-            } => (text.clone(), *negative, *positive, *is_profit),
-            CardDetailValue::CopyName { display, .. } => (display.clone(), false, false, false),
+            } => (text.clone(), *tone, *is_profit),
+            CardDetailValue::CopyName { display, .. } => {
+                (display.clone(), SummaryTone::Neutral, false)
+            }
         })
 }
 
@@ -623,18 +615,17 @@ fn tax_outflow_uses_inverted_sign() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock.clone()),
     );
-    assert!(detail_negative(&card, "実現損益"));
-    assert!(!detail_negative(&card, "税額"));
-    let (refund_text, _, refund_positive, _) = detail_value(&card, "税額");
+    assert_eq!(detail_value(&card, "実現損益").1, SummaryTone::Loss);
+    let (refund_text, refund_tone, _) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥203 {}", labels::TAX_REFUND));
-    assert!(!refund_positive);
+    assert_eq!(refund_tone, SummaryTone::Neutral);
 
     stock.taxes = rust_decimal::Decimal::from(203);
     let card = card_for(
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    assert!(detail_negative(&card, "税額"));
+    assert_eq!(detail_value(&card, "税額").1, SummaryTone::Loss);
     assert_eq!(detail_value(&card, "税額").0, "-¥203");
 
     let ReceiptItem::Dividend(mut dividend) = receipts::dividends().remove(0) else {
@@ -643,8 +634,8 @@ fn tax_outflow_uses_inverted_sign() {
     dividend.taxes = rust_decimal::Decimal::from(-100);
     dividend.net_amount_received = rust_decimal::Decimal::from(-50);
     let card = card_for(ReceiptsTab::Dividend, ReceiptItem::Dividend(dividend));
-    assert!(!detail_negative(&card, "税額"));
-    assert!(detail_negative(&card, "税引後"));
+    assert_eq!(detail_value(&card, "税額").1, SummaryTone::Neutral);
+    assert_eq!(detail_value(&card, "税引後").1, SummaryTone::Loss);
 }
 
 #[test]
@@ -668,37 +659,123 @@ fn dividend_receipt_counts_as_inflow() {
 }
 
 #[test]
-fn negative_labeled_value_requires_profit_label_and_negative_text() {
-    assert!(is_negative_labeled_value(
-        ReceiptsTab::DomesticStock,
-        "税引後",
-        "-¥1,234"
-    ));
-    assert!(!is_negative_labeled_value(
-        ReceiptsTab::DomesticStock,
-        "税引後",
-        "¥1,234"
-    ));
-    assert!(!is_negative_labeled_value(
-        ReceiptsTab::DomesticStock,
-        "税額",
-        "-¥1,234"
-    ));
-    assert!(is_negative_labeled_value(
-        ReceiptsTab::DomesticStock,
-        "税額",
-        "¥1,234"
-    ));
-    assert!(!is_negative_labeled_value(
-        ReceiptsTab::DomesticStock,
-        "税額",
-        "¥0"
-    ));
-    assert!(is_negative_labeled_value(
-        ReceiptsTab::Dividend,
-        "税引後",
-        "-¥1,234"
-    ));
+fn labeled_value_tone_colors_profit_and_paid_tax_only() {
+    for (tab, label, text, tone) in [
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            "-¥1,234",
+            SummaryTone::Loss,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            "¥1,234",
+            SummaryTone::Gain,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            "¥0",
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            "—",
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            "-¥1,234",
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            "¥1,234",
+            SummaryTone::Loss,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            "¥0",
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "数量",
+            "-¥1,234",
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::Dividend,
+            "税引後",
+            "-¥1,234",
+            SummaryTone::Loss,
+        ),
+    ] {
+        assert_eq!(
+            labeled_value_tone(tab, label, text),
+            tone,
+            "{tab:?} {label} {text}"
+        );
+    }
+}
+
+#[test]
+fn amount_tone_for_label_colors_profit_and_paid_tax_only() {
+    for (tab, label, amount, tone) in [
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            dec!(-1),
+            SummaryTone::Loss,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            dec!(1),
+            SummaryTone::Gain,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税引後",
+            dec!(0),
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            dec!(-1),
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            dec!(1),
+            SummaryTone::Loss,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "税額",
+            dec!(0),
+            SummaryTone::Neutral,
+        ),
+        (
+            ReceiptsTab::DomesticStock,
+            "数量",
+            dec!(-1),
+            SummaryTone::Neutral,
+        ),
+    ] {
+        assert_eq!(
+            amount_tone_for_label(tab, label, amount),
+            tone,
+            "{tab:?} {label} {amount}"
+        );
+    }
 }
 
 #[test]
@@ -1017,7 +1094,7 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
             right[1].kind == AmountKind::Delta || right[1].kind == AmountKind::Plain,
             "{tab:?}: 税額は符号に応じて色を出す"
         );
-        let (hero, _, _, _) = detail_value(&card, "税引後");
+        let (hero, _, _) = detail_value(&card, "税引後");
         assert!(!hero.is_empty(), "{tab:?}: 行の主役が無い");
         assert_eq!(right[2].value, hero, "{tab:?}: ダイアログは行と同じ基準");
     }
@@ -1125,10 +1202,9 @@ fn profit_zero_keeps_delta_without_sign() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, negative, positive, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone, is_profit) = detail_value(&card, "実現損益");
     assert_eq!(text, "¥0");
-    assert!(!negative);
-    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
     assert!(is_profit);
 }
 
@@ -1144,20 +1220,17 @@ fn profit_positive_gets_plus_and_green_only_for_profit_labels() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, negative, positive, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone, is_profit) = detail_value(&card, "実現損益");
     assert_eq!(text, "+¥1,000");
-    assert!(!negative);
-    assert!(positive);
+    assert_eq!(tone, SummaryTone::Gain);
     assert!(is_profit);
-    let (after_text, after_negative, after_positive, after_profit) = detail_value(&card, "税引後");
+    let (after_text, after_tone, after_profit) = detail_value(&card, "税引後");
     assert_eq!(after_text, "+¥797");
-    assert!(!after_negative);
-    assert!(after_positive);
+    assert_eq!(after_tone, SummaryTone::Gain);
     assert!(after_profit);
-    let (tax_text, tax_negative, tax_positive, tax_profit) = detail_value(&card, "税額");
+    let (tax_text, tax_tone, tax_profit) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥203");
-    assert!(tax_negative);
-    assert!(!tax_positive);
+    assert_eq!(tax_tone, SummaryTone::Loss);
     assert!(!tax_profit);
 }
 
@@ -1173,10 +1246,9 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock.clone()),
     );
-    let (zero_text, zero_negative, zero_positive, zero_profit) = detail_value(&card, "税額");
+    let (zero_text, zero_tone, zero_profit) = detail_value(&card, "税額");
     assert_eq!(zero_text, "¥0");
-    assert!(!zero_negative);
-    assert!(!zero_positive);
+    assert_eq!(zero_tone, SummaryTone::Neutral);
     assert!(!zero_profit);
     assert_eq!(
         amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "¥0"),
@@ -1189,11 +1261,9 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (refund_text, refund_negative, refund_positive, refund_profit) =
-        detail_value(&card, "税額");
+    let (refund_text, refund_tone, refund_profit) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
-    assert!(!refund_negative);
-    assert!(!refund_positive);
+    assert_eq!(refund_tone, SummaryTone::Neutral);
     assert!(!refund_profit);
     assert_eq!(
         amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "-¥100"),
@@ -1213,10 +1283,9 @@ fn before_tax_loss_uses_minus_and_delta() {
         ReceiptsTab::DomesticStock,
         ReceiptItem::DomesticStock(stock),
     );
-    let (text, negative, positive, is_profit) = detail_value(&card, "実現損益");
+    let (text, tone, is_profit) = detail_value(&card, "実現損益");
     assert_eq!(text, "-¥1,000");
-    assert!(negative);
-    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Loss);
     assert!(is_profit);
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
     let _ = left;
@@ -1238,20 +1307,17 @@ fn dividend_receipt_gets_plus_as_inflow() {
     dividend.net_amount_received = dec!(400);
     dividend.taxes = dec!(100);
     let card = card_for(ReceiptsTab::Dividend, ReceiptItem::Dividend(dividend));
-    let (gross_text, gross_negative, gross_positive, gross_profit) = detail_value(&card, "配当金");
+    let (gross_text, gross_tone, gross_profit) = detail_value(&card, "配当金");
     assert_eq!(gross_text, "+¥500");
-    assert!(!gross_negative);
-    assert!(gross_positive);
+    assert_eq!(gross_tone, SummaryTone::Gain);
     assert!(gross_profit);
-    let (net_text, net_negative, net_positive, net_profit) = detail_value(&card, "税引後");
+    let (net_text, net_tone, net_profit) = detail_value(&card, "税引後");
     assert_eq!(net_text, "+¥400");
-    assert!(!net_negative);
-    assert!(net_positive);
+    assert_eq!(net_tone, SummaryTone::Gain);
     assert!(net_profit);
-    let (tax_text, tax_negative, tax_positive, tax_profit) = detail_value(&card, "税額");
+    let (tax_text, tax_tone, tax_profit) = detail_value(&card, "税額");
     assert_eq!(tax_text, "-¥100");
-    assert!(tax_negative);
-    assert!(!tax_positive);
+    assert_eq!(tax_tone, SummaryTone::Loss);
     assert!(!tax_profit);
 }
 
@@ -1510,13 +1576,12 @@ fn amount_display_matches_formatted_text_signs() {
             } else {
                 amounts.0
             };
-            let (text, negative, positive, _) = amount_display(tab, label, &raw, Some(amount));
+            let (text, tone, _) = amount_display(tab, label, &raw, Some(amount));
             assert_eq!(
-                (text.clone(), negative, positive),
+                (text.clone(), tone),
                 (
                     signed_text_for_profit(tab, label, &raw),
-                    is_negative_labeled_value(tab, label, &raw),
-                    is_positive_labeled_value(tab, label, &raw),
+                    labeled_value_tone(tab, label, &raw),
                 ),
                 "{tab:?} {label} {value} {raw}",
             );
@@ -1524,11 +1589,9 @@ fn amount_display_matches_formatted_text_signs() {
     }
     for missing in ["—", "", "ＴＥＬＥ"] {
         for tab in ReceiptsTab::ALL {
-            let (text, negative, positive, _) =
-                amount_display(tab, labels::AFTER_TAX, missing, None);
+            let (text, tone, _) = amount_display(tab, labels::AFTER_TAX, missing, None);
             assert_eq!(text, missing);
-            assert!(!negative);
-            assert!(!positive);
+            assert_eq!(tone, SummaryTone::Neutral);
         }
     }
 }
@@ -1749,27 +1812,26 @@ fn fund_acquisition_uses_per_10k_label_everywhere() {
 
 #[test]
 fn tax_refund_shows_refund_word_and_stays_neutral() {
-    let (text, negative, positive, kind) = amount_display(
+    let (text, tone, kind) = amount_display(
         ReceiptsTab::DomesticStock,
         labels::TAX,
         "-¥100",
         Some(Decimal::from(-100)),
     );
     assert!(text.contains(labels::TAX_REFUND));
-    assert!(!negative);
-    assert!(!positive);
+    assert_eq!(tone, SummaryTone::Neutral);
     assert_eq!(kind, AmountKind::Plain);
     let (band_text, band_tone) = band_value(labels::TAX, dec!(-100));
     assert!(band_text.contains(labels::TAX_REFUND));
     assert_eq!(band_tone, crate::ui::summary::SummaryTone::Neutral);
-    let (paid_text, paid_negative, _, paid_kind) = amount_display(
+    let (paid_text, paid_tone, paid_kind) = amount_display(
         ReceiptsTab::DomesticStock,
         labels::TAX,
         "¥100",
         Some(Decimal::from(100)),
     );
     assert!(!paid_text.contains(labels::TAX_REFUND));
-    assert!(paid_negative);
+    assert_eq!(paid_tone, SummaryTone::Loss);
     assert_eq!(paid_kind, AmountKind::Delta);
 }
 
@@ -1781,49 +1843,49 @@ fn amount_display_sign_and_tax_rules() {
             labels::REALIZED_PROFIT_LOSS,
             "¥1,000",
             Some(dec!(1000)),
-            ("+¥1,000", false, true, AmountKind::Delta),
+            ("+¥1,000", SummaryTone::Gain, AmountKind::Delta),
         ),
         (
             ReceiptsTab::DomesticStock,
             labels::REALIZED_PROFIT_LOSS,
             "-¥500",
             Some(dec!(-500)),
-            ("-¥500", true, false, AmountKind::Delta),
+            ("-¥500", SummaryTone::Loss, AmountKind::Delta),
         ),
         (
             ReceiptsTab::DomesticStock,
             labels::REALIZED_PROFIT_LOSS,
             "¥0",
             Some(dec!(0)),
-            ("¥0", false, false, AmountKind::Delta),
+            ("¥0", SummaryTone::Neutral, AmountKind::Delta),
         ),
         (
             ReceiptsTab::Dividend,
             labels::TAX,
             "¥100",
             Some(dec!(100)),
-            ("-¥100", true, false, AmountKind::Delta),
+            ("-¥100", SummaryTone::Loss, AmountKind::Delta),
         ),
         (
             ReceiptsTab::Dividend,
             labels::TAX,
             "-¥100",
             Some(dec!(-100)),
-            ("+¥100 還付", false, false, AmountKind::Plain),
+            ("+¥100 還付", SummaryTone::Neutral, AmountKind::Plain),
         ),
         (
             ReceiptsTab::Dividend,
             labels::TAX,
             "¥0",
             Some(dec!(0)),
-            ("¥0", false, false, AmountKind::Plain),
+            ("¥0", SummaryTone::Neutral, AmountKind::Plain),
         ),
     ];
     for (tab, label, raw, amount, expected) in cases {
         let actual = amount_display(tab, label, raw, amount);
         assert_eq!(
-            (actual.0.as_str(), actual.1, actual.2, actual.3),
-            (expected.0, expected.1, expected.2, expected.3),
+            (actual.0.as_str(), actual.1, actual.2),
+            expected,
             "label={label} raw={raw} amount={amount:?}"
         );
     }
@@ -1877,8 +1939,8 @@ fn receipt_detail_cells_dividend() {
     let row = receipts::dividends().remove(0);
     let card = card_for(ReceiptsTab::Dividend, row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
-    let (qty, _, _, _) = detail_value(&card, labels::QUANTITY);
-    let (per_share, _, _, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
+    let (qty, _, _) = detail_value(&card, labels::QUANTITY);
+    let (per_share, _, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
 
     assert_eq!(
         left,
@@ -1916,9 +1978,9 @@ fn receipt_detail_cells_domestic_stock() {
     let row = receipts::domestic().remove(0);
     let card = card_for(ReceiptsTab::DomesticStock, row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
-    let (qty, _, _, _) = detail_value(&card, labels::QUANTITY);
-    let (amount, _, _, _) = detail_value(&card, labels::SELLING_AMOUNT);
-    let (cost, _, _, _) = detail_value(&card, labels::ACQUISITION_PRICE);
+    let (qty, _, _) = detail_value(&card, labels::QUANTITY);
+    let (amount, _, _) = detail_value(&card, labels::SELLING_AMOUNT);
+    let (cost, _, _) = detail_value(&card, labels::ACQUISITION_PRICE);
 
     assert_eq!(left[0].label, labels::TRADE_DATE);
     assert_eq!(
