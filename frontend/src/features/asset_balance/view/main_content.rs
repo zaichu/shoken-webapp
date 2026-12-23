@@ -390,7 +390,8 @@ mod tests {
             ("架空ファンドA", "特定"),
             ("架空ファンドＡ", "特定口座"),
             ("架空ファンドA", "一般"),
-            ("架空ファンドA", "NISA"),
+            ("架空ファンドA", "NISA成長投資枠"),
+            ("架空ファンドA", "NISAつみたて投資枠"),
         ];
         let total = |rows: &[(&str, &str)]| {
             summary::filtered_fund_distributions(rows.iter().copied(), &maps)
@@ -400,6 +401,7 @@ mod tests {
         assert_eq!(total(&holdings[..3]), 5000.into());
         assert_eq!(total(&holdings[2..3]), 5000.into());
         assert_eq!(total(&holdings[3..]), 2000.into());
+        assert_eq!(total(&holdings[4..]), 2000.into());
         assert_eq!(
             total(&[("架空ファンドB", "特定")]),
             rust_decimal::Decimal::ZERO

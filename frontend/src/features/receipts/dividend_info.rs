@@ -9,8 +9,8 @@ use crate::features::receipts::model::DividendTotals;
 use crate::session::{Generation, SessionStore};
 use crate::support::list_search;
 use crate::support::list_search::group_key;
+use crate::ui::labels;
 use crate::ui::summary::SummaryBand;
-use crate::ui::{badge, labels};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::normalize;
@@ -150,15 +150,10 @@ impl DividendInfoStore {
     }
 }
 
-fn account_name(raw: &str) -> String {
-    let normalized = normalize::normalize_display_name(raw.trim()).to_uppercase();
-    badge::account_display_name(&normalized).to_string()
-}
-
 pub(super) fn dividend_accounts(rows: &[ReceiptRow]) -> Vec<String> {
     list_search::get_unique_values(rows, ReceiptRow::account)
         .iter()
-        .map(|name| account_name(name))
+        .map(|name| dividend_per_share::account_name(name))
         .collect()
 }
 
@@ -172,15 +167,9 @@ fn holding_for_accounts(rows: &[AssetBalance], accounts: &[String]) -> Option<Ho
         if row.shares <= Decimal::ZERO {
             continue;
         }
-        let name = account_name(account.as_str());
-        let matches = |selected: &String| {
-            selected == &name
-                || (selected == labels::ACCOUNT_SPECIFIC_GENERAL
-                    && matches!(
-                        name.as_str(),
-                        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL
-                    ))
-        };
+        let name = dividend_per_share::account_name(account.as_str());
+        let group = dividend_per_share::grouped_dividend_account(&name);
+        let matches = |selected: &String| selected == &name || group == Some(selected.as_str());
         if accounts.iter().any(matches) {
             missing.retain(|selected| !matches(selected));
             let mut view = asset_balance::holding_view(row);

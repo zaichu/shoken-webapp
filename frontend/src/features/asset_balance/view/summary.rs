@@ -140,10 +140,12 @@ pub(crate) fn filtered_fund_distributions<'a>(
     holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
     maps: &DividendMaps,
 ) -> Decimal {
-    // 配当明細には分配金コースがないため、同じファンド・口座は一度だけ数える。
+    // 複数の口座枠や分配金コースが同じ明細に対応しても一度だけ数える。
     holdings
         .into_iter()
-        .filter_map(|(name, account)| dividend_per_share::fund_distribution_key(name, account))
+        .flat_map(|(name, account)| {
+            dividend_per_share::fund_distribution_keys_for_holding(name, account)
+        })
         .collect::<std::collections::HashSet<_>>()
         .iter()
         .filter_map(|key| maps.fund_distributions.by_account.get(key))

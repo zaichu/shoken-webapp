@@ -74,11 +74,31 @@ fn fund_distributions_match_holdings_by_normalized_name() {
     assert_eq!(amount("架空ファンドA", "特定"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", "特定口座"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", "NISA"), Some(2000.0));
+    assert_eq!(amount("架空ファンドA", "NISA成長投資枠"), Some(2000.0));
+    assert_eq!(amount("架空ファンドA", "NISAつみたて投資枠"), Some(2000.0));
+    assert_eq!(amount("架空ファンドA", "旧NISA"), None);
     assert_eq!(amount("架空ファンドA", "一般"), Some(5000.0));
     assert_eq!(amount("架空ファンドA", " "), None);
     assert_eq!(amount("架空ファンドB", "特定"), Some(2000.0));
     assert_eq!(amount("架空ファンドB", "NISA"), None);
     assert_eq!(amount("架空ファンドC", "特定"), None);
+}
+
+#[test]
+fn fund_distributions_keep_detailed_receipts_within_their_account() {
+    let mut maps = DividendMaps::default();
+    for (account, amount) in [("NISA", 100), ("NISA成長投資枠", 200), ("特定", 400)] {
+        let key = super::fund_distribution_key("架空ファンド", account).unwrap();
+        maps.fund_distributions
+            .by_account
+            .insert(key, amount.into());
+    }
+    let amount = |account| super::fund_distribution_for("架空ファンド", account, &maps);
+    assert_eq!(amount("NISA成長"), Some(300.0));
+    assert_eq!(amount("NISAつみたて投資枠"), Some(100.0));
+    assert_eq!(amount("NISA"), Some(100.0));
+    assert_eq!(amount("特定"), Some(400.0));
+    assert_eq!(amount("一般"), None);
 }
 
 #[test]

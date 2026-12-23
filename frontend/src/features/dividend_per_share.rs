@@ -14,6 +14,7 @@ use std::ops::ControlFlow;
 use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
 use crate::api::{ApiClient, ApiError};
+use crate::csv_input;
 use crate::features::asset_balance::{KpiHolding, PortfolioKpi};
 use crate::support::pagination;
 use crate::ui::{badge, labels};
@@ -42,15 +43,39 @@ pub(crate) struct FundDistributions {
     pub by_account: HashMap<(String, Account), Decimal>,
 }
 
+pub(crate) fn account_name(raw: &str) -> String {
+    let normalized = normalize::normalize_display_name(raw.trim()).to_uppercase();
+    badge::account_display_name(&normalized).to_string()
+}
+
+// 明細の口座区分を残し、保有側から照合するときだけまとめ表記も候補にする。
+pub(crate) fn grouped_dividend_account(holding: &str) -> Option<&'static str> {
+    match holding {
+        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL => {
+            Some(labels::ACCOUNT_SPECIFIC_GENERAL)
+        }
+        labels::ACCOUNT_NISA_GROWTH | labels::ACCOUNT_NISA_TSUMITATE => {
+            Some(csv_input::ACCOUNT_NISA_SHORT)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) fn fund_distribution_key(name: &str, account: &str) -> Option<(String, Account)> {
-    let normalized = normalize::normalize_display_name(account.trim()).to_uppercase();
-    // 配当明細では特定と一般を区別できないため、分配金の照合時だけまとめる。
-    let account = match badge::account_display_name(&normalized) {
-        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL => labels::ACCOUNT_SPECIFIC_GENERAL,
-        other => other,
-    };
-    let account = Account::try_from(account).ok()?;
+    let account = Account::try_from(self::account_name(account)).ok()?;
     Some((normalize::normalize_display_name(name.trim()), account))
+}
+
+pub(crate) fn fund_distribution_keys_for_holding(
+    name: &str,
+    account: &str,
+) -> impl Iterator<Item = (String, Account)> {
+    let exact = self::fund_distribution_key(name, account);
+    let grouped = exact.as_ref().and_then(|(name, account)| {
+        let group = self::grouped_dividend_account(account.as_str())?;
+        Some((name.clone(), Account::try_from(group).ok()?))
+    });
+    exact.into_iter().chain(grouped)
 }
 
 fn fund_distributions(rows: &[Dividend], from: &str, to: &str) -> FundDistributions {
@@ -107,10 +132,9 @@ pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiE
 }
 
 pub(crate) fn fund_distribution_for(name: &str, account: &str, maps: &DividendMaps) -> Option<f64> {
-    let key = self::fund_distribution_key(name, account)?;
-    maps.fund_distributions
-        .by_account
-        .get(&key)?
+    self::fund_distribution_keys_for_holding(name, account)
+        .filter_map(|key| maps.fund_distributions.by_account.get(&key))
+        .sum::<Decimal>()
         .to_f64()
         .filter(|amount| *amount != 0.0)
 }
