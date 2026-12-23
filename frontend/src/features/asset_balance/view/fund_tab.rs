@@ -87,6 +87,7 @@ pub(super) fn FundContent(
                 (!empty).then(|| {
                     let current_tags = tags.get();
                     let totals = summary.get();
+                    let show_pending = pending.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
@@ -96,7 +97,7 @@ pub(super) fn FundContent(
                                 daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
                                 tags=current_tags
                                 purchase=totals.purchase.to_f64()
-                                show_pending=pending.get()
+                                show_pending=show_pending
                             />
                         </SkeletonSummary>
                     }
