@@ -152,8 +152,8 @@ const NON_PUBLISHING_RUN_STATES = new Set([
   'stale',
 ]);
 
-// fork PR でステータスを書けるのは pull_request_target / workflow_dispatch の実行だけ
-const WRITE_CAPABLE_EVENTS = new Set(['pull_request_target', 'workflow_dispatch']);
+// fork PR でステータスを書けるのは workflow_dispatch の実行だけ
+const WRITE_CAPABLE_EVENTS = new Set(['workflow_dispatch']);
 
 async function laterRunsExist(
   github,
@@ -260,7 +260,7 @@ async function run({ github, context, core }) {
       target_url: `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${context.runId}`,
     });
   } catch (error) {
-    // fork PR へのコメント/レビューイベントでは write が read に降格される。ステータスは pull_request_target か手動再実行で付け直す
+    // fork PR のイベントでは write が read に降格される。ステータスは手動実行で付け直す
     if (!pr.isCrossRepository) throw error;
     core.warning(`commit status not written for fork PR: ${error.message}`);
   }

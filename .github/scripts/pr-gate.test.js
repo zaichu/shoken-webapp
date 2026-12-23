@@ -232,7 +232,7 @@ test('fork PR では書込み可能なイベントの後続実行だけを数え
       id: 102,
       display_title: 'PR gate #42',
       created_at: '2026-01-04T00:00:00Z',
-      event: 'pull_request_target',
+      event: 'workflow_dispatch',
       status: 'in_progress',
       conclusion: null,
     },
