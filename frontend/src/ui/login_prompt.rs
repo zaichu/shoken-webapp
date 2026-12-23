@@ -58,11 +58,10 @@ pub fn LoginLoading() -> impl IntoView {
 
 #[component]
 pub fn GoogleLoginButton() -> impl IntoView {
-    let session = session::use_session();
     view! {
         <Button
             variant=ButtonVariant::GoogleLogin
-            on_click=move |_| session.login()
+            on_click=move |_| session::SessionStore::login()
         >
             <img
                 class="google-login-logo"

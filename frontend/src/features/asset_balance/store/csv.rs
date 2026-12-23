@@ -241,7 +241,7 @@ impl AssetBalanceCsvStore {
     }
 
     pub(crate) fn update_csv(&self, generation: Generation, update: impl FnOnce(&mut CsvTabState)) {
-        self.update_csv_in(self.csv, generation, update);
+        Self::update_csv_in(self.csv, generation, update);
     }
 
     pub(crate) fn update_csv_fund(
@@ -249,11 +249,10 @@ impl AssetBalanceCsvStore {
         generation: Generation,
         update: impl FnOnce(&mut CsvTabState),
     ) {
-        self.update_csv_in(self.csv_fund, generation, update);
+        Self::update_csv_in(self.csv_fund, generation, update);
     }
 
     fn update_csv_in(
-        &self,
         slot: RwSignal<csv_flow::CsvSlot>,
         generation: Generation,
         update: impl FnOnce(&mut CsvTabState),

@@ -282,12 +282,16 @@ pub fn calendar_days_between(from: (i32, u32, u32), to: (i32, u32, u32)) -> i64 
 
 /// 今日(JST)の年月日
 #[cfg(target_arch = "wasm32")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the native version, which has no clock"
+)]
 fn today_jst() -> Option<(i32, u32, u32)> {
-    today_jst_from_timestamp(js_sys::Date::now() / 1000.0)
+    Some(today_jst_from_timestamp(js_sys::Date::now() / 1000.0))
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
-fn today_jst_from_timestamp(timestamp: f64) -> Option<(i32, u32, u32)> {
+fn today_jst_from_timestamp(timestamp: f64) -> (i32, u32, u32) {
     let jst_seconds = timestamp
         .to_i64()
         .unwrap_or_else(|| {
@@ -299,11 +303,11 @@ fn today_jst_from_timestamp(timestamp: f64) -> Option<(i32, u32, u32)> {
         })
         .saturating_add(9 * 3600);
     let (year, month, day) = civil_from_days(jst_seconds.div_euclid(86_400));
-    Some((
+    (
         i32::try_from(year).unwrap_or(if year < 0 { i32::MIN } else { i32::MAX }),
         u32::try_from(month).unwrap_or(u32::MAX),
         u32::try_from(day).unwrap_or(u32::MAX),
-    ))
+    )
 }
 
 /// 今日(JST)の年月日。ネイティブでは None

@@ -233,11 +233,11 @@ fn today_jst_saturates_at_i64_upper_bound() {
     let (_, month, day) = civil_from_days(i64::MAX.div_euclid(86_400));
     assert_eq!(
         today_jst_from_timestamp(i64::MAX.to_f64().unwrap_or(f64::MAX)),
-        Some((
+        (
             i32::MAX,
             u32::try_from(month).unwrap_or(u32::MAX),
             u32::try_from(day).unwrap_or(u32::MAX),
-        ))
+        )
     );
 }
 
@@ -309,6 +309,7 @@ proptest::proptest! {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the property requires exact equality")]
     fn prop_intl_fixed_symmetric_and_quantized(
         mantissa in -9_999_999_999_999i64..9_999_999_999_999i64,
         divisor in 1u32..=6u32,

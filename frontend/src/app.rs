@@ -69,7 +69,7 @@ enum Route {
 }
 
 impl Route {
-    const fn title(&self) -> &'static str {
+    const fn title(self) -> &'static str {
         match self {
             Self::Home => labels::HOME_TITLE,
             Self::Search => labels::STOCK_SEARCH_TITLE,

@@ -303,9 +303,9 @@ pub fn create_year_options<T>(data: &[T], date_getter: impl Fn(&T) -> &str) -> V
     let mut options = Vec::new();
 
     for item in data {
-        let date = date_getter(item);
-        if date.len() >= 4 {
-            let year = &date[..4];
+        let item_date = date_getter(item);
+        if item_date.len() >= 4 {
+            let year = &item_date[..4];
             if seen.insert(year.to_string()) {
                 options.push(SearchOption {
                     value: year.to_string(),

@@ -65,11 +65,7 @@ pub(super) fn sorted_rows(
 }
 
 pub(super) fn row_tuple(row: &ReceiptRow) -> (Option<String>, String, Vec<ReceiptCell>) {
-    (
-        row.saved_id().map(str::to_string),
-        row.raw_key(),
-        row.cells(),
-    )
+    (Some(row.id().to_string()), row.raw_key(), row.cells())
 }
 
 pub(super) fn summarize_groups(

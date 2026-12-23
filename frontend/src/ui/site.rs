@@ -171,7 +171,7 @@ pub fn AccountMenu(
                     view! {
                         <Button
                             variant=ButtonVariant::Header(ButtonSize::Sm)
-                            on_click=move |_| session.login()
+                            on_click=move |_| SessionStore::login()
                         >
                             {labels::LOGIN_TITLE}
                         </Button>

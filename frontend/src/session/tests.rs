@@ -21,13 +21,13 @@ fn logout_and_identity_change_clear_admin_permission() {
     let owner = Owner::new();
     owner.with(|| {
         let session = SessionStore::new();
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         session.is_admin.set(true);
         session.mark_unauthenticated();
         assert!(!session.is_admin.get_untracked());
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         session.is_admin.set(true);
-        let mut other = alice().unwrap();
+        let mut other = alice();
         other.id = "other".into();
         session.set_user(Some(other));
         assert!(!session.is_admin.get_untracked());
@@ -55,18 +55,18 @@ fn delete_account_retry_budget_is_three() {
     assert_eq!(DELETE_ACCOUNT_RETRY_DELAY_MS, 1_000);
 }
 
-fn alice() -> Option<SessionUser> {
-    Some(SessionUser {
+fn alice() -> SessionUser {
+    SessionUser {
         id: "a".to_string(),
         email: "a@example.com".to_string(),
         name: None,
         picture_url: None,
-    })
+    }
 }
 
 fn alice_response() -> SessionResponse {
     SessionResponse {
-        user: alice().unwrap(),
+        user: alice(),
         is_admin: true,
     }
 }
@@ -76,16 +76,16 @@ fn session_check_server_error_preserves_login_state() {
     let owner = Owner::new();
     owner.with(|| {
         let session = SessionStore::new();
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         session.is_admin.set(true);
         for error in [ApiError::http(500), ApiError::http(503)] {
             session.apply_fetched(None, Some(error));
-            assert_eq!(session.user.get_untracked(), alice());
+            assert_eq!(session.user.get_untracked(), Some(alice()));
             assert!(session.is_admin.get_untracked());
             assert!(session.connection_error.get_untracked().is_some());
         }
         session.apply_fetched(Some(alice_response()), None);
-        assert_eq!(session.user.get_untracked(), alice());
+        assert_eq!(session.user.get_untracked(), Some(alice()));
         assert!(session.is_admin.get_untracked());
         assert!(session.connection_error.get_untracked().is_none());
         session.apply_fetched(None, None);
@@ -106,7 +106,7 @@ fn session_check_non_server_error_clears_to_anonymous() {
             ApiError::Timeout,
         ] {
             let session = SessionStore::new();
-            session.set_user(alice());
+            session.set_user(Some(alice()));
             session.is_admin.set(true);
             session.apply_fetched(None, Some(error));
             assert!(session.user.get_untracked().is_none());
@@ -119,12 +119,9 @@ fn session_check_non_server_error_clears_to_anonymous() {
 #[test]
 fn identity_comparison() {
     assert!(SessionStore::same_identity(None, None));
-    assert!(SessionStore::same_identity(
-        alice().as_ref(),
-        alice().as_ref()
-    ));
-    assert!(!SessionStore::same_identity(None, alice().as_ref()));
-    assert!(!SessionStore::same_identity(alice().as_ref(), None));
+    assert!(SessionStore::same_identity(Some(&alice()), Some(&alice())));
+    assert!(!SessionStore::same_identity(None, Some(&alice())));
+    assert!(!SessionStore::same_identity(Some(&alice()), None));
 }
 
 #[test]
@@ -149,9 +146,9 @@ fn generation_advances_on_identity_loss() {
         assert_eq!(session.generation.get_untracked(), Generation::default());
         session.set_user(None);
         assert_eq!(session.generation.get_untracked(), Generation::default());
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         assert_eq!(session.generation.get_untracked(), Generation::default());
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         assert_eq!(session.generation.get_untracked(), Generation::default());
         session.set_user(None);
         assert_eq!(
@@ -160,7 +157,7 @@ fn generation_advances_on_identity_loss() {
         );
         // ログアウト時の世代進行で、再ログイン後の同一ユーザー応答と
         // ログアウト前の古い応答は区別できる
-        session.set_user(alice());
+        session.set_user(Some(alice()));
         assert_eq!(
             session.generation.get_untracked(),
             Generation::default().next()

@@ -65,7 +65,7 @@ pub fn create_search_options<T>(
     value: fn(&T) -> &str,
     label: fn(&T) -> &str,
     prefix: bool,
-    date: Option<fn(&T) -> &str>,
+    date_of: Option<fn(&T) -> &str>,
 ) -> Vec<SearchOption> {
     let mut entries: HashMap<String, (String, Option<&str>)> = HashMap::new();
     for row in data {
@@ -80,7 +80,7 @@ pub fn create_search_options<T>(
         } else {
             label(row).to_string()
         };
-        let item_date = date
+        let item_date = date_of
             .map(|get| get(row))
             .filter(|d| list_search::is_valid_iso_date(d));
         match entries.get_mut(key) {

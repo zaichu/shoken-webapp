@@ -62,7 +62,7 @@ impl CsvDeleteTarget {
                 .and_then(|tab| match self.receipts_store.tab_state(tab) {
                     TabState::Failed(message) => Some(message),
                     TabState::Loading => None,
-                    _ => self.receipts_store.refresh_error(tab),
+                    TabState::Ready(_) => self.receipts_store.refresh_error(tab),
                 }),
         }
     }
@@ -138,6 +138,10 @@ impl CsvDeleteTarget {
 }
 
 #[component]
+#[expect(
+    clippy::large_types_passed_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
 pub(super) fn CsvDeleteConfirm(
     target: CsvDeleteTarget,
     show: super::KindFlag,
