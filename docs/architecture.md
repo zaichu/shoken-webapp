@@ -33,7 +33,8 @@
    accounts.google.com          jpx-jquants.com
 ```
 
-本番 DB は Supabase (PostgreSQL 17、東京リージョンの Session pooler) を Hyperdrive 経由で利用する。詳細は `docs/db-migration-supabase.md` を参照。
+本番 DB は Supabase (PostgreSQL 17、東京リージョン) で、Worker は Hyperdrive 経由で Session pooler (5432) に接続する。
+Supabase の Data API は無効にし、`public` スキーマを REST / GraphQL から公開しない。
 
 ## ディレクトリ構成
 
