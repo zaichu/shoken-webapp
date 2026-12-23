@@ -129,7 +129,7 @@ src/
 ### 色・値はトークンとコンポーネントで再利用する
 
 - 色・影・角丸・幅は `style/tokens.css` の `@theme` に意味で名前を付けたトークンで使う: 面 `surface`・文字 `text`・プラス `positive`・マイナス `negative`・アクセント `accent`・情報 `info`・口座札 `badge-*`・図 `chart-*`、余白 `space-*`、文字の大きさ `text-eyebrow`・`text-cell`・`text-summary-*`、角丸 `radius-note` と `rounded-xl`・`rounded-lg`・`rounded-full`、影 `shadow-elevation-*`・`shadow-card`・`shadow-header` など。選び方は `docs/design/mobile-ui-rules.md` のトークン表が正本
-- 生のパレット(`slate-500`・`amber-50`・`red-700` など色名+番号)と白・黒の直書き(`bg-white`・`text-black` など)、任意値(`shadow-[...]`・`text-[10px]`・`min-h-[44px]` など `[...]` 指定)を `src/` のクラスに直書きしない。同じ見た目が必要ならトークンを追加するか、`ui/` か `input.css` の `@layer components` の部品(`.panel-card`・`.empty-state`・`.page-tab`・`.security-code-link` など)を使う
+- 生のパレット(`slate-500`・`amber-50`・`red-700` など色名+番号)と白・黒の直書き(`bg-white`・`text-black` など)、任意値(`shadow-[...]`・`text-[10px]`・`min-h-[44px]` など `[...]` 指定)を `src/` のクラスに直書きしない。同じ見た目が必要ならトークンを追加するか、`ui/` か `style/components/` の `@layer components` の部品(`.panel-card`・`.empty-state`・`.page-tab`・`.security-code-link` など)を使う
 - `@apply` は `@layer base` と、コンポーネント化できない最小限にとどめる
 - 1つのクラス内で同じプロパティを二度指定しない(打ち消し合う指定は効いている方だけ残す)
 - `npm run check:css`が検査する。`style/` の宣言の色・文字の大きさ・余白の直書きは Stylelint(`.stylelintrc.json` の許可リスト・行単位の無効化に理由付きで載せる)が検出し、CI(`frontend.yml`)でも実行する。Rust 側(`src/` のクラス文字列の生パレット・旧トークン・白黒直書き・任意値・`text-*`・16進色・`style:`)は `check-css-tokens.sh`(続けて `check-ui-primitives.sh`・`check-css-colors.sh` を実行)が baseline 付きで検出する

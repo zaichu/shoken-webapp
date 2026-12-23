@@ -129,7 +129,7 @@ Google Fonts の配信版を Chromium で 100px に描いて測った値。subse
 | `frontend/fonts/numerals/OFL-inter.txt` | SIL OFL 1.1 の本文(元リポジトリの `OFL.txt`。subset は Modified Version のため同梱) |
 | `frontend/fonts/numerals/sources.json` | 出典。元ファイルの URL(google/fonts のコミット SHA で固定)・sha256・固定した軸・出力名・ライセンス |
 | `frontend/scripts/build-numerals-fonts.py` | subset の再現と検証。`python3 frontend/scripts/build-numerals-fonts.py`(fonttools・brotli が必要)。`--verify-only` で検証だけを行う。試作のスクリプトから Inter だけを残し、内部名と出力名を本番用にした |
-| `frontend/style/tokens.css` | `@font-face`(`Shoken Numerals`、16 字の `unicode-range`、可変 400–700)と `--font-numerals`、`amount::Amount` 用の `.numerals`、数値列の `.col-num` への書体指定 |
+| `frontend/style/fonts.css`・`tokens.css`・`components/receipts-table.css` | `@font-face`(`Shoken Numerals`、16 字の `unicode-range`、可変 400–700)と `--font-numerals`、`amount::Amount` 用の `.numerals`、数値列の `.col-num` への書体指定 |
 | `frontend/src/ui/amount.rs` | `amount::Amount` の出す要素に `numerals` クラスを足した。表示する `-` のうち符号位置のものだけ `−`(U+2212)にする(`amount::display_text`)。色の判定は元の文字列のまま、CSV などデータ側の文字は変えない |
 | `frontend/src/ui/amount/tests.rs` | `amount::display_text` の単体テスト(符号の `-` は置き換え、日付の中の `-` は残す)。色の判定の期待は変えていない |
 | `frontend/e2e/receipts/mobile-card.spec.ts`・`frontend/e2e/receipts/mobile.spec.ts`・`frontend/e2e/asset-balance/fund.spec.ts` | 画面に出るマイナスの期待だけ `−` に合わせた(判定の弱めはしていない) |
