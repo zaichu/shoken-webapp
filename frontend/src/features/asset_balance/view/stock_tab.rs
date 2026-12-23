@@ -133,6 +133,8 @@ pub(super) fn StockContent(
             {move || {
                 (!empty).then(|| {
                     let totals = summary.get();
+                    let current_tags = tags.get();
+                    let show_pending = pending.get();
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
@@ -140,9 +142,9 @@ pub(super) fn StockContent(
                                 profit=totals.profit.as_ref().map(format::dec_to_f64)
                                 profit_rate=totals.profit_rate()
                                 daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
-                                tags=tags.get()
+                                tags=current_tags
                                 purchase=Some(format::dec_to_f64(&totals.purchase))
-                                show_pending=pending.get()
+                                show_pending=show_pending
                             />
                         </SkeletonSummary>
                     }
