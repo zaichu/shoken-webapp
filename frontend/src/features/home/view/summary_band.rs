@@ -42,15 +42,17 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                     (None, None, false)
                 } else {
                     let stock_summary = assets.as_ref().and_then(Fetched::loaded).map(|loaded| {
-                            loaded.summary.clone().unwrap_or_else(|| {
-                                model::stock_summary_from_rows(&loaded.rows)
-                            })
-                        });
+                        loaded
+                            .summary
+                            .clone()
+                            .unwrap_or_else(|| model::stock_summary_from_rows(&loaded.rows))
+                    });
                     let fund_summary = funds.as_ref().and_then(Fetched::loaded).map(|loaded| {
-                            loaded.summary.clone().unwrap_or_else(|| {
-                                model::fund_summary_from_rows(&loaded.rows)
-                            })
-                        });
+                        loaded
+                            .summary
+                            .clone()
+                            .unwrap_or_else(|| model::fund_summary_from_rows(&loaded.rows))
+                    });
                     let daily = model::merged_daily_change(
                         stock_summary.as_ref(),
                         stocks_of(assets.as_ref()).is_some_and(|rows| !rows.is_empty()),

@@ -50,15 +50,14 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
                     </csv_sync_ui::CsvSyncNotice>
                 }
             })}
-            {(state.notice == Some(SyncNotice::Cancelled)).then(|| {
-                view! {
+            {state.notice.clone().map(|notice| match notice {
+                SyncNotice::Cancelled => view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning testid="csv-sync-cancelled">
                         {labels::CSV_SYNC_CANCELLED}
                     </csv_sync_ui::CsvSyncNotice>
                 }
-            })}
-            {(state.notice == Some(SyncNotice::Missing)).then(|| {
-                view! {
+                .into_any(),
+                SyncNotice::Missing => view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning>
                         <strong>{labels::CSV_SYNC_MISSING_TITLE}</strong>
                         <csv_sync_ui::CsvSyncNote>
@@ -76,19 +75,15 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
                         </csv_sync_ui::CsvSyncNote>
                     </csv_sync_ui::CsvSyncNotice>
                 }
-            })}
-            {match state.notice.clone() {
-                Some(SyncNotice::Error(message)) => Some(message),
-                _ => None,
-            }
-            .map(|message| {
-                view! {
+                .into_any(),
+                SyncNotice::Error(message) => view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Danger>
                         <strong>{labels::ERROR_PREFIX}</strong>
                         " "
                         {message}
                     </csv_sync_ui::CsvSyncNotice>
                 }
+                .into_any(),
             })}
             {state.needs_file_access_guide().then(|| {
                 view! {
