@@ -13,6 +13,7 @@ use crate::support::pagination::ListEndpoint;
 use leptos::prelude::*;
 use std::collections::HashMap;
 use std::future::Future;
+use std::ops::ControlFlow;
 
 // 外側の None は取得中、内側の None は取得失敗
 pub(crate) type SummarySlot<T> = RwSignal<Option<(Generation, Option<T>)>>;
@@ -385,75 +386,51 @@ fn load_estimates(
     let estimates = data.estimates;
     let fetch_state = data.fetch_state;
     leptos::task::spawn_local(async move {
-        let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
-        let fund_result = dividend_per_share::fetch_fund_distributions().await;
-        if !session.is_current(generation) {
-            return;
-        }
-        if fund_result.as_ref().is_err_and(ApiError::is_unauthorized) {
-            session.mark_unauthenticated();
-            return;
-        }
-        let fund_failed = fund_result.is_err();
-        let fund_distributions = fund_result.unwrap_or_default();
-        let mut stock_received = false;
-        // 保有が無いときは投信分だけで確定(株式の取得は要らない)。
-        // 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにする
-        if let Some(maps) = initial_estimates_publish(codes.is_empty(), &fund_distributions) {
-            estimates.set(Some((generation, Some(maps))));
-        }
-        while !codes.is_empty() && session.is_current(generation) {
-            match dividend_per_share::fetch_dividend_batch(
-                &codes,
-                dividend_per_share::post_dividend_batch,
-            )
-            .await
-            {
-                Ok(batch) => {
-                    if !session.is_current(generation) {
-                        return;
-                    }
-                    let (mut maps, has_pending) =
-                        dividend_per_share::dividend_maps_from_batch(&batch);
-                    maps.fund_distributions = fund_distributions.total;
-                    maps.fund_by_name = fund_distributions.by_name.clone();
-                    stock_received = true;
+        let result = dividend_per_share::poll_dividends(
+            &codes,
+            || session.is_current(generation),
+            |fund_distributions| {
+                if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions)
+                {
                     estimates.set(Some((generation, Some(maps))));
-                    if budget.finish_batch(has_pending) {
-                        break;
-                    }
                 }
-                Err(error) => {
-                    if error.is_unauthorized() && session.is_current(generation) {
-                        session.mark_unauthenticated();
-                        return;
-                    }
-                    if budget.finish_network_error() {
-                        break;
-                    }
+            },
+            |maps| {
+                if !session.is_current(generation) {
+                    return ControlFlow::Break(());
                 }
+                estimates.set(Some((generation, Some(maps))));
+                ControlFlow::Continue(true)
+            },
+        )
+        .await;
+        let result = match result {
+            Ok(Some(result)) => result,
+            Ok(None) => return,
+            Err(_) => {
+                session.mark_unauthenticated();
+                return;
             }
-            dividend_per_share::wait_dividend_retry().await;
-        }
+        };
         let is_current = fetch_state
             .try_update(|map| finish_summary_fetch(map, generation, SummaryKind::Estimates, rev))
             .unwrap_or_default();
         if !session.is_current(generation) || !is_current {
             return;
         }
-        if !stock_received
+        if !result.stock_received
             && !codes.is_empty()
             && let Some(next) = settle_estimates_failure(
                 &estimates.get_untracked(),
                 generation,
-                &fund_distributions,
+                &result.fund_distributions,
             )
         {
             estimates.set(Some(next));
         }
         fetch_state.update(|map| {
             if let Some(entry) = map.get_mut(&(generation, SummaryKind::Estimates)) {
-                entry.failed = fund_failed || (!codes.is_empty() && !stock_received);
+                entry.failed = result.failed;
             }
         });
     });

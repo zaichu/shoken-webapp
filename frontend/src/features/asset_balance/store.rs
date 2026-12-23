@@ -17,6 +17,7 @@ use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::prelude::ToPrimitive;
 use std::collections::HashSet;
+use std::ops::ControlFlow;
 
 #[derive(Clone, Debug)]
 pub(crate) struct LoadedRows<T, S> {
@@ -140,72 +141,43 @@ pub(crate) async fn poll_dividend_maps(
         session.is_current(generation)
             && data_ops.with_untracked(|ops| ops.is_current_poll(poll_rev))
     };
-    let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
-    let fund_result = dividend_per_share::fetch_fund_distributions().await;
-    if !is_current() {
-        return;
-    }
-    if fund_result.as_ref().is_err_and(ApiError::is_unauthorized) {
-        session.mark_unauthenticated();
-        return;
-    }
-    let fund_failed = fund_result.is_err();
-    let fund_distributions = fund_result.unwrap_or_default();
-    // 投信分だけを先に書くと年間予想が投信だけの値に跳ねてちらつくため、
-    // 株式の初回応答まで書かず読み込み中のままにする(保有なしは最後に確定する)
-    let mut succeeded = false;
-    while !codes.is_empty() {
-        if !is_current() {
-            break;
-        }
-        match dividend_per_share::fetch_dividend_batch(
-            &codes,
-            dividend_per_share::post_dividend_batch,
-        )
-        .await
-        {
-            Ok(batch) => {
-                let (mut maps, has_pending) = dividend_per_share::dividend_maps_from_batch(&batch);
-                maps.fund_distributions = fund_distributions.total;
-                maps.fund_by_name = fund_distributions.by_name.clone();
-                if is_current() {
-                    apply_dividend_maps(&balances, &dividends, generation, maps);
-                    succeeded = true;
-                }
-                if budget.finish_batch(has_pending) {
-                    break;
-                }
+    let result = dividend_per_share::poll_dividends(
+        &codes,
+        is_current,
+        |_| {},
+        |maps| {
+            if is_current() {
+                apply_dividend_maps(&balances, &dividends, generation, maps);
+                ControlFlow::Continue(true)
+            } else {
+                ControlFlow::Continue(false)
             }
-            Err(error) => {
-                if error.is_unauthorized() && is_current() {
-                    session.mark_unauthenticated();
-                    return;
-                }
-                if budget.finish_network_error() {
-                    break;
-                }
-            }
+        },
+    )
+    .await;
+    let result = match result {
+        Ok(Some(result)) => result,
+        Ok(None) => return,
+        Err(_) => {
+            session.mark_unauthenticated();
+            return;
         }
-        dividend_per_share::wait_dividend_retry().await;
-    }
-    // 一度も応答が無いまま打ち切ったときは欠測として残す(取得中のままにしない)。
-    // 途中で応答済みの値は消さない
-    if !succeeded && is_current() {
+    };
+    if !result.stock_received && is_current() {
         apply_dividend_maps(
             &balances,
             &dividends,
             generation,
             dividend_per_share::DividendMaps {
                 responded: true,
-                fund_distributions: fund_distributions.total,
-                fund_by_name: fund_distributions.by_name.clone(),
+                fund_distributions: result.fund_distributions.total,
+                fund_by_name: result.fund_distributions.by_name,
                 ..dividend_per_share::DividendMaps::default()
             },
         );
     }
     if is_current() {
-        let failed = dividend_poll_failed(fund_failed, codes.is_empty(), succeeded);
-        data_ops.update(|ops| ops.dividend_failed = failed);
+        data_ops.update(|ops| ops.dividend_failed = result.failed);
     }
 }
 
@@ -311,14 +283,6 @@ impl DataOps {
         self.refresh_error = None;
         self.dividend_failed = false;
     }
-}
-
-pub(crate) const fn dividend_poll_failed(
-    fund_failed: bool,
-    codes_empty: bool,
-    stock_received: bool,
-) -> bool {
-    fund_failed || (!codes_empty && !stock_received)
 }
 
 pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -> bool {

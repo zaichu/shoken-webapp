@@ -7,6 +7,8 @@ use serde::Deserialize;
 use shared::dividend_per_share::DividendPerShareBatchRequest;
 use shared::value::SecurityCode;
 use std::collections::HashMap;
+use std::future::Future;
+use std::ops::ControlFlow;
 
 use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
@@ -244,6 +246,91 @@ impl DividendPollBudget {
 
 pub(crate) async fn wait_dividend_retry() {
     gloo_timers::future::TimeoutFuture::new(DIVIDEND_RETRY_DELAY_MS).await;
+}
+
+pub(crate) struct DividendPollResult {
+    pub fund_distributions: FundDistributions,
+    pub stock_received: bool,
+    pub failed: bool,
+}
+
+pub(crate) async fn poll_dividends(
+    codes: &[String],
+    is_current: impl Fn() -> bool,
+    on_fund: impl FnOnce(&FundDistributions),
+    on_batch: impl FnMut(DividendMaps) -> ControlFlow<(), bool>,
+) -> Result<Option<DividendPollResult>, ApiError> {
+    poll_dividends_with(
+        codes,
+        is_current,
+        on_fund,
+        on_batch,
+        fetch_fund_distributions(),
+        || fetch_dividend_batch(codes, post_dividend_batch),
+        wait_dividend_retry,
+    )
+    .await
+}
+
+async fn poll_dividends_with<Batch, Wait>(
+    codes: &[String],
+    is_current: impl Fn() -> bool,
+    on_fund: impl FnOnce(&FundDistributions),
+    mut on_batch: impl FnMut(DividendMaps) -> ControlFlow<(), bool>,
+    fetch_fund: impl Future<Output = Result<FundDistributions, ApiError>>,
+    mut fetch_batch: impl FnMut() -> Batch,
+    mut wait: impl FnMut() -> Wait,
+) -> Result<Option<DividendPollResult>, ApiError>
+where
+    Batch: Future<Output = Result<DividendBatchResponse, ApiError>>,
+    Wait: Future<Output = ()>,
+{
+    let mut budget = DividendPollBudget::new(codes.len());
+    let fund_result = fetch_fund.await;
+    if !is_current() {
+        return Ok(None);
+    }
+    let (fund_failed, fund_distributions) = match fund_result {
+        Ok(distributions) => (false, distributions),
+        Err(error) if error.is_unauthorized() => return Err(error),
+        Err(_) => (true, FundDistributions::default()),
+    };
+    let mut stock_received = false;
+    on_fund(&fund_distributions);
+    while !codes.is_empty() && is_current() {
+        match fetch_batch().await {
+            Ok(batch) => {
+                let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
+                maps.fund_distributions = fund_distributions.total;
+                maps.fund_by_name = fund_distributions.by_name.clone();
+                let ControlFlow::Continue(published) = on_batch(maps) else {
+                    return Ok(None);
+                };
+                stock_received |= published;
+                if budget.finish_batch(has_pending) {
+                    break;
+                }
+            }
+            Err(error) => {
+                if error.is_unauthorized() && is_current() {
+                    return Err(error);
+                }
+                if budget.finish_network_error() {
+                    break;
+                }
+            }
+        }
+        wait().await;
+    }
+    Ok(Some(DividendPollResult {
+        fund_distributions,
+        stock_received,
+        failed: dividend_poll_failed(fund_failed, codes.is_empty(), stock_received),
+    }))
+}
+
+const fn dividend_poll_failed(fund_failed: bool, codes_empty: bool, stock_received: bool) -> bool {
+    fund_failed || (!codes_empty && !stock_received)
 }
 
 /// 本番の HTTP 実行。実ネットワーク境界のため mutation 評価は除外する

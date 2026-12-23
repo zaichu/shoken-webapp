@@ -421,15 +421,6 @@ fn data_ops_reset_clears_inflight_and_error() {
 }
 
 #[test]
-fn dividend_poll_failed_matches_home_estimates_rule() {
-    assert!(!dividend_poll_failed(false, true, false));
-    assert!(!dividend_poll_failed(false, false, true));
-    assert!(dividend_poll_failed(true, true, false));
-    assert!(dividend_poll_failed(true, false, true));
-    assert!(dividend_poll_failed(false, false, false));
-}
-
-#[test]
 fn csv_meta_returns_default_without_user() {
     let owner = Owner::new();
     owner.with(|| {
