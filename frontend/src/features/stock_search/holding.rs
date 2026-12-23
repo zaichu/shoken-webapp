@@ -7,6 +7,8 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::format;
 use crate::ui::labels;
+use crate::ui::summary;
+use crate::ui::summary::SummaryTone;
 use shared::normalize;
 
 /// 検索結果・URL・入力から保有を探す銘柄コードを決める。銘柄マスタに無い
@@ -157,10 +159,8 @@ pub(crate) struct HoldingTilesData {
     pub(crate) market: String,
     pub(crate) pnl: String,
     pub(crate) pnl_rate: String,
-    pub(crate) pnl_negative: bool,
-    pub(crate) pnl_positive: bool,
-    pub(crate) pnl_rate_negative: bool,
-    pub(crate) pnl_rate_positive: bool,
+    pub(crate) pnl_tone: SummaryTone,
+    pub(crate) pnl_rate_tone: SummaryTone,
     pub(crate) current_price: String,
     pub(crate) price_as_of: String,
     pub(crate) quantity: String,
@@ -170,14 +170,8 @@ pub(crate) struct HoldingTilesData {
     /// 「無配」の1項目にまとめる(値はどれも無配と出るため)
     pub(crate) no_dividend: bool,
     pub(crate) per_share: String,
-    pub(crate) per_share_negative: bool,
-    pub(crate) per_share_positive: bool,
     pub(crate) annual: String,
-    pub(crate) annual_negative: bool,
-    pub(crate) annual_positive: bool,
     pub(crate) yield_text: String,
-    pub(crate) yield_negative: bool,
-    pub(crate) yield_positive: bool,
     pub(crate) account: Option<String>,
     /// 銘柄共通の項目(現在値・1株配当)を出すか。合計だけに出し、口座ごとには出さない
     pub(crate) show_common: bool,
@@ -200,10 +194,8 @@ impl HoldingTilesData {
             market: asset_balance::format_row_valuation_amount(valuation.market_value),
             pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
             pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
-            pnl_negative: asset_balance::is_negative_valuation(valuation.profit_loss.amount),
-            pnl_positive: asset_balance::is_positive_valuation(valuation.profit_loss.amount),
-            pnl_rate_negative: asset_balance::is_negative_rate(valuation.profit_loss.rate),
-            pnl_rate_positive: asset_balance::is_positive_rate(valuation.profit_loss.rate),
+            pnl_tone: summary::band_valuation_tone(valuation.profit_loss.amount),
+            pnl_rate_tone: asset_balance::rate_tone(valuation.profit_loss.rate),
             current_price: format::format_currency(input.current_price),
             price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&format::format_number_value(input.shares)),
@@ -214,14 +206,8 @@ impl HoldingTilesData {
                 &dividend,
                 format::unit_price_decimals(dividend.per_share.into_iter()),
             ),
-            per_share_negative: dividend.per_share.is_some_and(|value| value < 0.0),
-            per_share_positive: dividend.per_share.is_some_and(|value| value > 0.0),
             annual: asset_balance::format_dividend_annual(&dividend),
-            annual_negative: dividend.annual.is_some_and(|value| value < 0.0),
-            annual_positive: dividend.annual.is_some_and(|value| value > 0.0),
             yield_text: asset_balance::format_dividend_yield(&dividend),
-            yield_negative: asset_balance::is_negative_rate(dividend.yield_value),
-            yield_positive: asset_balance::is_positive_rate(dividend.yield_value),
             account: input.account,
             show_common: input.show_common,
         }
@@ -287,10 +273,8 @@ pub(crate) struct HoldingRow {
     pub(crate) label_note: String,
     pub(crate) value: String,
     pub(crate) rate: String,
-    pub(crate) negative: bool,
-    pub(crate) positive: bool,
-    pub(crate) rate_negative: bool,
-    pub(crate) rate_positive: bool,
+    pub(crate) tone: SummaryTone,
+    pub(crate) rate_tone: SummaryTone,
 }
 
 const fn plain_row(label: String, value: String) -> HoldingRow {
@@ -299,10 +283,8 @@ const fn plain_row(label: String, value: String) -> HoldingRow {
         label_note: String::new(),
         value,
         rate: String::new(),
-        negative: false,
-        positive: false,
-        rate_negative: false,
-        rate_positive: false,
+        tone: SummaryTone::Neutral,
+        rate_tone: SummaryTone::Neutral,
     }
 }
 
@@ -316,10 +298,8 @@ pub(crate) fn holding_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
             label_note: String::new(),
             value: data.pnl.clone(),
             rate: data.pnl_rate.clone(),
-            negative: data.pnl_negative,
-            positive: data.pnl_positive,
-            rate_negative: data.pnl_rate_negative,
-            rate_positive: data.pnl_rate_positive,
+            tone: data.pnl_tone,
+            rate_tone: data.pnl_rate_tone,
         },
     ];
     if data.show_common {
@@ -328,10 +308,8 @@ pub(crate) fn holding_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
             label_note: data.price_as_of.clone(),
             value: data.current_price.clone(),
             rate: String::new(),
-            negative: false,
-            positive: false,
-            rate_negative: false,
-            rate_positive: false,
+            tone: SummaryTone::Neutral,
+            rate_tone: SummaryTone::Neutral,
         });
     }
     rows.push(plain_row(

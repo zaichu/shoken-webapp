@@ -3,14 +3,14 @@ use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsTab};
 use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem};
+use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
 pub(crate) use super::amounts::{band_value, signed_yen_text};
 
-pub(crate) fn value_signs(value: Decimal) -> (bool, bool) {
-    summary::band_signs(value)
+pub(crate) fn value_tone(value: Decimal) -> SummaryTone {
+    summary::band_tone(value)
 }
 
 pub fn profit_tone(value: Decimal) -> StatTone {
@@ -92,41 +92,36 @@ pub fn SummaryStrip(
     let primary_mark = marks.pop().unwrap_or(false);
     let format_signed = |value: Decimal, is_profit: bool| signed_yen_text(value, is_profit);
     let to_breakdown = |(label, value, _): (&'static str, Decimal, StatTone)| {
-        let (text, negative, positive, _) = band_value(label, value);
+        let (text, tone) = band_value(label, value);
         SummaryBreakdownEntry {
             label: breakdown_label(label).to_string(),
             value: text,
-            negative,
-            positive,
+            tone,
             rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         }
     };
     let to_sub = |(label, value, _): (&'static str, Decimal, StatTone)| {
-        let (text, _, _, tone) = band_value(label, value);
+        let (text, tone) = band_value(label, value);
         SummarySubItem {
             label: breakdown_label(label).to_string(),
             value: text,
             note: String::new(),
             tone,
-            note_negative: false,
-            note_positive: false,
+            note_tone: SummaryTone::Neutral,
             extra_class: String::new(),
         }
     };
     let pc_items: Vec<SummarySubItem> = secondary.clone().into_iter().map(to_sub).collect();
     let breakdown: Vec<SummaryBreakdownEntry> = secondary.into_iter().map(to_breakdown).collect();
-    let (primary_label, primary_value, primary_negative, primary_positive) = primary
-        .map_or_default(|(label, value, _)| {
+    let (primary_label, primary_value, primary_tone) =
+        primary.map_or_default(|(label, value, _)| {
             let display = tab.summary_primary_label();
             let _ = label;
-            let (negative, positive) = value_signs(value);
             (
                 display.to_string(),
                 format_signed(value, primary_mark),
-                negative,
-                positive,
+                value_tone(value),
             )
         });
     view! {
@@ -139,8 +134,7 @@ pub fn SummaryStrip(
             <SummaryBand
                 primary_label=primary_label
                 primary_value=primary_value
-                primary_negative=primary_negative
-                primary_positive=primary_positive
+                primary_tone=primary_tone
                 primary_sub=period
                 pc_items=pc_items
                 breakdown=breakdown

@@ -109,3 +109,13 @@ fn signed_row_amount_formats_edge_values() {
     assert_eq!(format_signed_row_valuation_amount(Some(0.0)), "¥0");
     assert_eq!(format_signed_row_valuation_amount(None), "—");
 }
+
+#[test]
+fn rate_tone_compares_without_rounding_and_keeps_missing_neutral() {
+    assert_eq!(rate_tone(Some(0.3)), SummaryTone::Gain);
+    assert_eq!(rate_tone(Some(-0.4)), SummaryTone::Loss);
+    assert_eq!(rate_tone(Some(0.0)), SummaryTone::Neutral);
+    assert_eq!(rate_tone(Some(-0.0)), SummaryTone::Neutral);
+    assert_eq!(rate_tone(Some(f64::NAN)), SummaryTone::Neutral);
+    assert_eq!(rate_tone(None), SummaryTone::Neutral);
+}

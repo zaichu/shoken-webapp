@@ -233,8 +233,7 @@ fn holding_total_tiles_keep_negative_amounts() {
     let mut group = tile_group(vec![row]);
     group.current_price = 1000.0;
     let data = HoldingTilesData::total(&group, &DividendMaps::default());
-    assert!(data.pnl_negative);
-    assert!(!data.pnl_positive);
+    assert_eq!(data.pnl_tone, SummaryTone::Loss);
     assert!(data.pnl.contains("160,000"));
 }
 
@@ -292,16 +291,20 @@ fn holding_rows_keep_dividends_neutral_for_positive_values() {
         labels::CURRENT_PRICE,
     ] {
         if let Some(row) = rows.iter().find(|row| row.label == label) {
-            assert!(!row.positive, "{label}は緑にしない");
-            assert!(!row.rate_positive, "{label}の率は緑にしない");
+            assert_eq!(row.tone, SummaryTone::Neutral, "{label}は緑にしない");
+            assert_eq!(
+                row.rate_tone,
+                SummaryTone::Neutral,
+                "{label}の率は緑にしない"
+            );
         }
     }
     let pnl = rows
         .iter()
         .find(|row| row.label == labels::VALUATION_PROFIT_LOSS)
         .expect("評価損益の行がある");
-    assert_eq!(pnl.negative, data.pnl_negative);
-    assert_eq!(pnl.positive, data.pnl_positive);
+    assert_eq!(pnl.tone, data.pnl_tone);
+    assert_eq!(pnl.rate_tone, data.pnl_rate_tone);
 }
 
 #[test]

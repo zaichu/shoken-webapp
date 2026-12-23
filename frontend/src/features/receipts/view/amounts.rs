@@ -2,6 +2,8 @@ use crate::features::receipts::ReceiptsTab;
 use crate::settings;
 use crate::ui::amount::AmountKind;
 use crate::ui::labels;
+use crate::ui::summary;
+use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
 use rust_decimal::RoundingStrategy;
 
@@ -260,53 +262,35 @@ pub(crate) fn amount_kind_for_label(tab: ReceiptsTab, label: &str, value: &str) 
 }
 
 pub(crate) fn signed_yen_text(value: Decimal, mark_positive: bool) -> String {
-    let (negative, positive) = crate::ui::summary::band_signs(value);
     let signed = settings::format_amount(value);
     let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
-    if negative {
-        format!("-{body}")
-    } else if mark_positive && positive {
-        format!("+{body}")
-    } else {
-        body
+    match summary::band_tone(value) {
+        SummaryTone::Loss => format!("-{body}"),
+        SummaryTone::Gain if mark_positive => format!("+{body}"),
+        SummaryTone::Gain | SummaryTone::Neutral => body,
     }
 }
 
-pub(crate) fn band_value(
-    label: &'static str,
-    value: Decimal,
-) -> (String, bool, bool, crate::ui::summary::SummaryTone) {
+pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, SummaryTone) {
     let oriented = if is_tax_label(label) { -value } else { value };
-    let (negative, positive) = crate::ui::summary::band_signs(oriented);
+    let tone = summary::band_tone(oriented);
     let signed = settings::format_amount(oriented);
     let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
     if is_tax_label(label) && value < Decimal::ZERO {
-        let text = if positive {
+        let text = if tone == SummaryTone::Gain {
             format!("+{body} {}", labels::TAX_REFUND)
         } else {
             format!("{body} {}", labels::TAX_REFUND)
         };
-        return (text, false, false, crate::ui::summary::SummaryTone::Neutral);
+        return (text, SummaryTone::Neutral);
     }
-    if is_tax_label(label) || is_band_profit_label(label) {
-        if negative {
-            (
-                format!("-{body}"),
-                true,
-                false,
-                crate::ui::summary::SummaryTone::Loss,
-            )
-        } else if positive {
-            (
-                format!("+{body}"),
-                false,
-                true,
-                crate::ui::summary::SummaryTone::Gain,
-            )
-        } else {
-            (body, false, false, crate::ui::summary::SummaryTone::Neutral)
-        }
-    } else {
-        (body, false, false, crate::ui::summary::SummaryTone::Neutral)
+    if !(is_tax_label(label) || is_band_profit_label(label)) {
+        return (body, SummaryTone::Neutral);
     }
+    let text = match tone {
+        SummaryTone::Loss => format!("-{body}"),
+        SummaryTone::Gain => format!("+{body}"),
+        SummaryTone::Neutral => body,
+    };
+    (text, tone)
 }

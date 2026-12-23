@@ -4,42 +4,54 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
 #[test]
-fn band_signs_uses_rounded_display_value() {
-    assert_eq!(super::band_signs(Decimal::ZERO), (false, false));
-    assert_eq!(super::band_signs(dec!(1200)), (false, true));
-    assert_eq!(super::band_signs(dec!(-1200)), (true, false));
-    assert_eq!(super::band_signs(dec!(0.4)), (false, false));
-    assert_eq!(super::band_signs(dec!(-0.4)), (false, false));
-    assert_eq!(super::band_signs(dec!(0.5)), (false, true));
-    assert_eq!(super::band_signs(dec!(-0.5)), (true, false));
-    assert_eq!(super::band_signs(dec!(2.5)), (false, true));
-    assert_eq!(super::band_signs(dec!(-2.5)), (true, false));
+fn band_tone_uses_rounded_display_value() {
+    assert_eq!(super::band_tone(Decimal::ZERO), SummaryTone::Neutral);
+    assert_eq!(super::band_tone(dec!(1200)), SummaryTone::Gain);
+    assert_eq!(super::band_tone(dec!(-1200)), SummaryTone::Loss);
+    assert_eq!(super::band_tone(dec!(0.4)), SummaryTone::Neutral);
+    assert_eq!(super::band_tone(dec!(-0.4)), SummaryTone::Neutral);
+    assert_eq!(super::band_tone(dec!(0.5)), SummaryTone::Gain);
+    assert_eq!(super::band_tone(dec!(-0.5)), SummaryTone::Loss);
+    assert_eq!(super::band_tone(dec!(2.5)), SummaryTone::Gain);
+    assert_eq!(super::band_tone(dec!(-2.5)), SummaryTone::Loss);
 }
 
 #[test]
-fn band_valuation_signs_matches_rounded_display_value() {
-    assert_eq!(super::band_valuation_signs(None), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(f64::NAN)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(0.0)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(-0.0)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(60000.0)), (false, true));
-    assert_eq!(super::band_valuation_signs(Some(-100.0)), (true, false));
-    assert_eq!(super::band_valuation_signs(Some(0.4)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(-0.4)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(1e29)), (false, true));
-    assert_eq!(super::band_valuation_signs(Some(-1e29)), (true, false));
+fn band_valuation_tone_matches_rounded_display_value() {
+    assert_eq!(super::band_valuation_tone(None), SummaryTone::Neutral);
     assert_eq!(
-        super::band_valuation_signs(Some(f64::INFINITY)),
-        (false, true)
+        super::band_valuation_tone(Some(f64::NAN)),
+        SummaryTone::Neutral
+    );
+    assert_eq!(super::band_valuation_tone(Some(0.0)), SummaryTone::Neutral);
+    assert_eq!(super::band_valuation_tone(Some(-0.0)), SummaryTone::Neutral);
+    assert_eq!(super::band_valuation_tone(Some(60000.0)), SummaryTone::Gain);
+    assert_eq!(super::band_valuation_tone(Some(-100.0)), SummaryTone::Loss);
+    assert_eq!(super::band_valuation_tone(Some(0.4)), SummaryTone::Neutral);
+    assert_eq!(super::band_valuation_tone(Some(-0.4)), SummaryTone::Neutral);
+    assert_eq!(super::band_valuation_tone(Some(1e29)), SummaryTone::Gain);
+    assert_eq!(super::band_valuation_tone(Some(-1e29)), SummaryTone::Loss);
+    assert_eq!(
+        super::band_valuation_tone(Some(f64::INFINITY)),
+        SummaryTone::Gain
     );
 }
 
 #[test]
-fn band_valuation_signs_treats_rounding_residue_as_neutral() {
+fn band_valuation_tone_treats_rounding_residue_as_neutral() {
     let residue = 0.1 + 0.2 - 0.3;
-    assert_eq!(super::band_valuation_signs(Some(residue)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(1e-29)), (false, false));
-    assert_eq!(super::band_valuation_signs(Some(-1e-29)), (false, false));
+    assert_eq!(
+        super::band_valuation_tone(Some(residue)),
+        SummaryTone::Neutral
+    );
+    assert_eq!(
+        super::band_valuation_tone(Some(1e-29)),
+        SummaryTone::Neutral
+    );
+    assert_eq!(
+        super::band_valuation_tone(Some(-1e-29)),
+        SummaryTone::Neutral
+    );
 }
 
 #[test]
@@ -63,34 +75,18 @@ fn daily_rate_keeps_sign_of_daily_change() {
 }
 
 #[test]
-fn gain_maps_to_delta_positive() {
-    let (kind, negative, positive) = super::tone_amount(SummaryTone::Gain);
-    assert_eq!(kind, AmountKind::Delta);
-    assert!(!negative);
-    assert!(positive);
+fn tone_kind_is_delta_only_for_signed_tones() {
+    assert_eq!(super::tone_kind(SummaryTone::Gain), AmountKind::Delta);
+    assert_eq!(super::tone_kind(SummaryTone::Loss), AmountKind::Delta);
+    assert_eq!(super::tone_kind(SummaryTone::Neutral), AmountKind::Plain);
 }
 
 #[test]
-fn loss_maps_to_delta_negative() {
-    let (kind, negative, positive) = super::tone_amount(SummaryTone::Loss);
-    assert_eq!(kind, AmountKind::Delta);
-    assert!(negative);
-    assert!(!positive);
-}
-
-#[test]
-fn neutral_maps_to_plain_without_sign() {
-    let (kind, negative, positive) = super::tone_amount(SummaryTone::Neutral);
-    assert_eq!(kind, AmountKind::Plain);
-    assert!(!negative);
-    assert!(!positive);
-}
-
-#[test]
-fn tone_of_maps_sign_and_zero() {
-    assert_eq!(super::tone_of(true, false), SummaryTone::Loss);
-    assert_eq!(super::tone_of(false, true), SummaryTone::Gain);
-    assert_eq!(super::tone_of(false, false), SummaryTone::Neutral);
+fn of_sign_maps_sign_and_zero() {
+    use std::cmp::Ordering;
+    assert_eq!(SummaryTone::of_sign(Ordering::Less), SummaryTone::Loss);
+    assert_eq!(SummaryTone::of_sign(Ordering::Greater), SummaryTone::Gain);
+    assert_eq!(SummaryTone::of_sign(Ordering::Equal), SummaryTone::Neutral);
 }
 
 #[test]
@@ -99,33 +95,27 @@ fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
         super::MetricRow {
             label: "前日比".to_string(),
             value: "+¥1,000".to_string(),
-            negative: false,
-            positive: true,
+            tone: SummaryTone::Gain,
             pc_note: "(+1.5%)".to_string(),
             mobile_rate: "(+1.5%)".to_string(),
-            rate_negative: false,
-            rate_positive: true,
+            rate_tone: SummaryTone::Gain,
         },
         vec![
             super::MetricRow {
                 label: "年間予想配当金".to_string(),
                 value: "¥2,000".to_string(),
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 pc_note: String::new(),
                 mobile_rate: String::new(),
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
             super::MetricRow {
                 label: "取得総額".to_string(),
                 value: "¥100,000".to_string(),
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 pc_note: String::new(),
                 mobile_rate: String::new(),
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
         ],
     );
@@ -138,8 +128,7 @@ fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
                 value: "+¥1,000".to_string(),
                 note: "(+1.5%)".to_string(),
                 tone: SummaryTone::Gain,
-                note_negative: false,
-                note_positive: true,
+                note_tone: SummaryTone::Gain,
                 extra_class: String::new(),
             },
             super::SummarySubItem {
@@ -147,8 +136,7 @@ fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
                 value: "¥2,000".to_string(),
                 note: String::new(),
                 tone: SummaryTone::Neutral,
-                note_negative: false,
-                note_positive: false,
+                note_tone: SummaryTone::Neutral,
                 extra_class: String::new(),
             },
             super::SummarySubItem {
@@ -156,8 +144,7 @@ fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
                 value: "¥100,000".to_string(),
                 note: String::new(),
                 tone: SummaryTone::Neutral,
-                note_negative: false,
-                note_positive: false,
+                note_tone: SummaryTone::Neutral,
                 extra_class: String::new(),
             },
         ]
@@ -168,29 +155,23 @@ fn build_metric_rows_maps_daily_and_tails_to_pc_and_mobile() {
             super::SummaryBreakdownEntry {
                 label: "前日比".to_string(),
                 value: "+¥1,000".to_string(),
-                negative: false,
-                positive: true,
+                tone: SummaryTone::Gain,
                 rate: "(+1.5%)".to_string(),
-                rate_negative: false,
-                rate_positive: true,
+                rate_tone: SummaryTone::Gain,
             },
             super::SummaryBreakdownEntry {
                 label: "年間予想配当金".to_string(),
                 value: "¥2,000".to_string(),
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 rate: String::new(),
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
             super::SummaryBreakdownEntry {
                 label: "取得総額".to_string(),
                 value: "¥100,000".to_string(),
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 rate: String::new(),
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
         ]
     );
@@ -202,22 +183,18 @@ fn build_metric_rows_keeps_mobile_rate_separate_from_pc_note() {
         super::MetricRow {
             label: "前日比".to_string(),
             value: "—".to_string(),
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             pc_note: String::new(),
             mobile_rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         },
         vec![super::MetricRow {
             label: "年間予想配当金".to_string(),
             value: "—".to_string(),
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             pc_note: String::new(),
             mobile_rate: "見積りの更新待ちがあります".to_string(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         }],
     );
 
@@ -231,29 +208,23 @@ fn breakdown_keeps_item_order() {
         SummaryBreakdownEntry {
             label: "前日比(合計)".to_string(),
             value: "+¥100".to_string(),
-            negative: false,
-            positive: true,
+            tone: SummaryTone::Gain,
             rate: "+1.0%".to_string(),
-            rate_negative: false,
-            rate_positive: true,
+            rate_tone: SummaryTone::Gain,
         },
         SummaryBreakdownEntry {
             label: "年間予想配当(税引前)".to_string(),
             value: "¥500".to_string(),
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         },
         SummaryBreakdownEntry {
             label: "取得総額".to_string(),
             value: "¥1,000".to_string(),
-            negative: false,
-            positive: false,
+            tone: SummaryTone::Neutral,
             rate: String::new(),
-            rate_negative: false,
-            rate_positive: false,
+            rate_tone: SummaryTone::Neutral,
         },
     ];
     let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();

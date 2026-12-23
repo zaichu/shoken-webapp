@@ -39,26 +39,22 @@ fn format_primary_signed(value: Decimal) -> String {
     super::super::view::amounts::signed_yen_text(value, true)
 }
 
-fn rate_parts(rate: f64) -> (String, bool, bool) {
+fn rate_parts(rate: f64) -> (String, SummaryTone) {
     if rate == 0.0 {
-        (String::new(), false, false)
+        (String::new(), SummaryTone::Neutral)
+    } else if rate.is_sign_negative() {
+        (format::format_percentage_value(rate), SummaryTone::Loss)
     } else {
-        (
-            format::format_percentage_value(rate),
-            rate.is_sign_negative(),
-            rate.is_sign_positive(),
-        )
+        (format::format_percentage_value(rate), SummaryTone::Gain)
     }
 }
 
 pub(crate) struct FilteredBand {
     pub primary_label: String,
     pub primary_value: String,
-    pub primary_negative: bool,
-    pub primary_positive: bool,
+    pub primary_tone: SummaryTone,
     pub primary_note: String,
-    pub primary_note_negative: bool,
-    pub primary_note_positive: bool,
+    pub primary_note_tone: SummaryTone,
     pub pc_items: Vec<SummarySubItem>,
     pub breakdown: Vec<SummaryBreakdownEntry>,
 }
@@ -72,14 +68,11 @@ pub(crate) fn filtered_band_values(
     let investment = asset.map_or(0.0, investment_amount);
     let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
     let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
-    let (gross_text, gross_negative, gross_positive, gross_tone) =
+    let (gross_text, gross_tone) =
         receipt_summary::band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
-    let (tax_text, tax_negative, tax_positive, tax_tone) =
-        receipt_summary::band_value(labels::TAX, totals.total_taxes);
-    let (gross_rate, gross_rate_negative, gross_rate_positive) =
-        rate_parts(dividend_rate(gross, investment));
-    let (net_rate, net_rate_negative, net_rate_positive) =
-        rate_parts(dividend_rate(net, investment));
+    let (tax_text, tax_tone) = receipt_summary::band_value(labels::TAX, totals.total_taxes);
+    let (gross_rate, gross_rate_tone) = rate_parts(dividend_rate(gross, investment));
+    let (net_rate, net_rate_tone) = rate_parts(dividend_rate(net, investment));
     let average_price_text = asset.map_or_else(
         || labels::MISSING.to_string(),
         |a| format_currency(a.average_purchase_price),
@@ -89,143 +82,63 @@ pub(crate) fn filtered_band_values(
         |a| format_number(a.shares, 2),
     );
     let per_share_text = per_share_display(per_share, per_share_loading);
-    let (primary_negative, primary_positive) =
-        receipt_summary::value_signs(totals.total_net_amount_received);
-    let to_sub = |(label, value, note, note_negative, note_positive, tone): (
-        &str,
-        String,
-        String,
-        bool,
-        bool,
-        SummaryTone,
-    )| {
-        SummarySubItem {
-            label: label.to_string(),
-            value,
-            note,
-            tone,
-            note_negative,
-            note_positive,
-            extra_class: String::new(),
-        }
+    let plain_sub = |label: &str, value: String| SummarySubItem {
+        label: label.to_string(),
+        value,
+        note: String::new(),
+        tone: SummaryTone::Neutral,
+        note_tone: SummaryTone::Neutral,
+        extra_class: String::new(),
     };
-    let to_breakdown =
-        |(label, value, negative, positive, rate, rate_negative, rate_positive): (
-            &str,
-            String,
-            bool,
-            bool,
-            String,
-            bool,
-            bool,
-        )| {
-            SummaryBreakdownEntry {
-                label: label.to_string(),
-                value,
-                negative,
-                positive,
-                rate,
-                rate_negative,
-                rate_positive,
-            }
-        };
+    let plain_breakdown = |label: &str, value: String| SummaryBreakdownEntry {
+        label: label.to_string(),
+        value,
+        tone: SummaryTone::Neutral,
+        rate: String::new(),
+        rate_tone: SummaryTone::Neutral,
+    };
     let pc_items = vec![
-        to_sub((
-            receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT),
-            gross_text.clone(),
-            gross_rate.clone(),
-            gross_rate_negative,
-            gross_rate_positive,
-            gross_tone,
-        )),
-        to_sub((
-            receipt_summary::breakdown_label(labels::TAX),
-            tax_text.clone(),
-            String::new(),
-            false,
-            false,
-            tax_tone,
-        )),
-        to_sub((
-            labels::AVERAGE_PRICE,
-            average_price_text.clone(),
-            String::new(),
-            false,
-            false,
-            SummaryTone::Neutral,
-        )),
-        to_sub((
-            labels::QUANTITY,
-            shares_text.clone(),
-            String::new(),
-            false,
-            false,
-            SummaryTone::Neutral,
-        )),
-        to_sub((
-            labels::PER_SHARE_DIVIDEND,
-            per_share_text.clone(),
-            String::new(),
-            false,
-            false,
-            SummaryTone::Neutral,
-        )),
+        SummarySubItem {
+            label: receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT).to_string(),
+            value: gross_text.clone(),
+            note: gross_rate.clone(),
+            tone: gross_tone,
+            note_tone: gross_rate_tone,
+            extra_class: String::new(),
+        },
+        SummarySubItem {
+            tone: tax_tone,
+            ..plain_sub(
+                receipt_summary::breakdown_label(labels::TAX),
+                tax_text.clone(),
+            )
+        },
+        plain_sub(labels::AVERAGE_PRICE, average_price_text.clone()),
+        plain_sub(labels::QUANTITY, shares_text.clone()),
+        plain_sub(labels::PER_SHARE_DIVIDEND, per_share_text.clone()),
     ];
     let breakdown = vec![
-        to_breakdown((
-            receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT),
-            gross_text,
-            gross_negative,
-            gross_positive,
-            gross_rate,
-            gross_rate_negative,
-            gross_rate_positive,
-        )),
-        to_breakdown((
-            receipt_summary::breakdown_label(labels::TAX),
-            tax_text,
-            tax_negative,
-            tax_positive,
-            String::new(),
-            false,
-            false,
-        )),
-        to_breakdown((
-            labels::AVERAGE_PRICE,
-            average_price_text,
-            false,
-            false,
-            String::new(),
-            false,
-            false,
-        )),
-        to_breakdown((
-            labels::QUANTITY,
-            shares_text,
-            false,
-            false,
-            String::new(),
-            false,
-            false,
-        )),
-        to_breakdown((
-            labels::PER_SHARE_DIVIDEND,
-            per_share_text,
-            false,
-            false,
-            String::new(),
-            false,
-            false,
-        )),
+        SummaryBreakdownEntry {
+            label: receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT).to_string(),
+            value: gross_text,
+            tone: gross_tone,
+            rate: gross_rate,
+            rate_tone: gross_rate_tone,
+        },
+        SummaryBreakdownEntry {
+            tone: tax_tone,
+            ..plain_breakdown(receipt_summary::breakdown_label(labels::TAX), tax_text)
+        },
+        plain_breakdown(labels::AVERAGE_PRICE, average_price_text),
+        plain_breakdown(labels::QUANTITY, shares_text),
+        plain_breakdown(labels::PER_SHARE_DIVIDEND, per_share_text),
     ];
     FilteredBand {
         primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX.to_string(),
         primary_value: format_primary_signed(totals.total_net_amount_received),
-        primary_negative,
-        primary_positive,
+        primary_tone: receipt_summary::value_tone(totals.total_net_amount_received),
         primary_note: net_rate,
-        primary_note_negative: net_rate_negative,
-        primary_note_positive: net_rate_positive,
+        primary_note_tone: net_rate_tone,
         pc_items,
         breakdown,
     }

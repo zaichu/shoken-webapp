@@ -3,6 +3,7 @@ use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::{Decimal, RoundingStrategy};
+use std::cmp::Ordering;
 
 #[cfg(test)]
 mod tests;
@@ -19,28 +20,28 @@ pub enum SummarySize {
 
 /// 合計帯の金額の正負。円に丸めた表示値で決める。
 /// 丸めると 0 になる小さな値は中立にし、3画面の帯で同じ決めを使う
-pub fn band_signs(value: Decimal) -> (bool, bool) {
+pub fn band_tone(value: Decimal) -> SummaryTone {
     let rounded = value
         .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
         .normalize();
-    (rounded < Decimal::ZERO, rounded > Decimal::ZERO)
+    SummaryTone::of_sign(rounded.cmp(&Decimal::ZERO))
 }
 
 /// 合計帯の金額の正負(f64 用)。表示は円に丸めるので丸めた表示値で決め、
 /// 欠測・非数値は中立にする。Decimal に載らない値は書式と同じ丸めで決める
-pub fn band_valuation_signs(amount: Option<f64>) -> (bool, bool) {
+pub fn band_valuation_tone(amount: Option<f64>) -> SummaryTone {
     let Some(value) = amount else {
-        return (false, false);
+        return SummaryTone::Neutral;
     };
     if let Some(decimal) = format::f64_to_decimal(value) {
-        return band_signs(decimal);
+        return band_tone(decimal);
     }
     if value.is_nan() {
-        (false, false)
-    } else {
-        let rounded = format::intl_fixed(value, 0);
-        (rounded < 0.0, rounded > 0.0)
+        return SummaryTone::Neutral;
     }
+    format::intl_fixed(value, 0)
+        .partial_cmp(&0.0)
+        .map_or(SummaryTone::Neutral, SummaryTone::of_sign)
 }
 
 /// 前日比の率。前日時点の評価額(当日評価額−前日比)を分母にする。
@@ -66,21 +67,20 @@ pub enum SummaryTone {
     Loss,
 }
 
-const fn tone_amount(tone: SummaryTone) -> (AmountKind, bool, bool) {
-    match tone {
-        SummaryTone::Gain => (AmountKind::Delta, false, true),
-        SummaryTone::Loss => (AmountKind::Delta, true, false),
-        SummaryTone::Neutral => (AmountKind::Plain, false, false),
+impl SummaryTone {
+    pub const fn of_sign(sign: Ordering) -> Self {
+        match sign {
+            Ordering::Less => Self::Loss,
+            Ordering::Equal => Self::Neutral,
+            Ordering::Greater => Self::Gain,
+        }
     }
 }
 
-const fn tone_of(negative: bool, positive: bool) -> SummaryTone {
-    if negative {
-        SummaryTone::Loss
-    } else if positive {
-        SummaryTone::Gain
-    } else {
-        SummaryTone::Neutral
+const fn tone_kind(tone: SummaryTone) -> AmountKind {
+    match tone {
+        SummaryTone::Gain | SummaryTone::Loss => AmountKind::Delta,
+        SummaryTone::Neutral => AmountKind::Plain,
     }
 }
 
@@ -98,8 +98,7 @@ pub fn SummaryItem(
     /// 数字の右に添える補足(率など)。値と同じ正負の色で出す
     #[prop(optional)]
     note: String,
-    #[prop(optional)] note_negative: bool,
-    #[prop(optional)] note_positive: bool,
+    #[prop(optional)] note_tone: SummaryTone,
     /// 補足の幅を固定する追加クラス。評価損益の率には `pnl-rate` を付けて縦にそろえる
     #[prop(optional, into)]
     note_class: String,
@@ -114,7 +113,7 @@ pub fn SummaryItem(
     #[prop(optional, into)]
     extra_class: String,
 ) -> impl IntoView {
-    let (kind, negative, positive) = tone_amount(tone);
+    let kind = tone_kind(tone);
     let size_class = match size {
         SummarySize::Primary => "summary-value-primary",
         SummarySize::Secondary => "summary-value-secondary",
@@ -129,14 +128,19 @@ pub fn SummaryItem(
                     })}
             </dt>
             <dd class=format!("summary-value {size_class}")>
-                <Amount text=value kind=kind negative=negative positive=positive />
+                <Amount
+                    text=value
+                    kind=kind
+                    negative=tone == SummaryTone::Loss
+                    positive=tone == SummaryTone::Gain
+                />
                 {(!note.is_empty())
                     .then(|| view! {
                         <span class="summary-note">
                             <Amount
                                 text=note.clone()
-                                negative=note_negative
-                                positive=note_positive
+                                negative=note_tone == SummaryTone::Loss
+                                positive=note_tone == SummaryTone::Gain
                                 class=note_class.clone()
                             />
                         </span>
@@ -155,8 +159,7 @@ pub struct SummarySubItem {
     pub value: String,
     pub note: String,
     pub tone: SummaryTone,
-    pub note_negative: bool,
-    pub note_positive: bool,
+    pub note_tone: SummaryTone,
     pub extra_class: String,
 }
 
@@ -165,11 +168,9 @@ pub struct SummarySubItem {
 pub struct SummaryBreakdownEntry {
     pub label: String,
     pub value: String,
-    pub negative: bool,
-    pub positive: bool,
+    pub tone: SummaryTone,
     pub rate: String,
-    pub rate_negative: bool,
-    pub rate_positive: bool,
+    pub rate_tone: SummaryTone,
 }
 
 /// 前日比・指標・取得総額の1行分
@@ -177,12 +178,10 @@ pub struct SummaryBreakdownEntry {
 pub struct MetricRow {
     pub label: String,
     pub value: String,
-    pub negative: bool,
-    pub positive: bool,
+    pub tone: SummaryTone,
     pub pc_note: String,
     pub mobile_rate: String,
-    pub rate_negative: bool,
-    pub rate_positive: bool,
+    pub rate_tone: SummaryTone,
 }
 
 /// 前日比の行と続く指標行を、PC/スマホ2表現に組み立てる
@@ -199,9 +198,8 @@ pub fn build_metric_rows(
             label: row.label.clone(),
             value: row.value.clone(),
             note: row.pc_note.clone(),
-            tone: tone_of(row.negative, row.positive),
-            note_negative: row.rate_negative,
-            note_positive: row.rate_positive,
+            tone: row.tone,
+            note_tone: row.rate_tone,
             extra_class: String::new(),
         })
         .collect();
@@ -210,11 +208,9 @@ pub fn build_metric_rows(
         .map(|row| SummaryBreakdownEntry {
             label: row.label,
             value: row.value,
-            negative: row.negative,
-            positive: row.positive,
+            tone: row.tone,
             rate: row.mobile_rate,
-            rate_negative: row.rate_negative,
-            rate_positive: row.rate_positive,
+            rate_tone: row.rate_tone,
         })
         .collect();
     (pc_items, breakdown)
@@ -227,10 +223,8 @@ pub struct AuxLine {
     pub label: String,
     pub value: String,
     pub rate: String,
-    pub rate_negative: bool,
-    pub rate_positive: bool,
-    pub negative: bool,
-    pub positive: bool,
+    pub rate_tone: SummaryTone,
+    pub tone: SummaryTone,
 }
 
 /// 主ラベルの横に小さく出す更新待ちの注記。
@@ -271,16 +265,14 @@ pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
 pub fn SummaryBand(
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
-    #[prop(optional)] primary_negative: bool,
-    #[prop(optional)] primary_positive: bool,
+    #[prop(optional)] primary_tone: SummaryTone,
     /// 主ラベルの下に小さく出す期間(取引明細の帯用。空なら出さない)
     #[prop(optional, into)]
     primary_sub: String,
     /// 主値の右に小さく出す補足(率など)。空なら出さない
     #[prop(optional, into)]
     primary_note: String,
-    #[prop(optional)] primary_note_negative: bool,
-    #[prop(optional)] primary_note_positive: bool,
+    #[prop(optional)] primary_note_tone: SummaryTone,
     /// 補助1行(ホーム・資産管理の評価損益と率。取引明細は空のまま)
     #[prop(optional, into)]
     aux: AuxLine,
@@ -298,8 +290,6 @@ pub fn SummaryBand(
     let has_aux = aux_visible(&aux);
     let pending_note = date_note_text(&date_note);
     let label_note = primary_label_note(&primary_sub, &pending_note);
-    let primary_tone = tone_of(primary_negative, primary_positive);
-    let aux_tone = tone_of(aux.negative, aux.positive);
     view! {
         <div class="summary-band-grid" data-testid=testid_band>
             <div class="summary-band-pc max-lg:hidden">
@@ -310,8 +300,7 @@ pub fn SummaryBand(
                         size=SummarySize::Primary
                         label_note=label_note.clone()
                         note=primary_note.clone()
-                        note_negative=primary_note_negative
-                        note_positive=primary_note_positive
+                        note_tone=primary_note_tone
                         note_class="pnl-rate"
                         tone=primary_tone
                     />
@@ -320,10 +309,9 @@ pub fn SummaryBand(
                             label=aux.label.clone()
                             value=aux.value.clone()
                             note=aux.rate.clone()
-                            note_negative=aux.rate_negative
-                            note_positive=aux.rate_positive
+                            note_tone=aux.rate_tone
                             note_class="pnl-rate"
-                            tone=aux_tone
+                            tone=aux.tone
                         />
                     })}
                     {pc_items
@@ -334,8 +322,7 @@ pub fn SummaryBand(
                                 value=item.value
                                 size=SummarySize::Secondary
                                 note=item.note
-                                note_negative=item.note_negative
-                                note_positive=item.note_positive
+                                note_tone=item.note_tone
                                 tone=item.tone
                                 extra_class=item.extra_class
                             />
@@ -350,8 +337,7 @@ pub fn SummaryBand(
                     size=SummarySize::Primary
                     label_note=label_note
                     note=primary_note
-                    note_negative=primary_note_negative
-                    note_positive=primary_note_positive
+                    note_tone=primary_note_tone
                     note_class="pnl-rate"
                     tone=primary_tone
                 />
@@ -360,10 +346,9 @@ pub fn SummaryBand(
                         label=aux.label
                         value=aux.value
                         note=aux.rate
-                        note_negative=aux.rate_negative
-                        note_positive=aux.rate_positive
+                        note_tone=aux.rate_tone
                         note_class="pnl-rate"
-                        tone=aux_tone
+                        tone=aux.tone
                     />
                 })}
                 {breakdown
@@ -374,9 +359,8 @@ pub fn SummaryBand(
                             value=entry.value
                             size=SummarySize::Secondary
                             note=entry.rate
-                            note_negative=entry.rate_negative
-                            note_positive=entry.rate_positive
-                            tone=tone_of(entry.negative, entry.positive)
+                            note_tone=entry.rate_tone
+                            tone=entry.tone
                         />
                     })
                     .collect_view()}

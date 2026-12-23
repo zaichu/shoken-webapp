@@ -7,7 +7,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{AuxLine, DateNote, SummaryBand as UiSummaryBand};
+use crate::ui::summary::{AuxLine, DateNote, SummaryBand as UiSummaryBand, SummaryTone};
 use leptos::prelude::*;
 
 #[component]
@@ -107,7 +107,7 @@ fn BandTiles(
     let pnl_amount = valuation
         .as_ref()
         .and_then(|valuation| valuation.profit_loss.amount);
-    let (pnl_negative, pnl_positive) = summary::band_valuation_signs(pnl_amount);
+    let pnl_tone = summary::band_valuation_tone(pnl_amount);
     let profit_text = if loading {
         labels::MISSING.to_string()
     } else {
@@ -134,7 +134,7 @@ fn BandTiles(
         daily_rate_value
             .map_or_default(|rate| asset_balance::format_signed_valuation_rate(Some(rate), 1))
     };
-    let (daily_negative, daily_positive) = summary::band_valuation_signs(daily_value);
+    let daily_tone = summary::band_valuation_tone(daily_value);
     let purchase_value = merged
         .as_ref()
         .map(|summary| asset_balance::dec_to_f64(&summary.total_purchase_amount));
@@ -166,35 +166,27 @@ fn BandTiles(
         summary::MetricRow {
             label: labels::DAY_CHANGE_TOTAL.to_string(),
             value: daily_text,
-            negative: daily_negative,
-            positive: daily_positive,
+            tone: daily_tone,
             pc_note: daily_rate_text.clone(),
             mobile_rate: daily_rate_text,
-            rate_negative: daily_rate_value
-                .is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
-            rate_positive: daily_rate_value
-                .is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
+            rate_tone: asset_balance::rate_tone(daily_rate_value),
         },
         vec![
             summary::MetricRow {
                 label: labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
                 value: dividend_text,
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 pc_note: String::new(),
                 mobile_rate: estimate_pending_text,
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
             summary::MetricRow {
                 label: labels::TOTAL_ACQUISITION.to_string(),
                 value: purchase_text,
-                negative: false,
-                positive: false,
+                tone: SummaryTone::Neutral,
                 pc_note: String::new(),
                 mobile_rate: String::new(),
-                rate_negative: false,
-                rate_positive: false,
+                rate_tone: SummaryTone::Neutral,
             },
         ],
     );
@@ -207,10 +199,8 @@ fn BandTiles(
                 label: labels::VALUATION_PROFIT_LOSS.to_string(),
                 value: profit_text,
                 rate: profit_rate,
-                rate_negative: profit_rate_value.is_some_and(|rate| asset_balance::is_negative_rate(Some(rate))),
-                rate_positive: profit_rate_value.is_some_and(|rate| asset_balance::is_positive_rate(Some(rate))),
-                negative: pnl_negative,
-                positive: pnl_positive,
+                rate_tone: asset_balance::rate_tone(profit_rate_value),
+                tone: pnl_tone,
             }
             pc_items=pc_items
             breakdown=breakdown
