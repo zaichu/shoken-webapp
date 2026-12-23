@@ -3,7 +3,7 @@ use super::main_content::EmptyFilteredSearch;
 use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
 use super::summary::{self, AssetSummaryBand};
 use crate::features::asset_balance;
-use crate::features::asset_balance::format::dec_to_f64;
+use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -67,7 +67,7 @@ pub(super) fn FundContent(
     });
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
-        let purchase = dec_to_f64(&summary.get().purchase);
+        let purchase = format::dec_to_f64(&summary.get().purchase);
         if filtering {
             let views = filtered.get();
             let maps = dividends.get();
@@ -93,7 +93,7 @@ pub(super) fn FundContent(
                                 market=totals.market.to_f64()
                                 profit=totals.profit.to_f64()
                                 profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change.as_ref().map(dec_to_f64)
+                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
                                 tags=current_tags
                                 purchase=totals.purchase.to_f64()
                                 show_pending=pending.get()

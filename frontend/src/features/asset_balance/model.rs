@@ -2,7 +2,7 @@
 
 use super::csv::AssetBalanceRow;
 use super::fund::FundBalanceRow;
-use super::holdings::day_change;
+use super::holdings;
 use crate::api::dto::{AssetBalanceSummary, FundBalanceSummary};
 use crate::ui::format;
 use rust_decimal::Decimal;
@@ -330,7 +330,7 @@ pub(crate) fn stock_summary(
                     .sum(),
                 rows.iter().map(|row| row.total_purchase_amount).sum(),
                 rows.iter()
-                    .filter_map(|row| Some(day_change(row)? * row.shares))
+                    .filter_map(|row| Some(holdings::day_change(row)? * row.shares))
                     .reduce(|sum, change| sum + change),
             )
         },
