@@ -11,20 +11,20 @@
 
 ## 1. 決めた値
 
-現行の値を写したもの。正本は `frontend/style/input.css`・`frontend/src/ui/format.rs`・`docs/ui-design.md`「用語と書式」。
+現行の値を写したもの。正本は `frontend/style/`・`frontend/src/ui/format.rs`・`docs/ui-design.md`「用語と書式」。
 
 | 項目 | 決めた値 | 正本・理由 |
 | --- | --- | --- |
 | 日本語と単位(円・株・口・万・千)の書体 | Noto Sans JP(wght 400–700) | `docs/design/fonts.md`。変えない |
 | 数字と記号 16 字の書体 | Inter の subset(`Shoken Numerals`、可変 wght 400–700、opsz 14 固定) | 試作の比較で選定。この資料 §2 |
-| 数字と記号の当て方 | `@font-face` に `unicode-range`(16 字)を付け、`font-family: 'Shoken Numerals', var(--font-sans)` で出す。範囲外の文字は Noto に落ちる | `frontend/style/input.css`。Google Fonts や CDN には通信しない |
-| 文字の大きさ | 元の `font-size` を継承する。集計帯の主 PC 32px / スマホ 30px、従 24px / 16px、本文 15px、ラベル 13px、表のセル 12px | `input.css` `@theme`。変えない |
-| 太さ | 元の `font-weight` を継承する(400 か 700)。Inter も同じ太さで出す | `input.css`。変えない |
+| 数字と記号の当て方 | `@font-face` に `unicode-range`(16 字)を付け、`font-family: 'Shoken Numerals', var(--font-sans)` で出す。範囲外の文字は Noto に落ちる | `frontend/style/fonts.css`。Google Fonts や CDN には通信しない |
+| 文字の大きさ | 元の `font-size` を継承する。集計帯の主 PC 32px / スマホ 30px、従 24px / 16px、本文 15px、ラベル 13px、表のセル 12px | `tokens.css` `@theme`。変えない |
+| 太さ | 元の `font-weight` を継承する(400 か 700)。Inter も同じ太さで出す | `frontend/style/`。変えない |
 | ¥・%・円・株・口の大きさ | 数字と同じ(比 100%) | 現状維持。Inter の ¥ は数字より横幅が狭く(§2 の予備測定で幅比 0.85)、大きく見えないため縮小しない |
 | ¥・%・円・株・口の太さ | 数字と同じ(その場の 400 か 700) | 現状維持。§3 の観察(MF ME・Robinhood)も同じ大きさ・太さで使う例がある |
 | 字間 | 表のセル(`.col-num`)は -0.02em、それ以外は `normal`(追加 0em) | 表は 1280px でも枠に収めるため -0.02em(上限)に詰める。390px の主の値の折り返し・はみ出しが無いことは変更前後の撮影で確かめた(§5) |
 | 符号と数字・¥ の間 | 追加 0em(書体の字幅のまま) | 現状維持 |
-| 行の高さ | 本文 1.5(単位なし)を継承する | `input.css` `body`。変えない |
+| 行の高さ | 本文 1.5(単位なし)を継承する | `base.css` `body`。変えない |
 | 数字の幅 | 等幅(`tabular-nums`。表は `tabular-nums lining-nums`) | `ui/amount.rs`・`.col-num`。subset の `tnum` で 400・700 とも 1 つにそろうことを検証済み(§4) |
 | マイナスの字形 | `−`(U+2212)。`amount::Amount` の表示層で符号位置の `-` だけ置き換える。色の判定・CSV の書き出しなどデータ側の文字は `-`(U+002D)のまま | `amount::display_text`。日付の中の `-` は触らない |
 | 金額の書式 | `¥1,234`。負は表示 `−¥1,234`、正の差分は `+¥1,234` | `shared/src/format.rs`・`ui/format.rs`。データ側は `-` のまま |
@@ -129,12 +129,12 @@ Google Fonts の配信版を Chromium で 100px に描いて測った値。subse
 | `frontend/fonts/numerals/OFL-inter.txt` | SIL OFL 1.1 の本文(元リポジトリの `OFL.txt`。subset は Modified Version のため同梱) |
 | `frontend/fonts/numerals/sources.json` | 出典。元ファイルの URL(google/fonts のコミット SHA で固定)・sha256・固定した軸・出力名・ライセンス |
 | `frontend/scripts/build-numerals-fonts.py` | subset の再現と検証。`python3 frontend/scripts/build-numerals-fonts.py`(fonttools・brotli が必要)。`--verify-only` で検証だけを行う。試作のスクリプトから Inter だけを残し、内部名と出力名を本番用にした |
-| `frontend/style/input.css` | `@font-face`(`Shoken Numerals`、16 字の `unicode-range`、可変 400–700)と `--font-numerals`、`amount::Amount` 用の `.numerals`、数値列の `.col-num` への書体指定 |
+| `frontend/style/tokens.css` | `@font-face`(`Shoken Numerals`、16 字の `unicode-range`、可変 400–700)と `--font-numerals`、`amount::Amount` 用の `.numerals`、数値列の `.col-num` への書体指定 |
 | `frontend/src/ui/amount.rs` | `amount::Amount` の出す要素に `numerals` クラスを足した。表示する `-` のうち符号位置のものだけ `−`(U+2212)にする(`amount::display_text`)。色の判定は元の文字列のまま、CSV などデータ側の文字は変えない |
 | `frontend/src/ui/amount/tests.rs` | `amount::display_text` の単体テスト(符号の `-` は置き換え、日付の中の `-` は残す)。色の判定の期待は変えていない |
 | `frontend/e2e/receipts/mobile-card.spec.ts`・`frontend/e2e/receipts/mobile.spec.ts`・`frontend/e2e/asset-balance/fund.spec.ts` | 画面に出るマイナスの期待だけ `−` に合わせた(判定の弱めはしていない) |
 
-`style/input.css` の色・配置・余白・項目・文字の大きさのトークン、API・DB・`shared`・各画面の構造は変えていない。`features/` にクラスは足していない。
+`frontend/style/` の色・配置・余白・項目・文字の大きさのトークン、API・DB・`shared`・各画面の構造は変えていない。`features/` にクラスは足していない。
 試作の撮影用の仕組み(`--numerals`・`data-amount`・候補の `@font-face` 切替え・字形見本)は持ち込んでいない。
 
 ### 出典

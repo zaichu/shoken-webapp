@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # frontend の Rust 側クラス文字列から、生パレット・旧トークン・白黒直書き・任意値を検出する。
-# 新規の色・値は style/input.css の @theme トークンか ui/ コンポーネントで表すこと。
-# CSS ファイル側(style/input.css)の宣言は Stylelint が見る。
+# 新規の色・値は style/tokens.css の @theme トークンか ui/ コンポーネントで表すこと。
+# CSS ファイル側(style/)の宣言は Stylelint が見る。
 # 使い方: frontend/ で `bash scripts/check-css-tokens.sh`
 set -euo pipefail
 shopt -s globstar nullglob

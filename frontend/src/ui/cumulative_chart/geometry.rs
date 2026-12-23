@@ -76,7 +76,7 @@ pub const fn tip_side(month: u32, narrow: bool) -> &'static str {
 
 /// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
 const TIP_HEIGHT_PX: f64 = 100.0;
-/// 描画域の高さ(px)。`h-55`(style/input.css)。狭い画面は `max-sm:h-28` で112px
+/// 描画域の高さ(px)。`h-55`(style/components/home.css)。狭い画面は `max-sm:h-28` で112px
 const PLOT_HEIGHT_PX: f64 = 220.0;
 const PLOT_HEIGHT_NARROW_PX: f64 = 112.0;
 

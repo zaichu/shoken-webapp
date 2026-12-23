@@ -1,0 +1,125 @@
+@layer components {
+  /* スマホの構成比。区分タブは資産管理の種別タブと同じ全幅の下線タブ */
+  .comp-tab-row {
+    @apply mx-0;
+  }
+
+  @media (width < 64rem) {
+    .comp-tab-row {
+      margin-inline: calc(var(--space-page) * -1);
+    }
+  }
+
+  .comp-basis-row {
+    @apply mt-3 flex justify-center;
+  }
+
+  .comp-donut-row {
+    @apply mx-auto mt-3 flex w-full max-w-2xl items-center gap-4;
+  }
+
+  .comp-donut-wrap {
+    @apply relative w-2/5 max-w-56 shrink-0;
+  }
+
+  .comp-donut {
+    @apply block h-auto w-full;
+  }
+
+  .comp-donut circle {
+    fill: none;
+    stroke-width: 30;
+  }
+
+  .comp-donut-track {
+    stroke: var(--color-segment);
+  }
+
+  .comp-slice-0 {
+    stroke: var(--color-chart-1);
+  }
+
+  .comp-slice-1 {
+    stroke: var(--color-chart-2);
+  }
+
+  .comp-slice-2 {
+    stroke: var(--color-chart-3);
+  }
+
+  .comp-slice-3 {
+    stroke: var(--color-chart-4);
+  }
+
+  .comp-slice-4 {
+    stroke: var(--color-chart-5);
+  }
+
+  .comp-slice-5 {
+    stroke: var(--color-chart-6);
+  }
+
+  .comp-slice-gap {
+    fill: none;
+    stroke: var(--color-page);
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+  }
+
+  .comp-donut-center {
+    @apply pointer-events-none absolute inset-0 flex items-center justify-center px-2 text-center text-sm font-bold text-text;
+  }
+
+  .comp-legend {
+    @apply min-w-0 flex-1;
+  }
+
+  .comp-legend-item {
+    @apply flex items-center gap-2 py-1;
+  }
+
+  .comp-legend-dot {
+    @apply h-2.5 w-2.5 shrink-0 rounded-full;
+  }
+
+  /* 凡例の丸は色だけでなく形でも区別する。名称と率の文字と組で示す。
+     1件目=丸、2件目=四角、3件目=三角、4件目=ひし形、5件目以降=横長の印 */
+  .comp-legend-item:nth-child(2) .comp-legend-dot {
+    border-radius: 2px;
+  }
+
+  .comp-legend-item:nth-child(3) .comp-legend-dot {
+    border-radius: 0;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  }
+
+  .comp-legend-item:nth-child(4) .comp-legend-dot {
+    border-radius: 2px;
+    transform: rotate(45deg) scale(0.85);
+  }
+
+  .comp-legend-item:nth-child(n + 5) .comp-legend-dot {
+    border-radius: 9999px;
+    width: 1rem;
+  }
+
+  .comp-legend-name {
+    @apply min-w-0 flex-1 truncate text-sm text-text;
+  }
+
+  .comp-legend-rate {
+    @apply shrink-0 text-sm font-bold tabular-nums text-text;
+  }
+
+  .comp-legend-others {
+    @apply py-1 text-xs text-text-muted;
+  }
+
+  .comp-bar {
+    @apply mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-raised;
+  }
+
+  .comp-bar-fill {
+    @apply block h-full rounded-full;
+  }
+}

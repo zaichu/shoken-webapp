@@ -1,0 +1,121 @@
+/* ダークテーマ。html の data-theme 属性で切り替える(settings.rs の apply_theme)。
+   ブランドの青と損益色は保ち、中立の面・文字・罫線を反転させる。
+   ink は文字・罫線・フォーカス枠にも使うため明転させ、ink 塗り面の上の文字は
+   text-page(ページ色)に寄せて両テーマで成立させる。印刷はライトのまま使う */
+@media screen {
+  @layer base {
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+
+      --color-design-header-text: #f2f5fa;
+      --color-design-header-muted: #c2cddf;
+      --color-design-header: var(--color-surface);
+      --color-header-avatar-text: #0b1220;
+      --color-design-header-border: #7185aa;
+      --color-design-page-title: #f2f5fa;
+      --color-design-header-logo: var(--color-surface);
+      --color-design-header-logo-mark: #c2cddf;
+      --color-design-header-wordmark: #f2f5fa;
+
+      --color-page: #0e0e10;
+      --color-surface: #17171a;
+      --color-surface-sunken: #111113;
+      --color-surface-raised: #202023;
+      --color-segment: #252528;
+      --color-row-group: #252528;
+
+      --color-ink: #e4e4e7;
+      --color-ink-hover: #d4d4d8;
+      --color-text: #e4e4e7;
+      --color-text-deep: #f4f4f5;
+      --color-text-strong: #f4f4f5;
+      --color-text-soft: #d4d4d8;
+      --color-text-muted: #b4b4ba;
+      --color-text-subtle: #b4b4ba;
+      --color-text-quiet: #b4b4ba;
+      --color-text-faint: #85858d;
+
+      --color-border: #3a3a3f;
+      --color-border-faint: #29292d;
+      --color-border-subtle: #3a3a3f;
+      --color-border-strong: #52525a;
+      --color-border-xstrong: #71717a;
+      --color-border-bold: #a1a1aa;
+      --color-border-link: #3a3a3f;
+
+      --color-fill: #3a3a3f;
+      --color-fill-strong: #52525a;
+      --color-scrollbar-track: #202023;
+      --color-scrollbar-thumb: #52525a;
+      --color-scrollbar-thumb-hover: #71717a;
+
+      --color-night-soft: #d4d4d8;
+      /* 紺の面の上に置くブランド色(選択中の枠線・チェックの印)。文字色としては使わない */
+      --color-brand-text: #a3bde3;
+      --color-brand-border: #56719a;
+
+      --color-negative: #f0857a;
+      --color-negative-vivid: #f0857a;
+      --color-negative-strong: #f5a49b;
+      --color-negative-soft: #3a1d1c;
+      --color-negative-border: #6e3630;
+
+      --color-positive: #53d28a;
+      --color-positive-strong: #7ce8ab;
+      --color-positive-vivid: #7ce8ab;
+      --color-positive-soft: #10301f;
+      --color-positive-softer: #0d2a1b;
+      --color-positive-border: #2c5c40;
+
+      --color-accent: #8fb3f7;
+      --color-accent-bright: #8fb3f7;
+      --color-accent-ring: #8fb3f7;
+      /* gold はブランド色として色相を保ち、ダークでは明度を上げたステップにする
+         (accent への読み替えはしない) */
+      --color-gold: #f7c873;
+      --color-accent-strong: #b9d0fb;
+      --color-avatar: #8fb3f7;
+      --color-avatar-ink: #111827;
+      --color-accent-vivid: #a9c4fa;
+      --color-accent-text: #a9c4fa;
+      --color-accent-text-soft: #a9c4fa;
+      --color-accent-soft: #16233f;
+      --color-accent-softer: #1b2c4c;
+      --color-accent-border: #3c5586;
+      --color-accent-border-strong: #5674aa;
+
+      --color-info: #8fb3f7;
+      --color-info-strong: #a9c4fa;
+      --color-info-deep: #b9d0fb;
+      --color-info-soft: #16233f;
+      --color-info-border: #3c5586;
+      --color-info-focus: #a9c4fa;
+
+      --color-chart-1: #3987e5;
+      --color-chart-2: #d95926;
+      --color-chart-3: #9085e9;
+      --color-chart-4: #199e70;
+      --color-chart-5: #c98500;
+      --color-chart-6: #d55181;
+      --color-chart-previous: var(--color-chart-1);
+
+      --color-band: #292112;
+      --color-band-border: #6b5518;
+      --color-warn-ink: #f2c066;
+      --color-nisa-soft: #33260f;
+
+      --color-badge-specific: transparent;
+      --color-badge-specific-text: #b4b4ba;
+      --color-badge-specific-border: #71717a;
+      --color-badge-general: transparent;
+      --color-badge-general-text: #b4b4ba;
+      --color-badge-general-border: #71717a;
+      --color-badge-nisa: transparent;
+      --color-badge-nisa-text: #b4b4ba;
+      --color-badge-nisa-border: #71717a;
+      --color-badge-old-nisa: transparent;
+      --color-badge-old-nisa-text: #b4b4ba;
+      --color-badge-old-nisa-border: #71717a;
+    }
+  }
+}

@@ -1,0 +1,79 @@
+@layer base {
+  html {
+    background: var(--color-page);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    color: var(--color-text-deep);
+    background-color: var(--color-page);
+    font-feature-settings: "palt" 1;
+  }
+
+  h1,
+  h2,
+  h3,
+  .receipts-table th,
+  .asset-table th {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-info-focus outline-offset-2;
+  }
+
+  /* プログラムで移すフォーカス(tabindex=-1)は見た目の枠を出さない。
+     Tab 順には入らないためキーボード操作の手がかりにはならない */
+  [tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+  }
+
+  [data-negative="true"] {
+    color: var(--color-negative) !important;
+    font-weight: 700;
+  }
+
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--color-scrollbar-track);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-scrollbar-thumb);
+    border-radius: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-scrollbar-thumb-hover);
+  }
+
+  :root {
+    color-scheme: light;
+  }
+}
+
+/* 画面では窓(html・body)をスクロールさせず、本文(main.app-scroll)の1か所だけで流す。
+   overflow: clip は窓のスクロールバーを出さない。プログラムからの窓スクロールまで
+   止めるわけではないため、窓のスクロール領域自体は .app-scroll の relative で延ばさない。
+   印刷は窓で流すため対象外(@media print 側は変えない) */
+@media screen {
+  html,
+  body {
+    overflow: clip;
+  }
+}

@@ -1,0 +1,61 @@
+@layer components {
+  /* スマホの検索・並べ替えの入口。紺帯の下に置く1行 */
+  .search-sort-entry {
+    @apply w-full flex-col items-stretch gap-1 px-3 py-2 text-left;
+  }
+
+  .search-sort-entry-title {
+    @apply flex w-full items-center gap-1.5 text-sm font-bold;
+  }
+
+  .search-sort-entry-sub {
+    @apply w-full truncate text-xs font-normal text-text-soft;
+  }
+
+  .search-sort-entry-tags {
+    @apply flex w-full flex-wrap gap-1.5;
+    margin-top: var(--space-condition);
+  }
+
+  .search-sort-entry-tags:empty {
+    display: none;
+  }
+
+  /* 並べ替えと同高(48px)にする。入力欄(44px)を収めるため上下の余白を消す */
+  .mobile-search-box {
+    @apply h-12 min-h-12 px-3 py-0;
+  }
+
+  .receipts-mobile-summary-order {
+    display: contents;
+  }
+
+  /* 実値は末尾の層の外の指定。variant の utilities が components 層に勝つため */
+  .mobile-sort-entry {
+    @apply min-h-11 w-full justify-start gap-1 rounded-lg border border-border-strong bg-surface px-3 text-left text-text hover:bg-surface-raised lg:hidden;
+  }
+
+  .mobile-sort-entry-value {
+    @apply min-w-0 flex-1 truncate font-normal text-text-soft;
+  }
+
+  .mobile-sort-entry-chevron {
+    @apply h-4 w-4 shrink-0 text-text-muted;
+  }
+
+  .receipts-mobile-search {
+    @apply lg:hidden;
+  }
+
+  .receipt-compact-value {
+    @apply flex flex-col items-end gap-0.5 whitespace-normal;
+  }
+
+  /* シートの中の並べ替えは Select 部品で選ぶ。旧 `sort-option` 系の定義は使わない */
+
+  /* type=date は未入力だと「年/月/日 ()」のような形式表示が出る。入力中は
+     打った桁を見せる必要があるので、空かつ未フォーカスのときだけ文字を消す */
+  input[type="date"][data-empty="true"]:not(:focus) {
+    @apply text-transparent;
+  }
+}

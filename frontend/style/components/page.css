@@ -1,0 +1,228 @@
+@layer components {
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:shadow-lg focus:outline-2 focus:outline-text-deep;
+  }
+
+  /* シェルは画面一杯に張り、本文(main)だけがスクロールする。
+     下部ナビ・操作帯はスクロール領域の外で常設し、本文の最後の行を覆わない */
+  .app-shell {
+    @apply flex flex-col bg-page text-ink;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  /* 本文(main)だけがスクロールする1か所。relative にして中の absolute 配置
+     (行内の sr-only など)の基準をここに留め、窓のスクロール領域を延ばさない。
+     ガターはスクロールバーの有無で本文幅が変わらないように常に確保する */
+  .app-scroll {
+    @apply flex min-h-0 flex-1 flex-col overflow-y-auto;
+    position: relative;
+    scrollbar-gutter: stable;
+  }
+
+  /* 共通ページ枠の内側の余白。上部ヘッダーと同じ枠で本文を中央寄せする(最大幅は --container-page) */
+  .page-gutter {
+    @apply mx-auto w-full;
+    max-width: var(--container-page);
+    padding-inline: clamp(1rem, 3.5vw, 3rem);
+  }
+
+  /* 頁枠は本文の高さまで伸ばし、本文はページ全体(main.app-scroll)で流す。
+     内側スクロールは作らない */
+  .page-frame {
+    @apply flex min-h-full flex-col shrink-0;
+  }
+
+  /* 上バーは中のボタンが 44px のため余白だけで詰める */
+  .page-frame-head {
+    @apply py-px lg:py-3;
+    background: var(--color-design-header);
+  }
+
+  /* スマホは下へスクロールで隠し、上へ戻すと出す。表示中は transform を持たせない
+     (子孫の fixed の基準になるため)。z-index は sticky の表見出し(z-10)より上、ダイアログより下 */
+  @media (width < 64rem) {
+    .page-frame-head {
+      @apply sticky top-0 z-20;
+    }
+
+    .page-frame-head.is-scrolled-away {
+      transform: translateY(-100%);
+    }
+
+    /* JS の更新やアニメーションを待たず、フォーカス中は即座に見せる */
+    .page-frame-head:focus-within {
+      transform: none;
+      transition: none;
+    }
+
+    /* 固定したヘッダーの下にフォーカス・アンカーの移動先が隠れないようにする */
+    .app-scroll {
+      scroll-padding-block-start: 3rem;
+    }
+  }
+
+  @media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+    .page-frame-head {
+      transition: transform 200ms ease;
+    }
+  }
+
+  .page-frame-title {
+    @apply font-bold leading-tight tracking-normal text-page-title;
+    color: var(--color-design-page-title);
+  }
+
+  /* ページの骨格(資産管理・取引明細で同じ順序・同じ余白で並べる)。
+     余白は --space-* のトークン1セットだけで決める */
+  .page-skeleton-tabs {
+    margin-top: var(--space-tabs);
+    margin-bottom: var(--space-summary);
+  }
+
+  .page-skeleton-summary {
+    margin-bottom: var(--space-note);
+  }
+
+  .page-skeleton-note {
+    @apply px-4 text-xs text-text-muted lg:px-0;
+    margin-bottom: var(--space-search);
+  }
+
+  @media (width < 64rem) {
+    .page-skeleton-note {
+      margin-bottom: var(--space-table);
+    }
+  }
+
+  .page-skeleton-note-body {
+    @apply min-w-0;
+  }
+
+  .page-skeleton-search {
+    margin-bottom: var(--space-table);
+  }
+
+  @media (width < 64rem) {
+    .page-skeleton-search {
+      @apply px-4;
+      /* タブ→検索は16px。共通トークンは PC の値のまま残し、スマホだけ別トークンを使う */
+      margin-top: var(--space-tabs-mobile);
+      margin-bottom: var(--space-table);
+    }
+
+    .mobile-sort-entry {
+      /* 検索→並べ替えは8px。共通トークンは PC の値のまま残し、スマホだけ別トークンを使う */
+      margin-top: var(--space-search-mobile);
+    }
+
+    /* タブ操作域の左右16pxは .page-tab-list 側が持つ。ここで重ねると
+       資産管理だけ32pxになるため付けない(.asset-mobile-tabs-links に余白は付けない) */
+
+    /* 資産管理の一覧行は class ではなく data-testid="asset-compact-row" を
+       持つ(li.list-row-item)。class セレクタでは一致しないため属性で指定する */
+    .list-row-item[data-testid="asset-compact-row"] .list-row-action,
+    .list-row-item[data-testid="receipt-card"] .list-row-action {
+      @apply py-2;
+    }
+  }
+
+  .page-back-link {
+    @apply inline-flex min-h-11 items-center text-sm font-bold text-info underline underline-offset-2 hover:text-info-deep;
+  }
+
+  /* ページ名の右の低頻度リンク。スマホは紺のヘッダー内で白抜き枠線、
+     タップ領域 44px を確保する */
+  .page-secondary-link-sm {
+    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md border border-brand-border bg-transparent px-3 text-label text-text-inverse no-underline transition-colors hover:bg-brand-deep lg:min-h-8 lg:border-border-link lg:bg-surface lg:text-text-deep lg:hover:bg-surface-sunken;
+  }
+
+  .app-bottom-nav {
+    @apply flex border-t border-ink/10 bg-surface;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .bottom-nav-link {
+    @apply flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+  }
+
+  .bottom-nav-link[aria-current] {
+    @apply font-bold text-text-deep;
+    box-shadow: var(--shadow-edge-accent);
+  }
+
+  .bottom-nav-icon {
+    @apply h-6 w-6 shrink-0;
+  }
+
+  .bottom-nav-label {
+    @apply text-xs font-normal leading-tight;
+  }
+
+  .bottom-nav-link[aria-current] .bottom-nav-label {
+    @apply font-bold;
+  }
+
+  .copyable-name {
+    @apply inline-flex min-h-6 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
+    anchor-name: --copy-popup;
+    anchor-scope: --copy-popup;
+  }
+
+  .copy-icon {
+    @apply rounded p-0.5 text-icon opacity-100 group-hover:text-icon-hover group-hover:opacity-100 group-focus-visible:opacity-100;
+  }
+
+  /* カーソルの右上に出すコピー完了の札。カーソルはボタンの上にあるため
+     ボタンをアンカーに右上へ出す。表のスクロール枠の中でも切れない。
+     地と文字は両テーマで固定し、コントラストを保つ */
+  .copy-done-cursor {
+    @apply pointer-events-none z-50 rounded-md bg-night px-2 py-1 text-xs font-bold whitespace-nowrap text-text-inverse shadow-md;
+    position: fixed;
+    position-anchor: --copy-popup;
+    bottom: anchor(top);
+    left: anchor(right);
+  }
+
+  /* アンカー配置に未対応のブラウザーでは画面上部の中央に出す */
+  @supports not (position-anchor: --copy-popup) {
+    .copy-done-cursor {
+      top: 1rem;
+      left: 50%;
+      bottom: auto;
+      transform: translateX(-50%);
+    }
+  }
+
+  /* 題名は幅いっぱいまで伸びるため、札は画面左寄りで位置の安定したボタン左端から右へ出す */
+  @supports (position-anchor: --copy-popup) {
+    .dialog-title .copy-done-cursor {
+      left: anchor(left);
+    }
+  }
+
+  /* 見た目を変えずに押せる範囲だけ 44px まで広げる。
+     44px に満たない辺だけ ::after の透明な面で補う(100% が 44px 以上なら inset は 0 以上で何もしない)。
+     横だけ足りないときは hit-area-44-x、縦だけ足りないときは hit-area-44-y を使う。
+     両辺とも足りている要素には付けない */
+  .hit-area-44-x,
+  .hit-area-44-y {
+    position: relative;
+  }
+
+  .hit-area-44-x::after,
+  .hit-area-44-y::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline: 0;
+  }
+
+  .hit-area-44-x::after {
+    inset-inline: calc((100% - 44px) / 2);
+  }
+
+  .hit-area-44-y::after {
+    inset-block: calc((100% - 44px) / 2);
+  }
+}

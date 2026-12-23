@@ -57,7 +57,7 @@
 
 ## トークン
 
-新しい画面はここから選ぶ。色・寸法の直書きは `npm --prefix frontend run check:css` で落とす。正本は `frontend/style/input.css` の `@theme`。
+新しい画面はここから選ぶ。色・寸法の直書きは `npm --prefix frontend run check:css` で落とす。正本は `frontend/style/tokens.css` の `@theme`。
 
 | 種別 | トークン | 用途 |
 | --- | --- | --- |

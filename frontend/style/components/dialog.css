@@ -1,0 +1,206 @@
+@layer components {
+  /* ダイアログの共通の枠(角丸・枠線・背景・影・最大高さ)。
+     中央ダイアログ(DialogShell)・条件パネル・確認ダイアログで共有する。
+     面の高さを超えた分だけ面の中がスクロールする */
+  .dialog-panel {
+    @apply rounded-xl border border-border bg-surface shadow-elevation-2;
+    max-height: 88vh;
+    max-height: 88dvh;
+  }
+
+  .dialog-title {
+    @apply flex-1 text-base font-bold text-text;
+  }
+
+  /* 条件パネル。PC は「条件を足す」の行のすぐ下に出る小窓、スマホは
+     中央のダイアログ。どちらも共通の ConditionPanel が出す。PC は後ろを
+     暗くしない・後ろのスクロールを止めない */
+  .condition-root {
+    display: contents;
+  }
+
+  .condition-backdrop {
+    @apply fixed inset-0 z-40;
+  }
+
+  .condition-panel {
+    @apply fixed z-50 mt-2 p-4;
+    width: min(26rem, calc(100vw - 2rem));
+  }
+
+  .condition-panel-title {
+    @apply text-sm font-bold text-text;
+  }
+
+  .condition-panel-actions {
+    @apply mt-3 flex justify-end;
+  }
+
+  /* 期間の5種類(すべて/年/年月/日/範囲)の切り替え */
+  .condition-segment {
+    @apply mt-2 flex w-full overflow-clip rounded-lg border border-border-strong bg-surface;
+  }
+
+  /* 全幅の帯では5択を等分に分ける */
+  .condition-segment > .segment-option {
+    @apply flex-1;
+  }
+
+  .condition-option-list {
+    @apply mt-2 flex max-h-72 flex-wrap gap-1.5 overflow-y-auto;
+    overscroll-behavior: contain;
+  }
+
+  .condition-option {
+    @apply inline-flex min-h-11 items-center rounded-full border border-border-strong bg-surface px-3 text-sm text-text transition-colors hover:bg-surface-sunken lg:min-h-9;
+  }
+
+  .condition-option[aria-pressed="true"] {
+    @apply border-brand bg-brand font-bold text-text-inverse;
+  }
+
+  /* 年・月の選択肢。選択中は上の段と同じ紺塗り・白文字で示す */
+  .year-option {
+    @apply inline-flex items-center rounded-full border border-border-strong bg-surface px-3 py-1.5 text-sm font-bold text-text-soft transition-colors hover:bg-surface-sunken max-sm:min-h-11;
+  }
+
+  .year-option[aria-pressed="true"] {
+    @apply border-brand bg-brand text-text-inverse;
+  }
+
+  /* ダークでは紺の選択色が面に溶けるため、segment-option と同じ
+     明るい塗り+反転文字で選択状態を示す */
+  @media screen {
+    :root[data-theme="dark"] .condition-option[aria-pressed="true"] {
+      @apply border-accent bg-accent text-page;
+    }
+
+    :root[data-theme="dark"] .year-option[aria-pressed="true"] {
+      @apply border-accent bg-accent text-page;
+    }
+  }
+
+  @media (width < 64rem) {
+    .condition-root {
+      @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+    }
+
+    .condition-backdrop {
+      @apply bg-scrim/50;
+    }
+
+    .dialog-panel.condition-panel {
+      @apply relative z-50 m-0 flex w-full flex-col overflow-y-auto p-4;
+      overscroll-behavior: contain;
+    }
+
+    .condition-panel-actions > button {
+      @apply min-h-11 w-full;
+    }
+  }
+
+  /* 中央の検索ダイアログ。背景を暗くし、面は中央に小さく出す。
+     中身だけがスクロールし、上下の見出しと操作は常に見える */
+  .search-dialog-root {
+    @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+  }
+
+  .search-dialog-backdrop {
+    @apply fixed inset-0 z-40 bg-scrim/50;
+  }
+
+  .search-dialog-panel {
+    @apply relative z-50 flex w-full flex-col overflow-hidden;
+    max-width: 28rem;
+  }
+
+  .search-dialog-head {
+    @apply flex items-center gap-2 border-b border-border px-4 py-3;
+  }
+
+  .search-dialog-body {
+    @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3;
+    overscroll-behavior: contain;
+  }
+
+  .search-dialog-section-title {
+    @apply text-sm font-bold text-text;
+  }
+
+  .search-dialog-hint {
+    @apply mt-1 text-xs text-text-muted;
+  }
+
+  .search-dialog-field {
+    @apply mt-2;
+  }
+
+  .search-dialog-select {
+    @apply h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text;
+  }
+
+  .search-dialog-sort-row {
+    @apply mt-2 grid grid-cols-2 gap-2;
+  }
+
+  .search-dialog-footer {
+    @apply flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface px-4 py-3;
+  }
+
+  .search-dialog-footer-actions {
+    @apply flex items-center gap-2;
+  }
+
+  .detail-dialog-head {
+    @apply border-b border-border px-4 py-3;
+  }
+
+  .detail-dialog-badges {
+    @apply mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-muted;
+  }
+
+  .detail-dialog-code {
+    @apply tabular-nums;
+  }
+
+  .detail-dialog-body {
+    @apply min-h-0 flex-1 overflow-y-auto px-4 py-3;
+    overscroll-behavior: contain;
+  }
+
+  .detail-dialog-grid {
+    @apply grid grid-cols-2 gap-4;
+  }
+
+  .detail-dialog-col {
+    @apply flex min-w-0 flex-col;
+  }
+
+  .detail-dialog-row {
+    @apply flex min-w-0 flex-col items-stretch gap-1 border-b border-border-faint py-2;
+  }
+
+  .detail-dialog-row:last-child {
+    @apply border-b-0;
+  }
+
+  .detail-dialog-label {
+    @apply min-w-0 break-words text-xs font-bold text-text-subtle;
+  }
+
+  .detail-dialog-value {
+    @apply flex min-w-0 flex-col items-end gap-0.5 break-all text-right text-sm font-bold tabular-nums text-text;
+  }
+
+  .detail-dialog-sub {
+    @apply text-xs tabular-nums;
+  }
+
+  .detail-dialog-footer {
+    @apply shrink-0 border-t border-border bg-surface px-4 pb-3.5 pt-2.5;
+  }
+
+  .detail-dialog-close-button {
+    @apply min-h-12 w-full;
+  }
+}

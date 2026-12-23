@@ -1,0 +1,182 @@
+@layer components {
+  /* PC Receipts Table (compact mobile desktop view) */
+  /* スマホは枠で囲まず全幅の行+区切り線、PC だけカード的面で囲う。
+     overflow-clip はスクロールコンテナを作らないため、中の見出しの sticky が
+     main のスクロールに追従する */
+  .receipt-list-surface {
+    @apply overflow-clip bg-surface lg:rounded-lg lg:border lg:border-border;
+  }
+
+  .receipts-table {
+    @apply w-full table-auto border-collapse text-sm;
+  }
+
+  .receipts-table thead {
+    @apply bg-surface-sunken;
+  }
+
+  /* 見出しは上部ヘッダー(h-14)の下に固定する。小計行・明細行はその下を流れる */
+  .receipts-table thead th {
+    @apply sticky top-14 z-10 bg-surface-sunken;
+  }
+
+  /* 全表の見出し。大きさ・太さ・色・余白・縦位置を全表でそろえる。
+     左右の余白は列の種別クラスが持ち、見出しとセルで同じ値になる */
+  .receipts-table th,
+  .asset-table th {
+    @apply py-2.5 align-middle text-xs font-bold text-text-soft bg-surface-sunken;
+  }
+
+  /* 列の種別。th と td に同じクラスを付けると文字位置を1か所で決められる。
+     数値(金額・数量・率)=右で桁揃え、文字(名前・コード・口座)=左。
+     数値列の数字と記号だけ Inter を当て、日本語と単位は Noto のまま出す
+     (docs/design/numerals.md「表のセル」)。数量・日付など Amount を
+     通らない数字も同じ書体でそろえる */
+  .col-text {
+    @apply px-2.5 text-left;
+  }
+
+  .col-num {
+    @apply px-2 text-right tabular-nums;
+    font-family: var(--font-numerals);
+    font-variant-numeric: tabular-nums lining-nums;
+    /* Inter の数字は Noto より約 17% 広い。1280px で表が枠に収まるよう
+       字間だけ詰める(-0.02em が上限。docs/design/numerals.md「表のセル」)。
+       大きさ・余白・配置は変えない */
+    letter-spacing: -0.02em;
+  }
+
+  /* 金額・率(Amount 部品)の数字と記号。範囲外の文字は後ろの Noto に落ちる。
+     集計帯の値は Amount を通るため、この指定で帯も同じ書体になる */
+  .numerals {
+    font-family: var(--font-numerals);
+  }
+
+  .receipts-table tbody tr {
+    @apply border-t border-border-faint;
+  }
+
+  .receipts-table tbody tr:hover {
+    @apply bg-surface-sunken;
+  }
+
+  .receipts-table td {
+    @apply py-2.5 text-text break-words;
+  }
+
+  /* 数値列は折り返さない(桁が崩れないよう) */
+  .receipts-table td.col-num {
+    white-space: nowrap;
+  }
+
+  /* 最終列の数字がカードの縁に触れないよう右側だけ余白を残す */
+  .receipts-table th:last-child,
+  .receipts-table td:last-child {
+    @apply pr-4;
+  }
+
+  /* PC の compact 表: 銘柄列が数値列に押しつぶされないように最低幅を確保し、
+     名前列・口座列は内容に応じた幅(上限 30em/12em)に抑える。両列の上限で
+     余った幅が数値列へ回る(table-auto の配分に任せる)。
+     名前が長いときは nowrap は使えず、層の外の line-clamp-2(2行で末尾省略)に任せる。
+     見出しは nowrap にして「銘柄コード」などの語が行内で切れないようにする
+     (列が内容最小まで詰まっても見出しの語幅だけは残る)。印刷は従来どおり折り返す */
+  @media screen {
+    .receipts-table th {
+      @apply whitespace-nowrap;
+    }
+
+    .receipts-table td.receipt-instrument-cell {
+      min-width: 10em;
+    }
+
+    /* 名前列・口座列に上限を付け、余った幅は数値列へ配分する */
+    .receipts-table th.receipt-instrument-col,
+    .receipts-table td.receipt-instrument-cell {
+      width: 30em;
+      max-width: 30em;
+      overflow: hidden;
+    }
+
+    .receipts-table th.receipt-account-col,
+    .receipts-table td.receipt-account-col {
+      width: 12em;
+      max-width: 12em;
+      overflow: hidden;
+    }
+
+    @media (min-width: 1024px) and (max-width: 1279px) {
+      .receipts-table th.receipt-instrument-col,
+      .receipts-table td.receipt-instrument-cell {
+        max-width: 0;
+      }
+    }
+  }
+
+  /* クラスは tr ではなく各 td に付く。背景・アクセントの左線は
+     `list-group-header` と同じトークンを使う */
+  .receipts-table-group {
+    @apply bg-row-group text-label text-text-soft;
+  }
+
+  /* グループ小計の見出しセルだけ左にアクセントの線。colspan 切替で複製される
+     見出しセル全てに付け、表示中のものが線を引く */
+  .receipts-table-group-label {
+    @apply font-bold text-text-deep;
+    border-left: 3px solid var(--color-accent);
+  }
+
+  .receipts-table-group-label > span:last-child {
+    @apply font-normal text-text-soft;
+  }
+
+  .receipts-table-group.col-num {
+    @apply font-bold;
+  }
+
+  /* 小計の税引後は濃い太字 */
+  .receipts-table-group.font-bold {
+    @apply text-text-deep;
+  }
+
+  /* スマホの2行リストの入れ物。資産・明細で同じ役割のため1つの定義に寄せる */
+  .asset-compact-list,
+  .receipt-compact-list {
+    @apply list-none m-0 p-0;
+  }
+
+  /* 行内の重なり順(meta)は行の中で完結させる。漏れると
+     スクロール中に sticky の集計帯より手前に描かれる。
+     ただし行全体(li)には置かない。詳細シート(fixed の面)は
+     li の外の重なり順で最前面に出す必要があるため、内側の
+     ボタン面に閉じ込める */
+  /* 2行の行のコード表示。銘柄コードはシートを開くボタンの一部なので
+     リンクにはしない(ボタンの中にリンクは置けない) */
+  .receipt-compact-code {
+    @apply inline text-text-muted no-underline;
+  }
+
+  /* 口座区分の札。枠と背景を持つとボタンに見えて押せると誤解されるため、
+     枠なし・背景なしにし、区分は文字色だけで表す(押せない情報表示) */
+  .badge-account {
+    @apply px-0 text-badge-general-text;
+    line-height: 18px;
+  }
+
+  /* PC の表ではバッジを折り返さず1行で出す(列は内容に合わせて広がる) */
+  .receipts-table .badge-account {
+    @apply whitespace-nowrap;
+  }
+
+  .badge-account-specific {
+    @apply text-badge-specific-text;
+  }
+
+  .badge-account-nisa {
+    @apply text-badge-nisa-text;
+  }
+
+  .badge-account-old-nisa {
+    @apply text-badge-old-nisa-text;
+  }
+}

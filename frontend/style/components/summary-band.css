@@ -1,0 +1,99 @@
+@layer components {
+  /* 集計の帯(資産管理・取引明細・ホームで同じ枠を使う):
+     地の色の上に置く。主値は紺の文字、損益は緑/赤の文字、ラベルは灰。
+     スマホは主値の段と内訳の段の2段、PC は1行に横並びで縦の細い線で区切る */
+  .summary-band {
+    @apply bg-transparent text-text-deep;
+  }
+
+  .summary-band-grid {
+    @apply flex flex-col gap-y-0.5;
+  }
+
+  /* スマホは2段グリッド(下のメディアクエリ)。全項目を常時表示する */
+  .summary-band-rows {
+    @apply flex flex-col;
+  }
+
+  /* 保有情報の行。資産管理のスマホの帯と同じ左にラベル・右に値の1種類にそろえ、
+     PC もスマホも同じ行で出す。格子の2列見せはやめ、行の間隔は全部同じにする */
+  .holding-rows {
+    @apply flex flex-col;
+  }
+
+  .holding-rows .summary-item {
+    @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+  }
+
+  .holding-rows .summary-item:last-child {
+    @apply border-b-0;
+  }
+
+  .holding-rows .summary-label {
+    @apply min-w-0;
+  }
+
+  .holding-rows .summary-value {
+    @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+  }
+
+  @media (width < 64rem) {
+    .summary-band {
+      @apply px-4 py-3;
+    }
+
+    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
+       収まらない値は次の行に落として右寄せにし、ラベルと重ねない。
+       数字自体は1つのかたまりのまま(Amount の nowrap を保つ) */
+    .summary-band-rows .summary-item {
+      @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+    }
+
+    .summary-band-rows .summary-item:last-child {
+      @apply border-b-0;
+    }
+
+    .summary-band-rows .summary-label {
+      @apply min-w-0;
+    }
+
+    .summary-band-rows .summary-value {
+      @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .summary-band-grid {
+      @apply flex-row items-stretch;
+      padding-block: var(--space-card);
+    }
+
+    .summary-band-pc {
+      display: contents;
+    }
+
+    /* ラベル段と数字段を全項目で共有し、ラベル上端と数字の基準線をそろえる */
+    .summary-band-items {
+      @apply grid grid-flow-col justify-start;
+      grid-template-rows: auto auto;
+    }
+
+    .summary-band .summary-item {
+      @apply row-span-2 grid whitespace-nowrap border-l border-border;
+      grid-template-rows: subgrid;
+      padding-inline: var(--space-summary);
+    }
+
+    .summary-band .summary-label {
+      @apply self-start;
+    }
+
+    .summary-band .summary-value {
+      @apply mt-0 self-baseline;
+    }
+
+    .summary-band .summary-item:first-child {
+      @apply border-l-0 pl-0;
+    }
+  }
+}

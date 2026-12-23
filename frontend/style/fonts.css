@@ -1,0 +1,23 @@
+/* Noto Sans JP の自前配信。可変フォント(wght 400-700)の subset 1本。
+   由来・対象文字・作り方は docs/design/fonts.md。font-display: swap で
+   読み込めるまでは --font-sans のフォールバックで出す */
+@font-face {
+  font-family: 'Noto Sans JP';
+  src: url('/fonts/NotoSansJP-400-700.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 金額・率の数字と記号だけの Inter subset(可変 wght 400-700)。
+   unicode-range で 16 字(0-9 , . ¥ % + −)にだけ当て、
+   日本語・単位・括弧など範囲外の文字は後ろの Noto に落ちる。
+   由来・対象文字・作り方は docs/design/fonts.md、決めた値は docs/design/numerals.md */
+@font-face {
+  font-family: 'Shoken Numerals';
+  src: url('/fonts/numerals/inter-400-700.woff2') format('woff2');
+  unicode-range: U+0025, U+002B-002C, U+002E, U+0030-0039, U+00A5, U+2212;
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}

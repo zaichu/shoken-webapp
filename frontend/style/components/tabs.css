@@ -1,0 +1,146 @@
+@layer components {
+  /* 種別切り替えのタブ(資産管理・取引明細・構成比で同じ作り。
+     PCもスマホも枠・塗りなしの下線タブ。選択中は文字の太さと
+     帯の下の青い1本で示す。切り替えは1本が横に滑る) */
+  .page-tab-list {
+    @apply grid grid-cols-3 gap-0 max-w-full border-b border-border-strong bg-page lg:flex lg:gap-2;
+    position: relative;
+  }
+
+  @media (width < 64rem) {
+    .page-tab-list {
+      @apply px-4;
+    }
+  }
+
+  .page-tab {
+    /* 選択の色差が大きいため transition を付けると遷移途中が
+       コントラスト不足になる(a11y の計測が落ちる)ので付けない */
+    @apply flex min-h-11 items-center justify-center gap-1.5 rounded-none border-0 bg-transparent px-1 text-sm text-text-soft hover:text-text-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:min-w-22 lg:px-4 lg:text-body;
+    position: relative;
+  }
+
+  /* 押せる高さが 44px 未満のタブは見た目を変えず当たり判定だけ広げる。
+     44px 以上の帯では inset が 0 以上で何もしない */
+  .page-tab::before {
+    content: "";
+    position: absolute;
+    inset-block: calc((100% - 44px) / 2);
+    inset-inline: 0;
+  }
+
+  .page-tab[aria-selected="true"] {
+    @apply bg-transparent font-bold text-text-deep;
+    anchor-name: --selected-page-tab;
+  }
+
+  .page-tab-list::after {
+    content: "";
+    position: absolute;
+    position-anchor: --selected-page-tab;
+    inset-block-end: 0;
+    inset-inline: anchor(left) anchor(right);
+    border-block-end: 2px solid var(--color-accent);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (position-anchor: --selected-page-tab) {
+      .page-tab-list::after {
+        transition: inset-inline-start 180ms ease, inset-inline-end 180ms ease;
+      }
+    }
+  }
+
+  @supports not (position-anchor: --selected-page-tab) {
+    .page-tab {
+      position: relative;
+    }
+
+    .page-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      inset-block-end: -1px;
+      border-block-end: 3px solid var(--color-accent);
+    }
+
+    .page-tab-list::after {
+      display: none;
+    }
+  }
+
+  @media screen {
+    :root[data-theme="dark"] .page-tab[aria-selected="true"] {
+      @apply text-accent-text;
+    }
+  }
+
+  /* 帯は面の外に1つだけ置く。隣の面が帯より上にはみ出さないよう、
+     帯側を不透明の地色と面より上の重ね順で受ける */
+  @media (width < 64rem) {
+    .tab-swipe-tabs {
+      position: relative;
+      z-index: 2;
+      background: var(--color-page);
+    }
+
+    .tab-swipe-area {
+      touch-action: pan-y;
+      overflow-x: clip;
+    }
+
+    .tab-swipe-track {
+      position: relative;
+    }
+
+    /* スライドに will-change: transform を置かない。置くと fixed の
+       検索ダイアログがスライド内に閉じ込められ、中央に出なくなる */
+    .tab-swipe-slide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+    }
+
+    .tab-swipe-slide[data-active="true"] {
+      position: relative;
+    }
+
+    /* スワイプ中も下線は青の1本だけにする。指に追従するのは ink 側のため、
+       選択中タブ側の下線(::after)は引いている間だけ隠す */
+    .page-tab-list[data-swiping="true"]::after {
+      display: none;
+    }
+
+    .page-tab-list[data-swiping="true"] .page-tab[aria-selected="true"]::after {
+      display: none;
+    }
+
+    .tab-swipe-ink {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      height: 2px;
+      background: var(--color-accent);
+      will-change: transform;
+    }
+
+    .tab-swipe-ink[data-on="false"] {
+      display: none;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .tab-swipe-ink {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab-swipe-slide,
+    .tab-swipe-ink {
+      transition: none;
+    }
+  }
+}

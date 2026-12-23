@@ -2,7 +2,7 @@
 
 外部の Google Fonts は読まない(CSP を広げず、閲覧のたびに第三者へ要求を出さない)。
 `frontend/fonts/NotoSansJP-400-700.woff2` を `index.html` の
-`copy-dir` で配信し、`style/input.css` の `@font-face`
+`copy-dir` で配信し、`style/fonts.css` の `@font-face`
 (`font-weight: 400 700`、`font-display: swap`)で読む。
 読み込めないときは `--font-sans` のフォールバック
 (Hiragino・Yu Gothic・Meiryo)で出す。数字は Noto 自体が等幅のため
@@ -43,7 +43,7 @@
 
 ### 当て方
 
-`style/input.css` の `@font-face` に `unicode-range`(16 字)を付け、
+`style/fonts.css` の `@font-face` に `unicode-range`(16 字)を付け、
 `Amount` の出す要素(`.numerals`)と数値列(`.col-num`)で
 `font-family: var(--font-numerals)`(`'Shoken Numerals'` の後に `--font-sans`)を指定する。
 等幅は `tabular-nums`(表は `tabular-nums lining-nums`)と subset の `tnum` で出す。

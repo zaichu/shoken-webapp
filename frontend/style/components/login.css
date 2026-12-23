@@ -1,0 +1,324 @@
+@layer components {
+  .login-card-shell {
+    @apply relative z-10 w-full max-w-md;
+  }
+
+  .login-card {
+    @apply grid justify-items-center gap-7 rounded-xl border border-border bg-surface px-9 pt-10 pb-9 shadow-card;
+  }
+
+  .google-login-button {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-2.5 rounded border border-border-strong bg-surface px-3 text-sm font-medium text-text transition-colors hover:border-border-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+  }
+
+  .login-card .google-login-button {
+    @apply min-h-12 w-full;
+  }
+
+  .login-page-screen {
+    @apply relative isolate grid min-h-full place-items-center overflow-clip bg-page px-5 pt-6 pb-16;
+  }
+
+  .app-scroll.public-screen {
+    scrollbar-gutter: auto;
+  }
+
+  .login-chart {
+    @apply pointer-events-none fixed inset-0 h-full w-full;
+    z-index: 0;
+  }
+
+  .login-chart-outline {
+    z-index: 3;
+  }
+
+  .login-chart-desktop {
+    display: block;
+  }
+
+  .login-chart-mobile {
+    display: none;
+  }
+
+  .login-chart-line {
+    fill: none;
+    stroke: var(--color-chart-1);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-opacity: 0.22;
+    stroke-width: 2.5;
+  }
+
+  .login-brand {
+    @apply relative z-10 inline-flex items-center gap-3 font-bold text-brand-text;
+    font-size: var(--text-login-brand);
+  }
+
+  .login-brand-mark {
+    @apply h-12 w-12 shrink-0;
+  }
+
+  .google-login-logo {
+    @apply h-5 w-5 shrink-0;
+  }
+
+  .login-loading {
+    @apply relative z-10 flex items-center justify-center;
+  }
+
+  .intro-hero {
+    @apply bg-brand text-text-inverse;
+    padding-block: var(--space-intro-hero-top) var(--space-intro-hero-bottom);
+  }
+
+  .home-introduction {
+    @apply bg-surface;
+
+    /* 承認済み見本の HTML に合わせ、紹介ページだけ palt を外す */
+    font-feature-settings: normal;
+  }
+
+  .intro-container {
+    @apply mx-auto;
+    width: min(calc(100% - 2 * var(--gutter-intro)), var(--container-intro));
+  }
+
+  .intro-hero-content {
+    @apply py-0;
+  }
+
+  .intro-brand {
+    @apply inline-flex items-center gap-2.5 text-lg font-bold text-text-inverse no-underline;
+  }
+
+  .intro-brand-mark {
+    @apply h-7 w-7;
+  }
+
+  .intro-hero-layout {
+    @apply mt-7 grid items-center;
+    gap: var(--space-intro-hero-gap);
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .intro-hero-copy h1 {
+    @apply font-bold leading-tight tracking-tight;
+    font-size: var(--text-intro-hero);
+  }
+
+  .intro-hero-copy p {
+    @apply mt-3.5 mb-6.5 text-text-inverse-muted;
+    line-height: var(--leading-intro);
+  }
+
+  .intro-hero-visual,
+  .intro-feature-visual {
+    @apply block min-w-0;
+  }
+
+  .intro-hero-visual {
+    position: relative;
+    isolation: isolate;
+
+    @apply mb-3 mr-3;
+  }
+
+  .intro-hero-visual::before {
+    position: absolute;
+    inset: calc(var(--spacing) * 3) calc(var(--spacing) * -3) calc(var(--spacing) * -3) calc(var(--spacing) * 3);
+    z-index: -1;
+
+    @apply rounded-xl border border-brand-border;
+
+    background: var(--color-chart-1);
+    opacity: 0.32;
+    content: "";
+  }
+
+  .intro-hero-visual img,
+  .intro-feature-visual img {
+    @apply block h-auto w-full;
+  }
+
+  .intro-hero-visual img {
+    max-block-size: 62svh;
+
+    @apply rounded-xl border border-text-inverse/40 bg-accent-soft object-cover object-top shadow-elevation-2;
+  }
+
+  .intro-features {
+    @apply grid py-18;
+    gap: var(--space-intro-section);
+  }
+
+  .intro-feature {
+    @apply grid items-center;
+    gap: var(--space-intro-feature-gap);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  }
+
+  .intro-feature-copy h2 {
+    @apply font-bold leading-tight tracking-tight text-brand;
+    font-size: var(--text-intro-feature);
+  }
+
+  .intro-feature-copy p {
+    @apply mt-2 text-text-deep;
+    line-height: var(--leading-intro);
+  }
+
+  .intro-feature-visual {
+    @apply m-0 grid place-items-center rounded-2xl bg-accent-soft p-6;
+  }
+
+  .intro-feature-visual img {
+    @apply rounded-lg border border-brand/10 shadow-card;
+  }
+
+  .intro-bottom-cta {
+    @apply bg-brand py-6 text-text-inverse;
+  }
+
+  .intro-bottom-cta-content {
+    @apply flex flex-wrap items-center justify-between gap-4;
+  }
+
+  @media screen {
+    :root[data-theme="dark"] .intro-hero {
+      background-image: linear-gradient(var(--color-brand), var(--color-surface));
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-copy h1, .intro-feature-copy h2) {
+      color: var(--color-text-strong);
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-copy p, .intro-feature-copy p) {
+      color: var(--color-text-soft);
+    }
+
+    :root[data-theme="dark"] .intro-hero-visual::before,
+    :root[data-theme="dark"] :is(.intro-hero-visual, .intro-feature-visual) img {
+      border-color: var(--color-border-strong);
+    }
+
+    :root[data-theme="dark"] .intro-hero-visual::before {
+      background: var(--color-brand);
+    }
+
+    :root[data-theme="dark"] :is(.intro-hero-visual img, .intro-feature-visual) {
+      background: var(--color-surface-raised);
+    }
+  }
+
+  @media (width >= 47.5625rem) {
+    .intro-feature:nth-child(even) {
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    }
+
+    .intro-feature:nth-child(even) .intro-feature-copy {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .intro-feature:nth-child(even) .intro-feature-visual {
+      grid-column: 1;
+      grid-row: 1;
+    }
+  }
+
+  @media (width <= 47.5rem) {
+    .intro-container {
+      --gutter-intro: 1.25rem;
+    }
+
+    .login-card {
+      @apply gap-6 px-6 pt-8 pb-7;
+    }
+
+    .login-brand {
+      @apply gap-2.5;
+      font-size: var(--text-login-brand-mobile);
+    }
+
+    .login-brand-mark {
+      @apply h-11 w-11;
+      width: var(--space-login-brand-mark-mobile);
+      height: var(--space-login-brand-mark-mobile);
+    }
+
+    .intro-hero-content {
+      display: grid;
+      grid-template-rows: auto auto minmax(0, 1fr);
+      justify-items: start;
+      gap: var(--space-intro-hero-mobile-gap);
+      max-block-size: calc(100svh - var(--space-intro-hero-top-mobile) - var(--space-intro-hero-bottom-mobile));
+    }
+
+    .intro-hero-layout {
+      display: contents;
+    }
+
+    .intro-hero {
+      padding-block: var(--space-intro-hero-top-mobile) var(--space-intro-hero-bottom-mobile);
+    }
+
+    .intro-hero-copy h1 {
+      font-size: var(--text-intro-hero);
+    }
+
+    .intro-hero-copy p {
+      @apply mt-2.5 mb-4 text-body;
+    }
+
+    .intro-hero-visual {
+      @apply mb-2.5 mr-2.5 min-h-0;
+      width: min(calc(100% - var(--space-intro-hero-frame)), var(--container-intro-hero-image));
+    }
+
+    .intro-hero-visual::before {
+      inset: calc(var(--spacing) * 2.5) calc(var(--spacing) * -2.5) calc(var(--spacing) * -2.5) calc(var(--spacing) * 2.5);
+    }
+
+    .intro-hero-visual img {
+      max-block-size: 100%;
+    }
+
+    .intro-features {
+      @apply py-11;
+      gap: var(--space-intro-section-mobile);
+    }
+
+    .intro-feature {
+      @apply grid-cols-1;
+      gap: var(--space-intro-feature-mobile-gap);
+    }
+
+    .intro-feature-copy h2 {
+      font-size: var(--text-intro-feature);
+    }
+
+    .intro-feature-visual {
+      @apply rounded-xl p-2.5;
+    }
+
+    .intro-bottom-cta {
+      @apply py-6;
+    }
+  }
+
+  @media (width <= 22.5rem) {
+    .intro-hero-copy h1 {
+      font-size: var(--text-intro-hero-narrow);
+    }
+  }
+
+  @media (width <= 37.5rem) {
+    .login-chart-desktop {
+      display: none;
+    }
+
+    .login-chart-mobile {
+      display: block;
+    }
+  }
+}

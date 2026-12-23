@@ -1,0 +1,111 @@
+@layer components {
+  .table-card {
+    @apply overflow-clip bg-surface;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0.75rem;
+  }
+
+  /* 空状態・案内のカード。ログイン案内・銘柄検索の空状態・ホーム(ログアウト中)が同じ部品を使う */
+  .empty-state {
+    @apply flex flex-col items-center justify-center rounded-xl border border-border-strong bg-surface px-4 py-8 text-center;
+  }
+
+  /* 設定画面の少数択一(金額単位・自動ログアウト) */
+  .segmented {
+    @apply inline-flex overflow-clip rounded-lg border border-border-strong bg-surface;
+  }
+
+  /* 少数択一の切り替え(設定の金額単位・自動ログアウト・テーマと取引明細の期間)。
+     余白・文字は共通の形にそろえ、種別の出し分けは Button の variant で行う。
+     未選択は 400・選択中は 700 で、選択状態を色だけでなく太さでも示す */
+  .segment-option {
+    @apply inline-flex min-h-9 min-w-12 items-center justify-center px-4 py-1.5 text-sm font-normal text-text-deep transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink max-sm:min-h-11;
+  }
+
+  .segment-option + .segment-option {
+    @apply border-l border-border-strong;
+  }
+
+  .segment-option[aria-pressed="true"] {
+    @apply bg-brand font-bold text-text-inverse;
+  }
+
+  /* ダークでは紺の選択色が面に溶けるため、明るい塗り+反転文字で選択状態を示す */
+  @media screen {
+    :root[data-theme="dark"] .segment-option[aria-pressed="true"] {
+      @apply bg-accent text-page;
+    }
+  }
+
+  .switch {
+    @apply relative inline-flex min-h-11 min-w-16 items-center rounded-full border px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .switch-on {
+    @apply border-brand bg-brand;
+  }
+
+  .switch-off {
+    @apply border-border-strong bg-surface-sunken;
+  }
+
+  .switch-thumb {
+    @apply inline-block h-6 w-6 rounded-full shadow;
+  }
+
+  .switch-thumb-on {
+    @apply translate-x-6 bg-text-inverse;
+  }
+
+  .switch-thumb-off {
+    @apply translate-x-0 border border-border-strong bg-surface;
+  }
+
+  .group-card-trigger {
+    @apply flex min-h-11 w-full items-center gap-2 bg-surface-raised px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
+  }
+
+  .stock-link-button {
+    @apply inline-flex items-center justify-between gap-1 whitespace-nowrap rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm font-bold text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken max-sm:min-h-11 max-sm:px-2 max-sm:text-xs;
+  }
+
+  /* 小さな札は Badge 部品の種別で表す。角丸・余白・文字の太さの差は
+     variant の定義に集め、呼び出し側にクラスを直書きしない */
+  .badge {
+    @apply inline-flex items-center text-xs;
+  }
+
+  .badge-positive {
+    @apply rounded border border-positive-border bg-positive-softer px-1.5 py-0.5 font-bold text-positive;
+  }
+
+  .badge-info {
+    @apply rounded border border-info-border bg-info-soft px-1.5 py-0.5 font-bold text-info;
+  }
+
+  .badge-accent {
+    @apply rounded border border-accent-border bg-accent-soft px-1.5 py-0.5 font-bold text-accent-text;
+  }
+
+  .badge-danger {
+    @apply rounded border border-negative-border bg-negative-soft px-1.5 py-0.5 font-bold text-negative-vivid;
+  }
+
+  .badge-code {
+    @apply shrink-0 rounded-full bg-info-soft px-2 py-0.5 font-bold tabular-nums text-info;
+  }
+
+  .badge-code-flush {
+    @apply shrink-0 font-bold tabular-nums text-info;
+  }
+
+  .security-code-link {
+    @apply inline-flex min-h-6 items-center text-info underline-offset-2 hover:text-info-strong hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
+  }
+
+  /* 表のコード列は桁揃えの薄い文字。リンクだが常時は色を付けない */
+  .table-code {
+    @apply text-text-soft tabular-nums;
+  }
+}

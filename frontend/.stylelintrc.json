@@ -16,6 +16,7 @@
         "ignoreAtRules": ["theme", "source", "apply", "utility", "variant", "custom-variant"]
       }
     ],
+    "import-notation": "string",
     "declaration-empty-line-before": null,
     "custom-property-empty-line-before": null,
     "comment-empty-line-before": null,
