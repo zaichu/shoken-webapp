@@ -29,7 +29,6 @@ pub(super) fn EmptyFilteredSearch(search: RwSignal<AssetSearch>) -> impl IntoVie
     }
 }
 
-#[allow(clippy::needless_pass_by_value)]
 #[component]
 pub(crate) fn AssetBalanceMainContent(
     stock_rows: Vec<AssetBalanceRow>,
