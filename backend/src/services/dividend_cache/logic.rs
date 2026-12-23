@@ -119,7 +119,6 @@ pub fn extract_dividend_detail(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::services::jquants::FinSummaryData;

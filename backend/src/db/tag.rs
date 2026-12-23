@@ -33,7 +33,6 @@ pub(crate) fn query_tag(sql: &str) -> &'static str {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

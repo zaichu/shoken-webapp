@@ -22,8 +22,8 @@ use shared::value::{Account, SecurityCode, UserId};
 /// 資産残高（保有銘柄）ドメイン
 pub struct AssetBalanceDomain;
 
-fn split_security_code_filter(value: &Option<String>) -> Option<Vec<String>> {
-    let raw = value.as_deref()?;
+fn split_security_code_filter(raw: Option<&str>) -> Option<Vec<String>> {
+    let raw = raw?;
     let mut codes: Vec<String> = raw
         .split(',')
         .map(str::trim)
@@ -192,7 +192,9 @@ impl Search for AssetBalanceDomain {
 
     fn push_filters(qb: &mut QueryBuilder, user_id: UserId, filter: &SearchFilter) {
         qb.push(" WHERE user_id = ").push_bind(user_id);
-        if let Some(codes) = split_security_code_filter(filter.value(FilterField::SecurityCode)) {
+        if let Some(codes) =
+            split_security_code_filter(filter.value(FilterField::SecurityCode).as_deref())
+        {
             if codes.len() == 1 {
                 qb.push(" AND security_code = ")
                     .push_bind(codes.into_iter().next().unwrap_or_default());
@@ -350,7 +352,6 @@ fn transform_asset_balance_row(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::services::csv::account_blocks::{self, RowKind};
@@ -882,17 +883,14 @@ mod tests {
 
     #[test]
     fn test_split_security_code_filter_handles_single_and_batch() {
-        assert_eq!(super::split_security_code_filter(&None), None);
+        assert_eq!(super::split_security_code_filter(None), None);
+        assert_eq!(super::split_security_code_filter(Some("")), None);
         assert_eq!(
-            super::split_security_code_filter(&Some(String::new())),
-            None
-        );
-        assert_eq!(
-            super::split_security_code_filter(&Some("9931".to_string())),
+            super::split_security_code_filter(Some("9931")),
             Some(vec!["9931".to_string()])
         );
         assert_eq!(
-            super::split_security_code_filter(&Some(" 9914 , 9904,9914 ,,".to_string())),
+            super::split_security_code_filter(Some(" 9914 , 9904,9914 ,,")),
             Some(vec!["9904".to_string(), "9914".to_string()])
         );
     }

@@ -19,7 +19,7 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     let (pool, node) = crate::test_db::start_test_pool().await;
 
     crate::db::query(
-        r#"INSERT INTO stock (date, code, name, market_category, industry_category_33, industry_category_17, size_category) VALUES ($1, $2, $3, $4, $5, $6, $7)"#,
+        r"INSERT INTO stock (date, code, name, market_category, industry_category_33, industry_category_17, size_category) VALUES ($1, $2, $3, $4, $5, $6, $7)",
         vec![
             crate::db::Bind::from(Date::from_calendar_date(2025, time::Month::try_from(3).unwrap(), 24).unwrap()),
             crate::db::Bind::from("9931"),
@@ -34,7 +34,7 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     .await
     .expect("テストデータ投入失敗");
     crate::db::query(
-        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        r"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')",
         vec![
             crate::db::Bind::from("AB12"),
             crate::db::Bind::from("架空エービー"),
@@ -44,7 +44,7 @@ async fn setup_test_db() -> (crate::db::Db, impl Drop) {
     .await
     .expect("英字コードのテストデータ投入失敗");
     crate::db::query(
-        r#"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')"#,
+        r"INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, $1, $2, 'プライム')",
         vec![
             crate::db::Bind::from("AB99"),
             crate::db::Bind::from("株式会社ＡＢ12"),

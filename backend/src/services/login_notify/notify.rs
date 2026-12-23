@@ -123,7 +123,6 @@ pub async fn maybe_notify_on_login(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

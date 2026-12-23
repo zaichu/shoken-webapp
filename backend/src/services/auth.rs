@@ -278,7 +278,6 @@ pub async fn delete_account(pool: &Db, user_id: UserId) -> Result<(), DbError> {
     Ok(())
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

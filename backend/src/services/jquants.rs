@@ -26,12 +26,20 @@ pub struct FinancialStatementsQuery {
 
 #[derive(Clone)]
 pub struct JQuantsClient {
-    // フィールドを読むのは Worker 側の fetch 実装のみ
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "読むのは Worker 側の fetch 実装だけ")
+    )]
     pub(crate) api_key: String,
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "読むのは Worker 側の fetch 実装だけ")
+    )]
     pub(crate) base_url: String,
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "読むのは Worker 側の fetch 実装だけ")
+    )]
     pub(crate) master_url: String,
 }
 
@@ -89,7 +97,6 @@ impl JQuantsClient {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

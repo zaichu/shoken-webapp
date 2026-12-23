@@ -117,7 +117,6 @@ impl Validate for CreateDividendRequest {
     }
 }
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use {super::*, rust_decimal_macros::dec};
     fn base() -> CreateDividendRequest {

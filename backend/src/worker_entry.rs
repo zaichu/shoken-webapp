@@ -7,7 +7,10 @@ use tower_http::{
     request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
 };
 use tower_service::Service;
-use worker::*;
+use worker::{
+    Context, Env, Error, HttpRequest, RateLimiter, Result, ScheduleContext, ScheduledEvent,
+    console_error, console_log, console_warn, event,
+};
 
 use crate::config::{self, Config};
 use crate::cron_log;

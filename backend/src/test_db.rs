@@ -1,4 +1,8 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "テスト用の DB を用意できなければ、その場でテストを止める"
+)]
 
 use crate::db::Db;
 use crate::test_constants;

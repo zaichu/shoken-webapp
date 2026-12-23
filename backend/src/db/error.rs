@@ -173,7 +173,6 @@ pub(crate) fn db_err(op: &'static str, sql: &str, e: tokio_postgres::Error) -> D
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use crate::db::DbErrorKind;
@@ -253,6 +252,10 @@ mod tests {
         fn enter(&self, _: &tracing::span::Id) {}
         fn exit(&self, _: &tracing::span::Id) {}
 
+        #[expect(
+            clippy::unwrap_used,
+            reason = "テスト用のログ収集で、書き込みやロックに失敗したらテストを落とす"
+        )]
         fn event(&self, event: &tracing::Event<'_>) {
             struct Fields(String);
             impl tracing::field::Visit for Fields {

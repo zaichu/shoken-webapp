@@ -173,7 +173,6 @@ pub async fn revoke_device(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
@@ -214,8 +213,8 @@ mod tests {
     #[test]
     fn device_entries_mark_current_and_sort_newest_first() {
         let user_id = UserId::from(uuid::Uuid::new_v4());
-        let older = OffsetDateTime::from_unix_timestamp(1767225600).unwrap();
-        let newer = OffsetDateTime::from_unix_timestamp(1767312000).unwrap();
+        let older = OffsetDateTime::from_unix_timestamp(1_767_225_600).unwrap();
+        let newer = OffsetDateTime::from_unix_timestamp(1_767_312_000).unwrap();
         let entries = to_device_entries(&user_id, vec![row(1, older), row(2, newer)], &[1u8; 32]);
         assert_eq!(entries.len(), 2);
         assert_eq!(entries[0].last_used_at, newer);

@@ -17,6 +17,7 @@ pub struct Db {
 }
 
 impl Db {
+    #[must_use]
     pub fn with_rtt_context(mut self, origin: DbRttOrigin, colo: Option<&str>) -> Self {
         self.rtt_context = DbRttContext::new(origin, colo);
         self
@@ -149,7 +150,11 @@ mod worker_db {
 }
 
 impl Db {
-    #[allow(clippy::unused_async, clippy::unused_async_trait_impl)]
+    #[expect(
+        clippy::unused_async,
+        clippy::unused_async_trait_impl,
+        reason = "await するまで閉じない契約にしており、テストでその挙動を固定している"
+    )]
     pub async fn close(&self) {
         match &*self.inner {
             #[cfg(not(target_arch = "wasm32"))]
@@ -298,7 +303,6 @@ impl Executor for &Db {
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

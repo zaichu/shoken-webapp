@@ -53,7 +53,7 @@ pub trait Search: Domain {
         };
         let mut values: [Option<String>; FilterField::COUNT] = std::array::from_fn(|_| None);
         for &field in Self::FILTER_FIELDS {
-            values[field as usize] = Self::filter_value(params, field).clone();
+            values[field as usize].clone_from(Self::filter_value(params, field));
         }
         Ok(SearchFilter {
             date_axis,

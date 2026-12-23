@@ -14,8 +14,10 @@ use crate::models::user::GoogleUserInfo;
 #[derive(Clone, Debug)]
 pub struct GoogleOAuthClient {
     pub(crate) client_id: String,
-    // トークン交換で使うのは Worker 側実装のみ
-    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_arch = "wasm32"),
+        expect(dead_code, reason = "トークン交換で使うのは Worker 側の実装だけ")
+    )]
     pub(crate) client_secret: String,
     pub(crate) redirect_uri: String,
     pub(crate) token_url: String,
@@ -209,7 +211,6 @@ pub fn sanitize_picture_url(raw: Option<&str>) -> Option<String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

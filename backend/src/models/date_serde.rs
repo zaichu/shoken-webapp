@@ -4,6 +4,10 @@ use time::Date;
 const ISO_DATE: &[time::format_description::FormatItem<'static>] =
     time::macros::format_description!("[year]-[month padding:none]-[day padding:none]");
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde の with が &T を受け取る形を求める"
+)]
 pub fn serialize<S>(date: &Date, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
@@ -20,7 +24,6 @@ where
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use serde::{Deserialize, Serialize};

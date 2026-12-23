@@ -190,12 +190,12 @@ pub async fn search(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
     #[tokio::test]
     #[ignore = "requires Docker to run Postgres container"]
+    #[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
     async fn lists_all_users_filters_sorts_paginates_and_records_viewer() {
         let (pool, _node) = crate::test_db::start_test_pool().await;
         let mut users = Vec::new();
@@ -248,10 +248,12 @@ mod tests {
                 .unwrap();
                 assert_eq!(response.total, 2);
                 assert_eq!(response.data.len(), 2);
-                assert_eq!(
-                    response.data[if direction == "asc" { 0 } else { 1 }].email,
-                    expected
-                );
+                let row = if direction == "asc" {
+                    &response.data[0]
+                } else {
+                    &response.data[1]
+                };
+                assert_eq!(row.email, expected);
             }
         }
         for (q, email, place, expected) in [
@@ -334,7 +336,7 @@ mod tests {
             .keys()
             .map(String::as_str)
             .collect();
-        fields.sort();
+        fields.sort_unstable();
         assert_eq!(
             fields,
             [

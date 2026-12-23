@@ -365,7 +365,6 @@ pub async fn delete_all<D: Domain>(pool: &Db, user_id: UserId) -> Result<u64, Ap
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod integration_tests {
     use super::*;
     use crate::db::Bind;
@@ -450,7 +449,6 @@ mod integration_tests {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::{BulkTimer, RowLimit, exceeds_user_row_limit, user_ids_for_bulk_insert};
     use crate::services::domain::WriteMode;

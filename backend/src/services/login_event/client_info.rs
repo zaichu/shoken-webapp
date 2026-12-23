@@ -81,7 +81,6 @@ pub fn client_info_from_headers(headers: &HeaderMap) -> ClientInfo {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

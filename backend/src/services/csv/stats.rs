@@ -93,36 +93,32 @@ pub async fn collect_csv_kind_stats(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
-    fn timestamp(value: &str) -> Option<OffsetDateTime> {
-        Some(
-            time::OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339)
-                .unwrap(),
-        )
+    fn timestamp(value: &str) -> OffsetDateTime {
+        OffsetDateTime::parse(value, &time::format_description::well_known::Rfc3339).unwrap()
     }
 
     #[test]
     fn history_takes_precedence_over_max_created_at() {
         let latest = resolve_latest(
             2,
-            timestamp("2026-10-24T02:15:00Z"),
-            timestamp("2026-10-27T04:30:00Z"),
+            Some(timestamp("2026-10-24T02:15:00Z")),
+            Some(timestamp("2026-10-27T04:30:00Z")),
         );
         assert_eq!(latest.as_deref(), Some("2026-10-27T04:30:00Z"));
     }
 
     #[test]
     fn falls_back_to_max_created_at_without_history() {
-        let latest = resolve_latest(2, timestamp("2026-10-24T02:15:00Z"), None);
+        let latest = resolve_latest(2, Some(timestamp("2026-10-24T02:15:00Z")), None);
         assert_eq!(latest.as_deref(), Some("2026-10-24T02:15:00Z"));
     }
 
     #[test]
     fn zero_count_hides_timestamp_despite_history() {
-        let latest = resolve_latest(0, None, timestamp("2026-10-24T02:15:00Z"));
+        let latest = resolve_latest(0, None, Some(timestamp("2026-10-24T02:15:00Z")));
         assert_eq!(latest, None);
     }
 
