@@ -94,7 +94,7 @@ fn sample_primitive(schema: &serde_json::Value) -> serde_json::Value {
         }
         Some("string") => serde_json::Value::String("x".into()),
         Some("number") => serde_json::from_str("123456789.123456789").expect("fraction"),
-        Some("integer") => serde_json::json!(9007199254740993i64),
+        Some("integer") => serde_json::json!(9_007_199_254_740_993_i64),
         Some("boolean") => serde_json::Value::Bool(true),
         _ => panic!("unexpected primitive: {schema}"),
     }

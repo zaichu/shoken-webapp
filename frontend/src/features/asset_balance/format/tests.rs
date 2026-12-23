@@ -9,7 +9,7 @@ fn valuation_amount_formats_currency_and_rounding() {
     assert_eq!(format_valuation_amount(Some(-10000.0)), "-¥10,000");
     assert_eq!(format_valuation_amount(Some(0.0)), "¥0");
     assert_eq!(
-        format_valuation_amount(Some(3632999.9999999995)),
+        format_valuation_amount(Some(3_632_999.999_999_999_5)),
         "¥3,633,000"
     );
     assert_eq!(format_valuation_amount(None), "—");

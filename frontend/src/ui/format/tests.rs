@@ -76,9 +76,9 @@ fn number_and_currency_formatters_match_intl_cases() {
     assert_eq!(format_number_value(-1.005), "-1.01");
     assert_eq!(format_number_value(2.675), "2.68");
     assert_eq!(format_number_value(0.995), "1");
-    assert_eq!(format_currency(850000.0), "¥850,000");
+    assert_eq!(format_currency(850_000.0), "¥850,000");
     assert_eq!(format_currency(0.0), "¥0");
-    assert_eq!(format_currency(-250000.0), "-¥250,000");
+    assert_eq!(format_currency(-250_000.0), "-¥250,000");
     assert_eq!(format_currency(2600.0), "¥2,600");
     assert_eq!(format_currency(123.456), "¥123.456");
     assert_eq!(format_fixed_percent(1.005, 2), "1.01%");
@@ -116,10 +116,10 @@ fn percentage_value_formats_with_fixed_decimals() {
 #[test]
 fn percentage_values_keep_asset_display_precision() {
     assert_eq!(format_percentage_value(2.0), "2.00%");
-    assert_eq!(format_percentage_value(1.3770010052107338), "1.38%");
-    assert_eq!(format_fixed_percent(5.300076869056115, 1), "5.3%");
+    assert_eq!(format_percentage_value(1.377_001_005_210_733_8), "1.38%");
+    assert_eq!(format_fixed_percent(5.300_076_869_056_115, 1), "5.3%");
     assert_eq!(format_fixed_percent(10.0, 1), "10.0%");
-    assert_eq!(format_fixed_percent(8.256880733944955, 1), "8.3%");
+    assert_eq!(format_fixed_percent(8.256_880_733_944_955, 1), "8.3%");
     assert_eq!(format_fixed_percent(60.0, 1), "60.0%");
 }
 

@@ -233,12 +233,12 @@ fn kpi_holdings() -> Vec<KpiHolding> {
         KpiHolding {
             security_code: "9904".to_string(),
             shares: 100.0,
-            total_purchase_amount: 250000.0,
+            total_purchase_amount: 250_000.0,
         },
         KpiHolding {
             security_code: "9914".to_string(),
             shares: 50.0,
-            total_purchase_amount: 600000.0,
+            total_purchase_amount: 600_000.0,
         },
     ]
 }
@@ -262,7 +262,7 @@ fn calculate_valuation_rate_overflow_does_not_panic() {
 #[test]
 fn kpi_totals_match_component_cases() {
     let kpi = calculate_portfolio_kpi(&kpi_holdings(), &full_dividends());
-    assert_eq!(kpi.total_purchase_amount, 850000.0);
+    assert_eq!(kpi.total_purchase_amount, 850_000.0);
     assert_eq!(kpi.total_annual_dividends, Some(17000.0));
     assert_optional_rate(kpi.dividend_yield, &json!(2.0), "kpi", "yield");
     assert_eq!(kpi.holdings_count, 2);
@@ -278,8 +278,8 @@ fn priced(shares: f64, current_price: f64, purchase: f64) -> ValuationInput {
 
 #[test]
 fn holding_valuation_gives_market_value_and_profit_loss() {
-    let valuation = holding_valuation(&priced(100.0, 2600.0, 250000.0));
-    assert_eq!(valuation.market_value, Some(260000.0));
+    let valuation = holding_valuation(&priced(100.0, 2600.0, 250_000.0));
+    assert_eq!(valuation.market_value, Some(260_000.0));
     assert_eq!(valuation.profit_loss.amount, Some(10000.0));
     assert_optional_rate(valuation.profit_loss.rate, &json!(4.0), "holding", "rate");
 }
@@ -287,7 +287,7 @@ fn holding_valuation_gives_market_value_and_profit_loss() {
 #[test]
 fn holding_valuation_without_price_is_unpriced_not_loss() {
     for current_price in [0.0, -1.0, f64::NAN] {
-        let valuation = holding_valuation(&priced(100.0, current_price, 250000.0));
+        let valuation = holding_valuation(&priced(100.0, current_price, 250_000.0));
         assert_eq!(valuation.market_value, None, "price={current_price}");
         assert_eq!(valuation.profit_loss.amount, None, "price={current_price}");
         assert_eq!(valuation.profit_loss.rate, None, "price={current_price}");
@@ -297,23 +297,23 @@ fn holding_valuation_without_price_is_unpriced_not_loss() {
 #[test]
 fn holding_valuation_zero_purchase_has_amount_but_no_rate() {
     let valuation = holding_valuation(&priced(100.0, 2600.0, 0.0));
-    assert_eq!(valuation.profit_loss.amount, Some(260000.0));
+    assert_eq!(valuation.profit_loss.amount, Some(260_000.0));
     assert_eq!(valuation.profit_loss.rate, None);
 }
 
 #[test]
 fn portfolio_valuation_excludes_unpriced_holdings() {
     let holdings = [
-        priced(100.0, 2600.0, 250000.0),
-        priced(50.0, 5200.0, 600000.0),
+        priced(100.0, 2600.0, 250_000.0),
+        priced(50.0, 5200.0, 600_000.0),
         priced(10.0, 0.0, 80000.0),
     ];
     let valuation = portfolio_valuation(&holdings);
-    assert_eq!(valuation.market_value, Some(520000.0));
-    assert_eq!(valuation.profit_loss.amount, Some(-330000.0));
+    assert_eq!(valuation.market_value, Some(520_000.0));
+    assert_eq!(valuation.profit_loss.amount, Some(-330_000.0));
     assert_optional_rate(
         valuation.profit_loss.rate,
-        &json!(-38.8235294117647),
+        &json!(-38.823_529_411_764_7),
         "portfolio",
         "rate",
     );
@@ -352,8 +352,8 @@ fn summary_valuation_computes_totals_from_api_summary() {
         has_missing_daily_change: false,
     };
     let valuation = summary_valuation(&summary);
-    assert_eq!(valuation.market_value, Some(1184900.0));
-    assert_eq!(valuation.profit_loss.amount, Some(684900.0));
+    assert_eq!(valuation.market_value, Some(1_184_900.0));
+    assert_eq!(valuation.profit_loss.amount, Some(684_900.0));
     assert_optional_rate(
         valuation.profit_loss.rate,
         &json!(136.98),
@@ -411,7 +411,7 @@ fn summary_valuation_zero_purchase_has_amount_but_no_rate() {
         has_missing_daily_change: false,
     };
     let valuation = summary_valuation(&summary);
-    assert_eq!(valuation.profit_loss.amount, Some(100000.0));
+    assert_eq!(valuation.profit_loss.amount, Some(100_000.0));
     assert_eq!(valuation.profit_loss.rate, None);
 }
 
@@ -419,14 +419,18 @@ fn summary_valuation_zero_purchase_has_amount_but_no_rate() {
 fn safe_add_rounds_floating_point_noise() {
     assert_eq!(safe_add(0.1, 0.2), 0.3);
     assert_eq!(safe_add(10.0, 20.0), 30.0);
-    assert_eq!(safe_add(safe_add(0.0, 0.00000000004), 0.00000000004), 0.0);
-    assert_eq!(safe_add(250000.0, 600000.0), 850000.0);
+    assert_eq!(
+        safe_add(safe_add(0.0, 0.000_000_000_04), 0.000_000_000_04),
+        0.0
+    );
+    assert_eq!(safe_add(250_000.0, 600_000.0), 850_000.0);
 }
 
 #[test]
 fn huge_values_do_not_panic() {
     assert_eq!(to_finite_amount(&json!(1e30)), Some(1e30));
-    let precision = calculate_valuation(Some(9007199254740993.0), Some(9007199254740992.0));
+    let precision =
+        calculate_valuation(Some(9_007_199_254_740_993.0), Some(9_007_199_254_740_992.0));
     assert_eq!(precision.amount, Some(0.0));
     let overflow = safe_add(1e308, 1e308);
     assert!(overflow.is_infinite());
@@ -438,18 +442,18 @@ fn huge_values_do_not_panic() {
 fn chart_percentages_match_component_conditions() {
     assert_eq!(chart_percentages(&[]), [] as [Option<f64>; 0]);
     assert_eq!(chart_percentages(&[0.0, 0.0]), [] as [Option<f64>; 0]);
-    let percentages = chart_percentages(&[250000.0, 600000.0]);
+    let percentages = chart_percentages(&[250_000.0, 600_000.0]);
     assert_eq!(percentages.len(), 2);
-    let total = 850000.0;
+    let total = 850_000.0;
     assert_eq!(
         percentages,
         vec![
-            Some(250000.0 / total * 100.0),
-            Some(600000.0 / total * 100.0),
+            Some(250_000.0 / total * 100.0),
+            Some(600_000.0 / total * 100.0),
         ]
     );
     // 取得額にマイナスが混ざっても帯の幅が負や 100% 超にならないよう絶対値で割る
-    let mixed = chart_percentages(&[-100000.0, 300000.0]);
+    let mixed = chart_percentages(&[-100_000.0, 300_000.0]);
     assert_eq!(mixed, vec![Some(25.0), Some(75.0)]);
 }
 
@@ -492,7 +496,7 @@ fn missing_markers_are_not_parsed_as_amounts() {
     }
     assert_eq!(
         to_finite_amount(&Value::String("1,180,000".to_string())),
-        Some(1180000.0)
+        Some(1_180_000.0)
     );
     assert_eq!(to_finite_amount(&Value::Null), None);
 }
