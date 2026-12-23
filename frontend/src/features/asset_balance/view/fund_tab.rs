@@ -3,6 +3,7 @@ use super::main_content::EmptyFilteredSearch;
 use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
 use super::summary::{self, AssetSummaryBand};
 use crate::features::asset_balance;
+use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -12,6 +13,7 @@ use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
+use rust_decimal::prelude::ToPrimitive;
 
 fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> Vec<FundView> {
     asset_balance::model::apply_order(views, fund::sort_fund_views(views, key, order))
@@ -44,14 +46,12 @@ pub(super) fn FundContent(
         search_count.set((next.len(), total_count));
         filtered.set(next);
     });
-    let all_views: Vec<_> = resolved.rows.iter().map(fund::fund_view).collect();
+    let all_rows = resolved.rows.clone();
     let fallback = resolved.fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        if search.with(AssetSearch::is_empty) {
-            asset_balance::model::fund_summary(&all_views, fallback.as_ref())
-        } else {
-            asset_balance::model::fund_summary(&filtered.get(), None)
-        }
+        let search = search.get();
+        let fallback = fallback.as_ref().filter(|_| search.is_empty());
+        asset_balance::model::fund_summary(&fund::filter_fund_rows(&all_rows, &search), fallback)
     });
     let empty = total_count == 0;
     let pending = Memo::new(move |_| {
@@ -67,17 +67,17 @@ pub(super) fn FundContent(
     });
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
+        let purchase = format::dec_to_f64(&summary.get().purchase);
         if filtering {
             let views = filtered.get();
             let maps = dividends.get();
-            let purchase: f64 = views.iter().map(|view| view.purchase).sum();
             let distributions = summary::filtered_fund_distributions(
                 views.iter().map(|view| view.name.clone()),
                 &maps,
             );
             summary::fund_summary_tags(distributions, purchase)
         } else {
-            summary::fund_summary_tags(dividends.get().fund_distributions, summary.get().purchase)
+            summary::fund_summary_tags(dividends.get().fund_distributions, purchase)
         }
     });
     view! {
@@ -90,12 +90,12 @@ pub(super) fn FundContent(
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=Some(totals.market)
-                                profit=Some(totals.profit)
+                                market=totals.market.to_f64()
+                                profit=totals.profit.to_f64()
                                 profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change
+                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
                                 tags=current_tags
-                                purchase=Some(totals.purchase)
+                                purchase=totals.purchase.to_f64()
                                 show_pending=pending.get()
                             />
                         </SkeletonSummary>

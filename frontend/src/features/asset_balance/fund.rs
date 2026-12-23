@@ -334,39 +334,5 @@ pub(crate) fn sort_fund_views(
     indexed
 }
 
-/// 一覧の合計。daily_change は保有数量で重み付けした基準価額(前日比)の円換算。
-/// 「最新」の前日比を持つ行だけを足す(更新待ちの行は古い日の変動なので入れない)
-#[derive(Clone, Debug, Default)]
-pub(crate) struct FundTotals {
-    pub market: f64,
-    pub purchase: f64,
-    pub profit: f64,
-    pub daily_change: f64,
-    pub has_daily_change: bool,
-    /// 前日比の合計に入った(最新で前日比を持つ)ファンド数
-    pub latest_nav_count: usize,
-    /// 「更新待ち」のファンド数
-    pub pending_nav_count: usize,
-}
-
-pub(crate) fn fund_totals(views: &[FundView]) -> FundTotals {
-    let mut totals = FundTotals::default();
-    for view in views {
-        totals.market += view.market_value;
-        totals.purchase += view.purchase;
-        totals.profit += view.profit_loss;
-        if view.nav_pending() {
-            totals.pending_nav_count += 1;
-            continue;
-        }
-        if let Some(change) = view.base_price_day_change {
-            totals.daily_change += change * view.shares / 10_000.0;
-            totals.has_daily_change = true;
-            totals.latest_nav_count += 1;
-        }
-    }
-    totals
-}
-
 #[cfg(test)]
 mod tests;

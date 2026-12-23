@@ -2,6 +2,7 @@ use super::*;
 use crate::testing::asset_balance;
 use crate::ui::format;
 use rust_decimal::prelude::ToPrimitive;
+use rust_decimal_macros::dec;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -665,71 +666,130 @@ fn apply_order_maps_sorted_index_to_rows() {
 }
 
 #[test]
-fn profit_rate_returns_none_when_purchase_is_zero() {
-    assert_eq!(profit_rate(100.0, 1000.0), Some(10.0));
-    assert_eq!(profit_rate(-50.0, 1000.0), Some(-5.0));
-    assert_eq!(profit_rate(100.0, 0.0), None);
+fn combined_daily_prefers_sum_then_either_side() {
+    let (stock, fund) = (Some(dec!(10)), Some(dec!(20)));
+    assert_eq!(combined_daily(stock, fund), Some(dec!(30)));
+    assert_eq!(combined_daily(stock, None), stock);
+    assert_eq!(combined_daily(None, fund), fund);
+    assert_eq!(combined_daily(None, None), None);
 }
 
 #[test]
-fn combined_daily_prefers_sum_then_either_side() {
-    assert_eq!(combined_daily(Some(10.0), Some(20.0)), Some(30.0));
-    assert_eq!(combined_daily(Some(10.0), None), Some(10.0));
-    assert_eq!(combined_daily(None, Some(20.0)), Some(20.0));
-    assert_eq!(combined_daily(None, None), None);
+fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
+    let row = |price, shares, purchase| {
+        let mut row = asset_balance::balance_row(1);
+        row.current_price = price;
+        row.shares = shares;
+        row.total_purchase_amount = purchase;
+        row
+    };
+    let mut first = row(dec!(0.1), dec!(3), dec!(0.1));
+    first.price_as_of = Some("2026-10-10".to_string());
+    first.prev_close = Some(dec!(0.2));
+    first.daily_change = dec!(-0.1);
+    let mut without_prev_close = row(dec!(0.2), dec!(1), dec!(0.2));
+    without_prev_close.price_as_of = Some("2026-10-10".to_string());
+    without_prev_close.prev_close = None;
+    without_prev_close.daily_change = dec!(5);
+    let mut without_price = row(dec!(0), dec!(10), dec!(0));
+    without_price.price_as_of = None;
+    without_price.daily_change = dec!(0);
+    assert_eq!(
+        stock_summary(&[first, without_prev_close.clone(), without_price], None),
+        ValuationTotals {
+            market: dec!(0.5),
+            purchase: dec!(0.3),
+            profit: dec!(0.2),
+            daily_change: Some(dec!(-0.3)),
+        }
+    );
+    assert_eq!(
+        stock_summary(&[without_prev_close], None).daily_change,
+        None
+    );
+}
+
+#[test]
+fn stock_summary_prefers_api_totals() {
+    let summary = AssetBalanceSummary {
+        total_market_value: dec!(1200),
+        total_purchase_amount: dec!(1000),
+        total_daily_change: dec!(-15),
+        ..Default::default()
+    };
+    assert_eq!(
+        stock_summary(&[asset_balance::balance_row(1)], Some(&summary)),
+        ValuationTotals {
+            market: dec!(1200),
+            purchase: dec!(1000),
+            profit: dec!(200),
+            daily_change: Some(dec!(-15)),
+        }
+    );
 }
 
 #[test]
 fn fund_summary_uses_rows_when_no_fallback() {
     let rows = [
-        asset_balance::fund_row("100", "10", None),
-        asset_balance::fund_row("300", "-5", None),
+        asset_balance::fund_row("100.1", "10.2", None),
+        asset_balance::fund_row("300.2", "-5.1", None),
     ];
-    let views: Vec<_> = rows
-        .iter()
-        .map(crate::features::asset_balance::fund::fund_view)
-        .collect();
     assert_eq!(
-        fund_summary(&views, None),
+        fund_summary(&rows.iter().collect::<Vec<_>>(), None),
         ValuationTotals {
-            market: 400.0,
-            purchase: 2000.0,
-            profit: 5.0,
+            market: dec!(400.3),
+            purchase: dec!(2000),
+            profit: dec!(5.1),
             daily_change: None,
         }
     );
 }
 
 #[test]
+fn fund_summary_weights_daily_change_by_shares_and_skips_pending() {
+    let mut latest = asset_balance::fund_row("100", "0", Some(100));
+    latest.shares = dec!(20000);
+    latest.nav_is_latest = true;
+    let mut pending = latest.clone();
+    pending.nav_is_latest = false;
+    let mut without_change = latest.clone();
+    without_change.base_price_day_change = None;
+    // 20000口 × 100円 / 10000 = 200円
+    assert_eq!(
+        fund_summary(&[&latest, &pending, &without_change], None).daily_change,
+        Some(dec!(200))
+    );
+    assert_eq!(fund_summary(&[&pending], None).daily_change, None);
+}
+
+#[test]
 fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
     let stock = ValuationTotals {
-        market: 1200.0,
-        purchase: 1000.0,
-        profit: 200.0,
+        market: dec!(1200),
+        purchase: dec!(1000),
+        profit: dec!(200),
         daily_change: None,
     };
     let fund = ValuationTotals {
-        market: 300.0,
-        purchase: 400.0,
-        profit: -100.0,
-        daily_change: Some(-15.0),
+        market: dec!(300),
+        purchase: dec!(600),
+        profit: dec!(-300),
+        daily_change: Some(dec!(-15)),
     };
     let all = stock.combine(fund);
     assert_eq!(
         all,
         ValuationTotals {
-            market: 1500.0,
-            purchase: 1400.0,
-            profit: 100.0,
-            daily_change: Some(-15.0),
+            market: dec!(1500),
+            purchase: dec!(1600),
+            profit: dec!(-100),
+            daily_change: Some(dec!(-15)),
         }
     );
-    assert_eq!(all.profit_rate(), Some(100.0 / 1400.0 * 100.0));
-    let empty = ValuationTotals {
-        market: 0.0,
-        purchase: 0.0,
-        profit: 0.0,
-        daily_change: None,
+    assert_eq!(all.profit_rate(), Some(-6.25));
+    let without_purchase = ValuationTotals {
+        purchase: dec!(0),
+        ..all
     };
-    assert_eq!(empty.profit_rate(), None);
+    assert_eq!(without_purchase.profit_rate(), None);
 }

@@ -9,10 +9,8 @@ use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundSortKey};
-use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
-use crate::features::asset_balance::model::ValuationInput;
-use crate::features::asset_balance::model::ValuationTotals;
+use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store;
@@ -23,6 +21,7 @@ use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
+use rust_decimal::prelude::ToPrimitive;
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -98,49 +97,30 @@ pub(super) fn AllContent(
         filtered.set(next);
     });
     let stock_all_views = store::all_portfolio_views(&stock_rows, lookup, generation);
-    let stock_inputs: Vec<ValuationInput> =
-        stock_all_views.iter().map(ValuationInput::from).collect();
-    let stock_valuation = crate::features::asset_balance::model::portfolio_valuation(&stock_inputs);
-    let stock_rows_purchase: f64 = stock_inputs.iter().map(|i| i.total_purchase_amount).sum();
-    let stock_market_full = stock_fallback.as_ref().map_or_else(
-        || stock_valuation.market_value.unwrap_or(0.0),
-        |summary| crate::features::asset_balance::dec_to_f64(&summary.total_market_value),
-    );
-    let stock_purchase_full = stock_fallback
-        .as_ref()
-        .map_or(stock_rows_purchase, |summary| {
-            crate::features::asset_balance::dec_to_f64(&summary.total_purchase_amount)
-        });
-    let stock_daily_full = stock_fallback
-        .as_ref()
-        .map(|summary| crate::features::asset_balance::dec_to_f64(&summary.total_daily_change))
-        .or_else(|| holdings::stock_daily_change_total(&stock_all_views));
     let fund_rows = fund_resolved.rows.clone();
-    let fund_views: Vec<_> = fund_rows.iter().map(fund::fund_view).collect();
-    let stock_full = ValuationTotals {
-        market: stock_market_full,
-        purchase: stock_purchase_full,
-        profit: stock_market_full - stock_purchase_full,
-        daily_change: stock_daily_full,
-    };
-    let full = stock_full.combine(asset_balance::model::fund_summary(
-        &fund_views,
-        fund_resolved.fallback_totals.as_ref(),
-    ));
+    let has_funds = !fund_rows.is_empty();
+    let resolved_stock_rows = store::resolved_rows(&stock_rows, lookup, generation);
+    let full = model::stock_summary(&resolved_stock_rows, stock_fallback.as_ref()).combine(
+        model::fund_summary(
+            &fund_rows.iter().collect::<Vec<_>>(),
+            fund_resolved.fallback_totals.as_ref(),
+        ),
+    );
+    let full_purchase = format::dec_to_f64(&full.purchase);
     let full_summary = summary::UnifiedSummary {
-        market: Some(full.market),
-        profit: Some(full.profit),
+        market: full.market.to_f64(),
+        profit: full.profit.to_f64(),
         profit_rate: full.profit_rate(),
-        daily_change: full.daily_change,
-        purchase: Some(full.purchase),
+        daily_change: full.daily_change.as_ref().map(format::dec_to_f64),
+        purchase: Some(full_purchase),
         pending: asset_balance::valuation_has_pending(
             summary::stock_pending_from_parts(&stock_rows, stock_fallback.as_ref()),
             summary::fund_has_pending(&fund_resolved),
         ),
     };
-    let kpi_holdings_full: Vec<crate::features::asset_balance::model::KpiHolding> = stock_all_views
+    let kpi_holdings_full: Vec<model::KpiHolding> = stock_all_views
         .iter()
-        .map(|view| crate::features::asset_balance::model::KpiHolding {
+        .map(|view| model::KpiHolding {
             security_code: view.code.clone(),
             shares: view.shares,
             total_purchase_amount: view.purchase,
@@ -163,19 +143,17 @@ pub(super) fn AllContent(
     let tags = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
         if !filtering {
-            let stock_kpi = crate::features::asset_balance::model::calculate_portfolio_kpi(
-                &kpi_holdings_full,
-                &dividends.get().per_share,
-            );
+            let stock_kpi =
+                model::calculate_portfolio_kpi(&kpi_holdings_full, &dividends.get().per_share);
             let maps = dividends.get();
             let no_dividend = stock_kpi.total_annual_dividends.is_none()
                 && maps.fund_distributions == rust_decimal::Decimal::ZERO
-                && fund_views.is_empty()
+                && !has_funds
                 && summary::is_stock_views_no_dividend_only(&stock_all_views, &maps);
             return summary::all_summary_tags(
                 stock_kpi.total_annual_dividends,
                 dividends.get().fund_distributions,
-                full.purchase,
+                full_purchase,
                 no_dividend,
             );
         }
