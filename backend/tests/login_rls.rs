@@ -673,17 +673,14 @@ async fn auth_paths_use_limited_functions() {
         .await
         .unwrap();
     assert_eq!(role, "app_restricted");
+    let idle_cutoff = time::OffsetDateTime::now_utc() - time::Duration::minutes(30);
     let restricted_user = db::query_as::<backend::models::user::User>(
         "SELECT * FROM auth_session_user_by_token_with_idle_timeout($1, $2, $3)",
-        {
-            let now = time::OffsetDateTime::now_utc();
-            let idle = backend::config::session_idle_cutoff(now);
-            vec![
-                Bind::Bytes(token_c.hash()),
-                Bind::from(idle),
-                Bind::from(true),
-            ]
-        },
+        vec![
+            Bind::Bytes(token_c.hash()),
+            Bind::from(idle_cutoff),
+            Bind::from(true),
+        ],
     )
     .fetch_optional(&mut tx)
     .await
@@ -692,11 +689,7 @@ async fn auth_paths_use_limited_functions() {
     assert_eq!(restricted_user.id, id_c);
     let restricted_id = db::query_scalar::<Option<UserId>>(
         "SELECT auth_lookup_user_id_by_session_with_idle_timeout($1, $2)",
-        {
-            let now = time::OffsetDateTime::now_utc();
-            let idle = backend::config::session_idle_cutoff(now);
-            vec![Bind::Bytes(token_c.hash()), Bind::from(idle)]
-        },
+        vec![Bind::Bytes(token_c.hash()), Bind::from(idle_cutoff)],
     )
     .fetch_one(&mut tx)
     .await

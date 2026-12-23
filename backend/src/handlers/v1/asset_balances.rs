@@ -26,9 +26,10 @@ use axum::{
     params(
         ("page" = Option<i64>, Query, description = "ページ番号（デフォルト: 1）"),
         ("per_page" = Option<i64>, Query, description = "1ページあたりの件数（デフォルト: 200、最大: 1000）"),
-        ("q" = Option<String>, Query, description = "フリーワード検索（銘柄コード/銘柄名の token AND 検索）"),
+        ("q" = Option<String>, Query, description = "フリーワード検索（銘柄コード/銘柄名/口座区分の token AND 検索）"),
         ("security_code" = Option<String>, Query, description = "銘柄コードでの絞り込み(カンマ区切りで複数指定可)"),
         ("security_name" = Option<String>, Query, description = "銘柄名での絞り込み"),
+        ("account" = Option<String>, Query, description = "口座区分での絞り込み（完全一致）"),
         ("include_summary" = Option<bool>, Query, description = "検索条件全体の集計を含めるか"),
         ("include_facets" = Option<bool>, Query, description = "検索候補 facets を含めるか"),
     ),

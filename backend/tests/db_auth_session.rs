@@ -20,6 +20,60 @@ use common::*;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn devices_are_ordered_by_latest_session_use_even_without_login_history() {
+    use backend::services::login_event;
+    use time::{Duration, OffsetDateTime};
+
+    let (pool, _node) = common::start_test_pool().await;
+    let user_id = common::create_test_user(&pool).await;
+    let latest: OffsetDateTime = db::query_scalar("SELECT NOW()", vec![])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let earlier = latest - Duration::minutes(2);
+    let current = vec![2; 32];
+    db::query(
+        "INSERT INTO sessions (user_id, token_hash, device_hash, created_at, last_used_at)
+         VALUES ($1, $2, $5, NOW() - INTERVAL '10 minutes', $7),
+                ($1, $3, $5, NOW() - INTERVAL '8 minutes', NOW() - INTERVAL '6 minutes'),
+                ($1, $4, $6, NOW() - INTERVAL '4 minutes', $8)",
+        vec![
+            Bind::from(user_id),
+            Bind::Bytes(vec![11; 32]),
+            Bind::Bytes(vec![12; 32]),
+            Bind::Bytes(vec![13; 32]),
+            Bind::Bytes(current.clone()),
+            Bind::Bytes(vec![1; 32]),
+            Bind::from(latest),
+            Bind::from(earlier),
+        ],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO login_events (user_id, device_hash, occurred_at, result, browser)
+         VALUES ($1, $2, NOW() - INTERVAL '10 minutes', 'success', 'Firefox'),
+                ($1, $2, NOW() - INTERVAL '8 minutes', 'success', 'Chrome')",
+        vec![Bind::from(user_id), Bind::Bytes(current.clone())],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let devices = login_event::list_devices(&pool, user_id, &current)
+        .await
+        .unwrap();
+    assert_eq!(devices.len(), 2);
+    assert!(devices[0].is_current);
+    assert_eq!(devices[0].last_used_at, latest);
+    assert_eq!(devices[0].browser.as_deref(), Some("Chrome"));
+    assert_eq!(devices[1].last_used_at, earlier);
+    assert!(devices[1].browser.is_none());
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_expired_sessions() {
     use axum::{
         Router,

@@ -37,12 +37,12 @@ docker run --detach --name "${CONTAINER_NAME}" \
   "${POSTGRES_IMAGE}" >/dev/null
 
 for _ in $(seq 1 60); do
-  if docker exec "${CONTAINER_NAME}" pg_isready --username "${DB_USER}" --dbname "${DB_NAME}" >/dev/null 2>&1; then
+  if docker exec "${CONTAINER_NAME}" pg_isready -h 127.0.0.1 --username "${DB_USER}" --dbname "${DB_NAME}" >/dev/null 2>&1; then
     break
   fi
   sleep 1
 done
-if ! docker exec "${CONTAINER_NAME}" pg_isready --username "${DB_USER}" --dbname "${DB_NAME}" >/dev/null 2>&1; then
+if ! docker exec "${CONTAINER_NAME}" pg_isready -h 127.0.0.1 --username "${DB_USER}" --dbname "${DB_NAME}" >/dev/null 2>&1; then
   echo "一時 PostgreSQL が起動しませんでした" >&2
   exit 1
 fi

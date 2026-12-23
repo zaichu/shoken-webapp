@@ -421,6 +421,34 @@ fn remove_tmp_files_containing(marker: &str) {
 }
 
 #[test]
+fn start_waits_for_postgres_tcp_before_migrating() {
+    let sandbox = Sandbox::new();
+    sandbox.tool(
+        "docker",
+        r#"
+if [[ " $* " == *" pg_isready "* && " $* " == *" -h 127.0.0.1 "* ]]; then
+  if [[ ! -f "${MOCK_DIR}/starting" ]]; then
+    touch "${MOCK_DIR}/starting"
+    exit 1
+  fi
+  touch "${MOCK_DIR}/tcp-ready"
+fi
+"#,
+    );
+    sandbox.tool(
+        "make",
+        r#"
+if [[ "$1" == "migrate-local" ]]; then
+  [[ -f "${MOCK_DIR}/tcp-ready" ]]
+fi
+"#,
+    );
+    let output = sandbox.run("start-local.sh", &[("CURL_STATUS", "0")]);
+    remove_tmp_files_containing(&sandbox.root.file_name().unwrap().to_string_lossy());
+    assert_success(&output);
+}
+
+#[test]
 fn start_uses_one_backend_port_for_listener_url_proxy_and_pid() {
     let sandbox = Sandbox::new();
     let base = sandbox

@@ -92,7 +92,7 @@ db-reset:
 	docker compose -f docker-compose.yml down -v
 	docker compose -f docker-compose.yml up -d
 	@echo "PostgreSQL の起動を待機中..."
-	@for i in $$(seq 1 30); do docker compose -f docker-compose.yml exec -T postgres pg_isready -U user -d shoken_db >/dev/null 2>&1 && break || sleep 1; done
+	@for i in $$(seq 1 30); do docker compose -f docker-compose.yml exec -T postgres pg_isready -h 127.0.0.1 -U user -d shoken_db >/dev/null 2>&1 && break || sleep 1; done
 	$(MAKE) migrate-local
 
 .PHONY: db-logs

@@ -108,7 +108,7 @@ echo "1/3 Starting local PostgreSQL..."
 (cd "${BACKEND_DIR}" && make db-up >"${DB_LOG}" 2>&1)
 
 for i in $(seq 1 120); do
-  if (cd "${BACKEND_DIR}" && docker compose -f docker-compose.yml exec -T postgres pg_isready -U user -d shoken_db >/dev/null 2>&1); then
+  if (cd "${BACKEND_DIR}" && docker compose -f docker-compose.yml exec -T postgres pg_isready -h 127.0.0.1 -U user -d shoken_db >/dev/null 2>&1); then
     break
   fi
   sleep 0.5
