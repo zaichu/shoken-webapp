@@ -17,6 +17,10 @@ use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AssetHoldingsTable(
     views: Vec<HoldingView>,
     /// 見出しに出している代表の基準日("YYYY-MM-DD")。違う行だけ日付を出す

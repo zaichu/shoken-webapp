@@ -4,6 +4,10 @@ use crate::ui::login_prompt::GoogleLoginButton;
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(super) fn HomeIntroduction() -> impl IntoView {
     let theme = settings::use_settings().theme;
     let dark_media = move || match theme.get() {

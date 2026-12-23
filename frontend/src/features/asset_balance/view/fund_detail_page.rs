@@ -16,6 +16,10 @@ use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);

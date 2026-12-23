@@ -467,6 +467,10 @@ pub(crate) fn fund_detail_cells(
     (left, right)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let is_fund = row.kind == labels::MUTUAL_FUND;
     let price_label = if is_fund {

@@ -33,6 +33,10 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoView {
     let search = store.search;
 

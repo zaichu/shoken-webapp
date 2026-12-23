@@ -262,6 +262,10 @@ pub(crate) fn AttentionBadge(result: String) -> impl IntoView {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn SectionLoginHistory() -> impl IntoView {
     let entries = RwSignal::new(Vec::<LoginHistoryEntry>::new());
     let initial = RwSignal::new(Option::<Result<(), String>>::None);
@@ -432,6 +436,10 @@ pub fn SectionLoginHistory() -> impl IntoView {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn SectionDevices() -> impl IntoView {
     let session = session::use_session();
     let devices = RwSignal::new(Option::<Result<Vec<DeviceEntry>, String>>::None);

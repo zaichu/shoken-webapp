@@ -16,6 +16,10 @@ use crate::urls;
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn FundHoldingsTable(
     views: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,

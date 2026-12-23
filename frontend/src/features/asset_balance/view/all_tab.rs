@@ -29,6 +29,10 @@ use leptos::prelude::*;
     reason = "Leptos component props are owned by the view"
 )]
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(super) fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,
     stock_fallback: Option<AssetBalanceSummary>,

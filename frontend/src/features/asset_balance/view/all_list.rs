@@ -16,6 +16,10 @@ use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AssetMergedTable(
     rows: Vec<UnifiedRow>,
     sort_key: RwSignal<FundSortKey>,

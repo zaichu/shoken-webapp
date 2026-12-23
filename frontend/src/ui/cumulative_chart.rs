@@ -227,6 +227,10 @@ pub fn line_points(cumulative: &[f64], top: f64) -> String {
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn CumulativeChart(
     /// 今年12か月分の入金(月別)。1月から順に12件
     current: Vec<f64>,

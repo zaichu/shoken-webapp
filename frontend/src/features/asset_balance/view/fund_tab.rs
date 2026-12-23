@@ -18,6 +18,10 @@ fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> 
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(super) fn FundContent(
     resolved: ResolvedFundBalance,
     search: RwSignal<AssetSearch>,

@@ -57,6 +57,10 @@ fn sorted_stock_views(
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(super) fn StockContent(
     rows: Vec<AssetBalanceRow>,
     fallback_totals: Option<AssetBalanceSummary>,

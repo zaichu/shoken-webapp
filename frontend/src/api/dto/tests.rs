@@ -331,6 +331,10 @@ fn optional_summary_and_facets() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 fn other_endpoints_deserialize_numbers() {
     let dividends: DividendListResponse = serde_json::from_str(
         r#"{
