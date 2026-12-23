@@ -251,7 +251,7 @@ fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
 }
 
 /// 「1970-01-01 からの日数」を暦日(年・月・日)に戻す
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[cfg(any(target_arch = "wasm32", test))]
 const fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = if shifted >= 0 {
@@ -286,7 +286,7 @@ fn today_jst() -> Option<(i32, u32, u32)> {
     today_jst_from_timestamp(js_sys::Date::now() / 1000.0)
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[cfg(any(target_arch = "wasm32", test))]
 fn today_jst_from_timestamp(timestamp: f64) -> Option<(i32, u32, u32)> {
     let jst_seconds = timestamp
         .to_i64()
