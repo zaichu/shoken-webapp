@@ -56,7 +56,6 @@ fn sorted_stock_views(
     asset_balance::model::apply_order(views, sorted_views(views, dividends, key, order))
 }
 
-#[allow(clippy::needless_pass_by_value)]
 #[component]
 pub(super) fn StockContent(
     rows: Vec<AssetBalanceRow>,

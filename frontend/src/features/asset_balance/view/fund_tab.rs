@@ -17,7 +17,6 @@ fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> 
     asset_balance::model::apply_order(views, fund::sort_fund_views(views, key, order))
 }
 
-#[allow(clippy::needless_pass_by_value)]
 #[component]
 pub(super) fn FundContent(
     resolved: ResolvedFundBalance,

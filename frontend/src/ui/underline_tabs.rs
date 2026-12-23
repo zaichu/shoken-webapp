@@ -581,7 +581,10 @@ enum TickAction {
     Finish { target: usize },
 }
 
-#[expect(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the swipe handlers share these signals; splitting the function is handled separately"
+)]
 fn finish_swipe(
     gesture: &Rc<RefCell<SwipeGesture>>,
     mounted: &Arc<AtomicBool>,
