@@ -276,7 +276,7 @@ fn date_note_text_shows_pending_only() {
         super::date_note_text(&DateNote { show_pending: true }),
         crate::ui::labels::PARTIAL_PENDING_UPDATE.to_string()
     );
-    assert!(super::date_note_text(&DateNote::default()).is_empty());
+    assert_eq!(super::date_note_text(&DateNote::default()), "");
 }
 
 #[test]
@@ -296,5 +296,5 @@ fn primary_label_note_joins_period_and_date_note() {
         super::primary_label_note("", "基準日 2026/01/01"),
         "基準日 2026/01/01"
     );
-    assert!(super::primary_label_note("", "").is_empty());
+    assert_eq!(super::primary_label_note("", ""), "");
 }

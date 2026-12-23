@@ -317,7 +317,7 @@ mod tests {
             account: Some("特定".to_string()),
             shares: 100.0,
             average_price: 2500.0,
-            purchase: 250000.0,
+            purchase: 250_000.0,
             current_price: 2600.0,
             day_change: Some(50.0),
             price_as_of: Some("2026-01-01".to_string()),
@@ -332,11 +332,11 @@ mod tests {
             course: Some("受取型".to_string()),
             shares: 10000.0,
             average_purchase_price: 10000.0,
-            purchase: 100000.0,
+            purchase: 100_000.0,
             base_price: 11000.0,
             base_price_day_change: Some(50.0),
             base_price_month_change: None,
-            market_value: 110000.0,
+            market_value: 110_000.0,
             profit_loss: 10000.0,
             profit_loss_rate: Some(10.0),
             total_return: None,
@@ -392,12 +392,12 @@ mod tests {
         // 株: 50円×100株=5,000円、前日評価額 255,000円
         let stock = asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default());
         let rate = asset_columns::unified_day_change_rate(&stock).expect("株の騰落率");
-        assert!((rate - 5000.0 / 255000.0 * 100.0).abs() < 1e-9, "{rate}");
+        assert!((rate - 5000.0 / 255_000.0 * 100.0).abs() < 1e-9, "{rate}");
 
         // 投信: 50円×10000口/10000=50円、前日評価額 109,950円
         let fund = asset_columns::unified_from_fund(&sample_fund(), &DividendMaps::default());
         let rate = asset_columns::unified_day_change_rate(&fund).expect("投信の騰落率");
-        assert!((rate - 50.0 / 109950.0 * 100.0).abs() < 1e-9, "{rate}");
+        assert!((rate - 50.0 / 109_950.0 * 100.0).abs() < 1e-9, "{rate}");
     }
 
     #[test]

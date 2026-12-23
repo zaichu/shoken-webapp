@@ -148,11 +148,11 @@ fn composition_fund(name: &str, account: &str, course: Option<&str>) -> FundView
         course: course.map(str::to_string),
         shares: 10000.0,
         average_purchase_price: 10000.0,
-        purchase: 100000.0,
+        purchase: 100_000.0,
         base_price: 11000.0,
         base_price_day_change: None,
         base_price_month_change: None,
-        market_value: 110000.0,
+        market_value: 110_000.0,
         profit_loss: 10000.0,
         profit_loss_rate: None,
         total_return: None,
@@ -257,7 +257,7 @@ fn composition_sources_keep_fixed_sub_per_product() {
     assert_eq!(sources[0].sub, "9936");
     assert_eq!(sources[1].sub, "再投資型");
     assert_eq!(sources[2].sub, crate::ui::labels::FETCH_UNAVAILABLE);
-    assert!(!sources[2].sub.is_empty());
+    assert_ne!(sources[2].sub, "");
 }
 
 #[test]

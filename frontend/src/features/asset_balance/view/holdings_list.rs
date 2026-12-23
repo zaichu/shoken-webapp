@@ -135,7 +135,7 @@ mod tests {
             account: Some("特定".to_string()),
             shares: 100.0,
             average_price: 2500.0,
-            purchase: 250000.0,
+            purchase: 250_000.0,
             current_price: 2600.0,
             day_change: Some(50.0),
             price_as_of: Some("2026-01-01".to_string()),
@@ -183,7 +183,7 @@ mod tests {
         let mut view = sample_view();
         view.day_change = Some(-30.0);
         view.current_price = 2000.0;
-        view.purchase = 250000.0;
+        view.purchase = 250_000.0;
         let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
         let price = &left[0];
         assert_eq!(price.kind, AmountKind::Plain);

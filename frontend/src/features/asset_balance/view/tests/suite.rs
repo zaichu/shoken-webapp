@@ -67,7 +67,7 @@ fn holding_dividend_matches_component_cases() {
     assert_eq!(with_data.per_share, Some(50.0));
     assert_eq!(with_data.annual, Some(5000.0));
     assert_eq!(with_data.yield_value, Some(2.0));
-    assert!(!format_dividend_yield(&with_data).is_empty());
+    assert_ne!(format_dividend_yield(&with_data), "");
 
     let missing = holding_dividend("9999", 10.0, 100.0, &maps);
     assert_eq!(missing.per_share, None);
@@ -120,7 +120,7 @@ fn security_name_normalization_cases() {
 
 #[test]
 fn valuation_amount_uses_the_settings_unit() {
-    assert!(!format_valuation_amount(Some(1e29)).is_empty());
+    assert_ne!(format_valuation_amount(Some(1e29)), "");
 }
 
 #[test]
@@ -176,11 +176,11 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         });
 
         // 検索中も合計取得総額・含み損益は全保有分のまま
-        assert_eq!(total_purchase, 300000.0);
+        assert_eq!(total_purchase, 300_000.0);
         kpi.with(|kpi| {
-            assert_eq!(kpi.total_purchase_amount, 300000.0);
+            assert_eq!(kpi.total_purchase_amount, 300_000.0);
             assert_eq!(kpi.total_annual_dividends, Some(5000.0));
-            assert_eq!(kpi.dividend_yield, Some(5000.0 / 300000.0 * 100.0));
+            assert_eq!(kpi.dividend_yield, Some(5000.0 / 300_000.0 * 100.0));
             assert_eq!(kpi.holdings_count, 2);
         });
         let valuation = model::portfolio_valuation(
@@ -189,7 +189,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
                 .map(ValuationInput::from)
                 .collect::<Vec<_>>(),
         );
-        assert_eq!(valuation.market_value, Some(520000.0));
+        assert_eq!(valuation.market_value, Some(520_000.0));
 
         let mut first = balance_row(9904);
         first.security_name = "Decimal 検証対象 A".to_string();
@@ -514,7 +514,7 @@ fn filtered_portfolio_resolves_same_code_rows_by_id() {
         assert_eq!(views[0].id, Some("id-nisa".to_string()));
         assert_eq!(views[0].account.as_deref(), Some("NISA"));
         assert_eq!(views[0].shares, 40.0);
-        assert_eq!(views[0].purchase, 100000.0);
+        assert_eq!(views[0].purchase, 100_000.0);
         assert_eq!(views[1].id, Some("id-tokutei".to_string()));
         assert_eq!(views[1].account.as_deref(), Some("特定"));
         assert_eq!(views[1].shares, 100.0);
@@ -702,11 +702,11 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
             course: Some("再投資型".to_string()),
             shares: 10000.0,
             average_purchase_price: 10000.0,
-            purchase: 100000.0,
+            purchase: 100_000.0,
             base_price: 11000.0,
             base_price_day_change: Some(50.0),
             base_price_month_change: None,
-            market_value: 110000.0,
+            market_value: 110_000.0,
             profit_loss: 10000.0,
             profit_loss_rate: Some(10.0),
             total_return: None,
@@ -785,11 +785,11 @@ fn fund_view_nav(
         course: None,
         shares: 10000.0,
         average_purchase_price: 10000.0,
-        purchase: 100000.0,
+        purchase: 100_000.0,
         base_price: 11000.0,
         base_price_day_change: day_change,
         base_price_month_change: None,
-        market_value: 110000.0,
+        market_value: 110_000.0,
         profit_loss: 10000.0,
         profit_loss_rate: Some(10.0),
         total_return: None,

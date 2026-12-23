@@ -34,7 +34,7 @@ fn saved_domestic_row() -> ReceiptRow {
             "account": "NISA",
             "shares": 100,
             "asked_price": 3000.00,
-            "proceeds": 300000.00,
+            "proceeds": 300_000.00,
             "purchase_price": 2500.00,
             "realized_profit_and_loss": 50000.00,
             "taxes": 10000.00,
@@ -57,9 +57,9 @@ fn saved_mutualfund_row() -> ReceiptRow {
             "shares": 10000,
             "exchange_rate": 100,
             "cancellation_unit_price_yen": 15000,
-            "cancellation_amount_yen": 1500000,
+            "cancellation_amount_yen": 1_500_000,
             "average_acquisition_price_yen": 14000,
-            "realized_profit_and_loss": 100000,
+            "realized_profit_and_loss": 100_000,
             "taxes": 20000,
             "realized_profit_and_loss_after_tax": 80000,
             "created_at": "2024-06-15T00:00:00Z"
@@ -317,10 +317,10 @@ fn receipt_row_saved_delegates_all_accessors() {
     assert_ne!(row.raw_key(), "");
     assert_eq!(row.search_amount(0), Decimal::new(100, 0));
     let (a, b, c) = row.summary_amounts();
-    assert_eq!(a, Decimal::new(5000000, 2));
-    assert_eq!(b, Decimal::new(1000000, 2));
-    assert_eq!(c, Decimal::new(4000000, 2));
-    assert_eq!(row.realized_pnl(), Decimal::new(5000000, 2));
+    assert_eq!(a, Decimal::new(5_000_000, 2));
+    assert_eq!(b, Decimal::new(1_000_000, 2));
+    assert_eq!(c, Decimal::new(4_000_000, 2));
+    assert_eq!(row.realized_pnl(), Decimal::new(5_000_000, 2));
     assert_eq!(row.saved_id(), Some("id2"));
 }
 
@@ -358,9 +358,9 @@ fn mutualfund_item_delegates_all_accessors() {
             "shares": 10000,
             "exchange_rate": 100,
             "cancellation_unit_price_yen": 15000,
-            "cancellation_amount_yen": 1500000,
+            "cancellation_amount_yen": 1_500_000,
             "average_acquisition_price_yen": 14000,
-            "realized_profit_and_loss": 100000,
+            "realized_profit_and_loss": 100_000,
             "taxes": 20000,
             "realized_profit_and_loss_after_tax": 80000,
             "created_at": "2024-06-15T00:00:00Z"
@@ -378,7 +378,7 @@ fn mutualfund_item_delegates_all_accessors() {
     assert_ne!(item.raw_key(), "");
     assert_eq!(item.search_amount(0), Decimal::ZERO);
     let (a, b, c) = item.summary_amounts();
-    assert_eq!(a, Decimal::from(100000));
+    assert_eq!(a, Decimal::from(100_000));
     assert_eq!(b, Decimal::from(20000));
     assert_eq!(c, Decimal::from(80000));
     assert_eq!(item.realized_pnl(), Decimal::ZERO);
@@ -404,9 +404,9 @@ fn mutualfund_exchange_rate_keeps_display_search_and_summary() {
                 "shares": 10000,
                 "exchange_rate": exchange_rate,
                 "cancellation_unit_price_yen": 15000,
-                "cancellation_amount_yen": 1500000,
+                "cancellation_amount_yen": 1_500_000,
                 "average_acquisition_price_yen": 14000,
-                "realized_profit_and_loss": 100000,
+                "realized_profit_and_loss": 100_000,
                 "taxes": 20000,
                 "realized_profit_and_loss_after_tax": 80000,
                 "created_at": "2024-06-15T00:00:00Z"
@@ -466,7 +466,7 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
                 "account": "NISA",
                 "shares": 100,
                 "asked_price": 3000.00,
-                "proceeds": 300000.00,
+                "proceeds": 300_000.00,
                 "purchase_price": 2500.00,
                 "realized_profit_and_loss": pnl,
                 "taxes": taxes,

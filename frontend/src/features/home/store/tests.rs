@@ -144,9 +144,9 @@ fn refresh_failed_ignores_other_generations() {
         ..SummaryFetch::default()
     };
     map.insert((other, SummaryKind::Assets), failed());
-    assert!(failed_kinds(&map, generation).is_empty());
+    assert_eq!(failed_kinds(&map, generation), Vec::<SummaryKind>::new());
     map.insert((generation, SummaryKind::Recent), failed());
-    assert!(!failed_kinds(&map, generation).is_empty());
+    assert_ne!(failed_kinds(&map, generation), Vec::<SummaryKind>::new());
 }
 
 #[test]
@@ -164,7 +164,10 @@ fn failed_kinds_lists_failed_in_display_order() {
         failed_kinds(&map, generation),
         vec![SummaryKind::Assets, SummaryKind::Estimates]
     );
-    assert!(failed_kinds(&map, Generation::new(2)).is_empty());
+    assert_eq!(
+        failed_kinds(&map, Generation::new(2)),
+        Vec::<SummaryKind>::new()
+    );
 }
 
 #[test]

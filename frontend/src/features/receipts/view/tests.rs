@@ -527,7 +527,7 @@ fn non_core_tiers_have_distinct_non_empty_classes() {
         .map(|tier| tier.class().trim())
         .collect();
     for (index, class) in classes.iter().enumerate() {
-        assert!(!class.is_empty());
+        assert_ne!(*class, "");
         assert!(!classes[..index].contains(class));
     }
 }
@@ -1700,7 +1700,7 @@ fn period_draft_apply_with_all_clears_date_condition() {
         apply_period_draft(search, &draft, true);
         search.with(|s| {
             assert!(s.date_all);
-            assert!(s.selected_queries.date.is_empty());
+            assert_eq!(s.selected_queries.date, "");
             assert!(!s.query.contains("2024"));
         });
     });
@@ -1997,7 +1997,7 @@ fn group_headline_helpers() {
     let card = card_for(ReceiptsTab::Dividend, row);
     let single = single_row_headline(&[card]);
     assert_eq!(single, vec![(labels::AFTER_TAX, "+¥400".to_string())]);
-    assert!(single_row_headline(&[]).is_empty());
+    assert_eq!(single_row_headline(&[]), Vec::<(&str, String)>::new());
 
     let values = vec![dec!(500), dec!(100), dec!(400)];
     let headline = group_headline_summary(ReceiptsTab::Dividend, &summary, &values).unwrap();

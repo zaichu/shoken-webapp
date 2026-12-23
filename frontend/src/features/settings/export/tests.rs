@@ -32,8 +32,8 @@ fn stock(fields: &serde_json::Value) -> DomesticStock {
         "account": "特定",
         "shares": 50,
         "asked_price": 2500.5,
-        "proceeds": 125025,
-        "purchase_price": 100000,
+        "proceeds": 125_025,
+        "purchase_price": 100_000,
         "realized_profit_and_loss": 25025,
         "taxes": 5082,
         "realized_profit_and_loss_after_tax": 19943,
@@ -56,7 +56,7 @@ fn fund(fields: &serde_json::Value) -> Mutualfund {
         "shares": 12345.6,
         "exchange_rate": 1.0,
         "cancellation_unit_price_yen": 15234,
-        "cancellation_amount_yen": 188062,
+        "cancellation_amount_yen": 188_062,
         "average_acquisition_price_yen": 14000,
         "realized_profit_and_loss": 15240,
         "taxes": 3095,
@@ -76,7 +76,7 @@ fn balance(fields: &serde_json::Value) -> AssetBalance {
         "security_name": "架空自動車",
         "shares": 100,
         "average_purchase_price": 2000,
-        "total_purchase_amount": 200000,
+        "total_purchase_amount": 200_000,
         "current_price": 2500,
         "daily_change": 15,
         "price_as_of": "2024-06-01",
@@ -138,7 +138,7 @@ fn asset_balances_csv_sorts_by_market_value_desc() {
         "security_name": "架空エレクトロニクス",
         "shares": 100,
         "average_purchase_price": 1500,
-        "total_purchase_amount": 150000,
+        "total_purchase_amount": 150_000,
         "current_price": 3000
     }));
 

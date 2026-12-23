@@ -148,7 +148,7 @@ fn all_account_options_merges_stock_and_fund_spellings() {
         all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
         ["特定".to_string(), "NISA".to_string()]
     );
-    assert!(all_account_options([]).is_empty());
+    assert_eq!(all_account_options([]), Vec::<String>::new());
 }
 
 #[test]

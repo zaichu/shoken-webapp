@@ -73,8 +73,8 @@ fn empty_search_titles_distinguish_initial_and_no_results() {
         labels::STOCK_SEARCH_INITIAL_TITLE,
         labels::STOCK_SEARCH_NOT_FOUND_TITLE
     );
-    assert!(!labels::STOCK_SEARCH_INITIAL_TITLE.is_empty());
-    assert!(!labels::STOCK_SEARCH_NOT_FOUND_TITLE.is_empty());
+    assert_ne!(labels::STOCK_SEARCH_INITIAL_TITLE, "");
+    assert_ne!(labels::STOCK_SEARCH_NOT_FOUND_TITLE, "");
 }
 
 #[test]
