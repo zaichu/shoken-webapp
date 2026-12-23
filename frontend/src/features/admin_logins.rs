@@ -175,6 +175,10 @@ fn AdminDialogFields(
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AdminLoginsPage() -> impl IntoView {
     let session = session::use_session();
     let query = RwSignal::new(ListQuery::default());

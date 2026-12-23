@@ -49,6 +49,10 @@ fn focus_search_result_heading() {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(crate) fn StockSearchPage() -> impl IntoView {
     let stock_search = super::use_stock_search();
     let session = session::use_session();

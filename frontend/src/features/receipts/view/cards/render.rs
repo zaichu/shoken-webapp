@@ -273,6 +273,10 @@ fn ReceiptItemCard(card: CardRowData) -> impl IntoView {
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(crate) fn MobileCardGroup(
     tab: ReceiptsTab,
     label: String,

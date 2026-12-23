@@ -277,6 +277,10 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
 
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,

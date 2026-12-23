@@ -6,6 +6,10 @@ use crate::ui::state::{Spinner, SpinnerSize};
 use leptos::prelude::*;
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn ConfirmDeleteModal(
     title: String,
     description: String,

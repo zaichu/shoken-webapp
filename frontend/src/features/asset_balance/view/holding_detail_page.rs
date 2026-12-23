@@ -13,6 +13,10 @@ use leptos::prelude::*;
 /// 旧 `/assetbalance/holdings/:id` は銘柄画面(`/search?code=`)へ置き換える。
 /// 保存済み行の ID から銘柄コードを引いて同じ銘柄の画面を開く
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);

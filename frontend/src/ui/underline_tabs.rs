@@ -710,6 +710,10 @@ pub fn SwipeSlide(
 /// ダイアログや開閉ボタンの操作中は切り替えない。PC幅では何もしない。
 /// 帯(`tabs`)は面の外に1つだけ置き、集計から一覧までを1枚の面として滑らせる
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn SwipeArea(
     /// 中身のスクロール面の data-testid(資産管理・取引明細で既存の値をそのまま渡す)
     #[prop(into)]

@@ -422,6 +422,10 @@ fn candidate_row_dialog_key(key: &str) -> bool {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn CandidatesTable(
     rows: Vec<CandidateTableRow>,
     total: u64,

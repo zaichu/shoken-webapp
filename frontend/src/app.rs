@@ -316,6 +316,10 @@ const fn show_bottom_nav_for(route: Route) -> bool {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn App() -> impl IntoView {
     let path = RwSignal::new(current_location());
     provide_context(CurrentPath(path));

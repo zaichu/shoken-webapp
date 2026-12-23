@@ -264,6 +264,10 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
 }
 
 #[component]
+#[expect(
+    clippy::too_many_lines,
+    reason = "splitting the function is handled separately"
+)]
 pub fn AssetBalancePage() -> impl IntoView {
     let session = session::use_session();
     let busy_session = session;
