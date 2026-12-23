@@ -23,6 +23,7 @@ pub type DomesticStockListResponse = PaginatedSearchResponse<DomesticStock, Dome
 pub type DividendListResponse = PaginatedSearchResponse<Dividend, DividendSummary>;
 #[cfg(test)]
 pub type MutualfundListResponse = PaginatedSearchResponse<Mutualfund, MutualfundSummary>;
+#[cfg(test)]
 pub type AssetBalanceListResponse = PaginatedSearchResponse<AssetBalance, AssetBalanceSummary>;
 
 #[cfg(test)]

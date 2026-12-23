@@ -1,10 +1,9 @@
 pub(super) mod csv;
 
 use super::holdings::{HoldingView, holding_view};
+use crate::api::ApiError;
 use crate::api::dto::{AssetBalance, AssetBalanceSummary, FundBalance, FundBalanceSummary};
-use crate::api::{ApiClient, ApiError};
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::lookup;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::search;
 use crate::features::dividend_per_share;
@@ -388,34 +387,10 @@ pub(crate) fn load_asset_balances(
                 {
                     return;
                 }
-                let (codes, missing) =
-                    apply_loaded_asset_balances(generation, loaded, balances, dividends, lookup);
-                if !missing.is_empty() {
-                    leptos::task::spawn_local(async move {
-                        if !session.is_current(generation)
-                            || !data_ops
-                                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
-                        {
-                            return;
-                        }
-                        if let Ok(rows) =
-                            lookup::fetch_many_asset_balances(&ApiClient::read_client(), &missing)
-                                .await
-                        {
-                            if !session.is_current(generation)
-                                || !data_ops
-                                    .with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
-                            {
-                                return;
-                            }
-                            lookup.update(|store| {
-                                store.store_many(generation, &missing, &rows);
-                            });
-                        }
-                    });
-                }
                 // ポーリング結果はマップ全体を置き換えるため、保存済み銘柄で取り直す
-                let poll_codes = codes;
+                let poll_codes = self::apply_loaded_asset_balances(
+                    generation, loaded, balances, dividends, lookup,
+                );
                 data_ops.update(DataOps::next_poll_rev);
                 let poll_rev = data_ops.with_untracked(|ops| ops.poll_rev);
                 leptos::task::spawn_local(poll_dividend_maps(
@@ -464,8 +439,8 @@ pub(crate) fn apply_loaded_asset_balances(
     balances: RwSignal<BalanceSlot>,
     dividends: RwSignal<DividendMaps>,
     lookup: RwSignal<AssetBalanceLookupStore>,
-) -> (Vec<String>, Vec<String>) {
-    // 同一世代の置換では or_insert では古い値が残るため seed 前に必ず消す
+) -> Vec<String> {
+    // 同じ世代でも一覧から消えた行を残さない
     lookup.update(|store| {
         store.clear();
         store.seed(generation, &loaded.rows);
@@ -473,12 +448,7 @@ pub(crate) fn apply_loaded_asset_balances(
     let codes = dividend_per_share::sorted_codes(&loaded.rows);
     dividends.set(DividendMaps::default());
     balances.set(Some((generation, Ok(loaded))));
-    let missing: Vec<String> = codes
-        .iter()
-        .filter(|code| lookup.with_untracked(|store| store.needs_fetch(generation, code, true)))
-        .cloned()
-        .collect();
-    (codes, missing)
+    codes
 }
 
 #[cfg(test)]

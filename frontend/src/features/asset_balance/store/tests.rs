@@ -89,7 +89,7 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
         lookup.update(|store| store.seed(generation, &[balance_row(9914)]));
 
         let new_row = balance_row(9904);
-        let (codes, missing) = apply_loaded_asset_balances(
+        let codes = super::apply_loaded_asset_balances(
             generation,
             LoadedAssetBalances {
                 rows: vec![new_row],
@@ -111,10 +111,6 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
         assert_eq!(loaded.rows[0].id.as_str(), "id-9904");
         assert!(dividends.get_untracked().per_share.is_empty());
         assert_eq!(codes, vec!["9904".to_string()]);
-        assert!(
-            missing.is_empty(),
-            "一覧行を seed 済みなので個別再取得の対象はない"
-        );
     });
 }
 
