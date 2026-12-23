@@ -57,7 +57,7 @@
 ## CI / GitHub Actions
 
 - `uses:` は 40 桁のコミット SHA で固定する
-- `pull_request_target` では PR のコードを checkout しない
+- `pull_request_target` は使わない。書き込み権限のあるジョブでは PR のコードを checkout しない
 - デプロイ用 secrets（`CLOUDFLARE_API_TOKEN` など）を PR のジョブに渡さない
 
 ## 受け入れたリスク

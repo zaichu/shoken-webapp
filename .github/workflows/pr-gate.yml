@@ -1,8 +1,9 @@
 name: PR gate
 
 on:
-  # fork PR では pull_request 系イベントの GITHUB_TOKEN が read-only に降格しステータスを書けないため pull_request_target を使う
-  pull_request_target:
+  # pull_request_target は GitHub が公開リポジトリで既定で止めているため使わない。
+  # fork PR では GITHUB_TOKEN が read-only でステータスを書けないので、手動実行で付ける
+  pull_request:
     types: [opened, edited, synchronize, reopened]
   issue_comment:
   pull_request_review:
