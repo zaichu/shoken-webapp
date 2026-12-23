@@ -4,8 +4,8 @@ use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 
 use crate::api::dto::DividendSummary;
-use crate::features::receipts::ReceiptCell;
 use crate::features::receipts::model;
+use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::settings;
 use crate::support::list_search::group_key;
 use crate::support::list_search::group_key::GroupKeyRule;
@@ -84,29 +84,34 @@ pub(super) fn summarize_groups(
     )
     .into_iter()
     .map(|summary| {
-        let rows = summary
-            .rows
-            .iter()
-            .map(|index| row_tuple(&sorted[*index]))
-            .collect();
-        let row_amounts = summary
-            .rows
-            .iter()
-            .map(|index| sorted[*index].summary_amounts())
-            .collect();
-        TableGroup {
-            label: group_label(&summary.filter),
-            summary: summary
-                .values
-                .iter()
-                .map(|value| settings::format_amount(*value))
-                .collect(),
-            summary_values: summary.values.clone(),
-            rows,
-            row_amounts,
-        }
+        table_group(
+            &summary.filter,
+            summary.values,
+            summary.rows.into_iter().map(|index| &sorted[index]),
+        )
     })
     .collect()
+}
+
+fn table_group<'a>(
+    key: &str,
+    summary_values: Vec<Decimal>,
+    items: impl Iterator<Item = &'a ReceiptRow>,
+) -> TableGroup {
+    let (rows, row_amounts) = items
+        .map(|row| (row_tuple(row), row.summary_amounts()))
+        .unzip();
+    TableGroup {
+        label: group_label(key),
+        summary: summary_values
+            .iter()
+            .copied()
+            .map(settings::format_amount)
+            .collect(),
+        summary_values,
+        rows,
+        row_amounts,
+    }
 }
 
 pub(super) fn totals_from_amounts<S>(
@@ -194,11 +199,17 @@ pub(super) fn domestic_table_groups(
     order: crate::features::receipts::filter::ReceiptSortOrder,
 ) -> Vec<TableGroup> {
     let sorted = sorted_rows(rows, order);
-    summarize_groups(
-        &sorted,
-        |row| model::create_year_month_key(row.date()),
-        order == crate::features::receipts::filter::ReceiptSortOrder::Newest,
-    )
+    sorted
+        .chunk_by(|a, b| a.date().get(..7) == b.date().get(..7))
+        .map(|month| {
+            let totals = ReceiptsTab::DomesticStock.client_summary_triple(month);
+            table_group(
+                &model::create_year_month_key(month[0].date()),
+                totals.to_vec(),
+                month.iter(),
+            )
+        })
+        .collect()
 }
 
 pub(super) fn mutual_fund_table_groups(

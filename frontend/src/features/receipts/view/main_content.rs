@@ -45,13 +45,8 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
     // 判定・集計・期間・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
     let filtered_rows = Memo::new(move |_| {
-        let (query, account) =
-            search.with(|state| (state.query.clone(), state.selected_queries.accounts.clone()));
         tab_state.with(|state| match state {
-            TabState::Ready(data) => filter::filter_by_account_selection(
-                &filter::filter_receipts(tab, &data.rows, &query),
-                &account,
-            ),
+            TabState::Ready(data) => search.with(|s| s.filter_rows(tab, &data.rows)),
             _ => Vec::new(),
         })
     });
@@ -164,7 +159,12 @@ fn ReceiptsSummary(
         if !show_dividend_info.with(|show| *show) {
             return None;
         }
-        filtered_rows.with(|rows| Some(kind::dividend_totals(rows)))
+        filtered_rows.with(|rows| {
+            Some((
+                kind::dividend_totals(rows),
+                dividend_info::dividend_accounts(rows),
+            ))
+        })
     });
     let header = Memo::new(move |_| {
         if show_dividend_info.with(|show| *show) {
@@ -204,11 +204,11 @@ fn ReceiptsSummary(
                                 let Some(info) = dividend_info else {
                                     return ().into_any();
                                 };
-                                let Some(totals) = dividend_totals_val.get() else {
+                                let Some((totals, accounts)) = dividend_totals_val.get() else {
                                     return ().into_any();
                                 };
                                 view! {
-                                    <DividendSummarySection store=info totals=totals period=period_text />
+                                    <DividendSummarySection store=info totals=totals accounts=accounts period=period_text />
                                 }.into_any()
                             } else {
                                 let items = header.get();

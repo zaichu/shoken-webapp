@@ -197,13 +197,14 @@ fn category_selections_quote_spaces_and_combine_with_year() {
     let mut state = ReceiptSearch::new(true);
     state.select_quick(SearchKey::Securities, "Alpha Fund A".into());
     state.select_year("2024".into());
-    assert_eq!(state.query, "2024 \"Alpha Fund A\"");
+    assert_eq!(state.query, "\"Alpha Fund A\"");
     assert_eq!(
-        filter_receipts(ReceiptsTab::MutualFund, &receipts::funds(), &state.query),
+        state.filter_rows(ReceiptsTab::MutualFund, &receipts::funds()),
         receipts::funds()
     );
     state.select_quick(SearchKey::Securities, String::new());
-    assert_eq!(state.query, "2024");
+    assert_eq!(state.selected_queries.date, "2024");
+    assert_eq!(state.query, "");
 }
 
 #[test]
@@ -217,7 +218,7 @@ fn combined_query_uses_fixed_order_and_quotes_whitespace() {
     };
     assert_eq!(
         build_combined_query(&queries),
-        "2026-06 \"9911: ABCD\" 2025 \"国内 株式\" 特定・一般"
+        "\"9911: ABCD\" \"国内 株式\" 特定・一般"
     );
     assert_eq!(
         format_query_token("  Alpha \"Fund\"  "),
@@ -233,11 +234,41 @@ fn combined_query_uses_fixed_order_and_quotes_whitespace() {
 fn date_and_year_queries_keep_search_keys_separate() {
     let mut state = ReceiptSearch::new(true);
     state.select_year("2026".into());
-    assert_eq!(state.query, "2026");
+    assert_eq!(state.selected_queries.date, "2026");
     assert_eq!(state.selected_queries.years, "");
 
     state.select_quick(SearchKey::Years, "2025".into());
-    assert_eq!(state.query, "2026 2025");
+    assert_eq!(state.selected_queries.years, "2025");
+    assert_eq!(
+        state.filter_rows(ReceiptsTab::Dividend, &receipts::dividends()),
+        Vec::<ReceiptItem>::new()
+    );
+}
+
+#[test]
+fn selected_period_only_matches_dates_while_free_text_still_matches_amounts() {
+    let mut rows = receipts::dividends();
+    if let ReceiptItem::Dividend(row) = &mut rows[1] {
+        row.dividends_before_tax = 20240.into();
+        row.security_name = "2024-06-21".into();
+    }
+    let mut state = ReceiptSearch::default();
+    let tab = ReceiptsTab::Dividend;
+    state.set_securities_query("2024".into());
+    assert_eq!(state.filter_rows(tab, &rows), rows[..2]);
+    state.set_securities_query("9910".into());
+    for period in [
+        "2024",
+        "2024-06",
+        "2024-06-21",
+        "..2024-06-21",
+        "2024-06-21..2024-06-21",
+    ] {
+        state.set_date_query(period.into());
+        assert_eq!(state.filter_rows(tab, &rows), rows[..1], "{period}");
+    }
+    state.set_date_query("2026-06-01..".into());
+    assert_eq!(state.filter_rows(tab, &rows), rows[1..2]);
 }
 
 #[test]
@@ -252,7 +283,7 @@ fn range_query_supports_empty_and_open_ranges() {
 }
 
 #[test]
-fn quick_buttons_toggle_and_date_condition_precedes_other_conditions() {
+fn quick_buttons_toggle_independently_of_date_condition() {
     let mut state = ReceiptSearch::new(true);
     assert_eq!(state.date_segment, DateSegment::Year);
 
@@ -260,10 +291,11 @@ fn quick_buttons_toggle_and_date_condition_precedes_other_conditions() {
     state.select_quick(SearchKey::Products, "国内株式".into());
     state.date_inputs.month_value = "2026-06".into();
     state.set_date_query("2026-06".into());
-    assert_eq!(state.query, "2026-06 9911 国内株式");
+    assert_eq!(state.query, "9911 国内株式");
 
     state.select_quick(SearchKey::Products, "国内株式".into());
-    assert_eq!(state.query, "2026-06 9911");
+    assert_eq!(state.query, "9911");
+    assert_eq!(state.selected_queries.date, "2026-06");
     assert_eq!(state.selected_queries.products, "");
 }
 
@@ -272,7 +304,7 @@ fn changing_date_segment_only_clears_date_state() {
     let mut state = ReceiptSearch::new(true);
     state.select_quick(SearchKey::Accounts, "特定".into());
     state.select_year("2026".into());
-    assert_eq!(state.query, "2026 特定");
+    assert_eq!(state.selected_queries.date, "2026");
 
     state.change_date_segment(DateSegment::Month);
     assert_eq!(state.query, "特定");
@@ -287,10 +319,10 @@ fn range_inputs_and_clear_reset_search_state() {
     state.change_date_segment(DateSegment::Range);
     state.date_inputs.range_start = "2026-06-01".into();
     state.update_range_query();
-    assert_eq!(state.query, "2026-06-01..");
+    assert_eq!(state.selected_queries.date, "2026-06-01..");
     state.date_inputs.range_end = "2026-06-30".into();
     state.update_range_query();
-    assert_eq!(state.query, "2026-06-01..2026-06-30");
+    assert_eq!(state.selected_queries.date, "2026-06-01..2026-06-30");
 
     state.clear(false);
     assert_eq!(state.query, "");
@@ -357,7 +389,7 @@ fn date_all_separates_no_period_from_the_year_segment() {
 
     state.select_year("2026".into());
     assert!(!state.date_all);
-    assert_eq!(state.query, "2026");
+    assert_eq!(state.selected_queries.date, "2026");
 }
 
 #[test]
@@ -367,7 +399,7 @@ fn set_date_updates_input_query_and_selected() {
     state.set_date_query("2026-06-15".into());
     assert_eq!(state.date_inputs.date_value, "2026-06-15");
     assert_eq!(state.selected_queries.date, "2026-06-15");
-    assert_eq!(state.query, "2026-06-15");
+    assert_eq!(state.query, "");
 }
 
 #[test]
@@ -378,15 +410,15 @@ fn month_segment_keeps_selected_month_when_year_changes() {
     state.date_inputs.month_value = "2023-06".into();
     state.set_date_query("2023-06".into());
     state.date_inputs.month_value = "06".to_string();
-    assert_eq!(state.query, "2023-06");
+    assert_eq!(state.selected_queries.date, "2023-06");
 
     state.select_year("2024".into());
-    assert_eq!(state.query, "2024-06");
+    assert_eq!(state.selected_queries.date, "2024-06");
     assert_eq!(state.date_inputs.month_value, "06");
 
     // 年を外すと月だけでは期間を作れないので日付条件は空になる
     state.select_year(String::new());
-    assert_eq!(state.query, "");
+    assert_eq!(state.selected_queries.date, "");
     assert_eq!(state.date_inputs.month_value, "06");
 }
 
@@ -395,7 +427,7 @@ fn year_segment_ignores_leftover_month_input() {
     let mut state = ReceiptSearch::new(true);
     state.date_inputs.month_value = "06".to_string();
     state.select_year("2024".into());
-    assert_eq!(state.query, "2024");
+    assert_eq!(state.selected_queries.date, "2024");
 }
 
 #[test]
@@ -403,10 +435,10 @@ fn year_chip_selection_replaces_previous_year() {
     let mut state = ReceiptSearch::new(true);
     state.select_year("2025".into());
     assert_eq!(state.date_inputs.year_value, "2025");
-    assert_eq!(state.query, "2025");
+    assert_eq!(state.selected_queries.date, "2025");
     state.select_year("2026".into());
     assert_eq!(state.date_inputs.year_value, "2026");
-    assert_eq!(state.query, "2026");
+    assert_eq!(state.selected_queries.date, "2026");
 }
 
 #[test]
@@ -450,24 +482,10 @@ fn fund_account_selection_excludes_name_matches_in_other_accounts() {
         2
     );
 
-    assert_eq!(filter_by_account_selection(&rows, "NISA").len(), 1);
-    assert_eq!(
-        filter_by_account_selection(
-            &filter_receipts(ReceiptsTab::MutualFund, &rows, "NISA"),
-            "NISA"
-        )
-        .len(),
-        1
-    );
-    assert_eq!(filter_by_account_selection(&rows, "").len(), rows.len());
-
     let mut state = ReceiptSearch::new(true);
+    assert_eq!(state.filter_rows(ReceiptsTab::MutualFund, &rows), rows);
     state.select_quick(SearchKey::Accounts, "NISA".into());
-    let filtered = filter_receipts(ReceiptsTab::MutualFund, &rows, &state.query);
-    assert_eq!(
-        filter_by_account_selection(&filtered, &state.selected_queries.accounts).len(),
-        1
-    );
+    assert_eq!(state.filter_rows(ReceiptsTab::MutualFund, &rows), rows[..1]);
 }
 
 #[test]

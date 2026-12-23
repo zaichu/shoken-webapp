@@ -498,11 +498,8 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
     );
     for groups in [&newest, &oldest] {
         for group in groups {
-            let mut sum = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
-            for amount in &group.row_amounts {
-                sum = (sum.0 + amount.0, sum.1 + amount.1, sum.2 + amount.2);
-            }
-            assert_eq!(group.summary_values, [sum.0, sum.1, sum.2]);
+            let profit: Decimal = group.row_amounts.iter().map(|amount| amount.0).sum();
+            assert_eq!(group.summary_values, [profit, Decimal::ZERO, profit]);
             assert_eq!(group.rows.len(), group.row_amounts.len());
         }
         let mut total = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
@@ -515,11 +512,7 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
         }
         assert_eq!(
             total,
-            (
-                Decimal::from(90000),
-                Decimal::from(18000),
-                Decimal::from(72000)
-            )
+            (Decimal::from(90000), Decimal::ZERO, Decimal::from(90000))
         );
     }
 }

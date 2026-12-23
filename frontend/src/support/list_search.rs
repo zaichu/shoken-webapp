@@ -21,7 +21,7 @@ pub enum DateMatch {
 impl DateMatch {
     pub const ALL: [Self; 4] = [Self::Year, Self::YearMonth, Self::Date, Self::Range];
 
-    fn matches(self, date: &str, query: &str) -> bool {
+    pub(crate) fn matches(self, date: &str, query: &str) -> bool {
         match self {
             Self::Year => matches_year(date, query),
             Self::YearMonth => matches_year_month(date, query),

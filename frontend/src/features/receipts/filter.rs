@@ -1,7 +1,7 @@
 use crate::features::receipts::{ReceiptRow, ReceiptsTab};
 use crate::support::list_search;
-use crate::support::list_search::SearchOption;
 use crate::support::list_search::support;
+use crate::support::list_search::{DateMatch, SearchOption};
 use crate::ui::badge;
 use crate::ui::labels;
 use shared::normalize::normalize_display_name;
@@ -102,9 +102,7 @@ fn format_query_token(value: &str) -> String {
 
 fn build_combined_query(queries: &SelectedQueries) -> String {
     [
-        SearchKey::Date,
         SearchKey::Securities,
-        SearchKey::Years,
         SearchKey::Products,
         SearchKey::Accounts,
     ]
@@ -183,7 +181,6 @@ impl ReceiptSearch {
         self.date_segment = segment;
         self.date_inputs = DateInputs::default();
         self.selected_queries.date.clear();
-        self.rebuild_query();
     }
 
     pub fn select_year(&mut self, value: String) {
@@ -221,18 +218,36 @@ impl ReceiptSearch {
     pub fn set_date_query(&mut self, value: String) {
         self.date_all = false;
         self.selected_queries.date = value;
-        self.rebuild_query();
     }
 
     pub fn update_range_query(&mut self) {
         self.date_all = false;
         self.selected_queries.date =
             build_range_query(&self.date_inputs.range_start, &self.date_inputs.range_end);
-        self.rebuild_query();
     }
 
     pub(crate) fn rebuild_query(&mut self) {
         self.query = build_combined_query(&self.selected_queries);
+    }
+
+    pub(crate) fn filter_rows(&self, tab: ReceiptsTab, rows: &[ReceiptRow]) -> Vec<ReceiptRow> {
+        let selected = &self.selected_queries;
+        let periods = [
+            selected.get(SearchKey::Date),
+            selected.get(SearchKey::Years),
+        ];
+        let account = normalize_display_name(selected.accounts.trim_matches('"')).to_lowercase();
+        let mut filtered = filter_receipts(tab, rows, &self.query);
+        filtered.retain(|row| {
+            periods.iter().all(|period| {
+                period.is_empty()
+                    || DateMatch::ALL
+                        .iter()
+                        .any(|kind| kind.matches(row.date(), period))
+            }) && (account.is_empty()
+                || normalize_display_name(row.account()).to_lowercase() == account)
+        });
+        filtered
     }
 }
 
@@ -273,18 +288,6 @@ pub(crate) struct SearchCategories {
 pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Vec<ReceiptRow> {
     list_search::filter_by_config(rows, query, &tab.filter_config())
         .into_iter()
-        .cloned()
-        .collect()
-}
-
-/// ピッカーの口座選択は行と完全一致で絞る(query の部分一致での混入を防ぐ)
-pub fn filter_by_account_selection(rows: &[ReceiptRow], account: &str) -> Vec<ReceiptRow> {
-    let wanted = normalize_display_name(account.trim_matches('"')).to_lowercase();
-    if wanted.is_empty() {
-        return rows.to_vec();
-    }
-    rows.iter()
-        .filter(|row| normalize_display_name(row.account()).to_lowercase() == wanted)
         .cloned()
         .collect()
 }

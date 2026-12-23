@@ -1,22 +1,22 @@
 mod band;
 
 use super::ReceiptRow;
-use crate::api::ApiClient;
 use crate::api::dto::AssetBalance;
 use crate::features::asset_balance;
+use crate::features::asset_balance::HoldingGroup;
 use crate::features::dividend_per_share;
 use crate::features::receipts::model::DividendTotals;
 use crate::session::{Generation, SessionStore};
 use crate::support::list_search;
 use crate::support::list_search::group_key;
-use crate::ui::labels;
 use crate::ui::summary::SummaryBand;
+use crate::ui::{badge, labels};
 use leptos::prelude::*;
-use shared::normalize::normalize_security_code;
+use rust_decimal::Decimal;
+use shared::normalize;
 
-pub(crate) use band::filtered_band_values;
 #[cfg(test)]
-pub(crate) use band::{dividend_rate, investment_amount, per_share_display};
+pub(crate) use band::{dividend_rate, filtered_band_values, per_share_display};
 
 pub(crate) fn search_security_code(rows: &[ReceiptRow], query: &str) -> String {
     let code =
@@ -35,7 +35,7 @@ pub(crate) struct DividendInfoStore {
     current: RwSignal<Option<(Generation, String)>>,
     code_revision: RwSignal<u64>,
     balance_revision: RwSignal<u64>,
-    asset_balance: RwSignal<Option<AssetBalance>>,
+    balances: RwSignal<Vec<AssetBalance>>,
     per_share: RwSignal<Option<f64>>,
     per_share_loading: RwSignal<bool>,
 }
@@ -47,14 +47,14 @@ impl DividendInfoStore {
             current: RwSignal::new(None),
             code_revision: RwSignal::new(0),
             balance_revision: RwSignal::new(0),
-            asset_balance: RwSignal::new(None),
+            balances: RwSignal::new(Vec::new()),
             per_share: RwSignal::new(None),
             per_share_loading: RwSignal::new(false),
         }
     }
 
     pub fn set_code(&self, generation: Generation, authenticated: bool, raw_code: &str) {
-        let code = normalize_security_code(raw_code);
+        let code = normalize::normalize_security_code(raw_code);
         let next =
             (authenticated && list_search::is_searchable_code(&code)).then_some((generation, code));
         if self.current.get_untracked() == next {
@@ -62,7 +62,7 @@ impl DividendInfoStore {
         }
         self.code_revision.update(|revision| *revision += 1);
         self.current.set(next.clone());
-        self.asset_balance.set(None);
+        self.balances.set(Vec::new());
         self.per_share.set(None);
         self.per_share_loading.set(false);
         let Some((generation, code)) = next else {
@@ -89,13 +89,9 @@ impl DividendInfoStore {
         let revision = self.balance_revision.get_untracked();
         let store = *self;
         leptos::task::spawn_local(async move {
-            let client = ApiClient::read_client();
-            if let Ok(rows) = asset_balance::fetch_single_asset_balance(&client, &code).await
-                && store.is_balance_active(generation, revision, &code)
-            {
-                store
-                    .asset_balance
-                    .set(asset_balance::find_by_code(&rows, &code).cloned());
+            let result = asset_balance::fetch_balances_by_code(&code).await;
+            if store.is_balance_active(generation, revision, &code) {
+                store.balances.set(result.unwrap_or_default());
             }
         });
     }
@@ -154,16 +150,64 @@ impl DividendInfoStore {
     }
 }
 
+fn account_name(raw: &str) -> String {
+    let normalized = normalize::normalize_display_name(raw.trim()).to_uppercase();
+    badge::account_display_name(&normalized).to_string()
+}
+
+pub(super) fn dividend_accounts(rows: &[ReceiptRow]) -> Vec<String> {
+    list_search::get_unique_values(rows, ReceiptRow::account)
+        .iter()
+        .map(|name| account_name(name))
+        .collect()
+}
+
+fn holding_for_accounts(rows: &[AssetBalance], accounts: &[String]) -> Option<HoldingGroup> {
+    let mut missing = accounts.to_vec();
+    let mut views = Vec::new();
+    for row in rows {
+        let Some(account) = &row.account else {
+            continue;
+        };
+        if row.shares <= Decimal::ZERO {
+            continue;
+        }
+        let name = account_name(account.as_str());
+        let matches = |selected: &String| {
+            selected == &name
+                || (selected == labels::ACCOUNT_SPECIFIC_GENERAL
+                    && matches!(
+                        name.as_str(),
+                        labels::ACCOUNT_SPECIFIC | labels::ACCOUNT_GENERAL
+                    ))
+        };
+        if accounts.iter().any(matches) {
+            missing.retain(|selected| !matches(selected));
+            let mut view = asset_balance::holding_view(row);
+            view.code = normalize::normalize_security_code(&view.code);
+            views.push(view);
+        }
+    }
+    if !missing.is_empty() {
+        return None;
+    }
+    asset_balance::group_holdings_by_code(&views).pop()
+}
+
 #[component]
 pub(crate) fn DividendSummarySection(
     store: DividendInfoStore,
     totals: DividendTotals,
+    accounts: Vec<String>,
     #[prop(optional, into)] period: String,
 ) -> impl IntoView {
     let band = move || {
-        filtered_band_values(
+        let holding = store
+            .balances
+            .with(|rows| holding_for_accounts(rows, &accounts));
+        band::filtered_band_values(
             &totals,
-            store.asset_balance.get().as_ref(),
+            holding.as_ref(),
             store.per_share.get(),
             store.per_share_loading.get(),
         )

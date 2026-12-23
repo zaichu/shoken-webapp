@@ -27,7 +27,6 @@ pub(crate) fn apply_period_draft(
             s.selected_queries
                 .date
                 .clone_from(&draft.selected_queries.date);
-            s.rebuild_query();
         }
     });
 }

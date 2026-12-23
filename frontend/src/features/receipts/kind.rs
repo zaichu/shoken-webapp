@@ -5,7 +5,7 @@ use config::{RECEIPT_KINDS, ReceiptKind};
 
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
-use shared::summary::{DomesticDailyRow, domestic_total};
+use shared::summary::{self, DomesticDailyRow};
 use shared::tax::SPECIFIC_ACCOUNT_KEYWORD;
 
 use crate::api::ApiError;
@@ -756,7 +756,7 @@ impl ReceiptsTab {
     pub(crate) fn client_summary_triple(self, rows: &[ReceiptRow]) -> [Decimal; 3] {
         match self {
             Self::DomesticStock => {
-                let summary = domestic_total(rows);
+                let summary = summary::domestic_total(rows);
                 [
                     summary.total_realized_profit_and_loss,
                     summary.total_taxes,

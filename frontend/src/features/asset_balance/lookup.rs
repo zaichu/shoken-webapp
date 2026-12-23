@@ -98,16 +98,6 @@ impl AssetBalanceLookupStore {
     }
 }
 
-/// コードだけで照合する用途(配当情報など口座を区別しないもの)向けの先頭行検索
-pub fn find_by_code<'a>(rows: &'a [AssetBalance], code: &str) -> Option<&'a AssetBalance> {
-    let wanted = model::normalize_security_code(code);
-    if wanted.is_empty() {
-        return None;
-    }
-    rows.iter()
-        .find(|row| model::normalize_security_code(row.security_code.as_str()) == wanted)
-}
-
 pub(crate) fn join_codes_for_filter(codes: &[String]) -> String {
     let mut normalized: Vec<String> = codes
         .iter()
@@ -119,22 +109,20 @@ pub(crate) fn join_codes_for_filter(codes: &[String]) -> String {
     normalized.join(",")
 }
 
-pub async fn fetch_single_asset_balance(
-    client: &ApiClient,
-    code: &str,
-) -> Result<Vec<AssetBalance>, ApiError> {
-    let normalized = model::normalize_security_code(code);
-    client
-        .get_json::<AssetBalanceListResponse>(
-            super::csv::LIST_PATH,
-            &[
-                ("page", "1"),
-                ("per_page", "1"),
-                ("security_code", normalized.as_str()),
-            ],
-        )
-        .await
-        .map(|list| list.data)
+pub(crate) async fn fetch_balances_by_code(code: &str) -> Result<Vec<AssetBalance>, ApiError> {
+    let page = pagination::fetch_all_pages_filtered::<AssetBalance>(
+        &[("security_code", code)],
+        pagination::LIST_MAX_PAGES,
+    )
+    .await?;
+    if page.truncated {
+        return Ok(Vec::new());
+    }
+    Ok(page
+        .rows
+        .into_iter()
+        .filter(|row| model::normalize_security_code(row.security_code.as_str()) == code)
+        .collect())
 }
 
 pub(crate) async fn fetch_many_asset_balances(

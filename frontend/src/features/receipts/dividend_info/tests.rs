@@ -80,7 +80,7 @@ fn set_code_dedupes_same_generation_code_and_clears_when_disabled() {
 
         store.set_code(generation, false, "9904");
         assert!(store.current.get_untracked().is_none());
-        assert!(store.asset_balance.get_untracked().is_none());
+        assert_eq!(store.balances.get_untracked(), Vec::<AssetBalance>::new());
         assert!(store.per_share.get_untracked().is_none());
     });
 }
@@ -165,22 +165,28 @@ fn is_current_code_requires_matching_session_generation_and_code() {
 }
 
 #[test]
-fn investment_amount_is_price_times_shares() {
-    let row = AssetBalance {
-        id: "id".to_string().into(),
-        security_code: "9904".parse().unwrap(),
-        security_name: "銘柄".to_string(),
-        account: None,
-        shares: dec!(100),
-        average_purchase_price: dec!(2500),
-        total_purchase_amount: dec!(250_000),
-        current_price: dec!(2600),
-        daily_change: dec!(50),
-        price_as_of: Some("2024-01-16".to_string()),
-        prev_close: Some(dec!(2550)),
-        created_at: String::new(),
-    };
-    assert_eq!(investment_amount(&row), 250_000.0);
+fn holdings_use_the_displayed_accounts_and_weight_prices_by_shares() {
+    let rows = [
+        balance("特定口座", dec!(1000), dec!(100)),
+        balance("ＮＩＳＡ口座", dec!(2000), dec!(50)),
+        balance("一般", dec!(1500), dec!(20)),
+    ];
+    let group = holding_for_accounts(&rows, &["特定".into(), "NISA".into()]).unwrap();
+    assert_eq!(group.total_shares, dec!(150));
+    assert_eq!(group.total_purchase, dec!(200000));
+    assert_eq!(group.average_price(), dec!(200000) / dec!(150));
+    let taxable = holding_for_accounts(&rows, &["特定・一般".into()]).unwrap();
+    assert_eq!(taxable.total_purchase, dec!(130000));
+    assert!(holding_for_accounts(&rows, &["旧NISA".into()]).is_none());
+    assert!(holding_for_accounts(&[], &["特定".into()]).is_none());
+}
+
+#[test]
+fn missing_one_dividend_account_cannot_use_the_other_accounts_cost() {
+    let accounts = ["特定".into(), "NISA".into()];
+    let specific = balance("特定", dec!(1000), dec!(100));
+    let sold = balance("NISA", dec!(1500), dec!(0));
+    assert!(holding_for_accounts(&[specific, sold], &accounts).is_none());
 }
 
 #[test]
@@ -192,21 +198,29 @@ fn dividend_rate_requires_positive_investment_and_amount() {
     assert!((dividend_rate(400.0, 10_000.0) - 4.0).abs() < 1e-9);
 }
 
-fn asset(price: rust_decimal::Decimal, shares: rust_decimal::Decimal) -> AssetBalance {
+fn balance(
+    account: &str,
+    price: rust_decimal::Decimal,
+    shares: rust_decimal::Decimal,
+) -> AssetBalance {
     AssetBalance {
         id: "id".to_string().into(),
         security_code: "9904".parse().unwrap(),
         security_name: "銘柄".to_string(),
-        account: None,
+        account: Some(account.parse().unwrap()),
         shares,
         average_purchase_price: price,
-        total_purchase_amount: dec!(250_000),
+        total_purchase_amount: price * shares,
         current_price: dec!(2600),
         daily_change: dec!(50),
         price_as_of: Some("2024-01-16".to_string()),
         prev_close: Some(dec!(2550)),
         created_at: String::new(),
     }
+}
+
+fn asset(price: rust_decimal::Decimal, shares: rust_decimal::Decimal) -> HoldingGroup {
+    holding_for_accounts(&[balance("特定", price, shares)], &["特定".into()]).unwrap()
 }
 
 fn totals(
