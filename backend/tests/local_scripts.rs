@@ -18,7 +18,10 @@ struct Sandbox {
 }
 
 impl Sandbox {
-    #[expect(clippy::too_many_lines, reason = "差し替え用のシェルを1か所で見渡せるように並べる")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "差し替え用のシェルを1か所で見渡せるように並べる"
+    )]
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!("shoken-local-{}", uuid::Uuid::new_v4()));
         for directory in ["scripts", "backend", "frontend", "bin"] {

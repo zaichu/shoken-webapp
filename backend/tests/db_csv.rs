@@ -342,7 +342,10 @@ async fn asset_balance_csv_upload_rejects_invalid_or_empty() {
 /// DB の CHECK 違反で取込全体が HTTP 500 にならないことと、プレビューでも行エラーになることを確かめる。
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn csv_upload_zero_shares_is_row_error_and_keeps_valid_rows() {
     use backend::services::dividend::DividendDomain;
     use backend::services::domestic_stock::DomesticStockDomain;
@@ -842,7 +845,10 @@ async fn csv_kind_stats_ignores_history_after_delete_all() {
 /// facets(ARRAY_AGG 含む)の所要時間を報告する。行・件数・並び順は変えない
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn csv_import_perf_10k_reports_timing() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;

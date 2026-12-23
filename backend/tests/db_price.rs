@@ -641,7 +641,10 @@ async fn stock_price_refresh_cycles_past_failing_codes() {
 /// でも前日比は現在値と食い違わず、古い基準日での上書きは従来どおり拒否する
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -1430,7 +1433,10 @@ async fn fund_price_refresh_records_failure_and_marks_attempted() {
 /// 同じファンドを口座違いで持っても件数は重ねず、別ユーザーの失敗は混ざらない
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn fund_nav_status_failure_reason_prefers_latest_and_isolates_users() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;

@@ -427,7 +427,10 @@ mod tests {
         }
     }
     #[test]
-    #[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "一続きの確認を1つのテストで順に読めるようにする"
+    )]
     fn test_parse_utilities() {
         use encoding_rs::SHIFT_JIS;
 

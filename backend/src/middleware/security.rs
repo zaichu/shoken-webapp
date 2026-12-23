@@ -182,7 +182,10 @@ mod tests {
     }
 
     #[tokio::test]
-    #[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "一続きの確認を1つのテストで順に読めるようにする"
+    )]
     async fn test_validate_origin() {
         for (input, expected) in [
             (

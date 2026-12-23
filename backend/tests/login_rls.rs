@@ -282,7 +282,10 @@ async fn login_rls_transaction_settings_reset() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn auth_paths_use_limited_functions() {
     let (pool, _, _, _node) = owner_pool().await;
 
