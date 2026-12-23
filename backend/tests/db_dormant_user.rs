@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use backend::db::{self, Bind, Executor};
 use uuid::Uuid;
 

@@ -1,4 +1,8 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 
 use backend::{
     cron_log,
@@ -23,6 +27,7 @@ use common::*;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths() {
     let (pool, worker, _admin, _node) = owner_pool().await;
     let info = GoogleUserInfo {
@@ -783,8 +788,8 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
     assert_eq!(login_event::prune_login_events(&pool).await.unwrap(), 0);
     assert_eq!(stock_price_targets_limited(&pool).await, ["99999"]);
     assert_eq!(fund_price_targets_limited(&pool).await, ["99999999"]);
-    assert!(stock_price_targets(&pool).await.is_empty());
-    assert!(fund_price_targets(&pool).await.is_empty());
+    assert_eq!(stock_price_targets(&pool).await, Vec::<String>::new());
+    assert_eq!(fund_price_targets(&pool).await, Vec::<String>::new());
     assert_eq!(stock_price_targets_limited(&worker).await, ["99999"]);
     assert_eq!(fund_price_targets_limited(&worker).await, ["99999999"]);
     let fund_write_access: bool = db::query_scalar(
@@ -855,8 +860,14 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         .unwrap(),
         1
     );
-    assert!(stock_price_targets_as(&pool, user_id).await.is_empty());
-    assert!(fund_price_targets_as(&pool, user_id).await.is_empty());
+    assert_eq!(
+        stock_price_targets_as(&pool, user_id).await,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        fund_price_targets_as(&pool, user_id).await,
+        Vec::<String>::new()
+    );
     // 共有表の読み書きは app_worker・旧 postgres のどちらの接続でも限定経路で動く。
     db::query(
         "INSERT INTO stock (date, code, name, market_category) VALUES (CURRENT_DATE, '9999', '架空の銘柄', 'プライム')",
@@ -866,12 +877,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
     .await
     .unwrap();
     let mut dividend_codes = Vec::new();
-    for db_pool in [&pool, &worker] {
-        let dividend_code = if std::ptr::eq(db_pool, &pool) {
-            "9998"
-        } else {
-            "9997"
-        };
+    for (db_pool, dividend_code) in [(&pool, "9998"), (&worker, "9997")] {
         dividend_codes.push(dividend_code);
         let found = stock::search(db_pool, "9999")
             .await
@@ -1050,6 +1056,7 @@ async fn count_in_tx(tx: &mut db::Tx, sql: &str) -> i64 {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn balance_views_and_user_policies_isolate_rows_for_app_restricted() {
     let (pool, worker, _admin, _node) = owner_pool().await;
 
@@ -1179,14 +1186,22 @@ async fn balance_views_and_user_policies_isolate_rows_for_app_restricted() {
 
     let assets = backend::services::domain::search::search::<
         backend::services::asset_balance::AssetBalanceDomain,
-    >(&worker, user_a, Default::default())
+    >(
+        &worker,
+        user_a,
+        backend::models::asset_balance::AssetBalanceSearchQueryParams::default(),
+    )
     .await
     .expect("app_worker から保有銘柄一覧を読める");
     assert_eq!(assets.total, 2);
     assert!(assets.data.iter().all(|row| row.user_id == user_a));
     let funds = backend::services::domain::search::search::<
         backend::services::fund_balance::FundBalanceDomain,
-    >(&worker, user_a, Default::default())
+    >(
+        &worker,
+        user_a,
+        backend::models::fund_balance::FundBalanceSearchQueryParams::default(),
+    )
     .await
     .expect("app_worker から投信の保有一覧を読める");
     assert_eq!(funds.total, 1);
@@ -1283,6 +1298,7 @@ fn grant_count(counts: &[(String, i64, i64, i64, i64)], role: &str) -> (i64, i64
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn default_privilege_grants_counts_roles_present_and_missing() {
     let node = Postgres::default()
         .with_tag("17-alpine")
@@ -1437,6 +1453,7 @@ async fn leftover_function_grants(pool: &Db) -> Vec<(String, i64, i64, i64, Stri
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn leftover_function_grants_distinguishes_extension_functions() {
     let node = Postgres::default()
         .with_tag("17-alpine")
@@ -1572,6 +1589,7 @@ async fn leftover_function_grants_distinguishes_extension_functions() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn supabase_roles_revoked_including_future_objects() {
     async fn has_table_privilege(pool: &Db, role: &str, object: &str, privilege: &str) -> bool {
         db::query_scalar::<bool>(
@@ -1956,6 +1974,7 @@ fn db_stats_scans(line: &str) -> Vec<i64> {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn db_stats_monitor_counts_reports_null_and_index_scans() {
     let node = Postgres::default()
         .with_tag("17-alpine")

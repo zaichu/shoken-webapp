@@ -1,4 +1,7 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "結合テストの補助関数は、失敗したらその場でテストを落とす"
+)]
 
 use backend::services::csv::pipeline::CsvImport;
 use backend::{
@@ -21,6 +24,7 @@ mod common;
 use common::*;
 
 #[tokio::test]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn service_coverage_all_domains() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -748,6 +752,7 @@ async fn mutualfund_bulk_create_keeps_duplicate_rows_in_same_batch() {
 /// 同じ行を bulk_create で取り込むと 0 件挿入になる(式が1文字でも違うと別物と見なされ二重に入る)
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -950,6 +955,7 @@ async fn nullable_scalar_optional_flattens_sql_null() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn search_facets_group_by_domain_fields() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -1618,7 +1624,7 @@ async fn dividend_old_worker_collapses_pipe_collision_new_worker_recovers() {
     let res = dividend_svc::bulk_create(
         &pool,
         user_id,
-        &[content_a, content_b],
+        &[content_a.clone(), content_b.clone()],
         RowLimit::new(i64::MAX),
     )
     .await
@@ -1641,14 +1647,10 @@ async fn dividend_old_worker_collapses_pipe_collision_new_worker_recovers() {
     assert!(names.contains(&"A|B"), "内容Bが回復される: {names:?}");
 
     // さらに同じ [A, B] を新Workerで再取込しても増えない
-    let mut content_a2 = make_dividend_item("1234|A");
-    content_a2.security_name = "B".to_string();
-    let mut content_b2 = make_dividend_item("1234");
-    content_b2.security_name = "A|B".to_string();
     let res2 = dividend_svc::bulk_create(
         &pool,
         user_id,
-        &[content_a2, content_b2],
+        &[content_a, content_b],
         RowLimit::new(i64::MAX),
     )
     .await

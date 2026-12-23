@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use backend::{
     db::{self, Bind},
     services::jquants::JQuantsClient,

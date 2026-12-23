@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
 use axum::{
     body::Body,
     http::{Method, Request, StatusCode},
@@ -106,7 +104,10 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[allow(clippy::literal_string_with_formatting_args)]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "axum のルート定義の {id} を文字列で書く"
+)]
 async fn deleting_current_device_clears_session_cookie() {
     use axum::{
         Router,
@@ -420,6 +421,7 @@ async fn session_rotation_skips_locked_expired_sessions() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn account_delete_confirmation_http_lifecycle() {
     let (pool, _node) = start_test_pool().await;
     let info = GoogleUserInfo {
@@ -546,6 +548,7 @@ async fn account_delete_confirmation_http_lifecycle() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
 async fn account_delete_with_invalid_session_returns_unauthorized() {
     let (pool, _node) = start_test_pool().await;
     let info = GoogleUserInfo {
