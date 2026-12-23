@@ -1,4 +1,6 @@
 use super::*;
+use crate::api::dto::PaginatedSearchResponse;
+use crate::testing;
 use serde_json::json;
 
 fn dividend(fields: &serde_json::Value) -> Dividend {
@@ -237,6 +239,41 @@ fn export_filenames_use_label_and_date() {
         ExportKind::Transaction.filename("2026-01-02"),
         "transactions_2026-01-02.csv"
     );
+}
+
+#[test]
+fn export_checks_total_and_ids_across_pages() {
+    let first = dividend(&json!({}));
+    let second = dividend(&json!({"id": "550e8400-e29b-41d4-a716-446655440002"}));
+    let collect = |initial_total, last: &Dividend, limit| {
+        testing::block_on(pagination::collect_list_pages(1, limit, |page| {
+            let (row, total) = if page == 1 {
+                (&first, initial_total)
+            } else {
+                (last, 2)
+            };
+            std::future::ready(Ok(PaginatedSearchResponse {
+                data: vec![row.clone()],
+                total,
+                page: i64::try_from(page).unwrap(),
+                per_page: 1,
+                summary: None::<()>,
+                facets: None,
+            }))
+        }))
+        .unwrap()
+    };
+    let export = |total, last, limit| super::rows_of(collect(total, last, limit), |row| &row.id);
+    assert!(matches!(
+        export(3, &second, 2),
+        Err(ExportError::Inconsistent)
+    ));
+    assert!(matches!(
+        export(2, &first, 2),
+        Err(ExportError::Inconsistent)
+    ));
+    assert_eq!(export(2, &second, 2).unwrap().len(), 2);
+    assert!(matches!(export(2, &second, 1), Err(ExportError::Truncated)));
 }
 
 #[test]

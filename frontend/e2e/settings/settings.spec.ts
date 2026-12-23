@@ -294,3 +294,48 @@ test('配当金のCSVエクスポートがダウンロードされ内容に個�
   expect(content).toContain('架空自動車');
   expect(content).not.toContain('test@example.com');
 });
+
+test('配当金の取得中に先頭へ追加された場合は全ページを取り直してCSVに保存する', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  const rows = Array.from({ length: 1002 }, (_, index) => ({
+    ...DIVIDEND,
+    id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+    security_name: `架空商事${index}`,
+  }));
+  const pages: number[] = [];
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const current = Number(params.get('page'));
+    const size = Number(params.get('per_page'));
+    const list = pages.length === 0 ? rows.slice(1) : rows;
+    pages.push(current);
+    const data = list.slice((current - 1) * size, current * size);
+    return route.fulfill(
+      json(paginated(data, { page: current, per_page: size, total: list.length })),
+    );
+  });
+  await page.goto('/settings');
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByTestId('export-dividends').click();
+  const download = await downloadPromise;
+  const content = await fs.readFile(await download.path(), 'utf8');
+  const names = content.trim().split('\n').slice(1).map((line) => line.split(',')[4]);
+  expect(names.sort()).toEqual(rows.map((row) => row.security_name).sort());
+  expect(pages).toEqual([1, 2, 1, 2]);
+});
+
+test('再取得後も配当金のIDが重複したら理由を表示して保存しない', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  let requests = 0;
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
+    requests++;
+    return route.fulfill(json(paginated([DIVIDEND, DIVIDEND])));
+  });
+  await page.goto('/settings');
+  await page.getByTestId('export-dividends').click();
+  await expect(page.locator('#data')).toContainText(/取得中.*変更/);
+  expect(requests).toBe(2);
+  expect(downloads).toBe(0);
+});

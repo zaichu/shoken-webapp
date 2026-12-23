@@ -742,6 +742,8 @@ pub const EXPORT_ASSET_BALANCE: &str = "資産管理";
 pub const EXPORT_TRANSACTIONS: &str = "売買履歴";
 /// CSV エクスポート: 件数超過の失敗文
 pub const EXPORT_TRUNCATED: &str = "件数が上限を超えたため、全件を取得できませんでした";
+pub const EXPORT_INCONSISTENT: &str =
+    "取得中に明細が変更されました。もう一度エクスポートしてください";
 
 /// CSV エクスポートの保存完了文(「◯◯ を保存しました」)
 pub fn settings_export_saved(filename: &str) -> String {

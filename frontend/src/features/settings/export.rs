@@ -13,16 +13,18 @@ use crate::support::pagination;
 use crate::support::pagination::ListPage;
 use crate::ui::labels;
 use rust_decimal::{Decimal, RoundingStrategy};
+use shared::value::RecordId;
+use std::collections::HashSet;
 
 // 一覧表示のページ上限より大きく取り、保存上限の変更にも耐える。
 // これを超えるデータ量は truncated としてエラーにする
 const EXPORT_MAX_PAGES: usize = 1_000;
 
-/// エクスポートの失敗。API 由来はその案内文、件数超過は専用の文で出す
 #[derive(Debug)]
 pub(crate) enum ExportError {
     Api(ApiError),
     Truncated,
+    Inconsistent,
 }
 
 impl ExportError {
@@ -30,6 +32,7 @@ impl ExportError {
         match self {
             Self::Api(error) => error.user_message(),
             Self::Truncated => labels::EXPORT_TRUNCATED.to_string(),
+            Self::Inconsistent => labels::EXPORT_INCONSISTENT.to_string(),
         }
     }
 }
@@ -71,30 +74,49 @@ impl ExportKind {
     }
 }
 
-// 取得上限に達したときは一部だけの CSV を成功扱いにしない
-fn rows_of<T, S>(result: ListPage<T, S>) -> Result<Vec<T>, ExportError> {
+fn rows_of<T, S>(result: ListPage<T, S>, id: fn(&T) -> &RecordId) -> Result<Vec<T>, ExportError> {
     if result.truncated {
-        Err(ExportError::Truncated)
-    } else {
-        Ok(result.rows)
+        return Err(ExportError::Truncated);
     }
+    let mut ids = HashSet::new();
+    if result.total_changed
+        || result.total.is_some_and(|total| total != result.rows.len())
+        || result.rows.iter().any(|row| !ids.insert(id(row)))
+    {
+        return Err(ExportError::Inconsistent);
+    }
+    Ok(result.rows)
 }
 
 /// 一覧 API を全ページ取って CSV 化する。ファイル名の日付はローカル日付
 pub(crate) async fn fetch_csv(kind: ExportKind) -> Result<(String, String), ExportError> {
-    let content = match kind {
-        ExportKind::Dividend => dividends_csv(&rows_of(
-            pagination::fetch_all_pages_with::<Dividend>(EXPORT_MAX_PAGES).await?,
-        )?),
-        ExportKind::AssetBalance => asset_balances_csv(&rows_of(
-            pagination::fetch_all_pages_with::<AssetBalance>(EXPORT_MAX_PAGES).await?,
-        )?),
-        ExportKind::Transaction => transactions_csv(
-            &rows_of(pagination::fetch_all_pages_with::<DomesticStock>(EXPORT_MAX_PAGES).await?)?,
-            &rows_of(pagination::fetch_all_pages_with::<Mutualfund>(EXPORT_MAX_PAGES).await?)?,
-        ),
+    let content = match fetch_content(kind).await {
+        Err(ExportError::Inconsistent) => fetch_content(kind).await?,
+        result => result?,
     };
     Ok((kind.filename(&today()), content))
+}
+
+async fn fetch_rows<E: pagination::ListEndpoint>(
+    id: fn(&E::Row) -> &RecordId,
+) -> Result<Vec<E::Row>, ExportError> {
+    rows_of(
+        pagination::fetch_all_pages_with::<E>(EXPORT_MAX_PAGES).await?,
+        id,
+    )
+}
+
+async fn fetch_content(kind: ExportKind) -> Result<String, ExportError> {
+    Ok(match kind {
+        ExportKind::Dividend => dividends_csv(&fetch_rows::<Dividend>(|row| &row.id).await?),
+        ExportKind::AssetBalance => {
+            asset_balances_csv(&fetch_rows::<AssetBalance>(|row| &row.id).await?)
+        }
+        ExportKind::Transaction => transactions_csv(
+            &fetch_rows::<DomesticStock>(|row| &row.id).await?,
+            &fetch_rows::<Mutualfund>(|row| &row.id).await?,
+        ),
+    })
 }
 
 #[cfg(target_arch = "wasm32")]
