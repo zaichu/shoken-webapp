@@ -131,7 +131,6 @@ impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         // 見出し行「投資信託種別,...」を表紙行と認識して前後の説明行を読み飛ばす
-        skip_header_rows: 0,
         exclude_row_fn: Some(is_fund_summary_row),
         header_marker: Some("投資信託種別"),
         restore_pre_header_heading: false,

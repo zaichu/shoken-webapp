@@ -148,7 +148,6 @@ impl Domain for MutualfundDomain {
 impl CsvImport for MutualfundDomain {
     type Row = CreateMutualfundRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
         restore_pre_header_heading: false,

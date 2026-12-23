@@ -114,7 +114,6 @@ fn bulk_entries(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<bul
 impl CsvImport for AssetBalanceDomain {
     type Row = CreateAssetBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         // 前置き行数は口座数で変わるため、「銘柄コード」で始まる見出し行を探す。
         // 「■口座名」見出し・「口座合計」区切り・口座ごとの見出し繰り返しも
@@ -406,7 +405,6 @@ mod tests {
         let table = pipeline::parse_csv_with_config(
             format!("{HEADER}\n{row}\n{ACCOUNT_SUMMARY_ROW}\n").as_bytes(),
             &CsvParserConfig {
-                skip_header_rows: 0,
                 exclude_row_fn: None,
                 header_marker: None,
                 restore_pre_header_heading: false,

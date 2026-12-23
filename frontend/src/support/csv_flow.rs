@@ -89,8 +89,6 @@ fn chunk_form_data(chunk: &web_sys::Blob, filename: &str) -> Result<web_sys::For
 /// 余裕を持った値(wrangler dev 実測で parse+transform は約 4µs/行)
 const CSV_CHUNK_ROWS: usize = 500;
 
-/// CSV の分割送信指定。`header_lines` は backend の
-/// `CsvParserConfig::skip_header_rows` + ヘッダ行の合計に一致させる
 #[derive(Clone, Copy)]
 pub struct CsvChunking {
     /// 各チャンクの先頭に付ける前置行数(前置きスキップ行 + ヘッダ行)
