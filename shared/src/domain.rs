@@ -18,6 +18,10 @@ mod date_serde {
     const ISO_DATE: &[time::format_description::FormatItem<'static>] =
         time::macros::format_description!("[year]-[month padding:none]-[day padding:none]");
 
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde の with が &T を受け取る形を求める"
+    )]
     pub fn serialize<S>(date: &Date, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -34,8 +38,13 @@ mod date_serde {
     }
 
     pub mod option {
-        use super::*;
+        use super::{Date, Deserialize, Deserializer, ISO_DATE, Serializer};
 
+        #[expect(
+            clippy::ref_option,
+            clippy::trivially_copy_pass_by_ref,
+            reason = "serde の with が &Option<T> を受け取る形を求める"
+        )]
         pub fn serialize<S>(date: &Option<Date>, serializer: S) -> Result<S::Ok, S::Error>
         where
             S: Serializer,

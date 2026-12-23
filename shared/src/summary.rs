@@ -37,6 +37,13 @@ pub trait DomesticDailyRow {
 }
 
 impl DomesticDailyRow for DomesticStock {
+    #[cfg_attr(
+        not(feature = "typed"),
+        expect(
+            clippy::implicit_clone,
+            reason = "typed では trade_date が Date になるため、どちらの型でも文字列にできる to_string で書く"
+        )
+    )]
     fn daily_key(&self) -> String {
         self.trade_date.to_string()
     }
@@ -137,6 +144,9 @@ pub fn mutualfund_totals(rows: &[Mutualfund]) -> MutualfundSummary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::value::RecordId;
+    #[cfg(feature = "typed")]
+    use crate::value::UserId;
     use rust_decimal_macros::dec;
     #[cfg(feature = "typed")]
     use time::{Date, Month, OffsetDateTime};
@@ -149,9 +159,9 @@ mod tests {
 
     fn domestic(date: &str, account: &str, pnl: Decimal, taxes: Decimal) -> DomesticStock {
         DomesticStock {
-            id: Default::default(),
+            id: RecordId::default(),
             #[cfg(feature = "typed")]
-            user_id: Default::default(),
+            user_id: UserId::default(),
             trade_date: {
                 #[cfg(feature = "typed")]
                 {
@@ -239,9 +249,9 @@ mod tests {
 
     fn dividend(before_tax: Decimal, taxes: Decimal) -> Dividend {
         Dividend {
-            id: Default::default(),
+            id: RecordId::default(),
             #[cfg(feature = "typed")]
-            user_id: Default::default(),
+            user_id: UserId::default(),
             settlement_date: {
                 #[cfg(feature = "typed")]
                 {
@@ -276,9 +286,9 @@ mod tests {
 
     fn mutualfund(pnl: Decimal, taxes: Decimal) -> Mutualfund {
         Mutualfund {
-            id: Default::default(),
+            id: RecordId::default(),
             #[cfg(feature = "typed")]
-            user_id: Default::default(),
+            user_id: UserId::default(),
             trade_date: {
                 #[cfg(feature = "typed")]
                 {

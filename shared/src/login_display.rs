@@ -192,10 +192,8 @@ fn truncate_with_ellipsis(value: &str, max_chars: usize) -> String {
 }
 
 fn mapped_label(table: &[(&str, &str)], value: &str) -> String {
-    match lookup(table, &value.to_lowercase()) {
-        Some(name) => name.to_string(),
-        None => capitalize_first(value.trim()),
-    }
+    lookup(table, &value.to_lowercase())
+        .map_or_else(|| capitalize_first(value.trim()), String::from)
 }
 
 #[must_use]
@@ -270,10 +268,10 @@ pub fn format_agent_with_unknown_label(
     unknown_browser: &str,
 ) -> String {
     if present(browser).is_some_and(is_raw_user_agent) {
-        return match os_for_unknown_browser(os) {
-            Some(os_label) => format!("{unknown_browser}({os_label})"),
-            None => unknown_browser.to_string(),
-        };
+        return os_for_unknown_browser(os).map_or_else(
+            || unknown_browser.to_string(),
+            |os_label| format!("{unknown_browser}({os_label})"),
+        );
     }
     // 旧記録では OS 側に生の User-Agent が入っていることがある。そのまま
     // 出すと1行だけ生文字列が並ぶため、既知の OS 名だけ抜き出して
