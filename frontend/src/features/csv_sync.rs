@@ -212,6 +212,10 @@ pub(crate) enum KindStatus {
         result: crate::api::dto::CsvUploadResponse,
         fetched_at: String,
     },
+    PartialFailure {
+        errors: Vec<shared::csv_import::CsvRowError>,
+        inserted: Option<usize>,
+    },
     Skipped {
         reason: SkipReason,
     },
@@ -293,6 +297,8 @@ impl SyncState {
                 .collect();
         }
         self.running = true;
+        self.finished = false;
+        self.import.imported.clear();
         // 中止の案内は最新取得の開始でしか下りないため、行からの取り込みでも下ろす
         if self.notice == Some(SyncNotice::Cancelled) {
             self.notice = None;
@@ -455,6 +461,7 @@ impl CsvSyncStore {
         if self.running() || self.deleting(&[kind]) {
             return;
         }
+        self.epoch.update(|epoch| *epoch += 1);
         self.state.update(|state| {
             state.prepare_file_import();
             state.targets = vec![kind];
@@ -582,19 +589,20 @@ impl CsvSyncStore {
         self.state.update(|state| state.set_kind(kind, status));
     }
 
-    pub(crate) fn settle_imported_with_stats(&self) {
-        if !self.state.with_untracked(|state| {
-            state
-                .kinds
-                .iter()
-                .any(|(_, status)| matches!(status, KindStatus::Imported { .. }))
-        }) {
+    pub(crate) fn epoch(&self) -> u64 {
+        self.epoch.get_untracked()
+    }
+
+    pub(crate) fn settle_imported_with_stats(&self, epoch: u64) {
+        if self.epoch() != epoch || self.state.with_untracked(|state| state.running) {
             return;
         }
         self.state.update(|state| {
             for (_, status) in &mut state.kinds {
-                if matches!(status, KindStatus::Imported { .. }) {
-                    *status = KindStatus::Waiting;
+                match status {
+                    KindStatus::Imported { .. } => *status = KindStatus::Waiting,
+                    KindStatus::PartialFailure { inserted, .. } => *inserted = None,
+                    _ => {}
                 }
             }
         });

@@ -203,6 +203,7 @@ fn stats_refresh_settles_only_imported_statuses() {
     owner.with(|| {
         let store = CsvSyncStore::new();
         let mut state = SyncState::initial();
+        state.running = false;
         state.set_kind(
             CsvKind::AssetBalance,
             KindStatus::Imported {
@@ -222,7 +223,15 @@ fn stats_refresh_settles_only_imported_statuses() {
         );
         store.state.set(state);
 
-        store.settle_imported_with_stats();
+        let previous = store.epoch();
+        store.epoch.update(|epoch| *epoch += 1);
+        store.settle_imported_with_stats(previous);
+        assert!(matches!(
+            store.state().kinds[CsvKind::AssetBalance.index()].1,
+            KindStatus::Imported { .. }
+        ));
+
+        store.settle_imported_with_stats(store.epoch());
 
         let state = store.state();
         assert_eq!(
@@ -364,6 +373,34 @@ fn terminal_events_stop_running() {
         state.apply(event);
         assert!(!state.running);
         assert_eq!(state.notice, Some(notice));
+    }
+}
+
+#[test]
+fn consecutive_file_imports_keep_row_status_but_reset_run_progress() {
+    let mut state = SyncState::default();
+    for kind in [CsvKind::Dividend, CsvKind::Dividend, CsvKind::MutualFund] {
+        let previous = state.kinds.clone();
+        state.prepare_file_import();
+        assert_eq!(state.import.imported, Vec::<CsvKind>::new());
+        assert!(!state.finished);
+        if !previous.is_empty() {
+            assert_eq!(state.kinds, previous);
+        }
+        state.import.imported.push(kind);
+        state.set_kind(
+            kind,
+            KindStatus::Imported {
+                result: crate::api::dto::CsvUploadResponse {
+                    inserted: 1,
+                    skipped: 0,
+                    errors: vec![],
+                },
+                fetched_at: String::new(),
+            },
+        );
+        state.running = false;
+        state.finished = true;
     }
 }
 

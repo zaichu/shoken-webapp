@@ -184,30 +184,6 @@ fn CsvKindRow(
     let file_input = NodeRef::<html::Input>::new();
     let input_id = format!("csv-file-input-{}", kind.key());
 
-    // 取り込みが終わったら件数を取り直す。確認待ちは回答まで待つ
-    let sync_kind = kind;
-    let live_status = Memo::new(move |_| {
-        csv_sync
-            .state()
-            .kinds
-            .iter()
-            .find(|(candidate, _)| *candidate == sync_kind)
-            .map(|(_, status)| status.clone())
-    });
-    let was_importing = RwSignal::new(false);
-    Effect::new(move |_| match live_status.get() {
-        Some(KindStatus::Importing | KindStatus::Confirming) => {
-            was_importing.set(true);
-        }
-        Some(
-            KindStatus::Imported { .. } | KindStatus::Skipped { .. } | KindStatus::Failed { .. },
-        ) if was_importing.get_untracked() => {
-            was_importing.set(false);
-            on_stats_changed.run(());
-        }
-        _ => {}
-    });
-
     let focus_trigger = move || {
         if let Some(trigger) = menu_trigger.get_untracked() {
             let _ = trigger.focus();
@@ -487,6 +463,19 @@ fn compute_status(
                     has_error_detail: false,
                     error_detail: String::new(),
                     key: "confirming",
+                };
+            }
+            KindStatus::PartialFailure { errors, .. } => {
+                return CsvRowStatus {
+                    text: labels::csv_manage_status_partial_failure(errors.len()),
+                    class: "text-negative-vivid".to_string(),
+                    has_error_detail: true,
+                    error_detail: errors
+                        .iter()
+                        .map(|error| labels::csv_row_error(error.row, &error.message))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    key: "failed",
                 };
             }
             KindStatus::Failed { reason } => {
