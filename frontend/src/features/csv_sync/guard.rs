@@ -9,7 +9,6 @@ use crate::support::csv_flow;
 /// 必須列は backend の変換が要求する列のうち、その種類の CSV を見分ける核
 struct KindSpec {
     /// 先頭10レコード以内でこの文字で始まるフィールドを持つ行を見出しとする。
-    /// None なら先頭レコードが見出し(backend の skip_header_rows=0・marker なしと同じ)
     marker: Option<&'static str>,
     required: &'static [&'static str],
 }

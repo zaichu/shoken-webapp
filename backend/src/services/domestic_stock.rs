@@ -139,7 +139,6 @@ impl Domain for DomesticStockDomain {
 impl CsvImport for DomesticStockDomain {
     type Row = CreateDomesticStockRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
         restore_pre_header_heading: false,

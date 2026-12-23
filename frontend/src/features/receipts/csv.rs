@@ -1,7 +1,6 @@
 use crate::features::receipts::ReceiptsTab;
 use crate::support::csv_flow::CsvChunking;
 
-// backend の各 receipts 系 CsvParserConfig は skip_header_rows=0(先頭行がヘッダ)
 const CSV_CHUNKING: CsvChunking = CsvChunking {
     header_lines: 1,
     import_chunked: true,

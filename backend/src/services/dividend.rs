@@ -119,7 +119,6 @@ impl Domain for DividendDomain {
 impl CsvImport for DividendDomain {
     type Row = CreateDividendRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         // 証券会社の新形式は表題行が先頭に付くため、見出しは列名で検出する
         header_marker: Some(csv_columns::PAYMENT_DATE),

@@ -26,9 +26,8 @@ impl CsvTable {
 
 #[derive(Clone, Copy)]
 pub struct CsvParserConfig {
-    pub skip_header_rows: usize,
     pub exclude_row_fn: Option<fn(&CsvRowView<'_>) -> bool>,
-    /// 設定時は skip_header_rows より優先し、この文字で始まる列を持つ最初の行を見出しとする
+    /// この文字で始まる列を持つ最初の行を見出しとする
     pub header_marker: Option<&'static str>,
     /// header_marker で切り捨てた前置きの「■○○口座」見出しを見出し直後に戻すか（保有銘柄のみ）
     pub restore_pre_header_heading: bool,
@@ -57,7 +56,7 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
             Some(offset) => std::borrow::Cow::Borrowed(&content[offset..]),
             None => return Err(CsvError::HeaderNotFound(marker).into()),
         },
-        None => std::borrow::Cow::Borrowed(strip_header_rows(&content, config.skip_header_rows)),
+        None => std::borrow::Cow::Borrowed(&content),
     };
     let mut reader = csv::ReaderBuilder::new()
         .flexible(true)
@@ -114,17 +113,6 @@ fn check_cell_len(field: &str) -> Result<(), ApiError> {
         return Err(CsvError::CellTooLong(config::MAX_CSV_CELL_CHARS).into());
     }
     Ok(())
-}
-
-fn strip_header_rows(content: &str, skip_header_rows: usize) -> &str {
-    let mut start = 0;
-    for _ in 0..skip_header_rows {
-        match content[start..].find('\n') {
-            Some(pos) => start += pos + 1,
-            None => return "",
-        }
-    }
-    &content[start..]
 }
 
 /// 先頭 MAX_HEADER_SCAN_LINES 行のうち、marker で始まる列を含む最初の行の開始位置を返す
@@ -341,7 +329,6 @@ mod tests {
     use shared::csv_columns;
 
     const BASIC_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
         restore_pre_header_heading: false,
@@ -389,14 +376,8 @@ mod tests {
 
     #[test]
     fn test_parse_csv_with_config() {
-        let table = parse_csv_with_config(
-            b"meta\nname,amount\nfoo,100\nbar\n,\n",
-            &CsvParserConfig {
-                skip_header_rows: 1,
-                ..BASIC_CONFIG
-            },
-        )
-        .unwrap();
+        let table =
+            parse_csv_with_config(b"name,amount\nfoo,100\nbar\n,\n", &BASIC_CONFIG).unwrap();
         let rows = collect(&table);
 
         assert_eq!(rows.len(), 2);
@@ -583,7 +564,6 @@ mod tests {
     proptest::proptest! {
         #[test]
         fn prop_parse_csv_with_config_matches_reference(
-            skip_header_rows in 0usize..3usize,
             headers in proptest::collection::hash_set("[a-z]{1,8}", 1..5usize),
             cells in proptest::collection::vec(
                 proptest::collection::vec("[a-zA-Z0-9 ]{0,12}", 0..7usize),
@@ -591,22 +571,13 @@ mod tests {
             ),
         ) {
             let headers: Vec<String> = headers.into_iter().collect();
-            let mut lines: Vec<String> = (0..skip_header_rows)
-                .map(|i| format!("meta{i}"))
-                .collect();
-            lines.push(headers.join(","));
+            let mut lines = vec![headers.join(",")];
             for row in &cells {
                 lines.push(row.join(","));
             }
             let csv = lines.join("\n");
 
-            let config = CsvParserConfig {
-                skip_header_rows,
-                exclude_row_fn: None,
-                header_marker: None,
-                restore_pre_header_heading: false,
-            };
-            let table = parse_csv_with_config(csv.as_bytes(), &config).unwrap();
+            let table = parse_csv_with_config(csv.as_bytes(), &BASIC_CONFIG).unwrap();
 
             let expected: Vec<&Vec<String>> = cells
                 .iter()
@@ -662,7 +633,6 @@ mod tests {
     }
 
     const KEY_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
         restore_pre_header_heading: false,
@@ -699,7 +669,6 @@ mod tests {
     }
 
     const PREVIEW_TEST_CONFIG: CsvParserConfig = CsvParserConfig {
-        skip_header_rows: 0,
         exclude_row_fn: None,
         header_marker: None,
         restore_pre_header_heading: false,

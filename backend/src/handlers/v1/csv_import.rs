@@ -95,7 +95,6 @@ mod tests {
     impl CsvImport for TestCsvImport {
         type Row = String;
         const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
-            skip_header_rows: 0,
             exclude_row_fn: None,
             header_marker: None,
             restore_pre_header_heading: false,
