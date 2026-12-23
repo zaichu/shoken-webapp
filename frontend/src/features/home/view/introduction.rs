@@ -4,10 +4,6 @@ use crate::ui::login_prompt::GoogleLoginButton;
 use leptos::prelude::*;
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub(super) fn HomeIntroduction() -> impl IntoView {
     let theme = settings::use_settings().theme;
     let dark_media = move || match theme.get() {
@@ -23,6 +19,87 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
 
     view! {
         <div class="home-introduction">
+            <IntroHero dark_media dark_mobile_media />
+            <div class="intro-container intro-features">
+                <IntroFeature
+                    title=labels::INTRO_HOLDINGS_TITLE
+                    description=labels::INTRO_HOLDINGS_DESCRIPTION
+                >
+                    <picture class="contents">
+                        <source media=dark_media srcset="/images/login/holdings-dark.png" />
+                        <img
+                            src="/images/login/holdings.png"
+                            width="390"
+                            height="270"
+                            alt=labels::INTRO_HOLDINGS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
+                </IntroFeature>
+                <IntroFeature
+                    title=labels::INTRO_TRANSACTIONS_TITLE
+                    description=labels::INTRO_TRANSACTIONS_DESCRIPTION
+                >
+                    <picture class="contents">
+                        <source media=dark_media srcset="/images/login/transactions-dark.png" />
+                        <img
+                            src="/images/login/transactions.png"
+                            width="390"
+                            height="254"
+                            alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
+                </IntroFeature>
+                <IntroFeature
+                    title=labels::INTRO_DIVIDENDS_TITLE
+                    description=labels::INTRO_DIVIDENDS_DESCRIPTION
+                >
+                    <picture>
+                        <source
+                            media=dark_mobile_media
+                            srcset="/images/login/dividends-mobile-dark.png"
+                            width="366"
+                            height="464"
+                        />
+                        <source
+                            media=dark_media
+                            srcset="/images/login/dividends-desktop-dark.png"
+                            width="796"
+                            height="451"
+                        />
+                        <source
+                            media="(max-width: 760px)"
+                            srcset="/images/login/dividends-mobile.png"
+                            width="366"
+                            height="464"
+                        />
+                        <img
+                            src="/images/login/dividends-desktop.png"
+                            width="796"
+                            height="451"
+                            alt=labels::INTRO_DIVIDENDS_IMAGE_ALT
+                            loading="lazy"
+                        />
+                    </picture>
+                </IntroFeature>
+            </div>
+            <footer class="intro-bottom-cta">
+                <div class="intro-container intro-bottom-cta-content">
+                    <strong>{labels::APP_NAME}</strong>
+                    <GoogleLoginButton />
+                </div>
+            </footer>
+        </div>
+    }
+}
+
+#[component]
+fn IntroHero(
+    dark_media: impl Fn() -> &'static str + Send + 'static,
+    dark_mobile_media: impl Fn() -> &'static str + Send + 'static,
+) -> impl IntoView {
+    view! {
         <header class="intro-hero">
             <div class="intro-container intro-hero-content">
                 <a class="intro-brand" href="/" aria-label=labels::page_frame_top_label()>
@@ -70,85 +147,23 @@ pub(super) fn HomeIntroduction() -> impl IntoView {
                 </div>
             </div>
         </header>
-        <div class="intro-container intro-features">
-            <section class="intro-feature">
-                <div class="intro-feature-copy">
-                    <h2>{labels::INTRO_HOLDINGS_TITLE}</h2>
-                    <p>{labels::INTRO_HOLDINGS_DESCRIPTION}</p>
-                </div>
-                <figure class="intro-feature-visual">
-                    <picture class="contents">
-                        <source media=dark_media srcset="/images/login/holdings-dark.png" />
-                        <img
-                            src="/images/login/holdings.png"
-                            width="390"
-                            height="270"
-                            alt=labels::INTRO_HOLDINGS_IMAGE_ALT
-                            loading="lazy"
-                        />
-                    </picture>
-                </figure>
-            </section>
-            <section class="intro-feature">
-                <div class="intro-feature-copy">
-                    <h2>{labels::INTRO_TRANSACTIONS_TITLE}</h2>
-                    <p>{labels::INTRO_TRANSACTIONS_DESCRIPTION}</p>
-                </div>
-                <figure class="intro-feature-visual">
-                    <picture class="contents">
-                        <source media=dark_media srcset="/images/login/transactions-dark.png" />
-                        <img
-                            src="/images/login/transactions.png"
-                            width="390"
-                            height="254"
-                            alt=labels::INTRO_TRANSACTIONS_IMAGE_ALT
-                            loading="lazy"
-                        />
-                    </picture>
-                </figure>
-            </section>
-            <section class="intro-feature">
-                <div class="intro-feature-copy">
-                    <h2>{labels::INTRO_DIVIDENDS_TITLE}</h2>
-                    <p>{labels::INTRO_DIVIDENDS_DESCRIPTION}</p>
-                </div>
-                <figure class="intro-feature-visual">
-                    <picture>
-                        <source
-                            media=dark_mobile_media
-                            srcset="/images/login/dividends-mobile-dark.png"
-                            width="366"
-                            height="464"
-                        />
-                        <source
-                            media=dark_media
-                            srcset="/images/login/dividends-desktop-dark.png"
-                            width="796"
-                            height="451"
-                        />
-                        <source
-                            media="(max-width: 760px)"
-                            srcset="/images/login/dividends-mobile.png"
-                            width="366"
-                            height="464"
-                        />
-                        <img
-                            src="/images/login/dividends-desktop.png"
-                            width="796"
-                            height="451"
-                            alt=labels::INTRO_DIVIDENDS_IMAGE_ALT
-                            loading="lazy"
-                        />
-                    </picture>
-                </figure>
-            </section>
-        </div>
-        <footer class="intro-bottom-cta">
-            <div class="intro-container intro-bottom-cta-content">
-                <strong>{labels::APP_NAME}</strong>
-                <GoogleLoginButton />
+    }
+}
+
+/// 機能の紹介1つ分の文章と枠。画像は子として受け取る
+#[component]
+fn IntroFeature(
+    title: &'static str,
+    description: &'static str,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <section class="intro-feature">
+            <div class="intro-feature-copy">
+                <h2>{title}</h2>
+                <p>{description}</p>
             </div>
-        </footer>
-        </div>
+            <figure class="intro-feature-visual">{children()}</figure>
+        </section>
     }
 }
