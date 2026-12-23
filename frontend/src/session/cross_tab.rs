@@ -4,7 +4,7 @@ use crate::session::pending_logout;
 use leptos::ev;
 use leptos::prelude::*;
 use rust_decimal::prelude::ToPrimitive;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 
@@ -23,15 +23,13 @@ pub(crate) fn now_ms() -> u64 {
 }
 
 thread_local! {
-    // None=未試行、Some(None)=構築不可、Some(Some)=利用中
-    static CHANNEL: RefCell<Option<Option<web_sys::BroadcastChannel>>> =
-        const { RefCell::new(None) };
+    // 構築できなかった結果(None)も覚え、2回目以降は作り直さない
+    static CHANNEL: OnceCell<Option<web_sys::BroadcastChannel>> = const { OnceCell::new() };
 }
 
 fn broadcast_channel() -> Option<web_sys::BroadcastChannel> {
     CHANNEL.with(|slot| {
-        slot.borrow_mut()
-            .get_or_insert_with(|| web_sys::BroadcastChannel::new(CHANNEL_NAME).ok())
+        slot.get_or_init(|| web_sys::BroadcastChannel::new(CHANNEL_NAME).ok())
             .clone()
     })
 }

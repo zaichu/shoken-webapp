@@ -2,42 +2,36 @@ use super::*;
 
 #[test]
 fn place_and_agent_match_shared_tables() {
-    let country = Some("JP".to_string());
-    let region = Some("Tokyo".to_string());
     assert_eq!(
-        format_place(&country, &region),
+        format_place(Some("JP"), Some("Tokyo")),
         shared::login_display::format_place(Some("JP"), Some("Tokyo"))
     );
-    assert_eq!(format_place(&country, &region), "東京都, 日本");
-    let browser = Some("chrome".to_string());
-    let os = Some("android".to_string());
+    assert_eq!(format_place(Some("JP"), Some("Tokyo")), "東京都, 日本");
     assert_eq!(
-        format_agent(&browser, &os),
+        format_agent(Some("chrome"), Some("android")),
         shared::login_display::format_agent(Some("chrome"), Some("android"))
     );
-    assert_eq!(format_agent(&browser, &os), "Chrome / Android");
+    assert_eq!(
+        format_agent(Some("chrome"), Some("android")),
+        "Chrome / Android"
+    );
 }
 
 #[test]
 fn unknown_values_pass_through_without_inventing() {
-    let country = Some("XX".to_string());
-    let region = Some("Atlantis".to_string());
-    assert_eq!(format_place(&country, &region), "Atlantis, XX");
-    assert_eq!(format_place(&None, &None), "—");
-    assert_eq!(format_agent(&None, &None), "—");
+    assert_eq!(format_place(Some("XX"), Some("Atlantis")), "Atlantis, XX");
+    assert_eq!(format_place(None, None), "—");
+    assert_eq!(format_agent(None, None), "—");
 }
 
 #[test]
 fn raw_user_agent_rounds_to_unknown_browser() {
-    let raw = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36".to_string();
+    let raw = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     assert_eq!(
-        format_agent(&Some(raw.clone()), &Some(raw.clone())),
+        format_agent(Some(raw), Some(raw)),
         "不明なブラウザ(Windows)"
     );
-    assert_eq!(
-        format_place(&Some("JP".to_string()), &Some("Tokyo".to_string())),
-        "東京都, 日本"
-    );
+    assert_eq!(format_place(Some("JP"), Some("Tokyo")), "東京都, 日本");
 }
 
 #[test]

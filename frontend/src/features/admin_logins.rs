@@ -506,8 +506,8 @@ fn LoginEntries(
                         </td>
                         <td><ResultBadge result=entry.result.clone() /></td>
                         <td><settings::AttentionCell result=entry.result /></td>
-                        <td>{settings::format_place(&entry.country, &entry.region)}</td>
-                        <td>{settings::format_agent(&entry.browser, &entry.os)}</td>
+                        <td>{settings::format_place(entry.country.as_deref(), entry.region.as_deref())}</td>
+                        <td>{settings::format_agent(entry.browser.as_deref(), entry.os.as_deref())}</td>
                     </tr>
                     }
                 }).collect_view()}</tbody>
@@ -524,8 +524,8 @@ fn LoginEntries(
                             {" "}
                             <settings::AttentionBadge result=entry.result.clone() />
                         }
-                        meta=move || format!("{} · {}", settings::format_datetime(&entry.occurred_at), settings::format_place(&entry.country, &entry.region))
-                        secondary=move || settings::format_agent(&entry.browser, &entry.os)
+                        meta=move || format!("{} · {}", settings::format_datetime(&entry.occurred_at), settings::format_place(entry.country.as_deref(), entry.region.as_deref()))
+                        secondary=move || settings::format_agent(entry.browser.as_deref(), entry.os.as_deref())
                     />
                 </li>
             }}).collect_view()}

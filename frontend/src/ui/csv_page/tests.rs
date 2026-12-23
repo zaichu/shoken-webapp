@@ -38,20 +38,20 @@ fn dated_status_key_marks_fresh_and_stale_by_kind() {
 fn compute_status_key_distinguishes_failure_unknown_and_never() {
     let failed = compute_status(
         CsvKind::Dividend,
-        &Some(KindStatus::Failed {
+        Some(&KindStatus::Failed {
             reason: "理由".to_string(),
         }),
-        &None,
+        None,
         true,
     );
     assert_eq!(failed.key, "failed");
     assert!(failed.has_error_detail);
 
-    let unknown = compute_status(CsvKind::Dividend, &None, &None, false);
+    let unknown = compute_status(CsvKind::Dividend, None, None, false);
     assert_eq!(unknown.key, "unknown");
     assert!(!unknown.has_error_detail);
 
-    let never = compute_status(CsvKind::Dividend, &None, &None, true);
+    let never = compute_status(CsvKind::Dividend, None, None, true);
     assert_eq!(never.key, "never");
     assert!(!never.has_error_detail);
 }

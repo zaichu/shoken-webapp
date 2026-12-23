@@ -145,7 +145,12 @@ fn CsvKindRow(
         has_error_detail,
         error_detail,
         key: status_key,
-    } = compute_status(kind, &sync_status, &latest_imported_at, count_ready);
+    } = compute_status(
+        kind,
+        sync_status.as_ref(),
+        latest_imported_at.as_deref(),
+        count_ready,
+    );
     let row_failed = status_key == "failed";
     let is_stale = status_key == "stale";
 
@@ -444,8 +449,8 @@ fn CsvKindRow(
 /// 5つ目の戻り値は `data-status` に出す意味的な状態(緑か黄かの分岐を確かめる用)
 fn compute_status(
     kind: CsvKind,
-    sync_status: &Option<KindStatus>,
-    latest_imported_at: &Option<String>,
+    sync_status: Option<&KindStatus>,
+    latest_imported_at: Option<&str>,
     count_ready: bool,
 ) -> CsvRowStatus {
     // 取得中・取り込み中の状態を最優先
