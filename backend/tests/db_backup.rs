@@ -320,7 +320,7 @@ fn decrypted_plaintext(encrypted: &Path, identity: &Path, workdir: &Workdir) -> 
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres containers"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
 async fn backup_roundtrip_keeps_all_table_counts() {
     require_pg_dump_17();
     let workdir = Workdir::new();
@@ -454,7 +454,7 @@ async fn backup_roundtrip_keeps_all_table_counts() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres containers"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
 async fn migration_role_runs_all_migrations_and_force_rls_is_verified_separately() {
     let node = Postgres::default().with_tag("17").start().await.unwrap();
     let port = node.get_host_port_ipv4(5432).await.unwrap();

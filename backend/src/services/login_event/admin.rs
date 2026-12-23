@@ -195,7 +195,7 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "requires Docker to run Postgres container"]
-    #[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+    #[expect(clippy::too_many_lines, reason = "一続きの確認を1つのテストで順に読めるようにする")]
     async fn lists_all_users_filters_sorts_paginates_and_records_viewer() {
         let (pool, _node) = crate::test_db::start_test_pool().await;
         let mut users = Vec::new();

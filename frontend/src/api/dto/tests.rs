@@ -331,11 +331,7 @@ fn optional_summary_and_facets() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-fn other_endpoints_deserialize_numbers() {
+fn dividends_deserialize_numbers() {
     let dividends: DividendListResponse = serde_json::from_str(
         r#"{
             "data": [{
@@ -361,7 +357,10 @@ fn other_endpoints_deserialize_numbers() {
     let row = dividends.data.first().expect("one row");
     assert_eq!(row.unit_price, dec!(30.0));
     assert_eq!(row.net_amount_received, dec!(2391));
+}
 
+#[test]
+fn mutual_funds_deserialize_numbers() {
     let funds: MutualfundListResponse = serde_json::from_str(
         r#"{
             "data": [{
@@ -389,7 +388,10 @@ fn other_endpoints_deserialize_numbers() {
     let fund = funds.data.first().expect("one row");
     assert_eq!(fund.exchange_rate, dec!(150.25));
     assert!(fund.dividends.is_none());
+}
 
+#[test]
+fn asset_balances_deserialize_numbers_and_summary() {
     let balances: AssetBalanceListResponse = serde_json::from_str(
         r#"{
             "data": [{
@@ -424,7 +426,10 @@ fn other_endpoints_deserialize_numbers() {
             .total_daily_change,
         dec!(100.25)
     );
+}
 
+#[test]
+fn stock_without_size_category_deserializes() {
     let stock: Stock = serde_json::from_str(
         r#"{
             "date": "2024-03-01",
@@ -438,7 +443,10 @@ fn other_endpoints_deserialize_numbers() {
     assert_eq!(stock.code, "9905");
     assert_eq!(stock.industry_category_33.as_deref(), Some("情報・通信業"));
     assert!(stock.size_category.is_none());
+}
 
+#[test]
+fn session_user_deserializes() {
     let user: SessionUser = serde_json::from_str(
         r#"{"id": "00000000-0000-0000-0000-000000000002", "email": "test@example.com", "name": "テストユーザー"}"#,
     )
