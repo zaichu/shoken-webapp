@@ -463,12 +463,7 @@ fn LoginHistoryCompactList(entries: Vec<LoginHistoryEntry>) -> impl IntoView {
 }
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn SectionDevices() -> impl IntoView {
-    let session = session::use_session();
     let devices = RwSignal::new(Option::<Result<Vec<DeviceEntry>, String>>::None);
     let load = move || {
         devices.set(None);
@@ -478,70 +473,9 @@ pub fn SectionDevices() -> impl IntoView {
             ));
         });
     };
-    Effect::new(move |_| {
-        load();
-    });
+    Effect::new(move |_| load());
     let pending_revoke = RwSignal::new(Option::<DeviceEntry>::None);
-    let revoke_failed = RwSignal::new(Option::<String>::None);
-    let revoke_running = RwSignal::new(false);
     let logout_confirm_open = RwSignal::new(false);
-    let logout_running = RwSignal::new(false);
-    let logout_failed = RwSignal::new(Option::<String>::None);
-
-    let revoke_loading = Memo::new(move |_| revoke_running.get());
-    let logout_loading = Memo::new(move |_| logout_running.get());
-
-    let start_revoke = move |entry: DeviceEntry| {
-        revoke_failed.set(None);
-        pending_revoke.set(Some(entry));
-    };
-    let cancel_revoke = move || {
-        if !revoke_running.get() {
-            pending_revoke.set(None);
-        }
-    };
-    let confirm_revoke = move || {
-        let Some(entry) = pending_revoke.get() else {
-            return;
-        };
-        let revoked_current = entry.is_current;
-        revoke_running.set(true);
-        revoke_failed.set(None);
-        leptos::task::spawn_local(async move {
-            let result = ApiClient::default_client()
-                .delete_empty(&format!("/api/v1/devices/{}", entry.id))
-                .await;
-            match result {
-                Ok(()) => {
-                    pending_revoke.set(None);
-                    if revoked_current {
-                        session.mark_unauthenticated();
-                    } else {
-                        load();
-                    }
-                }
-                Err(error) => revoke_failed.set(Some(error.user_message())),
-            }
-            revoke_running.set(false);
-        });
-    };
-    let confirm_logout_all = move || {
-        logout_running.set(true);
-        logout_failed.set(None);
-        leptos::task::spawn_local(async move {
-            let result = ApiClient::default_client()
-                .delete_empty("/api/v1/sessions")
-                .await;
-            match result {
-                Ok(()) => {
-                    logout_confirm_open.set(false);
-                    session.mark_unauthenticated();
-                }
-                Err(error) => logout_failed.set(Some(error.user_message())),
-            }
-            logout_running.set(false);
-        });
-    };
 
     view! {
         <settings_ui::SettingsSection id="devices" labelledby="devices-heading">
@@ -552,56 +486,21 @@ pub fn SectionDevices() -> impl IntoView {
                 {move || match devices.get() {
                     None => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
                     Some(Err(message)) => {
-                        view! { <ListLoadError message=message on_retry=move || load() /> }
-                            .into_any()
+                        view! { <ListLoadError message=message on_retry=load /> }.into_any()
+                    }
+                    Some(Ok(entries)) if entries.is_empty() => {
+                        view! { <EmptyState title=labels::DEVICE_EMPTY.to_string() /> }.into_any()
                     }
                     Some(Ok(entries)) => {
-                        if entries.is_empty() {
-                            view! { <EmptyState title=labels::DEVICE_EMPTY.to_string() /> }
-                                .into_any()
-                        } else {
-                            view! {
-                                <settings_ui::DeviceList>
-                                    {entries
-                                        .into_iter()
-                                        .map(|entry| {
-                                            let revoke_entry = entry.clone();
-                                            let place = self::format_place(
-                                                entry.country.as_deref(),
-                                                entry.region.as_deref(),
-                                            );
-                                            let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
-                                            view! {
-                                                <settings_ui::DeviceRow
-                                                    datetime=self::format_datetime(&entry.last_used_at)
-                                                    description=format!("{place} · {agent}")
-                                                    current=entry.is_current
-                                                >
-                                                    <Button
-                                                        variant=ButtonVariant::Secondary(ButtonSize::Sm)
-                                                        testid="device-revoke"
-                                                        on_click=move |_| start_revoke(revoke_entry.clone())
-                                                    >
-                                                        {labels::DEVICE_REVOKE}
-                                                    </Button>
-                                                </settings_ui::DeviceRow>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </settings_ui::DeviceList>
-                            }
-                                .into_any()
-                        }
+                        view! { <DeviceRows entries=entries pending_revoke=pending_revoke /> }
+                            .into_any()
                     }
                 }}
                 <settings_ui::DeviceDangerActions>
                     <Button
                         variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                         testid="device-logout-all"
-                        on_click=move |_| {
-                            logout_failed.set(None);
-                            logout_confirm_open.set(true);
-                        }
+                        on_click=move |_| logout_confirm_open.set(true)
                     >
                         {labels::DEVICE_LOGOUT_ALL}
                     </Button>
@@ -609,39 +508,139 @@ pub fn SectionDevices() -> impl IntoView {
             </settings_ui::SettingsPanel>
             {move || {
                 pending_revoke.get().map(|entry| {
-                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
                     view! {
-                        <ConfirmDeleteModal
-                            title=labels::REGISTERED_DEVICES_SECTION.to_string()
-                            description=place.clone()
-                            confirm_label=labels::device_revoke_confirm_button(&place)
-                            loading=revoke_loading
-                            error=revoke_failed
-                            on_confirm=confirm_revoke
-                            on_cancel=cancel_revoke
+                        <DeviceRevokeConfirm
+                            entry=entry
+                            on_revoked=load
+                            on_close=move || pending_revoke.set(None)
                         />
                     }
                 })
             }}
             {move || {
                 logout_confirm_open.get().then(|| {
-                    view! {
-                        <ConfirmDeleteModal
-                            title=labels::DEVICE_LOGOUT_ALL.to_string()
-                            description=labels::OPERATION_LOG_TARGET_SESSIONS.to_string()
-                            confirm_label=labels::DEVICE_LOGOUT_ALL.to_string()
-                            loading=logout_loading
-                            error=logout_failed
-                            on_confirm=confirm_logout_all
-                            on_cancel=move || {
-                                if !logout_running.get() {
-                                    logout_confirm_open.set(false);
-                                }
-                            }
-                        />
-                    }
+                    view! { <LogoutAllConfirm on_close=move || logout_confirm_open.set(false) /> }
                 })
             }}
         </settings_ui::SettingsSection>
+    }
+}
+
+#[component]
+fn DeviceRows(
+    entries: Vec<DeviceEntry>,
+    pending_revoke: RwSignal<Option<DeviceEntry>>,
+) -> impl IntoView {
+    view! {
+        <settings_ui::DeviceList>
+            {entries
+                .into_iter()
+                .map(|entry| {
+                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+                    let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
+                    view! {
+                        <settings_ui::DeviceRow
+                            datetime=self::format_datetime(&entry.last_used_at)
+                            description=format!("{place} · {agent}")
+                            current=entry.is_current
+                        >
+                            <Button
+                                variant=ButtonVariant::Secondary(ButtonSize::Sm)
+                                testid="device-revoke"
+                                on_click=move |_| pending_revoke.set(Some(entry.clone()))
+                            >
+                                {labels::DEVICE_REVOKE}
+                            </Button>
+                        </settings_ui::DeviceRow>
+                    }
+                })
+                .collect_view()}
+        </settings_ui::DeviceList>
+    }
+}
+
+/// 確認ダイアログから送る削除要求の状態
+#[derive(Clone, Copy)]
+struct DeleteRequest {
+    running: RwSignal<bool>,
+    failed: RwSignal<Option<String>>,
+}
+
+impl DeleteRequest {
+    fn new() -> Self {
+        Self {
+            running: RwSignal::new(false),
+            failed: RwSignal::new(None),
+        }
+    }
+
+    /// 成功時は `on_success` がダイアログごとこの状態を破棄するため、その後は signal に触れない
+    fn send(self, path: String, on_success: impl FnOnce() + 'static) {
+        self.running.set(true);
+        self.failed.set(None);
+        leptos::task::spawn_local(async move {
+            match ApiClient::default_client().delete_empty(&path).await {
+                Ok(()) => on_success(),
+                Err(error) => {
+                    self.failed.set(Some(error.user_message()));
+                    self.running.set(false);
+                }
+            }
+        });
+    }
+}
+
+#[component]
+fn DeviceRevokeConfirm(
+    entry: DeviceEntry,
+    on_revoked: impl Fn() + Copy + 'static,
+    on_close: impl Fn() + Copy + 'static,
+) -> impl IntoView {
+    let session = session::use_session();
+    let request = DeleteRequest::new();
+    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+    let confirm = move || {
+        request.send(format!("/api/v1/devices/{}", entry.id), move || {
+            on_close();
+            if entry.is_current {
+                session.mark_unauthenticated();
+            } else {
+                on_revoked();
+            }
+        });
+    };
+    view! {
+        <ConfirmDeleteModal
+            title=labels::REGISTERED_DEVICES_SECTION.to_string()
+            description=place.clone()
+            confirm_label=labels::device_revoke_confirm_button(&place)
+            loading=Memo::new(move |_| request.running.get())
+            error=request.failed
+            on_confirm=confirm
+            on_cancel=on_close
+        />
+    }
+}
+
+#[component]
+fn LogoutAllConfirm(on_close: impl Fn() + Copy + 'static) -> impl IntoView {
+    let session = session::use_session();
+    let request = DeleteRequest::new();
+    let confirm = move || {
+        request.send("/api/v1/sessions".to_string(), move || {
+            on_close();
+            session.mark_unauthenticated();
+        });
+    };
+    view! {
+        <ConfirmDeleteModal
+            title=labels::DEVICE_LOGOUT_ALL.to_string()
+            description=labels::OPERATION_LOG_TARGET_SESSIONS.to_string()
+            confirm_label=labels::DEVICE_LOGOUT_ALL.to_string()
+            loading=Memo::new(move |_| request.running.get())
+            error=request.failed
+            on_confirm=confirm
+            on_cancel=on_close
+        />
     }
 }
