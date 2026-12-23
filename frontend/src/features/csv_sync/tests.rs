@@ -349,16 +349,21 @@ fn stale_generation_confirm_is_ignored() {
 
 #[test]
 fn terminal_events_stop_running() {
-    for (event, missing, error_is_some) in [
-        (Event::ErrorMessage("拒否".to_string()), false, true),
-        (Event::Disconnected, false, true),
-        (Event::Unavailable, true, false),
+    for (event, notice) in [
+        (
+            Event::ErrorMessage("拒否".to_string()),
+            SyncNotice::Error("拒否".to_string()),
+        ),
+        (
+            Event::Disconnected,
+            SyncNotice::Error(labels::CSV_SYNC_DISCONNECTED.to_string()),
+        ),
+        (Event::Unavailable, SyncNotice::Missing),
     ] {
         let mut state = SyncState::initial();
         state.apply(event);
         assert!(!state.running);
-        assert_eq!(state.missing, missing);
-        assert_eq!(state.error.is_some(), error_is_some);
+        assert_eq!(state.notice, Some(notice));
     }
 }
 
@@ -385,9 +390,9 @@ fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
     );
 
     // 中止の案内は行からの取り込みでも下ろす
-    state.cancelled = true;
+    state.notice = Some(SyncNotice::Cancelled);
     state.prepare_file_import();
-    assert!(!state.cancelled);
+    assert_eq!(state.notice, None);
 }
 
 #[test]
@@ -407,9 +412,8 @@ fn cancel_returns_to_before_fetch_with_notice() {
         assert!(!state.running);
         assert!(!state.login_wait);
         assert!(state.finished);
-        assert!(state.cancelled);
+        assert_eq!(state.notice, Some(SyncNotice::Cancelled));
         assert_eq!(state.kinds, Vec::<(CsvKind, KindStatus)>::new());
-        assert!(state.error.is_none());
         assert_ne!(store.epoch.get_untracked(), before);
         store.hold_confirm(import::PendingImport {
             csv: ReceivedCsv {
@@ -515,7 +519,7 @@ fn start_blocks_rerun_while_importing_without_port() {
         store.start();
         let state = store.state();
         assert!(state.running);
-        assert!(!state.missing);
+        assert_eq!(state.notice, None);
         assert_eq!(
             state.kinds[CsvKind::Dividend.index()].1,
             KindStatus::Importing
@@ -532,7 +536,7 @@ fn cancel_when_idle_keeps_state() {
         store.state.set(SyncState::default());
         store.cancel();
         let state = store.state();
-        assert!(!state.cancelled);
+        assert_eq!(state.notice, None);
         assert!(!state.running);
     });
 }
@@ -545,14 +549,14 @@ fn restart_after_cancel_clears_notice() {
         let store = CsvSyncStore::new();
         store.state.set(SyncState::initial());
         store.cancel();
-        assert!(store.state().cancelled);
+        assert_eq!(store.state().notice, Some(SyncNotice::Cancelled));
         // start は wasm の接続を使うため単体では呼べず、再開は
         // start_kinds が置く initial() と同じ状態で確かめる
         let fresh = SyncState::initial();
-        assert!(!fresh.cancelled);
+        assert_eq!(fresh.notice, None);
         store.state.set(fresh);
         let state = store.state();
-        assert!(!state.cancelled);
+        assert_eq!(state.notice, None);
         assert!(state.running);
         assert_eq!(state.kinds.len(), CsvKind::ALL.len());
     });

@@ -69,14 +69,14 @@ pub(crate) fn attention_of(result: &str) -> Option<(&'static str, BadgeVariant)>
     }
 }
 
-pub(crate) fn format_place(country: &Option<String>, region: &Option<String>) -> String {
-    shared::login_display::format_place(country.as_deref(), region.as_deref())
+pub(crate) fn format_place(country: Option<&str>, region: Option<&str>) -> String {
+    shared::login_display::format_place(country, region)
 }
 
-pub(crate) fn format_agent(browser: &Option<String>, os: &Option<String>) -> String {
+pub(crate) fn format_agent(browser: Option<&str>, os: Option<&str>) -> String {
     shared::login_display::format_agent_with_unknown_label(
-        browser.as_deref(),
-        os.as_deref(),
+        browser,
+        os,
         labels::LOGIN_UNKNOWN_BROWSER,
     )
 }
@@ -348,11 +348,8 @@ pub fn SectionLoginHistory() -> impl IntoView {
                                             {desktop_rows
                                                 .into_iter()
                                                 .map(|entry| {
-                                                    let place = self::format_place(
-                                                        &entry.country,
-                                                        &entry.region,
-                                                    );
-                                                    let agent = self::format_agent(&entry.browser, &entry.os);
+                                                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+                                                    let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
                                                     view! {
                                                         <tr>
                                                             <td class="login-history-datetime tabular-nums">
@@ -377,8 +374,8 @@ pub fn SectionLoginHistory() -> impl IntoView {
                                     {mobile_rows
                                         .into_iter()
                                         .map(|entry| {
-                                            let place = self::format_place(&entry.country, &entry.region);
-                                            let agent = self::format_agent(&entry.browser, &entry.os);
+                                            let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+                                            let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
                                             let datetime = self::format_datetime(&entry.occurred_at);
                                             view! {
                                                 <li class="list-row-item">
@@ -534,9 +531,11 @@ pub fn SectionDevices() -> impl IntoView {
                                         .into_iter()
                                         .map(|entry| {
                                             let revoke_entry = entry.clone();
-                                            let (country, region) = entry.device_place();
-                                            let place = self::format_place(&country, &region);
-                                            let agent = self::format_agent(&entry.browser, &entry.os);
+                                            let place = self::format_place(
+                                                entry.country.as_deref(),
+                                                entry.region.as_deref(),
+                                            );
+                                            let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
                                             view! {
                                                 <settings_ui::DeviceRow
                                                     datetime=self::format_datetime(&entry.last_used_at)
@@ -575,7 +574,7 @@ pub fn SectionDevices() -> impl IntoView {
             </settings_ui::SettingsPanel>
             {move || {
                 pending_revoke.get().map(|entry| {
-                    let place = self::format_place(&entry.device_place().0, &entry.device_place().1);
+                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
                     view! {
                         <ConfirmDeleteModal
                             title=labels::REGISTERED_DEVICES_SECTION.to_string()
@@ -609,11 +608,5 @@ pub fn SectionDevices() -> impl IntoView {
                 })
             }}
         </settings_ui::SettingsSection>
-    }
-}
-
-impl DeviceEntry {
-    fn device_place(&self) -> (Option<String>, Option<String>) {
-        (self.country.clone(), self.region.clone())
     }
 }

@@ -1,4 +1,4 @@
-use super::super::store::{self, HomeOverviewData};
+use super::super::store::{self, Fetched, HomeOverviewData};
 use crate::api::dto::Dividend;
 use crate::features::asset_balance;
 use crate::session;
@@ -235,12 +235,12 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
             <HomeCardHead title=labels::HOME_RECENT_DIVIDENDS href="/receipts?tab=dividend" link_label=labels::HOME_SEE_ALL />
             {move || match card() {
                 None => view! { <HomeCardSkeleton /> }.into_any(),
-                Some(None) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
-                Some(Some(rows)) if rows.is_empty() => {
+                Some(Fetched::Failed) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
+                Some(Fetched::Loaded(rows)) if rows.is_empty() => {
                     view! { <EmptyPanel title=labels::HOME_NO_RECENT /> }
                         .into_any()
                 }
-                Some(Some(rows)) => view! {
+                Some(Fetched::Loaded(rows)) => view! {
                     <ul class="asset-compact-list" data-testid="home-recent-list">
                         {rows
                             .iter()

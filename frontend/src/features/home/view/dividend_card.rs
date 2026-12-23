@@ -1,5 +1,5 @@
 use super::super::model;
-use super::super::store::{self, HomeOverviewData};
+use super::super::store::{self, Fetched, HomeOverviewData};
 use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
@@ -35,17 +35,17 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 if current.is_none() || previous.is_none() {
                     return view! { <HomeCardSkeleton /> }.into_any();
                 }
-                if matches!(current, Some(None)) {
+                if matches!(current, Some(Fetched::Failed)) {
                     return view! { <HomeCardError message=labels::HOME_DIVIDEND_FETCH_FAILED.to_string() /> }
                         .into_any();
                 }
-                let current_rows = current.flatten().unwrap_or_default();
+                let current_rows = current.and_then(Fetched::into_loaded).unwrap_or_default();
                 // 前年側の失敗はグラフの前年系列を 0 に倒して今年分は見せる。
-                let previous_rows = previous.flatten();
+                let previous_rows = previous.and_then(Fetched::into_loaded);
                 let has_previous = previous_rows.is_some();
-                let maps = estimates.as_ref().and_then(|slot| slot.as_ref());
-                let stocks = stocks_of(&assets).unwrap_or(&[]);
-                let fund_rows = funds_of(&funds).unwrap_or(&[]);
+                let maps = estimates.as_ref().and_then(Fetched::loaded);
+                let stocks = stocks_of(assets.as_ref()).unwrap_or(&[]);
+                let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
                 let forecast_pending = maps.is_some_and(model::has_pending_estimate);
                 let now = js_sys::Date::new_0();
                 let year = now.get_full_year();

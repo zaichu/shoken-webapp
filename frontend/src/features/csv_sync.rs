@@ -239,21 +239,27 @@ pub(crate) struct ImportProgress {
     pub(crate) imported: Vec<CsvKind>,
 }
 
+/// 実行が終わったときに出す案内
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SyncNotice {
+    /// 利用者が中止した。取得前の状態に戻してこの文言を出す
+    Cancelled,
+    /// どの拡張機能 ID にも接続できなかった(未導入・古い)
+    Missing,
+    /// {type:'error'} や通信切断の表示文言
+    Error(String),
+}
+
 /// 進行・結果の画面状態。受け取った CSV 本文は表示に不要なので store が別に持つ
 #[derive(Clone, Default)]
 pub(crate) struct SyncState {
     pub(crate) running: bool,
     pub(crate) login_wait: bool,
     pub(crate) finished: bool,
-    /// どの拡張機能 ID にも接続できなかった(未導入・古い)
-    pub(crate) missing: bool,
-    /// {type:'error'} や通信切断の表示文言
-    pub(crate) error: Option<String>,
+    pub(crate) notice: Option<SyncNotice>,
     pub(crate) kinds: Vec<(CsvKind, KindStatus)>,
     pub(crate) failures: Vec<FetchFailure>,
     pub(crate) import: ImportProgress,
-    /// 利用者が中止したときの表示。取得前の状態に戻してこの文言を出す
-    pub(crate) cancelled: bool,
 }
 
 impl SyncState {
@@ -287,7 +293,9 @@ impl SyncState {
         }
         self.running = true;
         // 中止の案内は最新取得の開始でしか下りないため、行からの取り込みでも下ろす
-        self.cancelled = false;
+        if self.notice == Some(SyncNotice::Cancelled) {
+            self.notice = None;
+        }
     }
 
     /// 「ファイルの URL へのアクセス」の案内を出すか
@@ -350,17 +358,17 @@ impl SyncState {
             port::Event::ErrorMessage(message) => {
                 self.running = false;
                 self.login_wait = false;
-                self.error = Some(message);
+                self.notice = Some(SyncNotice::Error(message));
             }
             port::Event::Disconnected => {
                 self.running = false;
                 self.login_wait = false;
-                self.error = Some(labels::CSV_SYNC_DISCONNECTED.to_string());
+                self.notice = Some(SyncNotice::Error(labels::CSV_SYNC_DISCONNECTED.to_string()));
             }
             port::Event::Unavailable => {
                 self.running = false;
                 self.login_wait = false;
-                self.missing = true;
+                self.notice = Some(SyncNotice::Missing);
             }
         }
     }
@@ -497,7 +505,7 @@ impl CsvSyncStore {
         self.epoch.update(|epoch| *epoch += 1);
         self.pending.set(None);
         self.state.set(SyncState {
-            cancelled: true,
+            notice: Some(SyncNotice::Cancelled),
             finished: true,
             ..SyncState::default()
         });

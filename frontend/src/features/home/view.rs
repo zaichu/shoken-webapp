@@ -15,7 +15,7 @@ use self::pnl_ranking::PnlRankingCard;
 use self::recent_dividends::RecentDividendsCard;
 use self::summary_band::SummaryBand;
 use super::model;
-use super::store::{self, HomeOverviewData};
+use super::store::{self, Fetched, HomeOverviewData};
 use crate::api::dto::{AssetBalance, FundBalance};
 use crate::features::asset_balance;
 use crate::features::asset_balance::{LoadedAssetBalances, LoadedFundBalances};
@@ -27,46 +27,42 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonSummary;
 use leptos::prelude::*;
 
-pub(crate) fn stocks_of(assets: &Option<Option<LoadedAssetBalances>>) -> Option<&[AssetBalance]> {
+pub(crate) fn stocks_of(assets: Option<&Fetched<LoadedAssetBalances>>) -> Option<&[AssetBalance]> {
     assets
-        .as_ref()
-        .and_then(|slot| slot.as_ref())
+        .and_then(Fetched::loaded)
         .map(|loaded| loaded.rows.as_slice())
 }
 
-pub(crate) fn stock_market(assets: &Option<Option<LoadedAssetBalances>>) -> f64 {
-    match assets {
-        Some(Some(loaded)) => loaded.summary.as_ref().map_or_else(
+pub(crate) fn stock_market(assets: Option<&Fetched<LoadedAssetBalances>>) -> f64 {
+    assets.and_then(Fetched::loaded).map_or(0.0, |loaded| {
+        loaded.summary.as_ref().map_or_else(
             || {
                 asset_balance::dec_to_f64(
                     &model::stock_summary_from_rows(&loaded.rows).total_market_value,
                 )
             },
             |summary| asset_balance::dec_to_f64(&summary.total_market_value),
-        ),
-        _ => 0.0,
-    }
+        )
+    })
 }
 
-pub(crate) fn funds_of(funds: &Option<Option<LoadedFundBalances>>) -> Option<&[FundBalance]> {
+pub(crate) fn funds_of(funds: Option<&Fetched<LoadedFundBalances>>) -> Option<&[FundBalance]> {
     funds
-        .as_ref()
-        .and_then(|slot| slot.as_ref())
+        .and_then(Fetched::loaded)
         .map(|loaded| loaded.rows.as_slice())
 }
 
-pub(crate) fn fund_market(funds: &Option<Option<LoadedFundBalances>>) -> f64 {
-    match funds {
-        Some(Some(loaded)) => loaded.summary.as_ref().map_or_else(
+pub(crate) fn fund_market(funds: Option<&Fetched<LoadedFundBalances>>) -> f64 {
+    funds.and_then(Fetched::loaded).map_or(0.0, |loaded| {
+        loaded.summary.as_ref().map_or_else(
             || {
                 asset_balance::dec_to_f64(
                     &model::fund_summary_from_rows(&loaded.rows).total_market_value,
                 )
             },
             |summary| asset_balance::dec_to_f64(&summary.total_market_value),
-        ),
-        _ => 0.0,
-    }
+        )
+    })
 }
 
 #[component]

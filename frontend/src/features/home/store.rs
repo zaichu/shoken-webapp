@@ -15,8 +15,30 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::ops::ControlFlow;
 
-// 外側の None は取得中、内側の None は取得失敗
-pub(crate) type SummarySlot<T> = RwSignal<Option<(Generation, Option<T>)>>;
+/// 取得を終えた集計。スロットが None の間は取得中
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Fetched<T> {
+    Loaded(T),
+    Failed,
+}
+
+impl<T> Fetched<T> {
+    pub(crate) const fn loaded(&self) -> Option<&T> {
+        match self {
+            Self::Loaded(value) => Some(value),
+            Self::Failed => None,
+        }
+    }
+
+    pub(crate) fn into_loaded(self) -> Option<T> {
+        match self {
+            Self::Loaded(value) => Some(value),
+            Self::Failed => None,
+        }
+    }
+}
+
+pub(crate) type SummarySlot<T> = RwSignal<Option<(Generation, Fetched<T>)>>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum SummaryKind {
@@ -93,16 +115,16 @@ pub(crate) fn finish_summary_fetch(
 
 // 裏再取得の失敗で表示済みの集計を消さないため None=既存を維持。初回失敗は従来どおり失敗として書く
 pub(crate) fn settle_summary<T>(
-    current: &Option<(Generation, Option<T>)>,
+    current: Option<&(Generation, Fetched<T>)>,
     generation: Generation,
-    result: Result<Option<T>, ApiError>,
-) -> Option<(Generation, Option<T>)> {
+    result: Result<T, ApiError>,
+) -> Option<(Generation, Fetched<T>)> {
     result.ok().map_or_else(
         || match current {
-            Some((cached, Some(_))) if *cached == generation => None,
-            _ => Some((generation, None)),
+            Some((cached, Fetched::Loaded(_))) if *cached == generation => None,
+            _ => Some((generation, Fetched::Failed)),
         },
-        |summary| Some((generation, summary)),
+        |summary| Some((generation, Fetched::Loaded(summary))),
     )
 }
 
@@ -112,7 +134,7 @@ fn load_summary<T: Clone + Send + Sync + 'static>(
     kind: SummaryKind,
     slot: SummarySlot<T>,
     fetch_state: RwSignal<HashMap<(Generation, SummaryKind), SummaryFetch>>,
-    fetch: impl Future<Output = Result<Option<T>, ApiError>> + 'static,
+    fetch: impl Future<Output = Result<T, ApiError>> + 'static,
 ) {
     let Some(rev) = fetch_state
         .try_update(|map| begin_summary_fetch(map, generation, kind))
@@ -138,7 +160,7 @@ fn load_summary<T: Clone + Send + Sync + 'static>(
                 entry.failed = failed;
             }
         });
-        if let Some(next) = settle_summary(&slot.get_untracked(), generation, result) {
+        if let Some(next) = settle_summary(slot.get_untracked().as_ref(), generation, result) {
             slot.set(Some(next));
         }
     });
@@ -147,14 +169,14 @@ fn load_summary<T: Clone + Send + Sync + 'static>(
 pub(crate) fn current_summary<T: Clone + Send + Sync + 'static>(
     slot: SummarySlot<T>,
     generation: Generation,
-) -> Option<Option<T>> {
+) -> Option<Fetched<T>> {
     slot.get()
         .filter(|(cached, _)| *cached == generation)
         .map(|(_, summary)| summary)
 }
 
 pub(crate) fn has_current_summary<T>(
-    slot: &Option<(Generation, Option<T>)>,
+    slot: Option<&(Generation, Fetched<T>)>,
     generation: Generation,
 ) -> bool {
     matches!(slot, Some((cached, _)) if *cached == generation)
@@ -164,19 +186,19 @@ pub(crate) fn has_current_summary<T>(
 /// 初回なら投信分だけ(無ければ失敗)で確定させ、再取得なら表示済みを残す。
 /// 途中の投信だけの値はここでは書かない(呼び出し側で先行公開しない)。
 pub(crate) fn settle_estimates_failure(
-    current: &Option<(Generation, Option<DividendMaps>)>,
+    current: Option<&(Generation, Fetched<DividendMaps>)>,
     generation: Generation,
     fund: &dividend_per_share::FundDistributions,
-) -> Option<(Generation, Option<DividendMaps>)> {
+) -> Option<(Generation, Fetched<DividendMaps>)> {
     if has_current_summary(current, generation) {
         return None;
     }
     if fund.total.is_zero() {
-        Some((generation, None))
+        Some((generation, Fetched::Failed))
     } else {
         Some((
             generation,
-            Some(DividendMaps {
+            Fetched::Loaded(DividendMaps {
                 fund_distributions: fund.total,
                 fund_by_name: fund.by_name.clone(),
                 responded: true,
@@ -200,27 +222,19 @@ pub(crate) fn failed_kinds(
         .collect()
 }
 
-async fn fetch_stock_rows() -> Result<Option<LoadedAssetBalances>, ApiError> {
-    asset_balance::fetch_asset_balances().await.map(Some)
-}
-
-async fn fetch_fund_rows() -> Result<Option<LoadedFundBalances>, ApiError> {
-    asset_balance::fetch_fund_balances().await.map(Some)
-}
-
 /// 決済日が `year` の配当を全ページ取る。月別・前年同期・実効税率の材料にする
-async fn fetch_dividend_year(year: u32) -> Result<Option<Vec<Dividend>>, ApiError> {
+async fn fetch_dividend_year(year: u32) -> Result<Vec<Dividend>, ApiError> {
     let year = year.to_string();
     let page = pagination::fetch_all_pages_filtered::<Dividend>(
         &[("year", year.as_str())],
         pagination::LIST_MAX_PAGES,
     )
     .await?;
-    Ok(Some(page.rows))
+    Ok(page.rows)
 }
 
 /// 直近の配当入金。API は決済日降順で返すため先頭 `count` 件が新しい
-async fn fetch_recent_dividends(count: usize) -> Result<Option<Vec<Dividend>>, ApiError> {
+async fn fetch_recent_dividends(count: usize) -> Result<Vec<Dividend>, ApiError> {
     let count = count.to_string();
     ApiClient::read_client()
         .get_json::<DividendListResponse>(
@@ -228,7 +242,7 @@ async fn fetch_recent_dividends(count: usize) -> Result<Option<Vec<Dividend>>, A
             &[("per_page", count.as_str())],
         )
         .await
-        .map(|response| Some(response.data))
+        .map(|response| response.data)
 }
 
 #[derive(Clone, Copy)]
@@ -287,7 +301,7 @@ fn build_home_overview(session: SessionStore) -> HomeOverviewData {
             return;
         }
         let settled = data.assets.with(|slot| match slot {
-            Some((cached, loaded)) if *cached == generation => Some(loaded.is_some()),
+            Some((cached, fetched)) if *cached == generation => Some(fetched.loaded().is_some()),
             _ => None,
         });
         match settled {
@@ -295,13 +309,13 @@ fn build_home_overview(session: SessionStore) -> HomeOverviewData {
             None => return,
             // 資産の取得失敗。見積もりは取れないので失敗側で確定させる
             Some(false) => {
-                data.estimates.set(Some((generation, None)));
+                data.estimates.set(Some((generation, Fetched::Failed)));
                 return;
             }
             Some(true) => {}
         }
         let codes = data.assets.with(|slot| match slot {
-            Some((cached, Some(loaded))) if *cached == generation => {
+            Some((cached, Fetched::Loaded(loaded))) if *cached == generation => {
                 dividend_per_share::sorted_codes(&loaded.rows)
             }
             _ => Vec::new(),
@@ -319,7 +333,7 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
         SummaryKind::Assets,
         data.assets,
         data.fetch_state,
-        fetch_stock_rows(),
+        asset_balance::fetch_asset_balances(),
     );
     load_summary(
         session,
@@ -327,7 +341,7 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
         SummaryKind::Funds,
         data.funds,
         data.fetch_state,
-        fetch_fund_rows(),
+        asset_balance::fetch_fund_balances(),
     );
     load_summary(
         session,
@@ -392,14 +406,14 @@ fn load_estimates(
             |fund_distributions| {
                 if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions)
                 {
-                    estimates.set(Some((generation, Some(maps))));
+                    estimates.set(Some((generation, Fetched::Loaded(maps))));
                 }
             },
             |maps| {
                 if !session.is_current(generation) {
                     return ControlFlow::Break(());
                 }
-                estimates.set(Some((generation, Some(maps))));
+                estimates.set(Some((generation, Fetched::Loaded(maps))));
                 ControlFlow::Continue(true)
             },
         )
@@ -421,7 +435,7 @@ fn load_estimates(
         if !result.stock_received
             && !codes.is_empty()
             && let Some(next) = settle_estimates_failure(
-                &estimates.get_untracked(),
+                estimates.get_untracked().as_ref(),
                 generation,
                 &result.fund_distributions,
             )
@@ -443,27 +457,27 @@ pub(crate) fn refresh_loaded(
     data: HomeOverviewData,
 ) {
     let year = js_sys::Date::new_0().get_full_year();
-    if has_current_summary(&data.assets.get_untracked(), generation) {
+    if has_current_summary(data.assets.get_untracked().as_ref(), generation) {
         load_summary(
             session,
             generation,
             SummaryKind::Assets,
             data.assets,
             data.fetch_state,
-            fetch_stock_rows(),
+            asset_balance::fetch_asset_balances(),
         );
     }
-    if has_current_summary(&data.funds.get_untracked(), generation) {
+    if has_current_summary(data.funds.get_untracked().as_ref(), generation) {
         load_summary(
             session,
             generation,
             SummaryKind::Funds,
             data.funds,
             data.fetch_state,
-            fetch_fund_rows(),
+            asset_balance::fetch_fund_balances(),
         );
     }
-    if has_current_summary(&data.dividends_current.get_untracked(), generation) {
+    if has_current_summary(data.dividends_current.get_untracked().as_ref(), generation) {
         load_summary(
             session,
             generation,
@@ -473,7 +487,7 @@ pub(crate) fn refresh_loaded(
             fetch_dividend_year(year),
         );
     }
-    if has_current_summary(&data.dividends_previous.get_untracked(), generation) {
+    if has_current_summary(data.dividends_previous.get_untracked().as_ref(), generation) {
         load_summary(
             session,
             generation,
@@ -483,7 +497,7 @@ pub(crate) fn refresh_loaded(
             fetch_dividend_year(year - 1),
         );
     }
-    if has_current_summary(&data.recent.get_untracked(), generation) {
+    if has_current_summary(data.recent.get_untracked().as_ref(), generation) {
         load_summary(
             session,
             generation,

@@ -9,14 +9,33 @@ use std::collections::HashSet;
 type StringFieldFn<T> = fn(&T) -> &str;
 type AmountFieldFn<T> = fn(&T) -> Decimal;
 
+/// 日付欄の検索で受け付ける書き方
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DateMatch {
+    Year,
+    YearMonth,
+    Date,
+    Range,
+}
+
+impl DateMatch {
+    pub const ALL: [Self; 4] = [Self::Year, Self::YearMonth, Self::Date, Self::Range];
+
+    fn matches(self, date: &str, query: &str) -> bool {
+        match self {
+            Self::Year => matches_year(date, query),
+            Self::YearMonth => matches_year_month(date, query),
+            Self::Date => matches_date(date, query),
+            Self::Range => matches_date_range(date, query),
+        }
+    }
+}
+
 pub struct FilterConfig<T> {
     pub string_fields: Option<Vec<StringFieldFn<T>>>,
     pub partial_string_fields: Option<Vec<StringFieldFn<T>>>,
     pub date_field: Option<StringFieldFn<T>>,
-    pub year_search: bool,
-    pub year_month_search: bool,
-    pub date_search: bool,
-    pub date_range_search: bool,
+    pub date_matches: Vec<DateMatch>,
     pub amount_fields: Option<Vec<AmountFieldFn<T>>>,
 }
 
@@ -233,16 +252,11 @@ fn matches_token<T>(item: &T, token: &str, config: &FilterConfig<T>) -> bool {
 
     if let Some(date_field) = config.date_field {
         let date = date_field(item);
-        if config.year_search && matches_year(date, token) {
-            return true;
-        }
-        if config.year_month_search && matches_year_month(date, token) {
-            return true;
-        }
-        if config.date_search && matches_date(date, token) {
-            return true;
-        }
-        if config.date_range_search && matches_date_range(date, token) {
+        if config
+            .date_matches
+            .iter()
+            .any(|date_match| date_match.matches(date, token))
+        {
             return true;
         }
     }

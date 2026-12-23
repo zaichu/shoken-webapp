@@ -16,6 +16,10 @@ pub(crate) enum SearchBodyKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags from separate fetches, checked in priority order; grouping them into enums would move that order into the caller"
+)]
 pub(crate) struct SearchBodyInput {
     pub has_candidates: bool,
     pub candidates_empty: bool,
@@ -61,6 +65,10 @@ pub(crate) const fn resolve_search_body_kind(input: SearchBodyInput) -> SearchBo
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent flags from separate fetches, checked in priority order; grouping them into enums would move that order into the caller"
+)]
 pub(crate) struct FocusResultInput {
     pub is_loading: bool,
     pub is_confirm_request: bool,
