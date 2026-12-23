@@ -10,7 +10,7 @@ use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::{KpiHolding, ValuationInput};
+use crate::features::asset_balance::model::KpiHolding;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store::csv::{ResolvedAssetBalance, ResolvedFundBalance};
 use crate::features::asset_balance::store::*;
@@ -184,13 +184,11 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
             assert_eq!(kpi.dividend_yield, Some(5000.0 / 300_000.0 * 100.0));
             assert_eq!(kpi.holdings_count, 2);
         });
-        let valuation = model::portfolio_valuation(
-            &all_views
-                .iter()
-                .map(ValuationInput::from)
-                .collect::<Vec<_>>(),
+        let totals = model::stock_summary(
+            &resolved_rows(&saved_rows, lookup, Generation::new(1)),
+            None,
         );
-        assert_eq!(valuation.market_value, Some(520_000.0));
+        assert_eq!(totals.market, Some(rust_decimal_macros::dec!(520000)));
 
         let mut first = balance_row(9904);
         first.security_name = "Decimal 検証対象 A".to_string();

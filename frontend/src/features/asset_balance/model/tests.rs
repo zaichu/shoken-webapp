@@ -306,38 +306,6 @@ fn holding_valuation_zero_purchase_has_amount_but_no_rate() {
 }
 
 #[test]
-fn portfolio_valuation_excludes_unpriced_holdings() {
-    let holdings = [
-        priced(100.0, 2600.0, 250_000.0),
-        priced(50.0, 5200.0, 600_000.0),
-        priced(10.0, 0.0, 80000.0),
-    ];
-    let valuation = portfolio_valuation(&holdings);
-    assert_eq!(valuation.market_value, Some(520_000.0));
-    assert_eq!(valuation.profit_loss.amount, Some(-330_000.0));
-    assert_optional_rate(
-        valuation.profit_loss.rate,
-        &json!(-38.823_529_411_764_7),
-        "portfolio",
-        "rate",
-    );
-    assert!(valuation.has_unpriced);
-}
-
-#[test]
-fn portfolio_valuation_all_unpriced_returns_none() {
-    let valuation = portfolio_valuation(&[priced(10.0, 0.0, 80000.0)]);
-    assert_eq!(valuation.market_value, None);
-    assert_eq!(valuation.profit_loss.amount, None);
-    assert_eq!(valuation.profit_loss.rate, None);
-    assert!(valuation.has_unpriced);
-
-    let empty = portfolio_valuation(&[]);
-    assert_eq!(empty.market_value, None);
-    assert!(!empty.has_unpriced);
-}
-
-#[test]
 fn valuation_pending_flags_only_missing_or_stale_prices() {
     assert!(valuation_has_pending(true, false));
     assert!(valuation_has_pending(false, true));
@@ -720,26 +688,11 @@ fn stock_summary_does_not_count_unpriced_purchase_as_loss() {
         row
     };
     let rows = [row(dec!(120), dec!(10000)), row(dec!(0), dec!(50000))];
-    let all_tab = stock_summary(&rows, None);
-    assert_eq!(all_tab.market, Some(dec!(12000)));
-    assert_eq!(all_tab.purchase, dec!(60000));
-    assert_eq!(all_tab.profit, Some(dec!(2000)));
-    assert_eq!(all_tab.profit_rate(), Some(20.0));
-
-    let inputs: Vec<_> = rows
-        .iter()
-        .map(|row| ValuationInput::from(&holdings::holding_view(row)))
-        .collect();
-    let stock_tab = portfolio_valuation(&inputs);
-    assert_eq!(
-        stock_tab.market_value,
-        all_tab.market.and_then(|market| market.to_f64())
-    );
-    assert_eq!(
-        stock_tab.profit_loss.amount,
-        all_tab.profit.and_then(|profit| profit.to_f64())
-    );
-    assert_eq!(stock_tab.profit_loss.rate, all_tab.profit_rate());
+    let totals = stock_summary(&rows, None);
+    assert_eq!(totals.market, Some(dec!(12000)));
+    assert_eq!(totals.purchase, dec!(60000));
+    assert_eq!(totals.profit, Some(dec!(2000)));
+    assert_eq!(totals.profit_rate(), Some(20.0));
 }
 
 #[test]

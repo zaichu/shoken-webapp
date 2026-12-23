@@ -113,29 +113,6 @@ pub(crate) struct PortfolioValuation {
     pub has_unpriced: bool,
 }
 
-pub fn portfolio_valuation(holdings: &[ValuationInput]) -> PortfolioValuation {
-    let mut market = 0.0;
-    let mut priced_purchase = 0.0;
-    let mut has_priced = false;
-    let mut has_unpriced = false;
-    for input in holdings {
-        match priced_market_value(input) {
-            Some(value) => {
-                market = safe_add(market, value);
-                priced_purchase = safe_add(priced_purchase, input.total_purchase_amount);
-                has_priced = true;
-            }
-            None => has_unpriced = true,
-        }
-    }
-    let market_value = has_priced.then_some(market);
-    PortfolioValuation {
-        market_value,
-        profit_loss: calculate_valuation(market_value, Some(priced_purchase)),
-        has_unpriced,
-    }
-}
-
 /// 一覧の取得上限で行が欠けるときのフォールバック。API 集計値から評価額・含み損益を出す。
 /// `priced_*` は価格あり行だけの集計で個別カードと同じ対象行になる。
 /// `priced_purchase_amount < total_purchase_amount` なら価格なし行がいるとみなす。

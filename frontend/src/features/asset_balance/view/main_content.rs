@@ -103,6 +103,7 @@ mod tests {
     use super::*;
     use crate::features::asset_balance::fund::{self, FundBalanceRow};
     use crate::features::asset_balance::holdings::{self, HoldingView};
+    use crate::features::asset_balance::model;
     use crate::features::asset_balance::view::{asset_columns, summary};
     use crate::features::dividend_per_share::DividendMaps;
     use crate::testing::asset_balance;
@@ -136,7 +137,7 @@ mod tests {
                         .annual
                 })
                 .sum();
-            let (_, tags) = summary::stock_summary_values(&views, None, &maps);
+            let tags = summary::stock_summary_tags(&views, &maps);
             let band_total = tags
                 .iter()
                 .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
@@ -171,7 +172,7 @@ mod tests {
             };
             maps.status.insert("9904".to_string(), "zero".to_string());
             maps.status.insert("9914".to_string(), "zero".to_string());
-            let (_, tags) = summary::stock_summary_values(&views, None, &maps);
+            let tags = summary::stock_summary_tags(&views, &maps);
             for tag in &tags {
                 assert_eq!(tag.value, crate::ui::labels::NO_DIVIDEND);
             }
@@ -190,7 +191,7 @@ mod tests {
                 responded: true,
                 ..DividendMaps::default()
             };
-            let (_, tags) = summary::stock_summary_values(&views, None, &maps);
+            let tags = summary::stock_summary_tags(&views, &maps);
             assert!(
                 tags.iter()
                     .any(|tag| tag.value == crate::ui::labels::MISSING)
@@ -336,21 +337,12 @@ mod tests {
             second.total_purchase_amount = rust_decimal_macros::dec!(40000);
             second.current_price = rust_decimal_macros::dec!(200);
             let rows = [first, second];
-            let views: Vec<HoldingView> = rows.iter().map(holdings::holding_view).collect();
-            let maps = DividendMaps::default();
-            let (full_values, _) = summary::stock_summary_values(&views, None, &maps);
-            let (filtered_values, _) = summary::stock_summary_values(&views[..1], None, &maps);
-            assert_ne!(full_values.market, filtered_values.market);
-            assert_eq!(filtered_values.market, Some(100.0 * 100.0));
-            assert_eq!(full_values.purchase, 50000.0);
-            assert_eq!(filtered_values.purchase, 10000.0);
-            let fallback = crate::api::dto::AssetBalanceSummary {
-                total_purchase_amount: rust_decimal_macros::dec!(77777),
-                ..Default::default()
-            };
-            let (fallback_values, _) =
-                summary::stock_summary_values(&views, Some(&fallback), &maps);
-            assert_eq!(fallback_values.purchase, 77777.0);
+            let full = model::stock_summary(&rows, None);
+            let filtered = model::stock_summary(&rows[..1], None);
+            assert_eq!(full.market, Some(rust_decimal_macros::dec!(50000)));
+            assert_eq!(filtered.market, Some(rust_decimal_macros::dec!(10000)));
+            assert_eq!(full.purchase, rust_decimal_macros::dec!(50000));
+            assert_eq!(filtered.purchase, rust_decimal_macros::dec!(10000));
         });
     }
 

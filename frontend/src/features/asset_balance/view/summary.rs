@@ -4,7 +4,7 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::{KpiHolding, ValuationInput};
+use crate::features::asset_balance::model::KpiHolding;
 use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
@@ -49,22 +49,12 @@ pub(crate) struct SummaryTag {
     pub value: String,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PortfolioSummaryValues {
-    pub market: Option<f64>,
-    pub profit: Option<f64>,
-    pub profit_rate: Option<f64>,
-    pub daily_change: Option<f64>,
-    pub purchase: f64,
-}
-
-/// 国内株式タブの集計値。合計は絞り込み前の全保有分から求める
-pub(crate) fn stock_summary_values(
-    all_views: &[HoldingView],
-    fallback_totals: Option<&AssetBalanceSummary>,
+/// 国内株式タブの補助の札(年間予想配当・利回り)
+pub(crate) fn stock_summary_tags(
+    views: &[HoldingView],
     dividends: &DividendMaps,
-) -> (PortfolioSummaryValues, Vec<SummaryTag>) {
-    let kpi_holdings: Vec<KpiHolding> = all_views
+) -> Vec<SummaryTag> {
+    let kpi_holdings: Vec<KpiHolding> = views
         .iter()
         .map(|view| KpiHolding {
             security_code: view.code.clone(),
@@ -72,35 +62,12 @@ pub(crate) fn stock_summary_values(
             total_purchase_amount: view.purchase,
         })
         .collect();
-    let valuation_inputs: Vec<ValuationInput> =
-        all_views.iter().map(ValuationInput::from).collect();
-    let row_valuation = model::portfolio_valuation(&valuation_inputs);
-    let valuation = fallback_totals.map_or(row_valuation, model::summary_valuation);
-    // 前日比の合計は API 集計(全件)を優先し、無ければ全行から計算する。
-    // 前日終値なしの行は除く(全部なしなら「—」)
-    let daily_change = fallback_totals
-        .map(|summary| balance_format::dec_to_f64(&summary.total_daily_change))
-        .or_else(|| holdings::stock_daily_change_total(all_views));
     let kpi = model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share);
-    let purchase = fallback_totals.map_or_else(
-        || all_views.iter().map(|view| view.purchase).sum(),
-        |summary| balance_format::dec_to_f64(&summary.total_purchase_amount),
-    );
-    let values = PortfolioSummaryValues {
-        market: valuation.market_value,
-        profit: valuation.profit_loss.amount,
-        profit_rate: valuation.profit_loss.rate,
-        daily_change,
-        purchase,
-    };
-    let tags = if kpi.total_annual_dividends.is_none()
-        && is_stock_views_no_dividend_only(all_views, dividends)
-    {
+    if kpi.total_annual_dividends.is_none() && is_stock_views_no_dividend_only(views, dividends) {
         no_dividend_tags()
     } else {
         forecast_tags(kpi.total_annual_dividends, kpi.dividend_yield)
-    };
-    (values, tags)
+    }
 }
 
 pub(crate) fn forecast_yield(total: Option<f64>, purchase: f64) -> Option<f64> {
