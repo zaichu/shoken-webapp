@@ -17,11 +17,11 @@ pub(crate) fn trap_focus(event: &web_sys::KeyboardEvent) {
     else {
         return;
     };
-    let Ok(list) = container.query_selector_all(FOCUSABLE_SELECTOR) else {
+    let Ok(nodes) = container.query_selector_all(FOCUSABLE_SELECTOR) else {
         return;
     };
-    let focusables: Vec<web_sys::HtmlElement> = (0..list.length())
-        .filter_map(|index| list.item(index))
+    let focusables: Vec<web_sys::HtmlElement> = (0..nodes.length())
+        .filter_map(|index| nodes.item(index))
         .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
         .collect();
     if focusables.is_empty() {

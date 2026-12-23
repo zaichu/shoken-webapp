@@ -91,7 +91,7 @@ struct FetchContext {
     next_id: Cell<usize>,
     port: RefCell<JsValue>,
     /// 実行中のリスナーを保持する。FetchContext を Rc で持つ限りコールバックは生きる
-    _listeners: RefCell<Vec<PortListener>>,
+    listeners: RefCell<Vec<PortListener>>,
 }
 
 /// 実行中の接続。捨てる前に disconnect() で切る
@@ -105,7 +105,7 @@ impl ActiveFetch {
         let port = self.ctx.port.borrow().clone();
         call0(&port, "disconnect");
         // リスナーの Closure が ctx の Rc を持つため、クリアして循環を切る
-        self.ctx._listeners.borrow_mut().clear();
+        self.ctx.listeners.borrow_mut().clear();
     }
 }
 
@@ -119,7 +119,7 @@ pub(crate) fn start(kinds: &[CsvKind], on_event: impl Fn(Event) + 'static) -> Op
         saw_message: Cell::new(false),
         next_id: Cell::new(0),
         port: RefCell::new(JsValue::UNDEFINED),
-        _listeners: RefCell::new(Vec::new()),
+        listeners: RefCell::new(Vec::new()),
     });
     try_connect(&ctx, &runtime, kinds)?;
     Some(ActiveFetch { ctx })
@@ -222,7 +222,7 @@ fn listen(ctx: &Rc<FetchContext>, runtime: &JsValue, port: &JsValue, kinds: &[Cs
     if !add_listener(port, "onDisconnect", &on_disconnect) {
         return false;
     }
-    ctx._listeners
+    ctx.listeners
         .borrow_mut()
         .extend([on_message, on_disconnect]);
     true
@@ -303,12 +303,12 @@ fn add_listener(target: &JsValue, name: &str, listener: &Closure<dyn FnMut(JsVal
 }
 
 fn post(port: &JsValue, message: &JsValue) {
-    let Ok(post) = js_sys::Reflect::get(port, &JsValue::from_str("postMessage"))
+    let Ok(post_message) = js_sys::Reflect::get(port, &JsValue::from_str("postMessage"))
         .and_then(wasm_bindgen::JsCast::dyn_into::<js_sys::Function>)
     else {
         return;
     };
-    let _ = post.call1(port, message);
+    let _ = post_message.call1(port, message);
 }
 
 fn call0(target: &JsValue, name: &str) {

@@ -108,12 +108,12 @@ pub(crate) fn CsvPage() -> impl IntoView {
 
     // csv_syncの完了を監視して保存済み件数を取り直す
     Effect::new(move |_| {
-        let state = csv_sync.state();
-        let finished = state.finished && !state.running;
+        let sync_state = csv_sync.state();
+        let finished = sync_state.finished && !sync_state.running;
         if finished && !handled_finished.get_untracked() {
             handled_finished.set(true);
             refresh_stats(true);
-        } else if state.running {
+        } else if sync_state.running {
             handled_finished.set(false);
         }
     });

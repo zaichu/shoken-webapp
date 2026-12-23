@@ -316,7 +316,7 @@ fn receipt_row_saved_delegates_all_accessors() {
     assert_eq!(b, Decimal::new(1_000_000, 2));
     assert_eq!(c, Decimal::new(4_000_000, 2));
     assert_eq!(row.realized_pnl(), Decimal::new(5_000_000, 2));
-    assert_eq!(row.saved_id(), Some("id2"));
+    assert_eq!(row.id(), "id2");
 }
 
 #[test]
@@ -337,7 +337,7 @@ fn receipt_row_dividend_saved_delegates_all_accessors() {
     assert_eq!(b, Decimal::from(1000));
     assert_eq!(c, Decimal::from(4000));
     assert_eq!(row.realized_pnl(), Decimal::ZERO);
-    assert_eq!(row.saved_id(), Some("id1"));
+    assert_eq!(row.id(), "id1");
 }
 
 #[test]

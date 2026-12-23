@@ -104,7 +104,6 @@ pub(crate) async fn process(
                     state.import.imported.push(csv.kind);
                 });
             }
-            Outcome::CancelledAfterWrite => return,
             Outcome::Skipped(reason) => {
                 store.set_kind(csv.kind, KindStatus::Skipped { reason });
             }
@@ -125,7 +124,7 @@ pub(crate) async fn process(
                 });
                 return;
             }
-            Outcome::Stale => return,
+            Outcome::CancelledAfterWrite | Outcome::Stale => return,
         }
     }
     if store.alive(epoch, generation) {
@@ -299,7 +298,6 @@ pub(crate) async fn import_single_file(
             });
             store.finish_import();
         }
-        Outcome::CancelledAfterWrite => {}
         Outcome::Skipped(reason) => {
             store.set_kind(kind, KindStatus::Skipped { reason });
             store.state.update(|state| state.running = false);
@@ -326,7 +324,7 @@ pub(crate) async fn import_single_file(
                 generation,
             });
         }
-        Outcome::Stale => {}
+        Outcome::CancelledAfterWrite | Outcome::Stale => {}
     }
 }
 

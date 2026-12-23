@@ -28,11 +28,6 @@ use shared::format::{format_currency_with_options, format_number, format_row_amo
 pub type ReceiptRow = ReceiptItem;
 
 impl ReceiptItem {
-    /// 保存済み行が持つ DB id。
-    pub(crate) fn saved_id(&self) -> Option<&str> {
-        Some(self.id())
-    }
-
     pub(crate) fn date(&self) -> &str {
         ReceiptRowData::date(self)
     }
@@ -756,12 +751,8 @@ impl ReceiptsTab {
                 summary.total_taxes,
                 summary.total_net_amount_received,
             ]),
-            (Self::DomesticStock, ReceiptSummary::DomesticStock(summary)) => Some([
-                summary.total_realized_profit_and_loss,
-                summary.total_taxes,
-                summary.total_realized_profit_and_loss_after_tax,
-            ]),
-            (Self::MutualFund, ReceiptSummary::MutualFund(summary)) => Some([
+            (Self::DomesticStock, ReceiptSummary::DomesticStock(summary))
+            | (Self::MutualFund, ReceiptSummary::MutualFund(summary)) => Some([
                 summary.total_realized_profit_and_loss,
                 summary.total_taxes,
                 summary.total_realized_profit_and_loss_after_tax,

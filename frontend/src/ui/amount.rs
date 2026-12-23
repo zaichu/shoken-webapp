@@ -95,12 +95,11 @@ fn amount_classes(color: AmountColor, extra: &str) -> String {
         base.push_str(extra);
     }
     match color {
-        AmountColor::Neutral => base,
+        AmountColor::Neutral | AmountColor::Negative => base,
         AmountColor::Positive => {
             base.push_str(" text-positive");
             base
         }
-        AmountColor::Negative => base,
     }
 }
 

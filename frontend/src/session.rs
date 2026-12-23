@@ -229,7 +229,7 @@ impl SessionStore {
         result
     }
 
-    pub fn login(&self) {
+    pub fn login() {
         if pending_logout::is_pending() {
             leptos::task::spawn_local(async move {
                 let client = ApiClient::auth_client().with_max_retries(0);

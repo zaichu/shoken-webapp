@@ -14,7 +14,6 @@ const MISSING_MARKERS: &[&str] = &["", "-", "—", "ー", "--", "n/a", "null", "
 /// 数値文字列（カンマ区切り可）は数値として扱う。
 fn to_finite_amount(value: &Value) -> Option<f64> {
     match value {
-        Value::Null => None,
         Value::Number(number) => number.as_f64(),
         Value::String(raw) => {
             let trimmed = raw.replace(',', "").trim().to_string();
@@ -55,6 +54,10 @@ fn composition_percentages(values: &[f64]) -> Vec<f64> {
 }
 
 #[derive(Deserialize)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "mirrors the field names of the fixture JSON"
+)]
 struct FixtureDocument {
     valuation_cases: Vec<ValuationCase>,
     composition_cases: Vec<CompositionCase>,
@@ -550,6 +553,7 @@ proptest::proptest! {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the property requires exact equality")]
     fn prop_calculate_valuation(
         market in proptest::option::of(-1e15f64..1e15f64),
         purchase in proptest::option::of(-1e15f64..1e15f64),
@@ -626,6 +630,7 @@ proptest::proptest! {
     }
 
     #[test]
+    #[expect(clippy::float_cmp, reason = "the property requires exact equality")]
     fn prop_kpi_empty_dividend_map(
         holdings in proptest::collection::vec(
             ("[0-9]{4}", 0.0f64..1e5f64, 0.0f64..1e8f64),
