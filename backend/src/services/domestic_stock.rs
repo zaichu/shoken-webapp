@@ -17,7 +17,8 @@ use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
-use shared::tax::{SPECIFIC_ACCOUNT_KEYWORD, TAX_RATE};
+use shared::summary::domestic_totals_from_daily_buckets;
+use shared::tax::SPECIFIC_ACCOUNT_KEYWORD;
 use shared::value::UserId;
 
 /// 国内株式ドメイン
@@ -158,6 +159,20 @@ impl CsvImport for DomesticStockDomain {
     }
 }
 
+struct DailyBucket {
+    specific_total: Decimal,
+    nisa_total: Decimal,
+}
+
+impl crate::db::FromRow for DailyBucket {
+    fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
+        Ok(Self {
+            specific_total: row.try_get::<_, crate::db::Numeric>("specific_total")?.0,
+            nisa_total: row.try_get::<_, crate::db::Numeric>("nisa_total")?.0,
+        })
+    }
+}
+
 impl Search for DomesticStockDomain {
     type Data = DomesticStock;
     type Params = DomesticStockSearchQueryParams;
@@ -204,7 +219,7 @@ impl Search for DomesticStockDomain {
     ///
     /// trade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座の実現損益を分離し、
     /// 特定口座合計がプラスの時だけ `floor(合計 * 税率)` を日次税額として計算したうえで、
-    /// 日次結果を合計する。キーワードと税率は shared::tax の正準定数を使う。
+    /// 日次結果を合計する。口座区分の判定は shared::tax の正準定数を使う。
     async fn fetch_summary(
         tx: &mut Tx,
         user_id: UserId,
@@ -220,21 +235,17 @@ impl Search for DomesticStockDomain {
             .push(" IN account) > 0), 0) AS specific_total, COALESCE(SUM(realized_profit_and_loss) FILTER (WHERE POSITION(")
             .push_bind(SPECIFIC_ACCOUNT_KEYWORD)
             .push(
-                " IN account) = 0), 0) AS nisa_total FROM filtered GROUP BY trade_date), daily_tax AS (SELECT specific_total, nisa_total, FLOOR(GREATEST(specific_total, 0) * ",
-            )
-            .push_bind(TAX_RATE)
-            .push(
-                ") AS tax FROM daily) \
-                 SELECT \
-                     COALESCE(SUM(specific_total + nisa_total), 0) AS total_realized_profit_and_loss, \
-                     COALESCE(SUM(tax), 0) AS total_taxes, \
-                     COALESCE(SUM(specific_total - tax + nisa_total), 0) AS total_realized_profit_and_loss_after_tax \
-                 FROM daily_tax",
+                " IN account) = 0), 0) AS nisa_total FROM filtered GROUP BY trade_date) \
+                 SELECT specific_total, nisa_total FROM daily",
             );
-        Ok(qb
-            .build_query_as::<DomesticStockSummary>()
-            .fetch_one(&mut *tx)
-            .await?)
+        let rows = qb
+            .build_query_as::<DailyBucket>()
+            .fetch_all(&mut *tx)
+            .await?;
+        Ok(domestic_totals_from_daily_buckets(
+            rows.into_iter()
+                .map(|row| (row.specific_total, row.nisa_total)),
+        ))
     }
 }
 
@@ -536,34 +547,59 @@ mod tests {
 
         let day1 = Date::from_calendar_date(2026, time::Month::try_from(2).unwrap(), 10).unwrap();
         let day2 = Date::from_calendar_date(2026, time::Month::try_from(2).unwrap(), 11).unwrap();
+        let day3 = Date::from_calendar_date(2026, time::Month::try_from(2).unwrap(), 12).unwrap();
 
-        // day1: 特定口座 +10000 / +5000（合計 +15000、税額 floor(15000*0.20315)=3047）、NISA +2000（非課税）
-        // day2: 特定口座 -3000（マイナスのため非課税）
+        // day1: 特定 +10000/+5000、NISA +2000。特定合計は日次で課税される
+        // day2: 特定 -3000（日をまたぐ損失。全体合算ではなく日次で非課税）
+        // day3: 特定 +1（端数で税額0になる境界）
         let items = vec![
             make_summary_item(day1, "特定", "9902", dec!(10000)),
             make_summary_item(day1, "特定", "9902", dec!(5000)),
             make_summary_item(day1, "NISA", "9911", dec!(2000)),
             make_summary_item(day2, "特定", "9902", dec!(-3000)),
+            make_summary_item(day3, "特定", "9903", dec!(1)),
         ];
         bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
             .await
             .unwrap();
 
-        let mut params = DomesticStockSearchQueryParams::default();
-        params.search.include_summary = Some(true);
-
-        let result = search::search::<DomesticStockDomain>(&pool, user_id, params)
+        let mut all_params = DomesticStockSearchQueryParams::default();
+        all_params.search.include_summary = Some(true);
+        let all = search::search::<DomesticStockDomain>(&pool, user_id, all_params)
             .await
             .unwrap();
-        let summary = result
-            .summary
-            .expect("include_summary=true で summary を返す");
-
-        assert_eq!(summary.total_realized_profit_and_loss, dec!(14000));
-        assert_eq!(summary.total_taxes, dec!(3047));
+        let all_summary = all.summary.clone().expect("summary");
+        let expected_all = shared::summary::domestic_total(&all.data);
+        assert_eq!(all_summary, expected_all);
+        assert_eq!(all_summary.total_realized_profit_and_loss, dec!(14001));
+        assert_eq!(all_summary.total_taxes, dec!(3047));
         assert_eq!(
-            summary.total_realized_profit_and_loss_after_tax,
-            dec!(10953)
+            all_summary.total_realized_profit_and_loss_after_tax,
+            dec!(10954)
         );
+
+        let mut filtered = DomesticStockSearchQueryParams::default();
+        filtered.search.include_summary = Some(true);
+        filtered.security_code = Some("9903".to_string());
+        let filtered = search::search::<DomesticStockDomain>(&pool, user_id, filtered)
+            .await
+            .unwrap();
+        let filtered_summary = filtered.summary.clone().expect("summary");
+        assert_eq!(
+            filtered_summary,
+            shared::summary::domestic_total(&filtered.data)
+        );
+        assert_eq!(filtered_summary.total_realized_profit_and_loss, dec!(1));
+        assert_eq!(filtered_summary.total_taxes, dec!(0));
+
+        let mut empty = DomesticStockSearchQueryParams::default();
+        empty.search.include_summary = Some(true);
+        empty.search.q = Some("存在しない銘柄".to_string());
+        let empty = search::search::<DomesticStockDomain>(&pool, user_id, empty)
+            .await
+            .unwrap();
+        let empty_summary = empty.summary.clone().expect("summary");
+        assert_eq!(empty_summary, shared::summary::domestic_total(&empty.data));
+        assert_eq!(empty_summary, DomesticStockSummary::default());
     }
 }
