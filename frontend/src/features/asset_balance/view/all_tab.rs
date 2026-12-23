@@ -24,7 +24,10 @@ use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
 
-#[allow(clippy::needless_pass_by_value)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
 #[component]
 pub(super) fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,

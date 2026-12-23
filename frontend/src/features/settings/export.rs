@@ -98,26 +98,21 @@ pub(crate) async fn fetch_csv(kind: ExportKind) -> Result<(String, String), Expo
     Ok((kind.filename(&today()), content))
 }
 
-#[allow(
-    clippy::missing_const_for_fn,
-    reason = "wasm32 Date API and format macros are not const"
-)]
+#[cfg(target_arch = "wasm32")]
 fn today() -> String {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let date = js_sys::Date::new_0();
-        format!(
-            "{:04}-{:02}-{:02}",
-            date.get_full_year(),
-            date.get_month() + 1,
-            date.get_date()
-        )
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        // 単体テストでは呼ばれない
-        String::new()
-    }
+    let date = js_sys::Date::new_0();
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.get_full_year(),
+        date.get_month() + 1,
+        date.get_date()
+    )
+}
+
+// 単体テストでは呼ばれない
+#[cfg(not(target_arch = "wasm32"))]
+const fn today() -> String {
+    String::new()
 }
 
 fn csv_cell(text: &str) -> String {

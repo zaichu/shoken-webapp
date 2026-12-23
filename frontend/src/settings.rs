@@ -21,20 +21,15 @@ const KEY_AMOUNT_UNIT: &str = "setting_amount_unit";
 const KEY_IDLE_MINUTES: &str = "setting_auto_logout_minutes";
 const KEY_THEME: &str = "setting_theme";
 
-// 非 wasm(単体テスト)では window が無いため常に None を返す
-#[allow(
-    clippy::missing_const_for_fn,
-    reason = "wasm32 calls the browser localStorage API"
-)]
+#[cfg(target_arch = "wasm32")]
 fn storage() -> Option<web_sys::Storage> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        crate::session::local_storage()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        None
-    }
+    crate::session::local_storage()
+}
+
+// 非 wasm(単体テスト)では window が無いため常に None を返す
+#[cfg(not(target_arch = "wasm32"))]
+const fn storage() -> Option<web_sys::Storage> {
+    None
 }
 
 fn read_setting<T>(key: &str, parse: impl FnOnce(&str) -> Option<T>, default: T) -> T {

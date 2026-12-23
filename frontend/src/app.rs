@@ -238,7 +238,6 @@ pub(crate) struct AppOwner(pub Owner);
 #[derive(Clone, Copy)]
 pub(crate) struct PageStates {
     // テストでは use_receipts_data が都度新しいストアを返すため、このスロットは読まれない
-    #[cfg_attr(test, allow(dead_code))]
     pub(crate) receipts: RwSignal<Option<(Owner, ReceiptsStore)>, LocalStorage>,
     pub(crate) asset_balance: RwSignal<Option<(Owner, AssetBalanceState)>, LocalStorage>,
     pub(crate) home_overview: RwSignal<Option<(Owner, HomeOverviewData)>, LocalStorage>,

@@ -1,3 +1,8 @@
+use super::amounts::{
+    amount_display, amount_kind_for_label, is_negative_labeled_value, is_negative_text,
+    is_positive_labeled_value, is_positive_text, is_profit_label, round_for_summary_display,
+    signed_text_for_profit, tax_signed_text,
+};
 use super::cards::*;
 use super::main_content::{is_filtered_empty, show_dividend_section};
 use super::summary::*;

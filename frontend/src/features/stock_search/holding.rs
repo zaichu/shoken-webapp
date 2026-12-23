@@ -293,8 +293,7 @@ pub(crate) struct HoldingRow {
     pub(crate) rate_positive: bool,
 }
 
-#[allow(clippy::missing_const_for_fn)]
-fn plain_row(label: String, value: String) -> HoldingRow {
+const fn plain_row(label: String, value: String) -> HoldingRow {
     HoldingRow {
         label,
         label_note: String::new(),
