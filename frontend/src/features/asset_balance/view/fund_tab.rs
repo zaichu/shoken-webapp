@@ -90,8 +90,8 @@ pub(super) fn FundContent(
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=totals.market.to_f64()
-                                profit=totals.profit.to_f64()
+                                market=totals.market.as_ref().map(format::dec_to_f64)
+                                profit=totals.profit.as_ref().map(format::dec_to_f64)
                                 profit_rate=totals.profit_rate()
                                 daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
                                 tags=current_tags

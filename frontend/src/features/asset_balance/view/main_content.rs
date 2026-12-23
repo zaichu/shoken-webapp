@@ -369,9 +369,9 @@ mod tests {
             ..Default::default()
         };
         let full = crate::features::asset_balance::model::fund_summary(&rows, Some(&fallback));
-        assert_eq!(full.market, rust_decimal::Decimal::from(9999));
+        assert_eq!(full.market, Some(rust_decimal::Decimal::from(9999)));
         let filtered = crate::features::asset_balance::model::fund_summary(&rows[..1], None);
-        assert_eq!(filtered.market, rust_decimal::Decimal::from(100));
+        assert_eq!(filtered.market, Some(rust_decimal::Decimal::from(100)));
         assert_eq!(filtered.purchase, rust_decimal::Decimal::from(1000));
     }
 
