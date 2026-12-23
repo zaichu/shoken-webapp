@@ -97,8 +97,7 @@ fn failed_tabs_are_not_fetched_again_in_the_same_generation() {
                 active_tab: RwSignal::new(tab),
                 search: RwSignal::new(ReceiptSearch::default()),
                 sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-                expanded: RwSignal::new(HashSet::new()),
-                expanded_epoch: RwSignal::new(None),
+                session_generation: RwSignal::new(None),
                 visited: RwSignal::new(HashSet::from([tab])),
                 tabs,
                 fetch,
@@ -141,8 +140,7 @@ fn revisit_refetches_only_visited_settled_tabs() {
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
                 ReceiptsTab::DomesticStock,
@@ -197,8 +195,7 @@ fn revisit_skips_unauthenticated_and_unvisited() {
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([ReceiptsTab::Dividend])),
             tabs: RwSignal::new(HashMap::new()),
             fetch,
@@ -300,8 +297,7 @@ fn revisit_does_not_dispatch_while_fetch_pending() {
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
                 ReceiptsTab::MutualFund,
@@ -346,8 +342,7 @@ fn generation_change_resets_search_tab_and_visited() {
                 ..Default::default()
             }),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::from([
                 ReceiptsTab::Dividend,
                 ReceiptsTab::MutualFund,
@@ -397,72 +392,6 @@ fn generation_change_resets_search_tab_and_visited() {
             vec![(bob_generation, ReceiptsTab::Dividend)],
             "前ユーザー選択のタブは新しい世代では取らない"
         );
-    });
-}
-
-#[test]
-fn expanded_state_is_cleared_on_generation_change() {
-    let _ = any_spawner::Executor::init_futures_executor();
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let tab = ReceiptsTab::Dividend;
-        let store = ReceiptsStore {
-            session,
-            active_tab: RwSignal::new(tab),
-            search: RwSignal::new(ReceiptSearch::default()),
-            sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
-            visited: RwSignal::new(HashSet::from([tab])),
-            tabs: RwSignal::new(HashMap::new()),
-            fetch: Action::new_unsync(|_: &(Generation, ReceiptsTab)| async {}),
-        };
-
-        store.ensure(tab);
-        store.expanded.update(|set| {
-            set.insert("g0".to_string());
-        });
-        session.mark_unauthenticated();
-        session.user.set(Some(user("bob")));
-        store.ensure(tab);
-
-        assert!(
-            store
-                .expanded
-                .with_untracked(std::collections::HashSet::is_empty)
-        );
-    });
-}
-
-#[test]
-fn expanded_state_survives_ensure_in_same_generation() {
-    let _ = any_spawner::Executor::init_futures_executor();
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let tab = ReceiptsTab::Dividend;
-        let store = ReceiptsStore {
-            session,
-            active_tab: RwSignal::new(tab),
-            search: RwSignal::new(ReceiptSearch::default()),
-            sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
-            visited: RwSignal::new(HashSet::from([tab])),
-            tabs: RwSignal::new(HashMap::new()),
-            fetch: Action::new_unsync(|_: &(Generation, ReceiptsTab)| async {}),
-        };
-
-        store.ensure(tab);
-        store.expanded.update(|set| {
-            set.insert("g0".to_string());
-        });
-        store.ensure(tab);
-
-        assert!(store.expanded.with_untracked(|set| set.contains("g0")));
     });
 }
 
@@ -520,8 +449,7 @@ fn refresh_error_returns_entry_for_current_generation_only() {
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::new()),
             fetch: Action::new_unsync(|_: &(Generation, ReceiptsTab)| async {}),
@@ -558,8 +486,7 @@ fn ensure_prunes_stale_generation_in_any_state_map() {
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
             search: RwSignal::new(ReceiptSearch::default()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::new()),
             fetch: Action::new_unsync(|_: &(Generation, ReceiptsTab)| async {}),

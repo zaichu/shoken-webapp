@@ -3,7 +3,7 @@ use crate::features::receipts::dividend_info;
 use crate::features::receipts::dividend_info::{DividendInfoStore, DividendSummarySection};
 use crate::features::receipts::filter;
 use crate::features::receipts::kind;
-use crate::features::receipts::view::{ReceiptTable, SummaryStrip};
+use crate::features::receipts::view::{ReceiptTable, SummaryStrip, summary};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
@@ -33,10 +33,6 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
 }
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoView {
     let search = store.search;
 
@@ -61,91 +57,11 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
     });
 
     if let Some(info) = dividend_info {
-        Effect::new(move |_| {
-            let authenticated = session::use_session().user.get().is_some();
-            let generation = session::use_session().generation.get();
-            let query = search.with(|state| state.query.clone());
-            let code = filtered_rows.with(|rows| dividend_info::search_security_code(rows, &query));
-            info.set_code(generation, authenticated, &code);
-        });
-
-        // 別タブで更新された保有数を取り込むため、タブ復帰時に再取得する
-        let refresh = move || {
-            if web_sys::window()
-                .and_then(|window| window.document())
-                .is_some_and(|document| !document.hidden())
-            {
-                info.refresh_balance();
-            }
-        };
-        let on_visible = window_event_listener(
-            ev::Custom::<web_sys::Event>::new("visibilitychange"),
-            move |_| refresh(),
-        );
-        let on_focus = window_event_listener(ev::focus, move |_| refresh());
-        on_cleanup(move || {
-            on_visible.remove();
-            on_focus.remove();
-        });
+        watch_dividend_info(info, search, filtered_rows);
     }
 
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
-    });
-    let show_dividend_info = Memo::new(move |_| {
-        dividend_info.is_some()
-            && filtered_rows.with(|rows| {
-                show_dividend_section(tab, rows, &search.with(|state| state.query.clone()))
-            })
-    });
-    let dividend_totals_val = Memo::new(move |_| {
-        if !show_dividend_info.with(|show| *show) {
-            return None;
-        }
-        filtered_rows.with(|rows| Some(kind::dividend_totals(rows)))
-    });
-    let header = Memo::new(move |_| {
-        if show_dividend_info.with(|show| *show) {
-            return None;
-        }
-        let filtering = search.with(super::super::filter::ReceiptSearch::has_any_filter);
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => {
-                Some(crate::features::receipts::view::summary::header_summary(
-                    tab,
-                    &ReceiptTabData {
-                        rows: filtered_rows.with(std::clone::Clone::clone),
-                        total: None,
-                        summary: data.summary.clone(),
-                        truncated: false,
-                    },
-                    filtering,
-                ))
-            }
-            _ => None,
-        })
-    });
-    let all_rows = Memo::new(move |_| {
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => data.rows.clone(),
-            _ => Vec::new(),
-        })
-    });
-    let filtered_empty = Memo::new(move |_| {
-        is_filtered_empty(all_rows.with(Vec::len), filtered_rows.with(Vec::len))
-    });
-    let clear_filtered = move || {
-        let rows = all_rows.get_untracked();
-        let has_years = !filter::search_categories(tab, &rows).years.is_empty();
-        search.update(|state| state.clear(has_years));
-    };
-    // 帯に出す小さな期間
-    let period = Memo::new(move |_| {
-        filtered_rows.with(|rows| {
-            crate::features::receipts::view::summary::period_note_short(rows)
-                .into_iter()
-                .collect::<Vec<String>>()
-        })
     });
 
     view! {
@@ -168,60 +84,14 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 ().into_any()
             }
         }}
-        // 帯と注記。読み込み中や空のときは出さない
-        {move || {
-            let ready =
-                tab_state.with(|state| matches!(state, TabState::Ready(_))) && !is_empty.get();
-            if !ready {
-                return ().into_any();
-            }
-            view! {
-                <div class="receipts-mobile-summary-order">
-                <SkeletonSummary>
-                    <section id="receipts-summary">
-                            {move || {
-                                if show_dividend_info.get() {
-                                    let Some(info) = dividend_info else {
-                                        return ().into_any();
-                                    };
-                                    let Some(totals) = dividend_totals_val.get() else {
-                                        return ().into_any();
-                                    };
-                                    let period_text = period
-                                        .get()
-                                        .first()
-                                        .cloned()
-                                        .unwrap_or_default();
-                                    view! {
-                                        <DividendSummarySection
-                                            store=info
-                                            totals=totals
-                                            period=period_text.clone()
-                                        />
-                                    }
-                                        .into_any()
-                                } else {
-                                    let period_text = period
-                                        .get()
-                                        .first()
-                                        .cloned()
-                                        .unwrap_or_default();
-                                    header
-                                        .get()
-                                        .map(|items| {
-                                            view! {
-                                                <SummaryStrip tab=tab items=items period=period_text.clone() />
-                                            }
-                                        })
-                                        .into_any()
-                                }
-                            }}
-                        </section>
-                    </SkeletonSummary>
-                </div>
-            }
-                .into_any()
-        }}
+        <ReceiptsSummary
+            tab=tab
+            search=search
+            tab_state=tab_state
+            filtered_rows=filtered_rows
+            is_empty=is_empty
+            dividend_info=dividend_info
+        />
         // 検索欄は帯と表の間に固定で置く(読み込み中や空でも操作できるようにする)
         // 件数は条件の行の右だけに出す(帯の下との重複を避ける)
         <SkeletonSearch>
@@ -232,65 +102,206 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 <ReceiptsMobileSearchEntry store=store />
             </div>
         </SkeletonSearch>
-        {move || {
-            tab_state.with(|state| match state {
-                TabState::Failed(message) => {
-                    let retry_store = store;
-                    let message = message.clone();
-                    view! {
-                        <LoadRetry message=message on_retry=move || retry_store.reload(tab) />
-                    }
-                        .into_any()
-                }
-                TabState::Ready(_) if is_empty.get() => {
-                view! {
-                    <EmptyState
-                        title=labels::NO_DATA
-                        icon=EmptyStateIcon::Tray
-                    >
-                        <LinkButton
-                            variant=ButtonVariant::Primary(ButtonSize::Md)
-                            href=crate::urls::csv_href_from_receipts()
-                        >
-                            {labels::CSV_IMPORT}
-                        </LinkButton>
-                    </EmptyState>
-                }
-                    .into_any()
-            }
-            TabState::Ready(_) => {
-                view! {
-                    <section id="receipts-list">
+        <ReceiptsList
+            store=store
+            tab=tab
+            tab_state=tab_state
+            filtered_rows=filtered_rows
+            is_empty=is_empty
+        />
+    }
+}
+
+fn watch_dividend_info(
+    info: DividendInfoStore,
+    search: RwSignal<filter::ReceiptSearch>,
+    filtered_rows: Memo<Vec<ReceiptRow>>,
+) {
+    Effect::new(move |_| {
+        let authenticated = session::use_session().user.get().is_some();
+        let generation = session::use_session().generation.get();
+        let query = search.with(|state| state.query.clone());
+        let code = filtered_rows.with(|rows| dividend_info::search_security_code(rows, &query));
+        info.set_code(generation, authenticated, &code);
+    });
+
+    // 別タブで更新された保有数を取り込むため、タブ復帰時に再取得する
+    let refresh = move || {
+        if web_sys::window()
+            .and_then(|window| window.document())
+            .is_some_and(|document| !document.hidden())
+        {
+            info.refresh_balance();
+        }
+    };
+    let on_visible = window_event_listener(
+        ev::Custom::<web_sys::Event>::new("visibilitychange"),
+        move |_| refresh(),
+    );
+    let on_focus = window_event_listener(ev::focus, move |_| refresh());
+    on_cleanup(move || {
+        on_visible.remove();
+        on_focus.remove();
+    });
+}
+
+#[component]
+fn ReceiptsSummary(
+    tab: ReceiptsTab,
+    search: RwSignal<filter::ReceiptSearch>,
+    tab_state: Memo<TabState>,
+    filtered_rows: Memo<Vec<ReceiptRow>>,
+    is_empty: Memo<bool>,
+    dividend_info: Option<DividendInfoStore>,
+) -> impl IntoView {
+    let show_dividend_info = Memo::new(move |_| {
+        dividend_info.is_some()
+            && filtered_rows.with(|rows| {
+                show_dividend_section(tab, rows, &search.with(|state| state.query.clone()))
+            })
+    });
+    let dividend_totals_val = Memo::new(move |_| {
+        if !show_dividend_info.with(|show| *show) {
+            return None;
+        }
+        filtered_rows.with(|rows| Some(kind::dividend_totals(rows)))
+    });
+    let header = Memo::new(move |_| {
+        if show_dividend_info.with(|show| *show) {
+            return None;
+        }
+        let filtering = search.with(filter::ReceiptSearch::has_any_filter);
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => Some(summary::header_summary(
+                tab,
+                &ReceiptTabData {
+                    rows: filtered_rows.with(std::clone::Clone::clone),
+                    total: None,
+                    summary: data.summary.clone(),
+                    truncated: false,
+                },
+                filtering,
+            )),
+            _ => None,
+        })
+    });
+    let period = Memo::new(move |_| {
+        filtered_rows.with(|rows| summary::period_note_short(rows).unwrap_or_default())
+    });
+
+    move || {
+        let ready = tab_state.with(|state| matches!(state, TabState::Ready(_))) && !is_empty.get();
+        if !ready {
+            return ().into_any();
+        }
+        view! {
+            <div class="receipts-mobile-summary-order">
+                <SkeletonSummary>
+                    <section id="receipts-summary">
                         {move || {
-                            // 絞り込み0件のときは見出しだけの表を出さず、空パネルだけにする
-                            if filtered_empty.get() {
+                            let period_text = period.get();
+                            if show_dividend_info.get() {
+                                let Some(info) = dividend_info else {
+                                    return ().into_any();
+                                };
+                                let Some(totals) = dividend_totals_val.get() else {
+                                    return ().into_any();
+                                };
                                 view! {
-                                    <AssetFilteredEmpty
-                                        title=labels::RECEIPT_NO_MATCH_TITLE
-                                        on_clear=clear_filtered
-                                    />
-                                }
-                                    .into_any()
+                                    <DividendSummarySection store=info totals=totals period=period_text />
+                                }.into_any()
                             } else {
-                                view! {
-                                    <ReceiptTable
-                                        tab=tab
-                                        rows=filtered_rows.get()
-                                        all_rows=all_rows.get()
-                                        query=search.with(|s| s.selected_queries.securities.clone())
-                                        expanded_ids=store.expanded
-                                        compact_mobile=true
-                                        sort_order=store.sort_order.get()
-                                    />
-                                }
-                                    .into_any()
+                                let items = header.get();
+                                items.map(|items| {
+                                    view! { <SummaryStrip tab=tab items=items period=period_text /> }
+                                }).into_any()
                             }
                         }}
                     </section>
+                </SkeletonSummary>
+            </div>
+        }
+        .into_any()
+    }
+}
+
+#[component]
+fn ReceiptsList(
+    store: ReceiptsStore,
+    tab: ReceiptsTab,
+    tab_state: Memo<TabState>,
+    filtered_rows: Memo<Vec<ReceiptRow>>,
+    is_empty: Memo<bool>,
+) -> impl IntoView {
+    let search = store.search;
+    let all_rows = Memo::new(move |_| {
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => data.rows.clone(),
+            _ => Vec::new(),
+        })
+    });
+    let filtered_empty = Memo::new(move |_| {
+        is_filtered_empty(all_rows.with(Vec::len), filtered_rows.with(Vec::len))
+    });
+    let clear_filtered = move || {
+        let rows = all_rows.get_untracked();
+        let has_years = !filter::search_categories(tab, &rows).years.is_empty();
+        search.update(|state| state.clear(has_years));
+    };
+
+    move || {
+        tab_state.with(|state| match state {
+            TabState::Failed(message) => {
+                let message = message.clone();
+                view! {
+                    <LoadRetry message=message on_retry=move || store.reload(tab) />
                 }
-                    .into_any()
+                .into_any()
             }
-            TabState::Loading => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
-        })}}
+            TabState::Ready(_) if is_empty.get() => view! {
+                <EmptyState title=labels::NO_DATA icon=EmptyStateIcon::Tray>
+                    <LinkButton
+                        variant=ButtonVariant::Primary(ButtonSize::Md)
+                        href=crate::urls::csv_href_from_receipts()
+                    >
+                        {labels::CSV_IMPORT}
+                    </LinkButton>
+                </EmptyState>
+            }
+            .into_any(),
+            TabState::Ready(_) => view! {
+                <section id="receipts-list">
+                    {move || {
+                        if filtered_empty.get() {
+                            view! {
+                                <AssetFilteredEmpty
+                                    title=labels::RECEIPT_NO_MATCH_TITLE
+                                    on_clear=clear_filtered
+                                />
+                            }.into_any()
+                        } else {
+                            let rows = filtered_rows.get();
+                            let all_rows = all_rows.get();
+                            let query = search.with(|s| s.selected_queries.securities.clone());
+                            let sort_order = store.sort_order.get();
+                            view! {
+                                <ReceiptTable
+                                    tab=tab
+                                    rows=rows
+                                    all_rows=all_rows
+                                    query=query
+                                    sort_order=sort_order
+                                />
+                            }.into_any()
+                        }
+                    }}
+                </section>
+            }
+            .into_any(),
+            TabState::Loading => view! {
+                <ListSkeleton variant=ListSkeletonVariant::Table />
+            }
+            .into_any(),
+        })
     }
 }

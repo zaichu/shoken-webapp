@@ -37,10 +37,7 @@ pub struct ReceiptsStore {
     pub active_tab: RwSignal<ReceiptsTab>,
     pub search: RwSignal<ReceiptSearch>,
     pub sort_order: RwSignal<ReceiptSortOrder>,
-    // 開閉状態は検索変更や一覧再描画でビューが作り直されても消えないようストア側に持つ
-    pub expanded: RwSignal<HashSet<String>>,
-    // 再マウントなしのアカウント切替で前のユーザーの開閉状態を残さないためのセッション世代
-    pub(crate) expanded_epoch: RwSignal<Option<Generation>>,
+    pub(crate) session_generation: RwSignal<Option<Generation>>,
     pub(crate) visited: RwSignal<HashSet<ReceiptsTab>>,
     // 一覧キャッシュと同じく世代で区切り、ログアウト・ユーザー切替で自動的に無効化する
     pub(crate) tabs: RwSignal<HashMap<(Generation, ReceiptsTab), TabCacheEntry>>,
@@ -95,7 +92,6 @@ impl ReceiptsStore {
     pub fn select_tab(&self, tab: ReceiptsTab) {
         if self.active_tab.get_untracked() != tab {
             self.search.set(ReceiptSearch::default());
-            self.expanded.update(HashSet::clear);
         }
         self.visited.update(|visited| {
             visited.insert(tab);
@@ -130,11 +126,10 @@ impl ReceiptsStore {
         let Some(generation) = self.current_generation() else {
             return;
         };
-        let tab = if self.expanded_epoch.get_untracked() == Some(generation) {
+        let tab = if self.session_generation.get_untracked() == Some(generation) {
             tab
         } else {
-            self.expanded_epoch.set(Some(generation));
-            self.expanded.update(HashSet::clear);
+            self.session_generation.set(Some(generation));
             self.search.set(ReceiptSearch::default());
             self.sort_order.set(ReceiptSortOrder::Newest);
             let initial = crate::settings::try_use_settings()
@@ -342,8 +337,7 @@ fn build_receipts_store(
         active_tab,
         search: RwSignal::new(ReceiptSearch::default()),
         sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-        expanded: RwSignal::new(HashSet::new()),
-        expanded_epoch: RwSignal::new(None),
+        session_generation: RwSignal::new(None),
         visited,
         tabs,
         fetch,

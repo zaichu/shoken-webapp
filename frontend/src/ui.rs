@@ -35,7 +35,6 @@ pub(crate) mod segmented;
 pub(crate) mod select;
 pub(crate) mod settings;
 pub(crate) mod site;
-pub(crate) mod stat_row;
 pub(crate) mod state;
 pub(crate) mod stock_search;
 pub(crate) mod summary;

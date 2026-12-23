@@ -18,8 +18,7 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
                 ..Default::default()
             }),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
-            expanded: RwSignal::new(HashSet::new()),
-            expanded_epoch: RwSignal::new(None),
+            session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
             tabs: RwSignal::new(HashMap::from([(
                 (Generation::new(0), ReceiptsTab::Dividend),
@@ -48,15 +47,10 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
             leptos::prelude::untrack(|| store.count(ReceiptsTab::Dividend)),
             3
         );
-        store.expanded.update(|set| {
-            set.insert("g0".to_string());
-        });
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(store.search.get_untracked().query, "9910");
-        assert!(store.expanded.with_untracked(|set| set.contains("g0")));
         store.select_tab(ReceiptsTab::DomesticStock);
         assert_eq!(store.search.get_untracked(), ReceiptSearch::default());
-        assert!(!store.expanded.with_untracked(|set| set.contains("g0")));
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(
             leptos::prelude::untrack(|| {
