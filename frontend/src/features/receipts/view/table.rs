@@ -1,5 +1,5 @@
 use super::amounts;
-use super::cards::{self, CardRowData, CompactReceiptGroup};
+use super::cards::{self, CompactReceiptGroup};
 use crate::features::receipts::filter;
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnSpec;
@@ -13,6 +13,7 @@ use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 // PC の表は lg 以上でしか出ないため、段は「常時」と「xl から」の2つにまとめる。
 // 口座は lg でも出す(この幅ではモバイル行も出ないため口座が見えなくなる)。
@@ -52,33 +53,27 @@ fn compact_tiers(
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"
 )]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn ReceiptTable(
     tab: ReceiptsTab,
     rows: Vec<ReceiptRow>,
     all_rows: Vec<ReceiptRow>,
     query: String,
-    #[prop(optional)] sort_order: Option<crate::features::receipts::filter::ReceiptSortOrder>,
+    #[prop(optional)] sort_order: Option<filter::ReceiptSortOrder>,
 ) -> impl IntoView {
     let columns = tab.columns();
-    let order = sort_order.unwrap_or_default();
-    let groups: Vec<TableGroup> = tab.table_groups(&rows, &all_rows, &query, order);
+    let groups = tab.table_groups(&rows, &all_rows, &query, sort_order.unwrap_or_default());
     let order = filter::column_order(tab, &rows, &query);
     let promoted = filter::promoted_column(tab, &rows, &query);
     let fields = tab.card_fields();
     let labels = tab.summary_labels();
-    let card_groups: Vec<_> = groups
+    let card_groups = groups
         .iter()
         .map(|group| {
-            let summary: Vec<(&'static str, String)> = labels
-                .iter()
-                .copied()
+            let summary = labels
+                .into_iter()
                 .zip(group.summary.iter().cloned())
                 .collect();
-            let cards: Vec<CardRowData> = group
+            let cards = group
                 .rows
                 .iter()
                 .zip(group.row_amounts.iter().copied())
@@ -86,15 +81,19 @@ pub fn ReceiptTable(
                     cards::card_row_data(tab, cells, &order, fields, amounts)
                 })
                 .collect();
-            (
-                group.label.clone(),
-                group.rows.len(),
-                summary,
-                group.summary_values.clone(),
-                cards,
-            )
+            view! {
+                <CompactReceiptGroup
+                    tab=tab
+                    label=group.label.clone()
+                    count=group.rows.len()
+                    summary=summary
+                    summary_values=group.summary_values.clone()
+                    cards=cards
+                />
+            }
         })
-        .collect();
+        .collect_view();
+
     let desktop_order: Vec<usize> = columns
         .iter()
         .enumerate()
@@ -104,27 +103,24 @@ pub fn ReceiptTable(
                 .then_some(index)
         })
         .collect();
-    let headers: Vec<_> = desktop_order.iter().map(|i| columns[*i].header).collect();
     let tiers = compact_tiers(&desktop_order, promoted, columns);
     let cell_classes: Vec<String> = desktop_order
         .iter()
-        .zip(tiers.iter())
-        .map(|(i, tier)| format!("{}{}", columns[*i].align.class(), tier.class()))
+        .zip(&tiers)
+        .map(|(&i, tier)| format!("{}{}", columns[i].align.class(), tier.class()))
         .collect();
-    let span_masks: [(&'static str, ColumnTier); 5] = [
+    let span_masks = [
         (" receipt-span-sm", ColumnTier::Core),
         (" receipt-span-mid", ColumnTier::Core),
         (" receipt-span-lg", ColumnTier::Core),
         (" receipt-span-xl", ColumnTier::Wide),
         (" receipt-span-all", ColumnTier::Wide),
     ];
-    let group_label_spans: Vec<(&'static str, usize)> = span_masks
-        .into_iter()
-        .map(|(class, max)| {
-            let visible = tiers.iter().filter(|tier| **tier <= max).count();
-            (class, visible.saturating_sub(labels.len()))
-        })
-        .collect();
+    let group_label_spans = span_masks.map(|(class, max)| {
+        let visible = tiers.iter().filter(|tier| **tier <= max).count();
+        (class, visible.saturating_sub(labels.len()))
+    });
+
     // 印刷は幅に関係なく表を出し、行リストは出さない
     view! {
         <div class="receipt-list-surface" data-testid="receipt-table-card">
@@ -132,230 +128,163 @@ pub fn ReceiptTable(
                 <div class="hidden lg:block print:block">
                     <div class="">
                         <table class="receipts-table">
-                            <thead>
-                                <tr>
-                                    {headers
-                                        .iter()
-                                        .zip(tiers.iter())
-                                        .enumerate()
-                                        .map(|(col_index, (header, tier))| {
-                                            let align =
-                                                columns[desktop_order[col_index]].align.class();
-                                            let col_role = columns[desktop_order[col_index]].card_role;
-                                            let extra_class = match col_role {
-                                                CardRole::Name => " receipt-instrument-col",
-                                                CardRole::Account => " receipt-account-col",
-                                                _ => "",
-                                            };
-                                            view! {
-                                                <th
-                                                    class=format!("{align}{}{extra_class}", tier.class())
-                                                    scope="col"
-                                                    title=*header
-                                                >
-                                                    {*header}
-                                                </th>
-                                            }
-                                        })
-                                        .collect_view()}
-                                </tr>
-                            </thead>
+                            <thead>{header_row(columns, &desktop_order, &tiers)}</thead>
                             <tbody>
-                                {groups
-                                    .iter()
-                                    .map(|group| {
-                                        let count = group.rows.len();
-                                        view! {
-                                            <tr>
-                                                {group_label_spans
-                                                    .iter()
-                                                    .map(|(class, span)| {
-                                                        view! {
-                                                            <td
-                                                                colspan=*span + if group.summary.is_empty() { labels.len() } else { 0 }
-                                                                class=format!(
-                                                                    "col-text receipts-table-group{class} receipts-table-group-label"
-                                                                )
-                                                            >
-                                                                <span class="font-bold">{group.label.clone()}</span>
-                                                                <ReceiptTableGroupCount
-                                                                    text=format!("· {}", labels::count(count))
-                                                                />
-                                                            </td>
-                                                        }
-                                                    })
-                                                    .collect_view()}
-                                                {group
-                                                    .summary
-                                                    .iter()
-                                                    .zip(labels.iter())
-                                                    .zip(group.summary_values.iter().copied())
-                                                    .map(|((value, label), amount)| {
-                                                        let (text, tone, kind) =
-                                                            amounts::amount_display(
-                                                                tab,
-                                                                label,
-                                                                value,
-                                                                Some(amounts::round_for_summary_display(
-                                                                    amount,
-                                                                )),
-                                                            );
-                                                        let bold = *label == labels::AFTER_TAX;
-                                                        view! {
-                                                            <td
-                                                                class=format!(
-                                                                    "col-num whitespace-nowrap receipts-table-group{}",
-                                                                    if bold { " font-bold" } else { "" },
-                                                                )
-                                                                title=text.clone()
-                                                                data-negative=(tone == SummaryTone::Loss).then_some("true")
-                                                            >
-                                                                <Amount
-                                                                    kind=kind
-                                                                    text=text.clone()
-                                                                    tone=tone
-                                                                />
-                                                            </td>
-                                                        }
-                                                    })
-                                                    .collect_view()}
-                                            </tr>
-                                            {group
-                                                .rows
-                                                .iter()
-                                                .zip(group.row_amounts.iter().copied())
-                                                .map(|((_, _, cells), amounts)| {
-                                                    view! {
-                                                        <tr>
-                                                            {desktop_order
-                                                                .iter()
-                                                                .map(|i| cells[*i].clone())
-                                                                .enumerate()
-                                                                .map(|(col_index, cell)| {
-                                                                    let align = cell_classes[col_index].clone();
-                                                                    match cell {
-                                                                        ReceiptCell::SecurityCode(code) => {
-                                                                            let title = code.clone();
-                                                                            view! {
-                                                                                <td class=align title=title>
-                                                                                    <TableSecurityCode code=code />
-                                                                                </td>
-                                                                            }
-                                                                            .into_any()
-                                                                        },
-                                                                        ReceiptCell::InstrumentName { name, code } => {
-                                                                            let title = name.clone();
-                                                                            let code = code.unwrap_or_default();
-                                                                            view! {
-                                                                                <td
-                                                                                    class=format!("{align} receipt-instrument-cell")
-                                                                                    title=title
-                                                                                >
-                                                                                    <CopyableInstrumentName name=name code=code />
-                                                                                </td>
-                                                                            }
-                                                                            .into_any()
-                                                                        }
-                                                                        ReceiptCell::Text(value) => {
-                                                                            let header = columns[desktop_order[col_index]].header;
-                                                                            let (text, tone, kind) =
-                                                                                amounts::amount_display(
-                                                                                    tab,
-                                                                                    header,
-                                                                                    &value,
-                                                                                    amounts::amount_for_label(header, amounts),
-                                                                                );
-                                                                            let is_trio = [
-                                                                                labels::DIVIDEND_AMOUNT,
-                                                                                labels::REALIZED_PROFIT_LOSS,
-                                                                                labels::TAX,
-                                                                                labels::AFTER_TAX,
-                                                                            ]
-                                                                            .contains(&header);
-                                                                            let is_net = header == labels::AFTER_TAX;
-                                                                            let bold_class = if is_net {
-                                                                                " font-bold"
-                                                                            } else {
-                                                                                ""
-                                                                            };
-                                                                            // 対象の3列以外は従来のまま(日付・数量は薄色)
-                                                                            let muted_class = if !is_trio
-                                                                                && [
-                                                                                    labels::PAYMENT_DATE,
-                                                                                    labels::TRADE_DATE,
-                                                                                    labels::QUANTITY,
-                                                                                ]
-                                                                                .contains(&header) {
-                                                                                " text-text-soft"
-                                                                            } else {
-                                                                                ""
-                                                                            };
-                                                                            let title = text.clone();
-                                                                            let content = if header == labels::ACCOUNT {
-                                                                                view! { <AccountBadge label=value.clone() /> }
-                                                                                    .into_any()
-                                                                            } else {
-                                                                                view! {
-                                                                                    <Amount
-                                                                                        kind=kind
-                                                                                        text=text.clone()
-                                                                                        tone=tone
-                                                                                    />
-                                                                                }
-                                                                                    .into_any()
-                                                                            };
-                                                                            let account_class = if header == labels::ACCOUNT {
-                                                                                " receipt-account-col"
-                                                                            } else {
-                                                                                ""
-                                                                            };
-                                                                            view! {
-                                                                                <td
-                                                                                    class=format!(
-                                                                                        "{align}{bold_class}{muted_class}{account_class}",
-                                                                                    )
-                                                                                    title=title
-                                                                                    data-negative=(tone == SummaryTone::Loss).then_some("true")
-                                                                                >
-                                                                                    {content}
-                                                                                </td>
-                                                                            }
-                                                                            .into_any()
-                                                                        }
-                                                                    }
-                                                                })
-                                                                .collect_view()}
-                                                        </tr>
-                                                    }
-                                                })
-                                                .collect_view()}
-                                        }
-                                    })
-                                    .collect_view()}
+                                {groups.iter().map(|group| {
+                                    view! {
+                                        {group_header_row(tab, group, &group_label_spans)}
+                                        {group.rows.iter().zip(&group.row_amounts).map(|((_, _, cells), &amounts)| {
+                                            view! {
+                                                <tr>
+                                                    {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
+                                                        receipt_cell(tab, cells[i].clone(), columns[i].header, class, amounts)
+                                                    }).collect_view()}
+                                                </tr>
+                                            }
+                                        }).collect_view()}
+                                    }
+                                }).collect_view()}
                             </tbody>
                         </table>
                     </div>
                 </div>
                 <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
-                    <div>
-                        {card_groups
-                            .into_iter()
-                            .map(|(label, count, summary, summary_values, cards)| {
-                                view! {
-                                    <CompactReceiptGroup
-                                        tab=tab
-                                        label=label
-                                        count=count
-                                        summary=summary
-                                        summary_values=summary_values
-                                        cards=cards
-                                    />
-                                }
-                            })
-                            .collect_view()}
-                    </div>
+                    <div>{card_groups}</div>
                 </div>
             </ReceiptTableBody>
         </div>
+    }
+}
+
+fn header_row(
+    columns: &[ColumnSpec],
+    order: &[usize],
+    tiers: &[ColumnTier],
+) -> impl IntoView + use<> {
+    view! {
+        <tr>
+            {order.iter().zip(tiers).map(|(&index, tier)| {
+                let column = &columns[index];
+                let align = column.align.class();
+                let extra_class = match column.card_role {
+                    CardRole::Name => " receipt-instrument-col",
+                    CardRole::Account => " receipt-account-col",
+                    _ => "",
+                };
+                view! {
+                    <th
+                        class=format!("{align}{}{extra_class}", tier.class())
+                        scope="col"
+                        title=column.header
+                    >
+                        {column.header}
+                    </th>
+                }
+            }).collect_view()}
+        </tr>
+    }
+}
+
+fn group_header_row(
+    tab: ReceiptsTab,
+    group: &TableGroup,
+    spans: &[(&str, usize)],
+) -> impl IntoView + use<> {
+    let labels = tab.summary_labels();
+    let extra = if group.summary.is_empty() {
+        labels.len()
+    } else {
+        0
+    };
+    view! {
+        <tr>
+            {spans.iter().map(|(class, span)| {
+                view! {
+                    <td
+                        colspan=*span + extra
+                        class=format!("col-text receipts-table-group{class} receipts-table-group-label")
+                    >
+                        <span class="font-bold">{group.label.clone()}</span>
+                        <ReceiptTableGroupCount text=format!("· {}", labels::count(group.rows.len())) />
+                    </td>
+                }
+            }).collect_view()}
+            {group.summary.iter().zip(labels).zip(&group.summary_values).map(|((value, label), &amount)| {
+                let (text, tone, kind) = amounts::amount_display(
+                    tab, label, value, Some(amounts::round_for_summary_display(amount)),
+                );
+                let title = text.clone();
+                let bold = if label == labels::AFTER_TAX { " font-bold" } else { "" };
+                view! {
+                    <td
+                        class=format!("col-num whitespace-nowrap receipts-table-group{bold}")
+                        title=title
+                        data-negative=(tone == SummaryTone::Loss).then_some("true")
+                    >
+                        <Amount kind=kind text=text tone=tone />
+                    </td>
+                }
+            }).collect_view()}
+        </tr>
+    }
+}
+
+fn receipt_cell(
+    tab: ReceiptsTab,
+    cell: ReceiptCell,
+    header: &str,
+    align: &str,
+    amounts: (Decimal, Decimal, Decimal),
+) -> AnyView {
+    match cell {
+        ReceiptCell::SecurityCode(code) => {
+            let title = code.clone();
+            view! {
+                <td class=align.to_string() title=title>
+                    <TableSecurityCode code=code />
+                </td>
+            }
+            .into_any()
+        }
+        ReceiptCell::InstrumentName { name, code } => {
+            let title = name.clone();
+            let code = code.unwrap_or_default();
+            view! {
+                <td class=format!("{align} receipt-instrument-cell") title=title>
+                    <CopyableInstrumentName name=name code=code />
+                </td>
+            }
+            .into_any()
+        }
+        ReceiptCell::Text(value) => {
+            let (text, tone, kind) = amounts::amount_display(
+                tab,
+                header,
+                &value,
+                amounts::amount_for_label(header, amounts),
+            );
+            let extra_class = match header {
+                labels::AFTER_TAX => " font-bold",
+                labels::PAYMENT_DATE | labels::TRADE_DATE | labels::QUANTITY => " text-text-soft",
+                labels::ACCOUNT => " receipt-account-col",
+                _ => "",
+            };
+            let title = text.clone();
+            let content = if header == labels::ACCOUNT {
+                view! { <AccountBadge label=value /> }.into_any()
+            } else {
+                view! { <Amount kind=kind text=text tone=tone /> }.into_any()
+            };
+            view! {
+                <td
+                    class=format!("{align}{extra_class}")
+                    title=title
+                    data-negative=(tone == SummaryTone::Loss).then_some("true")
+                >
+                    {content}
+                </td>
+            }
+            .into_any()
+        }
     }
 }
