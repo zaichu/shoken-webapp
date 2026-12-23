@@ -1,7 +1,7 @@
 use super::fund_table::{FundHoldingsList, FundHoldingsTable};
-use super::main_content::EmptyFilteredSearch;
-use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
-use super::summary::{self, AssetSummaryBand};
+use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::summary;
+use super::tab_frame::AssetTabFrame;
 use crate::features::asset_balance;
 use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund;
@@ -9,21 +9,13 @@ use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSort
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::ui::asset_balance::AssetEmptyPanel;
-use crate::ui::labels;
-use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
-use rust_decimal::prelude::ToPrimitive;
 
 fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> Vec<FundView> {
     asset_balance::model::apply_order(views, fund::sort_fund_views(views, key, order))
 }
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub(super) fn FundContent(
     resolved: ResolvedFundBalance,
     search: RwSignal<AssetSearch>,
@@ -38,13 +30,10 @@ pub(super) fn FundContent(
     let course_rows = resolved.rows.clone();
     let course_options = Memo::new(move |_| fund::fund_courses(&course_rows));
     let rows_for_filter = resolved.rows.clone();
-    let initial = filtered_fund_views(&rows_for_filter, &search.get_untracked());
-    search_count.set((initial.len(), total_count));
-    let filtered = RwSignal::new(initial);
+    let filtered = Memo::new(move |_| filtered_fund_views(&rows_for_filter, &search.get()));
+    search_count.set((filtered.with_untracked(std::vec::Vec::len), total_count));
     Effect::new(move |_| {
-        let next = filtered_fund_views(&rows_for_filter, &search.get());
-        search_count.set((next.len(), total_count));
-        filtered.set(next);
+        search_count.set((filtered.with(std::vec::Vec::len), total_count));
     });
     let all_rows = resolved.rows.clone();
     let fallback = resolved.fallback_totals.clone();
@@ -81,88 +70,47 @@ pub(super) fn FundContent(
         }
     });
     view! {
-        {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
-        <section id="assetbalance-fund-list">
-            {move || {
-                (!empty).then(|| {
-                    let current_tags = tags.get();
-                    let totals = summary.get();
-                    let show_pending = pending.get();
-                    view! {
-                        <SkeletonSummary>
-                            <AssetSummaryBand
-                                market=totals.market.as_ref().map(format::dec_to_f64)
-                                profit=totals.profit.as_ref().map(format::dec_to_f64)
-                                profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
-                                tags=current_tags
-                                purchase=totals.purchase.to_f64()
-                                show_pending=show_pending
-                            />
-                        </SkeletonSummary>
-                    }
-                })
-            }}
-            {(!empty).then(|| view! {
-                <>
-            <SkeletonSearch>
-                <AssetSearchBar
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account, ConditionKind::Course]
-                    account_options=account_options
-                    course_options=course_options
-                />
-                <AssetMobileSearchEntry
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account, ConditionKind::Course]
-                    account_options=account_options
-                    course_options=course_options
-                    sort_options=&FundSortKey::ALL
-                    key_label=|key: FundSortKey| key.label()
-                    key_value=|key: FundSortKey| key.value()
-                    key_from_value=|value: &str| FundSortKey::from_value(value)
-                    sort_key=sort_key
-                    sort_order=sort_order
-                    composition=true
-                />
-            </SkeletonSearch>
-            <div class="asset-list-surface">
-                <div class="hidden lg:block print:block">
-                    {move || {
-                        let views = filtered.get();
-                        let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
-                        view! {
-                            <FundHoldingsTable
-                                views=sorted
-                                dividends=dividends
-                                sort_key=sort_key
-                                sort_order=sort_order
-                            />
-                        }
-                    }}
-                </div>
-                <div class="lg:hidden print:hidden">
-                    {move || {
-                        let views = filtered.get();
-                        let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
-                        view! { <FundHoldingsList views=sorted dividends=dividends /> }
-                    }}
-                </div>
-            </div>
-            {move || {
-                (filtered.with(std::vec::Vec::is_empty) && total_count > 0).then(|| {
-                    view! { <EmptyFilteredSearch search=search /> }
-                })
-            }}
-                </>
-            })}
-        </section>
+        <AssetTabFrame
+            section_id="assetbalance-fund-list"
+            empty=empty
+            summary=summary
+            tags=tags
+            pending=pending
+            table=move || {
+                let views = filtered.get();
+                let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
+                view! {
+                    <FundHoldingsTable
+                        views=sorted
+                        dividends=dividends
+                        sort_key=sort_key
+                        sort_order=sort_order
+                    />
+                }
+            }
+            list=move || {
+                let views = filtered.get();
+                let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
+                view! { <FundHoldingsList views=sorted dividends=dividends /> }
+            }
+            search=search
+            no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
+        >
+            <AssetSearchControls
+                search=search
+                search_count=search_count
+                conditions=&[ConditionKind::Account, ConditionKind::Course]
+                account_options=account_options
+                course_options=course_options
+                sort_options=&FundSortKey::ALL
+                key_label=FundSortKey::label
+                key_value=FundSortKey::value
+                key_from_value=FundSortKey::from_value
+                sort_key=sort_key
+                sort_order=sort_order
+            />
+        </AssetTabFrame>
     }
-    .into_any()
 }
 
 fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<FundView> {

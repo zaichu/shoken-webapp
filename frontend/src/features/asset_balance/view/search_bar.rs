@@ -146,18 +146,9 @@ fn search_options(
     })
 }
 
-/// 検索欄(タグ入力+条件を足す)。PC・スマホ共通。
-/// 条件ボタンは `conditions` に挙げた条件だけ出す
+/// 選んでいる口座・分配金コースの札。PC・スマホ共通
 #[component]
-pub(crate) fn AssetSearchBar(
-    search: RwSignal<AssetSearch>,
-    search_count: RwSignal<(usize, usize)>,
-    #[prop(into)] placeholder: String,
-    conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<String>>,
-    course_options: Memo<Vec<String>>,
-) -> impl IntoView {
-    let controls = ConditionControls::new();
+fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
     let accounts_tag = Memo::new(move |_| {
         search.with(|s| {
             s.accounts
@@ -168,6 +159,74 @@ pub(crate) fn AssetSearchBar(
         })
     });
     let courses_tag = Memo::new(move |_| search.with(|s| s.courses.join(labels::TAG_SEPARATOR)));
+    view! {
+        <SearchTag
+            label=labels::ACCOUNT
+            value=accounts_tag
+            on_clear=move || search.update(|s| s.accounts.clear())
+        />
+        <SearchTag
+            label=labels::DISTRIBUTION_COURSE
+            value=courses_tag
+            on_clear=move || search.update(|s| s.courses.clear())
+        />
+    }
+}
+
+/// PC とスマホの検索欄。3つのタブで使う
+#[component]
+pub(super) fn AssetSearchControls<K: Copy + PartialEq + Send + Sync + 'static>(
+    search: RwSignal<AssetSearch>,
+    search_count: RwSignal<(usize, usize)>,
+    conditions: &'static [ConditionKind],
+    account_options: Memo<Vec<String>>,
+    course_options: Memo<Vec<String>>,
+    sort_options: &'static [K],
+    key_label: fn(K) -> &'static str,
+    key_value: fn(K) -> &'static str,
+    key_from_value: fn(&str) -> Option<K>,
+    sort_key: RwSignal<K>,
+    sort_order: RwSignal<SortOrder>,
+) -> impl IntoView {
+    let placeholder = labels::search_placeholder(labels::ASSET_SEARCH_TARGET);
+    view! {
+        <AssetSearchBar
+            search=search
+            search_count=search_count
+            placeholder=placeholder.clone()
+            conditions=conditions
+            account_options=account_options
+            course_options=course_options
+        />
+        <AssetMobileSearchEntry
+            search=search
+            search_count=search_count
+            placeholder=placeholder
+            conditions=conditions
+            account_options=account_options
+            course_options=course_options
+            sort_options=sort_options
+            key_label=key_label
+            key_value=key_value
+            key_from_value=key_from_value
+            sort_key=sort_key
+            sort_order=sort_order
+        />
+    }
+}
+
+/// 検索欄(タグ入力+条件を足す)。PC・スマホ共通。
+/// 条件ボタンは `conditions` に挙げた条件だけ出す
+#[component]
+fn AssetSearchBar(
+    search: RwSignal<AssetSearch>,
+    search_count: RwSignal<(usize, usize)>,
+    #[prop(into)] placeholder: String,
+    conditions: &'static [ConditionKind],
+    account_options: Memo<Vec<String>>,
+    course_options: Memo<Vec<String>>,
+) -> impl IntoView {
+    let controls = ConditionControls::new();
     let has_anything = Signal::derive(move || search.with(|s| !s.is_empty()));
     let on_clear_all = move || search.update(|s| *s = AssetSearch::default());
     let input_value = move || search.with(|s| s.text.clone());
@@ -192,16 +251,7 @@ pub(crate) fn AssetSearchBar(
         <div class="no-print" role="search" aria-label=labels::ASSET_SEARCH_REGION>
             // PC: タグ入力+条件を足す+件数を1つの段にまとめる(取引明細と同じ構造)
             <SearchBox class="hidden lg:flex">
-                <SearchTag
-                    label=labels::ACCOUNT
-                    value=accounts_tag
-                    on_clear=move || search.update(|s| s.accounts.clear())
-                />
-                <SearchTag
-                    label=labels::DISTRIBUTION_COURSE
-                    value=courses_tag
-                    on_clear=move || search.update(|s| s.courses.clear())
-                />
+                <ConditionTags search=search />
                 <SearchTextInput
                     placeholder=placeholder_pc
                     testid="asset-search-input-pc"
@@ -277,11 +327,7 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
 
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
+fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     #[prop(into)] placeholder: String,
@@ -294,21 +340,8 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
     key_from_value: fn(&str) -> Option<K>,
     sort_key: RwSignal<K>,
     sort_order: RwSignal<SortOrder>,
-    /// true のとき件数の行の右端に構成比への入口を出す
-    #[prop(optional)]
-    composition: bool,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
-    let accounts_tag = Memo::new(move |_| {
-        search.with(|s| {
-            s.accounts
-                .iter()
-                .map(|value| badge::account_display_name(value))
-                .collect::<Vec<_>>()
-                .join(labels::TAG_SEPARATOR)
-        })
-    });
-    let courses_tag = Memo::new(move |_| search.with(|s| s.courses.join(labels::TAG_SEPARATOR)));
     let sort_summary = move || {
         let order = match sort_order.get() {
             SortOrder::Desc => labels::SORT_HIGH_TO_LOW,
@@ -316,7 +349,6 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
         };
         labels::sort_summary(key_label(sort_key.get()), order)
     };
-    let sheet_placeholder = placeholder;
     let sort_summary = Signal::derive(sort_summary);
     let account_search_options = search_options(account_options, badge::account_display_name);
     let course_search_options = search_options(course_options, |value| value);
@@ -324,23 +356,14 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
             search_label=labels::ASSET_SEARCH_REGION.to_string()
-            placeholder=sheet_placeholder.clone()
+            placeholder=placeholder.clone()
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"
             sort_summary=sort_summary
             open=open
         >
-            <SearchTag
-                label=labels::ACCOUNT
-                value=accounts_tag
-                on_clear=move || search.update(|s| s.accounts.clear())
-            />
-            <SearchTag
-                label=labels::DISTRIBUTION_COURSE
-                value=courses_tag
-                on_clear=move || search.update(|s| s.courses.clear())
-            />
+            <ConditionTags search=search />
             <SearchMetaRow>
                 <SearchCount
                     filtered=move || search_count.get().0
@@ -348,15 +371,11 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
                     testid="asset-search-count-mobile"
                 />
                 <AssetSearchLinks>
-                    {composition.then(|| {
-                        view! {
-                            <MoreLink
-                                href="/assetbalance/composition".to_string()
-                                label=labels::COMPOSITION_VIEW_LINK.to_string()
-                                testid="asset-composition-link".to_string()
-                            />
-                        }
-                    })}
+                    <MoreLink
+                        href="/assetbalance/composition".to_string()
+                        label=labels::COMPOSITION_VIEW_LINK.to_string()
+                        testid="asset-composition-link".to_string()
+                    />
                     <MoreLink
                         href="/csv".to_string()
                         label=labels::CSV_MANAGE_TITLE.to_string()
@@ -366,45 +385,79 @@ pub(crate) fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {
-            let sheet_text = sheet_placeholder.clone();
+            let sheet_placeholder = placeholder.clone();
             open.get()
                 .then(|| {
-                    let draft = RwSignal::new(search.get_untracked());
-                    let draft_key = RwSignal::new(sort_key.get_untracked());
-                    let draft_order = RwSignal::new(sort_order.get_untracked());
-                    let do_search = move || {
-                        apply_asset_sheet_draft(search, &draft.get_untracked());
-                        sort_key.set(draft_key.get_untracked());
-                        sort_order.set(draft_order.get_untracked());
-                        open.set(false);
-                    };
-                    let do_clear = move || clear_asset_dialog_draft(draft);
                     view! {
-                        <SearchDialog
-                            title=labels::SEARCH_AND_SORT.to_string()
-                            on_close=move || open.set(false)
-                            on_search=do_search
-                            on_clear=do_clear
-                            testid="asset-search-sheet"
-                        >
-                            <AssetDialogFields
-                                draft=draft
-                                draft_key=draft_key
-                                draft_order=draft_order
-                                sort_options=sort_options
-                                key_label=key_label
-                                key_value=key_value
-                                key_from_value=key_from_value
-                                conditions=conditions
-                                account_options=account_search_options
-                                course_options=course_search_options
-                                placeholder=sheet_text.clone()
-                                on_search=do_search
-                            />
-                        </SearchDialog>
+                        <AssetSearchDialog
+                            search=search
+                            open=open
+                            placeholder=sheet_placeholder
+                            conditions=conditions
+                            account_options=account_search_options
+                            course_options=course_search_options
+                            sort_options=sort_options
+                            key_label=key_label
+                            key_value=key_value
+                            key_from_value=key_from_value
+                            sort_key=sort_key
+                            sort_order=sort_order
+                        />
                     }
                 })
         }}
+    }
+}
+
+/// スマホの検索・並べ替えのダイアログ。開くたびに今の条件から下書きを作り直す
+#[component]
+fn AssetSearchDialog<K: Copy + PartialEq + Send + Sync + 'static>(
+    search: RwSignal<AssetSearch>,
+    open: RwSignal<bool>,
+    placeholder: String,
+    conditions: &'static [ConditionKind],
+    account_options: Memo<Vec<SearchOption>>,
+    course_options: Memo<Vec<SearchOption>>,
+    sort_options: &'static [K],
+    key_label: fn(K) -> &'static str,
+    key_value: fn(K) -> &'static str,
+    key_from_value: fn(&str) -> Option<K>,
+    sort_key: RwSignal<K>,
+    sort_order: RwSignal<SortOrder>,
+) -> impl IntoView {
+    let draft = RwSignal::new(search.get_untracked());
+    let draft_key = RwSignal::new(sort_key.get_untracked());
+    let draft_order = RwSignal::new(sort_order.get_untracked());
+    let do_search = move || {
+        apply_asset_sheet_draft(search, &draft.get_untracked());
+        sort_key.set(draft_key.get_untracked());
+        sort_order.set(draft_order.get_untracked());
+        open.set(false);
+    };
+    let do_clear = move || clear_asset_dialog_draft(draft);
+    view! {
+        <SearchDialog
+            title=labels::SEARCH_AND_SORT.to_string()
+            on_close=move || open.set(false)
+            on_search=do_search
+            on_clear=do_clear
+            testid="asset-search-sheet"
+        >
+            <AssetDialogFields
+                draft=draft
+                draft_key=draft_key
+                draft_order=draft_order
+                sort_options=sort_options
+                key_label=key_label
+                key_value=key_value
+                key_from_value=key_from_value
+                conditions=conditions
+                account_options=account_options
+                course_options=course_options
+                placeholder=placeholder.clone()
+                on_search=do_search
+            />
+        </SearchDialog>
     }
 }
 

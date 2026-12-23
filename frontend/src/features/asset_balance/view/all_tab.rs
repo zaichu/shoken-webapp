@@ -1,8 +1,8 @@
 use super::all_list::{AssetMergedList, AssetMergedTable};
 use super::asset_columns::{self, UnifiedRow};
-use super::main_content::EmptyFilteredSearch;
-use super::search_bar::{AssetMobileSearchEntry, AssetSearchBar, ConditionKind};
-use super::summary::{self, AssetSummaryBand};
+use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::summary::{self, SummaryTag};
+use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
@@ -18,9 +18,6 @@ use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
-use crate::ui::asset_balance::AssetEmptyPanel;
-use crate::ui::labels;
-use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::value::Account;
@@ -79,11 +76,40 @@ fn unified_rows(
     rows
 }
 
+fn matched_has_pending(matched: &MatchedRows) -> bool {
+    asset_balance::valuation_has_pending(
+        matched
+            .stocks
+            .iter()
+            .any(|row| row.current_price <= Decimal::ZERO),
+        matched.funds.iter().any(|row| !row.nav_is_latest),
+    )
+}
+
+fn matched_summary_tags(
+    matched: &MatchedRows,
+    dividends: &DividendMaps,
+    purchase: f64,
+    unfiltered: bool,
+) -> Vec<SummaryTag> {
+    let distributions = if unfiltered {
+        dividends.fund_distributions
+    } else {
+        summary::filtered_fund_distributions(
+            matched.funds.iter().map(|row| row.fund_name.clone()),
+            dividends,
+        )
+    };
+    let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
+    let stock_total = summary::stock_kpi(&views, dividends).total_annual_dividends;
+    let no_dividend = stock_total.is_none()
+        && distributions == Decimal::ZERO
+        && matched.funds.is_empty()
+        && summary::is_stock_views_no_dividend_only(&views, dividends);
+    summary::all_summary_tags(stock_total, distributions, purchase, no_dividend)
+}
+
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub(super) fn AllContent(
     stock_rows: Vec<AssetBalanceRow>,
     stock_fallback: Option<AssetBalanceSummary>,
@@ -100,10 +126,7 @@ pub(super) fn AllContent(
     let empty = total_count == 0;
     // 株の見出しと同じ代表を行の日付出し分けに使う(絞り込み前の全行)。
     // 投信の行は日付を出さない(基準日は title にだけ入れる)
-    let stock_date_rep = {
-        let dates = summary::stock_price_dates(&stock_rows);
-        format::price_date_representative(dates.into_iter()).map(str::to_string)
-    };
+    let stock_date_rep = summary::stock_price_date_rep(&stock_rows);
     let stock_rows_for_options = stock_rows.clone();
     let fund_rows_for_options = fund_resolved.rows.clone();
     let account_options = Memo::new(move |_| {
@@ -153,121 +176,50 @@ pub(super) fn AllContent(
                 summary::fund_has_pending(&fund_resolved),
             )
         } else {
-            matched.with(|matched| {
-                asset_balance::valuation_has_pending(
-                    matched
-                        .stocks
-                        .iter()
-                        .any(|row| row.current_price <= Decimal::ZERO),
-                    matched.funds.iter().any(|row| !row.nav_is_latest),
-                )
-            })
+            matched.with(matched_has_pending)
         }
     });
     let tags = Memo::new(move |_| {
         let maps = dividends.get();
         let purchase = format::dec_to_f64(&summary.get().purchase);
         let unfiltered = search.with(AssetSearch::is_empty);
-        matched.with(|matched| {
-            let distributions = if unfiltered {
-                maps.fund_distributions
-            } else {
-                summary::filtered_fund_distributions(
-                    matched.funds.iter().map(|row| row.fund_name.clone()),
-                    &maps,
-                )
-            };
-            let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
-            let stock_total = summary::stock_kpi(&views, &maps).total_annual_dividends;
-            let no_dividend = stock_total.is_none()
-                && distributions == Decimal::ZERO
-                && matched.funds.is_empty()
-                && summary::is_stock_views_no_dividend_only(&views, &maps);
-            summary::all_summary_tags(stock_total, distributions, purchase, no_dividend)
-        })
+        matched.with(|matched| matched_summary_tags(matched, &maps, purchase, unfiltered))
     });
     view! {
-        {empty.then(|| view! { <AssetEmptyPanel /> }.into_any())}
-        <section id="assetbalance-all-list">
-            {move || {
-                (!empty).then(|| {
-                    let current_tags = tags.get();
-                    let totals = summary.get();
-                    let show_pending = pending.get();
-                    view! {
-                        <SkeletonSummary>
-                            <AssetSummaryBand
-                                market=totals.market.as_ref().map(format::dec_to_f64)
-                                profit=totals.profit.as_ref().map(format::dec_to_f64)
-                                profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
-                                tags=current_tags
-                                purchase=Some(format::dec_to_f64(&totals.purchase))
-                                show_pending=show_pending
-                            />
-                        </SkeletonSummary>
-                    }
-                })
-            }}
-            {(!empty).then(|| view! {
-                <>
-            <SkeletonSearch>
-                <AssetSearchBar
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account]
-                    account_options=account_options
-                    course_options=course_options
-                />
-                <AssetMobileSearchEntry
-                    search=search
-                    search_count=search_count
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    conditions=&[ConditionKind::Account]
-                    account_options=account_options
-                    course_options=course_options
-                    sort_options=&FundSortKey::MERGED
-                    key_label=|key: FundSortKey| key.label()
-                    key_value=|key: FundSortKey| key.value()
-                    key_from_value=|value: &str| FundSortKey::from_value(value)
-                    sort_key=sort_key
-                    sort_order=sort_order
-                    composition=true
-                />
-            </SkeletonSearch>
-            <div class="asset-list-surface">
-                <div class="hidden lg:block print:block">
-                    {move || {
-                        let rows = filtered.get();
-                        view! {
-                            <AssetMergedTable
-                                rows=rows
-                                sort_key=sort_key
-                                sort_order=sort_order
-                            />
-                        }
-                    }}
-                </div>
-                <div class="lg:hidden print:hidden">
-                    {move || {
-                        let rows = filtered.get();
-                        let order = asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get());
-                        let sorted = asset_balance::model::apply_order(&rows, order);
-                        view! { <AssetMergedList rows=sorted /> }
-                    }}
-                </div>
-            </div>
-            {move || {
-                (filtered.with(std::vec::Vec::is_empty) && total_count > 0).then(|| {
-                    view! { <EmptyFilteredSearch search=search /> }
-                })
-            }}
-                </>
-            })}
-        </section>
+        <AssetTabFrame
+            section_id="assetbalance-all-list"
+            empty=empty
+            summary=summary
+            tags=tags
+            pending=pending
+            table=move || {
+                let rows = filtered.get();
+                view! { <AssetMergedTable rows=rows sort_key=sort_key sort_order=sort_order /> }
+            }
+            list=move || {
+                let rows = filtered.get();
+                let order = asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get());
+                let sorted = asset_balance::model::apply_order(&rows, order);
+                view! { <AssetMergedList rows=sorted /> }
+            }
+            search=search
+            no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
+        >
+            <AssetSearchControls
+                search=search
+                search_count=search_count
+                conditions=&[ConditionKind::Account]
+                account_options=account_options
+                course_options=course_options
+                sort_options=&FundSortKey::MERGED
+                key_label=FundSortKey::label
+                key_value=FundSortKey::value
+                key_from_value=FundSortKey::from_value
+                sort_key=sort_key
+                sort_order=sort_order
+            />
+        </AssetTabFrame>
     }
-    .into_any()
 }
 
 #[cfg(test)]
