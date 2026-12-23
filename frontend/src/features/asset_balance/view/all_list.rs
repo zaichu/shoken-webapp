@@ -47,10 +47,8 @@ pub fn AssetMergedTable(
                                     balance_format::format_signed_row_valuation_amount(row.profit);
                                 let rate_text =
                                     balance_format::format_signed_valuation_rate(row.rate, 1);
-                                let pnl_negative = balance_format::is_negative_valuation(row.profit);
-                                let pnl_positive = balance_format::is_positive_valuation(row.profit);
-                                let rate_negative = balance_format::is_negative_rate(row.rate);
-                                let rate_positive = balance_format::is_positive_rate(row.rate);
+                                let pnl_tone = balance_format::valuation_tone(row.profit);
+                                let rate_tone = balance_format::rate_tone(row.rate);
                                 let outlier_date = if row.date_outlier {
                                     row.price_as_of.clone()
                                 } else {
@@ -155,11 +153,9 @@ pub fn AssetMergedTable(
                                                 view! {
                                                     <PnlPair
                                                         amount=pnl_text
-                                                        amount_negative=pnl_negative
-                                                        amount_positive=pnl_positive
+                                                        amount_tone=pnl_tone
                                                         rate=row.rate.map_or_default(|_| rate_text.clone())
-                                                        rate_negative=rate_negative
-                                                        rate_positive=rate_positive
+                                                        rate_tone=rate_tone
                                                         bold=true
                                                         small_rate=true
                                                         rate_sizer=rate_sizer.clone()
@@ -215,10 +211,8 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                 .map(|row| {
                     let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
                     let rate_text = balance_format::format_signed_valuation_rate(row.rate, 1);
-                    let pnl_negative = balance_format::is_negative_valuation(row.profit);
-                    let pnl_positive = balance_format::is_positive_valuation(row.profit);
-                    let rate_negative = balance_format::is_negative_rate(row.rate);
-                    let rate_positive = balance_format::is_positive_rate(row.rate);
+                    let pnl_tone = balance_format::valuation_tone(row.profit);
+                    let rate_tone = balance_format::rate_tone(row.rate);
                     let market_text = balance_format::format_row_valuation_amount(row.market);
                     let rate_sizer = rate_sizer.clone();
                     let name = row.name.clone();
@@ -265,11 +259,9 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                         view! {
                                             <PnlPair
                                                 amount=pnl_text.clone()
-                                                amount_negative=pnl_negative
-                                                amount_positive=pnl_positive
+                                                amount_tone=pnl_tone
                                                 rate=row.rate.map_or_default(|_| rate_text.clone())
-                                                rate_negative=rate_negative
-                                                rate_positive=rate_positive
+                                                rate_tone=rate_tone
                                                 rate_sizer=rate_sizer.clone()
                                             />
                                         }

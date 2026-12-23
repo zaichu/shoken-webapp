@@ -11,6 +11,7 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
 use crate::ui::receipts::{ReceiptMobileCardList, ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use std::collections::HashSet;
 
@@ -267,8 +268,7 @@ pub fn ReceiptTable(
                                                                 <Amount
                                                                     kind=kind
                                                                     text=text.clone()
-                                                                    negative=negative
-                                                                    positive=positive
+                                                                    tone=SummaryTone::of_flags(negative, positive)
                                                                 />
                                                             </td>
                                                         }
@@ -356,8 +356,7 @@ pub fn ReceiptTable(
                                                                                     <Amount
                                                                                         kind=kind
                                                                                         text=text.clone()
-                                                                                        negative=negative
-                                                                                        positive=positive
+                                                                                        tone=SummaryTone::of_flags(negative, positive)
                                                                                     />
                                                                                 }
                                                                                     .into_any()

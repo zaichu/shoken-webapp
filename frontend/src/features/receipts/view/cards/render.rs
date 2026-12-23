@@ -17,6 +17,7 @@ use crate::ui::receipts::{
 use crate::ui::security_link;
 use crate::ui::security_link::SecurityCodeLink;
 use crate::ui::stat_row::StatRow;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use std::collections::HashSet;
@@ -48,8 +49,7 @@ pub(crate) fn card_detail_view(value: &CardDetailValue) -> (AnyView, Option<Stri
                         AmountKind::Plain
                     }
                     text=text.clone()
-                    negative=*negative
-                    positive=*positive
+                    tone=SummaryTone::of_flags(*negative, *positive)
                 />
             }
             .into_any(),
@@ -150,8 +150,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                         <Amount
                             kind=hero_kind
                             text=hero_value.clone()
-                            negative=hero_negative
-                            positive=hero_positive
+                            tone=SummaryTone::of_flags(hero_negative, hero_positive)
                         />
                     </span>
                 }
@@ -371,8 +370,7 @@ pub(crate) fn MobileCardGroup(
                         <ReceiptGroupSummaryValue
                             kind=primary_kind
                             text=primary_value.clone()
-                            negative=primary_negative
-                            positive=primary_positive
+                            tone=SummaryTone::of_flags(primary_negative, primary_positive)
                         />
                         <ChevronIcon
                             expanded=Signal::derive(move || expanded.get())
@@ -444,8 +442,7 @@ pub(crate) fn MobileCardGroup(
                                                         <Amount
                                                             kind=kind
                                                             text=text
-                                                            negative=negative
-                                                            positive=positive
+                                                            tone=SummaryTone::of_flags(negative, positive)
                                                         />
                                                     </StatRow>
                                                 }

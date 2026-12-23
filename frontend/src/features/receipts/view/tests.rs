@@ -16,6 +16,7 @@ use crate::testing::receipts;
 use crate::ui::amount::AmountKind;
 use crate::ui::card::StatTone;
 use crate::ui::labels;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -1225,7 +1226,7 @@ fn before_tax_loss_uses_minus_and_delta() {
         .expect("税引前がある");
     assert_eq!(before.value, "-¥1,000");
     assert_eq!(before.kind, AmountKind::Delta);
-    assert!(before.negative);
+    assert_eq!(before.tone, SummaryTone::Loss);
 }
 
 #[test]
@@ -1433,7 +1434,7 @@ fn group_headline_amount_uses_delta_kind() {
     assert_eq!(item.label, "配当金");
     assert_eq!(item.value, "+¥400");
     assert_eq!(item.kind, AmountKind::Delta);
-    assert!(item.positive);
+    assert_eq!(item.tone, SummaryTone::Gain);
     let stock = vec![
         ("実現損益", "+¥1,000".to_string()),
         ("税額", "¥203".to_string()),
@@ -1445,7 +1446,7 @@ fn group_headline_amount_uses_delta_kind() {
     assert_eq!(item.label, "実現損益");
     assert_eq!(item.value, "+¥797");
     assert_eq!(item.kind, AmountKind::Delta);
-    assert!(item.positive);
+    assert_eq!(item.tone, SummaryTone::Gain);
     assert!(group_headline_summary(ReceiptsTab::Dividend, &[], &[]).is_none());
 }
 
@@ -1560,8 +1561,7 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
         )
         .expect("見出しがある");
         assert_eq!(zero.value, raw, "{amount_unit:?} {tiny}");
-        assert!(!zero.negative);
-        assert!(!zero.positive);
+        assert_eq!(zero.tone, SummaryTone::Neutral);
         // 同じ丸めでも負値は "-0.0" と出て負のまま
         let raw = crate::settings::format_amount(-tiny);
         assert!(raw.starts_with("-0"), "{amount_unit:?} {raw}");
@@ -1576,8 +1576,7 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
         )
         .expect("見出しがある");
         assert_eq!(loss.value, raw, "{amount_unit:?}");
-        assert!(loss.negative);
-        assert!(!loss.positive);
+        assert_eq!(loss.tone, SummaryTone::Loss);
         // "0.4" と残る値は符号を保つ
         let raw = crate::settings::format_amount(visible);
         assert!(raw.starts_with("0.4"), "{amount_unit:?} {raw}");
@@ -1592,7 +1591,7 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
         )
         .expect("見出しがある");
         assert_eq!(kept.value, format!("+{raw}"));
-        assert!(kept.positive);
+        assert_eq!(kept.tone, SummaryTone::Gain);
     }
     unit.set(prev);
 }
@@ -1898,19 +1897,16 @@ fn receipt_detail_cells_dividend() {
     assert_eq!(right.len(), 3);
     assert_eq!(right[0].label, labels::BEFORE_TAX);
     assert_eq!(right[0].value, "+¥500");
-    assert!(!right[0].negative);
-    assert!(right[0].positive);
+    assert_eq!(right[0].tone, SummaryTone::Gain);
     assert!(!right[0].bold);
     assert_eq!(right[0].kind, AmountKind::Delta);
     assert_eq!(right[1].label, labels::TAX);
     assert_eq!(right[1].value, "-¥100");
-    assert!(right[1].negative);
-    assert!(!right[1].positive);
+    assert_eq!(right[1].tone, SummaryTone::Loss);
     assert_eq!(right[1].kind, AmountKind::Delta);
     assert_eq!(right[2].label, labels::AFTER_TAX);
     assert_eq!(right[2].value, "+¥400");
-    assert!(!right[2].negative);
-    assert!(right[2].positive);
+    assert_eq!(right[2].tone, SummaryTone::Gain);
     assert!(right[2].bold);
     assert_eq!(right[2].kind, AmountKind::Delta);
 }
@@ -1943,7 +1939,7 @@ fn receipt_detail_cells_domestic_stock() {
     assert_eq!(right[0].kind, AmountKind::Delta);
     assert_eq!(right[1].label, labels::TAX);
     assert_eq!(right[1].value, "-¥888");
-    assert!(right[1].negative);
+    assert_eq!(right[1].tone, SummaryTone::Loss);
     assert_eq!(right[1].kind, AmountKind::Delta);
     assert_eq!(right[2].label, labels::AFTER_TAX);
     assert_eq!(right[2].value, "+¥112");
@@ -1983,6 +1979,5 @@ fn group_headline_helpers() {
     assert_eq!(headline.label, labels::DIVIDEND_AMOUNT);
     assert_eq!(headline.value, "+¥400");
     assert_eq!(headline.kind, AmountKind::Delta);
-    assert!(!headline.negative);
-    assert!(headline.positive);
+    assert_eq!(headline.tone, SummaryTone::Gain);
 }

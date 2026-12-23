@@ -515,8 +515,7 @@ fn BalanceFailedBody(
                     meta=meta
                     current_price=price.current
                     day_change=price.day_change
-                    day_negative=price.day_negative
-                    day_positive=price.day_positive
+                    day_tone=price.day_tone
                     price_as_of=price.as_of
                     links=links
                 />
@@ -543,8 +542,7 @@ fn FoundBody(
             meta=meta
             current_price=price.current
             day_change=price.day_change
-            day_negative=price.day_negative
-            day_positive=price.day_positive
+            day_tone=price.day_tone
             price_as_of=price.as_of
             links=links
         />

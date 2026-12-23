@@ -1,5 +1,6 @@
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 fn row_body(
@@ -132,8 +133,7 @@ pub struct GroupSummary {
     pub label: String,
     pub value: String,
     pub kind: AmountKind,
-    pub negative: bool,
-    pub positive: bool,
+    pub tone: SummaryTone,
 }
 
 #[component]
@@ -148,8 +148,7 @@ pub fn ListGroupHeader(label: String, summary: Option<GroupSummary>) -> impl Int
                     <Amount
                         kind=item.kind
                         text=item.value
-                        negative=item.negative
-                        positive=item.positive
+                        tone=item.tone
                     />
                 </span>
             })}

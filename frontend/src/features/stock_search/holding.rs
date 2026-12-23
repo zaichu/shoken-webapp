@@ -69,8 +69,7 @@ pub(crate) fn stock_display_name(stock: &Stock) -> String {
 pub(crate) struct StockPriceDisplay {
     pub(crate) current: String,
     pub(crate) day_change: String,
-    pub(crate) day_negative: bool,
-    pub(crate) day_positive: bool,
+    pub(crate) day_tone: SummaryTone,
     pub(crate) as_of: String,
 }
 
@@ -96,8 +95,7 @@ pub(crate) fn stock_price_display(stock: &Stock) -> StockPriceDisplay {
             crate::ui::format::format_currency,
         ),
         day_change: asset_balance::format_signed_row_valuation_amount(day_value),
-        day_negative: asset_balance::is_negative_valuation(day_value),
-        day_positive: asset_balance::is_positive_valuation(day_value),
+        day_tone: asset_balance::valuation_tone(day_value),
         as_of: labels::stock_price_short_value(stock.price_as_of.as_deref()),
     }
 }
@@ -447,21 +445,19 @@ pub(crate) fn candidate_table_rows(
         .map(|stock| {
             let name = stock_display_name(stock);
             let held_price = price_for_code(views, &stock.code);
-            let (price_text, day_change_text, negative, positive) = held_price.map_or_else(
+            let (price_text, day_change_text, tone) = held_price.map_or_else(
                 || {
                     (
                         labels::MISSING.to_string(),
                         labels::MISSING.to_string(),
-                        false,
-                        false,
+                        SummaryTone::Neutral,
                     )
                 },
                 |(price, change)| {
                     (
                         crate::ui::format::format_currency(price),
                         asset_balance::format_signed_row_valuation_amount(change),
-                        asset_balance::is_negative_valuation(change),
-                        asset_balance::is_positive_valuation(change),
+                        asset_balance::valuation_tone(change),
                     )
                 },
             );
@@ -471,8 +467,7 @@ pub(crate) fn candidate_table_rows(
                 market: stock.market_category.clone(),
                 price_text,
                 day_change_text,
-                day_change_negative: negative,
-                day_change_positive: positive,
+                day_change_tone: tone,
                 held: held_price.is_some(),
             };
             crate::ui::stock_search::CandidateTableRow {
@@ -498,8 +493,7 @@ pub(crate) fn held_table_rows(
                 market: String::new(),
                 price_text: crate::ui::format::format_currency(group.current_price),
                 day_change_text: asset_balance::format_signed_row_valuation_amount(change),
-                day_change_negative: asset_balance::is_negative_valuation(change),
-                day_change_positive: asset_balance::is_positive_valuation(change),
+                day_change_tone: asset_balance::valuation_tone(change),
                 held: true,
             };
             crate::ui::stock_search::CandidateTableRow {

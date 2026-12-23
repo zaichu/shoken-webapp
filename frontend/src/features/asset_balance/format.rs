@@ -37,27 +37,15 @@ pub(crate) fn format_amount(value: f64) -> String {
     )
 }
 
-pub(crate) fn is_negative_valuation(amount: Option<f64>) -> bool {
-    summary::band_valuation_tone(amount) == SummaryTone::Loss
-}
-
-pub(crate) fn is_positive_valuation(amount: Option<f64>) -> bool {
-    summary::band_valuation_tone(amount) == SummaryTone::Gain
+/// 評価額・損益の正負。円に丸めた表示値で決める(集計帯と同じ決め)
+pub(crate) fn valuation_tone(amount: Option<f64>) -> SummaryTone {
+    summary::band_valuation_tone(amount)
 }
 
 /// 率の正負。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
 /// band_valuation_tone では 0 になる。丸めずに直接比べ、欠測・非数値は中立にする。
 pub(crate) fn rate_tone(rate: Option<f64>) -> SummaryTone {
-    rate.and_then(|value| value.partial_cmp(&0.0))
-        .map_or(SummaryTone::Neutral, SummaryTone::of_sign)
-}
-
-pub(crate) fn is_negative_rate(rate: Option<f64>) -> bool {
-    rate_tone(rate) == SummaryTone::Loss
-}
-
-pub(crate) fn is_positive_rate(rate: Option<f64>) -> bool {
-    rate_tone(rate) == SummaryTone::Gain
+    rate.map_or(SummaryTone::Neutral, SummaryTone::of_value)
 }
 
 /// 日付群の代表(最も多い日付。同数なら新しい方)。日付の無いものは比較に含めない。

@@ -35,10 +35,8 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                         valuation.profit_loss.rate,
                         1,
                     );
-                    let pnl_negative = balance_format::is_negative_valuation(valuation.profit_loss.amount);
-                    let pnl_positive = balance_format::is_positive_valuation(valuation.profit_loss.amount);
-                    let rate_negative = balance_format::is_negative_rate(valuation.profit_loss.rate);
-                    let rate_positive = balance_format::is_positive_rate(valuation.profit_loss.rate);
+                    let pnl_tone = balance_format::valuation_tone(valuation.profit_loss.amount);
+                    let rate_tone = balance_format::rate_tone(valuation.profit_loss.rate);
                     let shares_text =
                         labels::stock_shares_label(&format::format_number_value(view.shares));
                     let code = view.code.clone();
@@ -84,11 +82,9 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                                         view! {
                                             <PnlPair
                                                 amount=pnl_text.clone()
-                                                amount_negative=pnl_negative
-                                                amount_positive=pnl_positive
+                                                amount_tone=pnl_tone
                                                 rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
-                                                rate_negative=rate_negative
-                                                rate_positive=rate_positive
+                                                rate_tone=rate_tone
                                                 rate_sizer=rate_sizer.clone()
                                             />
                                         }
@@ -126,6 +122,7 @@ mod tests {
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
+    use crate::ui::summary::SummaryTone;
 
     fn sample_view() -> HoldingView {
         HoldingView {
@@ -189,7 +186,7 @@ mod tests {
         assert_eq!(price.kind, AmountKind::Plain);
         assert!(!price.bold);
         assert_eq!(price.sub.as_deref(), Some("-¥30"));
-        assert!(price.negative);
+        assert_eq!(price.tone, SummaryTone::Loss);
         let market = &right[2];
         assert_eq!(market.kind, AmountKind::Plain);
         assert!(market.bold);
@@ -199,6 +196,6 @@ mod tests {
                 .as_deref()
                 .is_some_and(|sub| sub.contains("-¥50,000"))
         );
-        assert!(market.negative);
+        assert_eq!(market.tone, SummaryTone::Loss);
     }
 }

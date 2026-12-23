@@ -13,6 +13,7 @@ use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::detail_dialog::DetailCell;
 use crate::ui::format;
 use crate::ui::labels;
+use crate::ui::summary::SummaryTone;
 use crate::urls;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -280,16 +281,14 @@ pub(crate) fn unified_day_change_rate(row: &UnifiedRow) -> Option<f64> {
 }
 
 pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> impl IntoView {
-    let negative = balance_format::is_negative_rate(rate);
-    let positive = balance_format::is_positive_rate(rate);
+    let tone = balance_format::rate_tone(rate);
     let text = balance_format::format_signed_valuation_rate(rate, 1);
     let date_text = date.map(|date| format::format_price_date(&date));
     view! {
         <Amount
             kind=AmountKind::Delta
             text=text
-            negative=negative
-            positive=positive
+            tone=tone
             class="font-bold"
         />
         {date_text.map(|date| {
@@ -323,12 +322,10 @@ pub(crate) fn holding_detail_cells(
     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
     let pnl_text = balance_format::format_signed_row_valuation_amount(valuation.profit_loss.amount);
     let pnl_rate = balance_format::format_signed_valuation_rate(valuation.profit_loss.rate, 1);
-    let pnl_negative = balance_format::is_negative_valuation(valuation.profit_loss.amount);
-    let pnl_positive = balance_format::is_positive_valuation(valuation.profit_loss.amount);
-    let (day_text, day_negative, day_positive) = (
+    let pnl_tone = balance_format::valuation_tone(valuation.profit_loss.amount);
+    let (day_text, day_tone) = (
         balance_format::format_signed_row_valuation_amount(view.day_change),
-        balance_format::is_negative_valuation(view.day_change),
-        balance_format::is_positive_valuation(view.day_change),
+        balance_format::valuation_tone(view.day_change),
     );
     let dividend =
         holdings::holding_dividend(&view.code, view.shares, view.average_price, dividends);
@@ -345,8 +342,7 @@ pub(crate) fn holding_detail_cells(
             labels::CURRENT_PRICE.to_string(),
             current_text,
             day_text,
-            day_negative,
-            day_positive,
+            day_tone,
         ),
         DetailCell::plain(labels::AVERAGE_PRICE.to_string(), average_text),
         DetailCell {
@@ -354,10 +350,8 @@ pub(crate) fn holding_detail_cells(
             value: yield_text,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: balance_format::is_negative_rate(dividend.yield_value),
-            positive: balance_format::is_positive_rate(dividend.yield_value),
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(dividend.yield_value),
             bold: false,
             kind: AmountKind::Delta,
         },
@@ -366,10 +360,8 @@ pub(crate) fn holding_detail_cells(
             value: per_share,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: balance_format::is_negative_rate(dividend.per_share),
-            positive: balance_format::is_positive_rate(dividend.per_share),
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(dividend.per_share),
             bold: false,
             kind: AmountKind::Delta,
         },
@@ -379,14 +371,12 @@ pub(crate) fn holding_detail_cells(
             labels::MARKET_VALUE.to_string(),
             market_text,
             pnl_text,
-            pnl_negative,
-            pnl_positive,
+            pnl_tone,
         ),
         None => DetailCell::plain(labels::MARKET_VALUE.to_string(), market_text),
     };
     market_cell.sub_rate = valuation.profit_loss.rate.map(|_| pnl_rate);
-    market_cell.sub_rate_negative = balance_format::is_negative_rate(valuation.profit_loss.rate);
-    market_cell.sub_rate_positive = balance_format::is_positive_rate(valuation.profit_loss.rate);
+    market_cell.sub_rate_tone = balance_format::rate_tone(valuation.profit_loss.rate);
     let right = vec![
         DetailCell::plain(labels::QUANTITY.to_string(), shares_text),
         DetailCell::plain(labels::TOTAL_ACQUISITION.to_string(), purchase_text),
@@ -413,15 +403,13 @@ pub(crate) fn fund_detail_cells(
     } else {
         balance_format::format_signed_row_valuation_amount(view.view_day_change())
     };
-    let day_negative = balance_format::is_negative_valuation(view.view_day_change());
-    let day_positive = balance_format::is_positive_valuation(view.view_day_change());
+    let day_tone = balance_format::valuation_tone(view.view_day_change());
     let month_text = if view.nav_pending() {
         labels::PENDING_UPDATE.to_string()
     } else {
         balance_format::format_signed_row_valuation_amount(view.base_price_month_change)
     };
-    let month_negative = balance_format::is_negative_valuation(view.base_price_month_change);
-    let month_positive = balance_format::is_positive_valuation(view.base_price_month_change);
+    let month_tone = balance_format::valuation_tone(view.base_price_month_change);
     let average_text = format::format_unit_price(
         view.average_purchase_price,
         format::unit_price_decimals(std::iter::once(view.average_purchase_price)),
@@ -435,10 +423,8 @@ pub(crate) fn fund_detail_cells(
     let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
     let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
     let pnl_rate = balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-    let pnl_rate_negative = balance_format::is_negative_rate(view.profit_loss_rate);
-    let pnl_rate_positive = balance_format::is_positive_rate(view.profit_loss_rate);
-    let pnl_negative = balance_format::is_negative_valuation(Some(view.profit_loss));
-    let pnl_positive = balance_format::is_positive_valuation(Some(view.profit_loss));
+    let pnl_rate_tone = balance_format::rate_tone(view.profit_loss_rate);
+    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
     let as_of = view.price_as_of.clone().map_or_else(
         || labels::FETCH_UNAVAILABLE.to_string(),
         |date| format::format_iso_date(&date),
@@ -448,18 +434,15 @@ pub(crate) fn fund_detail_cells(
             labels::BASE_PRICE.to_string(),
             base_text,
             day_text,
-            day_negative,
-            day_positive,
+            day_tone,
         ),
         DetailCell {
             label: labels::BASE_PRICE_MONTH_CHANGE.to_string(),
             value: month_text,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: month_negative,
-            positive: month_positive,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: month_tone,
             bold: false,
             kind: AmountKind::Delta,
         },
@@ -470,12 +453,10 @@ pub(crate) fn fund_detail_cells(
         labels::MARKET_VALUE.to_string(),
         market_text,
         pnl_text,
-        pnl_negative,
-        pnl_positive,
+        pnl_tone,
     );
     pnl_cell.sub_rate = Some(pnl_rate);
-    pnl_cell.sub_rate_negative = pnl_rate_negative;
-    pnl_cell.sub_rate_positive = pnl_rate_positive;
+    pnl_cell.sub_rate_tone = pnl_rate_tone;
     let right = vec![
         DetailCell::plain(labels::FUND_SHARES.to_string(), shares_text),
         DetailCell::plain(labels::TOTAL_ACQUISITION.to_string(), purchase_text),
@@ -496,14 +477,13 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
     let price_text = row
         .current_price
         .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let (day_text, day_negative, day_positive) = if row.nav_pending {
-        (labels::PENDING_UPDATE.to_string(), false, false)
+    let (day_text, day_tone) = if row.nav_pending {
+        (labels::PENDING_UPDATE.to_string(), SummaryTone::Neutral)
     } else {
         let rate = unified_day_change_rate(row);
         (
             balance_format::format_signed_valuation_rate(rate, 1),
-            balance_format::is_negative_rate(rate),
-            balance_format::is_positive_rate(rate),
+            balance_format::rate_tone(rate),
         )
     };
     let average_text = row
@@ -515,8 +495,7 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
     let market_text = balance_format::format_row_valuation_amount(row.market);
     let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
     let pnl_rate = balance_format::format_signed_valuation_rate(row.rate, 1);
-    let pnl_negative = balance_format::is_negative_valuation(row.profit);
-    let pnl_positive = balance_format::is_positive_valuation(row.profit);
+    let pnl_tone = balance_format::valuation_tone(row.profit);
     let as_of = if is_fund {
         row.price_as_of.clone().map_or_else(
             || labels::FETCH_UNAVAILABLE.to_string(),
@@ -526,13 +505,7 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
         labels::stock_price_point_value(row.price_as_of.as_deref())
     };
     let mut left = vec![
-        DetailCell::with_sub(
-            price_label.to_string(),
-            price_text,
-            day_text,
-            day_negative,
-            day_positive,
-        ),
+        DetailCell::with_sub(price_label.to_string(), price_text, day_text, day_tone),
         DetailCell::plain(
             if is_fund {
                 labels::AVERAGE_PRICE_PER_10K.to_string()
@@ -576,10 +549,8 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
             value: yield_text,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: balance_format::is_negative_rate(yield_value),
-            positive: balance_format::is_positive_rate(yield_value),
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(yield_value),
             bold: false,
             kind: AmountKind::Delta,
         });
@@ -588,10 +559,8 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
             value: per_share,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: balance_format::is_negative_rate(per_share_value),
-            positive: balance_format::is_positive_rate(per_share_value),
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(per_share_value),
             bold: false,
             kind: AmountKind::Delta,
         });
@@ -601,14 +570,12 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
             labels::MARKET_VALUE.to_string(),
             market_text,
             pnl_text,
-            pnl_negative,
-            pnl_positive,
+            pnl_tone,
         ),
         None => DetailCell::plain(labels::MARKET_VALUE.to_string(), market_text),
     };
     market_cell.sub_rate = row.rate.map(|_| pnl_rate);
-    market_cell.sub_rate_negative = balance_format::is_negative_rate(row.rate);
-    market_cell.sub_rate_positive = balance_format::is_positive_rate(row.rate);
+    market_cell.sub_rate_tone = balance_format::rate_tone(row.rate);
     let mut right = vec![
         DetailCell::plain(
             if is_fund {

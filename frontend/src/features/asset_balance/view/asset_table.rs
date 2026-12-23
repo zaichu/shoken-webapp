@@ -71,18 +71,13 @@ pub fn AssetHoldingsTable(
                                 valuation.profit_loss.rate,
                                 1,
                             );
-                            let pnl_negative =
-                                balance_format::is_negative_valuation(valuation.profit_loss.amount);
-                            let pnl_positive =
-                                balance_format::is_positive_valuation(valuation.profit_loss.amount);
-                            let rate_negative = balance_format::is_negative_rate(valuation.profit_loss.rate);
-                            let rate_positive = balance_format::is_positive_rate(valuation.profit_loss.rate);
+                            let pnl_tone = balance_format::valuation_tone(valuation.profit_loss.amount);
+                            let rate_tone = balance_format::rate_tone(valuation.profit_loss.rate);
                             let dividend_annual = holdings::format_dividend_annual(&dividend);
                             let dividend_per_share =
                                 holdings::format_dividend_per_share(&dividend, dividend_decimals);
                             let dividend_yield = holdings::format_dividend_yield(&dividend);
-                            let dividend_yield_negative = balance_format::is_negative_rate(dividend.yield_value);
-                            let dividend_yield_positive = balance_format::is_positive_rate(dividend.yield_value);
+                            let dividend_yield_tone = balance_format::rate_tone(dividend.yield_value);
                             let href = Some(holdings::holding_stock_href(&view.code));
                             let outlier_date = if is_outlier {
                                 view.price_as_of.clone()
@@ -147,11 +142,9 @@ pub fn AssetHoldingsTable(
                                             view! {
                                                 <PnlPair
                                                     amount=pnl_text
-                                                    amount_negative=pnl_negative
-                                                    amount_positive=pnl_positive
+                                                    amount_tone=pnl_tone
                                                     rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
-                                                    rate_negative=rate_negative
-                                                    rate_positive=rate_positive
+                                                    rate_tone=rate_tone
                                                     bold=true
                                                     small_rate=true
                                                     rate_sizer=rate_sizer.clone()
@@ -168,8 +161,7 @@ pub fn AssetHoldingsTable(
                                                 <Amount
                                                     kind=AmountKind::Delta
                                                     text=dividend_per_share.clone()
-                                                    negative=balance_format::is_negative_rate(dividend.per_share)
-                                                    positive=balance_format::is_positive_rate(dividend.per_share)
+                                                    tone=balance_format::rate_tone(dividend.per_share)
                                                 />
                                             }.into_any(),
                                             |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
@@ -181,8 +173,7 @@ pub fn AssetHoldingsTable(
                                                 <Amount
                                                     kind=AmountKind::Delta
                                                     text=dividend_annual.clone()
-                                                    negative=balance_format::is_negative_valuation(dividend.annual)
-                                                    positive=balance_format::is_positive_valuation(dividend.annual)
+                                                    tone=balance_format::valuation_tone(dividend.annual)
                                                 />
                                             }.into_any(),
                                             |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
@@ -194,8 +185,7 @@ pub fn AssetHoldingsTable(
                                                 <Amount
                                                     kind=AmountKind::Delta
                                                     text=dividend_yield.clone()
-                                                    negative=dividend_yield_negative
-                                                    positive=dividend_yield_positive
+                                                    tone=dividend_yield_tone
                                                 />
                                             }.into_any(),
                                             |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),

@@ -42,14 +42,8 @@ pub fn FundHoldingsTable(
                             ));
                             let pnl_rate_text =
                                 balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-                            let pnl_negative =
-                                balance_format::is_negative_valuation(Some(view.profit_loss));
-                            let pnl_positive =
-                                balance_format::is_positive_valuation(Some(view.profit_loss));
-                            let rate_negative =
-                                balance_format::is_negative_rate(view.profit_loss_rate);
-                            let rate_positive =
-                                balance_format::is_positive_rate(view.profit_loss_rate);
+                            let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
+                            let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
                             let href = view.id.as_ref().map(urls::fund_holding_href);
                             let fund_name = view.name.clone();
                             let shares_text = labels::fund_units_label(
@@ -126,11 +120,9 @@ pub fn FundHoldingsTable(
                                     <td class="col-num">
                                         <PnlPair
                                             amount=pnl_text
-                                            amount_negative=pnl_negative
-                                            amount_positive=pnl_positive
+                                            amount_tone=pnl_tone
                                             rate=pnl_rate_text
-                                            rate_negative=rate_negative
-                                            rate_positive=rate_positive
+                                            rate_tone=rate_tone
                                             bold=true
                                             small_rate=true
                                             rate_sizer=rate_sizer.clone()
@@ -205,10 +197,8 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
                     let pnl_rate_text =
                         balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-                    let pnl_negative = balance_format::is_negative_valuation(Some(view.profit_loss));
-                    let pnl_positive = balance_format::is_positive_valuation(Some(view.profit_loss));
-                    let rate_negative = balance_format::is_negative_rate(view.profit_loss_rate);
-                    let rate_positive = balance_format::is_positive_rate(view.profit_loss_rate);
+                    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
+                    let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
                     let shares_text =
                         labels::fund_units_label(&format::format_number_value(view.shares));
                     let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
@@ -244,11 +234,9 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                                 secondary=move || view! {
                                     <PnlPair
                                         amount=pnl_text.clone()
-                                        amount_negative=pnl_negative
-                                        amount_positive=pnl_positive
+                                        amount_tone=pnl_tone
                                         rate=pnl_rate_text.clone()
-                                        rate_negative=rate_negative
-                                        rate_positive=rate_positive
+                                        rate_tone=rate_tone
                                         rate_sizer=rate_sizer.clone()
                                     />
                                 }
@@ -284,6 +272,7 @@ mod tests {
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
+    use crate::ui::summary::SummaryTone;
 
     fn sample_fund() -> FundView {
         FundView {
@@ -356,13 +345,12 @@ mod tests {
         let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
         assert_eq!(month.kind, AmountKind::Delta);
-        assert!(month.negative);
-        assert!(!month.positive);
+        assert_eq!(month.tone, SummaryTone::Loss);
         assert!(month.value.starts_with('-'));
         view.base_price_month_change = Some(20.0);
         let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         let month = &left[1];
-        assert!(month.positive);
+        assert_eq!(month.tone, SummaryTone::Gain);
         assert!(month.value.starts_with('+'));
     }
 }

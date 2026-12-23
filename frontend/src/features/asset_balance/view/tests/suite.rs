@@ -19,6 +19,7 @@ use crate::session::{Generation, SessionStore};
 use crate::testing::asset_balance::*;
 use crate::ui::format;
 use crate::ui::labels;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use std::collections::HashMap;
 
@@ -338,35 +339,24 @@ fn summary_valuation_follows_the_amount_unit_while_row_values_stay_fixed() {
 }
 
 #[test]
-fn negative_valuation_is_decided_by_rounded_amount() {
-    assert!(!is_negative_valuation(Some(-0.4)));
-    assert!(!is_negative_valuation(Some(0.0)));
-    assert!(!is_negative_valuation(None));
-    assert!(!is_negative_valuation(Some(f64::NAN)));
-    assert!(is_negative_valuation(Some(-0.5)));
-    assert!(is_negative_valuation(Some(-1.0)));
+fn valuation_tone_is_decided_by_rounded_amount() {
+    assert_eq!(valuation_tone(Some(-0.4)), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(0.4)), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(0.0)), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(None), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(f64::NAN)), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(-0.5)), SummaryTone::Loss);
+    assert_eq!(valuation_tone(Some(-1.0)), SummaryTone::Loss);
+    assert_eq!(valuation_tone(Some(0.5)), SummaryTone::Gain);
 }
 
 #[test]
-fn positive_valuation_is_decided_by_rounded_amount() {
-    assert!(is_positive_valuation(Some(0.5)));
-    assert!(!is_positive_valuation(Some(0.4)));
-    assert!(!is_positive_valuation(Some(0.0)));
-    assert!(!is_positive_valuation(Some(-1.0)));
-    assert!(!is_positive_valuation(None));
-    assert!(!is_positive_valuation(Some(f64::NAN)));
-}
-
-#[test]
-fn rate_sign_uses_raw_value_not_yen_rounding() {
-    assert!(is_negative_rate(Some(-0.4)));
-    assert!(is_positive_rate(Some(0.4)));
-    assert!(!is_negative_rate(Some(0.0)));
-    assert!(!is_positive_rate(Some(0.0)));
-    assert!(!is_negative_rate(None));
-    assert!(!is_positive_rate(None));
-    assert!(!is_negative_rate(Some(f64::NAN)));
-    assert!(!is_positive_rate(Some(f64::NAN)));
+fn rate_tone_uses_raw_value_not_yen_rounding() {
+    assert_eq!(rate_tone(Some(-0.4)), SummaryTone::Loss);
+    assert_eq!(rate_tone(Some(0.4)), SummaryTone::Gain);
+    assert_eq!(rate_tone(Some(0.0)), SummaryTone::Neutral);
+    assert_eq!(rate_tone(None), SummaryTone::Neutral);
+    assert_eq!(rate_tone(Some(f64::NAN)), SummaryTone::Neutral);
 }
 
 #[test]

@@ -10,15 +10,16 @@ use crate::ui::format;
 use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
 use crate::ui::labels;
 use crate::ui::list_row::ListRowButtonWithoutSecondary;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 pub(super) fn home_dividend_dialog_cells(
     full_date: &str,
     shares: String,
     per_share: String,
-    gross: (String, bool, bool),
-    tax: (String, bool, bool),
-    net: (String, bool, bool),
+    gross: (String, SummaryTone),
+    tax: (String, SummaryTone),
+    net: (String, SummaryTone),
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let left = vec![
         DetailCell::plain(
@@ -34,10 +35,8 @@ pub(super) fn home_dividend_dialog_cells(
             value: gross.0,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: gross.1,
-            positive: gross.2,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: gross.1,
             bold: false,
             kind: AmountKind::Delta,
         },
@@ -46,22 +45,19 @@ pub(super) fn home_dividend_dialog_cells(
             value: tax.0,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: tax.1,
-            positive: tax.2,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: tax.1,
             bold: false,
-            kind: if tax.1 || tax.2 {
-                AmountKind::Delta
-            } else {
+            kind: if tax.1 == SummaryTone::Neutral {
                 AmountKind::Plain
+            } else {
+                AmountKind::Delta
             },
         },
         DetailCell::strong(
             labels::AFTER_TAX.to_string(),
             net.0,
             net.1,
-            net.2,
             AmountKind::Delta,
         ),
     ];
@@ -94,14 +90,11 @@ pub(super) struct HomeDividendRowTexts {
     pub(super) name: String,
     pub(super) account: String,
     pub(super) net_signed: String,
-    pub(super) net_negative: bool,
-    pub(super) net_positive: bool,
+    pub(super) net_tone: SummaryTone,
     pub(super) gross_signed: String,
-    pub(super) gross_negative: bool,
-    pub(super) gross_positive: bool,
+    pub(super) gross_tone: SummaryTone,
     pub(super) tax_signed: String,
-    pub(super) tax_negative: bool,
-    pub(super) tax_positive: bool,
+    pub(super) tax_tone: SummaryTone,
     pub(super) per_share: String,
     pub(super) shares: String,
 }
@@ -130,14 +123,11 @@ pub(super) fn home_dividend_row_texts(row: &Dividend) -> HomeDividendRowTexts {
         name: row.security_name.clone(),
         account: String::from(row.account.clone()),
         net_signed,
-        net_negative: net_value < 0.0,
-        net_positive: net_value > 0.0,
+        net_tone: SummaryTone::of_value(net_value),
         gross_signed,
-        gross_negative: gross_value < 0.0,
-        gross_positive: gross_value > 0.0,
+        gross_tone: SummaryTone::of_value(gross_value),
         tax_signed,
-        tax_negative: tax_value > 0.0,
-        tax_positive: tax_value < 0.0,
+        tax_tone: SummaryTone::of_value(-tax_value),
         per_share: format::format_currency(asset_balance::dec_to_f64(&row.unit_price)),
         shares: format::format_number_value(asset_balance::dec_to_f64(&row.shares)),
     }
@@ -157,8 +147,7 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
     // 接尾辞は Amount の外に出す(金額の文字列に混ぜると正負の色が出ないため)
     let net_for_row = texts.net_signed.clone();
     let net_tax_suffix = format!("({})", labels::AFTER_TAX);
-    let net_negative = texts.net_negative;
-    let net_positive = texts.net_positive;
+    let net_tone = texts.net_tone;
     let code_for_meta = code.clone();
     let date_for_meta = date.clone();
     let sheet_open = RwSignal::new(false);
@@ -174,17 +163,9 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
         &full_date,
         texts.shares.clone(),
         texts.per_share.clone(),
-        (
-            texts.gross_signed.clone(),
-            texts.gross_negative,
-            texts.gross_positive,
-        ),
-        (
-            texts.tax_signed.clone(),
-            texts.tax_negative,
-            texts.tax_positive,
-        ),
-        (texts.net_signed.clone(), net_negative, net_positive),
+        (texts.gross_signed.clone(), texts.gross_tone),
+        (texts.tax_signed.clone(), texts.tax_tone),
+        (texts.net_signed.clone(), net_tone),
     );
     view! {
         <li class="list-row-item" data-testid="home-dividend-row">
@@ -196,8 +177,7 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
                     <Amount
                         kind=AmountKind::Delta
                         text=net_for_row.clone()
-                        negative=net_negative
-                        positive=net_positive
+                        tone=net_tone
                     /><span class="text-cell text-text-muted">{net_tax_suffix.clone()}</span>
                 }
                 meta=move || view! {
