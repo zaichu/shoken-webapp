@@ -191,7 +191,9 @@ impl HoldingTilesData {
             current_price: shared::format::format_currency(input.current_price),
             price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
-            average_price: input.average_tile.map(shared::format::format_currency),
+            average_price: input.average_tile.map(|price| {
+                format::format_price(price, format::price_decimals(std::iter::once(price)))
+            }),
             purchase: shared::format::format_currency(input.purchase),
             no_dividend: asset_balance::is_no_dividend(&dividend),
             per_share: asset_balance::format_dividend_per_share(
