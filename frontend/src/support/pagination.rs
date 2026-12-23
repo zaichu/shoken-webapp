@@ -27,6 +27,7 @@ pub struct ListPage<T, S> {
     pub rows: Vec<T>,
     /// API の total。実際に取得できた行数(rows.len)とは一致しないことがある
     pub total: Option<usize>,
+    pub total_changed: bool,
     pub summary: Option<S>,
     pub truncated: bool,
 }
@@ -132,6 +133,7 @@ where
 {
     let mut rows = Vec::new();
     let mut total = None;
+    let mut total_changed = false;
     let mut summary = None;
     let mut page_no = 1;
     loop {
@@ -141,9 +143,10 @@ where
         }
         let last_len = page.data.len();
         rows.extend(page.data);
-        if page.total >= 0 {
-            total = Some(usize::try_from(page.total).unwrap_or(usize::MAX));
-        }
+        let page_total =
+            (page.total >= 0).then(|| usize::try_from(page.total).unwrap_or(usize::MAX));
+        total_changed |= page_no > 1 && total != page_total;
+        total = page_total.or(total);
         // `total` が取得済み件数以下なら、ちょうど `per_page` 件で終わる場合の
         // 空振りリクエストを省いて打ち切る。`total` が実データより大きい等の
         // API 不整合で終端に達しない場合に備え、`max_pages` を上限とする。
@@ -151,6 +154,7 @@ where
         if !has_more || page_no >= max_pages {
             return Ok(ListPage {
                 total,
+                total_changed,
                 truncated: page_no >= max_pages && has_more,
                 rows,
                 summary,
