@@ -45,9 +45,9 @@ fn filters_reset_page_and_are_sent_with_pagination_and_sort() {
         page: 3,
         ..Default::default()
     };
-    query.set_filter("email", "long@example.com".into());
-    query.set_filter("place", "Tokyo".into());
-    query.set_filter("q", "JP".into());
+    query.set_filter(FilterField::Email, "long@example.com".into());
+    query.set_filter(FilterField::Place, "Tokyo".into());
+    query.set_keyword("JP".into());
     assert_eq!(query.page, 1);
     query.page = 2;
     let pairs = query.pairs();
