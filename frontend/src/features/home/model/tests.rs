@@ -141,7 +141,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
     // 取得件数が0なら投信分は欠測。株式分だけ出す
     assert_eq!(
         merged_daily_change(Some(&stock), true, Some(&no_nav)),
-        Some(30.0)
+        Some(dec!(30))
     );
     let with_nav = FundBalanceSummary {
         total_market_value: dec!(300_000),
@@ -153,7 +153,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
     };
     assert_eq!(
         merged_daily_change(Some(&stock), true, Some(&with_nav)),
-        Some(50.0)
+        Some(dec!(50))
     );
     // 株式0件の正常応答(ゼロ集計)は欠測扱い。投信も欠測なら全体も欠測
     let empty_stock = AssetBalanceSummary {
@@ -609,8 +609,8 @@ fn pnl_extremes_pick_top_gains_and_losses() {
     assert_eq!(gains[0].name, "Gain1");
     assert_eq!(gains[2].name, "Gain3");
     assert_eq!(losses.len(), 2);
-    assert_eq!(losses[0].profit_loss, -8_000.0);
-    assert_eq!(losses[1].profit_loss, -5_000.0);
+    assert_eq!(losses[0].profit_loss, dec!(-8_000));
+    assert_eq!(losses[1].profit_loss, dec!(-5_000));
     // ファンド行も比較対象に入る
     let (_, losses) = pnl_extremes(&holdings, 3, 3);
     assert_eq!(losses.len(), 3);

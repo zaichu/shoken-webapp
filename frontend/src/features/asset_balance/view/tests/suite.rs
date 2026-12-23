@@ -10,7 +10,7 @@ use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
 use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::KpiHolding;
+use crate::features::asset_balance::model::{KpiHolding, ValuationTotals};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store::csv::{ResolvedAssetBalance, ResolvedFundBalance};
 use crate::features::asset_balance::store::*;
@@ -21,6 +21,8 @@ use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
 use std::collections::HashMap;
 
 fn text_search(text: &str) -> AssetSearch {
@@ -120,11 +122,6 @@ fn security_name_normalization_cases() {
 }
 
 #[test]
-fn valuation_amount_uses_the_settings_unit() {
-    assert_ne!(format_valuation_amount(Some(1e29)), "");
-}
-
-#[test]
 fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
     let owner = Owner::new();
     owner.with(|| {
@@ -161,8 +158,8 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
             .iter()
             .map(|view| KpiHolding {
                 security_code: view.code.clone(),
-                shares: view.shares,
-                total_purchase_amount: view.purchase,
+                shares: dec_to_f64(&view.shares),
+                total_purchase_amount: dec_to_f64(&view.purchase),
             })
             .collect();
         let total_purchase = model::total_purchase_amount(&kpi_holdings);
@@ -211,8 +208,8 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
             .iter()
             .map(|view| KpiHolding {
                 security_code: view.code.clone(),
-                shares: view.shares,
-                total_purchase_amount: view.purchase,
+                shares: dec_to_f64(&view.shares),
+                total_purchase_amount: dec_to_f64(&view.purchase),
             })
             .collect();
         let decimal_total = model::total_purchase_amount(&decimal_holdings);
@@ -226,12 +223,14 @@ fn summary_band_renders_without_values() {
     owner.with(|| {
         let _ = AssetSummaryBand(
             AssetSummaryBandProps::builder()
-                .market(None)
-                .profit(None)
-                .profit_rate(None)
-                .daily_change(None)
+                .totals(ValuationTotals {
+                    market: None,
+                    purchase: dec!(0),
+                    priced_purchase: dec!(0),
+                    profit: None,
+                    daily_change: None,
+                })
                 .tags(Vec::new())
-                .purchase(None)
                 .build(),
         );
     });
@@ -324,13 +323,13 @@ fn summary_valuation_follows_the_amount_unit_while_row_values_stay_fixed() {
     use crate::settings::AmountUnit;
     let unit = settings::amount_unit_signal();
     unit.set(AmountUnit::Man);
-    let row_before = format_row_valuation_amount(Some(60000.0));
+    let row_before = format_row_valuation_amount(Some(dec!(60000)));
     unit.set(AmountUnit::Yen);
-    let yen_summary = format_valuation_amount(Some(60000.0));
+    let yen_summary = format_valuation_amount(Some(dec!(60000)));
     assert_eq!(yen_summary, row_before);
     unit.set(AmountUnit::Man);
-    let summary = format_valuation_amount(Some(60000.0));
-    let row = format_row_valuation_amount(Some(60000.0));
+    let summary = format_valuation_amount(Some(dec!(60000)));
+    let row = format_row_valuation_amount(Some(dec!(60000)));
     assert_ne!(yen_summary, summary);
     assert_eq!(row_before, row);
     unit.set(AmountUnit::Yen);
@@ -338,14 +337,13 @@ fn summary_valuation_follows_the_amount_unit_while_row_values_stay_fixed() {
 
 #[test]
 fn valuation_tone_is_decided_by_rounded_amount() {
-    assert_eq!(valuation_tone(Some(-0.4)), SummaryTone::Neutral);
-    assert_eq!(valuation_tone(Some(0.4)), SummaryTone::Neutral);
-    assert_eq!(valuation_tone(Some(0.0)), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(dec!(-0.4))), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(dec!(0.4))), SummaryTone::Neutral);
+    assert_eq!(valuation_tone(Some(dec!(0))), SummaryTone::Neutral);
     assert_eq!(valuation_tone(None), SummaryTone::Neutral);
-    assert_eq!(valuation_tone(Some(f64::NAN)), SummaryTone::Neutral);
-    assert_eq!(valuation_tone(Some(-0.5)), SummaryTone::Loss);
-    assert_eq!(valuation_tone(Some(-1.0)), SummaryTone::Loss);
-    assert_eq!(valuation_tone(Some(0.5)), SummaryTone::Gain);
+    assert_eq!(valuation_tone(Some(dec!(-0.5))), SummaryTone::Loss);
+    assert_eq!(valuation_tone(Some(dec!(-1))), SummaryTone::Loss);
+    assert_eq!(valuation_tone(Some(dec!(0.5))), SummaryTone::Gain);
 }
 
 #[test]
@@ -501,11 +499,11 @@ fn filtered_portfolio_resolves_same_code_rows_by_id() {
         assert_eq!(views.len(), 2);
         assert_eq!(views[0].id, Some("id-nisa".to_string()));
         assert_eq!(views[0].account.as_deref(), Some("NISA"));
-        assert_eq!(views[0].shares, 40.0);
-        assert_eq!(views[0].purchase, 100_000.0);
+        assert_eq!(views[0].shares, dec!(40));
+        assert_eq!(views[0].purchase, dec!(100_000));
         assert_eq!(views[1].id, Some("id-tokutei".to_string()));
         assert_eq!(views[1].account.as_deref(), Some("特定"));
-        assert_eq!(views[1].shares, 100.0);
+        assert_eq!(views[1].shares, dec!(100));
     });
 }
 
@@ -633,9 +631,9 @@ fn asset_balance_result_applies_within_the_same_generation() {
 
 #[test]
 fn day_change_row_amount_always_carries_yen_sign() {
-    assert!(format_signed_row_valuation_amount(Some(23.0)).starts_with('+'));
-    assert!(format_signed_row_valuation_amount(Some(-12.0)).starts_with('-'));
-    assert!(!format_signed_row_valuation_amount(Some(0.0)).starts_with('+'));
+    assert!(format_signed_row_valuation_amount(Some(dec!(23))).starts_with('+'));
+    assert!(format_signed_row_valuation_amount(Some(dec!(-12))).starts_with('-'));
+    assert!(!format_signed_row_valuation_amount(Some(dec!(0))).starts_with('+'));
     assert!(format_signed_row_valuation_amount(None).contains('—'));
 }
 
@@ -688,14 +686,14 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
             name: "ファンドA".to_string(),
             account: "NISA成長投資枠".to_string(),
             course: Some("再投資型".to_string()),
-            shares: 10000.0,
-            average_purchase_price: 10000.0,
-            purchase: 100_000.0,
-            base_price: 11000.0,
-            base_price_day_change: Some(50.0),
+            shares: dec!(10000),
+            average_purchase_price: dec!(10000),
+            purchase: dec!(100_000),
+            base_price: dec!(11000),
+            base_price_day_change: Some(dec!(50)),
             base_price_month_change: None,
-            market_value: 110_000.0,
-            profit_loss: 10000.0,
+            market_value: dec!(110_000),
+            profit_loss: dec!(10000),
             profit_loss_rate: Some(10.0),
             total_return: None,
             price_as_of: Some("2026-10-19".to_string()),
@@ -710,7 +708,7 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
     assert!(fund.code.is_none());
     assert_eq!(fund.sub, "再投資型");
     assert_eq!(fund.course.as_deref(), Some("再投資型"));
-    assert_eq!(fund.day_change, Some(50.0));
+    assert_eq!(fund.day_change, Some(dec!(50)));
     assert_eq!(fund.price_as_of.as_deref(), Some("2026-10-19"));
     // 投信の行は前日比の横に基準日を出さない(基準日は title にだけ入れる)
     assert!(!fund.date_outlier);
@@ -726,7 +724,7 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
     assert_eq!(stock.account.as_deref(), Some("特定"));
     assert_eq!(stock.sub, "9904");
     assert!(stock.course.is_none());
-    assert_eq!(stock.day_change, Some(50.0));
+    assert_eq!(stock.day_change, Some(dec!(50)));
     assert_eq!(stock.price_as_of.as_deref(), Some("2024-01-16"));
 
     // 口座を持たない行(旧データ)は表・行メタとも「—」相当
@@ -762,7 +760,7 @@ fn fund_view_nav(
     name: &str,
     price_source: crate::api::dto::FundPriceSource,
     is_nav_latest: bool,
-    day_change: Option<f64>,
+    day_change: Option<Decimal>,
     price_as_of: Option<String>,
     expected_nav_date: Option<String>,
 ) -> crate::features::asset_balance::fund::FundView {
@@ -771,14 +769,14 @@ fn fund_view_nav(
         name: name.to_string(),
         account: "NISA".to_string(),
         course: None,
-        shares: 10000.0,
-        average_purchase_price: 10000.0,
-        purchase: 100_000.0,
-        base_price: 11000.0,
+        shares: dec!(10000),
+        average_purchase_price: dec!(10000),
+        purchase: dec!(100_000),
+        base_price: dec!(11000),
         base_price_day_change: day_change,
         base_price_month_change: None,
-        market_value: 110_000.0,
-        profit_loss: 10000.0,
+        market_value: dec!(110_000),
+        profit_loss: dec!(10000),
         profit_loss_rate: Some(10.0),
         total_return: None,
         price_as_of,
@@ -794,7 +792,7 @@ fn unified_row_hides_day_change_and_marks_pending_for_stale_fund_nav() {
         "ファンドB",
         crate::api::dto::FundPriceSource::Csv,
         false,
-        Some(50.0),
+        Some(dec!(50)),
         Some("2026-10-10".to_string()),
         Some("2026-10-17".to_string()),
     );

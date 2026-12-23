@@ -7,7 +7,6 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
-use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowButton;
 use leptos::prelude::*;
@@ -38,7 +37,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                     let pnl_tone = balance_format::valuation_tone(valuation.profit_loss.amount);
                     let rate_tone = balance_format::rate_tone(valuation.profit_loss.rate);
                     let shares_text =
-                        labels::stock_shares_label(&format::format_number_value(view.shares));
+                        labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
                     let code = view.code.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
@@ -123,6 +122,7 @@ mod tests {
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
     use crate::ui::summary::SummaryTone;
+    use rust_decimal_macros::dec;
 
     fn sample_view() -> HoldingView {
         HoldingView {
@@ -130,11 +130,11 @@ mod tests {
             code: "9904".to_string(),
             name: "架空自動車".to_string(),
             account: Some("特定".to_string()),
-            shares: 100.0,
-            average_price: 2500.0,
-            purchase: 250_000.0,
-            current_price: 2600.0,
-            day_change: Some(50.0),
+            shares: dec!(100),
+            average_price: dec!(2500),
+            purchase: dec!(250_000),
+            current_price: dec!(2600),
+            day_change: Some(dec!(50)),
             price_as_of: Some("2026-01-01".to_string()),
         }
     }
@@ -176,11 +176,34 @@ mod tests {
     }
 
     #[test]
+    fn holding_dialog_formats_fractions_and_trailing_zeros() {
+        let mut view = sample_view();
+        view.shares = dec!(1.50);
+        view.average_price = dec!(2500.00);
+        view.purchase = dec!(3750.00);
+        view.current_price = dec!(2345.60);
+        view.day_change = Some(dec!(0.00));
+        let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        assert_eq!(left[0].value, "¥2,345.6");
+        assert_eq!(left[0].sub.as_deref(), Some("¥0"));
+        assert_eq!(left[1].value, "¥2,500");
+        assert_eq!(right[0].value, labels::stock_shares_label("1.5"));
+        assert_eq!(right[1].value, "¥3,750");
+        assert_eq!(right[2].value, "¥3,518");
+        assert_eq!(right[2].sub.as_deref(), Some("-¥232"));
+
+        view.current_price = dec!(0.00);
+        let (_, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        assert_eq!(right[2].value, labels::MISSING);
+        assert_eq!(right[2].sub, None);
+    }
+
+    #[test]
     fn only_deltas_carry_sign_and_color() {
         let mut view = sample_view();
-        view.day_change = Some(-30.0);
-        view.current_price = 2000.0;
-        view.purchase = 250_000.0;
+        view.day_change = Some(dec!(-30));
+        view.current_price = dec!(2000);
+        view.purchase = dec!(250_000);
         let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
         let price = &left[0];
         assert_eq!(price.kind, AmountKind::Plain);

@@ -1,4 +1,3 @@
-use super::format::dec_to_f64;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
@@ -15,12 +14,12 @@ pub(crate) struct HoldingView {
     pub(crate) name: String,
     /// 口座区分。CSV の区切りから取れなかった行・旧データは None
     pub(crate) account: Option<String>,
-    pub(crate) shares: f64,
-    pub(crate) average_price: f64,
-    pub(crate) purchase: f64,
-    pub(crate) current_price: f64,
+    pub(crate) shares: Decimal,
+    pub(crate) average_price: Decimal,
+    pub(crate) purchase: Decimal,
+    pub(crate) current_price: Decimal,
     /// 1株あたりの前日比。前日終値がない銘柄は None
-    pub(crate) day_change: Option<f64>,
+    pub(crate) day_change: Option<Decimal>,
     /// 現在値の基準日（"YYYY-MM-DD"）。
     pub(crate) price_as_of: Option<String>,
 }
@@ -51,11 +50,11 @@ pub(crate) fn holding_view(row: &AssetBalanceRow) -> HoldingView {
         code: row.security_code.as_str().to_string(),
         name: model::normalize_display_name(name_source),
         account: row.account.as_ref().map(|a| a.as_str().to_string()),
-        shares: dec_to_f64(&row.shares),
-        average_price: dec_to_f64(&row.average_purchase_price),
-        purchase: dec_to_f64(&row.total_purchase_amount),
-        current_price: dec_to_f64(&row.current_price),
-        day_change: day_change(row).as_ref().map(dec_to_f64),
+        shares: row.shares,
+        average_price: row.average_purchase_price,
+        purchase: row.total_purchase_amount,
+        current_price: row.current_price,
+        day_change: day_change(row),
         price_as_of: row.price_as_of.clone(),
     }
 }
@@ -198,19 +197,19 @@ pub(crate) fn holding_stock_href(code: &str) -> String {
 pub(crate) struct HoldingGroup {
     pub(crate) code: String,
     pub(crate) name: String,
-    pub(crate) current_price: f64,
+    pub(crate) current_price: Decimal,
     pub(crate) price_as_of: Option<String>,
     pub(crate) rows: Vec<HoldingView>,
-    pub(crate) total_shares: f64,
-    pub(crate) total_purchase: f64,
+    pub(crate) total_shares: Decimal,
+    pub(crate) total_purchase: Decimal,
 }
 
 impl HoldingGroup {
-    pub(crate) fn average_price(&self) -> f64 {
-        if self.total_shares > 0.0 {
+    pub(crate) fn average_price(&self) -> Decimal {
+        if self.total_shares > Decimal::ZERO {
             self.total_purchase / self.total_shares
         } else {
-            0.0
+            Decimal::ZERO
         }
     }
 }

@@ -6,16 +6,24 @@ use super::{
     sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
+use crate::features::asset_balance;
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model::ValuationInput;
 use crate::ui::labels::UnavailableKind;
+use rust_decimal::Decimal;
+use rust_decimal_macros::dec;
 
-fn sort_input(code: &str, market: f64, purchase: f64, annual: Option<f64>) -> SortInput<'static> {
+fn sort_input(
+    code: &str,
+    market: Decimal,
+    purchase: Decimal,
+    annual: Option<f64>,
+) -> SortInput<'static> {
     let dividend = Box::leak(Box::new(HoldingDividend {
         per_share: annual.map(|v| v / 100.0),
         annual,
-        yield_value: annual.map(|v| v / purchase * 100.0),
+        yield_value: annual.map(|v| v / asset_balance::dec_to_f64(&purchase) * 100.0),
         status: None,
         responded: true,
     }));
@@ -23,7 +31,7 @@ fn sort_input(code: &str, market: f64, purchase: f64, annual: Option<f64>) -> So
         code: Box::leak(code.to_string().into_boxed_str()),
         valuation: ValuationInput {
             current_price: market,
-            shares: 1.0,
+            shares: dec!(1),
             total_purchase_amount: purchase,
         },
         dividend: &*dividend,
@@ -33,20 +41,34 @@ fn sort_input(code: &str, market: f64, purchase: f64, annual: Option<f64>) -> So
 #[test]
 fn sort_holdings_orders_by_market_value_desc() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 200.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(200), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let order = sort_holdings(inputs, SortKey::MarketValue, SortOrder::Desc);
     assert_eq!(order, vec![1, 0, 2]);
 }
 
 #[test]
+fn sort_holdings_keeps_code_order_when_fractional_values_are_equal() {
+    let mut later = sort_input("9914", dec!(0.1), dec!(0.1), None);
+    later.valuation.shares = dec!(3);
+    let earlier = sort_input("9904", dec!(0.30), dec!(0.1), None);
+    let unpriced = sort_input("9901", dec!(0), dec!(0.1), None);
+    for order in [SortOrder::Desc, SortOrder::Asc] {
+        for key in [SortKey::MarketValue, SortKey::ProfitLoss] {
+            let inputs = vec![unpriced.clone(), later.clone(), earlier.clone()];
+            assert_eq!(sort_holdings(inputs, key, order), vec![2, 1, 0]);
+        }
+    }
+}
+
+#[test]
 fn sort_holdings_orders_by_profit_loss_asc() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 200.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(200), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let order = sort_holdings(inputs, SortKey::ProfitLoss, SortOrder::Asc);
     assert_eq!(order, vec![2, 0, 1]);
@@ -55,9 +77,9 @@ fn sort_holdings_orders_by_profit_loss_asc() {
 #[test]
 fn sort_holdings_orders_by_dividend_desc() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 200.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(200), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let order = sort_holdings(inputs, SortKey::Dividend, SortOrder::Desc);
     assert_eq!(order, vec![1, 0, 2]);
@@ -66,9 +88,9 @@ fn sort_holdings_orders_by_dividend_desc() {
 #[test]
 fn sort_holdings_orders_by_yield_asc() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 200.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(200), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let order = sort_holdings(inputs, SortKey::Yield, SortOrder::Asc);
     // 9904 と 9999 は利回り同値のためコード順
@@ -78,9 +100,9 @@ fn sort_holdings_orders_by_yield_asc() {
 #[test]
 fn sort_holdings_places_uncomputable_at_end_regardless_of_order() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 0.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(0), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let desc = sort_holdings(inputs.clone(), SortKey::MarketValue, SortOrder::Desc);
     assert_eq!(desc, vec![0, 2, 1]);
@@ -91,9 +113,9 @@ fn sort_holdings_places_uncomputable_at_end_regardless_of_order() {
 #[test]
 fn sort_holdings_breaks_ties_by_code() {
     let inputs = vec![
-        sort_input("9904", 100.0, 80.0, Some(10.0)),
-        sort_input("9914", 100.0, 80.0, Some(10.0)),
-        sort_input("9999", 100.0, 80.0, Some(10.0)),
+        sort_input("9904", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9914", dec!(100), dec!(80), Some(10.0)),
+        sort_input("9999", dec!(100), dec!(80), Some(10.0)),
     ];
     let order = sort_holdings(inputs, SortKey::MarketValue, SortOrder::Desc);
     assert_eq!(order, vec![0, 1, 2]);
@@ -131,10 +153,10 @@ fn composition_stock(
         code: code.to_string(),
         name: name.to_string(),
         account: account.map(str::to_string),
-        shares: 100.0,
-        average_price: 100.0,
-        purchase: 100.0,
-        current_price: 100.0,
+        shares: dec!(100),
+        average_price: dec!(100),
+        purchase: dec!(100),
+        current_price: dec!(100),
         day_change: None,
         price_as_of: None,
     }
@@ -146,14 +168,14 @@ fn composition_fund(name: &str, account: &str, course: Option<&str>) -> FundView
         name: name.to_string(),
         account: account.to_string(),
         course: course.map(str::to_string),
-        shares: 10000.0,
-        average_purchase_price: 10000.0,
-        purchase: 100_000.0,
-        base_price: 11000.0,
+        shares: dec!(10000),
+        average_purchase_price: dec!(10000),
+        purchase: dec!(100_000),
+        base_price: dec!(11000),
         base_price_day_change: None,
         base_price_month_change: None,
-        market_value: 110_000.0,
-        profit_loss: 10000.0,
+        market_value: dec!(110_000),
+        profit_loss: dec!(10000),
         profit_loss_rate: None,
         total_return: None,
         price_as_of: None,
@@ -262,10 +284,10 @@ fn composition_sources_keep_fixed_sub_per_product() {
 
 #[test]
 fn composition_amounts_use_integer_yen_like_other_totals() {
-    let total = crate::features::asset_balance::format_valuation_amount(Some(51_387_875.56));
+    let total = crate::features::asset_balance::format_valuation_amount(Some(dec!(51_387_875.56)));
     assert!(!total.contains('.'));
     assert!(total.contains("51,387,876"));
-    let row = crate::features::asset_balance::format_row_valuation_amount(Some(12_345.67));
+    let row = crate::features::asset_balance::format_row_valuation_amount(Some(dec!(12_345.67)));
     assert!(!row.contains('.'));
 }
 
@@ -635,7 +657,7 @@ fn composition_classes_give_each_index_its_own_token() {
 
 #[test]
 fn sort_holdings_allows_other_keys_while_dividend_pending() {
-    let mut pending = sort_input("0001", 100.0, 80.0, None);
+    let mut pending = sort_input("0001", dec!(100), dec!(80), None);
     let pending_dividend = Box::leak(Box::new(HoldingDividend {
         per_share: None,
         annual: None,
@@ -646,8 +668,8 @@ fn sort_holdings_allows_other_keys_while_dividend_pending() {
     pending.dividend = &*pending_dividend;
     let inputs = vec![
         pending,
-        sort_input("9904", 200.0, 150.0, Some(20.0)),
-        sort_input("9999", 50.0, 40.0, Some(5.0)),
+        sort_input("9904", dec!(200), dec!(150), Some(20.0)),
+        sort_input("9999", dec!(50), dec!(40), Some(5.0)),
     ];
     let order = sort_holdings(inputs, SortKey::MarketValue, SortOrder::Desc);
     assert_eq!(order, vec![1, 0, 2]);

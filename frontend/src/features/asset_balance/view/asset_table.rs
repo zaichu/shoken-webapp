@@ -40,8 +40,8 @@ pub fn AssetHoldingsTable(
         .map(|view| {
             holdings::holding_dividend(
                 &view.code,
-                view.shares,
-                view.average_price,
+                balance_format::dec_to_f64(&view.shares),
+                balance_format::dec_to_f64(&view.average_price),
                 &dividends.get(),
             )
         })
@@ -148,14 +148,14 @@ fn AssetHoldingRow(
             </td>
             <td class="col-num text-text-soft">
                 {labels::stock_shares_label(
-                    &format::format_number_value(view.shares),
+                    &shared::format::format_number(view.shares, 2),
                 )}
             </td>
             <td class="col-num text-text-soft asset-tier-wider">
-                <Amount text=format::format_unit_price(view.average_price, average_price_decimals) />
+                <Amount text=format::format_price(view.average_price, average_price_decimals) />
             </td>
             <td class="col-num text-text-soft">
-                <Amount text=format::format_unit_price(view.current_price, current_price_decimals) />
+                <Amount text=format::format_price(view.current_price, current_price_decimals) />
             </td>
             <td class="col-num">
                 {day_change_cell(view.day_change, outlier_date)}
@@ -190,7 +190,9 @@ fn AssetHoldingRow(
                 {dividend_cell(
                     &dividend,
                     holdings::format_dividend_annual(&dividend),
-                    balance_format::valuation_tone(dividend.annual),
+                    balance_format::valuation_tone(
+                        dividend.annual.and_then(format::f64_to_decimal),
+                    ),
                 )}
             </td>
             <td class="col-num">

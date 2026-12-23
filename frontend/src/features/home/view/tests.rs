@@ -6,6 +6,7 @@ use crate::api::dto::Dividend;
 use crate::ui::amount::AmountKind;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::Set;
+use rust_decimal_macros::dec;
 
 #[test]
 fn composition_amounts_follow_the_selected_unit_for_total_and_rows() {
@@ -21,11 +22,11 @@ fn composition_amounts_follow_the_selected_unit_for_total_and_rows() {
     ] {
         unit.set(selected);
         assert_eq!(
-            asset_balance::format_valuation_amount(Some(660_000.0)),
+            asset_balance::format_valuation_amount(Some(dec!(660_000))),
             expected_total
         );
         assert_eq!(
-            asset_balance::format_valuation_amount(Some(360_000.0)),
+            asset_balance::format_valuation_amount(Some(dec!(360_000))),
             expected_row
         );
     }

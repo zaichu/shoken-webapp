@@ -4,7 +4,6 @@ use crate::ui::summary;
 use crate::ui::summary::SummaryTone;
 use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
-use shared::format::format_currency as format_currency_decimal;
 
 #[cfg(test)]
 mod tests;
@@ -13,37 +12,13 @@ pub(crate) fn dec_to_f64(value: &Decimal) -> f64 {
     value.to_f64().unwrap_or(0.0)
 }
 
-// 表示単位(円/千円/万円)で割って1桁丸める。Decimal に収まらない値用
-fn format_amount_beyond_decimal(value: f64) -> String {
-    match crate::settings::current_amount_unit() {
-        crate::settings::AmountUnit::Yen => format::format_currency_beyond_decimal(value),
-        unit => {
-            let scaled = value / unit.divisor_f64();
-            match format::format_abs_number(format::intl_fixed(scaled, 1)) {
-                Some(body) if scaled < 0.0 => format!("-{body}{}", unit.label()),
-                Some(body) => format!("{body}{}", unit.label()),
-                None => labels::MISSING.to_string(),
-            }
-        }
-    }
-}
-
-/// 設定の表示単位(円/千円/万円)を適用する金額。集計(合計欄・サマリー)専用で、
-/// 明細の行には format_row_valuation_amount を使う
-pub(crate) fn format_amount(value: f64) -> String {
-    format::f64_to_decimal(value).map_or_else(
-        || format_amount_beyond_decimal(value),
-        crate::settings::format_amount,
-    )
-}
-
 /// 評価額・損益の正負。円に丸めた表示値で決める(集計帯と同じ決め)
-pub(crate) fn valuation_tone(amount: Option<f64>) -> SummaryTone {
-    summary::band_valuation_tone(amount)
+pub(crate) fn valuation_tone(amount: Option<Decimal>) -> SummaryTone {
+    amount.map_or(SummaryTone::Neutral, summary::band_tone)
 }
 
 /// 率の正負。率は小数(0.3 や -0.4)が普通なので、円単位に丸める
-/// band_valuation_tone では 0 になる。丸めずに直接比べ、欠測・非数値は中立にする。
+/// valuation_tone では 0 になる。丸めずに直接比べ、欠測・非数値は中立にする。
 pub(crate) fn rate_tone(rate: Option<f64>) -> SummaryTone {
     rate.map_or(SummaryTone::Neutral, SummaryTone::of_value)
 }
@@ -84,42 +59,26 @@ pub(crate) fn price_date_outliers(
         .collect()
 }
 
-fn format_valuation_with(
-    amount: Option<f64>,
-    format_yen: fn(Decimal) -> String,
-    format_beyond: fn(f64) -> String,
-) -> String {
-    match amount {
-        Some(value) if !value.is_finite() => labels::MISSING.to_string(),
-        Some(value) => format::f64_to_decimal(value).map_or_else(
-            || format_beyond(value),
-            |value| {
-                format_yen(
-                    value
-                        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                        .normalize(),
-                )
-            },
-        ),
-        None => labels::MISSING.to_string(),
-    }
+fn format_valuation_with(amount: Option<Decimal>, format_yen: fn(Decimal) -> String) -> String {
+    amount.map_or_else(
+        || labels::MISSING.to_string(),
+        |value| {
+            format_yen(
+                value
+                    .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+                    .normalize(),
+            )
+        },
+    )
 }
 
-pub(crate) fn format_valuation_amount(amount: Option<f64>) -> String {
-    format_valuation_with(
-        amount,
-        crate::settings::format_amount,
-        format_amount_beyond_decimal,
-    )
+pub(crate) fn format_valuation_amount(amount: Option<Decimal>) -> String {
+    format_valuation_with(amount, crate::settings::format_amount)
 }
 
 /// 明細の行用。表示単位を適用せず1円単位で出す
-pub(crate) fn format_row_valuation_amount(amount: Option<f64>) -> String {
-    format_valuation_with(
-        amount,
-        format_currency_decimal,
-        format::format_currency_beyond_decimal,
-    )
+pub(crate) fn format_row_valuation_amount(amount: Option<Decimal>) -> String {
+    format_valuation_with(amount, shared::format::format_currency)
 }
 
 pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String {
@@ -130,25 +89,22 @@ pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String 
     }
 }
 
-fn format_signed_with(amount: Option<f64>, format: fn(Option<f64>) -> String) -> String {
-    match amount {
-        Some(value)
-            if value.is_finite()
-                && summary::band_valuation_tone(Some(value)) == SummaryTone::Gain =>
-        {
-            format!("+{}", format(amount))
-        }
-        _ => format(amount),
+fn format_signed_with(amount: Option<Decimal>, format: fn(Option<Decimal>) -> String) -> String {
+    let text = format(amount);
+    if valuation_tone(amount) == SummaryTone::Gain {
+        format!("+{text}")
+    } else {
+        text
     }
 }
 
 /// 損益用の金額。プラスにも「+」を付け、色だけに頼らず符号で正負を示す。
-pub(crate) fn format_signed_valuation_amount(amount: Option<f64>) -> String {
+pub(crate) fn format_signed_valuation_amount(amount: Option<Decimal>) -> String {
     format_signed_with(amount, format_valuation_amount)
 }
 
 /// 損益用の金額(明細の行用)。プラスにも「+」を付け、色だけに頼らず符号で正負を示す。
-pub(crate) fn format_signed_row_valuation_amount(amount: Option<f64>) -> String {
+pub(crate) fn format_signed_row_valuation_amount(amount: Option<Decimal>) -> String {
     format_signed_with(amount, format_row_valuation_amount)
 }
 

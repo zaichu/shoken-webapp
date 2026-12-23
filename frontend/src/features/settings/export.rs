@@ -12,7 +12,6 @@ use crate::features::asset_balance::ValuationInput;
 use crate::support::pagination;
 use crate::support::pagination::ListPage;
 use crate::ui::labels;
-use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 
 // 一覧表示のページ上限より大きく取り、保存上限の変更にも耐える。
@@ -153,16 +152,10 @@ fn num(value: Decimal) -> String {
 }
 
 /// 計算値(評価額・評価損益)は画面と同じ円単位の整数に丸める。算出不能は空欄
-fn derived_num(value: Option<f64>) -> String {
-    value
-        .filter(|value| value.is_finite())
-        .and_then(|value| Decimal::from_str_exact(&value.to_string()).ok())
-        .map_or_default(|value| {
-            value
-                .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                .normalize()
-                .to_string()
-        })
+fn derived_num(value: Option<Decimal>) -> String {
+    value.map_or_default(|value| {
+        num(value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero))
+    })
 }
 
 fn dividends_csv(rows: &[Dividend]) -> String {
@@ -207,9 +200,9 @@ fn asset_balances_csv(rows: &[AssetBalance]) -> String {
         .iter()
         .map(|row| {
             asset_balance::holding_valuation(&ValuationInput {
-                current_price: row.current_price.to_f64().unwrap_or(0.0),
-                shares: row.shares.to_f64().unwrap_or(0.0),
-                total_purchase_amount: row.total_purchase_amount.to_f64().unwrap_or(0.0),
+                current_price: row.current_price,
+                shares: row.shares,
+                total_purchase_amount: row.total_purchase_amount,
             })
         })
         .collect();
@@ -217,7 +210,7 @@ fn asset_balances_csv(rows: &[AssetBalance]) -> String {
     // 一覧の既定と同じく評価額の降順(価格なしは末尾)、同値は銘柄コード順
     order.sort_by(|a, b| {
         let ordering = match (valuations[*a].market_value, valuations[*b].market_value) {
-            (Some(x), Some(y)) => y.total_cmp(&x),
+            (Some(x), Some(y)) => y.cmp(&x),
             (None, None) => std::cmp::Ordering::Equal,
             (None, Some(_)) => std::cmp::Ordering::Greater,
             (Some(_), None) => std::cmp::Ordering::Less,

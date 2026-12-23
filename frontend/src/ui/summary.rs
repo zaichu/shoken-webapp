@@ -1,7 +1,7 @@
 use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
+use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::{Decimal, RoundingStrategy};
 use std::cmp::Ordering;
 
@@ -27,32 +27,18 @@ pub fn band_tone(value: Decimal) -> SummaryTone {
     SummaryTone::of_sign(rounded.cmp(&Decimal::ZERO))
 }
 
-/// 合計帯の金額の正負(f64 用)。表示は円に丸めるので丸めた表示値で決め、
-/// 欠測・非数値は中立にする。Decimal に載らない値は書式と同じ丸めで決める
-pub fn band_valuation_tone(amount: Option<f64>) -> SummaryTone {
-    let Some(value) = amount else {
-        return SummaryTone::Neutral;
-    };
-    if let Some(decimal) = format::f64_to_decimal(value) {
-        return band_tone(decimal);
-    }
-    if value.is_nan() {
-        return SummaryTone::Neutral;
-    }
-    format::intl_fixed(value, 0)
-        .partial_cmp(&0.0)
-        .map_or(SummaryTone::Neutral, SummaryTone::of_sign)
-}
-
 /// 前日比の率。前日時点の評価額(当日評価額−前日比)を分母にする。
 /// 分母が無い・0以下・欠測のときは None(「—」表示にするため空にしない)。
-pub fn daily_rate(market: Option<f64>, daily: Option<f64>) -> Option<f64> {
-    match (market, daily) {
-        (Some(market), Some(daily)) if market - daily > 0.0 => {
-            Some(daily / (market - daily) * 100.0)
-        }
-        _ => None,
+pub fn daily_rate(market: Option<Decimal>, daily: Option<Decimal>) -> Option<f64> {
+    let daily = daily?;
+    let previous = market? - daily;
+    if previous <= Decimal::ZERO {
+        return None;
     }
+    daily
+        .checked_div(previous)?
+        .checked_mul(Decimal::ONE_HUNDRED)?
+        .to_f64()
 }
 
 /// 集計帯の数字の色

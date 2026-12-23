@@ -7,8 +7,8 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary;
 use crate::ui::summary::SummaryTone;
+use rust_decimal::Decimal;
 use shared::normalize;
 
 /// 検索結果・URL・入力から保有を探す銘柄コードを決める。銘柄マスタに無い
@@ -74,25 +74,19 @@ pub(crate) struct StockPriceDisplay {
 }
 
 pub(crate) fn stock_price_display(stock: &Stock) -> StockPriceDisplay {
-    let current_value = stock
-        .price_as_of
-        .as_ref()
-        .and(stock.current_price.as_ref())
-        .map(asset_balance::dec_to_f64);
+    let current_value = stock.price_as_of.as_ref().and(stock.current_price);
     let day_value = if stock.price_as_of.is_some() && stock.prev_close.is_none() {
         None
     } else {
-        match (&stock.current_price, &stock.prev_close) {
-            (Some(current), Some(prev)) => {
-                Some(asset_balance::dec_to_f64(current) - asset_balance::dec_to_f64(prev))
-            }
+        match (stock.current_price, stock.prev_close) {
+            (Some(current), Some(prev)) => Some(current - prev),
             _ => None,
         }
     };
     StockPriceDisplay {
         current: current_value.map_or_else(
             || labels::MISSING.to_string(),
-            crate::ui::format::format_currency,
+            shared::format::format_currency,
         ),
         day_change: asset_balance::format_signed_row_valuation_amount(day_value),
         day_tone: asset_balance::valuation_tone(day_value),
@@ -184,21 +178,21 @@ impl HoldingTilesData {
         });
         let dividend = asset_balance::holding_dividend(
             input.code,
-            input.shares,
-            input.average_basis,
+            asset_balance::dec_to_f64(&input.shares),
+            asset_balance::dec_to_f64(&input.average_basis),
             input.maps,
         );
         Self {
             market: asset_balance::format_row_valuation_amount(valuation.market_value),
             pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
             pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
-            pnl_tone: summary::band_valuation_tone(valuation.profit_loss.amount),
+            pnl_tone: asset_balance::valuation_tone(valuation.profit_loss.amount),
             pnl_rate_tone: asset_balance::rate_tone(valuation.profit_loss.rate),
-            current_price: format::format_currency(input.current_price),
+            current_price: shared::format::format_currency(input.current_price),
             price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
-            quantity: labels::stock_shares_label(&format::format_number_value(input.shares)),
-            average_price: input.average_tile.map(format::format_currency),
-            purchase: format::format_currency(input.purchase),
+            quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
+            average_price: input.average_tile.map(shared::format::format_currency),
+            purchase: shared::format::format_currency(input.purchase),
             no_dividend: asset_balance::is_no_dividend(&dividend),
             per_share: asset_balance::format_dividend_per_share(
                 &dividend,
@@ -249,14 +243,14 @@ impl HoldingTilesData {
 /// `HoldingTilesData::of` への入力。引数が増えすぎないよう1つにまとめる
 struct TileInput<'a> {
     code: &'a str,
-    current_price: f64,
+    current_price: Decimal,
     price_as_of: Option<String>,
-    shares: f64,
+    shares: Decimal,
     /// 取得単価のタイルに出す値。合計では出さないため None
-    average_tile: Option<f64>,
+    average_tile: Option<Decimal>,
     /// 配当利回りの分母。合計では加重平均を使う
-    average_basis: f64,
-    purchase: f64,
+    average_basis: Decimal,
+    purchase: Decimal,
     maps: &'a DividendMaps,
     account: Option<String>,
     /// 銘柄共通の項目(現在値・1株配当)を出すか
@@ -418,15 +412,17 @@ pub(crate) fn held_groups_by_market_value(views: &[HoldingView]) -> Vec<HoldingG
         let left_market = left.total_shares * left.current_price;
         let right_market = right.total_shares * right.current_price;
         right_market
-            .partial_cmp(&left_market)
-            .unwrap_or(std::cmp::Ordering::Equal)
+            .cmp(&left_market)
             .then_with(|| left.code.cmp(&right.code))
     });
     groups
 }
 
 /// 候補の現在値・前日比に使う保有の価格。口座が複数あっても単価は同じため先頭を使う
-pub(crate) fn price_for_code(views: &[HoldingView], code: &str) -> Option<(f64, Option<f64>)> {
+pub(crate) fn price_for_code(
+    views: &[HoldingView],
+    code: &str,
+) -> Option<(Decimal, Option<Decimal>)> {
     views
         .iter()
         .find(|view| view.code == code)
@@ -454,7 +450,7 @@ pub(crate) fn candidate_table_rows(
                 },
                 |(price, change)| {
                     (
-                        crate::ui::format::format_currency(price),
+                        shared::format::format_currency(price),
                         asset_balance::format_signed_row_valuation_amount(change),
                         asset_balance::valuation_tone(change),
                     )
@@ -490,7 +486,7 @@ pub(crate) fn held_table_rows(
                 code: group.code.clone(),
                 name: group.name.clone(),
                 market: String::new(),
-                price_text: crate::ui::format::format_currency(group.current_price),
+                price_text: shared::format::format_currency(group.current_price),
                 day_change_text: asset_balance::format_signed_row_valuation_amount(change),
                 day_change_tone: asset_balance::valuation_tone(change),
                 held: true,

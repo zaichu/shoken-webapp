@@ -5,10 +5,12 @@ use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
+use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
 use crate::ui::summary::{AuxLine, DateNote, SummaryBand as UiSummaryBand, SummaryTone};
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 #[component]
 pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
@@ -89,15 +91,13 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
 #[component]
 fn BandTiles(
     merged: Option<AssetBalanceSummary>,
-    daily: Option<f64>,
+    daily: Option<Decimal>,
     estimates: Option<Fetched<DividendMaps>>,
     stocks: Vec<crate::api::dto::AssetBalance>,
     loading: bool,
     #[prop(optional)] show_pending: bool,
 ) -> impl IntoView {
-    let market_value = merged
-        .as_ref()
-        .map(|summary| asset_balance::dec_to_f64(&summary.total_market_value));
+    let market_value = merged.as_ref().map(|summary| summary.total_market_value);
     let market_text = if loading {
         labels::MISSING.to_string()
     } else {
@@ -107,7 +107,7 @@ fn BandTiles(
     let pnl_amount = valuation
         .as_ref()
         .and_then(|valuation| valuation.profit_loss.amount);
-    let pnl_tone = summary::band_valuation_tone(pnl_amount);
+    let pnl_tone = asset_balance::valuation_tone(pnl_amount);
     let profit_text = if loading {
         labels::MISSING.to_string()
     } else {
@@ -134,10 +134,8 @@ fn BandTiles(
         daily_rate_value
             .map_or_default(|rate| asset_balance::format_signed_valuation_rate(Some(rate), 1))
     };
-    let daily_tone = summary::band_valuation_tone(daily_value);
-    let purchase_value = merged
-        .as_ref()
-        .map(|summary| asset_balance::dec_to_f64(&summary.total_purchase_amount));
+    let daily_tone = asset_balance::valuation_tone(daily_value);
+    let purchase_value = merged.as_ref().map(|summary| summary.total_purchase_amount);
     let purchase_text = if loading {
         labels::MISSING.to_string()
     } else {
@@ -149,12 +147,11 @@ fn BandTiles(
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()
     } else {
-        kpi.as_ref()
-            .and_then(|kpi| kpi.total_annual_dividends)
-            .map_or_else(
-                || labels::MISSING.to_string(),
-                |amount| asset_balance::format_valuation_amount(Some(amount)),
-            )
+        asset_balance::format_valuation_amount(
+            kpi.as_ref()
+                .and_then(|kpi| kpi.total_annual_dividends)
+                .and_then(format::f64_to_decimal),
+        )
     };
     let estimate_pending_text = match (maps, kpi.as_ref().and_then(|k| k.dividend_yield)) {
         (Some(maps), None) if model::has_pending_estimate(maps) => {

@@ -7,6 +7,8 @@ use crate::api::dto::{FundBalance, FundPriceSource};
 use crate::features::asset_balance::format;
 use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
+use rust_decimal::Decimal;
+
 pub const FUND_LIST_PATH: &str = "/api/v1/fund-balances";
 pub const FUND_PREVIEW_PATH: &str = "/api/v1/fund-balance-import-validations";
 pub const FUND_IMPORT_PATH: &str = "/api/v1/fund-balance-imports";
@@ -80,16 +82,16 @@ pub(crate) struct FundView {
     pub name: String,
     pub account: String,
     pub course: Option<String>,
-    pub shares: f64,
-    pub average_purchase_price: f64,
-    pub purchase: f64,
-    pub base_price: f64,
-    pub base_price_day_change: Option<f64>,
-    pub base_price_month_change: Option<f64>,
-    pub market_value: f64,
-    pub profit_loss: f64,
+    pub shares: Decimal,
+    pub average_purchase_price: Decimal,
+    pub purchase: Decimal,
+    pub base_price: Decimal,
+    pub base_price_day_change: Option<Decimal>,
+    pub base_price_month_change: Option<Decimal>,
+    pub market_value: Decimal,
+    pub profit_loss: Decimal,
     pub profit_loss_rate: Option<f64>,
-    pub total_return: Option<f64>,
+    pub total_return: Option<Decimal>,
     pub price_as_of: Option<String>,
     pub price_source: FundPriceSource,
     pub is_nav_latest: bool,
@@ -103,7 +105,7 @@ impl FundView {
     }
 
     /// 表の「前日比」セルに出す値。更新待ちの行は古い日の前日比を見せない
-    pub(crate) const fn view_day_change(&self) -> Option<f64> {
+    pub(crate) const fn view_day_change(&self) -> Option<Decimal> {
         if self.is_nav_latest {
             self.base_price_day_change
         } else {
@@ -149,16 +151,16 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         name: row.fund_name.clone(),
         account: row.account.as_str().to_string(),
         course: row.dividends_course.clone(),
-        shares: format::dec_to_f64(&row.shares),
-        average_purchase_price: format::dec_to_f64(&row.average_purchase_price),
-        purchase: format::dec_to_f64(&row.total_purchase_amount),
-        base_price: format::dec_to_f64(&row.base_price),
-        base_price_day_change: row.base_price_day_change.as_ref().map(format::dec_to_f64),
-        base_price_month_change: row.base_price_month_change.as_ref().map(format::dec_to_f64),
-        market_value: format::dec_to_f64(&row.market_value),
-        profit_loss: format::dec_to_f64(&row.profit_loss),
+        shares: row.shares,
+        average_purchase_price: row.average_purchase_price,
+        purchase: row.total_purchase_amount,
+        base_price: row.base_price,
+        base_price_day_change: row.base_price_day_change,
+        base_price_month_change: row.base_price_month_change,
+        market_value: row.market_value,
+        profit_loss: row.profit_loss,
         profit_loss_rate: row.profit_loss_rate.as_ref().map(format::dec_to_f64),
-        total_return: row.total_return.as_ref().map(format::dec_to_f64),
+        total_return: row.total_return,
         price_as_of: Some(row.price_as_of.clone()),
         price_source: row.price_source,
         is_nav_latest: row.nav_is_latest,
@@ -307,7 +309,7 @@ impl FundSortKey {
 }
 
 /// 行から取り出す並べ替え値
-const fn sort_key_value(view: &FundView, key: FundSortKey) -> f64 {
+const fn sort_key_value(view: &FundView, key: FundSortKey) -> Decimal {
     match key {
         FundSortKey::MarketValue => view.market_value,
         FundSortKey::ProfitLoss => view.profit_loss,
@@ -327,6 +329,7 @@ pub(crate) fn sort_fund_views(
         portfolio::compare_sort_values(
             Some(sort_key_value(&views[a], key)),
             Some(sort_key_value(&views[b], key)),
+            Decimal::cmp,
             order,
             views[a].name.cmp(&views[b].name),
         )

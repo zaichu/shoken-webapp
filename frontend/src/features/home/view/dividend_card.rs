@@ -4,6 +4,7 @@ use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
 use crate::ui::cumulative_chart::CumulativeChart;
+use crate::ui::format;
 use crate::ui::home::{
     HomeCardError, HomeCardHead, HomeCardSkeleton, HomeChartSection, HomeDetailCard,
     HomeDividendHead,
@@ -81,12 +82,10 @@ fn DividendCardBody(
     pending: bool,
     has_previous: bool,
 ) -> impl IntoView {
-    let received_value = Some(asset_balance::dec_to_f64(&model.received));
+    let received_value = Some(model.received);
     let received = asset_balance::format_signed_valuation_amount(received_value);
-    let forecast = model.forecast_net.map_or_else(
-        || labels::MISSING.to_string(),
-        |v| asset_balance::format_valuation_amount(Some(v)),
-    );
+    let forecast =
+        asset_balance::format_valuation_amount(model.forecast_net.and_then(format::f64_to_decimal));
     let progress = model::progress_display(model.progress);
     let current_month = js_sys::Date::new_0().get_month() + 1;
     view! {

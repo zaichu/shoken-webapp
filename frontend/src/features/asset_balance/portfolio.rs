@@ -9,6 +9,7 @@ use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
 use crate::urls;
+use rust_decimal::Decimal;
 use std::cmp::Ordering;
 
 /// 並べ替えの指標。
@@ -91,45 +92,55 @@ pub struct SortInput<'a> {
     pub dividend: &'a HoldingDividend,
 }
 
-/// 並べ替えの比較値。算出不能は `None`。
-fn sort_value(input: &SortInput<'_>, key: SortKey) -> Option<f64> {
-    match key {
-        SortKey::MarketValue => model::holding_valuation(&input.valuation).market_value,
-        SortKey::ProfitLoss => {
-            model::holding_valuation(&input.valuation)
-                .profit_loss
-                .amount
-        }
-        SortKey::Dividend => input.dividend.annual,
-        SortKey::Yield => input.dividend.yield_value,
-    }
-}
-
 /// 並べ替えの方向に従って比較する。
 /// 算出不能値は昇降どちらでも末尾。同値はコード順。
 fn compare_sort(a: &SortInput<'_>, b: &SortInput<'_>, key: SortKey, order: SortOrder) -> Ordering {
-    compare_sort_values(
-        sort_value(a, key),
-        sort_value(b, key),
-        order,
-        a.code.cmp(b.code),
-    )
+    let tie = a.code.cmp(b.code);
+    let valuation = |input: &SortInput<'_>| model::holding_valuation(&input.valuation);
+    match key {
+        SortKey::MarketValue => compare_sort_values(
+            valuation(a).market_value,
+            valuation(b).market_value,
+            Decimal::cmp,
+            order,
+            tie,
+        ),
+        SortKey::ProfitLoss => compare_sort_values(
+            valuation(a).profit_loss.amount,
+            valuation(b).profit_loss.amount,
+            Decimal::cmp,
+            order,
+            tie,
+        ),
+        SortKey::Dividend => compare_sort_values(
+            a.dividend.annual,
+            b.dividend.annual,
+            f64::total_cmp,
+            order,
+            tie,
+        ),
+        SortKey::Yield => compare_sort_values(
+            a.dividend.yield_value,
+            b.dividend.yield_value,
+            f64::total_cmp,
+            order,
+            tie,
+        ),
+    }
 }
 
-pub(crate) fn compare_sort_values(
-    a: Option<f64>,
-    b: Option<f64>,
+pub(crate) fn compare_sort_values<T>(
+    a: Option<T>,
+    b: Option<T>,
+    compare: fn(&T, &T) -> Ordering,
     order: SortOrder,
     tie: Ordering,
 ) -> Ordering {
     let ordering = match (a, b) {
-        (Some(a), Some(b)) => {
-            let ordering = b.total_cmp(&a);
-            match order {
-                SortOrder::Desc => ordering,
-                SortOrder::Asc => ordering.reverse(),
-            }
-        }
+        (Some(a), Some(b)) => match order {
+            SortOrder::Desc => compare(&b, &a),
+            SortOrder::Asc => compare(&a, &b),
+        },
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,

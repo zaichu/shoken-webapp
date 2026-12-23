@@ -2,22 +2,18 @@ use super::*;
 use crate::settings;
 use crate::settings::AmountUnit;
 use leptos::prelude::Set;
+use rust_decimal_macros::dec;
 
 #[test]
 fn valuation_amount_formats_currency_and_rounding() {
-    assert_eq!(format_valuation_amount(Some(60000.0)), "¥60,000");
-    assert_eq!(format_valuation_amount(Some(-10000.0)), "-¥10,000");
-    assert_eq!(format_valuation_amount(Some(0.0)), "¥0");
+    assert_eq!(format_valuation_amount(Some(dec!(60000))), "¥60,000");
+    assert_eq!(format_valuation_amount(Some(dec!(-10000))), "-¥10,000");
+    assert_eq!(format_valuation_amount(Some(dec!(0))), "¥0");
     assert_eq!(
-        format_valuation_amount(Some(3_632_999.999_999_999_5)),
+        format_valuation_amount(Some(dec!(3_632_999.999_999_999_5))),
         "¥3,633,000"
     );
     assert_eq!(format_valuation_amount(None), "—");
-    assert_eq!(format_valuation_amount(Some(f64::NAN)), "—");
-    assert_eq!(
-        format_valuation_amount(Some(1e29)),
-        "¥100,000,000,000,000,000,000,000,000,000"
-    );
 }
 
 #[test]
@@ -26,31 +22,48 @@ fn valuation_amount_formats_each_display_unit() {
     owner.with(|| {
         let unit = settings::amount_unit_signal();
         unit.set(AmountUnit::Yen);
-        assert_eq!(format_valuation_amount(Some(60000.0)), "¥60,000");
+        assert_eq!(format_valuation_amount(Some(dec!(60000))), "¥60,000");
         unit.set(AmountUnit::Sen);
-        assert_eq!(format_valuation_amount(Some(60000.0)), "60千円");
+        assert_eq!(format_valuation_amount(Some(dec!(60000))), "60千円");
         unit.set(AmountUnit::Man);
-        assert_eq!(format_valuation_amount(Some(60000.0)), "6万円");
-        assert_eq!(format_signed_valuation_amount(Some(60000.0)), "+6万円");
+        assert_eq!(format_valuation_amount(Some(dec!(60000))), "6万円");
+        assert_eq!(format_signed_valuation_amount(Some(dec!(60000))), "+6万円");
         unit.set(AmountUnit::Yen);
-        assert_eq!(format_valuation_amount(Some(-0.4)), "¥0");
-        assert_eq!(format_valuation_amount(Some(-0.5)), "-¥1");
+        assert_eq!(format_valuation_amount(Some(dec!(-0.4))), "¥0");
+        assert_eq!(format_valuation_amount(Some(dec!(-0.5))), "-¥1");
     });
 }
 
 #[test]
 fn row_amount_stays_in_yen_and_formats_signed_values() {
-    assert_eq!(format_row_valuation_amount(Some(60000.0)), "¥60,000");
-    assert_eq!(format_row_valuation_amount(Some(400.0)), "¥400");
-    assert_eq!(format_row_valuation_amount(Some(-400.0)), "-¥400");
+    assert_eq!(format_row_valuation_amount(Some(dec!(60000))), "¥60,000");
+    assert_eq!(format_row_valuation_amount(Some(dec!(400))), "¥400");
+    assert_eq!(format_row_valuation_amount(Some(dec!(-400))), "-¥400");
     assert_eq!(format_row_valuation_amount(None), "—");
-    assert_eq!(format_row_valuation_amount(Some(f64::NAN)), "—");
-    assert_eq!(format_signed_row_valuation_amount(Some(400.0)), "+¥400");
-    assert_eq!(format_signed_row_valuation_amount(Some(-400.0)), "-¥400");
-    assert_eq!(format_signed_row_valuation_amount(Some(23.0)), "+¥23");
-    assert_eq!(format_signed_row_valuation_amount(Some(-12.0)), "-¥12");
-    assert_eq!(format_signed_row_valuation_amount(Some(0.0)), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(400))), "+¥400");
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(dec!(-400))),
+        "-¥400"
+    );
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(23))), "+¥23");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(-12))), "-¥12");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(0))), "¥0");
     assert_eq!(format_signed_row_valuation_amount(None), "—");
+}
+
+#[test]
+fn row_amounts_round_fractions_and_ignore_trailing_zeros() {
+    assert_eq!(format_row_valuation_amount(Some(dec!(2500.00))), "¥2,500");
+    assert_eq!(format_valuation_amount(Some(dec!(2500.00))), "¥2,500");
+    assert_eq!(
+        format_signed_row_valuation_amount(Some(dec!(2500.00))),
+        "+¥2,500"
+    );
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(0.00))), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(0.4))), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(-0.4))), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(0.5))), "+¥1");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(-0.5))), "-¥1");
 }
 
 #[test]
@@ -99,14 +112,14 @@ fn max_rate_width_takes_the_widest_row() {
 #[test]
 fn signed_row_amount_formats_edge_values() {
     assert_eq!(
-        format_signed_row_valuation_amount(Some(12_712_511.0)),
+        format_signed_row_valuation_amount(Some(dec!(12_712_511))),
         "+¥12,712,511"
     );
     assert_eq!(
-        format_signed_row_valuation_amount(Some(-1_271_251.0)),
+        format_signed_row_valuation_amount(Some(dec!(-1_271_251))),
         "-¥1,271,251"
     );
-    assert_eq!(format_signed_row_valuation_amount(Some(0.0)), "¥0");
+    assert_eq!(format_signed_row_valuation_amount(Some(dec!(0))), "¥0");
     assert_eq!(format_signed_row_valuation_amount(None), "—");
 }
 

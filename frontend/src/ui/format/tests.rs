@@ -1,5 +1,6 @@
 use super::*;
 use rust_decimal::prelude::ToPrimitive;
+use rust_decimal_macros::dec;
 
 #[test]
 fn intl_fixed_matches_number_format_boundary_cases() {
@@ -159,6 +160,16 @@ fn unit_price_keeps_the_column_decimals() {
     assert_eq!(format_unit_price(187.36, 2), "¥187.36");
     assert_eq!(format_unit_price(162.0, 0), "¥162");
     assert_eq!(format_unit_price(0.0, 0), "¥0");
+}
+
+#[test]
+fn price_ignores_trailing_zeros_when_aligning_decimals() {
+    assert_eq!(price_decimals([dec!(2500.00), dec!(3000)].into_iter()), 0);
+    assert_eq!(price_decimals([dec!(187.360), dec!(5997.6)].into_iter()), 2);
+    assert_eq!(price_decimals([dec!(100.125)].into_iter()), 2);
+    assert_eq!(format_price(dec!(2500.00), 0), "¥2,500");
+    assert_eq!(format_price(dec!(5997.6), 2), "¥5,997.60");
+    assert_eq!(format_price(dec!(-0.125), 2), "-¥0.13");
 }
 
 #[test]

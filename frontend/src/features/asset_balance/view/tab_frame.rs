@@ -1,6 +1,5 @@
 use super::main_content::EmptyFilteredSearch;
 use super::summary::{AssetSummaryBand, SummaryTag};
-use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::model::ValuationTotals;
 use crate::ui::asset_balance::AssetEmptyPanel;
@@ -33,12 +32,8 @@ pub(super) fn AssetTabFrame(
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                market=totals.market.as_ref().map(format::dec_to_f64)
-                                profit=totals.profit.as_ref().map(format::dec_to_f64)
-                                profit_rate=totals.profit_rate()
-                                daily_change=totals.daily_change.as_ref().map(format::dec_to_f64)
+                                totals=totals
                                 tags=current_tags
-                                purchase=Some(format::dec_to_f64(&totals.purchase))
                                 show_pending=show_pending
                             />
                         </SkeletonSummary>

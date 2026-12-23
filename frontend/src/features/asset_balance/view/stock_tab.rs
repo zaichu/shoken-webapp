@@ -6,6 +6,7 @@ use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
+use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
@@ -18,6 +19,7 @@ use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::Generation;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 fn sorted_views(
     views: &[HoldingView],
@@ -28,7 +30,12 @@ fn sorted_views(
     let dividends_vec: Vec<_> = views
         .iter()
         .map(|view| {
-            holdings::holding_dividend(&view.code, view.shares, view.average_price, dividends)
+            holdings::holding_dividend(
+                &view.code,
+                format::dec_to_f64(&view.shares),
+                format::dec_to_f64(&view.average_price),
+                dividends,
+            )
         })
         .collect();
     let inputs: Vec<_> = views
@@ -105,7 +112,7 @@ pub(super) fn StockContent(
         if filtering {
             filtered_views.with(|views| {
                 asset_balance::valuation_has_pending(
-                    views.iter().any(|view| view.current_price <= 0.0),
+                    views.iter().any(|view| view.current_price <= Decimal::ZERO),
                     false,
                 )
             })

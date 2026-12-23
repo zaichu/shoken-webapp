@@ -4,7 +4,7 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi};
+use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi, ValuationTotals};
 use crate::features::asset_balance::store::csv::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
@@ -60,8 +60,8 @@ pub(crate) fn stock_kpi(views: &[HoldingView], dividends: &DividendMaps) -> Port
         .iter()
         .map(|view| KpiHolding {
             security_code: view.code.clone(),
-            shares: view.shares,
-            total_purchase_amount: view.purchase,
+            shares: balance_format::dec_to_f64(&view.shares),
+            total_purchase_amount: balance_format::dec_to_f64(&view.purchase),
         })
         .collect();
     model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share)
@@ -80,7 +80,8 @@ pub(crate) fn stock_summary_tags(
     }
 }
 
-pub(crate) fn forecast_yield(total: Option<f64>, purchase: f64) -> Option<f64> {
+pub(crate) fn forecast_yield(total: Option<f64>, purchase: Decimal) -> Option<f64> {
+    let purchase = balance_format::dec_to_f64(&purchase);
     total
         .filter(|_| purchase > 0.0)
         .map(|amount| amount / purchase * 100.0)
@@ -90,9 +91,9 @@ pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec
     vec![
         SummaryTag {
             label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: total.map_or_else(
+            value: total.and_then(format::f64_to_decimal).map_or_else(
                 || labels::MISSING.to_string(),
-                balance_format::format_amount,
+                crate::settings::format_amount,
             ),
         },
         SummaryTag {
@@ -128,8 +129,8 @@ pub(crate) fn is_stock_views_no_dividend_only(
     views.iter().all(|view| {
         holdings::is_no_dividend(&holdings::holding_dividend(
             &view.code,
-            view.shares,
-            view.average_price,
+            balance_format::dec_to_f64(&view.shares),
+            balance_format::dec_to_f64(&view.average_price),
             dividends,
         ))
     })
@@ -151,7 +152,7 @@ pub(crate) fn filtered_fund_distributions(
         .sum()
 }
 
-pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<SummaryTag> {
+pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: Decimal) -> Vec<SummaryTag> {
     let total = crate::features::dividend_per_share::combine_annual_forecast(None, distributions);
     let mut tags = forecast_tags(total, forecast_yield(total, purchase));
     tags.push(purchase_summary_tag(purchase));
@@ -161,7 +162,7 @@ pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: f64) -> Vec<Su
 pub(crate) fn all_summary_tags(
     stock_total: Option<f64>,
     distributions: Decimal,
-    purchase: f64,
+    purchase: Decimal,
     is_no_dividend: bool,
 ) -> Vec<SummaryTag> {
     let total =
@@ -176,7 +177,7 @@ pub(crate) fn all_summary_tags(
 }
 
 /// 投資信託・すべてのタブの補助の札(取得総額)
-pub(crate) fn purchase_summary_tag(purchase: f64) -> SummaryTag {
+pub(crate) fn purchase_summary_tag(purchase: Decimal) -> SummaryTag {
     SummaryTag {
         label: labels::TOTAL_ACQUISITION,
         value: balance_format::format_valuation_amount(Some(purchase)),
@@ -190,30 +191,25 @@ pub(crate) fn purchase_summary_tag(purchase: f64) -> SummaryTag {
     reason = "Leptos component props are owned by the view"
 )]
 pub(crate) fn AssetSummaryBand(
-    market: Option<f64>,
-    profit: Option<f64>,
-    profit_rate: Option<f64>,
-    /// 前日比の合計。行から求められないときは None
-    daily_change: Option<f64>,
+    totals: ValuationTotals,
     tags: Vec<SummaryTag>,
-    /// 取得総額(内訳用)。国内株式は呼び出し側で全保有分から求める
-    purchase: Option<f64>,
     /// 更新待ちの行があるときの小さな表示
     #[prop(optional)]
     show_pending: bool,
 ) -> impl IntoView {
-    let market_text = balance_format::format_valuation_amount(market);
-    let profit_text = balance_format::format_signed_valuation_amount(profit);
+    let market_text = balance_format::format_valuation_amount(totals.market);
+    let profit_text = balance_format::format_signed_valuation_amount(totals.profit);
+    let profit_rate = totals.profit_rate();
     let rate_text = profit_rate
         .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
     // 前日比は表・カードと同じく表示単位を適用せず必ず円マーク付きで出す
-    let daily_text = balance_format::format_signed_row_valuation_amount(daily_change);
-    let daily_rate_value = summary::daily_rate(market, daily_change);
+    let daily_text = balance_format::format_signed_row_valuation_amount(totals.daily_change);
+    let daily_rate_value = summary::daily_rate(totals.market, totals.daily_change);
     let daily_rate_text = daily_rate_value
         .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
-    let profit_tone = summary::band_valuation_tone(profit);
-    let daily_tone = summary::band_valuation_tone(daily_change);
-    let purchase_text = balance_format::format_valuation_amount(purchase);
+    let profit_tone = balance_format::valuation_tone(totals.profit);
+    let daily_tone = balance_format::valuation_tone(totals.daily_change);
+    let purchase_text = balance_format::format_valuation_amount(Some(totals.purchase));
     let mut tails: Vec<summary::MetricRow> = tags
         .iter()
         .map(|tag| summary::MetricRow {

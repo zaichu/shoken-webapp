@@ -10,31 +10,14 @@ use rust_decimal::prelude::ToPrimitive;
 use std::collections::HashMap;
 
 /// 基準価額は1万口あたりの金額
-const FUND_UNITS_PER_BASE_PRICE: Decimal = Decimal::from_parts(10_000, 0, 0, false, 0);
+pub(crate) const FUND_UNITS_PER_BASE_PRICE: Decimal = Decimal::from_parts(10_000, 0, 0, false, 0);
 
-fn valuation_parts(
-    market_dec: Option<Decimal>,
-    purchase_dec: Option<Decimal>,
-    market: f64,
-    purchase: f64,
-) -> (f64, Option<f64>) {
-    let amount_dec = market_dec
-        .zip(purchase_dec)
-        .and_then(|(market, purchase)| market.checked_sub(purchase));
-    let amount = amount_dec
-        .and_then(|value| value.to_f64())
-        .unwrap_or(market - purchase);
-    let rate = if purchase == 0.0 {
-        None
-    } else {
-        amount_dec
-            .zip(purchase_dec)
-            .and_then(|(amount, purchase)| amount.checked_div(purchase))
-            .and_then(|rate| rate.checked_mul(Decimal::ONE_HUNDRED))
-            .and_then(|rate| rate.to_f64())
-            .or_else(|| Some(amount / purchase * 100.0))
-    };
-    (amount, rate)
+/// 取得総額に対する損益の率(%)。取得総額が0のときは出さない
+fn profit_rate(profit: Decimal, purchase: Decimal) -> Option<f64> {
+    profit
+        .checked_div(purchase)?
+        .checked_mul(Decimal::ONE_HUNDRED)?
+        .to_f64()
 }
 
 /// `formatters.ts` の `safeAdd` に対応する。加算ごとに小数10桁で丸める。
@@ -45,50 +28,45 @@ pub fn safe_add(a: f64, b: f64) -> f64 {
 /// 1銘柄の評価損益。`valuation.ts` の `calculateValuation` に対応する。
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ValuationResult {
-    pub amount: Option<f64>,
+    pub amount: Option<Decimal>,
     pub rate: Option<f64>,
 }
 
 /// 評価額と取得総額から含み損益(額・率)を求める。
 /// どちらかが無い場合は算出不能(額・率とも None)。取得総額 0 なら率だけ None。
-pub fn calculate_valuation(market: Option<f64>, purchase: Option<f64>) -> ValuationResult {
+pub fn calculate_valuation(market: Option<Decimal>, purchase: Option<Decimal>) -> ValuationResult {
     let (Some(market), Some(purchase)) = (market, purchase) else {
         return ValuationResult {
             amount: None,
             rate: None,
         };
     };
-    let (amount, rate) = valuation_parts(
-        Decimal::from_str_exact(&market.to_string()).ok(),
-        Decimal::from_str_exact(&purchase.to_string()).ok(),
-        market,
-        purchase,
-    );
+    let amount = market - purchase;
     ValuationResult {
         amount: Some(amount),
-        rate,
+        rate: profit_rate(amount, purchase),
     }
 }
 
 /// 評価額・含み損益の計算入力1件。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ValuationInput {
-    /// 現在値。0 以下は価格なし(算出不能)として扱い、NaN も弾く
-    pub current_price: f64,
-    pub shares: f64,
-    pub total_purchase_amount: f64,
+    /// 現在値。0 以下は価格なし(算出不能)として扱う
+    pub current_price: Decimal,
+    pub shares: Decimal,
+    pub total_purchase_amount: Decimal,
 }
 
 // 現在値は「無い」と「0」を区別できないため、0 以下はまとめて価格なしとみなす
-fn priced_market_value(input: &ValuationInput) -> Option<f64> {
-    (input.current_price > 0.0).then_some(input.current_price * input.shares)
+fn priced_market_value(input: &ValuationInput) -> Option<Decimal> {
+    (input.current_price > Decimal::ZERO).then_some(input.current_price * input.shares)
 }
 
 /// 1銘柄の評価額と含み損益。
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HoldingValuation {
     /// 評価額(現在値×数量)。価格なしは None
-    pub market_value: Option<f64>,
+    pub market_value: Option<Decimal>,
     /// 含み損益(評価額−取得総額)と率(損益÷取得総額)
     pub profit_loss: ValuationResult,
 }
@@ -106,7 +84,7 @@ pub fn holding_valuation(input: &ValuationInput) -> HoldingValuation {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct PortfolioValuation {
     /// 評価額合計(価格あり銘柄のみ)。価格のある銘柄が1件も無ければ None
-    pub market_value: Option<f64>,
+    pub market_value: Option<Decimal>,
     /// 含み損益合計と率。率の分母は価格あり銘柄の取得総額
     pub profit_loss: ValuationResult,
     /// 価格が無く集計から外した銘柄がある
@@ -117,14 +95,12 @@ pub(crate) struct PortfolioValuation {
 /// `priced_*` は価格あり行だけの集計で個別カードと同じ対象行になる。
 /// `priced_purchase_amount < total_purchase_amount` なら価格なし行がいるとみなす。
 pub fn summary_valuation(summary: &AssetBalanceSummary) -> PortfolioValuation {
-    let market = summary.priced_market_value.to_f64().unwrap_or(0.0);
-    let market_value = (market > 0.0).then_some(market);
-    let priced_purchase = summary.priced_purchase_amount.to_f64().unwrap_or(0.0);
-    let total_purchase = summary.total_purchase_amount.to_f64().unwrap_or(0.0);
+    let market_value =
+        (summary.priced_market_value > Decimal::ZERO).then_some(summary.priced_market_value);
     PortfolioValuation {
         market_value,
-        profit_loss: calculate_valuation(market_value, Some(priced_purchase)),
-        has_unpriced: priced_purchase < total_purchase,
+        profit_loss: calculate_valuation(market_value, Some(summary.priced_purchase_amount)),
+        has_unpriced: summary.priced_purchase_amount < summary.total_purchase_amount,
     }
 }
 
@@ -280,10 +256,7 @@ pub(crate) struct ValuationTotals {
 impl ValuationTotals {
     /// 損益率。取得総額が0のときは出さない
     pub(crate) fn profit_rate(&self) -> Option<f64> {
-        self.profit?
-            .checked_div(self.priced_purchase)?
-            .checked_mul(Decimal::ONE_HUNDRED)?
-            .to_f64()
+        profit_rate(self.profit?, self.priced_purchase)
     }
 
     pub(crate) fn combine(self, other: Self) -> Self {
