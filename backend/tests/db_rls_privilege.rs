@@ -27,7 +27,10 @@ use common::*;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths() {
     let (pool, worker, _admin, _node) = owner_pool().await;
     let info = GoogleUserInfo {
@@ -1056,7 +1059,10 @@ async fn count_in_tx(tx: &mut db::Tx, sql: &str) -> i64 {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn balance_views_and_user_policies_isolate_rows_for_app_restricted() {
     let (pool, worker, _admin, _node) = owner_pool().await;
 
@@ -1298,7 +1304,10 @@ fn grant_count(counts: &[(String, i64, i64, i64, i64)], role: &str) -> (i64, i64
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn default_privilege_grants_counts_roles_present_and_missing() {
     let node = Postgres::default()
         .with_tag("17-alpine")
@@ -1453,7 +1462,10 @@ async fn leftover_function_grants(pool: &Db) -> Vec<(String, i64, i64, i64, Stri
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn leftover_function_grants_distinguishes_extension_functions() {
     let node = Postgres::default()
         .with_tag("17-alpine")
@@ -1589,7 +1601,10 @@ async fn leftover_function_grants_distinguishes_extension_functions() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn supabase_roles_revoked_including_future_objects() {
     async fn has_table_privilege(pool: &Db, role: &str, object: &str, privilege: &str) -> bool {
         db::query_scalar::<bool>(
@@ -1974,7 +1989,10 @@ fn db_stats_scans(line: &str) -> Vec<i64> {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres 17 container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn db_stats_monitor_counts_reports_null_and_index_scans() {
     let node = Postgres::default()
         .with_tag("17-alpine")

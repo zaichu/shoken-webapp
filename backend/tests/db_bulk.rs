@@ -24,7 +24,10 @@ mod common;
 use common::*;
 
 #[tokio::test]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn service_coverage_all_domains() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -752,7 +755,10 @@ async fn mutualfund_bulk_create_keeps_duplicate_rows_in_same_batch() {
 /// 同じ行を bulk_create で取り込むと 0 件挿入になる(式が1文字でも違うと別物と見なされ二重に入る)
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn dividends_mutualfunds_backfill_hash_matches_bulk_create() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
@@ -955,7 +961,10 @@ async fn nullable_scalar_optional_flattens_sql_null() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-#[expect(clippy::too_many_lines, reason = "関数の分割は別に扱う")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "一続きの確認を1つのテストで順に読めるようにする"
+)]
 async fn search_facets_group_by_domain_fields() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
