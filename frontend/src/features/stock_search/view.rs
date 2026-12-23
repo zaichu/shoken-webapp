@@ -1,8 +1,9 @@
 use crate::api::dto::Stock;
 use crate::features::asset_balance;
-use crate::features::asset_balance::{HoldingGroup, HoldingView};
+use crate::features::asset_balance::{AssetBalanceState, HoldingGroup, HoldingView};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
+use crate::session::SessionStore;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
@@ -48,107 +49,12 @@ fn focus_search_result_heading() {
     }
 }
 
-#[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
-pub(crate) fn StockSearchPage() -> impl IntoView {
-    let stock_search = super::use_stock_search();
-    let session = session::use_session();
-    let balance_state = asset_balance::use_asset_balance_state(session);
-    let balances = balance_state.balances();
-    let dividends = balance_state.dividends();
-    let lookup = balance_state.lookup();
-    let data_ops = balance_state.data_ops();
-    balance_state.load_stocks(session);
-    let loading = stock_search.search.pending();
-    // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
-    // (止めるとフォーカスが外れてIMEの変換が切れる)
-    let confirm_loading = Memo::new(move |_| stock_search.is_confirm_pending());
-    let is_composing = RwSignal::new(false);
-    let on_composing = Callback::new(move |composing: bool| {
-        is_composing.set(composing);
-    });
-    let has_invalid = stock_search.has_invalid_code_param;
-    let portfolio_views = Memo::new(move |_| {
-        session.user.get()?;
-        let generation = session.generation.get();
-        let rows = balances.with(|slot| {
-            asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
-        })?;
-        Some(asset_balance::all_portfolio_views(
-            &rows, lookup, generation,
-        ))
-    });
-
-    // 持っている銘柄だけ、結果カードの上に保有情報を出す。
-    // 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す
-    let holding_group = Memo::new(move |_| {
-        session.user.get()?;
-        let code = super::holding::select_holding_code(
-            stock_search.stock_data().map(|stock| stock.code),
-            super::url_stock_code(),
-            &stock_search.stock_code.get(),
-        );
-        if code.is_empty() {
-            return None;
-        }
-        let views = portfolio_views.get()?;
-        super::holding::find_holding_group(&views, &code)
-    });
-
-    let live_version = RwSignal::new(0u32);
-    let cancel_live = move || {
-        live_version.update(|version| *version += 1);
-    };
-    let apply_submit_target = move |target: super::search_state::SubmitTarget| match target {
-        super::search_state::SubmitTarget::None => {}
-        super::search_state::SubmitTarget::OpenCandidate(code) => {
-            if !super::navigate_to_search(&code) {
-                stock_search.search_by_code(code);
-            }
-        }
-        super::search_state::SubmitTarget::Search(query) => {
-            if !super::navigate_to_search(&query) {
-                stock_search.search_for(query);
-            }
-        }
-    };
-    let on_enter = move || {
-        if confirm_loading.get_untracked() {
-            return;
-        }
-        cancel_live();
-        apply_submit_target(super::search_state::resolve_submit_target(
-            false,
-            stock_search.fresh_first_candidate_code(),
-            &stock_search.stock_code.get_untracked(),
-        ));
-    };
-    let on_submit = move |ev: web_sys::SubmitEvent| {
-        ev.prevent_default();
-        if confirm_loading.get_untracked() {
-            return;
-        }
-        cancel_live();
-        apply_submit_target(super::search_state::resolve_submit_target(
-            false,
-            stock_search.fresh_first_candidate_code(),
-            &stock_search.stock_code.get_untracked(),
-        ));
-    };
-    let on_select = move |code: String| {
-        cancel_live();
-        if !super::navigate_to_search(&code) {
-            stock_search.search_by_code(code);
-        }
-    };
-    let on_more = move || {
-        cancel_live();
-        stock_search.show_more_candidates();
-    };
-
+/// 入力が止まってから検索する。待っている間に入力や確定操作があれば捨てる
+fn watch_live_search(
+    stock_search: super::StockSearch,
+    is_composing: RwSignal<bool>,
+    live_version: RwSignal<u32>,
+) {
     Effect::new(move |_| {
         let input = stock_search.stock_code.get();
         let trimmed = input.trim().to_string();
@@ -172,6 +78,129 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
             stock_search.search_live(trimmed);
         });
     });
+}
+
+/// 候補が1件だけなら、その銘柄の URL へ置き換える
+fn watch_single_candidate(stock_search: super::StockSearch) {
+    Effect::new(move |_| {
+        let request = stock_search.last_request.get();
+        let code = stock_search
+            .candidates()
+            .and_then(|candidates| super::single_candidate_code(request.as_ref(), &candidates));
+        if let Some(code) = code {
+            super::replace_to_search_code(&code);
+        }
+    });
+}
+
+fn open_code(stock_search: super::StockSearch, code: String) {
+    if !super::navigate_to_search(&code) {
+        stock_search.search_by_code(code);
+    }
+}
+
+fn open_submit_target(stock_search: super::StockSearch) {
+    let target = super::search_state::resolve_submit_target(
+        stock_search.fresh_first_candidate_code(),
+        &stock_search.stock_code.get_untracked(),
+    );
+    match target {
+        super::search_state::SubmitTarget::None => {}
+        super::search_state::SubmitTarget::OpenCandidate(code) => open_code(stock_search, code),
+        super::search_state::SubmitTarget::Search(query) => {
+            if !super::navigate_to_search(&query) {
+                stock_search.search_for(query);
+            }
+        }
+    }
+}
+
+fn use_portfolio_views(
+    session: SessionStore,
+    balance_state: &AssetBalanceState,
+) -> Memo<Option<Vec<HoldingView>>> {
+    let balances = balance_state.balances();
+    let lookup = balance_state.lookup();
+    Memo::new(move |_| {
+        session.user.get()?;
+        let generation = session.generation.get();
+        let rows = balances.with(|slot| {
+            asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
+        })?;
+        Some(asset_balance::all_portfolio_views(
+            &rows, lookup, generation,
+        ))
+    })
+}
+
+/// 持っている銘柄だけ、結果カードの上に保有情報を出す。
+/// 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す
+fn use_holding_group(
+    session: SessionStore,
+    stock_search: super::StockSearch,
+    portfolio_views: Memo<Option<Vec<HoldingView>>>,
+) -> Memo<Option<HoldingGroup>> {
+    Memo::new(move |_| {
+        session.user.get()?;
+        let code = super::holding::select_holding_code(
+            stock_search.stock_data().map(|stock| stock.code),
+            super::url_stock_code(),
+            &stock_search.stock_code.get(),
+        );
+        if code.is_empty() {
+            return None;
+        }
+        let views = portfolio_views.get()?;
+        super::holding::find_holding_group(&views, &code)
+    })
+}
+
+#[component]
+pub(crate) fn StockSearchPage() -> impl IntoView {
+    let stock_search = super::use_stock_search();
+    let session = session::use_session();
+    let balance_state = asset_balance::use_asset_balance_state(session);
+    let balances = balance_state.balances();
+    let dividends = balance_state.dividends();
+    let data_ops = balance_state.data_ops();
+    balance_state.load_stocks(session);
+    let loading = stock_search.search.pending();
+    // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
+    // (止めるとフォーカスが外れてIMEの変換が切れる)
+    let confirm_loading = Memo::new(move |_| stock_search.is_confirm_pending());
+    let is_composing = RwSignal::new(false);
+    let on_composing = Callback::new(move |composing: bool| {
+        is_composing.set(composing);
+    });
+    let has_invalid = stock_search.has_invalid_code_param;
+    let portfolio_views = use_portfolio_views(session, &balance_state);
+    let holding_group = use_holding_group(session, stock_search, portfolio_views);
+
+    let live_version = RwSignal::new(0u32);
+    let cancel_live = move || {
+        live_version.update(|version| *version += 1);
+    };
+    let submit = move || {
+        if confirm_loading.get_untracked() {
+            return;
+        }
+        cancel_live();
+        open_submit_target(stock_search);
+    };
+    let on_submit = move |ev: web_sys::SubmitEvent| {
+        ev.prevent_default();
+        submit();
+    };
+    let on_select = move |code: String| {
+        cancel_live();
+        open_code(stock_search, code);
+    };
+    let on_more = move || {
+        cancel_live();
+        stock_search.show_more_candidates();
+    };
+
+    watch_live_search(stock_search, is_composing, live_version);
     let has_holding = Memo::new(move |_| holding_group.get().is_some());
 
     // 保有一覧の取得失敗は非保有と区別し、再試行できるようにする
@@ -182,71 +211,45 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     });
     let refresh_error = Memo::new(move |_| data_ops.with(|ops| ops.refresh_error.clone()));
     let reload_balances = move || balance_state.reload_stocks(session);
-    Effect::new(move |_| {
-        let request = stock_search.last_request.get();
-        let code = stock_search
-            .candidates()
-            .and_then(|candidates| super::single_candidate_code(request.as_ref(), &candidates));
-        if let Some(code) = code {
-            super::replace_to_search_code(&code);
-        }
-    });
+    watch_single_candidate(stock_search);
 
-    view! {
-        {move || {
-            // 持っているときだけ画面の上部に資産管理への戻りも出す
-            if has_holding.get() {
-                view! {
-                    <PageFrame
-                        title=labels::STOCK_SEARCH_TITLE
-                        back_href="/assetbalance"
-                        back_label=labels::ASSET_BALANCE_BACK
-                    >
-                        <SearchPageBody
-                            stock_search=stock_search
-                            loading=loading
-                            confirm_loading=confirm_loading
-                            on_submit=on_submit
-                            on_enter=on_enter
-                            on_composing=on_composing
-                            on_select=on_select
-                            on_more=on_more
-                            has_invalid=has_invalid
-                            holding_group=holding_group
-                            portfolio_views=portfolio_views
-                            dividends=dividends
-                            balance_error=balance_error
-                            refresh_error=refresh_error
-                            on_retry_balances=reload_balances
-                        />
-                    </PageFrame>
-                }
-                    .into_any()
-            } else {
-                view! {
-                    <PageFrame title=labels::STOCK_SEARCH_TITLE>
-                        <SearchPageBody
-                            stock_search=stock_search
-                            loading=loading
-                            confirm_loading=confirm_loading
-                            on_submit=on_submit
-                            on_enter=on_enter
-                            on_composing=on_composing
-                            on_select=on_select
-                            on_more=on_more
-                            has_invalid=has_invalid
-                            holding_group=holding_group
-                            portfolio_views=portfolio_views
-                            dividends=dividends
-                            balance_error=balance_error
-                            refresh_error=refresh_error
-                            on_retry_balances=reload_balances
-                        />
-                    </PageFrame>
-                }
-                    .into_any()
+    let body = move || {
+        view! {
+            <SearchPageBody
+                stock_search=stock_search
+                loading=loading
+                confirm_loading=confirm_loading
+                on_submit=on_submit
+                on_enter=submit
+                on_composing=on_composing
+                on_select=on_select
+                on_more=on_more
+                has_invalid=has_invalid
+                holding_group=holding_group
+                portfolio_views=portfolio_views
+                dividends=dividends
+                balance_error=balance_error
+                refresh_error=refresh_error
+                on_retry_balances=reload_balances
+            />
+        }
+    };
+    move || {
+        // 持っているときだけ画面の上部に資産管理への戻りも出す
+        if has_holding.get() {
+            view! {
+                <PageFrame
+                    title=labels::STOCK_SEARCH_TITLE
+                    back_href="/assetbalance"
+                    back_label=labels::ASSET_BALANCE_BACK
+                >
+                    {body()}
+                </PageFrame>
             }
-        }}
+            .into_any()
+        } else {
+            view! { <PageFrame title=labels::STOCK_SEARCH_TITLE>{body()}</PageFrame> }.into_any()
+        }
     }
 }
 

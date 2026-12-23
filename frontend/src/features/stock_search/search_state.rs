@@ -118,13 +118,9 @@ pub(crate) enum SubmitTarget {
 }
 
 pub(crate) fn resolve_submit_target(
-    confirm_pending: bool,
     first_candidate: Option<String>,
     current_input: &str,
 ) -> SubmitTarget {
-    if confirm_pending {
-        return SubmitTarget::None;
-    }
     if let Some(code) = first_candidate {
         return SubmitTarget::OpenCandidate(code);
     }
