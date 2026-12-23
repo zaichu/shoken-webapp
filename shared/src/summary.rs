@@ -54,7 +54,6 @@ impl DomesticDailyRow for DomesticStock {
 ///
 /// trade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座の実現損益を分離し、
 /// 特定口座合計がプラスの日だけ `floor(合計 * 税率)` を日次税額とする。
-/// backend の検索 summary SQL と同一の仕様。
 #[must_use]
 pub fn domestic_daily<R: DomesticDailyRow>(rows: &[R]) -> Vec<DomesticDailySummary> {
     let mut groups: BTreeMap<String, (Decimal, Decimal)> = BTreeMap::new();
@@ -80,6 +79,25 @@ pub fn domestic_daily<R: DomesticDailyRow>(rows: &[R]) -> Vec<DomesticDailySumma
             }
         })
         .collect()
+}
+
+/// 日次で集約済みの (特定口座損益合計, NISA等損益合計) から検索全体の合計を算出する。
+#[must_use]
+pub fn domestic_totals_from_daily_buckets<I>(daily_buckets: I) -> DomesticStockSummary
+where
+    I: IntoIterator<Item = (Decimal, Decimal)>,
+{
+    daily_buckets.into_iter().fold(
+        DomesticStockSummary::default(),
+        |mut total, (specific, nisa)| {
+            let profit = specific + nisa;
+            let taxes = tax_amount(specific);
+            total.total_realized_profit_and_loss += profit;
+            total.total_taxes += taxes;
+            total.total_realized_profit_and_loss_after_tax += profit - taxes;
+            total
+        },
+    )
 }
 
 /// 国内株式の検索条件全体の合計（日次集計の合算）。
@@ -202,6 +220,21 @@ mod tests {
         assert_eq!(total.total_realized_profit_and_loss, dec!(14000));
         assert_eq!(total.total_taxes, dec!(3047));
         assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(10953));
+    }
+
+    #[test]
+    fn domestic_totals_from_daily_buckets_matches_daily_tax_rule() {
+        let total = domestic_totals_from_daily_buckets(vec![
+            (dec!(15000), dec!(2000)),
+            (dec!(-3000), dec!(0)),
+            (dec!(1), dec!(0)),
+        ]);
+        assert_eq!(total.total_realized_profit_and_loss, dec!(14001));
+        assert_eq!(total.total_taxes, dec!(3047));
+        assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(10954));
+
+        let empty = domestic_totals_from_daily_buckets(std::iter::empty());
+        assert_eq!(empty, DomesticStockSummary::default());
     }
 
     fn dividend(before_tax: Decimal, taxes: Decimal) -> Dividend {
