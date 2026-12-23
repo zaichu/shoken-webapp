@@ -21,7 +21,6 @@ use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use leptos::prelude::*;
-use rust_decimal::prelude::ToPrimitive;
 
 #[expect(
     clippy::needless_pass_by_value,
@@ -108,8 +107,8 @@ pub(super) fn AllContent(
     );
     let full_purchase = format::dec_to_f64(&full.purchase);
     let full_summary = summary::UnifiedSummary {
-        market: full.market.to_f64(),
-        profit: full.profit.to_f64(),
+        market: full.market.as_ref().map(format::dec_to_f64),
+        profit: full.profit.as_ref().map(format::dec_to_f64),
         profit_rate: full.profit_rate(),
         daily_change: full.daily_change.as_ref().map(format::dec_to_f64),
         purchase: Some(full_purchase),

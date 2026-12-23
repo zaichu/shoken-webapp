@@ -666,12 +666,12 @@ fn apply_order_maps_sorted_index_to_rows() {
 }
 
 #[test]
-fn combined_daily_prefers_sum_then_either_side() {
+fn combined_prefers_sum_then_either_side() {
     let (stock, fund) = (Some(dec!(10)), Some(dec!(20)));
-    assert_eq!(combined_daily(stock, fund), Some(dec!(30)));
-    assert_eq!(combined_daily(stock, None), stock);
-    assert_eq!(combined_daily(None, fund), fund);
-    assert_eq!(combined_daily(None, None), None);
+    assert_eq!(combined(stock, fund), Some(dec!(30)));
+    assert_eq!(combined(stock, None), stock);
+    assert_eq!(combined(None, fund), fund);
+    assert_eq!(combined(None, None), None);
 }
 
 #[test]
@@ -697,9 +697,10 @@ fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
     assert_eq!(
         stock_summary(&[first, without_prev_close.clone(), without_price], None),
         ValuationTotals {
-            market: dec!(0.5),
+            market: Some(dec!(0.5)),
             purchase: dec!(0.3),
-            profit: dec!(0.2),
+            priced_purchase: dec!(0.3),
+            profit: Some(dec!(0.2)),
             daily_change: Some(dec!(-0.3)),
         }
     );
@@ -710,19 +711,80 @@ fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
 }
 
 #[test]
+fn stock_summary_does_not_count_unpriced_purchase_as_loss() {
+    let row = |price, purchase| {
+        let mut row = asset_balance::balance_row(1);
+        row.current_price = price;
+        row.shares = dec!(100);
+        row.total_purchase_amount = purchase;
+        row
+    };
+    let rows = [row(dec!(120), dec!(10000)), row(dec!(0), dec!(50000))];
+    let all_tab = stock_summary(&rows, None);
+    assert_eq!(all_tab.market, Some(dec!(12000)));
+    assert_eq!(all_tab.purchase, dec!(60000));
+    assert_eq!(all_tab.profit, Some(dec!(2000)));
+    assert_eq!(all_tab.profit_rate(), Some(20.0));
+
+    let inputs: Vec<_> = rows
+        .iter()
+        .map(|row| ValuationInput::from(&holdings::holding_view(row)))
+        .collect();
+    let stock_tab = portfolio_valuation(&inputs);
+    assert_eq!(
+        stock_tab.market_value,
+        all_tab.market.and_then(|market| market.to_f64())
+    );
+    assert_eq!(
+        stock_tab.profit_loss.amount,
+        all_tab.profit.and_then(|profit| profit.to_f64())
+    );
+    assert_eq!(stock_tab.profit_loss.rate, all_tab.profit_rate());
+}
+
+#[test]
+fn totals_stay_missing_when_no_holding_has_a_price() {
+    let mut row = asset_balance::balance_row(1);
+    row.current_price = dec!(0);
+    row.total_purchase_amount = dec!(50000);
+    let api_totals = AssetBalanceSummary {
+        total_purchase_amount: dec!(50000),
+        ..Default::default()
+    };
+    for stock in [
+        stock_summary(&[row], None),
+        stock_summary(&[], Some(&api_totals)),
+    ] {
+        let without_funds = stock.combine(fund_summary(&[], None));
+        assert_eq!(without_funds.market, None);
+        assert_eq!(without_funds.profit, None);
+        assert_eq!(without_funds.profit_rate(), None);
+        assert_eq!(without_funds.purchase, dec!(50000));
+
+        let fund = asset_balance::fund_row("300", "-5", None);
+        let with_fund = stock.combine(fund_summary(&[&fund], None));
+        assert_eq!(with_fund.market, Some(dec!(300)));
+        assert_eq!(with_fund.profit, Some(dec!(-5)));
+    }
+}
+
+#[test]
 fn stock_summary_prefers_api_totals() {
     let summary = AssetBalanceSummary {
         total_market_value: dec!(1200),
-        total_purchase_amount: dec!(1000),
+        total_purchase_amount: dec!(51000),
+        priced_market_value: dec!(1200),
+        priced_purchase_amount: dec!(1000),
         total_daily_change: dec!(-15),
         ..Default::default()
     };
     assert_eq!(
         stock_summary(&[asset_balance::balance_row(1)], Some(&summary)),
         ValuationTotals {
-            market: dec!(1200),
-            purchase: dec!(1000),
-            profit: dec!(200),
+            market: Some(dec!(1200)),
+            purchase: dec!(51000),
+            priced_purchase: dec!(1000),
+            profit: Some(dec!(200)),
             daily_change: Some(dec!(-15)),
         }
     );
@@ -737,9 +799,10 @@ fn fund_summary_uses_rows_when_no_fallback() {
     assert_eq!(
         fund_summary(&rows.iter().collect::<Vec<_>>(), None),
         ValuationTotals {
-            market: dec!(400.3),
+            market: Some(dec!(400.3)),
             purchase: dec!(2000),
-            profit: dec!(5.1),
+            priced_purchase: dec!(2000),
+            profit: Some(dec!(5.1)),
             daily_change: None,
         }
     );
@@ -765,30 +828,33 @@ fn fund_summary_weights_daily_change_by_shares_and_skips_pending() {
 #[test]
 fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
     let stock = ValuationTotals {
-        market: dec!(1200),
+        market: Some(dec!(1200)),
         purchase: dec!(1000),
-        profit: dec!(200),
+        priced_purchase: dec!(1000),
+        profit: Some(dec!(200)),
         daily_change: None,
     };
     let fund = ValuationTotals {
-        market: dec!(300),
+        market: Some(dec!(300)),
         purchase: dec!(600),
-        profit: dec!(-300),
+        priced_purchase: dec!(600),
+        profit: Some(dec!(-300)),
         daily_change: Some(dec!(-15)),
     };
     let all = stock.combine(fund);
     assert_eq!(
         all,
         ValuationTotals {
-            market: dec!(1500),
+            market: Some(dec!(1500)),
             purchase: dec!(1600),
-            profit: dec!(-100),
+            priced_purchase: dec!(1600),
+            profit: Some(dec!(-100)),
             daily_change: Some(dec!(-15)),
         }
     );
     assert_eq!(all.profit_rate(), Some(-6.25));
     let without_purchase = ValuationTotals {
-        purchase: dec!(0),
+        priced_purchase: dec!(0),
         ..all
     };
     assert_eq!(without_purchase.profit_rate(), None);
