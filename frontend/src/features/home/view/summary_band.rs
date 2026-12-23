@@ -1,5 +1,5 @@
 use super::super::model;
-use super::super::store::{self, HomeOverviewData};
+use super::super::store::{self, Fetched, HomeOverviewData};
 use super::{funds_of, stocks_of};
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
@@ -41,31 +41,27 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                 let (merged, daily, pending) = if loading {
                     (None, None, false)
                 } else {
-                    let stock_summary = assets.as_ref().and_then(|slot| {
-                        slot.as_ref().map(|loaded| {
+                    let stock_summary = assets.as_ref().and_then(Fetched::loaded).map(|loaded| {
                             loaded.summary.clone().unwrap_or_else(|| {
                                 model::stock_summary_from_rows(&loaded.rows)
                             })
-                        })
-                    });
-                    let fund_summary = funds.as_ref().and_then(|slot| {
-                        slot.as_ref().map(|loaded| {
+                        });
+                    let fund_summary = funds.as_ref().and_then(Fetched::loaded).map(|loaded| {
                             loaded.summary.clone().unwrap_or_else(|| {
                                 model::fund_summary_from_rows(&loaded.rows)
                             })
-                        })
-                    });
+                        });
                     let daily = model::merged_daily_change(
                         stock_summary.as_ref(),
-                        stocks_of(&assets).is_some_and(|rows| !rows.is_empty()),
+                        stocks_of(assets.as_ref()).is_some_and(|rows| !rows.is_empty()),
                         fund_summary.as_ref(),
                     );
                     let merged = model::merged_asset_summary(
                         stock_summary.as_ref(),
                         fund_summary.as_ref(),
                     );
-                    let stock_rows = stocks_of(&assets).unwrap_or(&[]);
-                    let fund_rows = funds_of(&funds).unwrap_or(&[]);
+                    let stock_rows = stocks_of(assets.as_ref()).unwrap_or(&[]);
+                    let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
                     let pending = model::home_has_pending(
                         stock_rows,
                         fund_rows,
@@ -78,7 +74,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         merged=merged
                         daily=daily
                         estimates=estimates
-                        stocks=stocks_of(&assets).unwrap_or(&[]).to_vec()
+                        stocks=stocks_of(assets.as_ref()).unwrap_or(&[]).to_vec()
                         loading=loading
                         show_pending=pending
                     />
@@ -92,7 +88,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
 fn BandTiles(
     merged: Option<AssetBalanceSummary>,
     daily: Option<f64>,
-    estimates: Option<Option<DividendMaps>>,
+    estimates: Option<Fetched<DividendMaps>>,
     stocks: Vec<crate::api::dto::AssetBalance>,
     loading: bool,
     #[prop(optional)] show_pending: bool,
@@ -146,7 +142,7 @@ fn BandTiles(
         asset_balance::format_valuation_amount(purchase_value)
     };
     let estimates_pending = estimates.is_none();
-    let maps = estimates.as_ref().and_then(|slot| slot.as_ref());
+    let maps = estimates.as_ref().and_then(Fetched::loaded);
     let kpi = maps.map(|maps| model::annual_dividend_forecast(&stocks, maps));
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()

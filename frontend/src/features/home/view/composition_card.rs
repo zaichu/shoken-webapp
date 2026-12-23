@@ -1,5 +1,5 @@
 use super::super::model::{self, CompositionSlice, ProductCompositionSlice};
-use super::super::store::{self, HomeOverviewData};
+use super::super::store::{self, Fetched, HomeOverviewData};
 use super::{fund_market, funds_of, stock_market, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
@@ -42,12 +42,12 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                 if assets.is_none() && funds.is_none() {
                     return view! { <HomeCardSkeleton /> }.into_any();
                 }
-                if matches!(assets, Some(None)) && matches!(funds, Some(None)) {
+                if matches!(assets, Some(Fetched::Failed)) && matches!(funds, Some(Fetched::Failed)) {
                     return view! { <HomeCardError message=labels::HOME_ASSET_FETCH_FAILED.to_string() /> }
                         .into_any();
                 }
-                let empty_holdings = stocks_of(&assets).is_none_or(<[_]>::is_empty)
-                    && funds_of(&funds).is_none_or(<[_]>::is_empty);
+                let empty_holdings = stocks_of(assets.as_ref()).is_none_or(<[_]>::is_empty)
+                    && funds_of(funds.as_ref()).is_none_or(<[_]>::is_empty);
                 if matches!((&assets, &funds), (Some(_), Some(_))) && empty_holdings {
                     return view! {
                         <EmptyPanel title=labels::HOME_NO_HOLDINGS>
@@ -59,16 +59,16 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                     }
                         .into_any();
                 }
-                let stock_market = stock_market(&assets);
-                let fund_market = fund_market(&funds);
+                let stock_market = stock_market(assets.as_ref());
+                let fund_market = fund_market(funds.as_ref());
                 let products = model::product_slices(
-                    stocks_of(&assets).unwrap_or_default(),
-                    funds_of(&funds).unwrap_or_default(),
+                    stocks_of(assets.as_ref()).unwrap_or_default(),
+                    funds_of(funds.as_ref()).unwrap_or_default(),
                     stock_market,
                     fund_market,
                 );
                 let accounts =
-                    funds_of(&funds).map_or_else(Vec::new, model::account_slices);
+                    funds_of(funds.as_ref()).map_or_else(Vec::new, model::account_slices);
                 let product_total: f64 = products.iter().map(|s| s.amount).sum();
                 view! {
                     {if product_total <= 0.0 {
