@@ -387,7 +387,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "フリーワード検索（銘柄コード/銘柄名の token AND 検索）",
+            "description": "フリーワード検索（銘柄コード/銘柄名/口座区分の token AND 検索）",
             "required": false,
             "schema": {
               "type": "string"
@@ -406,6 +406,15 @@
             "name": "security_name",
             "in": "query",
             "description": "銘柄名での絞り込み",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "account",
+            "in": "query",
+            "description": "口座区分での絞り込み（完全一致）",
             "required": false,
             "schema": {
               "type": "string"

@@ -149,6 +149,21 @@ mod tests {
     }
 
     #[test]
+    fn asset_balance_list_accepts_an_optional_account_query() {
+        let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let params = doc["paths"]["/api/v1/asset-balances"]["get"]["parameters"]
+            .as_array()
+            .unwrap();
+        let account = params
+            .iter()
+            .find(|param| param["name"] == "account")
+            .expect("口座区分で絞り込める");
+        assert_eq!(account["in"], "query");
+        assert_eq!(account["required"], false);
+        assert_eq!(account["schema"]["type"], "string");
+    }
+
+    #[test]
     fn api_doc_registers_cookie_auth_scheme() {
         let doc = serde_json::to_value(ApiDoc::openapi()).expect("OpenAPI がシリアライズできる");
         let scheme = &doc["components"]["securitySchemes"]["cookieAuth"];
