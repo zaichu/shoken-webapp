@@ -53,6 +53,10 @@ fn row_data(
             Some(i64::try_from(result.inserted).unwrap_or(i64::MAX)),
             Some(fetched_at.clone()),
         ),
+        Some(KindStatus::PartialFailure {
+            inserted: Some(count),
+            ..
+        }) => (Some(i64::try_from(*count).unwrap_or(i64::MAX)), None),
         _ => (
             stat.map(|stat| stat.count),
             stat.and_then(|stat| stat.latest_imported_at.clone()),
@@ -90,33 +94,32 @@ pub(crate) fn CsvPage() -> impl IntoView {
 
     let stats = RwSignal::new(None::<CsvKindStatsResponse>);
     // 取得完了・取り込み・削除のあとに件数と状態を取り直す。失敗しても前回の表示は残す
-    let refresh_stats = move |settle_sync: bool| {
+    let request_id = RwSignal::new(0_u64);
+    let refresh_stats = move || {
+        let id = request_id.get_untracked() + 1;
+        request_id.set(id);
+        let epoch = csv_sync.epoch();
         leptos::task::spawn_local(async move {
-            if let Ok(response) = api::fetch_csv_kind_stats().await {
+            if let Ok(response) = api::fetch_csv_kind_stats().await
+                && request_id.try_get_untracked() == Some(id)
+            {
                 stats.set(Some(response));
-                if settle_sync {
-                    csv_sync.settle_imported_with_stats();
-                }
+                csv_sync.settle_imported_with_stats(epoch);
             }
         });
     };
-    Effect::new(move |_| refresh_stats(false));
 
     let running = RwSignal::new(false);
-    let handled_finished = RwSignal::new(false);
     Effect::new(move |_| running.set(csv_sync.running()));
     let deleting = Memo::new(move |_| csv_sync.deleting(&CsvKind::ALL));
 
-    // csv_syncの完了を監視して保存済み件数を取り直す
-    Effect::new(move |_| {
+    Effect::new(move |previous: Option<bool>| {
         let sync_state = csv_sync.state();
         let finished = sync_state.finished && !sync_state.running;
-        if finished && !handled_finished.get_untracked() {
-            handled_finished.set(true);
-            refresh_stats(true);
-        } else if sync_state.running {
-            handled_finished.set(false);
+        if previous.is_none() || (finished && previous == Some(false)) {
+            refresh_stats();
         }
+        finished
     });
 
     // 表は5種類を常に出し、統計が未取得なら件数は「—」で削除も選べない
@@ -152,7 +155,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
                         asset_csv=asset_state.csv
                         receipts_store=receipts
                         csv_sync=csv_sync
-                        on_stats_changed=Callback::new(move |()| refresh_stats(false))
+                        on_stats_changed=Callback::new(move |()| refresh_stats())
                     />
                 </section>
             </CsvManageStack>

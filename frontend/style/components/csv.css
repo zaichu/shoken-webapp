@@ -45,7 +45,7 @@
   }
 
   /* 失敗の詳細の理由。横スクロールにせず折り返して全文を出す。
-     親の td は nowrap のため normal で上書きする。日本語の自然な改行を優先し、
+     親の td は nowrap のため pre-line で上書きする。日本語の自然な改行を優先し、
      行に収まらない長い語だけ途中で切る。幅は PC の固定列に収める上限(20rem)と
      cell 幅の小さい方に留め、列位置を動かさない。色は negative-vivid(両テーマで検証済み) */
   .csv-detail-reason {
@@ -53,7 +53,7 @@
     margin-top: var(--space-note);
     max-width: min(20rem, 100%);
     min-width: 0;
-    white-space: normal;
+    white-space: pre-line;
     overflow-wrap: break-word;
     line-height: 1.5;
     color: var(--color-negative-vivid);

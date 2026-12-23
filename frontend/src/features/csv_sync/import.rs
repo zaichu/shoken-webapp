@@ -93,16 +93,7 @@ pub(crate) async fn process(
         }
         match outcome {
             Outcome::Imported(result) => {
-                store.state.update(|state| {
-                    state.set_kind(
-                        csv.kind,
-                        KindStatus::Imported {
-                            result,
-                            fetched_at: csv.fetched_at.clone(),
-                        },
-                    );
-                    state.import.imported.push(csv.kind);
-                });
+                record_import(store, csv.kind, result, csv.fetched_at.clone());
             }
             Outcome::Skipped(reason) => {
                 store.set_kind(csv.kind, KindStatus::Skipped { reason });
@@ -130,6 +121,26 @@ pub(crate) async fn process(
     if store.alive(epoch, generation) {
         store.finish_import();
     }
+}
+
+fn record_import(
+    store: CsvSyncStore,
+    kind: CsvKind,
+    result: CsvUploadResponse,
+    fetched_at: String,
+) {
+    let status = if result.errors.is_empty() {
+        KindStatus::Imported { result, fetched_at }
+    } else {
+        KindStatus::PartialFailure {
+            errors: result.errors,
+            inserted: Some(result.inserted),
+        }
+    };
+    store.state.update(|state| {
+        state.set_kind(kind, status);
+        state.import.imported.push(kind);
+    });
 }
 
 /// 安全装置 → 検証(preview) → 取り込み(import)。
@@ -233,7 +244,6 @@ async fn import_with_file(
             }
             if uncertain {
                 store.refresh_lists(&[kind]);
-                store.state.update(|state| state.finished = true);
             }
             Outcome::Failed(error.message())
         }
@@ -301,21 +311,9 @@ pub(crate) async fn import_single_file(
         return;
     }
     match outcome {
-        Outcome::Imported(result) => {
-            store.state.update(|state| {
-                state.set_kind(kind, KindStatus::Imported { result, fetched_at });
-                state.import.imported.push(kind);
-            });
-            store.finish_import();
-        }
-        Outcome::Skipped(reason) => {
-            store.set_kind(kind, KindStatus::Skipped { reason });
-            store.state.update(|state| state.running = false);
-        }
-        Outcome::Failed(message) => {
-            store.set_kind(kind, KindStatus::Failed { reason: message });
-            store.state.update(|state| state.running = false);
-        }
+        Outcome::Imported(result) => record_import(store, kind, result, fetched_at),
+        Outcome::Skipped(reason) => store.set_kind(kind, KindStatus::Skipped { reason }),
+        Outcome::Failed(reason) => store.set_kind(kind, KindStatus::Failed { reason }),
         Outcome::NeedsConfirm {
             new_rows,
             saved_rows,
@@ -333,9 +331,11 @@ pub(crate) async fn import_single_file(
                 epoch,
                 generation,
             });
+            return;
         }
-        Outcome::CancelledAfterWrite | Outcome::Stale => {}
+        Outcome::CancelledAfterWrite | Outcome::Stale => return,
     }
+    store.finish_import();
 }
 
 async fn read_file_text(file: &web_sys::File) -> Result<String, crate::api::ApiError> {

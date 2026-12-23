@@ -131,6 +131,99 @@ test('取引明細1種は選んだらそのまま保存し行の状態が更新�
   await expect(savedCount(page, 'dividend')).toContainText('2件');
 });
 
+test('明細の部分保存後も失敗件数と行ごとの理由が残り、再取り込みの成功で消える', async ({ page }) => {
+  const counts = { dividend: 40 };
+  const errors = [{ row: 2, message: '数量が不正です' }, { row: 3, message: '入金日が不正です' }];
+  await mockSessionAndLists(page, counts);
+  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
+    total_rows: 3, valid_rows: 1, errors,
+  });
+  await page.route(/\/api\/v1\/dividend-imports$/, route => {
+    counts.dividend += 1;
+    return route.fulfill(json({ inserted: 1, skipped: 0, errors }));
+  });
+  const file = path.join(fixtureDir(), 'dividend-base.csv');
+  await page.goto('/csv');
+  await expect(savedCount(page, 'dividend')).toContainText('40件');
+  await importCsvFile(page, 'dividend', file);
+  await expect(savedCount(page, 'dividend')).toContainText('41件');
+  await expect(rowStatus(page, 'dividend')).toContainText(/一部失敗.*2件/);
+  const row = csvRow(page, 'dividend');
+  await row.getByTestId('status-detail').click();
+  const detail = row.getByTestId('status-detail-content');
+  for (const error of errors) {
+    await expect(detail).toContainText(new RegExp(error.row + '行目.*' + error.message));
+  }
+
+  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
+    total_rows: 3, valid_rows: 3,
+  });
+  await page.route(/\/api\/v1\/dividend-imports$/, route => {
+    counts.dividend += 2;
+    return route.fulfill(json({ inserted: 2, skipped: 1, errors: [] }));
+  });
+  await importCsvFile(page, 'dividend', file);
+  await expect(savedCount(page, 'dividend')).toContainText('43件');
+  await expect(row.getByTestId('status-detail')).toBeHidden();
+  await expect(detail).toBeHidden();
+});
+
+test('初回の統計応答が取り込み後に届いても保存済み件数は戻らない', async ({ page }) => {
+  await mockSessionAndLists(page, { dividend: 42 });
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const stats = /\/api\/v1\/csv-kinds\/stats$/;
+  await page.route(stats, async route => {
+    await delayed;
+    await route.fulfill(json({ kinds: [{ kind: 'dividend', label: '配当金', count: 0 }] }));
+  }, { times: 1 });
+  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
+    total_rows: 3, valid_rows: 3,
+  });
+  await mockUpload(page, /\/api\/v1\/dividend-imports$/, { inserted: 3 });
+
+  const initial = page.waitForRequest(stats);
+  await page.goto('/csv');
+  const request = await initial;
+  await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
+  await expect(savedCount(page, 'dividend')).toContainText('42件');
+  release();
+  await (await request.response())?.finished();
+  await page.evaluate(() => new Promise<void>(resolve => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+  await expect(savedCount(page, 'dividend')).toContainText('42件');
+});
+
+test('統計の応答待ちに別のCSVがスキップされても保存済み件数を反映する', async ({ page }) => {
+  const counts = { dividend: 40 };
+  await mockSessionAndLists(page, counts);
+  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
+    total_rows: 3, valid_rows: 3,
+  });
+  await mockUpload(page, /\/api\/v1\/dividend-imports$/, { inserted: 3 });
+  await mockPreview(page, /\/api\/v1\/asset-balance-import-validations$/, {
+    total_rows: 2, valid_rows: 0,
+  });
+  await page.goto('/csv');
+  await expect(savedCount(page, 'dividend')).toContainText('40件');
+  counts.dividend += 3;
+  let release!: () => void;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const stats = /\/api\/v1\/csv-kinds\/stats$/;
+  await page.route(stats, async route => {
+    await delayed;
+    await route.fallback();
+  }, { times: 1 });
+  const pending = page.waitForRequest(stats);
+  await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
+  await pending;
+  await importCsvFile(page, 'assetbalance', path.join(fixtureDir(), 'assetbalance-base.csv'));
+  await expect(rowStatus(page, 'assetbalance')).toHaveAttribute('data-status', 'skipped');
+  release();
+  await expect(savedCount(page, 'dividend')).toContainText('43件');
+});
+
 test('全件置換で行エラーがあれば保存せず理由を行に出す', async ({ page }) => {
   await mockSessionAndLists(page, { assetbalance: 12 });
   await mockPreview(page, /\/api\/v1\/asset-balance-import-validations$/, {

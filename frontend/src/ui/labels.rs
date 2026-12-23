@@ -405,6 +405,14 @@ pub fn csv_manage_status_updated_days_ago(days: i64, date: &str, time: &str) -> 
 pub const CSV_MANAGE_STATUS_STALE_SR: &str = "、更新が必要";
 /// CSV管理: 状態「取得できず・楽天証券のタブを再読み込みしてください」(赤)
 pub const CSV_MANAGE_STATUS_FAILED: &str = "取得できず・楽天証券のタブを再読み込みしてください";
+pub fn csv_manage_status_partial_failure(failed: usize) -> String {
+    format!("一部失敗（{}）", count(failed))
+}
+
+pub fn csv_row_error(row: usize, message: &str) -> String {
+    format!("{row}行目：{message}")
+}
+
 /// CSV管理: 状態「取り込まなかった(理由)」(薄い色)
 pub fn csv_manage_status_skipped(reason: &str) -> String {
     format!("取り込まなかった({reason})")
