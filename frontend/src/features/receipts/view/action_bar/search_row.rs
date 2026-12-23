@@ -1,5 +1,4 @@
 use super::condition::condition_count;
-use crate::features::receipts::filter;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::kind;
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
@@ -79,11 +78,7 @@ pub(crate) fn ReceiptSearchCount(
 ) -> impl IntoView {
     let count = Memo::new(move |_| match store.tab_state(tab.get()) {
         TabState::Ready(data) => {
-            let (query, account) = store
-                .search
-                .with(|s| (s.query.clone(), s.selected_queries.accounts.clone()));
-            let rows = filter::filter_receipts(tab.get(), &data.rows, &query);
-            let rows = filter::filter_by_account_selection(&rows, &account);
+            let rows = store.search.with(|s| s.filter_rows(tab.get(), &data.rows));
             let total = data.total.unwrap_or(data.rows.len());
             Some((rows.len(), total))
         }

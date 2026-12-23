@@ -388,7 +388,8 @@ fn mutual_fund_name_groups_and_domestic_monthly_groups() {
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
     assert_eq!(groups[0].label, "2024年3月");
-    assert_eq!(groups[0].summary, ["¥1,000", "¥888", "¥112"]);
+    assert_eq!(groups[0].summary_values, [dec!(1000), dec!(203), dec!(797)]);
+    assert_eq!(groups[0].row_amounts[0], (dec!(1000), dec!(888), dec!(112)));
 }
 
 #[test]
@@ -412,7 +413,10 @@ fn domestic_monthly_summary_groups_by_month() {
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].label, "2024年3月");
     assert_eq!(groups[0].rows.len(), 3);
-    assert_eq!(groups[0].summary, ["¥3,000", "¥2,664", "¥336"]);
+    assert_eq!(
+        groups[0].summary_values,
+        [dec!(3000), dec!(609), dec!(2391)]
+    );
 }
 #[test]
 fn hyphenated_instrument_names_are_not_formatted_as_dates() {
@@ -1340,8 +1344,44 @@ fn band_value_keeps_man_decimal_for_dust_loss() {
 }
 
 #[test]
+fn domestic_month_nets_specific_trades_by_day_and_keeps_row_tax() {
+    let trade = |day: &str, account: &str, profit: Decimal, tax: Decimal| {
+        let mut item = receipts::domestic().remove(0);
+        if let ReceiptItem::DomesticStock(row) = &mut item {
+            row.trade_date = day.into();
+            row.account = account.parse().unwrap();
+            row.realized_profit_and_loss = profit;
+            row.taxes = tax;
+            row.realized_profit_and_loss_after_tax = profit - tax;
+        }
+        item
+    };
+    let rows = [
+        trade("2024-03-01", "特定", dec!(10000), dec!(2031)),
+        trade("2024-03-01", "特定", dec!(-10000), dec!(0)),
+        trade("2024-03-01", "NISA", dec!(500), dec!(0)),
+        trade("2024-03-02", "特定", dec!(3), dec!(0)),
+        trade("2024-03-02", "特定", dec!(3), dec!(0)),
+        trade("2024-02-29", "特定", dec!(-1000), dec!(0)),
+    ];
+    let tab = ReceiptsTab::DomesticStock;
+    let groups = tab.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
+    assert_eq!(groups[0].summary_values, [dec!(506), dec!(1), dec!(505)]);
+    assert_eq!(
+        groups[0].summary_values,
+        tab.client_summary_triple(&rows[..5])
+    );
+    assert!(
+        groups[0]
+            .row_amounts
+            .contains(&(dec!(10000), dec!(2031), dec!(7969)))
+    );
+    let subset = tab.table_groups(&rows[..2], &rows, "", filter::ReceiptSortOrder::Oldest);
+    assert_eq!(subset[0].summary_values, [Decimal::ZERO; 3]);
+}
+
+#[test]
 fn row_group_band_share_after_tax_total() {
-    // 行の主役・月見出し・帯はすべて税引後。行を足すと帯に合う
     let mut domestic_row = receipts::domestic().remove(0);
     if let ReceiptItem::DomesticStock(row) = &mut domestic_row {
         row.taxes = dec!(203);
@@ -1620,7 +1660,7 @@ fn period_draft_apply_carries_segment_and_inputs_to_search() {
             assert_eq!(s.date_inputs.year_value, "2024");
             assert_eq!(s.date_inputs.month_value, "06");
             assert_eq!(s.selected_queries.date, "2024-06");
-            assert!(s.query.contains("2024-06"));
+            assert_eq!(s.query, "");
         });
     });
 }

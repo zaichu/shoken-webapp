@@ -1,4 +1,4 @@
-use crate::api::dto::AssetBalance;
+use crate::features::asset_balance::HoldingGroup;
 use crate::features::receipts::model::DividendTotals;
 use crate::features::receipts::view::summary as receipt_summary;
 use crate::ui::format;
@@ -6,11 +6,7 @@ use crate::ui::labels;
 use crate::ui::summary::{SummaryBreakdownEntry, SummarySubItem, SummaryTone};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use shared::format::{format_currency, format_number};
-
-pub(crate) fn investment_amount(asset: &AssetBalance) -> f64 {
-    asset.average_purchase_price.to_f64().unwrap_or(0.0) * asset.shares.to_f64().unwrap_or(0.0)
-}
+use shared::format as shared_format;
 
 pub(crate) fn dividend_rate(amount: f64, investment: f64) -> f64 {
     if investment > 0.0 && amount > 0.0 {
@@ -61,11 +57,13 @@ pub(crate) struct FilteredBand {
 
 pub(crate) fn filtered_band_values(
     totals: &DividendTotals,
-    asset: Option<&AssetBalance>,
+    asset: Option<&HoldingGroup>,
     per_share: Option<f64>,
     per_share_loading: bool,
 ) -> FilteredBand {
-    let investment = asset.map_or(0.0, investment_amount);
+    let investment = asset
+        .and_then(|a| a.total_purchase.to_f64())
+        .unwrap_or_default();
     let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
     let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
     let (gross_text, gross_tone) =
@@ -75,11 +73,11 @@ pub(crate) fn filtered_band_values(
     let (net_rate, net_rate_tone) = rate_parts(dividend_rate(net, investment));
     let average_price_text = asset.map_or_else(
         || labels::MISSING.to_string(),
-        |a| format_currency(a.average_purchase_price),
+        |a| shared_format::format_currency(a.average_price()),
     );
     let shares_text = asset.map_or_else(
         || labels::MISSING.to_string(),
-        |a| format_number(a.shares, 2),
+        |a| shared_format::format_number(a.total_shares, 2),
     );
     let per_share_text = per_share_display(per_share, per_share_loading);
     let plain_sub = |label: &str, value: String| SummarySubItem {

@@ -25,9 +25,9 @@ const DIVIDENDS = [
     security_name: '架空電信電話',
     unit_price: 120.0,
     shares: 200,
-    dividends_before_tax: 5000,
-    taxes: 1000,
-    net_amount_received: 4000,
+    dividends_before_tax: 20240,
+    taxes: 0,
+    net_amount_received: 20240,
     created_at: '2023-06-01T00:00:00Z',
   },
 ];
@@ -193,7 +193,7 @@ test('PC: 条件をクリアで全条件を外す', async ({ page }) => {
   await expect(pcSearch(page)).toContainText('2件 / 2件');
 });
 
-test('PC: 期間の小窓で「年」を選んで絞り込める', async ({ page }) => {
+test('PC: 年の選択では別の年の金額に一致しない', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
   await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
@@ -206,6 +206,51 @@ test('PC: 期間の小窓で「年」を選んで絞り込める', async ({ page
   await expect(page.getByRole('button', { name: '期間 2024年 を解除' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
   await expect(page.getByRole('table')).toContainText('架空自動車');
+  await expect(page.getByRole('table')).not.toContainText('架空電信電話');
+
+  await pcSearch(page).getByPlaceholder('銘柄名・コード').fill('20240');
+  await expect(pcSearch(page)).toContainText('0件 / 2件');
+  await page.getByRole('button', { name: '期間 2024年 を解除' }).click();
+  await expect(page.getByRole('table')).toContainText('架空電信電話');
+});
+
+test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で計算する', async ({ page }) => {
+  await mockReceipts(page);
+  const dividends = ['特定', 'NISA'].map((account, i) => ({
+    ...DIVIDENDS[0],
+    id: DIVIDENDS[i].id,
+    account,
+    product: '国内株式',
+    taxes: 0,
+    net_amount_received: 3000,
+  }));
+  const balances = ['特定口座', 'NISA口座'].map((account, i) => ({
+    id: `balance-${i}`,
+    account,
+    security_code: '9904',
+    security_name: '架空自動車',
+    shares: 100,
+    average_purchase_price: i ? 1500 : 500,
+    total_purchase_amount: i ? 150000 : 50000,
+    current_price: 1500,
+    daily_change: 0,
+    created_at: '2024-03-01T00:00:00Z',
+  }));
+  await page.route(/\/api\/v1\/dividends\?/, (route) => route.fulfill(json(paginated(dividends))));
+  await page.route(/\/api\/v1\/asset-balances\?/, (route) => {
+    const limit = Number(new URL(route.request().url()).searchParams.get('per_page'));
+    return route.fulfill(json(paginated(balances.slice(0, limit), { total: balances.length })));
+  });
+  await page.route(/\/api\/v1\/dividend-per-share-estimates/, (route) =>
+    route.fulfill(json({ data: [] })),
+  );
+  await page.goto('/receipts');
+  await pcSearch(page).getByPlaceholder('銘柄名・コード').fill('9904');
+  const summary = page.getByTestId('receipt-summary-strip');
+  await expect(summary.getByText(/^3(?:\.0+)?%$/).first()).toBeAttached();
+  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'NISA', exact: true }).click();
+  await expect(summary.getByText(/^2(?:\.0+)?%$/).first()).toBeAttached();
 });
 
 test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ page }) => {
