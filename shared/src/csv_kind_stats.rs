@@ -1,5 +1,49 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CsvKind {
+    AssetBalance,
+    FundBalance,
+    Dividend,
+    DomesticStock,
+    MutualFund,
+}
+
+impl CsvKind {
+    pub const ALL: [Self; 5] = [
+        Self::AssetBalance,
+        Self::FundBalance,
+        Self::Dividend,
+        Self::DomesticStock,
+        Self::MutualFund,
+    ];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::AssetBalance => "assetbalance",
+            Self::FundBalance => "fundbalance",
+            Self::Dividend => "dividend",
+            Self::DomesticStock => "domesticstock",
+            Self::MutualFund => "mutualfund",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "assetbalance" => Some(Self::AssetBalance),
+            "fundbalance" => Some(Self::FundBalance),
+            "dividend" => Some(Self::Dividend),
+            "domesticstock" => Some(Self::DomesticStock),
+            "mutualfund" => Some(Self::MutualFund),
+            _ => None,
+        }
+    }
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+
 /// CSV種類ごとの統計情報
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -25,6 +69,29 @@ pub struct CsvKindStatsResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn csv_kind_keys_round_trip() {
+        let keys = [
+            "assetbalance",
+            "fundbalance",
+            "dividend",
+            "domesticstock",
+            "mutualfund",
+        ];
+        for (kind, key) in CsvKind::ALL.into_iter().zip(keys) {
+            assert_eq!(kind.key(), key);
+            assert_eq!(CsvKind::from_key(key), Some(kind));
+        }
+        assert_eq!(CsvKind::from_key("unknown"), None);
+    }
+
+    #[test]
+    fn csv_kind_index_matches_all_order() {
+        for (index, kind) in CsvKind::ALL.into_iter().enumerate() {
+            assert_eq!(kind.index(), index);
+        }
+    }
 
     #[test]
     fn csv_kind_stat_roundtrips() {

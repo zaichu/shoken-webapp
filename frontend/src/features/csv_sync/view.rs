@@ -1,3 +1,4 @@
+use super::CsvKindExt;
 use super::use_csv_sync;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::csv_sync as csv_sync_ui;

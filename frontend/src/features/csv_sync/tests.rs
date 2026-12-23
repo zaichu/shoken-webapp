@@ -52,12 +52,9 @@ fn kind_table_wires_format_hint_of_each_kind() {
 #[test]
 fn kind_round_trip() {
     for kind in CsvKind::ALL {
-        assert_eq!(
-            CsvKind::from_request_value(kind.request_value()),
-            Some(kind)
-        );
+        assert_eq!(CsvKind::from_key(kind.request_value()), Some(kind));
     }
-    assert_eq!(CsvKind::from_request_value("unknown"), None);
+    assert_eq!(CsvKind::from_key("unknown"), None);
 }
 
 fn progress(state: ProgressState, kind: CsvKind) -> Event {

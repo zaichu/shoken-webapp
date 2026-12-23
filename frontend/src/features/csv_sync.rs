@@ -15,24 +15,10 @@ use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
 use leptos::prelude::*;
 
-/// 拡張機能が受け付ける CSV の種類。kind 値は拡張機能側の CsvDownloadType と同じ
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CsvKind {
-    /// 国内株式の保有残高
-    AssetBalance = 0,
-    /// 投資信託の保有残高
-    FundBalance = 1,
-    /// 配当金・分配金
-    Dividend = 2,
-    /// 国内株式の取引履歴
-    DomesticStock = 3,
-    /// 投資信託の取引履歴
-    MutualFund = 4,
-}
+pub(crate) use shared::csv_kind_stats::CsvKind;
 
 #[derive(Clone, Copy)]
 struct CsvKindDef {
-    kind: CsvKind,
     request: &'static str,
     label: &'static str,
     marker: Option<&'static str>,
@@ -48,7 +34,6 @@ struct CsvKindDef {
 
 const CSV_KIND_TABLE: [CsvKindDef; 5] = [
     CsvKindDef {
-        kind: CsvKind::AssetBalance,
         request: "assetbalance",
         label: labels::CSV_KIND_STOCK_BALANCE,
         marker: Some(csv_input::COLUMN_SECURITY_CODE),
@@ -66,7 +51,6 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         receipts_tab: None,
     },
     CsvKindDef {
-        kind: CsvKind::FundBalance,
         request: "fundbalance",
         label: labels::CSV_KIND_FUND_BALANCE,
         marker: Some(csv_input::COLUMN_FUND_KIND),
@@ -84,7 +68,6 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         receipts_tab: None,
     },
     CsvKindDef {
-        kind: CsvKind::Dividend,
         request: "dividend",
         label: labels::DIVIDEND_AMOUNT,
         marker: Some(csv_input::COLUMN_PAYMENT_DATE),
@@ -102,7 +85,6 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         receipts_tab: Some(ReceiptsTab::Dividend),
     },
     CsvKindDef {
-        kind: CsvKind::DomesticStock,
         request: "domesticstock",
         label: labels::CSV_KIND_STOCK_TRADE,
         marker: None,
@@ -120,7 +102,6 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         receipts_tab: Some(ReceiptsTab::DomesticStock),
     },
     CsvKindDef {
-        kind: CsvKind::MutualFund,
         request: "mutualfund",
         label: labels::CSV_KIND_FUND_TRADE,
         marker: None,
@@ -139,37 +120,27 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
     },
 ];
 
-impl CsvKind {
-    /// 依頼する順序(Issue の5種類)
-    pub(crate) const ALL: [Self; 5] = [
-        CSV_KIND_TABLE[0].kind,
-        CSV_KIND_TABLE[1].kind,
-        CSV_KIND_TABLE[2].kind,
-        CSV_KIND_TABLE[3].kind,
-        CSV_KIND_TABLE[4].kind,
-    ];
+const fn def(kind: CsvKind) -> CsvKindDef {
+    CSV_KIND_TABLE[kind.index()]
+}
 
-    const fn def(self) -> CsvKindDef {
-        CSV_KIND_TABLE[self as usize]
+pub(crate) trait CsvKindExt {
+    fn request_value(self) -> &'static str;
+    fn label(self) -> &'static str;
+    fn receipts_tab(self) -> Option<ReceiptsTab>;
+}
+
+impl CsvKindExt for CsvKind {
+    fn request_value(self) -> &'static str {
+        def(self).request
     }
 
-    pub const fn request_value(self) -> &'static str {
-        self.def().request
+    fn label(self) -> &'static str {
+        def(self).label
     }
 
-    const fn label(self) -> &'static str {
-        self.def().label
-    }
-
-    fn from_request_value(value: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|kind| kind.request_value() == value)
-    }
-
-    /// ALL 内の位置。進行表示の配列添字に使う
-    pub const fn index(self) -> usize {
-        self as usize
+    fn receipts_tab(self) -> Option<ReceiptsTab> {
+        def(self).receipts_tab
     }
 }
 

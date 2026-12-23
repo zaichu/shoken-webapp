@@ -2,7 +2,7 @@
 //! どちらも同じ preview → import の API に流す。
 //! 画面の保存操作を通らないため、安全装置の判定と件数激減の確認はここで行う
 
-use super::{CsvKind, CsvSyncStore, KindStatus, ReceivedCsv, SkipReason, guard};
+use super::{CsvKind, CsvKindExt, CsvSyncStore, KindStatus, ReceivedCsv, SkipReason, guard};
 use crate::api::ApiClient;
 use crate::api::dto::{CsvPreviewResponse, CsvUploadResponse, PaginatedSearchResponse};
 use crate::features::receipts::ReceiptsTab;
@@ -28,7 +28,7 @@ struct ImportPlan {
 }
 
 const fn plan_of(kind: CsvKind) -> ImportPlan {
-    let def = kind.def();
+    let def = super::def(kind);
     ImportPlan {
         preview_path: def.preview_path,
         import_path: def.import_path,
@@ -267,7 +267,7 @@ pub(crate) fn columns_failure_reason(kind: CsvKind, content: &str) -> String {
 
 /// 形式が合わないときに理由へ添える対応形式。成功前の案内には出さない
 const fn format_hint(kind: CsvKind) -> &'static str {
-    kind.def().format
+    super::def(kind).format
 }
 
 /// 行で選んだ1件を同じ安全装置で取り込む。結果はその種類の状態に残す

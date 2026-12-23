@@ -2,7 +2,7 @@
 //! wasm から直接 Reflect で触り、JS の橋渡しファイルは置かない。
 //! CSV の中身(個人情報)をログに出さないため、受信メッセージの中身はここで型に載せるだけ
 
-use super::{CsvKind, FetchFailure, ReceivedCsv};
+use super::{CsvKind, CsvKindExt, FetchFailure, ReceivedCsv};
 use serde::Deserialize;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -243,7 +243,7 @@ fn handle_message(ctx: &Rc<FetchContext>, raw: &JsValue) {
             };
             (ctx.on_event)(Event::Progress {
                 state,
-                kind: kind.as_deref().and_then(CsvKind::from_request_value),
+                kind: kind.as_deref().and_then(CsvKind::from_key),
                 reason,
             });
         }
@@ -254,7 +254,7 @@ fn handle_message(ctx: &Rc<FetchContext>, raw: &JsValue) {
                     .into_iter()
                     .filter_map(|csv| {
                         Some(ReceivedCsv {
-                            kind: CsvKind::from_request_value(&csv.kind)?,
+                            kind: CsvKind::from_key(&csv.kind)?,
                             content: csv.content,
                             fetched_at: csv.fetched_at,
                         })
@@ -264,7 +264,7 @@ fn handle_message(ctx: &Rc<FetchContext>, raw: &JsValue) {
                     .into_iter()
                     .filter_map(|failure| {
                         Some(FetchFailure {
-                            kind: CsvKind::from_request_value(&failure.kind)?,
+                            kind: CsvKind::from_key(&failure.kind)?,
                             reason: failure.reason,
                             code: failure.code,
                         })

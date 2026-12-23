@@ -1,7 +1,7 @@
 use crate::features::asset_balance::AssetBalanceCsvStore;
-use crate::features::csv_page::CsvKind;
+use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvSyncStore, KindStatus};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore, KindStatus};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
@@ -121,8 +121,8 @@ impl KindFlag {
     }
 }
 
-const fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
-    kind.receipt_tab()
+fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
+    kind.receipts_tab()
 }
 
 /// 種類ごとのテーブル行。⋯ のメニューから再取得・取り込み・削除を選ぶ
@@ -156,27 +156,27 @@ fn CsvKindRow(
 
     let tab = receipts_tab_of(kind);
     let meta = Memo::new(move |_| match kind {
-        CsvKind::AssetStock => asset_csv.csv_meta(),
-        CsvKind::AssetFund => asset_csv.fund_csv_meta(),
+        CsvKind::AssetBalance => asset_csv.csv_meta(),
+        CsvKind::FundBalance => asset_csv.fund_csv_meta(),
         _ => tab.map_or_default(|tab| receipts_store.csv_meta(tab)),
     });
     let deleting = Memo::new(move |_| meta.get().deleting);
     let delete_count = Memo::new(move |_| match kind {
-        CsvKind::AssetStock => asset_csv.db_count(),
-        CsvKind::AssetFund => asset_csv.fund_db_count(),
+        CsvKind::AssetBalance => asset_csv.db_count(),
+        CsvKind::FundBalance => asset_csv.fund_db_count(),
         _ => tab.map_or(0, |tab| receipts_store.count(tab)),
     });
     let delete_count_ready = Memo::new(move |_| match kind {
-        CsvKind::AssetStock => asset_csv.saved_count_ready(),
-        CsvKind::AssetFund => asset_csv.fund_saved_count_ready(),
+        CsvKind::AssetBalance => asset_csv.saved_count_ready(),
+        CsvKind::FundBalance => asset_csv.fund_saved_count_ready(),
         _ => tab.is_some_and(|tab| {
             matches!(receipts_store.tab_state(tab), TabState::Ready(_))
                 && receipts_store.refresh_error(tab).is_none()
         }),
     });
     let delete_count_error = Memo::new(move |_| match kind {
-        CsvKind::AssetStock => asset_csv.saved_count_error(),
-        CsvKind::AssetFund => asset_csv.fund_saved_count_error(),
+        CsvKind::AssetBalance => asset_csv.saved_count_error(),
+        CsvKind::FundBalance => asset_csv.fund_saved_count_error(),
         _ => tab.and_then(|tab| match receipts_store.tab_state(tab) {
             TabState::Failed(message) => Some(message),
             TabState::Loading => None,
@@ -184,8 +184,8 @@ fn CsvKindRow(
         }),
     });
     let date_range = Memo::new(move |_| match kind {
-        CsvKind::AssetStock => asset_csv.date_range(),
-        CsvKind::AssetFund => asset_csv.fund_date_range(),
+        CsvKind::AssetBalance => asset_csv.date_range(),
+        CsvKind::FundBalance => asset_csv.fund_date_range(),
         _ => tab.and_then(|tab| {
             if let TabState::Ready(data) = receipts_store.tab_state(tab) {
                 let dates: Vec<&str> = data
@@ -210,8 +210,8 @@ fn CsvKindRow(
             return true;
         }
         match kind {
-            CsvKind::AssetStock => asset_csv.list_loading(),
-            CsvKind::AssetFund => asset_csv.fund_list_loading(),
+            CsvKind::AssetBalance => asset_csv.list_loading(),
+            CsvKind::FundBalance => asset_csv.fund_list_loading(),
             _ => receipts_store.any_tab_fetching(),
         }
     });
@@ -233,10 +233,10 @@ fn CsvKindRow(
     let menu_trigger = NodeRef::<html::Button>::new();
     let menu_list = NodeRef::<html::Div>::new();
     let file_input = NodeRef::<html::Input>::new();
-    let input_id = format!("csv-file-input-{}", kind.kind_param());
+    let input_id = format!("csv-file-input-{}", kind.key());
 
     // 取り込みが終わったら件数を取り直す。確認待ちは回答まで待つ
-    let sync_kind = kind.sync_kind();
+    let sync_kind = kind;
     let live_status = Memo::new(move |_| {
         csv_sync
             .state()
@@ -331,8 +331,8 @@ fn CsvKindRow(
         delete_error.set(None);
         // 開き直すたびに件数を取り直す
         match kind {
-            CsvKind::AssetStock => asset_csv.refresh_for_delete(),
-            CsvKind::AssetFund => asset_csv.refresh_fund_for_delete(),
+            CsvKind::AssetBalance => asset_csv.refresh_for_delete(),
+            CsvKind::FundBalance => asset_csv.refresh_fund_for_delete(),
             _ => {
                 if let Some(tab) = tab {
                     receipts_store.refresh_for_delete(tab);
@@ -340,8 +340,8 @@ fn CsvKindRow(
             }
         }
         match kind {
-            CsvKind::AssetStock => asset_csv.open_delete_confirm(),
-            CsvKind::AssetFund => asset_csv.fund_open_delete_confirm(),
+            CsvKind::AssetBalance => asset_csv.open_delete_confirm(),
+            CsvKind::FundBalance => asset_csv.fund_open_delete_confirm(),
             _ => {
                 if let Some(tab) = tab {
                     receipts_store.open_delete_confirm(tab);
@@ -354,11 +354,11 @@ fn CsvKindRow(
     let confirm_delete = move || {
         delete_error.set(None);
         match kind {
-            CsvKind::AssetStock => {
+            CsvKind::AssetBalance => {
                 asset_csv.open_delete_confirm();
                 asset_csv.confirm_delete_all();
             }
-            CsvKind::AssetFund => {
+            CsvKind::FundBalance => {
                 asset_csv.fund_open_delete_confirm();
                 asset_csv.fund_confirm_delete_all();
             }
@@ -402,7 +402,7 @@ fn CsvKindRow(
     let on_refetch = move |_| {
         menu_open.set(false);
         focus_trigger();
-        csv_sync.start_kind(kind.sync_kind());
+        csv_sync.start_kind(kind);
     };
 
     let on_file_import = move |_| {
@@ -424,7 +424,7 @@ fn CsvKindRow(
             .and_then(|files| files.get(0));
         input.set_value("");
         if let Some(file) = file {
-            csv_sync.import_file(kind.sync_kind(), csv_sync::with_csv_extension(&file));
+            csv_sync.import_file(kind, csv_sync::with_csv_extension(&file));
         }
     };
 
@@ -437,10 +437,10 @@ fn CsvKindRow(
                     "csv-kind-row border-t border-border-subtle"
                 }
             }
-            data-kind=kind.kind_param()
+            data-kind=kind.key()
         >
             <td class="px-4 py-3 whitespace-nowrap max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-0">
-                <span class="text-text font-bold">{kind.label()}</span>
+                <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
             <td
                 class="px-4 py-3 whitespace-nowrap text-right text-text-muted max-sm:col-start-2 max-sm:row-start-1 max-sm:pr-2"
@@ -501,7 +501,7 @@ fn CsvKindRow(
                     <Button
                         variant=ButtonVariant::Secondary(ButtonSize::Xs)
                         class="inline-flex h-8 hit-area-44-x items-center justify-center rounded-md hover:bg-surface-sunken px-2 text-text-muted"
-                        aria_label=labels::csv_manage_menu_button_label(kind.label())
+                        aria_label=labels::csv_manage_menu_button_label(kind.page_label())
                         aria_expanded=move || menu_open.get()
                         on_click=move |_| menu_open.toggle()
                         node_ref=menu_trigger
@@ -563,9 +563,9 @@ fn CsvKindRow(
             let range = date_range.get().map(|(min, max)| labels::receipt_period_short(&min, &max));
             view! {
                 <ConfirmDeleteModal
-                    title=labels::csv_manage_delete_confirm_title(kind.label())
+                    title=labels::csv_manage_delete_confirm_title(kind.page_label())
                     description=labels::csv_manage_delete_confirm_description(
-                        kind.label(),
+                        kind.page_label(),
                         range.as_deref(),
                         count,
                     )

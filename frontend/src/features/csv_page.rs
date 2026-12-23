@@ -5,80 +5,33 @@ use crate::api;
 use crate::api::dto::CsvKindStatsResponse;
 use crate::features::asset_balance;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind as SyncKind, CsvSyncBody, KindStatus};
+use crate::features::csv_sync::{CsvKind, CsvSyncBody, KindStatus};
 use crate::features::receipts;
-use crate::features::receipts::ReceiptsTab;
 use crate::session;
 use crate::ui::csv_page::{CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use leptos::prelude::*;
 
-/// CSV種類の定義(表示順はIssue指定の5種類)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CsvKind {
-    AssetStock,
-    AssetFund,
-    Dividend,
-    DomesticStock,
-    MutualFund,
+pub(crate) trait CsvPageKindExt {
+    fn page_label(self) -> &'static str;
+    fn is_fresh(&self, days_ago: i64) -> bool;
 }
 
-impl CsvKind {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::AssetStock,
-        Self::AssetFund,
-        Self::Dividend,
-        Self::DomesticStock,
-        Self::MutualFund,
-    ];
-
-    pub(crate) const fn label(self) -> &'static str {
+impl CsvPageKindExt for CsvKind {
+    fn page_label(self) -> &'static str {
         match self {
-            Self::AssetStock => labels::CSV_PAGE_ASSET_STOCK,
-            Self::AssetFund => labels::CSV_PAGE_ASSET_FUND,
+            Self::AssetBalance => labels::CSV_PAGE_ASSET_STOCK,
+            Self::FundBalance => labels::CSV_PAGE_ASSET_FUND,
             Self::Dividend => labels::CSV_PAGE_DIVIDEND,
             Self::DomesticStock => labels::CSV_PAGE_DOMESTIC_STOCK,
             Self::MutualFund => labels::CSV_PAGE_MUTUAL_FUND,
         }
     }
 
-    /// API の kind 値。csv-kinds/stats と拡張機能の依頼で同じ値を使う
-    pub(crate) const fn kind_param(self) -> &'static str {
-        match self {
-            Self::AssetStock => "assetbalance",
-            Self::AssetFund => "fundbalance",
-            Self::Dividend => "dividend",
-            Self::DomesticStock => "domesticstock",
-            Self::MutualFund => "mutualfund",
-        }
-    }
-
-    pub(crate) const fn receipt_tab(self) -> Option<ReceiptsTab> {
-        match self {
-            Self::Dividend => Some(ReceiptsTab::Dividend),
-            Self::DomesticStock => Some(ReceiptsTab::DomesticStock),
-            Self::MutualFund => Some(ReceiptsTab::MutualFund),
-            _ => None,
-        }
-    }
-
-    /// 取得(拡張機能)側の同じ種類
-    pub(crate) const fn sync_kind(self) -> SyncKind {
-        match self {
-            Self::AssetStock => SyncKind::AssetBalance,
-            Self::AssetFund => SyncKind::FundBalance,
-            Self::Dividend => SyncKind::Dividend,
-            Self::DomesticStock => SyncKind::DomesticStock,
-            Self::MutualFund => SyncKind::MutualFund,
-        }
-    }
-
-    /// 残高(資産管理2種)は当日だけが新しく、明細(取引3種)は7日以内が新しい。
-    /// 日数の判定は呼び出し側が JST の暦日差で求めた値を渡す
-    pub(crate) const fn is_fresh(self, days_ago: i64) -> bool {
-        match self {
-            Self::AssetStock | Self::AssetFund => days_ago <= 0,
+    fn is_fresh(&self, days_ago: i64) -> bool {
+        match *self {
+            Self::AssetBalance | Self::FundBalance => days_ago <= 0,
             Self::Dividend | Self::DomesticStock | Self::MutualFund => days_ago <= 7,
         }
     }
@@ -87,17 +40,13 @@ impl CsvKind {
 fn row_data(
     kind: CsvKind,
     stats: Option<&CsvKindStatsResponse>,
-    sync_kinds: &[(SyncKind, KindStatus)],
+    sync_kinds: &[(CsvKind, KindStatus)],
 ) -> CsvKindRowData {
-    let stat = stats.and_then(|response| {
-        response
-            .kinds
-            .iter()
-            .find(|stat| stat.kind == kind.kind_param())
-    });
+    let stat =
+        stats.and_then(|response| response.kinds.iter().find(|stat| stat.kind == kind.key()));
     let sync_status = sync_kinds
         .iter()
-        .find(|(sync_kind, _)| *sync_kind == kind.sync_kind())
+        .find(|(sync_kind, _)| *sync_kind == kind)
         .map(|(_, status)| status.clone());
     let (count, latest_imported_at) = match &sync_status {
         Some(KindStatus::Imported { result, fetched_at }) => (
@@ -216,11 +165,11 @@ mod tests {
     #[test]
     fn csv_kind_all_order() {
         let kinds = CsvKind::ALL;
-        assert_eq!(kinds[0].label(), "資産管理(国内株式)");
-        assert_eq!(kinds[1].label(), "資産管理(投資信託)");
-        assert_eq!(kinds[2].label(), "取引明細(配当金)");
-        assert_eq!(kinds[3].label(), "取引明細(国内株式)");
-        assert_eq!(kinds[4].label(), "取引明細(投資信託)");
+        assert_eq!(kinds[0].page_label(), "資産管理(国内株式)");
+        assert_eq!(kinds[1].page_label(), "資産管理(投資信託)");
+        assert_eq!(kinds[2].page_label(), "取引明細(配当金)");
+        assert_eq!(kinds[3].page_label(), "取引明細(国内株式)");
+        assert_eq!(kinds[4].page_label(), "取引明細(投資信託)");
     }
 
     #[test]
@@ -233,7 +182,7 @@ mod tests {
             "mutualfund",
         ];
         for (kind, expected) in CsvKind::ALL.into_iter().zip(params) {
-            assert_eq!(kind.kind_param(), expected);
+            assert_eq!(kind.key(), expected);
         }
     }
 
@@ -255,16 +204,16 @@ mod tests {
         );
 
         // 統計に無い種類は件数未取得として扱う
-        let other = row_data(CsvKind::AssetStock, Some(&stats), &[]);
+        let other = row_data(CsvKind::AssetBalance, Some(&stats), &[]);
         assert_eq!(other.count, None);
     }
 
     #[test]
     fn row_data_maps_sync_status_by_kind() {
-        let sync = [(SyncKind::FundBalance, KindStatus::Fetching)];
-        let row = row_data(CsvKind::AssetFund, None, &sync);
+        let sync = [(CsvKind::FundBalance, KindStatus::Fetching)];
+        let row = row_data(CsvKind::FundBalance, None, &sync);
         assert_eq!(row.sync_status, Some(KindStatus::Fetching));
-        let asset = row_data(CsvKind::AssetStock, None, &sync);
+        let asset = row_data(CsvKind::AssetBalance, None, &sync);
         assert_eq!(asset.sync_status, None);
     }
 
@@ -279,7 +228,7 @@ mod tests {
             }],
         };
         let sync = [(
-            SyncKind::Dividend,
+            CsvKind::Dividend,
             KindStatus::Imported {
                 result: crate::api::dto::CsvUploadResponse {
                     inserted: 1,
@@ -301,7 +250,7 @@ mod tests {
 
     #[test]
     fn freshness_boundary_differs_between_balance_and_receipts() {
-        for kind in [CsvKind::AssetStock, CsvKind::AssetFund] {
+        for kind in [CsvKind::AssetBalance, CsvKind::FundBalance] {
             assert!(kind.is_fresh(0));
             assert!(!kind.is_fresh(1));
         }

@@ -15,7 +15,7 @@ struct KindSpec {
 }
 
 const fn spec_of(kind: CsvKind) -> KindSpec {
-    let def = kind.def();
+    let def = super::def(kind);
     KindSpec {
         marker: def.marker,
         required: def.required,
