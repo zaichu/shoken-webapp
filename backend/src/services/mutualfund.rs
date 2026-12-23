@@ -3,7 +3,7 @@ use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
 use crate::models::mutualfund::{
-    CreateMutualfundRequest, Mutualfund, MutualfundSearchQueryParams, MutualfundSummary,
+    self, CreateMutualfundRequest, Mutualfund, MutualfundSearchQueryParams, MutualfundSummary,
 };
 use crate::services::csv::pipeline;
 use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
@@ -271,12 +271,12 @@ fn transform_mutualfund_row(
     let settlement_date = util::parse_required_date(row, "受渡日", row_num)?;
     let (account, realized_pnl, tax) =
         util::parse_account_pnl_with_taxes(row, "口座", "実現損益［円］", row_num)?;
-    let dividends_raw = row.cell("分配金");
-    let dividends = if dividends_raw.trim().is_empty() {
-        None
-    } else {
-        Some(dividends_raw.to_string())
-    };
+    let dividends = util::check_max_chars(
+        util::parse_optional_string(row, "分配金"),
+        "分配金",
+        mutualfund::MAX_DIVIDENDS_CHARS,
+        row_num,
+    )?;
     Ok(CreateMutualfundRequest {
         trade_date,
         settlement_date,
@@ -286,7 +286,7 @@ fn transform_mutualfund_row(
             300,
             row_num,
         )?,
-        dividends,
+        dividends: (!dividends.is_empty()).then_some(dividends),
         account,
         shares: util::parse_required_positive_number(row, "数量[口]", row_num)?,
         exchange_rate: util::parse_required_number(row, "為替レート［円］", row_num)?,
@@ -375,6 +375,31 @@ mod tests {
             (preview.valid_rows, preview.rows[0].dividends.is_none()),
             (1, true)
         );
+    }
+
+    #[test]
+    fn overlong_dividends_keep_other_trades_importable() {
+        let row =
+            |value: &str| format!("2022/10/28,2022/11/2,架空投信,{value},特定,解約,1,1,10,10,9,1");
+        let dividends = "あ".repeat(100);
+        let csv = format!(
+            "{}\n{}\n{}\n{}",
+            shared::csv_columns::MUTUALFUND_HEADER,
+            row(&dividends),
+            row(&"あ".repeat(101)),
+            row("-"),
+        );
+        let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
+
+        assert_eq!(preview.valid_rows, 2);
+        assert_eq!(
+            preview.rows[0].dividends.as_deref(),
+            Some(dividends.as_str())
+        );
+        assert_eq!(preview.rows[1].dividends.as_deref(), Some("-"));
+        assert_eq!(preview.errors.len(), 1);
+        assert_eq!(preview.errors[0].row, 2);
+        assert!(MutualfundDomain::ensure_importable(&preview.rows, &preview.errors).is_ok());
     }
 
     #[test]

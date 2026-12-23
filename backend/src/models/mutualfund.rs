@@ -9,6 +9,8 @@ use validator::{Validate, ValidationErrors};
 
 pub use shared::domain::{Mutualfund, MutualfundSummary};
 
+pub(crate) const MAX_DIVIDENDS_CHARS: usize = 100;
+
 impl crate::db::FromRow for Mutualfund {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
         Ok(Self {
@@ -114,7 +116,13 @@ impl Validate for CreateMutualfundRequest {
             Some(1),
             Some(300),
         );
-        common::validate_length_field(&mut errors, "dividends", &self.dividends, None, Some(100));
+        common::validate_length_field(
+            &mut errors,
+            "dividends",
+            &self.dividends,
+            None,
+            Some(self::MAX_DIVIDENDS_CHARS as u64),
+        );
         if errors.is_empty() {
             Ok(())
         } else {

@@ -8,6 +8,8 @@ use validator::{Validate, ValidationErrors};
 use shared::domain::FundPriceSource;
 pub use shared::domain::{FundBalance, FundBalanceSummary};
 
+pub(crate) const MAX_DIVIDENDS_COURSE_CHARS: usize = 50;
+
 impl crate::db::FromRow for FundBalance {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
         Ok(Self {
@@ -98,6 +100,13 @@ impl Validate for CreateFundBalanceRequest {
             Some(1),
             Some(200),
         );
+        common::validate_length_field(
+            &mut errors,
+            "dividends_course",
+            &self.dividends_course,
+            None,
+            Some(self::MAX_DIVIDENDS_COURSE_CHARS as u64),
+        );
         if errors.is_empty() {
             Ok(())
         } else {
@@ -147,6 +156,15 @@ mod tests {
             profit_loss_rate: None,
             total_return: None,
         }
+    }
+
+    #[test]
+    fn dividends_course_length_is_validated() {
+        let mut request = base();
+        request.dividends_course = Some("あ".repeat(50));
+        assert!(request.validate().is_ok());
+        request.dividends_course = Some("あ".repeat(51));
+        assert!(request.validate().is_err());
     }
 
     #[test]
