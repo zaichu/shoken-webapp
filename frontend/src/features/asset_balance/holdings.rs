@@ -5,6 +5,7 @@ use crate::features::asset_balance::model::ValuationInput;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
+use rust_decimal::Decimal;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HoldingView {
@@ -34,6 +35,11 @@ impl From<&HoldingView> for ValuationInput {
     }
 }
 
+/// 1株あたりの前日比。前日終値がない銘柄は None
+pub(crate) fn day_change(row: &AssetBalanceRow) -> Option<Decimal> {
+    (row.price_as_of.is_none() || row.prev_close.is_some()).then_some(row.daily_change)
+}
+
 pub(crate) fn holding_view(row: &AssetBalanceRow) -> HoldingView {
     let name_source = if row.security_name.is_empty() {
         row.security_code.as_str()
@@ -49,11 +55,7 @@ pub(crate) fn holding_view(row: &AssetBalanceRow) -> HoldingView {
         average_price: dec_to_f64(&row.average_purchase_price),
         purchase: dec_to_f64(&row.total_purchase_amount),
         current_price: dec_to_f64(&row.current_price),
-        day_change: if row.price_as_of.is_some() && row.prev_close.is_none() {
-            None
-        } else {
-            Some(dec_to_f64(&row.daily_change))
-        },
+        day_change: day_change(row).as_ref().map(dec_to_f64),
         price_as_of: row.price_as_of.clone(),
     }
 }

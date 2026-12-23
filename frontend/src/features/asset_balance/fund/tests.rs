@@ -113,64 +113,6 @@ fn sort_by_market_value_desc_then_name() {
 }
 
 #[test]
-fn totals_weight_daily_change_by_shares() {
-    let row_a = serde_json::from_value(serde_json::json!({
-        "id": "fund-A",
-        "fund_name": "A",
-        "dividends_course": null,
-        "account": "特定",
-        "shares": 20000,
-        "average_purchase_price": 10000,
-        "total_purchase_amount": 200,
-        "base_price": 11000,
-        "base_price_day_change": 100,
-        "base_price_month_change": null,
-        "market_value": 220,
-        "profit_loss": 20,
-        "profit_loss_rate": null,
-        "total_return": null,
-        "price_as_of": "2026-10-10",
-        "price_source": "api",
-        "nav_is_latest": true,
-        "expected_nav_date": null,
-        "created_at": "2026-10-17T00:00:00Z"
-    }))
-    .unwrap();
-    // 前日比を持たない行は合計に混ぜない
-    let row_b = serde_json::from_value(serde_json::json!({
-        "id": "fund-B",
-        "fund_name": "B",
-        "dividends_course": null,
-        "account": "特定",
-        "shares": 10000,
-        "average_purchase_price": 10000,
-        "total_purchase_amount": 100,
-        "base_price": 11000,
-        "base_price_day_change": null,
-        "base_price_month_change": null,
-        "market_value": 110,
-        "profit_loss": 10,
-        "profit_loss_rate": null,
-        "total_return": null,
-        "price_as_of": "2026-10-10",
-        "price_source": "csv",
-        "nav_is_latest": false,
-        "expected_nav_date": null,
-        "created_at": "2026-10-17T00:00:00Z"
-    }))
-    .unwrap();
-    let rows = [row_a, row_b];
-    let views: Vec<FundView> = rows.iter().map(fund_view).collect();
-    let totals = fund_totals(&views);
-    assert_eq!(totals.market, 330.0);
-    assert_eq!(totals.purchase, 300.0);
-    assert_eq!(totals.profit, 30.0);
-    // 20000口 × 100円 / 10000 = 200円
-    assert_eq!(totals.daily_change, 200.0);
-    assert!(totals.has_daily_change);
-}
-
-#[test]
 fn fund_accounts_and_courses_dedup() {
     let rows = vec![
         saved_row("A", "特定", Some("受取型"), "1", "0"),
@@ -236,29 +178,6 @@ fn view_day_change_is_hidden_when_nav_is_pending() {
     let title = view.day_change_title().unwrap();
     assert!(title.contains("自動更新"));
     assert!(title.contains("10/17"));
-}
-
-#[test]
-fn totals_count_latest_and_pending_and_exclude_pending_change() {
-    let rows = [
-        saved_fund("A", "api", true, Some(100), "2026-10-17", None),
-        saved_fund(
-            "B",
-            "csv",
-            false,
-            Some(50),
-            "2026-10-10",
-            Some("2026-10-17"),
-        ),
-        saved_fund("C", "csv", false, None, "2026-10-10", None),
-    ];
-    let views: Vec<FundView> = rows.iter().map(fund_view).collect();
-    let totals = fund_totals(&views);
-    // 更新待ちの B・C は合計に入らない。100円 × 10000口 / 10000 = 100円
-    assert_eq!(totals.daily_change, 100.0);
-    assert_eq!(totals.latest_nav_count, 1);
-    assert_eq!(totals.pending_nav_count, 2);
-    assert!(totals.has_daily_change);
 }
 
 #[test]

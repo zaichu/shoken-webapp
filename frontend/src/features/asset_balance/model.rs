@@ -1,10 +1,16 @@
 //! 資産管理の一覧・構成比・KPI と、ホームの評価損益表示の純粋ロジック。
 
-use crate::api::dto::AssetBalanceSummary;
+use super::csv::AssetBalanceRow;
+use super::fund::FundBalanceRow;
+use super::holdings::day_change;
+use crate::api::dto::{AssetBalanceSummary, FundBalanceSummary};
 use crate::ui::format;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use std::collections::HashMap;
+
+/// 基準価額は1万口あたりの金額
+const FUND_UNITS_PER_BASE_PRICE: Decimal = Decimal::from_parts(10_000, 0, 0, false, 0);
 
 fn valuation_parts(
     market_dec: Option<Decimal>,
@@ -275,13 +281,8 @@ pub fn calculate_portfolio_kpi(
     }
 }
 
-/// 損益率。取得総額が0のときは出さない
-pub(crate) fn profit_rate(profit: f64, purchase: f64) -> Option<f64> {
-    (purchase != 0.0).then_some(profit / purchase * 100.0)
-}
-
 /// 株と投信の前日比を合算する。片方だけあるときはある方を使う
-pub(crate) fn combined_daily(stock: Option<f64>, fund: Option<f64>) -> Option<f64> {
+pub(crate) fn combined_daily(stock: Option<Decimal>, fund: Option<Decimal>) -> Option<Decimal> {
     match (stock, fund) {
         (Some(stock), Some(fund)) => Some(stock + fund),
         (stock, fund) => stock.or(fund),
@@ -290,15 +291,19 @@ pub(crate) fn combined_daily(stock: Option<f64>, fund: Option<f64>) -> Option<f6
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ValuationTotals {
-    pub market: f64,
-    pub purchase: f64,
-    pub profit: f64,
-    pub daily_change: Option<f64>,
+    pub market: Decimal,
+    pub purchase: Decimal,
+    pub profit: Decimal,
+    pub daily_change: Option<Decimal>,
 }
 
 impl ValuationTotals {
+    /// 損益率。取得総額が0のときは出さない
     pub(crate) fn profit_rate(&self) -> Option<f64> {
-        profit_rate(self.profit, self.purchase)
+        self.profit
+            .checked_div(self.purchase)?
+            .checked_mul(Decimal::ONE_HUNDRED)?
+            .to_f64()
     }
 
     pub(crate) fn combine(self, other: Self) -> Self {
@@ -311,28 +316,65 @@ impl ValuationTotals {
     }
 }
 
-/// 投信の集計値。API集計があるときはそれを使い、無ければ行から求める
-pub(crate) fn fund_summary(
-    views: &[super::fund::FundView],
-    fallback: Option<&crate::api::dto::FundBalanceSummary>,
+/// 国内株式の集計値。API集計があるときはそれを使い、無ければ行から求める
+pub(crate) fn stock_summary(
+    rows: &[AssetBalanceRow],
+    fallback: Option<&AssetBalanceSummary>,
 ) -> ValuationTotals {
-    let Some(summary) = fallback else {
-        let totals = super::fund::fund_totals(views);
-        return ValuationTotals {
-            market: totals.market,
-            purchase: totals.purchase,
-            profit: totals.profit,
-            daily_change: totals.has_daily_change.then_some(totals.daily_change),
-        };
-    };
-    let market = super::dec_to_f64(&summary.total_market_value);
-    let purchase = super::dec_to_f64(&summary.total_purchase_amount);
+    let (market, purchase, daily_change) = fallback.map_or_else(
+        || {
+            (
+                rows.iter()
+                    .filter(|row| row.current_price > Decimal::ZERO)
+                    .map(|row| row.current_price * row.shares)
+                    .sum(),
+                rows.iter().map(|row| row.total_purchase_amount).sum(),
+                rows.iter()
+                    .filter_map(|row| Some(day_change(row)? * row.shares))
+                    .reduce(|sum, change| sum + change),
+            )
+        },
+        |summary| {
+            (
+                summary.total_market_value,
+                summary.total_purchase_amount,
+                Some(summary.total_daily_change),
+            )
+        },
+    );
     ValuationTotals {
         market,
         purchase,
         profit: market - purchase,
-        daily_change: (summary.latest_nav_count > 0)
-            .then(|| super::dec_to_f64(&summary.total_daily_change)),
+        daily_change,
+    }
+}
+
+/// 投信の集計値。API集計があるときはそれを使い、無ければ行から求める。
+/// 前日比は「最新」の行だけを足す(更新待ちの行は古い日の変動なので入れない)
+pub(crate) fn fund_summary(
+    rows: &[&FundBalanceRow],
+    fallback: Option<&FundBalanceSummary>,
+) -> ValuationTotals {
+    let Some(summary) = fallback else {
+        return ValuationTotals {
+            market: rows.iter().map(|row| row.market_value).sum(),
+            purchase: rows.iter().map(|row| row.total_purchase_amount).sum(),
+            profit: rows.iter().map(|row| row.profit_loss).sum(),
+            daily_change: rows
+                .iter()
+                .filter(|row| row.nav_is_latest)
+                .filter_map(|row| {
+                    Some(row.base_price_day_change? * row.shares / FUND_UNITS_PER_BASE_PRICE)
+                })
+                .reduce(|sum, change| sum + change),
+        };
+    };
+    ValuationTotals {
+        market: summary.total_market_value,
+        purchase: summary.total_purchase_amount,
+        profit: summary.total_market_value - summary.total_purchase_amount,
+        daily_change: (summary.latest_nav_count > 0).then_some(summary.total_daily_change),
     }
 }
 

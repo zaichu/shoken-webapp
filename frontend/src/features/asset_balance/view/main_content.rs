@@ -360,7 +360,7 @@ mod tests {
             asset_balance::fund_row("100", "10", None),
             asset_balance::fund_row("300", "-5", None),
         ];
-        let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
+        let rows: Vec<_> = rows.iter().collect();
         let fallback = crate::api::dto::FundBalanceSummary {
             total_market_value: rust_decimal::Decimal::from(9999),
             total_purchase_amount: rust_decimal::Decimal::from(9999),
@@ -368,11 +368,11 @@ mod tests {
             latest_nav_count: 0,
             ..Default::default()
         };
-        let full = crate::features::asset_balance::model::fund_summary(&views, Some(&fallback));
-        assert_eq!(full.market, 9999.0);
-        let filtered = crate::features::asset_balance::model::fund_summary(&views[..1], None);
-        assert_eq!(filtered.market, 100.0);
-        assert_eq!(filtered.purchase, 1000.0);
+        let full = crate::features::asset_balance::model::fund_summary(&rows, Some(&fallback));
+        assert_eq!(full.market, rust_decimal::Decimal::from(9999));
+        let filtered = crate::features::asset_balance::model::fund_summary(&rows[..1], None);
+        assert_eq!(filtered.market, rust_decimal::Decimal::from(100));
+        assert_eq!(filtered.purchase, rust_decimal::Decimal::from(1000));
     }
 
     #[test]

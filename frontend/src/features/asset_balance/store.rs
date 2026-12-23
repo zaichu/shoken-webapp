@@ -181,18 +181,36 @@ pub(crate) async fn poll_dividend_maps(
     }
 }
 
+fn resolve_row(
+    row: &AssetBalanceRow,
+    lookup: RwSignal<AssetBalanceLookupStore>,
+    generation: Generation,
+) -> AssetBalanceRow {
+    lookup
+        .with(|store| store.get(generation, row).cloned())
+        .unwrap_or_else(|| row.clone())
+}
+
 fn resolve_view(
     row: &AssetBalanceRow,
     lookup: RwSignal<AssetBalanceLookupStore>,
     generation: Generation,
 ) -> HoldingView {
-    let resolved = lookup
-        .with(|store| store.get(generation, row).cloned())
-        .unwrap_or_else(|| row.clone());
-    let mut view = holding_view(&resolved);
+    let mut view = holding_view(&resolve_row(row, lookup, generation));
     // 詳細は保存済み行のレコード ID で開く。lookup の代替行の id ではなく外側の行の id を使う
     view.id = Some(row.id.to_string());
     view
+}
+
+/// 合計用の全保有分。一覧の行と同じ値を足すため、lookup の代替行に置き換える
+pub(crate) fn resolved_rows(
+    rows: &[AssetBalanceRow],
+    lookup: RwSignal<AssetBalanceLookupStore>,
+    generation: Generation,
+) -> Vec<AssetBalanceRow> {
+    rows.iter()
+        .map(|row| resolve_row(row, lookup, generation))
+        .collect()
 }
 
 /// 検索に依存しない全保有分の変換。検索語が変わっても再計算しないよう、
