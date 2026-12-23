@@ -1,4 +1,5 @@
 use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
@@ -152,15 +153,13 @@ pub fn ReceiptGroupHeadLabel(children: Children) -> impl IntoView {
 pub fn ReceiptGroupSummaryValue(
     kind: AmountKind,
     #[prop(into)] text: String,
-    negative: bool,
-    positive: bool,
+    tone: SummaryTone,
 ) -> impl IntoView {
     view! {
         <Amount
             kind=kind
             text=text
-            negative=negative
-            positive=positive
+            tone=tone
             class="text-body font-bold"
         />
     }

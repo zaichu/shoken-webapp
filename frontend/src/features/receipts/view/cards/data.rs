@@ -5,6 +5,7 @@ use crate::ui::detail_dialog::DetailCell;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::list_row::GroupSummary;
+use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
 
 use super::super::amounts::{
@@ -167,10 +168,8 @@ pub(crate) fn receipt_detail_cells(
                 value: gross,
                 sub: None,
                 sub_rate: None,
-                sub_rate_negative: false,
-                sub_rate_positive: false,
-                negative: gross_neg,
-                positive: gross_pos,
+                sub_rate_tone: SummaryTone::Neutral,
+                tone: SummaryTone::of_flags(gross_neg, gross_pos),
                 bold: false,
                 kind: AmountKind::Delta,
             },
@@ -179,10 +178,8 @@ pub(crate) fn receipt_detail_cells(
                 value: tax,
                 sub: None,
                 sub_rate: None,
-                sub_rate_negative: false,
-                sub_rate_positive: false,
-                negative: tax_neg,
-                positive: tax_pos,
+                sub_rate_tone: SummaryTone::Neutral,
+                tone: SummaryTone::of_flags(tax_neg, tax_pos),
                 bold: false,
                 kind: if tax_neg || tax_pos {
                     AmountKind::Delta
@@ -193,8 +190,7 @@ pub(crate) fn receipt_detail_cells(
             DetailCell::strong(
                 labels::AFTER_TAX.to_string(),
                 net,
-                net_neg,
-                net_pos,
+                SummaryTone::of_flags(net_neg, net_pos),
                 AmountKind::Delta,
             ),
         ];
@@ -224,10 +220,8 @@ pub(crate) fn receipt_detail_cells(
                 value: pnl,
                 sub: None,
                 sub_rate: None,
-                sub_rate_negative: false,
-                sub_rate_positive: false,
-                negative: pnl_neg,
-                positive: pnl_pos,
+                sub_rate_tone: SummaryTone::Neutral,
+                tone: SummaryTone::of_flags(pnl_neg, pnl_pos),
                 bold: false,
                 kind: AmountKind::Delta,
             },
@@ -236,10 +230,8 @@ pub(crate) fn receipt_detail_cells(
                 value: tax,
                 sub: None,
                 sub_rate: None,
-                sub_rate_negative: false,
-                sub_rate_positive: false,
-                negative: tax_neg,
-                positive: tax_pos,
+                sub_rate_tone: SummaryTone::Neutral,
+                tone: SummaryTone::of_flags(tax_neg, tax_pos),
                 bold: false,
                 kind: if tax_neg || tax_pos {
                     AmountKind::Delta
@@ -250,8 +242,7 @@ pub(crate) fn receipt_detail_cells(
             DetailCell::strong(
                 labels::AFTER_TAX.to_string(),
                 net,
-                net_neg,
-                net_pos,
+                SummaryTone::of_flags(net_neg, net_pos),
                 AmountKind::Delta,
             ),
         ];
@@ -305,7 +296,6 @@ pub(crate) fn group_headline_summary(
         label: label.to_string(),
         value: text,
         kind,
-        negative,
-        positive,
+        tone: SummaryTone::of_flags(negative, positive),
     })
 }

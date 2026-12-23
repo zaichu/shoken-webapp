@@ -103,12 +103,8 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                     balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
                                 let pnl_rate_text =
                                     balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-                                let pnl_rate_negative = balance_format::is_negative_rate(view.profit_loss_rate);
-                                let pnl_rate_positive = balance_format::is_positive_rate(view.profit_loss_rate);
-                                let pnl_negative =
-                                    balance_format::is_negative_valuation(Some(view.profit_loss));
-                                let pnl_positive =
-                                    balance_format::is_positive_valuation(Some(view.profit_loss));
+                                let pnl_rate_tone = balance_format::rate_tone(view.profit_loss_rate);
+                                let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
                                 let day_text = if view.nav_pending() {
                                     labels::PENDING_UPDATE.to_string()
                                 } else {
@@ -124,12 +120,9 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                     .total_return.map_or_else(|| labels::MISSING.to_string(), |value| {
                                         balance_format::format_signed_row_valuation_amount(Some(value))
                                     });
-                                let day_negative = balance_format::is_negative_valuation(view.base_price_day_change);
-                                let day_positive = balance_format::is_positive_valuation(view.base_price_day_change);
-                                let month_negative = balance_format::is_negative_valuation(view.base_price_month_change);
-                                let month_positive = balance_format::is_positive_valuation(view.base_price_month_change);
-                                let total_negative = balance_format::is_negative_valuation(view.total_return);
-                                let total_positive = balance_format::is_positive_valuation(view.total_return);
+                                let day_tone = balance_format::valuation_tone(view.base_price_day_change);
+                                let month_tone = balance_format::valuation_tone(view.base_price_month_change);
+                                let total_tone = balance_format::valuation_tone(view.total_return);
                                 let asof_text = view
                                     .price_as_of
                                     .map_or_else(|| labels::MISSING.to_string(), |date| format::format_iso_date(&date));
@@ -156,11 +149,9 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                                 <HoldingTile label=labels::VALUATION_PROFIT_LOSS.to_string() wide=true>
                                                     <PnlPair
                                                         amount=pnl_text
-                                                        amount_negative=pnl_negative
-                                                        amount_positive=pnl_positive
+                                                        amount_tone=pnl_tone
                                                         rate=pnl_rate_text
-                                                        rate_negative=pnl_rate_negative
-                                                        rate_positive=pnl_rate_positive
+                                                        rate_tone=pnl_rate_tone
                                                         small_rate=true
                                                     />
                                                 </HoldingTile>
@@ -172,8 +163,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                                         kind=AmountKind::Delta
                                                         class="tabular-nums"
                                                         text=day_text
-                                                        negative=day_negative
-                                                        positive=day_positive
+                                                        tone=day_tone
                                                     />
                                                 </HoldingTile>
                                                 <HoldingTile label=labels::BASE_PRICE_MONTH_CHANGE.to_string()>
@@ -181,8 +171,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                                         kind=AmountKind::Delta
                                                         class="tabular-nums"
                                                         text=month_text
-                                                        negative=month_negative
-                                                        positive=month_positive
+                                                        tone=month_tone
                                                     />
                                                 </HoldingTile>
                                                 <HoldingTile label=asof_label.to_string()>{asof_text}</HoldingTile>
@@ -200,8 +189,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                                                         kind=AmountKind::Delta
                                                         class="tabular-nums"
                                                         text=total_return_text
-                                                        negative=total_negative
-                                                        positive=total_positive
+                                                        tone=total_tone
                                                     />
                                                 </HoldingTile>
                                             </HoldingTiles>

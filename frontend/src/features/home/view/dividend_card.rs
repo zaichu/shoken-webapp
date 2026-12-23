@@ -92,8 +92,7 @@ fn DividendCardBody(
     view! {
         <HomeDividendHead
             received_text=received
-            received_negative=asset_balance::is_negative_valuation(received_value)
-            received_positive=asset_balance::is_positive_valuation(received_value)
+            received_tone=asset_balance::valuation_tone(received_value)
             forecast_text=(!pending).then(|| forecast.clone())
             progress_text=progress.text
         />

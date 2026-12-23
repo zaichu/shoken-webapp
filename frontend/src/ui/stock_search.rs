@@ -7,6 +7,7 @@ use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
 use crate::ui::search_controls;
 use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 /// 外部リンクのうち常時出す件数(楽天証券・株探・Yahoo! Finance)。残りは折りたたむ
@@ -119,8 +120,7 @@ pub fn StockInfoCard(
     meta: [(&'static str, String); 4],
     current_price: String,
     day_change: String,
-    day_negative: bool,
-    day_positive: bool,
+    day_tone: SummaryTone,
     price_as_of: String,
     links: Vec<(&'static str, String)>,
 ) -> impl IntoView {
@@ -159,8 +159,7 @@ pub fn StockInfoCard(
                                     <amount::Amount
                                         kind=amount::AmountKind::Delta
                                         text=day_change
-                                        negative=day_negative
-                                        positive=day_positive
+                                        tone=day_tone
                                     />
                                 </span>
                             </dd>
@@ -350,8 +349,7 @@ pub struct CandidateRow {
     pub market: String,
     pub price_text: String,
     pub day_change_text: String,
-    pub day_change_negative: bool,
-    pub day_change_positive: bool,
+    pub day_change_tone: SummaryTone,
     pub held: bool,
 }
 
@@ -512,8 +510,7 @@ pub fn CandidatesTable(
                                         <Amount
                                             kind=AmountKind::Delta
                                             text=row.day_change_text.clone()
-                                            negative=row.day_change_negative
-                                            positive=row.day_change_positive
+                                            tone=row.day_change_tone
                                             class="font-bold"
                                         />
                                     </td>
@@ -575,8 +572,7 @@ pub fn CandidatesTable(
                                                         <Amount
                                                             kind=AmountKind::Delta
                                                             text=row.day_change_text.clone()
-                                                            negative=row.day_change_negative
-                                                            positive=row.day_change_positive
+                                                            tone=row.day_change_tone
                                                         />
                                                     </span>
                                                 </span>

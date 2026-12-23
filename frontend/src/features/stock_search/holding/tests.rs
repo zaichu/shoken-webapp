@@ -579,13 +579,11 @@ fn stock_price_shows_value_and_day_change() {
     let up = super::stock_price_display(&priced_stock("2600", "2550", "2026-10-20"));
     assert_ne!(up.current, labels::MISSING);
     assert_ne!(up.day_change, labels::MISSING);
-    assert!(!up.day_negative);
-    assert!(up.day_positive);
+    assert_eq!(up.day_tone, SummaryTone::Gain);
     assert_ne!(up.as_of, labels::FETCH_UNAVAILABLE);
 
     let down = super::stock_price_display(&priced_stock("2500", "2550", "2026-10-20"));
-    assert!(down.day_negative);
-    assert!(!down.day_positive);
+    assert_eq!(down.day_tone, SummaryTone::Loss);
 }
 
 #[test]
@@ -599,8 +597,7 @@ fn stock_price_hides_day_change_without_prev_close() {
     let display = super::stock_price_display(&no_prev);
     assert_ne!(display.current, labels::MISSING);
     assert_eq!(display.day_change, labels::MISSING);
-    assert!(!display.day_negative);
-    assert!(!display.day_positive);
+    assert_eq!(display.day_tone, SummaryTone::Neutral);
 }
 
 #[test]
@@ -609,6 +606,5 @@ fn stock_price_shows_missing_without_shared_price() {
     assert_eq!(display.current, labels::MISSING);
     assert_eq!(display.day_change, labels::MISSING);
     assert_eq!(display.as_of, String::new());
-    assert!(!display.day_negative);
-    assert!(!display.day_positive);
+    assert_eq!(display.day_tone, SummaryTone::Neutral);
 }

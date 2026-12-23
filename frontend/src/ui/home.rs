@@ -4,6 +4,7 @@ use crate::ui::card::{Card, CardVariant};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry, RetryPad};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
@@ -114,8 +115,7 @@ pub fn HomeCompositionRows(children: Children) -> impl IntoView {
 #[component]
 pub fn HomeDividendHead(
     #[prop(into)] received_text: String,
-    received_negative: bool,
-    received_positive: bool,
+    received_tone: SummaryTone,
     forecast_text: Option<String>,
     #[prop(into)] progress_text: String,
 ) -> impl IntoView {
@@ -128,8 +128,7 @@ pub fn HomeDividendHead(
                     <Amount
                         kind=AmountKind::Delta
                         text=received_text
-                        negative=received_negative
-                        positive=received_positive
+                        tone=received_tone
                     />
                 </strong>
             </span>

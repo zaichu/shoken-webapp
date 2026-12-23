@@ -82,14 +82,8 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
 
 #[component]
 fn PnlRow(holding: model::HoldingPnl) -> impl IntoView {
-    let negative = asset_balance::is_negative_valuation(Some(holding.profit_loss));
-    let positive = asset_balance::is_positive_valuation(Some(holding.profit_loss));
-    let rate_negative = holding
-        .rate
-        .is_some_and(|rate| asset_balance::is_negative_rate(Some(rate)));
-    let rate_positive = holding
-        .rate
-        .is_some_and(|rate| asset_balance::is_positive_rate(Some(rate)));
+    let tone = asset_balance::valuation_tone(Some(holding.profit_loss));
+    let rate_tone = asset_balance::rate_tone(holding.rate);
     let name = holding.name.clone();
     let code = holding.code.clone();
     let href = holding.href.clone();
@@ -107,8 +101,7 @@ fn PnlRow(holding: model::HoldingPnl) -> impl IntoView {
                     <Amount
                         kind=AmountKind::Delta
                         text=amount_text.clone()
-                        negative=negative
-                        positive=positive
+                        tone=tone
                     />
                 }
                 meta=move || view! {
@@ -118,8 +111,7 @@ fn PnlRow(holding: model::HoldingPnl) -> impl IntoView {
                     <Amount
                         kind=AmountKind::Delta
                         text=rate_text.clone()
-                        negative=rate_negative
-                        positive=rate_positive
+                        tone=rate_tone
                     />
                 }
             />

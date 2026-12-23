@@ -4,6 +4,7 @@ use super::recent_dividends::{
 };
 use crate::api::dto::Dividend;
 use crate::ui::amount::AmountKind;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::Set;
 
 #[test]
@@ -103,9 +104,9 @@ fn dividend_dialog_shows_signed_trio() {
         "2024-03-15",
         "100".to_string(),
         "¥30".to_string(),
-        ("+¥2,000".to_string(), false, true),
-        ("-¥406".to_string(), true, false),
-        ("+¥1,594".to_string(), false, true),
+        ("+¥2,000".to_string(), SummaryTone::Gain),
+        ("-¥406".to_string(), SummaryTone::Loss),
+        ("+¥1,594".to_string(), SummaryTone::Gain),
     );
     assert_eq!(left.len(), 3);
     let before_tax = right
@@ -114,16 +115,14 @@ fn dividend_dialog_shows_signed_trio() {
         .expect("ダイアログに税引前がある");
     assert_eq!(before_tax.value, "+¥2,000");
     assert_eq!(before_tax.kind, AmountKind::Delta);
-    assert!(!before_tax.negative);
-    assert!(before_tax.positive);
+    assert_eq!(before_tax.tone, SummaryTone::Gain);
     let tax = right
         .iter()
         .find(|cell| cell.label == "税額")
         .expect("ダイアログに税額がある");
     assert_eq!(tax.value, "-¥406");
     assert_eq!(tax.kind, AmountKind::Delta);
-    assert!(tax.negative);
-    assert!(!tax.positive);
+    assert_eq!(tax.tone, SummaryTone::Loss);
     let net = right
         .iter()
         .find(|cell| cell.label == "税引後")
@@ -138,9 +137,9 @@ fn dividend_dialog_tax_zero_uses_plain() {
         "2024-03-15",
         "100".to_string(),
         "¥30".to_string(),
-        ("+¥2,000".to_string(), false, true),
-        ("¥0".to_string(), false, false),
-        ("+¥2,000".to_string(), false, true),
+        ("+¥2,000".to_string(), SummaryTone::Gain),
+        ("¥0".to_string(), SummaryTone::Neutral),
+        ("+¥2,000".to_string(), SummaryTone::Gain),
     );
     let tax = right
         .iter()
@@ -148,8 +147,7 @@ fn dividend_dialog_tax_zero_uses_plain() {
         .expect("ダイアログに税額がある");
     assert_eq!(tax.value, "¥0");
     assert_eq!(tax.kind, AmountKind::Plain);
-    assert!(!tax.negative);
-    assert!(!tax.positive);
+    assert_eq!(tax.tone, SummaryTone::Neutral);
 }
 
 #[test]
@@ -158,9 +156,9 @@ fn dividend_dialog_tax_refund_uses_plus() {
         "2024-03-15",
         "100".to_string(),
         "¥30".to_string(),
-        ("+¥2,000".to_string(), false, true),
-        ("+¥100".to_string(), false, true),
-        ("+¥2,100".to_string(), false, true),
+        ("+¥2,000".to_string(), SummaryTone::Gain),
+        ("+¥100".to_string(), SummaryTone::Gain),
+        ("+¥2,100".to_string(), SummaryTone::Gain),
     );
     let tax = right
         .iter()
@@ -168,8 +166,7 @@ fn dividend_dialog_tax_refund_uses_plus() {
         .expect("ダイアログに税額がある");
     assert_eq!(tax.value, "+¥100");
     assert_eq!(tax.kind, AmountKind::Delta);
-    assert!(!tax.negative);
-    assert!(tax.positive);
+    assert_eq!(tax.tone, SummaryTone::Gain);
 }
 
 #[test]
@@ -187,12 +184,10 @@ fn dividend_row_texts_sign_positive_net() {
     let texts = home_dividend_row_texts(&test_dividend("9904", 1594, 2000, 406));
     assert_eq!(texts.code, "9904");
     assert_eq!(texts.net_signed, "+¥1,594");
-    assert!(!texts.net_negative);
-    assert!(texts.net_positive);
+    assert_eq!(texts.net_tone, SummaryTone::Gain);
     assert_eq!(texts.gross_signed, "+¥2,000");
     assert_eq!(texts.tax_signed, "-¥406");
-    assert!(texts.tax_negative);
-    assert!(!texts.tax_positive);
+    assert_eq!(texts.tax_tone, SummaryTone::Loss);
 }
 
 #[test]
@@ -200,6 +195,5 @@ fn dividend_row_texts_blank_code_uses_missing() {
     let texts = home_dividend_row_texts(&test_dividend("", 0, 0, 0));
     assert_eq!(texts.code, "—");
     assert_eq!(texts.net_signed, "¥0");
-    assert!(!texts.net_negative);
-    assert!(!texts.net_positive);
+    assert_eq!(texts.net_tone, SummaryTone::Neutral);
 }

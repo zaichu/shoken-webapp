@@ -1,4 +1,5 @@
 use crate::ui::labels;
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,15 +19,14 @@ enum AmountColor {
 /// 金額・率の表示。書式は呼び出し側の format 関数で作った文字列を
 /// 受け取り、この部品が書体(数字と記号だけ Inter)・tabular-nums・nowrap と
 /// 正負の色をまとめる。表示文字列の符号で色を決める。負は種類を問わず赤・正は
-/// Delta のとき緑・0 と欠損は色なし。残高・価格などの Plain は正でも通常色のままにする。
+/// Delta か tone が Neutral 以外のとき緑・0 と欠損は色なし。残高・価格などの Plain は正でも通常色のままにする。
 /// 画面に出る `-` は符号の位置のものだけ `−`(U+2212)にする。データ側の文字は変えない。
 /// block=true のときこの部品が p を出すので、呼び出し側で p で包まない。
 /// block=false(既定)はインラインの span を出し、周囲の要素(dd/td 等)はそのまま残す。
 #[component]
 pub fn Amount(
     #[prop(into)] text: Signal<String>,
-    #[prop(into, optional)] negative: Signal<bool>,
-    #[prop(into, optional)] positive: Signal<bool>,
+    #[prop(into, optional)] tone: Signal<SummaryTone>,
     #[prop(optional)] kind: AmountKind,
     /// 値を段落(p)で出す。既定はインラインの span
     #[prop(optional)]
@@ -34,7 +34,7 @@ pub fn Amount(
     #[prop(into, optional)] class: Signal<String>,
 ) -> impl IntoView {
     let sign_text = text;
-    let color = move || amount_color(kind, negative.get(), positive.get(), &sign_text.get());
+    let color = move || amount_color(kind, tone.get(), &sign_text.get());
     let classes = move || amount_classes(color(), &class.get());
     let negative_attr = move || amount_negative_attr(color());
     let text = move || display_text(&text.get());
@@ -55,7 +55,7 @@ pub fn Amount(
     }
 }
 
-fn amount_color(kind: AmountKind, negative: bool, positive: bool, text: &str) -> AmountColor {
+fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor {
     let text = text
         .trim()
         .trim_start_matches('(')
@@ -76,12 +76,12 @@ fn amount_color(kind: AmountKind, negative: bool, positive: bool, text: &str) ->
     let Ok(value) = numeric.parse::<f64>() else {
         return AmountColor::Neutral;
     };
-    // マイナス表示は種類・明示の符号を問わず赤にする。プラス表示は
-    // 損益・出入りの Delta(または明示の正)のときだけ緑にし、残高・価格などの
+    // マイナス表示は種類・tone を問わず赤にする。プラス表示は
+    // 損益・出入りの Delta(または tone が Neutral 以外)のときだけ緑にし、残高・価格などの
     // Plain は通常色のままにする。0・欠損は常に色なし
     if value < 0.0 {
         AmountColor::Negative
-    } else if value > 0.0 && (kind == AmountKind::Delta || negative || positive) {
+    } else if value > 0.0 && (kind == AmountKind::Delta || tone != SummaryTone::Neutral) {
         AmountColor::Positive
     } else {
         AmountColor::Neutral
@@ -117,11 +117,9 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
 #[component]
 pub fn PnlPair(
     #[prop(into)] amount: String,
-    #[prop(optional)] amount_negative: bool,
-    #[prop(optional)] amount_positive: bool,
+    #[prop(optional)] amount_tone: SummaryTone,
     #[prop(optional, into)] rate: String,
-    #[prop(optional)] rate_negative: bool,
-    #[prop(optional)] rate_positive: bool,
+    #[prop(optional)] rate_tone: SummaryTone,
     /// 表の評価損益列のように金額を太字にする
     #[prop(optional)]
     bold: bool,
@@ -143,8 +141,7 @@ pub fn PnlPair(
             <Amount
                 kind=AmountKind::Delta
                 text=amount
-                negative=amount_negative
-                positive=amount_positive
+                tone=amount_tone
                 class=amount_class.to_string()
             />
             <span class=slot_class>
@@ -154,8 +151,7 @@ pub fn PnlPair(
                 <Amount
                     kind=AmountKind::Delta
                     text=rate
-                    negative=rate_negative
-                    positive=rate_positive
+                    tone=rate_tone
                     class="pnl-rate-value"
                 />
             </span>

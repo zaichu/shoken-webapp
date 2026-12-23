@@ -4,6 +4,7 @@ use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
 use crate::ui::labels;
 use crate::ui::security_link::{CopyableInstrumentName, SecurityCodeLink, SecurityLinkVariant};
+use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -12,10 +13,8 @@ pub struct DetailCell {
     pub value: String,
     pub sub: Option<String>,
     pub sub_rate: Option<String>,
-    pub sub_rate_negative: bool,
-    pub sub_rate_positive: bool,
-    pub negative: bool,
-    pub positive: bool,
+    pub sub_rate_tone: SummaryTone,
+    pub tone: SummaryTone,
     pub bold: bool,
     pub kind: AmountKind,
 }
@@ -27,73 +26,47 @@ impl DetailCell {
             value,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: false,
-            positive: false,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: SummaryTone::Neutral,
             bold: false,
             kind: AmountKind::Plain,
         }
     }
 
-    pub const fn with_sub(
-        label: String,
-        value: String,
-        sub: String,
-        negative: bool,
-        positive: bool,
-    ) -> Self {
+    pub const fn with_sub(label: String, value: String, sub: String, tone: SummaryTone) -> Self {
         Self {
             label,
             value,
             sub: Some(sub),
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative,
-            positive,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone,
             bold: false,
             kind: AmountKind::Plain,
         }
     }
 
-    pub const fn strong_sub(
-        label: String,
-        value: String,
-        sub: String,
-        negative: bool,
-        positive: bool,
-    ) -> Self {
+    pub const fn strong_sub(label: String, value: String, sub: String, tone: SummaryTone) -> Self {
         Self {
             label,
             value,
             sub: Some(sub),
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative,
-            positive,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone,
             bold: true,
             kind: AmountKind::Plain,
         }
     }
 
-    pub const fn strong(
-        label: String,
-        value: String,
-        negative: bool,
-        positive: bool,
-        kind: AmountKind,
-    ) -> Self {
+    pub const fn strong(label: String, value: String, tone: SummaryTone, kind: AmountKind) -> Self {
         Self {
             label,
             value,
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative,
-            positive,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone,
             bold: true,
             kind,
         }
@@ -102,24 +75,23 @@ impl DetailCell {
 
 /// 主値の明示の正負。内訳(sub)付きの行の正負は内訳の符号なので主値には渡さない。
 /// 主値は表示文字列の符号だけで色を決める(負は赤・正の Plain は無色)
-const fn detail_main_flags(cell: &DetailCell) -> (bool, bool) {
+const fn detail_main_tone(cell: &DetailCell) -> SummaryTone {
     if cell.sub.is_none() {
-        (cell.negative, cell.positive)
+        cell.tone
     } else {
-        (false, false)
+        SummaryTone::Neutral
     }
 }
 
 fn detail_value(cell: &DetailCell) -> AnyView {
     let kind = cell.kind;
     let class = if cell.bold { "font-bold" } else { "" };
-    let (negative, positive) = detail_main_flags(cell);
+    let tone = detail_main_tone(cell);
     view! {
         <Amount
             kind=kind
             text=cell.value.clone()
-            negative=negative
-            positive=positive
+            tone=tone
             class=class.to_string()
         />
     }
@@ -129,22 +101,19 @@ fn detail_value(cell: &DetailCell) -> AnyView {
 fn detail_sub(cell: &DetailCell) -> Option<AnyView> {
     cell.sub.clone().map(|sub| {
         let sub_rate = cell.sub_rate.clone();
-        let sub_rate_negative = cell.sub_rate_negative;
-        let sub_rate_positive = cell.sub_rate_positive;
+        let sub_rate_tone = cell.sub_rate_tone;
         view! {
             <span class="detail-dialog-sub pnl-pair flex-wrap">
                 <Amount
                     kind=AmountKind::Delta
                     text=sub
-                    negative=cell.negative
-                    positive=cell.positive
+                    tone=cell.tone
                 />
                 {sub_rate.map(|rate| view! {
                     <Amount
                         kind=AmountKind::Delta
                         text=rate
-                        negative=sub_rate_negative
-                        positive=sub_rate_positive
+                        tone=sub_rate_tone
                         class="pnl-rate".to_string()
                     />
                 })}
@@ -261,6 +230,7 @@ pub fn DetailDialog(
 mod tests {
     use super::DetailCell;
     use crate::ui::amount::AmountKind;
+    use crate::ui::summary::SummaryTone;
 
     #[test]
     fn plain_cell_has_no_delta_or_bold() {
@@ -276,10 +246,9 @@ mod tests {
             "現在値".to_string(),
             "¥1,000".to_string(),
             "-¥10".to_string(),
-            true,
-            false,
+            SummaryTone::Loss,
         );
-        assert_eq!(super::detail_main_flags(&cell), (false, false));
+        assert_eq!(super::detail_main_tone(&cell), SummaryTone::Neutral);
     }
 
     #[test]
@@ -289,14 +258,12 @@ mod tests {
             value: "5.0%".to_string(),
             sub: None,
             sub_rate: None,
-            sub_rate_negative: false,
-            sub_rate_positive: false,
-            negative: false,
-            positive: true,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: SummaryTone::Gain,
             bold: false,
             kind: AmountKind::Plain,
         };
-        assert_eq!(super::detail_main_flags(&cell), (false, true));
+        assert_eq!(super::detail_main_tone(&cell), SummaryTone::Gain);
     }
 
     #[test]
@@ -305,13 +272,12 @@ mod tests {
             "評価額".to_string(),
             "¥260,000".to_string(),
             "+¥10,000".to_string(),
-            false,
-            true,
+            SummaryTone::Gain,
         );
         assert_eq!(cell.kind, AmountKind::Plain);
         assert!(!cell.bold);
         assert_eq!(cell.sub.as_deref(), Some("+¥10,000"));
-        assert!(cell.positive);
+        assert_eq!(cell.tone, SummaryTone::Gain);
     }
 
     #[test]
@@ -319,8 +285,7 @@ mod tests {
         let cell = DetailCell::strong(
             "税引後".to_string(),
             "¥1,594".to_string(),
-            false,
-            false,
+            SummaryTone::Neutral,
             AmountKind::Plain,
         );
         assert!(cell.bold);
@@ -333,11 +298,10 @@ mod tests {
             "評価額".to_string(),
             "¥200,000".to_string(),
             "-¥50,000 -20.0%".to_string(),
-            true,
-            false,
+            SummaryTone::Loss,
         );
         assert!(cell.bold);
         assert_eq!(cell.kind, AmountKind::Plain);
-        assert!(cell.negative);
+        assert_eq!(cell.tone, SummaryTone::Loss);
     }
 }

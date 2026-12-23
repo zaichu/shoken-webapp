@@ -75,6 +75,21 @@ impl SummaryTone {
             Ordering::Greater => Self::Gain,
         }
     }
+
+    pub const fn of_flags(negative: bool, positive: bool) -> Self {
+        if negative {
+            Self::Loss
+        } else if positive {
+            Self::Gain
+        } else {
+            Self::Neutral
+        }
+    }
+
+    /// 丸めずに 0 と比べる。NaN は色なし
+    pub fn of_value(value: f64) -> Self {
+        value.partial_cmp(&0.0).map_or(Self::Neutral, Self::of_sign)
+    }
 }
 
 const fn tone_kind(tone: SummaryTone) -> AmountKind {
@@ -128,19 +143,13 @@ pub fn SummaryItem(
                     })}
             </dt>
             <dd class=format!("summary-value {size_class}")>
-                <Amount
-                    text=value
-                    kind=kind
-                    negative=tone == SummaryTone::Loss
-                    positive=tone == SummaryTone::Gain
-                />
+                <Amount text=value kind=kind tone=tone />
                 {(!note.is_empty())
                     .then(|| view! {
                         <span class="summary-note">
                             <Amount
                                 text=note.clone()
-                                negative=note_tone == SummaryTone::Loss
-                                positive=note_tone == SummaryTone::Gain
+                                tone=note_tone
                                 class=note_class.clone()
                             />
                         </span>

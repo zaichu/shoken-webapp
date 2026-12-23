@@ -8,16 +8,14 @@ use leptos::prelude::*;
 /// 前日比の列セル。単位あたり(株は1株・投信は基準価額)の円マーク付き金額で、
 /// 前日終値がない行は「—」。基準日が他の行と違うときだけ横に日付を小さく出す
 pub(crate) fn day_change_cell(change: Option<f64>, date: Option<String>) -> impl IntoView {
-    let negative = balance_format::is_negative_valuation(change);
-    let positive = balance_format::is_positive_valuation(change);
+    let tone = balance_format::valuation_tone(change);
     let text = balance_format::format_signed_row_valuation_amount(change);
     let date_text = date.map(|date| format::format_price_date(&date));
     view! {
         <Amount
             kind=AmountKind::Delta
             text=text
-            negative=negative
-            positive=positive
+            tone=tone
             class="font-bold"
         />
         {date_text.map(|date| {
