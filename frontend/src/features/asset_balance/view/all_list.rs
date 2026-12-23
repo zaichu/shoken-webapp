@@ -2,6 +2,7 @@
 
 use super::asset_columns::{self, UnifiedRow};
 use super::day_change::pending_day_change_cell;
+use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::FundSortKey;
 use crate::features::asset_balance::holdings;
@@ -16,10 +17,6 @@ use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn AssetMergedTable(
     rows: Vec<UnifiedRow>,
     sort_key: RwSignal<FundSortKey>,
@@ -46,133 +43,13 @@ pub fn AssetMergedTable(
                             .get()
                             .into_iter()
                             .map(|row| {
-                                let row = &row;
-                                let pnl_text =
-                                    balance_format::format_signed_row_valuation_amount(row.profit);
-                                let rate_text =
-                                    balance_format::format_signed_valuation_rate(row.rate, 1);
-                                let pnl_tone = balance_format::valuation_tone(row.profit);
-                                let rate_tone = balance_format::rate_tone(row.rate);
-                                let outlier_date = if row.date_outlier {
-                                    row.price_as_of.clone()
-                                } else {
-                                    None
-                                };
-                                let open_row = row.clone();
-                                let key_row = row.clone();
                                 view! {
-                                    <tr
-                                        tabindex="0"
-                                        class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
-                                        data-testid="asset-table-row"
-                                        on:click=move |event| {
-                                            if asset_columns::row_inner_action(event.target()) {
-                                                return;
-                                            }
-                                            selected.set(Some(open_row.clone()));
-                                        }
-                                        on:keydown=move |event| {
-                                            if !asset_columns::is_row_dialog_key(&event.key()) {
-                                                return;
-                                            }
-                                            if asset_columns::row_inner_action(event.target()) {
-                                                return;
-                                            }
-                                            event.prevent_default();
-                                            selected.set(Some(key_row.clone()));
-                                        }
-                                    >
-                                        <td class="col-text">
-                                            <TableSecurityCode
-                                                code=row.code.clone().unwrap_or_default()
-                                            />
-                                        </td>
-                                        <td class="asset-name-cell col-text" title=row.name.clone()>
-                                            <TableNameLink
-                                                href=row.href.clone()
-                                                name=row.name.clone()
-                                            />
-                                        </td>
-                                        <td class="col-text text-text-soft">{row.kind}</td>
-                                        <td class="col-text">
-                                            {row.account.as_ref().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::Unassigned).to_string() soft=true /> }
-                                                    .into_any(), |account| view! {
-                                                    <AccountBadge label=account.clone() />
-                                                }
-                                                    .into_any())}
-                                        </td>
-                                        <td class="col-text text-text-soft">
-                                            {row.course.clone().map_or_else(
-                                                || view! {
-                                                    <AssetMarker text=if row.kind == labels::MUTUAL_FUND {
-                                                        labels::FETCH_UNAVAILABLE.to_string()
-                                                    } else {
-                                                        labels::unavailable_text(
-                                                            labels::UnavailableKind::OutOfScope,
-                                                        )
-                                                        .to_string()
-                                                    } />
-                                                }
-                                                    .into_any(),
-                                                |course| view! { {course} }.into_any(),
-                                            )}
-                                        </td>
-                                        <td class="col-num">
-                                            {row
-                                                .dividend
-                                                .as_ref().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::OutOfScope).to_string() /> }.into_any(), |dividend| {
-                                                    holdings::dividend_marker_text(dividend).map_or_else(
-                                                        || view! {
-                                                            <Amount text=holdings::format_dividend_per_share(
-                                                                dividend,
-                                                                dividend_decimals,
-                                                            ) />
-                                                        }.into_any(),
-                                                        |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
-                                                    )
-                                                })}
-                                        </td>
-                                        <td
-                                            class="col-num"
-                                            title=row.day_change_title.clone()
-                                        >
-                                            {if row.nav_pending {
-                                                pending_day_change_cell().into_any()
-                                            } else {
-                                                asset_columns::day_change_rate_cell(
-                                                        asset_columns::unified_day_change_rate(row),
-                                                        outlier_date,
-                                                    )
-                                                    .into_any()
-                                            }}
-                                        </td>
-                                        <td class="col-num font-bold text-text-deep">
-                                            <Amount
-                                                kind=AmountKind::Plain
-                                                text=balance_format::format_row_valuation_amount(row.market)
-                                            />
-                                        </td>
-                                        <td class="col-num">
-                                            {if row.profit.is_some() {
-                                                view! {
-                                                    <PnlPair
-                                                        amount=pnl_text
-                                                        amount_tone=pnl_tone
-                                                        rate=row.rate.map_or_default(|_| rate_text.clone())
-                                                        rate_tone=rate_tone
-                                                        bold=true
-                                                        small_rate=true
-                                                        rate_sizer=rate_sizer.clone()
-                                                    />
-                                                }
-                                                    .into_any()
-                                            } else {
-                                                view! { {labels::MISSING} }.into_any()
-                                            }}
-                                            <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
-                                            <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
-                                        </td>
-                                    </tr>
+                                    <AssetMergedRow
+                                        row=row
+                                        dividend_decimals=dividend_decimals
+                                        rate_sizer=rate_sizer.clone()
+                                        selected=selected
+                                    />
                                 }
                             })
                             .collect_view()
@@ -201,6 +78,118 @@ pub fn AssetMergedTable(
                 })
             }}
         </div>
+    }
+}
+
+#[component]
+fn AssetMergedRow(
+    row: UnifiedRow,
+    dividend_decimals: u32,
+    rate_sizer: String,
+    selected: RwSignal<Option<UnifiedRow>>,
+) -> impl IntoView {
+    let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
+    let rate_text = balance_format::format_signed_valuation_rate(row.rate, 1);
+    let pnl_tone = balance_format::valuation_tone(row.profit);
+    let rate_tone = balance_format::rate_tone(row.rate);
+    let outlier_date = if row.date_outlier {
+        row.price_as_of.clone()
+    } else {
+        None
+    };
+    let open_row = row.clone();
+    view! {
+        <DetailRow on_open=move || selected.set(Some(open_row.clone()))>
+            <td class="col-text">
+                <TableSecurityCode
+                    code=row.code.clone().unwrap_or_default()
+                />
+            </td>
+            <td class="asset-name-cell col-text" title=row.name.clone()>
+                <TableNameLink
+                    href=row.href.clone()
+                    name=row.name.clone()
+                />
+            </td>
+            <td class="col-text text-text-soft">{row.kind}</td>
+            <td class="col-text">
+                {row.account.as_ref().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::Unassigned).to_string() soft=true /> }
+                        .into_any(), |account| view! {
+                        <AccountBadge label=account.clone() />
+                    }
+                        .into_any())}
+            </td>
+            <td class="col-text text-text-soft">
+                {row.course.clone().map_or_else(
+                    || view! {
+                        <AssetMarker text=if row.kind == labels::MUTUAL_FUND {
+                            labels::FETCH_UNAVAILABLE.to_string()
+                        } else {
+                            labels::unavailable_text(
+                                labels::UnavailableKind::OutOfScope,
+                            )
+                            .to_string()
+                        } />
+                    }
+                        .into_any(),
+                    |course| view! { {course} }.into_any(),
+                )}
+            </td>
+            <td class="col-num">
+                {row
+                    .dividend
+                    .as_ref().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::OutOfScope).to_string() /> }.into_any(), |dividend| {
+                        holdings::dividend_marker_text(dividend).map_or_else(
+                            || view! {
+                                <Amount text=holdings::format_dividend_per_share(
+                                    dividend,
+                                    dividend_decimals,
+                                ) />
+                            }.into_any(),
+                            |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
+                        )
+                    })}
+            </td>
+            <td
+                class="col-num"
+                title=row.day_change_title.clone()
+            >
+                {if row.nav_pending {
+                    pending_day_change_cell().into_any()
+                } else {
+                    asset_columns::day_change_rate_cell(
+                            asset_columns::unified_day_change_rate(&row),
+                            outlier_date,
+                        )
+                        .into_any()
+                }}
+            </td>
+            <td class="col-num font-bold text-text-deep">
+                <Amount
+                    kind=AmountKind::Plain
+                    text=balance_format::format_row_valuation_amount(row.market)
+                />
+            </td>
+            <td class="col-num">
+                {if row.profit.is_some() {
+                    view! {
+                        <PnlPair
+                            amount=pnl_text
+                            amount_tone=pnl_tone
+                            rate=row.rate.map_or_default(|_| rate_text.clone())
+                            rate_tone=rate_tone
+                            bold=true
+                            small_rate=true
+                            rate_sizer=rate_sizer
+                        />
+                    }
+                        .into_any()
+                } else {
+                    view! { {labels::MISSING} }.into_any()
+                }}
+                {detail_row::detail_mark()}
+            </td>
+        </DetailRow>
     }
 }
 
