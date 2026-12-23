@@ -1,11 +1,10 @@
 use crate::features::asset_balance::AssetBalanceCsvStore;
 use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore, KindStatus};
-use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
+use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
+use crate::features::receipts::ReceiptsStore;
 use crate::session;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::confirm_modal::ConfirmDeleteModal;
 use crate::ui::format;
 use crate::ui::labels;
 use leptos::ev;
@@ -94,21 +93,21 @@ pub(crate) fn CsvManageFetchCard(
 /// 表側の「開いている種類」を、1つの種類の開閉フラグとして読み書きする。
 /// 件数・状態の更新で行が作り直されても、開閉の状態が残る
 #[derive(Clone, Copy)]
-struct KindFlag {
+pub(super) struct KindFlag {
     slot: RwSignal<Option<CsvKind>>,
     kind: CsvKind,
 }
 
 impl KindFlag {
-    fn get(self) -> bool {
+    pub(super) fn get(self) -> bool {
         self.slot.get() == Some(self.kind)
     }
 
-    fn get_untracked(self) -> bool {
+    pub(super) fn get_untracked(self) -> bool {
         self.slot.get_untracked() == Some(self.kind)
     }
 
-    fn set(self, open: bool) {
+    pub(super) fn set(self, open: bool) {
         if open {
             self.slot.set(Some(self.kind));
         } else if self.slot.get_untracked() == Some(self.kind) {
@@ -116,13 +115,9 @@ impl KindFlag {
         }
     }
 
-    fn toggle(self) {
+    pub(super) fn toggle(self) {
         self.set(self.slot.get_untracked() != Some(self.kind));
     }
-}
-
-fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
-    kind.receipts_tab()
 }
 
 /// 種類ごとのテーブル行。⋯ のメニューから再取得・取り込み・削除を選ぶ
@@ -154,67 +149,12 @@ fn CsvKindRow(
     let row_failed = status_key == "failed";
     let is_stale = status_key == "stale";
 
-    let tab = receipts_tab_of(kind);
-    let meta = Memo::new(move |_| match kind {
-        CsvKind::AssetBalance => asset_csv.csv_meta(),
-        CsvKind::FundBalance => asset_csv.fund_csv_meta(),
-        _ => tab.map_or_default(|tab| receipts_store.csv_meta(tab)),
-    });
-    let deleting = Memo::new(move |_| meta.get().deleting);
-    let delete_count = Memo::new(move |_| match kind {
-        CsvKind::AssetBalance => asset_csv.db_count(),
-        CsvKind::FundBalance => asset_csv.fund_db_count(),
-        _ => tab.map_or(0, |tab| receipts_store.count(tab)),
-    });
-    let delete_count_ready = Memo::new(move |_| match kind {
-        CsvKind::AssetBalance => asset_csv.saved_count_ready(),
-        CsvKind::FundBalance => asset_csv.fund_saved_count_ready(),
-        _ => tab.is_some_and(|tab| {
-            matches!(receipts_store.tab_state(tab), TabState::Ready(_))
-                && receipts_store.refresh_error(tab).is_none()
-        }),
-    });
-    let delete_count_error = Memo::new(move |_| match kind {
-        CsvKind::AssetBalance => asset_csv.saved_count_error(),
-        CsvKind::FundBalance => asset_csv.fund_saved_count_error(),
-        _ => tab.and_then(|tab| match receipts_store.tab_state(tab) {
-            TabState::Failed(message) => Some(message),
-            TabState::Loading => None,
-            _ => receipts_store.refresh_error(tab),
-        }),
-    });
-    let date_range = Memo::new(move |_| match kind {
-        CsvKind::AssetBalance => asset_csv.date_range(),
-        CsvKind::FundBalance => asset_csv.fund_date_range(),
-        _ => tab.and_then(|tab| {
-            if let TabState::Ready(data) = receipts_store.tab_state(tab) {
-                let dates: Vec<&str> = data
-                    .rows
-                    .iter()
-                    .map(super::super::features::receipts::ReceiptItem::date)
-                    .collect();
-                if dates.is_empty() {
-                    return None;
-                }
-                let min = dates.iter().min()?;
-                let max = dates.iter().max()?;
-                Some((format::format_iso_date(min), format::format_iso_date(max)))
-            } else {
-                None
-            }
-        }),
-    });
-    let delete_disabled = Memo::new(move |_| {
-        let meta = meta.get();
-        if meta.deleting {
-            return true;
-        }
-        match kind {
-            CsvKind::AssetBalance => asset_csv.list_loading(),
-            CsvKind::FundBalance => asset_csv.fund_list_loading(),
-            _ => receipts_store.any_tab_fetching(),
-        }
-    });
+    let delete_target = delete_flow::CsvDeleteTarget {
+        kind,
+        asset_csv,
+        receipts_store,
+    };
+    let delete_disabled = Memo::new(move |_| delete_target.busy());
 
     let menu_open = KindFlag {
         slot: menu_kind,
@@ -224,7 +164,6 @@ fn CsvKindRow(
         slot: delete_kind,
         kind,
     };
-    let delete_error = RwSignal::new(None::<String>);
     let detail_open = KindFlag {
         slot: detail_kind,
         kind,
@@ -324,80 +263,14 @@ fn CsvKindRow(
         }
     });
 
-    // 削除は確認表示中だけ開始できるため、モーダルを開く時点でフラグを立てる
+    let delete_error = RwSignal::new(None::<String>);
     let open_delete = move |_| {
         menu_open.set(false);
         focus_trigger();
         delete_error.set(None);
-        // 開き直すたびに件数を取り直す
-        match kind {
-            CsvKind::AssetBalance => asset_csv.refresh_for_delete(),
-            CsvKind::FundBalance => asset_csv.refresh_fund_for_delete(),
-            _ => {
-                if let Some(tab) = tab {
-                    receipts_store.refresh_for_delete(tab);
-                }
-            }
-        }
-        match kind {
-            CsvKind::AssetBalance => asset_csv.open_delete_confirm(),
-            CsvKind::FundBalance => asset_csv.fund_open_delete_confirm(),
-            _ => {
-                if let Some(tab) = tab {
-                    receipts_store.open_delete_confirm(tab);
-                }
-            }
-        }
+        delete_target.prepare();
         show_delete_confirm.set(true);
     };
-
-    let confirm_delete = move || {
-        delete_error.set(None);
-        match kind {
-            CsvKind::AssetBalance => {
-                asset_csv.open_delete_confirm();
-                asset_csv.confirm_delete_all();
-            }
-            CsvKind::FundBalance => {
-                asset_csv.fund_open_delete_confirm();
-                asset_csv.fund_confirm_delete_all();
-            }
-            _ => {
-                if let Some(tab) = tab {
-                    receipts_store.open_delete_confirm(tab);
-                    receipts_store.confirm_delete_all(tab);
-                }
-            }
-        }
-    };
-
-    let cancel_delete = move || {
-        if !deleting.get_untracked() {
-            show_delete_confirm.set(false);
-            delete_error.set(None);
-        }
-    };
-
-    // 削除が終わったら成功時だけ閉じ、失敗理由はモーダルに残す。件数はどちらでも取り直す
-    let was_deleting = RwSignal::new(false);
-    Effect::new(move |_| {
-        let deleting_now = meta.get().deleting;
-        if deleting_now {
-            was_deleting.set(true);
-            return;
-        }
-        if !was_deleting.get_untracked() || !show_delete_confirm.get() {
-            return;
-        }
-        was_deleting.set(false);
-        on_stats_changed.run(());
-        if let Some(message) = meta.get().error {
-            delete_error.set(Some(message));
-        } else {
-            show_delete_confirm.set(false);
-            delete_error.set(None);
-        }
-    });
 
     let on_refetch = move |_| {
         menu_open.set(false);
@@ -558,29 +431,12 @@ fn CsvKindRow(
                 />
             </td>
         </tr>
-        {move || show_delete_confirm.get().then(|| {
-            let count = delete_count.get();
-            let range = date_range.get().map(|(min, max)| labels::receipt_period_short(&min, &max));
-            view! {
-                <ConfirmDeleteModal
-                    title=labels::csv_manage_delete_confirm_title(kind.page_label())
-                    description=labels::csv_manage_delete_confirm_description(
-                        kind.page_label(),
-                        range.as_deref(),
-                        count,
-                    )
-                    item_count=count
-                    confirm_label=labels::csv_manage_delete_confirm_button(count)
-                    loading=deleting
-                    confirm_ready=delete_count_ready
-                    error=Memo::new(move |_| {
-                        delete_error.get().or_else(|| delete_count_error.get())
-                    })
-                    on_confirm=confirm_delete
-                    on_cancel=cancel_delete
-                />
-            }
-        })}
+        <delete_flow::CsvDeleteConfirm
+            target=delete_target
+            show=show_delete_confirm
+            delete_error=delete_error
+            on_stats_changed=on_stats_changed
+        />
     }
 }
 
@@ -788,6 +644,8 @@ pub(crate) fn CsvKindTable(
         </div>
     }
 }
+
+mod delete_flow;
 
 #[cfg(test)]
 mod tests;
