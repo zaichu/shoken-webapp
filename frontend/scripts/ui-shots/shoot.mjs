@@ -8,7 +8,7 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { SCREENS, THEMES, VIEWPORTS, prepareContext } from './screens.mjs';
+import { SCREENS, THEMES, VIEWPORTS, prepareContext, shouldScroll } from './screens.mjs';
 
 function parseArgs(argv) {
   const options = { only: null, viewportWidths: null, detailMobile: false };
@@ -106,7 +106,7 @@ try {
           await page.screenshot({ path: join(options.out, `${name}.png`) });
           files.push(`${name}.png`);
           // 表・一覧がある画面はスクロール後も見せる(見出しが追従するか確かめる)
-          if (screen.scroll) {
+          if (shouldScroll(screen, viewport)) {
             await scrollToBottom(page);
             await page.screenshot({ path: join(options.out, `${name}-scrolled.png`) });
             files.push(`${name}-scrolled.png`);

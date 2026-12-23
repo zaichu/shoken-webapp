@@ -8,7 +8,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { SCREENS, THEMES, VIEWPORTS } from './screens.mjs';
+import { SCREENS, THEMES, VIEWPORTS, shouldScroll } from './screens.mjs';
 
 function parseArgs(argv) {
   const options = {};
@@ -49,7 +49,7 @@ for (const screen of SCREENS) {
         size: `${viewport.label} ${theme === 'light' ? 'ライト' : 'ダーク'}`,
         file: `${name}.png`,
       });
-      if (screen.scroll && viewport.width > 768) {
+      if (shouldScroll(screen, viewport)) {
         rows.push({
           screen: `${screen.label}(スクロール後)`,
           size: `${viewport.label} ${theme === 'light' ? 'ライト' : 'ダーク'}`,

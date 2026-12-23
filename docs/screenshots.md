@@ -29,6 +29,8 @@ frontend/scripts/ui-shots.sh --cleanup-pr <番号>
 `--no-push`(撮るだけで push しない。`--cleanup-pr` とは併用不可)、
 `--shots-branch <名>`(push 先を変える。push 動作の検証用に一時名を指定できる)。
 
+`latest` は全画像を置き換えるため、`--only`・`--viewports` は `--no-push` で確認するときだけ使えます。
+
 ## PR 本文への貼り方
 
 `after`(または `before`)を push すると `frontend/test-results/shots.md` に

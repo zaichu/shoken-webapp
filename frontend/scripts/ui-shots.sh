@@ -18,7 +18,7 @@ usage() {
 
   <名前>           コミットメッセージに出すラベル(例: i1234)
   <before|after>   変更前 / 変更後のどちらを撮るか(PR 確認用。pr<番号>/ に置く)
-  latest           全画面の最新を撮り直し、latest/ を置き換える
+  latest           全画面の最新を撮り直し、latest/ を置き換える(--only・--viewports は --no-push 時のみ)
   --cleanup-pr     pr<番号>/ を消す(PR のマージ・close 後に使う。撮らない)
 
 オプション:
@@ -38,6 +38,7 @@ SIDE=""
 ONLY=""
 PR_NUMBER=""
 VIEWPORTS=""
+FILTERED=0
 SHOTS_BRANCH="screenshots"
 PUSH=1
 DETAIL_MOBILE=0
@@ -48,6 +49,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --only)
+      FILTERED=1
       ONLY="$2"
       shift 2
       ;;
@@ -56,6 +58,7 @@ while [ "$#" -gt 0 ]; do
       shift 2
       ;;
     --viewports)
+      FILTERED=1
       VIEWPORTS="$2"
       shift 2
       ;;
@@ -122,8 +125,12 @@ if { [ "$SIDE" = "before" ] || [ "$SIDE" = "after" ]; } && [ -z "$PR_NUMBER" ]; 
   usage >&2
   exit 2
 fi
-if [ "$SIDE" = "latest" ] && [ -z "$VIEWPORTS" ]; then
-  VIEWPORTS="390,1280,1920"
+if [ "$SIDE" = "latest" ]; then
+  if [ "$PUSH" -eq 1 ] && [ "$FILTERED" -eq 1 ]; then
+    echo "latest は全画面を置き換えるため、--only・--viewports を使う場合は --no-push を指定してください" >&2
+    exit 2
+  fi
+  VIEWPORTS="${VIEWPORTS:-390,1280,1920}"
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
