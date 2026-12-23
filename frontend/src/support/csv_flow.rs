@@ -11,7 +11,8 @@ pub struct CsvTabState {
 }
 
 impl CsvTabState {
-    pub const fn open_delete_confirm(&mut self) {
+    pub fn open_delete_confirm(&mut self) {
+        self.error = None;
         self.show_delete_confirm = true;
     }
 
@@ -147,19 +148,22 @@ pub(crate) fn record_ranges(bytes: &[u8]) -> Vec<(usize, usize)> {
 }
 
 /// データ行を最大 max_rows ずつの連続レンジに切る。
-/// backend(domestic_stock)は完全同一行を occurrence_index 付きで保持するため、
-/// バイト列が同じレコード群がチャンク境界を跨ぐと単発送信と結果が変わる。
-/// 境界を跨ぐ同バイト群はまとめて前のチャンクに引き込む
+/// backend は送信単位で同一行の出現回数を数えるため、改行を除いて同じ行は同じチャンクに収める
 fn chunk_record_groups<'a>(
     bytes: &[u8],
     data: &'a [(usize, usize)],
     max_rows: usize,
 ) -> Vec<&'a [(usize, usize)]> {
     use std::collections::HashMap;
-    // 各レコードのバイト列が最後に現れる位置。チャンク末尾はこの最大値まで伸ばす
+    let record = |&(start, end): &(usize, usize)| {
+        let row = &bytes[start..end];
+        row.strip_suffix(b"\r\n")
+            .or_else(|| row.strip_suffix(b"\n"))
+            .unwrap_or(row)
+    };
     let mut last_index: HashMap<&[u8], usize> = HashMap::new();
-    for (i, (start, end)) in data.iter().enumerate() {
-        last_index.insert(&bytes[*start..*end], i);
+    for (i, range) in data.iter().enumerate() {
+        last_index.insert(record(range), i);
     }
     let mut groups = Vec::new();
     let mut start = 0;
@@ -168,7 +172,7 @@ fn chunk_record_groups<'a>(
         // チャンク内のレコードと同じバイト列が後方に残る限り末尾を伸ばす
         while let Some(last) = data[start..end]
             .iter()
-            .map(|(s, e)| last_index[&bytes[*s..*e]])
+            .map(|range| last_index[record(range)])
             .max()
             .filter(|last| *last >= end)
         {
@@ -324,7 +328,11 @@ pub async fn preview_csv<R: serde::de::DeserializeOwned>(
     path: &str,
     file: &web_sys::File,
     chunking: CsvChunking,
+    alive: impl Fn() -> bool,
 ) -> Result<CsvPreviewResponse<R>, ApiError> {
+    if !alive() {
+        return Err(ApiError::Cancelled);
+    }
     if !chunking.preview_chunked {
         return ApiClient::default_client()
             .post_multipart(path, &csv_form_data(file)?)
@@ -336,6 +344,9 @@ pub async fn preview_csv<R: serde::de::DeserializeOwned>(
     let filename = file.name();
     let mut merged = CsvPreviewResponse::<R>::default();
     for chunk in chunks {
+        if !alive() {
+            return Err(ApiError::Cancelled);
+        }
         let mut response: CsvPreviewResponse<R> = client
             .post_multipart(path, &chunk_form_data(&chunk, &filename)?)
             .await?;
@@ -365,16 +376,14 @@ pub async fn upload_csv_while_with_progress(
     if !alive() {
         return Err(ApiError::Cancelled);
     }
+    let client = ApiClient::default_client().with_max_retries(0);
     if !chunking.import_chunked {
-        return ApiClient::default_client()
-            .post_multipart(path, &csv_form_data(file)?)
-            .await;
+        return client.post_multipart(path, &csv_form_data(file)?).await;
     }
     let chunks = split_file_chunks(file, chunking, CSV_CHUNK_ROWS).await?;
     if !alive() {
         return Err(ApiError::Cancelled);
     }
-    let client = ApiClient::default_client();
     let filename = file.name();
     let mut merged = CsvUploadResponse {
         inserted: 0,
@@ -403,7 +412,10 @@ pub async fn upload_csv_while_with_progress(
 }
 
 pub async fn delete_all(path: &str) -> Result<(), ApiError> {
-    ApiClient::default_client().delete_empty(path).await
+    ApiClient::default_client()
+        .with_max_retries(0)
+        .delete_empty(path)
+        .await
 }
 
 #[cfg(test)]

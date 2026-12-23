@@ -80,9 +80,13 @@ impl ReceiptsStore {
                 });
             }
             Err(error) => {
+                let uncertain = error.is_retryable();
                 self.update_csv_state(generation, tab, |state| {
                     state.set_delete_result(Err(error));
                 });
+                if uncertain {
+                    self.reload(tab);
+                }
             }
         }
     }

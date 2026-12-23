@@ -1,8 +1,7 @@
 use crate::features::asset_balance::AssetBalanceCsvStore;
 use crate::features::csv_page::CsvPageKindExt;
-use crate::features::csv_sync::{CsvKind, CsvKindExt};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore};
 use crate::features::receipts::{ReceiptItem, ReceiptsStore, TabState};
-use crate::support::csv_flow::CsvTabState;
 use crate::ui::confirm_modal::ConfirmDeleteModal;
 use crate::ui::format;
 use crate::ui::labels;
@@ -13,6 +12,7 @@ pub(super) struct CsvDeleteTarget {
     pub kind: CsvKind,
     pub asset_csv: AssetBalanceCsvStore,
     pub receipts_store: ReceiptsStore,
+    pub csv_sync: CsvSyncStore,
 }
 
 impl CsvDeleteTarget {
@@ -20,18 +20,8 @@ impl CsvDeleteTarget {
         self.kind.receipts_tab()
     }
 
-    pub fn meta(self) -> CsvTabState {
-        match self.kind {
-            CsvKind::AssetBalance => self.asset_csv.csv_meta(),
-            CsvKind::FundBalance => self.asset_csv.fund_csv_meta(),
-            _ => self
-                .tab()
-                .map_or_default(|tab| self.receipts_store.csv_meta(tab)),
-        }
-    }
-
     pub fn deleting(self) -> bool {
-        self.meta().deleting
+        self.csv_sync.deleting(&[self.kind])
     }
 
     pub fn count(self) -> usize {
@@ -88,7 +78,7 @@ impl CsvDeleteTarget {
     }
 
     pub fn busy(self) -> bool {
-        if self.deleting() {
+        if self.deleting() || self.csv_sync.importing(self.kind) {
             return true;
         }
         match self.kind {
@@ -145,31 +135,38 @@ impl CsvDeleteTarget {
 pub(super) fn CsvDeleteConfirm(
     target: CsvDeleteTarget,
     show: super::KindFlag,
-    delete_error: RwSignal<Option<String>>,
     on_stats_changed: Callback<()>,
 ) -> impl IntoView {
     let was_deleting = RwSignal::new(false);
 
     let deleting = Memo::new(move |_| target.deleting());
     let delete_count = Memo::new(move |_| target.count());
-    let delete_count_ready = Memo::new(move |_| target.count_ready());
-    let delete_count_error = Memo::new(move |_| target.count_error());
+    let delete_count_ready = Memo::new(move |_| {
+        !target.csv_sync.importing(target.kind) && target.count_ready() && delete_count.get() > 0
+    });
+    let delete_error = Memo::new(move |_| {
+        target
+            .csv_sync
+            .csv_meta(target.kind)
+            .error
+            .or_else(|| target.count_error())
+    });
     let date_range = Memo::new(move |_| target.date_range());
 
     let confirm_delete = move || {
-        delete_error.set(None);
-        target.confirm();
+        if delete_count_ready.get_untracked() && !deleting.get_untracked() {
+            target.confirm();
+        }
     };
 
     let cancel_delete = move || {
         if !deleting.get_untracked() {
             show.set(false);
-            delete_error.set(None);
         }
     };
 
     Effect::new(move |_| {
-        let deleting_now = target.meta().deleting;
+        let deleting_now = deleting.get();
         if deleting_now {
             was_deleting.set(true);
             return;
@@ -179,11 +176,8 @@ pub(super) fn CsvDeleteConfirm(
         }
         was_deleting.set(false);
         on_stats_changed.run(());
-        if let Some(message) = target.meta().error {
-            delete_error.set(Some(message));
-        } else {
+        if target.csv_sync.csv_meta(target.kind).error.is_none() {
             show.set(false);
-            delete_error.set(None);
         }
     });
 
@@ -207,9 +201,7 @@ pub(super) fn CsvDeleteConfirm(
                         confirm_label=labels::csv_manage_delete_confirm_button(count)
                         loading=deleting
                         confirm_ready=delete_count_ready
-                        error=Memo::new(move |_| {
-                            delete_error.get().or_else(|| delete_count_error.get())
-                        })
+                        error=delete_error
                         on_confirm=confirm_delete
                         on_cancel=cancel_delete
                     />

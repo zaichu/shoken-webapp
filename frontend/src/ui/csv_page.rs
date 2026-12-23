@@ -40,6 +40,7 @@ pub(crate) struct CsvRowStatus {
 #[component]
 pub(crate) fn CsvManageFetchCard(
     running: ReadSignal<bool>,
+    deleting: Memo<bool>,
     on_fetch: Callback<web_sys::MouseEvent>,
     on_cancel: Callback<web_sys::MouseEvent>,
 ) -> impl IntoView {
@@ -72,6 +73,7 @@ pub(crate) fn CsvManageFetchCard(
                                             <Button
                                                 variant=ButtonVariant::Primary(ButtonSize::Md)
                                                 testid="csv-fetch-button"
+                                                disabled=move || deleting.get()
                                                 on_click=move |ev| on_fetch.run(ev)
                                                 class="w-full"
                                             >
@@ -158,8 +160,11 @@ fn CsvKindRow(
         kind,
         asset_csv,
         receipts_store,
+        csv_sync,
     };
-    let delete_disabled = Memo::new(move |_| delete_target.busy());
+    let delete_disabled =
+        Memo::new(move |_| !count_ready || saved_count == 0 || delete_target.busy());
+    let deleting = Memo::new(move |_| delete_target.deleting());
 
     let menu_open = KindFlag {
         slot: menu_kind,
@@ -268,11 +273,12 @@ fn CsvKindRow(
         }
     });
 
-    let delete_error = RwSignal::new(None::<String>);
     let open_delete = move |_| {
+        if delete_disabled.get_untracked() {
+            return;
+        }
         menu_open.set(false);
         focus_trigger();
-        delete_error.set(None);
         delete_target.prepare();
         show_delete_confirm.set(true);
     };
@@ -395,6 +401,7 @@ fn CsvKindRow(
                                 <Button
                                     variant=ButtonVariant::MenuItem
                                     class="min-h-11 flex items-center gap-2 rounded text-text-deep"
+                                    disabled=move || deleting.get()
                                     on_click=on_refetch
                                 >
                                     <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
@@ -403,6 +410,7 @@ fn CsvKindRow(
                                 <Button
                                     variant=ButtonVariant::MenuItem
                                     class="min-h-11 flex items-center gap-2 rounded text-text-deep"
+                                    disabled=move || deleting.get()
                                     on_click=on_file_import
                                 >
                                     <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 12v6m0-6l-2.5 2.5M12 12l2.5 2.5"/></svg>
@@ -412,9 +420,7 @@ fn CsvKindRow(
                                 <Button
                                     variant=ButtonVariant::MenuItemDanger
                                     class="min-h-11 flex items-center gap-2 rounded"
-                                    disabled=move || {
-                                        !count_ready || saved_count == 0 || delete_disabled.get()
-                                    }
+                                    disabled=move || delete_disabled.get()
                                     on_click=open_delete
                                 >
                                     <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
@@ -430,6 +436,7 @@ fn CsvKindRow(
                     class="sr-only"
                     id=input_id.clone()
                     data-testid="csv-file-input"
+                    disabled=move || deleting.get()
                     aria-label=labels::CSV_FILE_SELECT
                     node_ref=file_input
                     on:change=on_file_change
@@ -439,7 +446,6 @@ fn CsvKindRow(
         <delete_flow::CsvDeleteConfirm
             target=delete_target
             show=show_delete_confirm
-            delete_error=delete_error
             on_stats_changed=on_stats_changed
         />
     }

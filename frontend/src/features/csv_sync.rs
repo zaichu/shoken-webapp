@@ -254,6 +254,7 @@ pub(crate) enum SyncNotice {
 #[derive(Clone, Default)]
 pub(crate) struct SyncState {
     pub(crate) running: bool,
+    targets: Vec<CsvKind>,
     pub(crate) login_wait: bool,
     pub(crate) finished: bool,
     pub(crate) notice: Option<SyncNotice>,
@@ -410,6 +411,30 @@ impl CsvSyncStore {
         self.state.with(|state| state.running)
     }
 
+    pub(crate) fn importing(&self, kind: CsvKind) -> bool {
+        self.state
+            .with(|state| state.running && state.targets.contains(&kind))
+    }
+
+    pub(crate) fn csv_meta(&self, kind: CsvKind) -> crate::support::csv_flow::CsvTabState {
+        if let Some(tab) = kind.receipts_tab() {
+            return self.pages.receipts.with(|page| {
+                page.as_ref()
+                    .map_or_default(|(_, store)| store.csv_meta(tab))
+            });
+        }
+        self.pages.asset_balance.with(|page| {
+            page.as_ref().map_or_default(|(_, state)| match kind {
+                CsvKind::AssetBalance => state.csv.csv_meta(),
+                _ => state.csv.fund_csv_meta(),
+            })
+        })
+    }
+
+    pub(crate) fn deleting(&self, kinds: &[CsvKind]) -> bool {
+        kinds.iter().any(|kind| self.csv_meta(*kind).deleting)
+    }
+
     pub(crate) fn state(&self) -> SyncState {
         self.state.get()
     }
@@ -427,10 +452,13 @@ impl CsvSyncStore {
 
     /// 行で選んだファイルをそのまま保存する。最新取得と同じ安全装置を通す
     pub(crate) fn import_file(&self, kind: CsvKind, file: web_sys::File) {
-        if self.running() {
+        if self.running() || self.deleting(&[kind]) {
             return;
         }
-        self.state.update(SyncState::prepare_file_import);
+        self.state.update(|state| {
+            state.prepare_file_import();
+            state.targets = vec![kind];
+        });
         let epoch = self.epoch.get_untracked();
         let generation = self.session.generation.get_untracked();
         let store = *self;
@@ -441,7 +469,7 @@ impl CsvSyncStore {
 
     fn start_kinds(&self, kinds: &[CsvKind]) {
         // 確認待ちの取り込みは残し、行の再取得で確認を消さない
-        if self.pending.with_untracked(Option::is_some) {
+        if self.pending.with_untracked(Option::is_some) || self.deleting(kinds) {
             return;
         }
         // 取り込み中の再取得は抑える。拡張機能の取得中だけ置き換える
@@ -449,7 +477,7 @@ impl CsvSyncStore {
             return;
         }
         self.stop_active();
-        self.prepare_fetch();
+        self.prepare_fetch(kinds);
         let epoch = self.epoch.get_untracked();
         let store = *self;
         match port::start(kinds, move |event| {
@@ -462,9 +490,12 @@ impl CsvSyncStore {
         }
     }
 
-    fn prepare_fetch(&self) {
+    fn prepare_fetch(&self, kinds: &[CsvKind]) {
         self.epoch.update(|epoch| *epoch += 1);
-        self.state.set(SyncState::initial());
+        self.state.set(SyncState {
+            targets: kinds.to_vec(),
+            ..SyncState::initial()
+        });
         self.pending.set(None);
     }
 
@@ -597,6 +628,15 @@ impl CsvSyncStore {
     /// 激減の確認への回答。「はい」は件数判定を飛ばして同じ種類から、「いいえ」は
     /// その種類を取り込まず、どちらも残りの取り込みを続ける
     pub(crate) fn answer_confirm(&self, yes: bool) {
+        if yes
+            && self.pending.with_untracked(|pending| {
+                pending
+                    .as_ref()
+                    .is_some_and(|item| self.deleting(&[item.csv.kind]))
+            })
+        {
+            return;
+        }
         let Some(pending) = self.pending.try_update(Option::take).flatten() else {
             return;
         };

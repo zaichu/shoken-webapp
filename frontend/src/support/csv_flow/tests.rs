@@ -1,6 +1,26 @@
 use super::*;
 
 #[test]
+fn chunk_boundary_ignores_only_record_terminators() {
+    for ending in ["", "\n", "\r\n"] {
+        let row = "\"a\nb\",1";
+        let csv = format!(
+            "{}{row}\r\n{row}{ending}",
+            "x\n".repeat(super::CSV_CHUNK_ROWS - 1)
+        );
+        let bytes = csv.as_bytes();
+        let records = super::record_ranges(bytes);
+        let groups = super::chunk_record_groups(bytes, &records, super::CSV_CHUNK_ROWS);
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].len(), super::CSV_CHUNK_ROWS + 1);
+        assert_eq!(groups[0].last().map(|record| record.1), Some(bytes.len()));
+    }
+    let bytes = b"\"a\nb\",1\r\n\"a\r\nb\",1\n";
+    let records = super::record_ranges(bytes);
+    assert_eq!(super::chunk_record_groups(bytes, &records, 1).len(), 2);
+}
+
+#[test]
 fn ensure_csv_filename_appends_csv_only_when_missing() {
     assert_eq!(ensure_csv_filename("positions"), "positions.csv");
     assert_eq!(ensure_csv_filename("positions.txt"), "positions.txt.csv");
