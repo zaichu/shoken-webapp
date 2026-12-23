@@ -16,18 +16,6 @@ use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use crate::urls;
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
-
-pub(crate) fn is_row_dialog_key(key: &str) -> bool {
-    key == "Enter" || key == " "
-}
-
-pub(crate) fn row_inner_action(target: Option<web_sys::EventTarget>) -> bool {
-    target
-        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-        .and_then(|element| element.closest("a[href],button").ok().flatten())
-        .is_some()
-}
 
 pub(crate) fn stock_table_decimals(
     views: &[HoldingView],
@@ -467,20 +455,108 @@ pub(crate) fn fund_detail_cells(
     (left, right)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let is_fund = row.kind == labels::MUTUAL_FUND;
-    let price_label = if is_fund {
-        labels::BASE_PRICE
+    if row.kind == labels::MUTUAL_FUND {
+        unified_fund_detail_cells(row)
     } else {
-        labels::CURRENT_PRICE
+        unified_stock_detail_cells(row)
+    }
+}
+
+fn unified_stock_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
+    let dividend = row.dividend.as_ref();
+    let dividend_text = |format_text: fn(&HoldingDividend) -> String| {
+        dividend.map_or_else(|| labels::FETCH_UNAVAILABLE.to_string(), format_text)
     };
-    let price_text = row
-        .current_price
-        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
+    let left = vec![
+        unified_price_cell(labels::CURRENT_PRICE, row),
+        DetailCell::plain(
+            labels::AVERAGE_PRICE.to_string(),
+            currency_or_missing(row.average_price),
+        ),
+        DetailCell {
+            label: labels::ACQUISITION_YIELD.to_string(),
+            value: dividend_text(holdings::format_dividend_yield),
+            sub: None,
+            sub_rate: None,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(dividend.and_then(|dividend| dividend.yield_value)),
+            bold: false,
+            kind: AmountKind::Delta,
+        },
+        DetailCell {
+            label: labels::PER_SHARE_DIVIDEND.to_string(),
+            value: dividend_text(|dividend| {
+                holdings::format_dividend_per_share(
+                    dividend,
+                    format::unit_price_decimals(dividend.per_share.into_iter()),
+                )
+            }),
+            sub: None,
+            sub_rate: None,
+            sub_rate_tone: SummaryTone::Neutral,
+            tone: balance_format::rate_tone(dividend.and_then(|dividend| dividend.per_share)),
+            bold: false,
+            kind: AmountKind::Delta,
+        },
+    ];
+    let right = vec![
+        DetailCell::plain(labels::QUANTITY.to_string(), row.quantity.clone()),
+        DetailCell::plain(
+            labels::TOTAL_ACQUISITION.to_string(),
+            currency_or_missing(row.purchase),
+        ),
+        unified_market_cell(row),
+        DetailCell::plain(
+            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            dividend_text(holdings::format_dividend_annual),
+        ),
+        DetailCell::plain(
+            labels::STOCK_PRICE.to_string(),
+            labels::stock_price_point_value(row.price_as_of.as_deref()),
+        ),
+    ];
+    (left, right)
+}
+
+fn unified_fund_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
+    let course_text = row
+        .course
+        .clone()
+        .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
+    let as_of = row.price_as_of.as_deref().map_or_else(
+        || labels::FETCH_UNAVAILABLE.to_string(),
+        format::format_iso_date,
+    );
+    let left = vec![
+        unified_price_cell(labels::BASE_PRICE, row),
+        DetailCell::plain(
+            labels::AVERAGE_PRICE_PER_10K.to_string(),
+            currency_or_missing(row.average_price),
+        ),
+        DetailCell::plain(labels::DISTRIBUTION_COURSE.to_string(), course_text),
+    ];
+    let right = vec![
+        DetailCell::plain(labels::FUND_SHARES.to_string(), row.quantity.clone()),
+        DetailCell::plain(
+            labels::TOTAL_ACQUISITION.to_string(),
+            currency_or_missing(row.purchase),
+        ),
+        unified_market_cell(row),
+        DetailCell::plain(
+            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            currency_or_missing(row.fund_annual),
+        ),
+        DetailCell::plain(labels::BASE_PRICE_AS_OF.to_string(), as_of),
+    ];
+    (left, right)
+}
+
+fn currency_or_missing(value: Option<f64>) -> String {
+    value.map_or_else(|| labels::MISSING.to_string(), format::format_currency)
+}
+
+fn unified_price_cell(label: &str, row: &UnifiedRow) -> DetailCell {
     let (day_text, day_tone) = if row.nav_pending {
         (labels::PENDING_UPDATE.to_string(), SummaryTone::Neutral)
     } else {
@@ -490,148 +566,29 @@ pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<De
             balance_format::rate_tone(rate),
         )
     };
-    let average_text = row
-        .average_price
-        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let purchase_text = row
-        .purchase
-        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let market_text = balance_format::format_row_valuation_amount(row.market);
-    let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
-    let pnl_rate = balance_format::format_signed_valuation_rate(row.rate, 1);
-    let pnl_tone = balance_format::valuation_tone(row.profit);
-    let as_of = if is_fund {
-        row.price_as_of.clone().map_or_else(
-            || labels::FETCH_UNAVAILABLE.to_string(),
-            |date| format::format_iso_date(&date),
-        )
-    } else {
-        labels::stock_price_point_value(row.price_as_of.as_deref())
-    };
-    let mut left = vec![
-        DetailCell::with_sub(price_label.to_string(), price_text, day_text, day_tone),
-        DetailCell::plain(
-            if is_fund {
-                labels::AVERAGE_PRICE_PER_10K.to_string()
-            } else {
-                labels::AVERAGE_PRICE.to_string()
-            },
-            average_text,
-        ),
-    ];
-    if is_fund {
-        left.push(DetailCell::plain(
-            labels::DISTRIBUTION_COURSE.to_string(),
-            row.course
-                .clone()
-                .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string()),
-        ));
-    } else {
-        let per_share_value = row
-            .dividend
-            .as_ref()
-            .and_then(|dividend| dividend.per_share);
-        let yield_value = row
-            .dividend
-            .as_ref()
-            .and_then(|dividend| dividend.yield_value);
-        let per_share = row.dividend.as_ref().map_or_else(
-            || labels::FETCH_UNAVAILABLE.to_string(),
-            |dividend| {
-                crate::features::asset_balance::holdings::format_dividend_per_share(
-                    dividend,
-                    format::unit_price_decimals(dividend.per_share.into_iter()),
-                )
-            },
-        );
-        let yield_text = row.dividend.as_ref().map_or_else(
-            || labels::FETCH_UNAVAILABLE.to_string(),
-            crate::features::asset_balance::holdings::format_dividend_yield,
-        );
-        left.push(DetailCell {
-            label: labels::ACQUISITION_YIELD.to_string(),
-            value: yield_text,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(yield_value),
-            bold: false,
-            kind: AmountKind::Delta,
-        });
-        left.push(DetailCell {
-            label: labels::PER_SHARE_DIVIDEND.to_string(),
-            value: per_share,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(per_share_value),
-            bold: false,
-            kind: AmountKind::Delta,
-        });
-    }
-    let mut market_cell = match row.profit {
-        Some(_) => DetailCell::strong_sub(
-            labels::MARKET_VALUE.to_string(),
-            market_text,
-            pnl_text,
-            pnl_tone,
-        ),
-        None => DetailCell::plain(labels::MARKET_VALUE.to_string(), market_text),
-    };
-    market_cell.sub_rate = row.rate.map(|_| pnl_rate);
-    market_cell.sub_rate_tone = balance_format::rate_tone(row.rate);
-    let mut right = vec![
-        DetailCell::plain(
-            if is_fund {
-                labels::FUND_SHARES.to_string()
-            } else {
-                labels::QUANTITY.to_string()
-            },
-            row.quantity.clone(),
-        ),
-        DetailCell::plain(labels::TOTAL_ACQUISITION.to_string(), purchase_text),
-        market_cell,
-    ];
-    if is_fund {
-        let fund_annual_text = row
-            .fund_annual
-            .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-        right.push(DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-            fund_annual_text,
-        ));
-    }
-    if !is_fund {
-        let annual = row.dividend.as_ref().map_or_else(
-            || labels::FETCH_UNAVAILABLE.to_string(),
-            crate::features::asset_balance::holdings::format_dividend_annual,
-        );
-        right.push(DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-            annual,
-        ));
-    }
-    right.push(DetailCell::plain(
-        if is_fund {
-            labels::BASE_PRICE_AS_OF.to_string()
-        } else {
-            labels::STOCK_PRICE.to_string()
-        },
-        as_of,
-    ));
-    (left, right)
+    DetailCell::with_sub(
+        label.to_string(),
+        currency_or_missing(row.current_price),
+        day_text,
+        day_tone,
+    )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::is_row_dialog_key;
-
-    #[test]
-    fn dialog_key_accepts_enter_and_space() {
-        assert!(is_row_dialog_key("Enter"));
-        assert!(is_row_dialog_key(" "));
-        assert!(!is_row_dialog_key("Escape"));
-        assert!(!is_row_dialog_key("Tab"));
-        assert!(!is_row_dialog_key("a"));
-    }
+fn unified_market_cell(row: &UnifiedRow) -> DetailCell {
+    let label = labels::MARKET_VALUE.to_string();
+    let market_text = balance_format::format_row_valuation_amount(row.market);
+    let mut cell = match row.profit {
+        Some(_) => DetailCell::strong_sub(
+            label,
+            market_text,
+            balance_format::format_signed_row_valuation_amount(row.profit),
+            balance_format::valuation_tone(row.profit),
+        ),
+        None => DetailCell::plain(label, market_text),
+    };
+    cell.sub_rate = row
+        .rate
+        .map(|_| balance_format::format_signed_valuation_rate(row.rate, 1));
+    cell.sub_rate_tone = balance_format::rate_tone(row.rate);
+    cell
 }

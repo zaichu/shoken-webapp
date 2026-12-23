@@ -1,5 +1,6 @@
 use super::asset_columns;
 use super::day_change::{day_change_cell, pending_day_change_cell};
+use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -16,10 +17,6 @@ use crate::urls;
 use leptos::prelude::*;
 
 #[component]
-#[expect(
-    clippy::too_many_lines,
-    reason = "splitting the function is handled separately"
-)]
 pub fn FundHoldingsTable(
     views: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,
@@ -41,126 +38,14 @@ pub fn FundHoldingsTable(
                     {views
                         .into_iter()
                         .map(|view| {
-                            let pnl_text = balance_format::format_signed_row_valuation_amount(Some(
-                                view.profit_loss,
-                            ));
-                            let pnl_rate_text =
-                                balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-                            let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
-                            let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
-                            let href = view.id.as_ref().map(urls::fund_holding_href);
-                            let fund_name = view.name.clone();
-                            let shares_text = labels::fund_units_label(
-                                &format::format_number_value(view.shares),
-                            );
-                            let base_price_text = format::format_unit_price(
-                                view.base_price,
-                                base_price_decimals,
-                            );
-                            let open_view = view.clone();
-                            let key_view = view.clone();
                             view! {
-                                <tr
-                                    tabindex="0"
-                                    class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
-                                    data-testid="asset-table-row"
-                                    on:click=move |event| {
-                                        if asset_columns::row_inner_action(event.target()) {
-                                            return;
-                                        }
-                                        selected.set(Some(open_view.clone()));
-                                    }
-                                    on:keydown=move |event| {
-                                        if !asset_columns::is_row_dialog_key(&event.key()) {
-                                            return;
-                                        }
-                                        if asset_columns::row_inner_action(event.target()) {
-                                            return;
-                                        }
-                                        event.prevent_default();
-                                        selected.set(Some(key_view.clone()));
-                                    }
-                                >
-                                    <td
-                                        class="asset-name-cell asset-name-cell-narrow col-text"
-                                        title=view.name.clone()
-                                    >
-                                        <TableNameLink href=href name=view.name.clone() />
-                                    </td>
-                                    <td class="col-text">
-                                        <AccountBadge label=view.account.clone() />
-                                    </td>
-                                    <td class="col-text text-text-soft">
-                                        {view.course.clone().map_or_else(
-                                            || view! { <AssetMarker text=labels::FETCH_UNAVAILABLE.to_string() /> }.into_any(),
-                                            |course| view! { {course} }.into_any(),
-                                        )}
-                                    </td>
-                                    <td class="col-num text-text-soft">
-                                        <Amount kind=AmountKind::Plain text=shares_text />
-                                    </td>
-                                    <td class="col-num text-text-soft">
-                                        <Amount kind=AmountKind::Plain text=base_price_text />
-                                    </td>
-                                    <td
-                                        class="col-num"
-                                        title=view.day_change_title()
-                                    >
-                                        {if view.nav_pending() {
-                                            pending_day_change_cell().into_any()
-                                        } else {
-                                            day_change_cell(view.view_day_change(), None)
-                                                .into_any()
-                                        }}
-                                    </td>
-                                    <td class="col-num font-bold text-text-deep">
-                                        <Amount
-                                            kind=AmountKind::Plain
-                                            text=balance_format::format_row_valuation_amount(
-                                                Some(view.market_value),
-                                            )
-                                        />
-                                    </td>
-                                    <td class="col-num">
-                                        <PnlPair
-                                            amount=pnl_text
-                                            amount_tone=pnl_tone
-                                            rate=pnl_rate_text
-                                            rate_tone=rate_tone
-                                            bold=true
-                                            small_rate=true
-                                            rate_sizer=rate_sizer.clone()
-                                        />
-                                    </td>
-                                    <td class="col-num">
-                                        {move || {
-                                            let maps = dividends.get();
-                                            if !maps.responded {
-                                                return view! {
-                                                    <AssetMarker text=labels::unavailable_text(
-                                                        labels::UnavailableKind::Pending,
-                                                    )
-                                                        .to_string() />
-                                                }
-                                                    .into_any();
-                                            }
-                                            let text = crate::features::dividend_per_share::fund_distribution_for(
-                                                    &fund_name,
-                                                    &maps,
-                                                )
-                                                .map_or_else(
-                                                    || labels::MISSING.to_string(),
-                                                    format::format_currency,
-                                                );
-                                            view! {
-                                                <Amount kind=AmountKind::Plain text=text />
-                                            }
-                                                .into_any()
-                                        }}
-                                        <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
-                                        <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
-                                    </td>
-                                </tr>
+                                <FundHoldingRow
+                                    view=view
+                                    dividends=dividends
+                                    base_price_decimals=base_price_decimals
+                                    rate_sizer=rate_sizer.clone()
+                                    selected=selected
+                                />
                             }
                         })
                         .collect_view()}
@@ -185,6 +70,107 @@ pub fn FundHoldingsTable(
                 })
             }}
         </div>
+    }
+}
+
+#[component]
+fn FundHoldingRow(
+    view: FundView,
+    dividends: RwSignal<DividendMaps>,
+    base_price_decimals: u32,
+    rate_sizer: String,
+    selected: RwSignal<Option<FundView>>,
+) -> impl IntoView {
+    let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
+    let pnl_rate_text = balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
+    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
+    let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
+    let href = view.id.as_ref().map(urls::fund_holding_href);
+    let fund_name = view.name.clone();
+    let shares_text = labels::fund_units_label(&format::format_number_value(view.shares));
+    let base_price_text = format::format_unit_price(view.base_price, base_price_decimals);
+    let open_view = view.clone();
+    view! {
+        <DetailRow on_open=move || selected.set(Some(open_view.clone()))>
+            <td
+                class="asset-name-cell asset-name-cell-narrow col-text"
+                title=view.name.clone()
+            >
+                <TableNameLink href=href name=view.name.clone() />
+            </td>
+            <td class="col-text">
+                <AccountBadge label=view.account.clone() />
+            </td>
+            <td class="col-text text-text-soft">
+                {view.course.clone().map_or_else(
+                    || view! { <AssetMarker text=labels::FETCH_UNAVAILABLE.to_string() /> }.into_any(),
+                    |course| view! { {course} }.into_any(),
+                )}
+            </td>
+            <td class="col-num text-text-soft">
+                <Amount kind=AmountKind::Plain text=shares_text />
+            </td>
+            <td class="col-num text-text-soft">
+                <Amount kind=AmountKind::Plain text=base_price_text />
+            </td>
+            <td
+                class="col-num"
+                title=view.day_change_title()
+            >
+                {if view.nav_pending() {
+                    pending_day_change_cell().into_any()
+                } else {
+                    day_change_cell(view.view_day_change(), None)
+                        .into_any()
+                }}
+            </td>
+            <td class="col-num font-bold text-text-deep">
+                <Amount
+                    kind=AmountKind::Plain
+                    text=balance_format::format_row_valuation_amount(
+                        Some(view.market_value),
+                    )
+                />
+            </td>
+            <td class="col-num">
+                <PnlPair
+                    amount=pnl_text
+                    amount_tone=pnl_tone
+                    rate=pnl_rate_text
+                    rate_tone=rate_tone
+                    bold=true
+                    small_rate=true
+                    rate_sizer=rate_sizer
+                />
+            </td>
+            <td class="col-num">
+                {move || {
+                    let maps = dividends.get();
+                    if !maps.responded {
+                        return view! {
+                            <AssetMarker text=labels::unavailable_text(
+                                labels::UnavailableKind::Pending,
+                            )
+                                .to_string() />
+                        }
+                            .into_any();
+                    }
+                    let text = crate::features::dividend_per_share::fund_distribution_for(
+                            &fund_name,
+                            &maps,
+                        )
+                        .map_or_else(
+                            || labels::MISSING.to_string(),
+                            format::format_currency,
+                        );
+                    view! {
+                        <Amount kind=AmountKind::Plain text=text />
+                    }
+                        .into_any()
+                }}
+                {detail_row::detail_mark()}
+            </td>
+        </DetailRow>
     }
 }
 

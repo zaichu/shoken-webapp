@@ -4,6 +4,7 @@ mod asset_columns;
 mod asset_table;
 mod composition_page;
 mod day_change;
+mod detail_row;
 mod fund_detail_page;
 mod fund_tab;
 mod fund_table;
