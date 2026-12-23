@@ -343,8 +343,15 @@ mod tests {
             let (filtered_values, _) = summary::stock_summary_values(&views[..1], None, &maps);
             assert_ne!(full_values.market, filtered_values.market);
             assert_eq!(filtered_values.market, Some(100.0 * 100.0));
-            let purchase: f64 = views[..1].iter().map(|view| view.purchase).sum();
-            assert_eq!(purchase, 10000.0);
+            assert_eq!(full_values.purchase, 50000.0);
+            assert_eq!(filtered_values.purchase, 10000.0);
+            let fallback = crate::api::dto::AssetBalanceSummary {
+                total_purchase_amount: rust_decimal_macros::dec!(77777),
+                ..Default::default()
+            };
+            let (fallback_values, _) =
+                summary::stock_summary_values(&views, Some(&fallback), &maps);
+            assert_eq!(fallback_values.purchase, 77777.0);
         });
     }
 
