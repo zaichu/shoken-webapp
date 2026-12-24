@@ -1,5 +1,5 @@
 use crate::api::{ApiClient, ApiError};
-use crate::session;
+use crate::session::{self, cross_tab};
 use gloo_timers::future::TimeoutFuture;
 use std::cell::Cell;
 
@@ -20,7 +20,7 @@ const fn is_finished(result: &Result<(), ApiError>) -> bool {
 
 trait FlagStore {
     fn is_set(&self) -> bool;
-    fn set(&self);
+    fn set(&self) -> bool;
     fn clear(&self);
 }
 
@@ -34,10 +34,8 @@ impl FlagStore for LocalStore {
             .is_some()
     }
 
-    fn set(&self) {
-        if let Some(storage) = session::local_storage() {
-            let _ = storage.set_item(STORAGE_KEY, "1");
-        }
+    fn set(&self) -> bool {
+        session::local_storage().is_some_and(|storage| storage.set_item(STORAGE_KEY, "1").is_ok())
     }
 
     fn clear(&self) {
@@ -51,8 +49,8 @@ fn is_pending_in(store: &impl FlagStore) -> bool {
     store.is_set()
 }
 
-fn mark_in(store: &impl FlagStore) {
-    store.set();
+fn mark_in(store: &impl FlagStore) -> bool {
+    store.set()
 }
 
 fn clear_in(store: &impl FlagStore) {
@@ -63,8 +61,8 @@ pub fn is_pending() -> bool {
     is_pending_in(&LocalStore)
 }
 
-pub fn mark() {
-    mark_in(&LocalStore);
+pub fn mark() -> bool {
+    mark_in(&LocalStore)
 }
 
 fn clear() {
@@ -84,28 +82,31 @@ pub async fn finish_before_login() {
     }
 }
 
-pub async fn send() {
-    let client = ApiClient::default_client().with_max_retries(0);
-    if is_finished(&client.delete_empty("/api/v1/session").await) {
-        clear();
-        return;
-    }
-    if RETRY_RUNNING.with(|running| running.replace(true)) {
+async fn send_once(recorded: bool) {
+    cross_tab::with_session_lock(async move {
+        // 保存できなかった初回だけは保留フラグなしでも送る。
+        if recorded && !is_pending() {
+            return;
+        }
+        let client = ApiClient::default_client().with_max_retries(0);
+        if is_finished(&client.delete_empty("/api/v1/session").await) {
+            clear();
+        }
+    })
+    .await;
+}
+
+pub async fn send(recorded: bool) {
+    send_once(recorded).await;
+    if !is_pending() || RETRY_RUNNING.with(|running| running.replace(true)) {
         return;
     }
     leptos::task::spawn_local(async move {
         let mut attempt = 0;
         while is_pending() {
             TimeoutFuture::new(retry_delay_ms(attempt)).await;
-            // 待機中に login 側で再送・解除済みなら、新しいセッションを消し得る余計な DELETE を撃たない
-            if !is_pending() {
-                break;
-            }
-            if is_finished(&client.delete_empty("/api/v1/session").await) {
-                clear();
-            } else {
-                attempt += 1;
-            }
+            send_once(true).await;
+            attempt += 1;
         }
         RETRY_RUNNING.with(|running| running.set(false));
     });

@@ -10,8 +10,9 @@ impl FlagStore for MemoryStore {
     fn is_set(&self) -> bool {
         self.value.borrow().is_some()
     }
-    fn set(&self) {
+    fn set(&self) -> bool {
         *self.value.borrow_mut() = Some("1".to_string());
+        true
     }
     fn clear(&self) {
         *self.value.borrow_mut() = None;
@@ -24,7 +25,9 @@ impl FlagStore for BrokenStore {
     fn is_set(&self) -> bool {
         false
     }
-    fn set(&self) {}
+    fn set(&self) -> bool {
+        false
+    }
     fn clear(&self) {}
 }
 
@@ -32,7 +35,7 @@ impl FlagStore for BrokenStore {
 fn pending_flag_roundtrip() {
     let store = MemoryStore::default();
     assert!(!is_pending_in(&store));
-    mark_in(&store);
+    assert!(super::mark_in(&store));
     assert!(is_pending_in(&store));
     clear_in(&store);
     assert!(!is_pending_in(&store));
@@ -41,7 +44,7 @@ fn pending_flag_roundtrip() {
 #[test]
 fn unavailable_storage_never_pending_and_never_panics() {
     let store = BrokenStore;
-    mark_in(&store);
+    assert!(!super::mark_in(&store));
     assert!(!is_pending_in(&store));
     clear_in(&store);
     assert!(!is_pending_in(&store));
