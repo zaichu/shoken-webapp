@@ -25,12 +25,11 @@ if (!options.from || !options.dir || !options.commit || !options.date) {
   throw new Error('--from --dir --commit --date は必須です');
 }
 
-const url = (path) => path.split('/').map(encodeURIComponent).join('/');
-const image = (path, width) => `<a href="${url(path)}"><img src="${url(path)}" width="${width}"></a>`;
+const url = (path) => encodeURI(path).replaceAll('(', '%28').replaceAll(')', '%29');
+const image = (name) => `<a href="${url(name)}"><img src="${url(name)}" width="400"></a>`;
 
 function placeScreen(screen) {
   const folder = screen.label.split('・').join('/');
-  const placed = new Set();
   const sections = [];
   for (const [width, size] of Object.entries(SIZE_NAMES)) {
     const viewport = VIEWPORTS.find((item) => item.width === Number(width));
@@ -44,44 +43,30 @@ function placeScreen(screen) {
         const name = `${size}-${THEME_NAMES[theme]}${state}.png`;
         mkdirSync(join(options.dir, folder), { recursive: true });
         copyFileSync(source, join(options.dir, folder, name));
-        placed.add(name);
-        cells.push(image(name, 400));
+        cells.push(image(name));
       }
       if (cells.length) {
         sections.push(`## ${size}${state.replace('-', '・')}`, '', cells.join(' '), '');
       }
     }
   }
-  if (placed.size) {
-    writeFileSync(join(options.dir, folder, 'README.md'), [`# ${screen.label}`, '', ...sections].join('\n'));
+  if (!sections.length) {
+    return null;
   }
-  return { folder, placed };
+  writeFileSync(join(options.dir, folder, 'README.md'), [`# ${screen.label}`, '', ...sections].join('\n'));
+  return folder;
 }
 
 rmSync(options.dir, { recursive: true, force: true });
 mkdirSync(options.dir, { recursive: true });
 
-const lines = [
-  '# 最新の画面',
-  '',
-  '画面名を押すと、その画面のすべての画像が見られます。データはすべて架空です。',
-  '',
-];
-let group = '';
+const lines = ['# 最新の画面', ''];
 for (const screen of SCREENS) {
-  const { folder, placed } = placeScreen(screen);
-  if (!placed.size) {
-    continue;
+  const folder = placeScreen(screen);
+  if (folder) {
+    lines.push(`- [${screen.label}](${url(folder)})`);
   }
-  const name = screen.label.split('・')[0];
-  if (name !== group) {
-    group = name;
-    lines.push(`## ${group}`, '');
-  }
-  lines.push(`### <a href="${url(folder)}">${screen.label}</a>`, '');
-  const thumbnails = [['スマホ-ライト.png', 160], ['PC-ライト.png', 480]].filter(([file]) => placed.has(file));
-  lines.push(thumbnails.map(([file, width]) => image(`${folder}/${file}`, width)).join(' '), '');
 }
-lines.push(`撮影: ${options.date} / main ${options.commit}`, '');
+lines.push('', `撮影: ${options.date} / main ${options.commit}`, '');
 writeFileSync(join(options.dir, 'README.md'), lines.join('\n'));
 console.log(`画面ごとのフォルダに並べました: ${options.dir}`);

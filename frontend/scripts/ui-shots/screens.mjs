@@ -95,32 +95,6 @@ const RECEIPT_TAB = {
 
 export const SCREENS = [
   {
-    key: 'admin-logins',
-    label: 'ログイン一覧(管理者)',
-    path: '/admin/logins',
-    ready: ['[data-testid="admin-login-table"] tbody tr', '[data-testid="admin-login-list"] li'],
-    admin: true,
-    scroll: true,
-  },
-  {
-    key: 'admin-logins-empty',
-    label: 'ログイン一覧(管理者)・検索0件',
-    path: '/admin/logins',
-    loaded: ['[data-testid="admin-login-table"] tbody tr', '[data-testid="admin-login-list"] li'],
-    ready: ['[data-testid="empty-state"]'],
-    admin: true,
-    prepare: async (page) => {
-      const pcSearch = page.getByRole('searchbox', { name: 'メール・場所で検索' });
-      if (await pcSearch.count()) {
-        await pcSearch.fill('no-matching-login');
-      } else {
-        await page.getByTestId('admin-login-search-entry').click();
-        await page.getByTestId('admin-login-search-input').fill('no-matching-login');
-        await page.getByTestId('search-dialog-search').click();
-      }
-    },
-  },
-  {
     key: 'home',
     label: 'ホーム',
     path: '/',
@@ -304,6 +278,32 @@ export const SCREENS = [
     ready: ['h1'],
     // ログアウト状態は session が 401 のとき
     anonymous: true,
+  },
+  {
+    key: 'admin-logins',
+    label: 'ログイン一覧(管理者)',
+    path: '/admin/logins',
+    ready: ['[data-testid="admin-login-table"] tbody tr', '[data-testid="admin-login-list"] li'],
+    admin: true,
+    scroll: true,
+  },
+  {
+    key: 'admin-logins-empty',
+    label: 'ログイン一覧(管理者)・検索0件',
+    path: '/admin/logins',
+    loaded: ['[data-testid="admin-login-table"] tbody tr', '[data-testid="admin-login-list"] li'],
+    ready: ['[data-testid="empty-state"]'],
+    admin: true,
+    prepare: async (page) => {
+      const pcSearch = page.getByRole('searchbox', { name: 'メール・場所で検索' });
+      if (await pcSearch.count()) {
+        await pcSearch.fill('no-matching-login');
+      } else {
+        await page.getByTestId('admin-login-search-entry').click();
+        await page.getByTestId('admin-login-search-input').fill('no-matching-login');
+        await page.getByTestId('search-dialog-search').click();
+      }
+    },
   },
 ];
 

@@ -4,7 +4,7 @@
 
 - `latest/` … 全画面の最新(390・1280・1920 × ライト・ダーク、表・一覧は PC のスクロール後つき)。
   画面ごとのフォルダに分ける(例: `latest/資産管理/国内株式/PC-ダーク.png`)。
-  `latest/README.md` と各フォルダの README を開くと画像が並んで見える。Muse に見せて横断レビューをもらうときの正本。
+  フォルダを開くと README に画像が並び、`latest/README.md` が画面の一覧になる。Muse に見せて横断レビューをもらうときの正本。
 - `pr<番号>/before・after` … PR の確認用。PR が開いている間だけ置き、マージや close で消す。
 
 データはすべて架空のモック(`frontend/scripts/ui-shots/data.mjs`)。本番の接続情報・実保有データには触らない。

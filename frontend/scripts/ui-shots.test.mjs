@@ -49,9 +49,10 @@ test('最新画像を画面ごとのフォルダへ並べ、撮った画像だ�
   assert.deepEqual(readdirSync(folder).sort(), ['README.md', ...images].sort());
   assert.equal(readFileSync(join(folder, 'スマホ-ライト.png'), 'utf8'), 'asset-stock-390x844-light.png');
 
-  const shown = (path) => [...readFileSync(path, 'utf8').matchAll(/src="([^"]+)"/g)].map((match) => decodeURIComponent(match[1]));
-  assert.deepEqual(shown(join(folder, 'README.md')).sort(), images.sort());
-  assert.deepEqual(shown(join(dir, 'README.md')).sort(), ['ホーム/PC-ライト.png', '資産管理/国内株式/スマホ-ライト.png'].sort());
+  const links = (path, pattern) =>
+    [...readFileSync(path, 'utf8').matchAll(pattern)].map((match) => decodeURIComponent(match[1]));
+  assert.deepEqual(links(join(folder, 'README.md'), /src="([^"]+)"/g).sort(), images.sort());
+  assert.deepEqual(links(join(dir, 'README.md'), /\]\(([^)]+)\)/g), ['ホーム', '資産管理/国内株式']);
 });
 
 test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
