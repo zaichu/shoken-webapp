@@ -11,6 +11,8 @@ use wasm_bindgen::{JsCast, JsValue};
 const CHANNEL_NAME: &str = "shoken_session";
 const LOGOUT_MESSAGE: &str = "logout";
 const LOGOUT_NOTIFY_KEY: &str = "logout_at";
+const LOGIN_PREFIX: &str = "login:";
+const LOGIN_NOTIFY_KEY: &str = "shoken_login";
 pub const ACTIVITY_KEY: &str = "last_activity_at";
 
 // 最終操作時刻の書き込みを間引く幅。取りこぼしは発火時の共有時刻確認で吸収する
@@ -43,17 +45,46 @@ pub fn notify_logout() {
     }
 }
 
+pub fn notify_login(user_id: &str) {
+    if let Some(channel) = broadcast_channel() {
+        let _ = channel.post_message(&JsValue::from_str(&format!("{LOGIN_PREFIX}{user_id}")));
+    } else if let Some(storage) = session::local_storage() {
+        let _ = storage.set_item(LOGIN_NOTIFY_KEY, user_id);
+        let _ = storage.remove_item(LOGIN_NOTIFY_KEY);
+    }
+}
+
+fn on_login(session: SessionStore, user_id: &str) {
+    if user_id.is_empty()
+        || session
+            .user
+            .with_untracked(|user| user.as_ref().is_some_and(|user| user.id == user_id))
+    {
+        return;
+    }
+    session.loaded.set(false);
+    session.mark_unauthenticated();
+    leptos::task::spawn_local(async move {
+        session.refresh(false).await;
+    });
+}
+
 thread_local! {
     // 通知の購読はアプリの生存期間中ずっと有効にするため、ドロップされない場所に保持する
     static KEEP_ALIVE: RefCell<Vec<Box<dyn std::any::Any>>> = const { RefCell::new(Vec::new()) };
 }
 
-pub fn watch_logout_notifications(session: SessionStore) {
+pub fn watch_notifications(session: SessionStore) {
     if let Some(channel) = broadcast_channel() {
         let onmessage = Closure::wrap(Box::new(move |event: web_sys::MessageEvent| {
-            if event.data().as_string().as_deref() == Some(LOGOUT_MESSAGE) {
+            let Some(message) = event.data().as_string() else {
+                return;
+            };
+            if message == LOGOUT_MESSAGE {
                 session.mark_unauthenticated();
                 session.loaded.set(true);
+            } else if let Some(user_id) = message.strip_prefix(LOGIN_PREFIX) {
+                self::on_login(session, user_id);
             }
         }) as Box<dyn FnMut(_)>);
         channel.set_onmessage(Some(onmessage.as_ref().unchecked_ref()));
@@ -62,12 +93,19 @@ pub fn watch_logout_notifications(session: SessionStore) {
                 .push(Box::new((channel, onmessage)) as Box<dyn std::any::Any>);
         });
     } else {
-        let handle = window_event_listener(ev::storage, move |event| {
-            if event.key().as_deref() == Some(LOGOUT_NOTIFY_KEY) {
-                session.mark_unauthenticated();
-                session.loaded.set(true);
-            }
-        });
+        let handle =
+            window_event_listener(ev::storage, move |event| match event.key().as_deref() {
+                Some(LOGOUT_NOTIFY_KEY) => {
+                    session.mark_unauthenticated();
+                    session.loaded.set(true);
+                }
+                Some(LOGIN_NOTIFY_KEY) => {
+                    if let Some(user_id) = event.new_value() {
+                        self::on_login(session, &user_id);
+                    }
+                }
+                _ => {}
+            });
         on_cleanup(move || handle.remove());
     }
 }

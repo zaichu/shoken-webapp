@@ -124,7 +124,10 @@ impl SessionStore {
     }
 
     pub async fn check(&self) {
-        // 送信前に採った時点からログアウトが起きていれば、遅れて届いた応答で復活させない
+        self.refresh(true).await;
+    }
+
+    async fn refresh(&self, notify_login: bool) {
         let epoch = self.logout_epoch.get_untracked();
         let client = ApiClient::auth_client();
         // プローブの結果は起動時の1回だけ使う。4xx の確定した拒否以外は撃ち直す
@@ -149,12 +152,19 @@ impl SessionStore {
             ),
             Err(error) => (None, Some(error)),
         };
+        let pending = pending_logout::is_pending();
         batch(|| {
-            if self.check_result_applies(epoch, pending_logout::is_pending()) {
+            if self.check_result_applies(epoch, pending) {
+                if notify_login && let Some(response) = &response {
+                    cross_tab::notify_login(&response.user.id);
+                }
                 self.apply_fetched(response, error);
-            } else {
+            } else if pending {
                 self.set_user(None);
                 self.connection_error.set(None);
+            } else {
+                // 別タブの通知で取り直したセッションを古い応答で消さない
+                return;
             }
             self.loaded.set(true);
         });
@@ -267,7 +277,7 @@ pub fn provide_session(idle_minutes: RwSignal<u32>) -> SessionStore {
     let session = SessionStore::new();
     provide_context(session);
     idle::watch_idle_logout(session, idle_minutes);
-    cross_tab::watch_logout_notifications(session);
+    cross_tab::watch_notifications(session);
     let startup = session;
     leptos::task::spawn_local(async move {
         // 保留中はセッション確認を行わず、先にログアウトを完了させる
