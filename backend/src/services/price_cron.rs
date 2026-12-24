@@ -19,7 +19,8 @@ pub fn json_decimal(v: Option<&serde_json::Value>) -> Option<Decimal> {
 }
 
 pub fn f64_price(v: f64) -> Option<Decimal> {
-    Decimal::from_f64_retain(v).map(|d| d.round_dp(2).normalize())
+    let price = Decimal::from_f64_retain(v)?.round_dp(2).normalize();
+    (price > Decimal::ZERO).then_some(price)
 }
 
 pub fn check_nav_change(

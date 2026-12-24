@@ -104,21 +104,19 @@ pub fn parse_chart_close(body: &str, max_as_of: Date) -> Result<ClosePrice, ApiE
             .map(|t| (t + time::Duration::hours(9)).date())
     };
     // 場中の暫定値は max_as_of より後の日付なのでここで弾かれる
-    let bars: Vec<(Date, f64)> = timestamps
+    let mut bars = timestamps
         .iter()
-        .zip(closes.iter())
-        .filter_map(|(ts, close)| Some((bar_date(*ts)?, (*close)?)))
-        .filter(|(as_of, _)| *as_of <= max_as_of)
-        .collect();
-    let (as_of, close) = bars.last().ok_or_else(no_data)?;
+        .zip(closes)
+        .rev()
+        .filter_map(|(&ts, &close)| Some((bar_date(ts)?, close)))
+        .filter(|(as_of, _)| *as_of <= max_as_of);
+    let (as_of, close) = bars
+        .find_map(|(date, close)| Some((date, close?)))
+        .ok_or_else(no_data)?;
     Ok(ClosePrice {
-        close: price_cron::f64_price(*close).ok_or_else(no_data)?,
-        as_of: *as_of,
-        prev_close: bars
-            .iter()
-            .rev()
-            .nth(1)
-            .and_then(|(_, c)| price_cron::f64_price(*c)),
+        close: price_cron::f64_price(close).ok_or_else(no_data)?,
+        as_of,
+        prev_close: bars.next().and_then(|(_, c)| price_cron::f64_price(c?)),
     })
 }
 
@@ -388,6 +386,28 @@ mod tests {
             Date::from_calendar_date(2024, time::Month::try_from(1).unwrap(), 17).unwrap()
         );
         assert_eq!(price.prev_close, Some(dec!(3000.0)));
+    }
+
+    #[test]
+    fn test_parse_chart_close_rejects_non_positive_latest_price() {
+        for close in [0.0, -1.0, 0.001] {
+            let body = chart_body(&[(T20240116, Some(105.0)), (T20240117, Some(close))]);
+            assert!(super::parse_chart_close(&body, MAX).is_err(), "{close}");
+        }
+    }
+
+    #[test]
+    fn test_parse_chart_close_does_not_bridge_missing_previous_close() {
+        for previous in [None, Some(0.0), Some(-1.0), Some(0.001)] {
+            let body = chart_body(&[
+                (T20240116, Some(100.0)),
+                (T20240117, previous),
+                (T20240118, Some(110.0)),
+            ]);
+            let price = super::parse_chart_close(&body, MAX).expect("parse");
+            assert_eq!(price.close, dec!(110));
+            assert_eq!(price.prev_close, None, "{previous:?}");
+        }
     }
 
     #[test]
