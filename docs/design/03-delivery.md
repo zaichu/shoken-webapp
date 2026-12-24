@@ -36,9 +36,9 @@ flowchart TB
 
 根拠:
 
-- [.github/workflows/frontend.yml:3](../../.github/workflows/frontend.yml#L3)、[同:18](../../.github/workflows/frontend.yml#L18)、[同:50](../../.github/workflows/frontend.yml#L50): 起動条件・変更検出・ビルドの条件と検証内容。
-- [.github/workflows/frontend.yml:129](../../.github/workflows/frontend.yml#L129)、[同:150](../../.github/workflows/frontend.yml#L150)、[同:202](../../.github/workflows/frontend.yml#L202): 2種類の成果物、3分割E2E、配信設定E2E。
-- [.github/workflows/frontend.yml:250](../../.github/workflows/frontend.yml#L250)、[同:281](../../.github/workflows/frontend.yml#L281): 成否集約とmainからの `use_prebuilt_dist: true` 呼出。
+- [.github/workflows/frontend.yml:3](../../.github/workflows/frontend.yml#L3)、[同:18](../../.github/workflows/frontend.yml#L18)、[同:104](../../.github/workflows/frontend.yml#L104): 起動条件・変更検出・ビルドの条件。検証は `check` ジョブでビルドと並行する。
+- [.github/workflows/frontend.yml:161](../../.github/workflows/frontend.yml#L161)、[同:182](../../.github/workflows/frontend.yml#L182)、[同:234](../../.github/workflows/frontend.yml#L234): 2種類の成果物、3分割E2E、配信設定E2E。
+- [.github/workflows/frontend.yml:282](../../.github/workflows/frontend.yml#L282)、[同:315](../../.github/workflows/frontend.yml#L315): 成否集約とmainからの `use_prebuilt_dist: true` 呼出。
 - [.github/workflows/deploy-cloudflare-pages.yml:3](../../.github/workflows/deploy-cloudflare-pages.yml#L3)、[同:58](../../.github/workflows/deploy-cloudflare-pages.yml#L58)、[同:136](../../.github/workflows/deploy-cloudflare-pages.yml#L136): PRの独立経路と成果物選択。
 - [.github/workflows/deploy-cloudflare-pages.yml:150](../../.github/workflows/deploy-cloudflare-pages.yml#L150)、[同:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190)、[同:218](../../.github/workflows/deploy-cloudflare-pages.yml#L218): 配信先判定・配信・URL投稿。
 

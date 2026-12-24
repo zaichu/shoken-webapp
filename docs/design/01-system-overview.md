@@ -48,7 +48,7 @@ flowchart LR
 - [backend/src/worker_entry.rs:123](../../backend/src/worker_entry.rs#L123)、[backend/src/db.rs:454](../../backend/src/db.rs#L454)、[同:472](../../backend/src/db.rs#L472): Hyperdriveから接続を作り、PostgreSQLの通信を行う。
 - [backend/src/services/jquants.rs:13](../../backend/src/services/jquants.rs#L13)、[backend/src/services/jquants/client_worker.rs:9](../../backend/src/services/jquants/client_worker.rs#L9)、[同:36](../../backend/src/services/jquants/client_worker.rs#L36): 決算・銘柄一覧の取得。
 - [backend/src/services/stock_price.rs:144](../../backend/src/services/stock_price.rs#L144)、[backend/src/services/fund_price.rs:159](../../backend/src/services/fund_price.rs#L159): 株価・基準価額のHTTP取得。
-- [.github/workflows/frontend.yml:109](../../.github/workflows/frontend.yml#L109)、[.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190): 画面のビルドとPagesへの配置。
+- [.github/workflows/frontend.yml:141](../../.github/workflows/frontend.yml#L141)、[.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190): 画面のビルドとPagesへの配置。
 
 図のDB名をPostgreSQLまでに留めたのは、接続コードが提供会社を固定していないため。本番の配置先がSupabaseであるという記録は [docs/architecture.md:36](../architecture.md#L36) と [.github/workflows/db-backup.yml:3](../../.github/workflows/db-backup.yml#L3) にあるが、接続先の実値は調査・転載していない。
 拡張機能から証券サイトへCSVを取りに行く内部処理はこのリポジトリにないため、図は受け渡しの境界までとする。
