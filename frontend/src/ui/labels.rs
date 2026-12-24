@@ -76,7 +76,7 @@ pub const SECURITY_AND_FUND: &str = "銘柄・ファンド";
 pub const DOMESTIC_STOCK: &str = "国内株式";
 /// 構成比(資産管理の内訳画面)
 pub const COMPOSITION: &str = "構成比";
-/// 構成比画面への入口(資産管理の一覧見出しの右)
+/// 構成比画面への入口(資産管理の一覧見出しの右・ホームの資産の内訳)
 pub const COMPOSITION_VIEW_LINK: &str = "構成比を見る";
 /// 構成比の区分切り替え: 銘柄別
 pub const COMPOSITION_GROUP_HOLDING: &str = "銘柄別";
@@ -907,8 +907,6 @@ pub const HOME_RECEIPTS_VIEW_LINK: &str = "取引明細で見る";
 pub const HOME_RECENT_DIVIDENDS: &str = "最近の配当入金";
 /// ホーム: カードの右に出すすべてへのリンク名
 pub const HOME_SEE_ALL: &str = "すべて見る";
-/// ホーム: CSV取り込みへの導線のリンク名
-pub const HOME_CSV_IMPORT_LINK: &str = "CSVファイルの取り込み";
 /// ホーム: 損益ランキングの見出し
 pub const HOME_PNL_TITLE: &str = "評価損益の大きい銘柄";
 /// ホーム: 内訳カードの見出し
