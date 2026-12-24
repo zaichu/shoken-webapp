@@ -312,6 +312,7 @@ if [ "$SIDE" = "latest" ]; then
   NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
   TARGET_DIR="$SHOTS_DIR/latest"
+  git -C "$SHOTS_DIR" rm -rq --ignore-unmatch latest
   node "$FRONTEND_DIR/scripts/ui-shots/latest-folders.mjs" \
     --from "$SHOT_DIR" --dir "$TARGET_DIR" --commit "$MAIN_SHA" --date "$NOW"
 

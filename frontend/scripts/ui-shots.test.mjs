@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -29,44 +29,41 @@ test('latest の公開時だけ画面・幅の指定を拒否する', (t) => {
   }
 });
 
-test('最新画像を画面ごとのフォルダへ並べ、撮った画像だけを README に出す', (t) => {
+test('最新画像を画面ごとのフォルダへ並べ、1枚でも欠けていれば失敗する', (t) => {
   const from = fixture(t);
   const dir = join(fixture(t), 'latest');
-  for (const file of [
-    'asset-stock-390x844-light.png',
-    'asset-stock-1280x800-dark.png',
-    'asset-stock-1280x800-dark-scrolled.png',
-    'home-1280x800-light.png',
-  ]) writeFileSync(join(from, file), file);
-  mkdirSync(join(dir, '前回だけの画面'), { recursive: true });
-  execFileSync(process.execPath, [
+  const run = () => spawnSync(process.execPath, [
     'ui-shots/latest-folders.mjs', '--from', from, '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
-  ], { cwd: import.meta.dirname });
+  ], { cwd: import.meta.dirname }).status;
+  for (const screen of screens.SCREENS) {
+    for (const viewport of screens.VIEWPORTS.filter((item) => screens.shouldShoot(screen, item))) {
+      for (const theme of screens.THEMES) {
+        const name = `${screen.key}-${viewport.width}x${viewport.height}-${theme}`;
+        writeFileSync(join(from, `${name}.png`), name);
+        if (screens.shouldScroll(screen, viewport)) writeFileSync(join(from, `${name}-scrolled.png`), name);
+      }
+    }
+  }
+  assert.equal(run(), 0);
 
-  assert.deepEqual(readdirSync(dir).sort(), ['README.md', 'ホーム', '資産管理'].sort());
   const folder = join(dir, '資産管理', '国内株式');
-  const images = ['PC-ダーク-スクロール後.png', 'PC-ダーク.png', 'スマホ-ライト.png'];
-  assert.deepEqual(readdirSync(folder).sort(), ['README.md', ...images].sort());
-  assert.equal(readFileSync(join(folder, 'スマホ-ライト.png'), 'utf8'), 'asset-stock-390x844-light.png');
+  const images = ['スマホ', 'PC', '大画面', 'PC-スクロール後', '大画面-スクロール後'].flatMap((size) => {
+    const [width, state = ''] = size.split(/(?=-)/);
+    return [`${width}-ライト${state}.png`, `${width}-ダーク${state}.png`];
+  });
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith('.png')).sort(), images.sort());
+  assert.equal(readFileSync(join(folder, 'スマホ-ライト.png'), 'utf8'), 'asset-stock-390x844-light');
 
   const links = (path, pattern) =>
     [...readFileSync(path, 'utf8').matchAll(pattern)].map((match) => decodeURIComponent(match[1]));
   assert.deepEqual(links(join(folder, 'README.md'), /src="([^"]+)"/g).sort(), images.sort());
-  assert.deepEqual(links(join(dir, 'README.md'), /\]\(([^)]+)\)/g), ['ホーム', '資産管理/国内株式']);
-});
+  assert.deepEqual(
+    links(join(dir, 'README.md'), /\]\(([^)]+)\)/g),
+    screens.SCREENS.map((screen) => screen.label.replaceAll('・', '/')),
+  );
 
-test('並べる画像がなければ、今の latest を残して失敗する', (t) => {
-  const from = fixture(t);
-  const dir = fixture(t);
-  writeFileSync(join(from, 'home-1024x768-light.png'), '');
-  writeFileSync(join(dir, '今の画像.png'), '');
-  for (const source of [from, join(from, 'ない')]) {
-    const { status } = spawnSync(process.execPath, [
-      'ui-shots/latest-folders.mjs', '--from', source, '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
-    ], { cwd: import.meta.dirname });
-    assert.notEqual(status, 0);
-    assert.deepEqual(readdirSync(dir), ['今の画像.png']);
-  }
+  rmSync(join(from, 'home-1280x800-light.png'));
+  assert.notEqual(run(), 0);
 });
 
 test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
