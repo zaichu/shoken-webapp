@@ -168,7 +168,12 @@ test('保有銘柄の追加後は遅れて届いた旧銘柄分だけの予想�
   await page.route('**/api/v1/dividends**', (route) => {
     const date = new URL(route.request().url()).searchParams.get('date_to');
     if (!date) return route.fallback();
-    const fund = { ...dividend('fund', date, 800, '架空ファンド'), product: '投資信託', security_code: '' };
+    const fund = {
+      ...dividend('fund', date, 800, FUNDS[0].fund_name),
+      product: '投資信託',
+      account: FUNDS[0].account,
+      security_code: '',
+    };
     return route.fulfill(json(paginated([fund])));
   });
   await revisit();
