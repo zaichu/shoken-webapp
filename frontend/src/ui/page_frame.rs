@@ -3,6 +3,7 @@ use crate::ui::header_scroll;
 use crate::ui::labels;
 use crate::ui::site;
 use crate::ui::site::{AccountMenu, NavLink};
+use crate::urls;
 use leptos::prelude::*;
 
 /// PC 用ヘッダー: ロゴ・グローバルナビ・アカウントメニュー。
@@ -48,12 +49,22 @@ fn PcHeader() -> impl IntoView {
     }
 }
 
+/// 来た画面が分からないときの戻り先。取引明細の下にあった CSV管理の旧 URL は取引明細へ戻す
+fn default_back(url: &str) -> (String, &'static str) {
+    if url.starts_with("/receipts")
+        || urls::tab_query_value(url, "from").as_deref() == Some("receipts")
+    {
+        ("/receipts".to_string(), labels::RECEIPTS_TITLE)
+    } else {
+        ("/assetbalance".to_string(), labels::ASSET_BALANCE_TITLE)
+    }
+}
+
 #[component]
 fn BackLink() -> impl IntoView {
     let origin = app::back_origin();
     let from_history = origin.is_some();
-    let (href, title) =
-        origin.unwrap_or_else(|| ("/assetbalance".to_string(), labels::ASSET_BALANCE_TITLE));
+    let (href, title) = origin.unwrap_or_else(|| self::default_back(&app::current_location()));
     view! {
         <div class="page-gutter">
             <a class="page-back-link" href=href data-history-back=from_history.then_some("")>
@@ -126,5 +137,22 @@ pub fn PageFrame(
                 view! { <div class="page-gutter flex flex-1 flex-col py-4">{body}</div> }.into_any()
             }}
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn unknown_origin_goes_back_to_the_list_that_owns_the_url() {
+        for url in [
+            "/receipts/csv",
+            "/receipts/csv/delete",
+            "/csv?from=receipts",
+        ] {
+            assert_eq!(super::default_back(url).0, "/receipts", "{url}");
+        }
+        for url in ["/csv", "/assetbalance/csv", "/assetbalance/composition"] {
+            assert_eq!(super::default_back(url).0, "/assetbalance", "{url}");
+        }
     }
 }

@@ -311,8 +311,8 @@ fn browser_history() -> Option<web_sys::History> {
     web_sys::window()?.history().ok()
 }
 
-/// 戻った画面の取得を待つ描画の回数(60Hz で約10秒)
-const RESTORE_FRAMES: u32 = 600;
+/// 戻った画面の取得を待つ描画の回数(60Hz で約40秒。時間切れ後の再試行まで含む)
+const RESTORE_FRAMES: u32 = 2400;
 
 /// 履歴の1件に残す情報
 #[derive(Default)]
