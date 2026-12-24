@@ -116,6 +116,7 @@ pub fn composition_others(count: usize) -> String {
 pub const MUTUAL_FUND: &str = "投資信託";
 /// 口座
 pub const ACCOUNT: &str = "口座";
+pub const ACCOUNT_TYPE: &str = "口座区分";
 /// 商品
 pub const PRODUCT: &str = "商品";
 /// 期間

@@ -295,6 +295,36 @@ test('配当金のCSVエクスポートがダウンロードされ内容に個�
   expect(content).not.toContain('test@example.com');
 });
 
+test('投信残高の取得に失敗したら株式だけの資産管理CSVを保存しない', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  const stock = {
+    id: 'stock-1',
+    security_code: '9904',
+    security_name: '架空自動車',
+    account: '特定',
+    shares: 100,
+    average_purchase_price: 900,
+    total_purchase_amount: 90000,
+    current_price: 1000,
+    daily_change: 10,
+    created_at: '2024-03-01T00:00:00Z',
+  };
+  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([stock]))),
+  );
+  await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(json({ message: 'error' }, 400)),
+  );
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  await page.goto('/settings');
+  const response = page.waitForResponse(/\/fund-balances\?/);
+  await page.getByTestId('export-asset-balances').click();
+  await response;
+  await expect(page.locator('#data')).toContainText(/失敗/);
+  expect(downloads).toBe(0);
+});
+
 test('配当金CSVの応答前にログアウト通知を受けたら保存しない', async ({ page }) => {
   await mockAuthorizedAuth(page);
   const { promise: gate, resolve: release } = Promise.withResolvers<void>();

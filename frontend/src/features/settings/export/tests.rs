@@ -121,6 +121,46 @@ fn dividends_csv_has_screen_columns_in_date_desc_order() {
 }
 
 #[test]
+fn asset_balances_csv_combines_funds_and_the_same_stock_in_different_accounts() {
+    let taxable = balance(&json!({"account": "特定"}));
+    let nisa = balance(&json!({"account": "NISA成長投資枠"}));
+    let fund = testing::asset_balance::fund_row("250123.5", "-234.5", None);
+    let csv = super::asset_balances_csv(&[taxable, nisa], std::slice::from_ref(&fund));
+    let rows: Vec<_> = csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').collect::<Vec<_>>())
+        .collect();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(
+        rows[0],
+        [
+            "",
+            &fund.fund_name,
+            "",
+            "",
+            "1000",
+            "",
+            &fund.price_as_of,
+            "250123.5",
+            "-234.5",
+            labels::MUTUAL_FUND,
+            fund.account.as_str(),
+        ]
+    );
+    assert_eq!(&rows[1][9..], &[labels::DOMESTIC_STOCK, "特定"]);
+    assert_eq!(&rows[2][9..], &[labels::DOMESTIC_STOCK, "NISA成長投資枠"]);
+}
+
+#[test]
+fn asset_balances_csv_exports_funds_without_stocks() {
+    let mut fund = testing::asset_balance::fund_row("1000", "0", None);
+    fund.fund_name = "@架空,投信".to_string();
+    let csv = super::asset_balances_csv(&[], &[fund]);
+    assert!(csv.contains("\"'@架空,投信\""));
+}
+
+#[test]
 fn asset_balances_csv_sorts_by_market_value_desc() {
     let low = balance(&json!({
         "security_code": "1301",
@@ -144,7 +184,7 @@ fn asset_balances_csv_sorts_by_market_value_desc() {
         "current_price": 3000
     }));
 
-    let csv = asset_balances_csv(&[low.clone(), unpriced, high]);
+    let csv = super::asset_balances_csv(&[low, unpriced, high], &[]);
     let lines: Vec<&str> = csv.lines().collect();
 
     assert_eq!(
@@ -159,6 +199,8 @@ fn asset_balances_csv_sorts_by_market_value_desc() {
             labels::PRICE_AS_OF,
             labels::MARKET_VALUE,
             labels::VALUATION_PROFIT_LOSS,
+            labels::KIND,
+            labels::ACCOUNT_TYPE,
         ]
         .join(",")
     );
@@ -170,6 +212,7 @@ fn asset_balances_csv_sorts_by_market_value_desc() {
     assert!(lines[2].starts_with("1301,架空水産,10,2000,10000,1000,2024-06-01,10000,0"));
     // 価格なし行は評価額・評価損益が空欄
     assert!(lines[3].starts_with("9999,架空商事,100,2000,200000,0,,,"));
+    assert_eq!(lines[3].split(',').nth(10), Some(""));
 }
 
 #[test]
@@ -209,7 +252,7 @@ fn csv_neutralizes_text_cells_that_look_like_formulas() {
     // 銘柄名などの文字列が = + - @ 始まりだと表計算ソフトで式として実行されるため ' で逃がす
     let csv = dividends_csv(&[dividend(&json!({"security_name": "=cmd|' /C calc'!A0"}))]);
     assert!(csv.contains("'=cmd|' /C calc'!A0"));
-    let csv = asset_balances_csv(&[balance(&json!({"security_name": "@x"}))]);
+    let csv = super::asset_balances_csv(&[balance(&json!({"security_name": "@x"}))], &[]);
     assert!(csv.contains("'@x"));
     // タブ・CR 始まりも表計算ソフトに取り込まれるため逃がす
     let csv = dividends_csv(&[dividend(&json!({"security_name": "\t=1+1"}))]);
@@ -319,7 +362,7 @@ fn csv_exports_never_contain_auth_or_identity_fields() {
     // 列名に個人情報系の名前が混ざっていないことを併せて確かめる
     let csv_set = [
         dividends_csv(&[dividend(&json!({}))]),
-        asset_balances_csv(&[balance(&json!({}))]),
+        super::asset_balances_csv(&[balance(&json!({}))], &[]),
         transactions_csv(&[stock(&json!({}))], &[fund(&json!({}))]),
     ];
     for csv in csv_set {

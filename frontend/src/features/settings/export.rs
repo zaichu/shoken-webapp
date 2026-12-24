@@ -6,7 +6,7 @@
 mod tests;
 
 use crate::api::ApiError;
-use crate::api::dto::{AssetBalance, Dividend, DomesticStock, Mutualfund};
+use crate::api::dto::{AssetBalance, Dividend, DomesticStock, FundBalance, Mutualfund};
 use crate::features::asset_balance;
 use crate::features::asset_balance::ValuationInput;
 use crate::support::pagination;
@@ -107,9 +107,10 @@ async fn fetch_rows<E: pagination::ListEndpoint>() -> Result<Vec<E::Row>, Export
 async fn fetch_content(kind: ExportKind) -> Result<String, ExportError> {
     Ok(match kind {
         ExportKind::Dividend => self::dividends_csv(&self::fetch_rows::<Dividend>().await?),
-        ExportKind::AssetBalance => {
-            self::asset_balances_csv(&self::fetch_rows::<AssetBalance>().await?)
-        }
+        ExportKind::AssetBalance => self::asset_balances_csv(
+            &self::fetch_rows::<AssetBalance>().await?,
+            &self::fetch_rows::<FundBalance>().await?,
+        ),
         ExportKind::Transaction => self::transactions_csv(
             &self::fetch_rows::<DomesticStock>().await?,
             &self::fetch_rows::<Mutualfund>().await?,
@@ -215,29 +216,8 @@ fn dividends_csv(rows: &[Dividend]) -> String {
     lines.join("\n")
 }
 
-fn asset_balances_csv(rows: &[AssetBalance]) -> String {
-    let valuations: Vec<_> = rows
-        .iter()
-        .map(|row| {
-            asset_balance::holding_valuation(&ValuationInput {
-                current_price: row.current_price,
-                shares: row.shares,
-                total_purchase_amount: row.total_purchase_amount,
-            })
-        })
-        .collect();
-    let mut order: Vec<usize> = (0..rows.len()).collect();
-    // 一覧の既定と同じく評価額の降順(価格なしは末尾)、同値は銘柄コード順
-    order.sort_by(|a, b| {
-        let ordering = match (valuations[*a].market_value, valuations[*b].market_value) {
-            (Some(x), Some(y)) => y.cmp(&x),
-            (None, None) => std::cmp::Ordering::Equal,
-            (None, Some(_)) => std::cmp::Ordering::Greater,
-            (Some(_), None) => std::cmp::Ordering::Less,
-        };
-        ordering.then_with(|| rows[*a].security_code.cmp(&rows[*b].security_code))
-    });
-    let mut lines = vec![header(&[
+fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String {
+    let mut lines = vec![self::header(&[
         labels::SECURITY_CODE,
         labels::SECURITY_NAME,
         labels::HOLDING_COUNT,
@@ -247,24 +227,53 @@ fn asset_balances_csv(rows: &[AssetBalance]) -> String {
         labels::PRICE_AS_OF,
         labels::MARKET_VALUE,
         labels::VALUATION_PROFIT_LOSS,
+        labels::KIND,
+        labels::ACCOUNT_TYPE,
     ])];
-    for index in order {
-        let row = &rows[index];
-        let valuation = &valuations[index];
-        lines.push(csv_line(&[
-            csv_text(row.security_code.as_str()),
-            csv_text(&row.security_name),
-            num(row.shares),
-            num(row.average_purchase_price),
-            num(row.total_purchase_amount),
-            num(row.current_price),
+    let mut entries = Vec::with_capacity(stocks.len() + funds.len());
+    for row in stocks {
+        let valuation = asset_balance::holding_valuation(&ValuationInput {
+            current_price: row.current_price,
+            shares: row.shares,
+            total_purchase_amount: row.total_purchase_amount,
+        });
+        let line = self::csv_line(&[
+            self::csv_text(row.security_code.as_str()),
+            self::csv_text(&row.security_name),
+            self::num(row.shares),
+            self::num(row.average_purchase_price),
+            self::num(row.total_purchase_amount),
+            self::num(row.current_price),
             row.price_as_of
                 .as_ref()
                 .map_or_default(std::string::ToString::to_string),
-            derived_num(valuation.market_value),
-            derived_num(valuation.profit_loss.amount),
-        ]));
+            self::derived_num(valuation.market_value),
+            self::derived_num(valuation.profit_loss.amount),
+            labels::DOMESTIC_STOCK.to_string(),
+            row.account
+                .as_ref()
+                .map_or_default(|account| self::csv_text(account.as_str())),
+        ]);
+        entries.push((valuation.market_value, row.security_code.as_str(), line));
     }
+    for row in funds {
+        let line = self::csv_line(&[
+            String::new(),
+            self::csv_text(&row.fund_name),
+            String::new(),
+            String::new(),
+            self::num(row.total_purchase_amount),
+            String::new(),
+            row.price_as_of.clone(),
+            self::num(row.market_value),
+            self::num(row.profit_loss),
+            labels::MUTUAL_FUND.to_string(),
+            self::csv_text(row.account.as_str()),
+        ]);
+        entries.push((Some(row.market_value), "", line));
+    }
+    entries.sort_by_key(|&(market, code, _)| (std::cmp::Reverse(market), code));
+    lines.extend(entries.into_iter().map(|(_, _, line)| line));
     lines.join("\n")
 }
 
