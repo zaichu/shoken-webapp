@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { mockCsvKindStats, savedCount } from '../support/csv-page';
 import { expect, test, json, mockSession, paginated } from '../support/test';
 
 const STOCK = {
@@ -131,19 +132,28 @@ for (const { path, loaded } of SCREENS) {
   });
 }
 
-for (const path of ['/', '/csv']) {
-  test(`${path} を直接開くと一覧の取得は1回ずつ`, async ({ page }) => {
-    const { counts } = await setup(page);
-    await page.goto(path);
-    await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
-    await page.waitForLoadState('networkidle');
-    expect(counts).toEqual({ stock: 1, fund: 1 });
-  });
-}
+test('ホームを直接開くと一覧の取得は1回ずつ', async ({ page }) => {
+  const { counts } = await setup(page);
+  await page.goto('/');
+  await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
+  await page.waitForLoadState('networkidle');
+  expect(counts).toEqual({ stock: 1, fund: 1 });
+});
+
+test('CSV管理を直接開くと一覧を取得せずに統計を表示する', async ({ page }) => {
+  const { counts } = await setup(page);
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12, fundbalance: 5 }) });
+  await page.goto('/csv');
+  await expect(savedCount(page, 'assetbalance')).toContainText('12');
+  await expect(savedCount(page, 'fundbalance')).toContainText('5');
+  await page.waitForLoadState('networkidle');
+  expect(counts).toEqual({ stock: 0, fund: 0 });
+});
 
 test('取得済みで画面を移ると、その画面が使う一覧だけを1回取り直す', async ({ page }) => {
   const { counts, reset } = await setup(page);
-  await page.goto('/csv');
+  await page.goto('/assetbalance');
+  await expect(page.getByTestId('asset-merged-table')).toBeVisible();
   await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
   await page.waitForLoadState('networkidle');
 
