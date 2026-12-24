@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/scripts/**'
       - '.github/workflows/scripts-test.yml'
+      - '.github/workflows/worker-tail.yml'
   push:
     branches: [main]
     paths:
