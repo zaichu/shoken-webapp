@@ -1,5 +1,4 @@
 //! `/api/v1/dividend-per-share-estimates` のバッチ取得。
-//! 資産管理ページと取引明細の配当タブで共有するため切り出した。
 
 use leptos::either::Either;
 use rust_decimal::Decimal;
@@ -10,7 +9,6 @@ use shared::normalize;
 use shared::value::{Account, SecurityCode};
 use std::collections::HashMap;
 use std::future::Future;
-use std::ops::ControlFlow;
 use std::task::Poll;
 
 use crate::api::dto::AssetBalance;
@@ -37,6 +35,7 @@ pub(crate) struct DividendMaps {
     pub status: HashMap<String, String>,
     /// 推定の応答を1度でも受けたか。未応答の空と応答後の欠測を区別する
     pub responded: bool,
+    pub stock_failed: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -280,13 +279,11 @@ pub(crate) struct DividendPollResult {
 pub(crate) async fn poll_dividends(
     codes: &[String],
     is_current: impl Fn() -> bool,
-    on_fund: impl FnOnce(&FundDistributions),
-    on_batch: impl FnMut(DividendMaps) -> ControlFlow<(), bool>,
+    on_batch: impl FnMut(DividendMaps),
 ) -> Result<Option<DividendPollResult>, ApiError> {
     poll_dividends_with(
         codes,
         is_current,
-        on_fund,
         on_batch,
         fetch_fund_distributions(),
         || fetch_dividend_batch(codes, post_dividend_batch),
@@ -298,8 +295,7 @@ pub(crate) async fn poll_dividends(
 async fn poll_dividends_with<Batch, Wait>(
     codes: &[String],
     is_current: impl Fn() -> bool,
-    on_fund: impl FnOnce(&FundDistributions),
-    mut on_batch: impl FnMut(DividendMaps) -> ControlFlow<(), bool>,
+    mut on_batch: impl FnMut(DividendMaps),
     fetch_fund: impl Future<Output = Result<FundDistributions, ApiError>>,
     mut fetch_batch: impl FnMut() -> Batch,
     mut wait: impl FnMut() -> Wait,
@@ -345,7 +341,6 @@ where
         Err(_) => (true, FundDistributions::default()),
     };
     let mut stock_received = false;
-    on_fund(&fund_distributions);
     while let Some(result) = next_batch {
         if !is_current() {
             return Ok(None);
@@ -354,10 +349,8 @@ where
             Ok(batch) => {
                 let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
                 maps.fund_distributions.clone_from(&fund_distributions);
-                let ControlFlow::Continue(published) = on_batch(maps) else {
-                    return Ok(None);
-                };
-                stock_received |= published;
+                on_batch(maps);
+                stock_received = true;
                 if budget.finish_batch(has_pending) {
                     break;
                 }

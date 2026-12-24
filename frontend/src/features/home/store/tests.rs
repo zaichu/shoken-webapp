@@ -68,32 +68,6 @@ fn summary_fetch_blocks_second_request_while_inflight() {
 }
 
 #[test]
-fn estimates_refresh_same_codes_only_after_completion() {
-    let _ = any_spawner::Executor::init_futures_executor();
-    Owner::new().with(|| {
-        let session = SessionStore::new();
-        let generation = session.generation.get_untracked();
-        let data = super::build_home_overview(session, Holdings::default());
-        let kind = SummaryKind::Estimates;
-        let load = || super::load_estimates(session, generation, vec!["9904".into()], data);
-        let revision = || {
-            data.fetch_state
-                .with_untracked(|map| map[&(generation, kind)].rev)
-        };
-
-        load();
-        let first = revision();
-        load();
-        assert_eq!(revision(), first);
-        data.fetch_state.update(|map| {
-            assert!(super::finish_summary_fetch(map, generation, kind, first));
-        });
-        load();
-        assert!(revision() > first);
-    });
-}
-
-#[test]
 fn summary_fetch_drops_stale_response() {
     let generation = Generation::new(1);
     let mut map = HashMap::new();
@@ -175,12 +149,12 @@ fn refresh_failed_ignores_other_generations() {
     };
     map.insert((other, SummaryKind::DividendsPrevious), failed());
     assert_eq!(
-        super::failed_kinds(&map, generation, false, false),
+        super::failed_kinds(&map, generation, false, false, false),
         Vec::<SummaryKind>::new()
     );
     map.insert((generation, SummaryKind::Recent), failed());
     assert_ne!(
-        super::failed_kinds(&map, generation, false, false),
+        super::failed_kinds(&map, generation, false, false, false),
         Vec::<SummaryKind>::new()
     );
 }
@@ -188,18 +162,13 @@ fn refresh_failed_ignores_other_generations() {
 #[test]
 fn failed_kinds_lists_failed_in_display_order() {
     let generation = Generation::new(1);
-    let mut map = HashMap::new();
-    let failed = || SummaryFetch {
-        failed: true,
-        ..SummaryFetch::default()
-    };
-    map.insert((generation, SummaryKind::Estimates), failed());
+    let map = HashMap::new();
     assert_eq!(
-        super::failed_kinds(&map, generation, true, false),
+        super::failed_kinds(&map, generation, true, false, true),
         vec![SummaryKind::Assets, SummaryKind::Estimates]
     );
     assert_eq!(
-        super::failed_kinds(&map, Generation::new(2), false, false),
+        super::failed_kinds(&map, Generation::new(2), false, false, false),
         Vec::<SummaryKind>::new()
     );
 }
@@ -222,85 +191,34 @@ fn summary_kind_labels_use_the_glossary() {
 }
 
 #[test]
-fn initial_estimates_publish_only_when_no_holdings() {
-    use rust_decimal::Decimal;
-    let fund = |total: Decimal| dividend_per_share::FundDistributions {
-        total,
-        by_account: [(
-            dividend_per_share::fund_distribution_key("架空ファンド", "特定").unwrap(),
-            Decimal::from(7_000),
-        )]
-        .into_iter()
-        .collect(),
-    };
-    // 保有があるときは株式の初回応答まで何も出さない(読み込み中のまま)
-    assert!(initial_estimates_publish(false, &fund(Decimal::from(7_000))).is_none());
-    assert!(initial_estimates_publish(false, &fund(Decimal::ZERO)).is_none());
-    // 保有なしは投信分だけで確定する(株式の取得は要らない)
-    let maps = initial_estimates_publish(true, &fund(Decimal::from(7_000)))
-        .expect("保有なしは投信分で確定させる");
-    assert!(maps.responded);
-    assert_eq!(maps.fund_distributions.total, Decimal::from(7_000));
-    assert_eq!(maps.fund_distributions.by_account.len(), 1);
-    assert!(maps.per_share.is_empty());
-}
-
-#[test]
-fn settle_estimates_failure_keeps_displayed_value_on_refresh() {
-    use rust_decimal::Decimal;
-    let generation = Generation::new(1);
-    let displayed = (
-        generation,
-        Fetched::Loaded(DividendMaps {
-            fund_distributions: crate::features::dividend_per_share::FundDistributions {
-                total: Decimal::from(7_000),
-                ..Default::default()
-            },
+fn estimates_follow_current_balances_and_distinguish_partial_failure() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let holdings = Holdings::default();
+        let data = super::build_home_overview(session, holdings);
+        let estimates = |generation| data.estimates(data.assets(generation).as_ref());
+        assert!(estimates(generation).is_none());
+        holdings.balances.set(Some((generation, Err(String::new()))));
+        assert!(matches!(estimates(generation), Some(Fetched::Failed)));
+        holdings.balances.set(Some((generation, Ok(LoadedAssetBalances {
+            rows: vec![crate::testing::asset_balance::balance_row(9904)],
+            total: 1,
+            summary: None,
+            truncated: false,
+        }))));
+        assert!(estimates(generation).is_none());
+        holdings.dividends.set(DividendMaps {
             responded: true,
+            stock_failed: true,
             ..DividendMaps::default()
-        }),
-    );
-    let some_fund = || dividend_per_share::FundDistributions {
-        total: Decimal::from(7_000),
-        by_account: [(
-            dividend_per_share::fund_distribution_key("架空ファンド", "特定").unwrap(),
-            Decimal::from(7_000),
-        )]
-        .into_iter()
-        .collect(),
-    };
-    let no_fund = || dividend_per_share::FundDistributions::default();
-    assert!(
-        settle_estimates_failure(Some(&displayed), generation, &some_fund()).is_none(),
-        "再取得の失敗では表示済みの年間予想を投信だけに置き換えない",
-    );
-    assert!(
-        settle_estimates_failure(Some(&displayed), generation, &no_fund()).is_none(),
-        "投信が空でも表示済みは消さない",
-    );
-    let settled =
-        settle_estimates_failure(None, generation, &some_fund()).expect("初回は投信分で確定させる");
-    assert_eq!(settled.0, generation);
-    assert!(settled.1.loaded().is_some_and(|maps| maps.responded));
-    assert!(
-        settled
-            .1
-            .loaded()
-            .is_some_and(|maps| !maps.fund_distributions.total.is_zero())
-    );
-    let failed = settle_estimates_failure(None, generation, &no_fund())
-        .expect("初回で両方なければ失敗として書く");
-    assert_eq!(failed.0, generation);
-    assert!(matches!(failed.1, Fetched::Failed));
-    assert!(
-        settle_estimates_failure(
-            Some(&(Generation::new(0), Fetched::Failed)),
-            generation,
-            &some_fund()
-        )
-        .is_some(),
-        "別世代の値は今の世代の失敗を隠さない",
-    );
+        });
+        assert!(matches!(estimates(generation), Some(Fetched::Failed)));
+        holdings.dividends.update(|maps| maps.fund_distributions.total = 7000.into());
+        assert!(matches!(estimates(generation), Some(Fetched::Loaded(maps)) if maps.fund_distributions.total == 7000.into()));
+        assert!(estimates(generation.next()).is_none());
+    });
 }
 
 // 年次配当の集計が依存する全ページ取得の挙動。`fetch_dividend_year` は

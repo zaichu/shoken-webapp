@@ -21,7 +21,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
         let previous = store::current_summary(data.dividends_previous, generation);
         let assets = data.assets(generation);
         let funds = data.funds(generation);
-        let estimates = store::current_summary(data.estimates, generation);
+        let estimates = data.estimates(assets.as_ref());
         (current, previous, assets, funds, estimates)
     };
     view! {
