@@ -287,6 +287,7 @@ impl DataOps {
             .any(|(fetching, rev)| *fetching == kind && self.is_current(kind, *rev))
     }
 
+    #[cfg(test)]
     pub(crate) fn list_fetch_in_flight(&self) -> bool {
         !self.inflight.is_empty()
     }

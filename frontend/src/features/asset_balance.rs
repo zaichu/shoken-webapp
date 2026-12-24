@@ -28,6 +28,7 @@ pub(crate) use model::{
     holding_valuation, normalize_display_name, summary_valuation, valuation_has_pending,
 };
 pub(crate) use portfolio::{SortKey, SortOrder, composition_color, composition_fill_class};
+#[cfg(test)]
 pub(crate) use store::csv::AssetBalanceCsvStore;
 pub(crate) use store::{
     LoadedAssetBalances, LoadedFundBalances, all_portfolio_views, fetch_asset_balances,

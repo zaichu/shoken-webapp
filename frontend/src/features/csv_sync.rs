@@ -1,3 +1,4 @@
+mod delete;
 mod guard;
 mod import;
 mod port;

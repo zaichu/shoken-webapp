@@ -5,13 +5,16 @@ use crate::api;
 use crate::api::dto::CsvKindStatsResponse;
 use crate::features::asset_balance;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncBody, KindStatus};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncBody, CsvSyncStore, KindStatus};
 use crate::features::receipts;
 use crate::session;
-use crate::ui::csv_page::{CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack};
+use crate::ui::csv_page::{
+    CsvDeleteConfirm, CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack,
+};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use leptos::prelude::*;
+use shared::csv_kind_stats::CsvKindStat;
 
 pub(crate) trait CsvPageKindExt {
     fn page_label(self) -> &'static str;
@@ -37,13 +40,16 @@ impl CsvPageKindExt for CsvKind {
     }
 }
 
+fn kind_stat(stats: &CsvKindStatsResponse, kind: CsvKind) -> Option<&CsvKindStat> {
+    stats.kinds.iter().find(|stat| stat.kind == kind.key())
+}
+
 fn row_data(
     kind: CsvKind,
     stats: Option<&CsvKindStatsResponse>,
     sync_kinds: &[(CsvKind, KindStatus)],
 ) -> CsvKindRowData {
-    let stat =
-        stats.and_then(|response| response.kinds.iter().find(|stat| stat.kind == kind.key()));
+    let stat = stats.and_then(|response| self::kind_stat(response, kind));
     let sync_status = sync_kinds
         .iter()
         .find(|(sync_kind, _)| *sync_kind == kind)
@@ -87,25 +93,19 @@ pub(crate) fn csv_back_target(path: &str) -> (&'static str, &'static str) {
     }
 }
 
-#[component]
-pub(crate) fn CsvPage() -> impl IntoView {
-    let session = session::use_session();
-    let asset_state = asset_balance::use_asset_balance_state(session);
-    let receipts = receipts::use_receipts_data(
-        session,
-        crate::settings::try_use_settings().receipts_initial_tab,
-    );
-    receipts.revisit();
-
-    let csv_sync = csv_sync::use_csv_sync();
-
+fn use_csv_stats(
+    session: session::SessionStore,
+    csv_sync: CsvSyncStore,
+    delete_target: RwSignal<Option<(CsvKind, session::Generation)>>,
+    delete_stat: RwSignal<Option<Result<CsvKindStat, String>>>,
+) -> (Memo<Vec<CsvKindRowData>>, impl Fn() + Copy) {
     let stats = RwSignal::new(None::<CsvKindStatsResponse>);
     let rows = Memo::new(move |_| {
         let stats = stats.get();
         let sync_kinds = csv_sync.state().kinds;
         CsvKind::ALL
             .into_iter()
-            .map(|kind| row_data(kind, stats.as_ref(), &sync_kinds))
+            .map(|kind| self::row_data(kind, stats.as_ref(), &sync_kinds))
             .collect::<Vec<_>>()
     });
 
@@ -113,20 +113,36 @@ pub(crate) fn CsvPage() -> impl IntoView {
     let refresh_stats = move || {
         let id = request_id.get_untracked() + 1;
         request_id.set(id);
+        let generation = session.generation.get_untracked();
         let epoch = csv_sync.epoch();
+        let target = delete_target.get_untracked();
+        delete_stat.set(None);
         leptos::task::spawn_local(async move {
-            if let Ok(response) = api::fetch_csv_kind_stats().await
-                && request_id.try_get_untracked() == Some(id)
+            let result = api::fetch_csv_kind_stats().await;
+            if request_id.try_get_untracked() != Some(id) || !session.is_current(generation) {
+                return;
+            }
+            if let Some((kind, confirmed)) = target
+                && confirmed == generation
+                && delete_target.get_untracked() == target
             {
+                let stat = result
+                    .as_ref()
+                    .map_err(crate::api::ApiError::message)
+                    .and_then(|response| {
+                        self::kind_stat(response, kind)
+                            .filter(|stat| usize::try_from(stat.count).is_ok())
+                            .cloned()
+                            .ok_or_else(|| crate::api::ApiError::Parse.message())
+                    });
+                delete_stat.set(Some(stat));
+            }
+            if let Ok(response) = result {
                 stats.set(Some(response));
                 csv_sync.settle_imported_with_stats(epoch);
             }
         });
     };
-
-    let running = RwSignal::new(false);
-    Effect::new(move |_| running.set(csv_sync.running()));
-    let fetch_disabled = Memo::new(move |_| csv_sync.import_blocked(&CsvKind::ALL));
 
     Effect::new(move |previous: Option<(bool, usize)>| {
         let sync_state = csv_sync.state();
@@ -149,8 +165,54 @@ pub(crate) fn CsvPage() -> impl IntoView {
         (finished, pending)
     });
 
+    (rows, refresh_stats)
+}
+
+#[component]
+pub(crate) fn CsvPage() -> impl IntoView {
+    let session = session::use_session();
+    asset_balance::use_asset_balance_state(session);
+    let receipts = receipts::use_receipts_data(
+        session,
+        crate::settings::try_use_settings().receipts_initial_tab,
+    );
+    receipts.revisit();
+
+    let csv_sync = csv_sync::use_csv_sync();
+
+    let delete_target = RwSignal::new(None::<(CsvKind, session::Generation)>);
+    let delete_stat = RwSignal::new(None::<Result<CsvKindStat, String>>);
+    let (rows, refresh_stats) = self::use_csv_stats(session, csv_sync, delete_target, delete_stat);
+    let open_delete = Callback::new(move |kind| {
+        if let Some(generation) = csv_sync.prepare_delete(kind) {
+            delete_target.set(Some((kind, generation)));
+            refresh_stats();
+        }
+    });
+    let deleting = Memo::new(move |_| {
+        delete_target
+            .get()
+            .is_some_and(|(kind, _)| csv_sync.deleting(&[kind]))
+    });
+    Effect::new(move |previous: Option<bool>| {
+        let active = deleting.get();
+        if previous == Some(true) && !active {
+            if let Some((kind, _)) = delete_target.get_untracked()
+                && csv_sync.csv_meta(kind).error.is_none()
+            {
+                delete_target.set(None);
+            }
+            refresh_stats();
+        }
+        active
+    });
+
+    let running = RwSignal::new(false);
+    Effect::new(move |_| running.set(csv_sync.running()));
+    let fetch_disabled = Memo::new(move |_| csv_sync.import_blocked(&CsvKind::ALL));
+
     // 取り込みは行の「⋯」→「ファイルから取り込み」で OS の選択を開く
-    let (back_href, back_label) = csv_back_target(&crate::app::current_location());
+    let (back_href, back_label) = self::csv_back_target(&crate::app::current_location());
 
     view! {
         <PageFrame title=labels::CSV_MANAGE_TITLE back_href=back_href back_label=back_label>
@@ -169,12 +231,29 @@ pub(crate) fn CsvPage() -> impl IntoView {
                 <section class="rounded-lg border border-border bg-surface-sunken">
                     <CsvKindTable
                         rows=rows
-                        asset_csv=asset_state.csv
-                        receipts_store=receipts
                         csv_sync=csv_sync
-                        on_stats_changed=Callback::new(move |()| refresh_stats())
+                        on_delete=open_delete
                     />
                 </section>
+                {move || delete_target.get().map(|(kind, generation)| {
+                    let confirm = move |()| {
+                        if delete_target.get_untracked() == Some((kind, generation))
+                            && let Some(Ok(stat)) = delete_stat.get_untracked()
+                        {
+                            csv_sync.confirm_delete(kind, generation, &stat);
+                        }
+                    };
+                    view! {
+                        <CsvDeleteConfirm
+                            kind=kind
+                            stat=delete_stat.read_only()
+                            csv_sync=csv_sync
+                            deleting=deleting
+                            on_confirm=Callback::new(confirm)
+                            on_cancel=Callback::new(move |()| delete_target.set(None))
+                        />
+                    }
+                })}
             </CsvManageStack>
         </PageFrame>
     }

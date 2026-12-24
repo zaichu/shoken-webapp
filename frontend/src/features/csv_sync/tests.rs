@@ -4,6 +4,54 @@ use crate::features::receipts::ReceiptsTab;
 use crate::ui::labels;
 
 #[test]
+fn delete_requires_current_confirmation_and_matching_nonempty_stats() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let session = store.session;
+        let assets = asset_balance::use_asset_balance_state(session);
+        let receipts = receipts::use_receipts_data(session, RwSignal::new(ReceiptsTab::Dividend));
+        store.pages.asset_balance.set(Some((Owner::new(), assets)));
+        store.pages.receipts.set(Some((Owner::new(), receipts)));
+        assert!(store.prepare_delete(CsvKind::Dividend).is_none());
+        session
+            .user
+            .set(Some(crate::testing::asset_balance::user("alice")));
+        let generation = session.generation.get_untracked();
+        for kind in CsvKind::ALL {
+            let mut stat = shared::csv_kind_stats::CsvKindStat {
+                kind: kind.key().to_string(),
+                label: String::new(),
+                count: 2,
+                date_from: None,
+                date_to: None,
+                latest_imported_at: None,
+            };
+            store.confirm_delete(kind, generation, &stat);
+            assert!(!store.deleting(&[kind]));
+            assert_eq!(store.prepare_delete(kind), Some(generation));
+            store.confirm_delete(kind, generation.next(), &stat);
+            assert!(!store.deleting(&[kind]));
+            stat.count = 0;
+            store.confirm_delete(kind, generation, &stat);
+            assert!(!store.deleting(&[kind]));
+            stat.count = 2;
+            stat.kind.clear();
+            store.confirm_delete(kind, generation, &stat);
+            assert!(!store.deleting(&[kind]));
+            stat.kind = kind.key().to_string();
+            store.confirm_delete(kind, generation, &stat);
+            assert!(store.deleting(&[kind]));
+            assert!(store.import_blocked(&[kind]));
+            assert!(store.prepare_delete(kind).is_none());
+        }
+        session.mark_unauthenticated();
+        assert!(!store.deleting(&CsvKind::ALL));
+    });
+}
+
+#[test]
 fn kind_table_covers_all_kinds_in_order() {
     assert_eq!(CsvKind::ALL.len(), 5);
     for (position, kind) in CsvKind::ALL.into_iter().enumerate() {

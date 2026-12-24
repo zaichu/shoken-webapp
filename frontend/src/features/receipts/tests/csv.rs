@@ -6,9 +6,7 @@ use crate::session::{Generation, SessionStore};
 use crate::support::csv_flow::CsvTabState;
 use crate::testing::receipts;
 use leptos::prelude::*;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 
 fn user(id: &str) -> crate::api::dto::SessionUser {
     crate::api::dto::SessionUser {
@@ -83,50 +81,6 @@ fn count_uses_api_total_over_loaded_rows() {
 }
 
 #[test]
-fn refresh_for_delete_refetches_only_settled_tab() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let generation = session.generation.get_untracked();
-        let calls = Rc::new(RefCell::new(Vec::new()));
-        let record = Rc::clone(&calls);
-        let fetch = Action::new_unsync(move |(generation, tab): &(Generation, ReceiptsTab)| {
-            record.borrow_mut().push((*generation, *tab));
-            async {}
-        });
-        let mut store = test_store(
-            &session,
-            HashMap::from([(
-                (generation, ReceiptsTab::Dividend),
-                TabState::Ready(ReceiptTabData {
-                    rows: Vec::new(),
-                    total: None,
-                    summary: None,
-                    truncated: false,
-                }),
-            )]),
-            HashMap::new(),
-        );
-        store.fetch = fetch;
-
-        store.refresh_for_delete(ReceiptsTab::Dividend);
-        assert_eq!(
-            calls.borrow().as_slice(),
-            &[(generation, ReceiptsTab::Dividend)]
-        );
-
-        calls.borrow_mut().clear();
-        // Ready を Loading に戻した直後は進行中の取得に任せて重複 dispatch しない
-        store.refresh_for_delete(ReceiptsTab::Dividend);
-        assert!(calls.borrow().is_empty());
-        // 未取得タブは取り直さない
-        store.refresh_for_delete(ReceiptsTab::DomesticStock);
-        assert!(calls.borrow().is_empty());
-    });
-}
-
-#[test]
 fn csv_meta_is_scoped_to_generation_and_cleared_by_logout() {
     let owner = Owner::new();
     owner.with(|| {
@@ -136,7 +90,11 @@ fn csv_meta_is_scoped_to_generation_and_cleared_by_logout() {
         assert_eq!(store.csv_meta(tab), CsvTabState::default());
 
         session.user.set(Some(user("alice")));
-        store.open_delete_confirm(tab);
+        store.update_csv_state(
+            session.generation.get_untracked(),
+            tab,
+            CsvTabState::open_delete_confirm,
+        );
         assert!(store.csv_meta(tab).show_delete_confirm);
 
         session.mark_unauthenticated();
@@ -156,7 +114,7 @@ fn csv_meta_is_scoped_to_generation_and_cleared_by_logout() {
 }
 
 #[test]
-fn delete_success_empties_cached_list_and_clears_state() {
+fn clear_list_empties_cached_list() {
     let owner = Owner::new();
     owner.with(|| {
         let session = SessionStore::new();
@@ -174,18 +132,11 @@ fn delete_success_empties_cached_list_and_clears_state() {
                     truncated: false,
                 }),
             )]),
-            HashMap::from([(
-                (generation, tab),
-                CsvTabState {
-                    deleting: true,
-                    ..Default::default()
-                },
-            )]),
+            HashMap::new(),
         );
 
-        store.apply_delete_result(generation, tab, Ok(()));
+        store.clear_list(generation, tab);
 
-        assert!(!store.csv_meta(tab).deleting);
         match store.tab_state(tab) {
             TabState::Ready(data) => assert_eq!(data.rows, [] as [ReceiptItem; 0]),
             _ => panic!("キャッシュは空の Ready に置き換わる"),
@@ -203,82 +154,13 @@ fn delete_success_without_cached_list_creates_nothing() {
         let tab = ReceiptsTab::MutualFund;
         let store = test_store(&session, HashMap::new(), HashMap::new());
 
-        store.apply_delete_result(generation, tab, Ok(()));
+        store.clear_list(generation, tab);
 
         assert!(
             store
                 .tabs
                 .with_untracked(|map| map.get(&(generation, tab)).is_none_or(|e| e.list.is_none()))
         );
-    });
-}
-
-#[test]
-fn stale_generation_delete_result_is_dropped() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let generation = session.generation.get_untracked();
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(
-            &session,
-            HashMap::new(),
-            HashMap::from([(
-                (generation, tab),
-                CsvTabState {
-                    show_delete_confirm: true,
-                    ..Default::default()
-                },
-            )]),
-        );
-
-        session.mark_unauthenticated();
-        store.apply_delete_result(generation, tab, Ok(()));
-
-        let untouched = store.tabs.with_untracked(|map| {
-            map.get(&(generation, tab)).is_some_and(|entry| {
-                entry.csv.show_delete_confirm && !entry.csv.deleting && entry.csv.error.is_none()
-            })
-        });
-        assert!(untouched, "古い世代の遅れ結果は現在世代に影響しない");
-    });
-}
-
-#[test]
-fn delete_confirm_opens_and_guards_double_confirm() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
-
-        store.open_delete_confirm(tab);
-        assert!(store.csv_meta(tab).show_delete_confirm);
-
-        assert!(store.try_begin_delete(tab).is_some());
-        let meta = store.csv_meta(tab);
-        assert!(!meta.show_delete_confirm);
-        assert!(meta.deleting);
-        assert!(
-            store.try_begin_delete(tab).is_none(),
-            "deleting 中の確定は開始しない"
-        );
-    });
-}
-
-#[test]
-fn csv_operations_require_authentication() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
-
-        assert!(store.try_begin_delete(tab).is_none());
-        store.open_delete_confirm(tab);
-        assert!(!store.csv_meta(tab).show_delete_confirm);
     });
 }
 
@@ -360,42 +242,6 @@ fn mark_tab_for_refresh_marks_only_existing_entry() {
         Generation::new(0),
         ReceiptsTab::MutualFund
     ));
-}
-
-#[test]
-fn confirm_delete_all_requires_open_confirmation() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
-
-        store.confirm_delete_all(tab);
-        let meta = store.csv_meta(tab);
-        assert!(!meta.deleting);
-        assert!(meta.error.is_none());
-        assert!(store.try_begin_delete(tab).is_none());
-
-        store.open_delete_confirm(tab);
-        assert!(store.try_begin_delete(tab).is_some());
-    });
-}
-
-#[test]
-fn confirm_delete_all_marks_state_deleting() {
-    let _ = any_spawner::Executor::init_futures_executor();
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
-
-        store.open_delete_confirm(tab);
-        store.confirm_delete_all(tab);
-        assert!(store.csv_meta(tab).deleting);
-    });
 }
 
 #[test]
