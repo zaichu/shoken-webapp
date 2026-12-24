@@ -24,7 +24,7 @@
 
   /* 数字は行の高さを1に詰め、項目の底にそろえる。桁は等幅にそろえる */
   .summary-value {
-    @apply mt-auto flex flex-wrap items-baseline gap-x-1.5 leading-none tabular-nums text-brand-text;
+    @apply mt-auto flex flex-wrap items-baseline gap-x-1.5 gap-y-1 leading-none tabular-nums text-brand-text;
   }
 
   .summary-value-primary {
@@ -59,6 +59,17 @@
     .summary-label,
     .summary-label-note {
       @apply text-label;
+    }
+  }
+
+  /* 項目が6つある資産管理でも、1024px で本文の幅に収める */
+  @media (64rem <= width < 80rem) {
+    .summary-value-primary {
+      @apply text-summary-primary-narrow;
+    }
+
+    .summary-value-secondary {
+      @apply text-summary-secondary-narrow;
     }
   }
 
