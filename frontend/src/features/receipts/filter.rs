@@ -4,7 +4,7 @@ use crate::support::list_search::support;
 use crate::support::list_search::{DateMatch, SearchOption};
 use crate::ui::badge;
 use crate::ui::labels;
-use shared::normalize::normalize_display_name;
+use shared::normalize;
 use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,7 +236,10 @@ impl ReceiptSearch {
             selected.get(SearchKey::Date),
             selected.get(SearchKey::Years),
         ];
-        let account = normalize_display_name(selected.accounts.trim_matches('"')).to_lowercase();
+        let account =
+            normalize::normalize_display_name(selected.accounts.trim_matches('"')).to_lowercase();
+        let product =
+            normalize::normalize_display_name(selected.products.trim_matches('"')).to_lowercase();
         let mut filtered = filter_receipts(tab, rows, &self.query);
         filtered.retain(|row| {
             periods.iter().all(|period| {
@@ -245,7 +248,9 @@ impl ReceiptSearch {
                         .iter()
                         .any(|kind| kind.matches(row.date(), period))
             }) && (account.is_empty()
-                || normalize_display_name(row.account()).to_lowercase() == account)
+                || normalize::normalize_display_name(row.account()).to_lowercase() == account)
+                && (product.is_empty()
+                    || normalize::normalize_display_name(row.product()).to_lowercase() == product)
         });
         filtered
     }
@@ -316,8 +321,8 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
             )
             .into_iter()
             .map(|mut option| {
-                option.label = normalize_display_name(&option.label);
-                option.value = normalize_display_name(&option.value);
+                option.label = normalize::normalize_display_name(&option.label);
+                option.value = normalize::normalize_display_name(&option.value);
                 option
             })
             // 全角・半角だけ違う名前は同じ選択肢にまとめる(絞り込み・グループ化も正規化後の値で一致する)
@@ -356,7 +361,7 @@ pub fn promoted_column(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Op
     if query.is_empty() {
         return None;
     }
-    let query = normalize_display_name(query).to_lowercase();
+    let query = normalize::normalize_display_name(query).to_lowercase();
     tab.reorder_rules()
         .iter()
         .find(|rule| rows.iter().any(|row| (rule.matches)(row, &query)))

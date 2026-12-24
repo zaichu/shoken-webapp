@@ -466,6 +466,39 @@ fn tab_column_rules_use_whole_query_not_tokens() {
 }
 
 #[test]
+fn dividend_product_selection_excludes_name_matches_until_cleared() {
+    let mut rows = receipts::dividends();
+    let ReceiptItem::Dividend(fund) = &mut rows[2] else {
+        unreachable!()
+    };
+    fund.product = "投資信託".into();
+    fund.security_name = "架空国内株式インデックス".into();
+    let tab = ReceiptsTab::Dividend;
+    let mut search = ReceiptSearch::default();
+    search.set_securities_query("架空".into());
+    search.select_quick(SearchKey::Products, "国内株式".into());
+    assert_eq!(search.filter_rows(tab, &rows), rows[..1]);
+
+    search.clear_key(SearchKey::Products, true);
+    assert_eq!(
+        search.filter_rows(tab, &rows),
+        [rows[0].clone(), rows[2].clone()]
+    );
+}
+
+#[test]
+fn dividend_product_selection_normalizes_full_width_letters() {
+    let mut rows = receipts::dividends();
+    let ReceiptItem::Dividend(row) = &mut rows[0] else {
+        unreachable!()
+    };
+    row.product = "ＥＴＦ".into();
+    let mut search = ReceiptSearch::default();
+    search.select_quick(SearchKey::Products, "etf".into());
+    assert_eq!(search.filter_rows(ReceiptsTab::Dividend, &rows), rows[..1]);
+}
+
+#[test]
 fn fund_account_selection_excludes_name_matches_in_other_accounts() {
     let mut rows = receipts::funds();
     let mut other = match &rows[0] {

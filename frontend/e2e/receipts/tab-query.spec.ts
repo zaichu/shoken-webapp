@@ -21,6 +21,21 @@ const TABS = [
 ] as const;
 
 test.describe('取引明細のタブと URL', () => {
+  test('別のブラウザタブで初期タブを変えると切り替え先の検索条件が消える', async ({ page }) => {
+    await setupMocks(page);
+    await page.goto('/receipts');
+    const search = page.getByRole('tabpanel').getByRole('searchbox');
+    await search.fill('架空自動車');
+    await page.evaluate(() => {
+      window.dispatchEvent(new StorageEvent('storage', {
+        key: 'setting_receipts_initial_tab',
+        newValue: 'stock',
+      }));
+    });
+    await expect(page.locator('#tab-domesticstock')).toHaveAttribute('aria-selected', 'true');
+    await expect(search).toHaveValue('');
+  });
+
   test('URL を直接開くとそのタブが開く', async ({ page }) => {
     await setupMocks(page);
     for (const tab of TABS) {

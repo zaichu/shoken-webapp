@@ -24,7 +24,14 @@ pub(crate) fn show_dividend_section(
     filtered: &[ReceiptRow],
     query: &str,
 ) -> bool {
-    tab == ReceiptsTab::Dividend && !dividend_info::search_security_code(filtered, query).is_empty()
+    if tab != ReceiptsTab::Dividend {
+        return false;
+    }
+    let code = dividend_info::search_security_code(filtered, query);
+    !code.is_empty()
+        && filtered
+            .iter()
+            .all(|row| row.code().eq_ignore_ascii_case(&code))
 }
 
 // 絞り込みで全行が消えたか。空データと区別し、表の代わりの空パネルの表示に使う

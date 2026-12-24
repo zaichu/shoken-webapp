@@ -4,7 +4,7 @@ use super::amounts::{
     signed_text_for_profit, tax_signed_text,
 };
 use super::cards::*;
-use super::main_content::{is_filtered_empty, show_dividend_section};
+use super::main_content::{self, is_filtered_empty, show_dividend_section};
 use super::summary::*;
 use super::tabs::*;
 use crate::api::dto::{DividendSummary, DomesticStockSummary, MutualfundSummary};
@@ -54,6 +54,38 @@ fn dividend_section_switch_needs_dividend_tab_and_exact_code() {
         ReceiptsTab::MutualFund,
         &fund_rows,
         "Alpha"
+    ));
+}
+
+#[test]
+fn dividend_section_excludes_mixed_codes_even_when_an_amount_matches() {
+    let mut rows = receipts::dividends();
+    let ReceiptItem::Dividend(other) = &mut rows[0] else {
+        unreachable!()
+    };
+    other.account = "NISA".parse().unwrap();
+    other.net_amount_received = dec!(9904);
+    let tab = ReceiptsTab::Dividend;
+    let filtered = filter::filter_receipts(tab, &rows, "9904");
+    assert_eq!(filtered.len(), 2);
+    assert!(!main_content::show_dividend_section(tab, &filtered, "9904"));
+}
+
+#[test]
+fn dividend_section_accepts_one_security_across_accounts_by_name() {
+    let mut rows = receipts::dividends();
+    let ReceiptItem::Dividend(other) = &mut rows[0] else {
+        unreachable!()
+    };
+    other.security_code = "9904".into();
+    other.security_name = "架空自動車".into();
+    let tab = ReceiptsTab::Dividend;
+    let filtered = filter::filter_receipts(tab, &rows, "架空自動車");
+    assert_eq!(filtered.len(), 2);
+    assert!(main_content::show_dividend_section(
+        tab,
+        &filtered,
+        "架空自動車"
     ));
 }
 
