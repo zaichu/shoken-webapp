@@ -76,15 +76,13 @@ pub async fn select_targets(
     target: Date,
     limit: i64,
 ) -> Result<Vec<String>, ApiError> {
-    let mut tx = pool.begin().await?;
     let codes: Vec<String> =
         crate::db::query(targets_sql, vec![Bind::from(target), Bind::from(limit)])
-            .fetch_all::<(String,), _>(&mut tx)
+            .fetch_all::<(String,), _>(pool)
             .await?
             .into_iter()
             .map(|(code,)| code)
             .collect();
-    tx.commit().await?;
     if !codes.is_empty() {
         crate::db::query(mark_sql, vec![Bind::from(codes.clone())])
             .execute(pool)

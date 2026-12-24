@@ -115,6 +115,40 @@ async fn dividend_summary_only_fetches_one_aggregate_row() {
     tx.rollback().await.unwrap();
 }
 
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn single_statement_cron_tasks_skip_explicit_transactions() {
+    use backend::services::{login_event, login_notify, operation_log, price_cron};
+
+    let (pool, _node) = pool_with_statement_stats().await.unwrap();
+    pool.batch_execute("SELECT pg_stat_statements_reset()")
+        .await
+        .unwrap();
+    assert_eq!(login_event::prune_login_events(&pool).await.unwrap(), 0);
+    assert_eq!(
+        login_notify::prune_old_tokens_and_views(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(operation_log::prune(&pool).await.unwrap(), 0);
+    let codes = price_cron::select_targets(
+        &pool,
+        "SELECT security_code FROM public.scheduled_stock_price_targets_v2($1, $2)",
+        "SELECT public.scheduled_stock_price_mark_attempted_v2($1)",
+        OffsetDateTime::now_utc().date(),
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(codes, Vec::<String>::new());
+    let commands = db::query_scalar::<i64>(
+        "SELECT COALESCE(SUM(calls), 0)::bigint FROM pg_stat_statements WHERE query IN ('BEGIN', 'COMMIT')",
+        vec![],
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(commands, 0);
+}
+
 /// RLS 第一段階: `csv_import_history` は所有者の挙動を変えず、
 /// 権限を絞ったロールでは利用者ごとに分離される
 #[tokio::test]
