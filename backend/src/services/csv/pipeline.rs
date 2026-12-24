@@ -89,9 +89,9 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
         }
 
         let view = CsvRowView::new(&record, &index);
-        if config
-            .exclude_row_fn
-            .is_some_and(|exclude_row| exclude_row(&view))
+        if let Some(exclude_row) = config.exclude_row_fn
+            && !view.has_extra_values()
+            && exclude_row(&view)
         {
             continue;
         }

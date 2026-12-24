@@ -141,8 +141,13 @@ impl<'a> CsvRowView<'a> {
         Self { record, index }
     }
 
+    pub(super) fn has_extra_values(&self) -> bool {
+        self.record.len() > self.index.width
+            && self.values().skip(self.index.width).any(|s| !s.is_empty())
+    }
+
     pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
-        if self.values().skip(self.index.width).any(|s| !s.is_empty()) {
+        if self.has_extra_values() {
             return Err(cell_error(
                 row_num,
                 "見出しの列数を超える値があります".to_string(),
