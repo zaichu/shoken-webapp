@@ -51,7 +51,7 @@ fn row_data(
     let stat_count = stat.map(|stat| stat.count);
     let saved_count = |inserted: usize| {
         if kind.receipts_tab().is_some() {
-            stat_count
+            stat_count.filter(|_| inserted == 0)
         } else {
             Some(i64::try_from(inserted).unwrap_or(i64::MAX))
         }
@@ -100,7 +100,15 @@ pub(crate) fn CsvPage() -> impl IntoView {
     let csv_sync = csv_sync::use_csv_sync();
 
     let stats = RwSignal::new(None::<CsvKindStatsResponse>);
-    // 取得完了・取り込み・削除のあとに件数と状態を取り直す。失敗しても前回の表示は残す
+    let rows = Memo::new(move |_| {
+        let stats = stats.get();
+        let sync_kinds = csv_sync.state().kinds;
+        CsvKind::ALL
+            .into_iter()
+            .map(|kind| row_data(kind, stats.as_ref(), &sync_kinds))
+            .collect::<Vec<_>>()
+    });
+
     let request_id = RwSignal::new(0_u64);
     let refresh_stats = move || {
         let id = request_id.get_untracked() + 1;
@@ -127,19 +135,18 @@ pub(crate) fn CsvPage() -> impl IntoView {
         if previous
             .is_none_or(|(was_finished, waiting)| (finished && !was_finished) || pending < waiting)
         {
+            // 次の取り込みで前回の結果が上書きされても、古い件数を復活させない。
+            if finished && let Some(mut current) = stats.get_untracked() {
+                let rows = rows.get_untracked();
+                current.kinds.retain(|stat| {
+                    rows.iter()
+                        .any(|row| row.kind.key() == stat.kind && row.count.is_some())
+                });
+                stats.set(Some(current));
+            }
             refresh_stats();
         }
         (finished, pending)
-    });
-
-    // 表は5種類を常に出し、統計が未取得なら件数は「—」で削除も選べない
-    let rows = Memo::new(move |_| {
-        let stats = stats.get();
-        let sync_kinds = csv_sync.state().kinds;
-        CsvKind::ALL
-            .into_iter()
-            .map(|kind| row_data(kind, stats.as_ref(), &sync_kinds))
-            .collect::<Vec<_>>()
     });
 
     // 取り込みは行の「⋯」→「ファイルから取り込み」で OS の選択を開く
@@ -233,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn row_data_keeps_receipt_count_from_stats_until_refresh() {
+    fn row_data_hides_receipt_count_until_refresh() {
         let stats = CsvKindStatsResponse {
             kinds: vec![shared::csv_kind_stats::CsvKindStat {
                 kind: "dividend".to_string(),
@@ -256,7 +263,7 @@ mod tests {
 
         let row = super::row_data(CsvKind::Dividend, Some(&stats), &sync);
 
-        assert_eq!(row.count, Some(40));
+        assert_eq!(row.count, None);
         assert_eq!(super::row_data(CsvKind::Dividend, None, &sync).count, None);
         assert_eq!(
             row.latest_imported_at.as_deref(),
@@ -265,7 +272,7 @@ mod tests {
     }
 
     #[test]
-    fn partial_or_duplicate_import_does_not_replace_receipt_count() {
+    fn partial_import_hides_receipt_count_but_duplicates_keep_it() {
         for kind in [
             CsvKind::DomesticStock,
             CsvKind::MutualFund,
@@ -279,24 +286,25 @@ mod tests {
                     latest_imported_at: None,
                 }],
             };
-            for status in [
-                KindStatus::PartialFailure {
-                    inserted: Some(1),
+            let partial = KindStatus::PartialFailure {
+                inserted: Some(1),
+                errors: vec![],
+            };
+            let row = super::row_data(kind, Some(&stats), &[(kind, partial.clone())]);
+            assert_eq!(row.count, None);
+            assert_eq!(row.sync_status, Some(partial));
+
+            let duplicate = KindStatus::Imported {
+                result: crate::api::dto::CsvUploadResponse {
+                    inserted: 0,
+                    skipped: 1,
                     errors: vec![],
                 },
-                KindStatus::Imported {
-                    result: crate::api::dto::CsvUploadResponse {
-                        inserted: 0,
-                        skipped: 1,
-                        errors: vec![],
-                    },
-                    fetched_at: "2026-10-26T01:02:00Z".to_string(),
-                },
-            ] {
-                let row = super::row_data(kind, Some(&stats), &[(kind, status.clone())]);
-                assert_eq!(row.count, Some(40));
-                assert_eq!(row.sync_status, Some(status));
-            }
+                fetched_at: "2026-10-26T01:02:00Z".to_string(),
+            };
+            let row = super::row_data(kind, Some(&stats), &[(kind, duplicate.clone())]);
+            assert_eq!(row.count, Some(40));
+            assert_eq!(row.sync_status, Some(duplicate));
         }
     }
 
