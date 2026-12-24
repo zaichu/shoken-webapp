@@ -85,14 +85,12 @@ pub async fn consume_token(pool: &Db, plaintext: &str) -> Result<Option<UserId>,
 }
 
 pub async fn prune_old_tokens_and_views(pool: &Db) -> Result<u64, ApiError> {
-    let mut tx = pool.begin().await?;
     let deleted = crate::db::query_scalar::<i64>(
         "SELECT public.prune_login_notify_tokens_and_admin_views_v2()",
         vec![],
     )
-    .fetch_one(&mut tx)
+    .fetch_one(pool)
     .await?;
-    tx.commit().await?;
     u64::try_from(deleted).map_err(|_| ApiError::Internal("通知・閲覧記録の削除件数が不正です"))
 }
 
@@ -106,6 +104,16 @@ mod tests {
         assert_eq!(hash, token_hash("abcdef"));
         assert_ne!(hash, token_hash("abcdeg"));
         assert!(!hex::encode(&hash).contains("abcdef"));
+    }
+
+    #[tokio::test]
+    async fn prune_propagates_database_failure() {
+        let pool = crate::db::connect_pool_lazy("postgres://localhost/test_db", 1).unwrap();
+        pool.close().await;
+        assert!(matches!(
+            super::prune_old_tokens_and_views(&pool).await,
+            Err(ApiError::Database(_))
+        ));
     }
 
     #[tokio::test]

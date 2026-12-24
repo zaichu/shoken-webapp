@@ -43,6 +43,7 @@ echo "0. テストユーザー+セッション投入: OK"
 
 # 0b. 銘柄マスタの初期投入経路(表が空なら週次ゲートに関わらず実行)を検証するため空にする
 psql "DELETE FROM stock" >/dev/null
+psql "DELETE FROM market_data_provider_rate_control WHERE provider='jquants-equities-master'" >/dev/null
 
 # 1. エンキュー経路: 認証済み POST で pending 行が積まれること
 STATUS=$(curl -s -b "$JAR" -c "$JAR" -o "$BODY" -w "%{http_code}" \
@@ -102,5 +103,19 @@ BAD=$(psql "SELECT code FROM stock WHERE code NOT IN ('9931','9932')")
 [[ -z "$BAD" ]] || fail "優先株・4桁衝突行が残っている: $BAD"
 grep -q "GET /v2/equities/master" "$MOCK_LOG" || fail "モックが equities/master を受けていない"
 echo "3c. equities/master -> stock 2件(末尾5除外): OK"
+
+printf '%s' '{"error":"mock-master-error-body"}' > "$MOCK_LOG.master-error"
+psql "DELETE FROM market_data_provider_rate_control WHERE provider='jquants-equities-master'" >/dev/null
+curl -sf -X POST "http://127.0.0.1:$WORKER_PORT/cdn-cgi/local/scheduled?cron=*+*+*+*+*" \
+  || fail "銘柄マスタ更新エラーの発火に失敗"
+for _ in $(seq 1 30); do
+  grep -q '銘柄マスタ更新.*500' "$WRANGLER_LOG" && break
+  sleep 1
+done
+grep -q '銘柄マスタ更新.*500' "$WRANGLER_LOG" || fail "銘柄マスタ更新のHTTPステータスがログにない"
+if grep -q 'mock-master-error-body' "$WRANGLER_LOG"; then
+  fail "銘柄マスタ更新のエラー本文がログに含まれている"
+fi
+echo "3d. 銘柄マスタ更新の失敗ログにステータスが残り、応答本文は含まれない: OK"
 
 echo "PASS: エンキュー->cron消化->cooldown + 銘柄マスタ取り込みが実 Worker 上で完走した"

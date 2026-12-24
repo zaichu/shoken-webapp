@@ -64,13 +64,11 @@ pub async fn list(
 }
 
 pub async fn prune(pool: &Db) -> Result<u64, DbError> {
-    let mut tx = pool.begin().await?;
     let deleted = crate::db::query_scalar::<i64>(
         "SELECT public.prune_operation_logs_older_than_one_year_v1()",
         vec![],
     )
-    .fetch_one(&mut tx)
+    .fetch_one(pool)
     .await?;
-    tx.commit().await?;
     u64::try_from(deleted).map_err(|_| DbError::Other("操作記録削除件数が不正です".to_string()))
 }

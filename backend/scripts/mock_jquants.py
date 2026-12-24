@@ -17,6 +17,7 @@ Usage: mock_jquants.py <port> <log_file>
 import json
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 PORT = int(sys.argv[1])
@@ -49,8 +50,13 @@ class Handler(BaseHTTPRequestHandler):
         with open(LOG_FILE, "a") as f:
             f.write(f"GET {self.path} api_key={self.headers.get('x-api-key')}\n")
         if parsed.path == "/v2/equities/master":
-            body = _equities_master_body()
-            self.send_response(200)
+            error = Path(LOG_FILE + ".master-error")
+            if error.exists():
+                body = error.read_bytes()
+                self.send_response(500)
+            else:
+                body = _equities_master_body()
+                self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

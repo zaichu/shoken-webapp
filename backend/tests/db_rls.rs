@@ -24,6 +24,131 @@ mod common;
 
 use common::*;
 
+async fn pool_with_statement_stats() -> Result<(Db, impl Drop), Box<dyn std::error::Error>> {
+    let node = Postgres::default()
+        .with_tag(backend::test_constants::POSTGRES_TAG)
+        .with_cmd([
+            "postgres",
+            "-c",
+            "shared_preload_libraries=pg_stat_statements",
+        ])
+        .start()
+        .await?;
+    let port = node.get_host_port_ipv4(5432).await?;
+    let pool = common::connect_with_retry(&format!(
+        "postgres://postgres:postgres@127.0.0.1:{port}/postgres"
+    ))
+    .await;
+    db::run_migrations(&pool).await?;
+    pool.batch_execute("CREATE EXTENSION pg_stat_statements")
+        .await?;
+    Ok((pool, node))
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn dividend_summary_only_fetches_one_aggregate_row() {
+    use backend::services::dividend::DividendDomain;
+    use backend::services::domain::search::Search;
+
+    let (pool, _node) = pool_with_statement_stats().await.unwrap();
+    let user = common::create_test_user(&pool).await;
+    let items = [
+        common::make_dividend_item("9931"),
+        common::make_dividend_item("9932"),
+    ];
+    dividend_svc::bulk_create(&pool, user, &items, RowLimit::new(i64::MAX))
+        .await
+        .unwrap();
+    let mut params = common::default_dividend_search_params();
+    params.security_code = Some(items[0].security_code.clone());
+    let filter = DividendDomain::make_filter(&params).unwrap();
+    pool.batch_execute("SELECT pg_stat_statements_reset()")
+        .await
+        .unwrap();
+    let mut tx = pool.begin_with_user(user).await.unwrap();
+    let (count, summary, facets) =
+        DividendDomain::fetch_aggregates(&mut tx, user, &filter, true, false)
+            .await
+            .unwrap();
+    tx.rollback().await.unwrap();
+    let rows = db::query_scalar::<i64>(
+        "SELECT SUM(rows)::bigint FROM pg_stat_statements WHERE query ILIKE '%FROM dividends%'",
+        vec![],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows, 1);
+    assert_eq!(count, 1);
+    assert!(facets.is_none());
+    let summary = summary.unwrap();
+    assert_eq!(
+        summary.total_dividends_before_tax,
+        items[0].dividends_before_tax
+    );
+    assert_eq!(summary.total_taxes, items[0].taxes);
+    assert_eq!(
+        summary.total_net_amount_received,
+        items[0].net_amount_received
+    );
+
+    let mut tx = pool.begin_with_user(user).await.unwrap();
+    let (count, grouped, facets) =
+        DividendDomain::fetch_aggregates(&mut tx, user, &filter, true, true)
+            .await
+            .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(grouped.unwrap().total_taxes, summary.total_taxes);
+    assert_eq!(facets.unwrap().securities.unwrap().len(), 1);
+
+    params.security_code = Some("9933".to_string());
+    let empty = DividendDomain::make_filter(&params).unwrap();
+    let (count, summary, _) = DividendDomain::fetch_aggregates(&mut tx, user, &empty, true, false)
+        .await
+        .unwrap();
+    let summary = summary.unwrap();
+    assert_eq!(count, 0);
+    assert!(summary.total_dividends_before_tax.is_zero());
+    assert!(summary.total_taxes.is_zero());
+    assert!(summary.total_net_amount_received.is_zero());
+    tx.rollback().await.unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn single_statement_cron_tasks_skip_explicit_transactions() {
+    use backend::services::{login_event, login_notify, operation_log, price_cron};
+
+    let (pool, _node) = pool_with_statement_stats().await.unwrap();
+    pool.batch_execute("SELECT pg_stat_statements_reset()")
+        .await
+        .unwrap();
+    assert_eq!(login_event::prune_login_events(&pool).await.unwrap(), 0);
+    assert_eq!(
+        login_notify::prune_old_tokens_and_views(&pool)
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(operation_log::prune(&pool).await.unwrap(), 0);
+    let codes = price_cron::select_targets(
+        &pool,
+        "SELECT security_code FROM public.scheduled_stock_price_targets_v2($1, $2)",
+        "SELECT public.scheduled_stock_price_mark_attempted_v2($1)",
+        OffsetDateTime::now_utc().date(),
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(codes, Vec::<String>::new());
+    let commands = db::query_scalar::<i64>(
+        "SELECT COALESCE(SUM(calls), 0)::bigint FROM pg_stat_statements WHERE query IN ('BEGIN', 'COMMIT')",
+        vec![],
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(commands, 0);
+}
+
 /// RLS 第一段階: `csv_import_history` は所有者の挙動を変えず、
 /// 権限を絞ったロールでは利用者ごとに分離される
 #[tokio::test]

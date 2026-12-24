@@ -18,7 +18,8 @@ use crate::cron_log::{CronStep, CronTimer};
 use crate::middleware as app_middleware;
 use crate::services::jquants::JQuantsClient;
 use crate::services::{
-    auth, dividend_cache, dormant_user, fund_price, jquants, login_event, stock_master, stock_price,
+    auth, dividend_cache, dormant_user, fund_price, jquants, login_event, price_cron, stock_master,
+    stock_price,
 };
 use crate::state::{AppState, Secrets};
 use crate::{db, handlers};
@@ -375,7 +376,7 @@ async fn refresh_stock_master(state: &AppState, scheduled_ms: f64) -> Result<Opt
     };
     stock_master::maybe_refresh(&state.pool, client, scheduled_ms)
         .await
-        .map_err(|e| Error::RustError(e.to_string()))
+        .map_err(|e| Error::RustError(price_cron::short_failure_reason(&e)))
 }
 
 async fn drain_dividend_cache(state: &AppState) -> Result<Option<usize>> {
