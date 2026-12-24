@@ -66,6 +66,7 @@ pub(crate) async fn fetch_balances_by_code(code: &str) -> Result<Vec<AssetBalanc
     let page = pagination::fetch_all_pages_filtered::<AssetBalance>(
         &[("security_code", code)],
         pagination::LIST_MAX_PAGES,
+        false,
     )
     .await?;
     if page.truncated {

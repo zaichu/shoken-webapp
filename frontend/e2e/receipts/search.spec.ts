@@ -236,9 +236,16 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
     daily_change: 0,
     created_at: '2024-03-01T00:00:00Z',
   }));
-  await page.route(/\/api\/v1\/dividends\?/, (route) => route.fulfill(json(paginated(dividends))));
+  let dividendSummary: string | null = null;
+  let lookupSummary: boolean | undefined;
+  await page.route(/\/api\/v1\/dividends\?/, (route) => {
+    dividendSummary = new URL(route.request().url()).searchParams.get('include_summary');
+    return route.fulfill(json(paginated(dividends)));
+  });
   await page.route(/\/api\/v1\/asset-balances\?/, (route) => {
-    const limit = Number(new URL(route.request().url()).searchParams.get('per_page'));
+    const params = new URL(route.request().url()).searchParams;
+    lookupSummary = params.has('include_summary');
+    const limit = Number(params.get('per_page'));
     return route.fulfill(json(paginated(balances.slice(0, limit), { total: balances.length })));
   });
   await page.route(/\/api\/v1\/dividend-per-share-estimates/, (route) =>
@@ -248,6 +255,8 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
   await pcSearch(page).getByPlaceholder('銘柄名・コード').fill('9904');
   const summary = page.getByTestId('receipt-summary-strip');
   await expect(summary.getByText(/^3(?:\.0+)?%$/).first()).toBeAttached();
+  expect(dividendSummary).toBe('true');
+  expect(lookupSummary).toBe(false);
   await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'NISA', exact: true }).click();
   await expect(summary.getByText(/^2(?:\.0+)?%$/).first()).toBeAttached();

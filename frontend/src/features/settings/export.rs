@@ -13,8 +13,6 @@ use crate::support::pagination;
 use crate::support::pagination::ListPage;
 use crate::ui::labels;
 use rust_decimal::{Decimal, RoundingStrategy};
-use shared::value::RecordId;
-use std::collections::HashSet;
 
 // 一覧表示のページ上限より大きく取り、保存上限の変更にも耐える。
 // これを超えるデータ量は truncated としてエラーにする
@@ -74,15 +72,11 @@ impl ExportKind {
     }
 }
 
-fn rows_of<T, S>(result: ListPage<T, S>, id: fn(&T) -> &RecordId) -> Result<Vec<T>, ExportError> {
+fn rows_of<T, S>(result: ListPage<T, S>) -> Result<Vec<T>, ExportError> {
     if result.truncated {
         return Err(ExportError::Truncated);
     }
-    let mut ids = HashSet::new();
-    if result.total_changed
-        || result.total.is_some_and(|total| total != result.rows.len())
-        || result.rows.iter().any(|row| !ids.insert(id(row)))
-    {
+    if result.inconsistent {
         return Err(ExportError::Inconsistent);
     }
     Ok(result.rows)
@@ -93,12 +87,7 @@ pub(crate) async fn fetch_csv(
     kind: ExportKind,
     alive: impl Fn() -> bool,
 ) -> Result<(String, String), ExportError> {
-    let mut fetch = std::pin::pin!(async {
-        match fetch_content(kind).await {
-            Err(ExportError::Inconsistent) => fetch_content(kind).await,
-            result => result,
-        }
-    });
+    let mut fetch = std::pin::pin!(self::fetch_content(kind));
     // 各ページの応答や通信リトライの待機から再開するたびに、次の送信前に止める。
     let content = std::future::poll_fn(|cx| {
         if alive() {
@@ -111,24 +100,19 @@ pub(crate) async fn fetch_csv(
     Ok((kind.filename(&today()), content))
 }
 
-async fn fetch_rows<E: pagination::ListEndpoint>(
-    id: fn(&E::Row) -> &RecordId,
-) -> Result<Vec<E::Row>, ExportError> {
-    rows_of(
-        pagination::fetch_all_pages_with::<E>(EXPORT_MAX_PAGES).await?,
-        id,
-    )
+async fn fetch_rows<E: pagination::ListEndpoint>() -> Result<Vec<E::Row>, ExportError> {
+    self::rows_of(pagination::fetch_all_pages_filtered::<E>(&[], EXPORT_MAX_PAGES, false).await?)
 }
 
 async fn fetch_content(kind: ExportKind) -> Result<String, ExportError> {
     Ok(match kind {
-        ExportKind::Dividend => dividends_csv(&fetch_rows::<Dividend>(|row| &row.id).await?),
+        ExportKind::Dividend => self::dividends_csv(&self::fetch_rows::<Dividend>().await?),
         ExportKind::AssetBalance => {
-            asset_balances_csv(&fetch_rows::<AssetBalance>(|row| &row.id).await?)
+            self::asset_balances_csv(&self::fetch_rows::<AssetBalance>().await?)
         }
-        ExportKind::Transaction => transactions_csv(
-            &fetch_rows::<DomesticStock>(|row| &row.id).await?,
-            &fetch_rows::<Mutualfund>(|row| &row.id).await?,
+        ExportKind::Transaction => self::transactions_csv(
+            &self::fetch_rows::<DomesticStock>().await?,
+            &self::fetch_rows::<Mutualfund>().await?,
         ),
     })
 }

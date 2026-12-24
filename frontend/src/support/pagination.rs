@@ -1,7 +1,9 @@
+use std::collections::HashSet;
 use std::future::Future;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use shared::value::RecordId;
 
 use crate::api::dto::PaginatedSearchResponse;
 use crate::api::{ApiClient, ApiError};
@@ -18,6 +20,7 @@ pub trait ListEndpoint {
     type Summary: DeserializeOwned;
 
     const PATH: &'static str;
+    const ID: fn(&Self::Row) -> &RecordId;
     const PER_PAGE: usize = LIST_PER_PAGE;
     const MAX_PAGES: usize = LIST_MAX_PAGES;
 }
@@ -27,49 +30,37 @@ pub struct ListPage<T, S> {
     pub rows: Vec<T>,
     /// API の total。実際に取得できた行数(rows.len)とは一致しないことがある
     pub total: Option<usize>,
-    pub total_changed: bool,
+    pub inconsistent: bool,
     pub summary: Option<S>,
     pub truncated: bool,
 }
 
 /// 指定エンドポイントの一覧を全ページ取得する。
 pub async fn fetch_all_pages<E: ListEndpoint>() -> Result<ListPage<E::Row, E::Summary>, ApiError> {
-    fetch_all_pages_with::<E>(E::MAX_PAGES).await
+    self::fetch_all_pages_filtered::<E>(&[], E::MAX_PAGES, true).await
 }
 
-/// ページ上限を指定した `fetch_all_pages`。
-/// CSV エクスポートなど全件を欲しい用途は既定より大きい上限を渡し、
-/// それでも足りなければ `truncated` で検出する。
-pub async fn fetch_all_pages_with<E: ListEndpoint>(
-    max_pages: usize,
-) -> Result<ListPage<E::Row, E::Summary>, ApiError> {
-    fetch_all_pages_filtered::<E>(&[], max_pages).await
-}
-
-/// 追加の絞り込み条件つきで全ページ取得する。`extra` は `page`・`per_page`・
-/// `include_summary` に加えて毎ページへ付けるクエリ対(ホームの年次絞り等)。
+/// `extra` は毎ページに、全体集計の指定は必要な場合の先頭ページだけに付ける。
 pub async fn fetch_all_pages_filtered<E: ListEndpoint>(
     extra: &[(&str, &str)],
     max_pages: usize,
+    include_summary: bool,
 ) -> Result<ListPage<E::Row, E::Summary>, ApiError> {
     let extra: Vec<(String, String)> = extra
         .iter()
         .map(|(key, value)| ((*key).to_string(), (*value).to_string()))
         .collect();
     let client = ApiClient::read_client();
-    collect_list_pages(E::PER_PAGE, max_pages, |page_no| {
+    self::collect_consistent_pages(E::PER_PAGE, max_pages, E::ID, |page_no| {
         let client = client.clone();
         let extra = extra.clone();
         async move {
             let page = page_no.to_string();
             let per_page = E::PER_PAGE.to_string();
-            // summary はどのページも同じ全体集計を返すため、1ページ目だけ取る
-            let include_summary = if page_no == 1 { "true" } else { "false" };
-            let mut query = vec![
-                ("page", page.as_str()),
-                ("per_page", per_page.as_str()),
-                ("include_summary", include_summary),
-            ];
+            let mut query = vec![("page", page.as_str()), ("per_page", per_page.as_str())];
+            if include_summary && page_no == 1 {
+                query.push(("include_summary", "true"));
+            }
             for (key, value) in &extra {
                 query.push((key.as_str(), value.as_str()));
             }
@@ -120,7 +111,33 @@ pub(crate) fn loaded_count_is_below_total(loaded: i128, total: i64) -> bool {
     )
 }
 
-/// ページ取得を差し替えられる `fetch_all_pages` の心臓部。
+pub(crate) async fn collect_consistent_pages<T, S, Fut>(
+    per_page: usize,
+    max_pages: usize,
+    id: fn(&T) -> &RecordId,
+    fetch_page: impl Fn(usize) -> Fut,
+) -> Result<ListPage<T, S>, ApiError>
+where
+    Fut: Future<Output = Result<PaginatedSearchResponse<T, S>, ApiError>>,
+{
+    let mut retried = false;
+    loop {
+        let mut page = self::collect_list_pages(per_page, max_pages, &fetch_page).await?;
+        let mut ids = HashSet::new();
+        page.inconsistent |= page.rows.iter().any(|row| !ids.insert(id(row)));
+        if !page.inconsistent {
+            return Ok(page);
+        }
+        if retried {
+            let mut seen = HashSet::new();
+            page.rows.retain(|row| seen.insert(id(row).clone()));
+            page.summary = None;
+            return Ok(page);
+        }
+        retried = true;
+    }
+}
+
 /// API は 1 ページあたり最大 `per_page` 件しか返さないため、
 /// 返却件数が `per_page` 未満のページ(=末尾)まで逐次取得して 1 つの Vec に結合する。
 pub(crate) async fn collect_list_pages<T, S, Fut>(
@@ -152,10 +169,12 @@ where
         // API 不整合で終端に達しない場合に備え、`max_pages` を上限とする。
         let has_more = last_len >= per_page && total.is_none_or(|total| rows.len() < total);
         if !has_more || page_no >= max_pages {
+            let truncated = page_no >= max_pages && has_more;
             return Ok(ListPage {
                 total,
-                total_changed,
-                truncated: page_no >= max_pages && has_more,
+                inconsistent: total_changed
+                    || (!truncated && total.is_some_and(|total| total != rows.len())),
+                truncated,
                 rows,
                 summary,
             });

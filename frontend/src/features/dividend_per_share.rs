@@ -125,6 +125,7 @@ pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiE
             ("product", labels::MUTUAL_FUND),
         ],
         pagination::LIST_MAX_PAGES,
+        false,
     )
     .await?;
     if page.truncated {

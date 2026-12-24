@@ -132,6 +132,31 @@ async function setupHomeMocks(page: Page) {
   );
 }
 
+test('配当の取得中に先頭に追加されたら集計を要求せずに取り直す', async ({ page }) => {
+  await setupHomeMocks(page);
+  const rows = Array.from({ length: 1002 }, (_, index) =>
+    dividend(`div-${index}`, `${THIS_YEAR}-01-10`, index === 0 ? 500 : 100, '架空自動車'),
+  );
+  const pages: number[] = [];
+  const summaries: string[] = [];
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('include_summary')) summaries.push(params.toString());
+    if (params.get('year') !== String(THIS_YEAR)) return route.fallback();
+    const current = Number(params.get('page'));
+    const size = Number(params.get('per_page'));
+    const list = pages.length === 0 ? rows.slice(1) : rows;
+    pages.push(current);
+    const data = list.slice((current - 1) * size, current * size);
+    return route.fulfill(json(paginated(data, { page: current, per_page: size, total: list.length })));
+  });
+
+  await page.goto('/');
+  await expect(page.getByTestId('home-dividend-card')).toContainText('100,600');
+  expect(pages).toEqual([1, 2, 1, 2]);
+  expect(summaries).toEqual([]);
+});
+
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {
   await setupHomeMocks(page);
 
