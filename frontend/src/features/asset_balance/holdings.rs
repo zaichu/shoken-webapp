@@ -78,7 +78,7 @@ pub(crate) fn holding_dividend(
     let status = maps.status.get(code).cloned();
     let responded = maps.responded;
     match status.as_deref() {
-        Some("pending" | "error") => HoldingDividend {
+        Some("pending") => HoldingDividend {
             per_share: None,
             annual: None,
             yield_value: None,
@@ -138,9 +138,6 @@ pub(crate) fn dividend_display_kind(
     }
     if is_no_dividend(dividend) {
         return Some(crate::ui::labels::UnavailableKind::NoDividend);
-    }
-    if dividend.status.as_deref() == Some("error") {
-        return Some(crate::ui::labels::UnavailableKind::Unavailable);
     }
     match dividend.per_share {
         Some(_) => None,

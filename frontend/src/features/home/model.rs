@@ -5,7 +5,7 @@ use crate::api::dto::{
 };
 use crate::features::asset_balance;
 use crate::features::asset_balance::{KpiHolding, PortfolioKpi, ValuationInput};
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::ui::badge;
 use crate::ui::format;
 use crate::ui::labels;
@@ -106,6 +106,7 @@ pub(crate) fn home_has_pending(
 
 pub(crate) fn annual_dividend_forecast(
     stock_rows: &[AssetBalance],
+    fund_rows: &[FundBalance],
     maps: &DividendMaps,
 ) -> PortfolioKpi {
     let holdings: Vec<KpiHolding> = stock_rows
@@ -116,7 +117,7 @@ pub(crate) fn annual_dividend_forecast(
             total_purchase_amount: asset_balance::dec_to_f64(&row.total_purchase_amount),
         })
         .collect();
-    crate::features::dividend_per_share::portfolio_kpi_with_forecast(&holdings, maps)
+    dividend_per_share::portfolio_kpi_with_forecast(&holdings, fund_rows, maps)
 }
 
 /// 予想配当の推定値がまだ計算中(pending)の銘柄が残っているか
@@ -292,51 +293,30 @@ fn fund_remaining_gross(
     previous_rows: &[Dividend],
     current_month: u32,
 ) -> Decimal {
-    let mut keys: BTreeSet<String> = BTreeSet::new();
-    for row in fund_rows {
-        keys.insert(asset_balance::normalize_display_name(&row.fund_name));
-    }
-    let mut prior_by_month: HashMap<(String, u32), Decimal> = HashMap::new();
-    for row in previous_rows {
+    let keys: HashSet<_> = fund_rows
+        .iter()
+        .flat_map(|row| {
+            dividend_per_share::fund_distribution_keys_for_holding(
+                &row.fund_name,
+                row.account.as_str(),
+            )
+        })
+        .collect();
+    let payment = |row: &Dividend| {
         if row.product.trim() != labels::MUTUAL_FUND {
-            continue;
+            return None;
         }
-        let Some(month) = month_of(&row.settlement_date) else {
-            continue;
-        };
-        let key = asset_balance::normalize_display_name(&row.security_name);
-        *prior_by_month.entry((key, month)).or_default() += row.dividends_before_tax;
-    }
-    let mut current_set: HashSet<(String, u32)> = HashSet::new();
-    for row in current_rows {
-        if row.product.trim() != labels::MUTUAL_FUND {
-            continue;
-        }
-        let Some(month) = month_of(&row.settlement_date) else {
-            continue;
-        };
-        let key = asset_balance::normalize_display_name(&row.security_name);
-        current_set.insert((key, month));
-    }
-    let mut total = Decimal::ZERO;
-    for key in keys {
-        let months: Vec<u32> = prior_by_month
-            .keys()
-            .filter_map(|(name, month)| (name == &key).then_some(*month))
-            .collect();
-        if months.is_empty() {
-            continue;
-        }
-        for month in months {
-            if month < current_month || current_set.contains(&(key.clone(), month)) {
-                continue;
-            }
-            if let Some(amount) = prior_by_month.get(&(key.clone(), month)) {
-                total += *amount;
-            }
-        }
-    }
-    total
+        let month = self::month_of(&row.settlement_date)?;
+        let key =
+            dividend_per_share::fund_distribution_key(&row.security_name, row.account.as_str())?;
+        (month >= current_month && keys.contains(&key)).then_some((key, month))
+    };
+    let received: HashSet<_> = current_rows.iter().filter_map(payment).collect();
+    previous_rows
+        .iter()
+        .filter(|row| payment(row).is_some_and(|key| !received.contains(&key)))
+        .map(|row| row.dividends_before_tax)
+        .sum()
 }
 
 /// 進捗率の表示。100% を超えてもバーは満タン(100%)で止め、

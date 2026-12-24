@@ -7,7 +7,7 @@ use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::store::ResolvedFundBalance;
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use leptos::prelude::*;
 
 fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> Vec<FundView> {
@@ -54,21 +54,18 @@ pub(super) fn FundContent(
         }
     });
     let tags = Memo::new(move |_| {
-        let filtering = !search.with(AssetSearch::is_empty);
         let purchase = summary.get().purchase;
-        if filtering {
-            let views = filtered.get();
-            let maps = dividends.get();
-            let distributions = summary::filtered_fund_distributions(
-                views
-                    .iter()
-                    .map(|view| (view.name.as_str(), view.account.as_str())),
-                &maps,
-            );
-            summary::fund_summary_tags(distributions, purchase)
-        } else {
-            summary::fund_summary_tags(dividends.get().fund_distributions.total, purchase)
-        }
+        let distributions = filtered.with(|views| {
+            dividends.with(|maps| {
+                dividend_per_share::filtered_fund_distributions(
+                    views
+                        .iter()
+                        .map(|view| (view.name.as_str(), view.account.as_str())),
+                    maps,
+                )
+            })
+        });
+        summary::fund_summary_tags(distributions, purchase)
     });
     view! {
         <AssetTabFrame

@@ -475,6 +475,30 @@ fn calendar_forecast_funds_use_prior_same_month() {
 }
 
 #[test]
+fn calendar_forecast_excludes_sold_accounts_but_keeps_received_amount() {
+    let funds = [self::fund("架空ファンドA", "特定", 100_000, 0)];
+    let prior = self::dividend_for("", "投資信託", "架空ファンドA", "2025-12-15", 2000, 2000, 0);
+    let sold = Dividend {
+        account: "NISA".parse().unwrap(),
+        ..prior.clone()
+    };
+    let received = Dividend {
+        settlement_date: "2026-06-15".to_owned(),
+        ..sold.clone()
+    };
+    let card = super::build_dividend_card(
+        &[received],
+        Some(&[prior, sold]),
+        &[],
+        &funds,
+        Some(&DividendMaps::default()),
+        7,
+    );
+    assert_eq!(card.received, dec!(2000));
+    assert_eq!(card.forecast_net, Some(4000.0));
+}
+
+#[test]
 fn calendar_forecast_funds_skip_received_months() {
     let funds = vec![fund("架空ファンドA", "特定", 100_000, 0)];
     let current = vec![dividend_for(
@@ -631,16 +655,18 @@ fn annual_forecast_uses_per_share_and_shares() {
     maps.per_share.insert("2222".to_string(), 0.0);
     maps.status.insert("1111".to_string(), "ok".to_string());
     maps.status.insert("2222".to_string(), "zero".to_string());
-    let kpi = annual_dividend_forecast(&stocks, &maps);
+    let funds = [self::fund("架空ファンドA", "特定", 100_000, 0)];
+    let kpi = super::annual_dividend_forecast(&stocks, &funds, &maps);
     assert_eq!(kpi.total_annual_dividends, Some(5_000.0));
     assert_eq!(kpi.dividend_yield, Some(10.0));
-    maps.fund_distributions.total = Decimal::from(7_000);
+    let key = dividend_per_share::fund_distribution_key("架空ファンドA", "特定").unwrap();
+    maps.fund_distributions.by_account.insert(key, dec!(7000));
     assert_eq!(
-        annual_dividend_forecast(&stocks, &maps).total_annual_dividends,
+        super::annual_dividend_forecast(&stocks, &funds, &maps).total_annual_dividends,
         Some(12_000.0)
     );
     assert_eq!(
-        annual_dividend_forecast(&[], &maps).total_annual_dividends,
+        super::annual_dividend_forecast(&[], &funds, &maps).total_annual_dividends,
         Some(7_000.0)
     );
     assert!(!has_pending_estimate(&maps));
@@ -649,7 +675,7 @@ fn annual_forecast_uses_per_share_and_shares() {
     assert!(has_pending_estimate(&maps));
     // 見積もりが空なら算出不可
     assert!(
-        annual_dividend_forecast(&stocks, &DividendMaps::default())
+        super::annual_dividend_forecast(&stocks, &funds, &DividendMaps::default())
             .total_annual_dividends
             .is_none()
     );
@@ -664,26 +690,28 @@ fn annual_forecast_partial_inputs_return_partial_value() {
     stock_only.per_share.insert("1111".to_string(), 50.0);
     stock_only.responded = true;
     assert_eq!(
-        annual_dividend_forecast(&stocks, &stock_only).total_annual_dividends,
+        super::annual_dividend_forecast(&stocks, &[], &stock_only).total_annual_dividends,
         Some(5_000.0),
         "株式だけ届いた状態は株式分だけになる",
     );
+    let funds = [self::fund("架空ファンドA", "特定", 100_000, 0)];
     let mut fund_only = DividendMaps {
-        fund_distributions: crate::features::dividend_per_share::FundDistributions {
-            total: Decimal::from(7_000),
-            ..Default::default()
-        },
         responded: true,
         ..DividendMaps::default()
     };
+    let key = dividend_per_share::fund_distribution_key("架空ファンドA", "特定").unwrap();
+    fund_only
+        .fund_distributions
+        .by_account
+        .insert(key, dec!(7000));
     assert_eq!(
-        annual_dividend_forecast(&stocks, &fund_only).total_annual_dividends,
+        super::annual_dividend_forecast(&stocks, &funds, &fund_only).total_annual_dividends,
         Some(7_000.0),
         "投信だけ届いた状態は投信分だけになる",
     );
     fund_only.per_share.insert("1111".to_string(), 50.0);
     assert_eq!(
-        annual_dividend_forecast(&stocks, &fund_only).total_annual_dividends,
+        super::annual_dividend_forecast(&stocks, &funds, &fund_only).total_annual_dividends,
         Some(12_000.0),
         "両方そろったら合算になる",
     );

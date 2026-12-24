@@ -13,7 +13,7 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store::ResolvedFundBalance;
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::value::Account;
@@ -83,19 +83,14 @@ fn matched_summary_tags(
     matched: &MatchedRows,
     dividends: &DividendMaps,
     purchase: Decimal,
-    unfiltered: bool,
 ) -> Vec<SummaryTag> {
-    let distributions = if unfiltered {
-        dividends.fund_distributions.total
-    } else {
-        summary::filtered_fund_distributions(
-            matched
-                .funds
-                .iter()
-                .map(|row| (row.fund_name.as_str(), row.account.as_str())),
-            dividends,
-        )
-    };
+    let distributions = dividend_per_share::filtered_fund_distributions(
+        matched
+            .funds
+            .iter()
+            .map(|row| (row.fund_name.as_str(), row.account.as_str())),
+        dividends,
+    );
     let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
     let stock_total = summary::stock_kpi(&views, dividends).total_annual_dividends;
     let no_dividend = stock_total.is_none()
@@ -170,8 +165,7 @@ pub(super) fn AllContent(
     let tags = Memo::new(move |_| {
         let maps = dividends.get();
         let purchase = summary.get().purchase;
-        let unfiltered = search.with(AssetSearch::is_empty);
-        matched.with(|matched| matched_summary_tags(matched, &maps, purchase, unfiltered))
+        matched.with(|matched| self::matched_summary_tags(matched, &maps, purchase))
     });
     view! {
         <AssetTabFrame
