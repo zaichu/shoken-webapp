@@ -46,6 +46,17 @@
     @apply border-brand bg-brand;
   }
 
+  /* ダークでは紺が面に溶けるため、segment-option と同じ明るい塗りにする */
+  @media screen {
+    :root[data-theme="dark"] .switch-on {
+      @apply border-accent bg-accent;
+    }
+
+    :root[data-theme="dark"] .switch-thumb-on {
+      @apply bg-page;
+    }
+  }
+
   .switch-off {
     @apply border-border-strong bg-surface-sunken;
   }

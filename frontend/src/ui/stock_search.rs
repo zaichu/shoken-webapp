@@ -127,7 +127,7 @@ pub fn StockInfoCard(
     view! {
         <div>
             <card::Card variant=CardVariant::Panel class="mb-6 overflow-hidden">
-                <div class="border-b border-ink/10 bg-ink px-4 py-4 text-page sm:px-5">
+                <div class="border-b border-ink/10 bg-brand px-4 py-4 text-text-inverse sm:px-5">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2
                             tabindex="-1"

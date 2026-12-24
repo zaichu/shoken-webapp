@@ -518,8 +518,8 @@ pub const LOGIN_HISTORY_COL_RESULT: &str = "結果";
 pub const LOGIN_HISTORY_COL_PLACE: &str = "場所";
 /// ログイン履歴: 列見出し「ブラウザ・OS」
 pub const LOGIN_HISTORY_COL_AGENT: &str = "ブラウザ・OS";
-/// 登録した端末: 列見出し「最終利用」
-pub const DEVICE_COL_LAST_USED: &str = "最終利用";
+/// 登録した端末: 最後に使った日時の前に付ける語
+pub const DEVICE_LAST_USED: &str = "最終利用";
 /// 登録した端末: 自分が今使っている端末の印
 pub const DEVICE_CURRENT: &str = "この端末";
 /// 登録した端末: 1台の解除操作

@@ -158,11 +158,12 @@ pub fn DeviceRow(
         <li class="flex items-center justify-between gap-3 py-3 max-sm:flex-col max-sm:items-stretch">
             <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="tabular-nums text-cell font-normal">{datetime}</span>
+                    <span class="tabular-nums text-cell font-normal">
+                        {labels::DEVICE_LAST_USED} " " {datetime}
+                    </span>
                     {current.then(|| view! { <Badge variant=BadgeVariant::Info>{labels::DEVICE_CURRENT}</Badge> })}
                 </div>
                 <div class="mt-1 text-body break-words">{description}</div>
-                <div class="text-cell text-text-muted">{labels::DEVICE_COL_LAST_USED}</div>
             </div>
             <div class="shrink-0">{children()}</div>
         </li>

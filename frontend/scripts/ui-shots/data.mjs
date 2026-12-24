@@ -269,6 +269,8 @@ export function dividends(year = 2026) {
     });
   });
   const sum = (key) => Number(rows.reduce((total, row) => total + row[key], 0).toFixed(2));
+  // API と同じく新しい順で返す
+  rows.sort((a, b) => b.settlement_date.localeCompare(a.settlement_date));
   return {
     rows,
     summary: {
