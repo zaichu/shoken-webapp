@@ -110,7 +110,7 @@ pub fn AssetMarker(
     soft: bool,
 ) -> impl IntoView {
     view! {
-        <span class=if soft { "asset-marker text-text-soft" } else { "asset-marker" }>
+        <span class=if soft { "asset-marker text-cell text-text-soft" } else { "asset-marker" }>
             {text}
         </span>
     }

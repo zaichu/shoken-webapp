@@ -80,7 +80,7 @@ pub fn SearchBox(
                 format!("search-field {extra}")
             }
         }>
-            <svg aria-hidden="true" class=format!("{icon_size} shrink-0 mx-2 text-text-muted") viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg aria-hidden="true" class=format!("{icon_size} shrink-0 ml-2 text-text-muted") viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="11" cy="11" r="7"></circle>
                 <path d="M20 20l-3.5-3.5"></path>
             </svg>

@@ -24,19 +24,20 @@ const DIVIDENDS = [
 }));
 
 const STOCKS = [
-  {
-    id: 'asset-balance-1',
-    security_code: '9901',
-    security_name: '架空石油化学工業株式会社',
-    shares: 100,
-    average_purchase_price: 2500,
-    total_purchase_amount: 250000,
-    current_price: 2600,
-    daily_change: 50,
-    price_as_of: '2026-12-31',
-    created_at: '2026-01-01T00:00:00Z',
-  },
-];
+  '架空石油',
+  '架空グローバル先端素材ソリューションホールディングス',
+].map((security_name, index) => ({
+  id: `asset-balance-${index + 1}`,
+  security_code: String(9901 + index),
+  security_name,
+  shares: 100,
+  average_purchase_price: 2500,
+  total_purchase_amount: 250000,
+  current_price: 2600,
+  daily_change: 50,
+  price_as_of: '2026-12-31',
+  created_at: '2026-01-01T00:00:00Z',
+}));
 
 async function mockApi(page: Page) {
   await page.route(/\/api\/v1\//, (route) => route.fulfill(json(paginated([]))));
@@ -100,7 +101,7 @@ test('最近の配当入金は2行で名前と金額が重ならず全文が出�
   }
 });
 
-test('評価損益の大きい銘柄は2行で名前と金額が重ならない', async ({ page }) => {
+test('評価損益は銘柄名が折り返しても金額に重ならず、金額と率の間隔がそろう', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);
   await page.goto('/');
@@ -117,6 +118,7 @@ test('評価損益の大きい銘柄は2行で名前と金額が重ならない'
       const rateBox = rate.getBoundingClientRect();
       return {
         name: name.textContent?.trim() ?? '',
+        nameHeight: name.getBoundingClientRect().height,
         nameRight: name.getBoundingClientRect().right,
         amountLeft: amountBox.left,
         amountRight: amountBox.right,
@@ -127,7 +129,10 @@ test('評価損益の大きい銘柄は2行で名前と金額が重ならない'
     });
   });
 
-  expect(rows.length).toBeGreaterThan(0);
+  expect(rows).toHaveLength(2);
+  expect(rows[0].nameHeight).not.toBe(rows[1].nameHeight);
+  const gaps = rows.map((row) => row.rateTop - row.amountBottom);
+  expect(gaps[0]).toBeCloseTo(gaps[1]);
   for (const row of rows) {
     // 1行目: 名前と金額が重ならない
     expect(row.nameRight, `銘柄名(${row.name})と金額が重なっている`).toBeLessThanOrEqual(

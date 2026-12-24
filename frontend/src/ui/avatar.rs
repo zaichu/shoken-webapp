@@ -52,7 +52,7 @@ pub fn UserAvatar(
         )
     } else {
         (
-            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-avatar text-avatar-ink font-bold text-subhero",
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-avatar text-avatar-ink font-bold text-body",
             "h-10 w-10 shrink-0 rounded-full object-cover",
             (40, 40),
         )
