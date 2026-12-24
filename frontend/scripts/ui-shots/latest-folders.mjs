@@ -5,7 +5,7 @@
 // 使い:
 //   node scripts/ui-shots/latest-folders.mjs --from <撮影先> --dir <latest のディレクトリ> --commit <main の SHA> --date <ISO日時>
 
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { SCREENS, THEMES, VIEWPORTS } from './screens.mjs';
@@ -41,8 +41,8 @@ function placeScreen(screen) {
           continue;
         }
         const name = `${size}-${THEME_NAMES[theme]}${state}.png`;
-        mkdirSync(join(options.dir, folder), { recursive: true });
-        copyFileSync(source, join(options.dir, folder, name));
+        mkdirSync(join(staged, folder), { recursive: true });
+        copyFileSync(source, join(staged, folder, name));
         cells.push(image(name));
       }
       if (cells.length) {
@@ -53,15 +53,12 @@ function placeScreen(screen) {
   if (!sections.length) {
     return null;
   }
-  writeFileSync(join(options.dir, folder, 'README.md'), [`# ${screen.label}`, '', ...sections].join('\n'));
+  writeFileSync(join(staged, folder, 'README.md'), [`# ${screen.label}`, '', ...sections].join('\n'));
   return folder;
 }
 
-if (!readdirSync(options.from).some((file) => file.endsWith('.png'))) {
-  throw new Error(`撮った画像がないため、今の画像を残して止めました: ${options.from}`);
-}
-rmSync(options.dir, { recursive: true, force: true });
-mkdirSync(options.dir, { recursive: true });
+const staged = `${options.dir}.new`;
+rmSync(staged, { recursive: true, force: true });
 
 const lines = ['# 最新の画面', ''];
 for (const screen of SCREENS) {
@@ -70,6 +67,11 @@ for (const screen of SCREENS) {
     lines.push(`- [${screen.label}](${url(folder)})`);
   }
 }
+if (lines.length === 2) {
+  throw new Error(`並べる画像がないため、今の画像を残して止めました: ${options.from}`);
+}
 lines.push('', `撮影: ${options.date} / main ${options.commit}`, '');
-writeFileSync(join(options.dir, 'README.md'), lines.join('\n'));
+writeFileSync(join(staged, 'README.md'), lines.join('\n'));
+rmSync(options.dir, { recursive: true, force: true });
+renameSync(staged, options.dir);
 console.log(`画面ごとのフォルダに並べました: ${options.dir}`);

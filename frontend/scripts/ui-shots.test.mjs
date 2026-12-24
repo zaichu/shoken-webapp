@@ -55,9 +55,10 @@ test('最新画像を画面ごとのフォルダへ並べ、撮った画像だ�
   assert.deepEqual(links(join(dir, 'README.md'), /\]\(([^)]+)\)/g), ['ホーム', '資産管理/国内株式']);
 });
 
-test('撮った画像がなければ、今の latest を残して失敗する', (t) => {
+test('並べる画像がなければ、今の latest を残して失敗する', (t) => {
   const from = fixture(t);
   const dir = fixture(t);
+  writeFileSync(join(from, 'home-1024x768-light.png'), '');
   writeFileSync(join(dir, '今の画像.png'), '');
   for (const source of [from, join(from, 'ない')]) {
     const { status } = spawnSync(process.execPath, [
