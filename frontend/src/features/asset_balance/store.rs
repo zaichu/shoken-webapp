@@ -2,7 +2,6 @@ use super::holdings::{self, HoldingView};
 use crate::api::ApiError;
 use crate::api::dto::{AssetBalance, AssetBalanceSummary, FundBalance, FundBalanceSummary};
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::search;
 use crate::features::dividend_per_share;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
@@ -124,16 +123,6 @@ pub(crate) fn apply_dividend_maps(
 
 pub(crate) fn all_portfolio_views(rows: &[AssetBalanceRow]) -> Vec<HoldingView> {
     rows.iter().map(holdings::holding_view).collect()
-}
-
-pub(crate) fn filtered_portfolio_views(
-    rows: &[AssetBalanceRow],
-    search: &crate::features::asset_balance::fund::AssetSearch,
-) -> Vec<HoldingView> {
-    search::filter_asset_balances(rows, search)
-        .into_iter()
-        .map(holdings::holding_view)
-        .collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

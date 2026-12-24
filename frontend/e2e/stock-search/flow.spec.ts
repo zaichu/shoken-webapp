@@ -380,6 +380,31 @@ test('入力中は確定ボタンを押さなくても候補が出てEnterで1�
   await expect(page.getByText('架空ゲーム')).toBeVisible();
 });
 
+for (const target of ['名前のリンク', 'コードの列'] as const) {
+  test(`入力中の候補を${target}から開いて戻ると同じ候補に戻る`, async ({ page }) => {
+    await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+    await page.route(ROUTES.candidates, (route) =>
+      route.fulfill({
+        json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
+      }),
+    );
+    const searchbox = page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' });
+
+    await page.goto('/search');
+    await searchbox.fill('架空');
+    await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+    await (target === '名前のリンク'
+      ? page.getByRole('link', { name: /架空ゲーム/ }).first()
+      : page.getByRole('cell', { name: '9905', exact: true })
+    ).click();
+    await expect(page).toHaveURL('/search?code=9905');
+
+    await page.goBack();
+    await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+    await expect(searchbox).toHaveValue('架空');
+  });
+}
+
 test('入力直後に戻っても待機中の検索は破棄した画面を参照しない', async ({ page }) => {
   await setupHoldingMocks(page, []);
   await page.clock.install();
@@ -836,9 +861,14 @@ test('候補が1件だけの名前検索は一覧を飛ばして結果を出し�
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
+  const detailRequests: string[] = [];
+  page.on('request', (request) => {
+    if (ROUTES.stock.test(request.url())) detailRequests.push(request.url());
+  });
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/search?code=9906');
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
+  expect(detailRequests).toEqual([]);
   await expect(page.getByRole('link', { name: /架空エレクトロニクス.*9906/ })).toHaveCount(0);
 
   await page.goBack();

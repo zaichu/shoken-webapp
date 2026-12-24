@@ -94,16 +94,17 @@ fn watch_live_search(
 fn watch_single_candidate(stock_search: super::StockSearch) {
     Effect::new(move |_| {
         let request = stock_search.last_request.get();
-        let code = stock_search
+        let stock = stock_search
             .candidates()
-            .and_then(|candidates| super::single_candidate_code(request.as_ref(), &candidates));
-        if let Some(code) = code {
-            super::replace_to_search_code(&code);
+            .and_then(|candidates| super::single_candidate(request.as_ref(), &candidates).cloned());
+        if let Some(stock) = stock {
+            stock_search.show_single_candidate(stock);
         }
     });
 }
 
 fn open_code(stock_search: super::StockSearch, code: String) {
+    stock_search.keep_query_in_history();
     if !super::navigate_to_search(&code) {
         stock_search.search_by_code(code);
     }
@@ -375,6 +376,7 @@ fn SearchPageBody(
                                 candidates=candidates
                                 views=views
                                 query=query
+                                stock_search=stock_search
                                 loading=loading.into()
                                 on_select=on_select
                                 on_more=on_more
@@ -454,20 +456,36 @@ fn CandidatesBody(
     candidates: crate::api::dto::StockCandidates,
     views: Vec<HoldingView>,
     query: String,
+    stock_search: super::StockSearch,
     loading: Signal<bool>,
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
+    let has_more = super::holding::has_more_candidates(&candidates);
     view! {
-        <stock_search::CandidatesTable
-            rows=rows
-            total=candidates.total
-            truncated=candidates.truncated
-            loading=loading
-            on_select=on_select
-            on_more=on_more
-        />
+        <div
+            class="contents"
+            on:click=move |event| {
+                let on_link = event
+                    .target()
+                    .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                    .and_then(|element| element.closest("a[href]").ok().flatten())
+                    .is_some();
+                if on_link {
+                    stock_search.keep_query_in_history();
+                }
+            }
+        >
+            <stock_search::CandidatesTable
+                rows=rows
+                total=candidates.total
+                truncated=has_more
+                loading=loading
+                on_select=on_select
+                on_more=on_more
+            />
+        </div>
     }
 }
 

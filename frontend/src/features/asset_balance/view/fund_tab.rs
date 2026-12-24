@@ -4,7 +4,7 @@ use super::summary;
 use super::tab_frame::AssetTabFrame;
 use crate::features::asset_balance;
 use crate::features::asset_balance::fund;
-use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey, FundView};
+use crate::features::asset_balance::fund::{AssetSearch, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::{self, DividendMaps};
@@ -29,17 +29,32 @@ pub(super) fn FundContent(
     let course_rows = resolved.rows.clone();
     let course_options = Memo::new(move |_| fund::fund_courses(&course_rows));
     let rows_for_filter = resolved.rows.clone();
-    let filtered = Memo::new(move |_| filtered_fund_views(&rows_for_filter, &search.get()));
+    let matched = Memo::new(move |_| {
+        search.with(|search| {
+            fund::filter_fund_rows(&rows_for_filter, search)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+    let filtered = Memo::new(move |_| {
+        matched.with(|rows| rows.iter().map(fund::fund_view).collect::<Vec<_>>())
+    });
+    let sorted = Memo::new(move |_| {
+        filtered.with(|views| sorted_fund_views(views, sort_key.get(), sort_order.get()))
+    });
     search_count.set((filtered.with_untracked(std::vec::Vec::len), total_count));
     Effect::new(move |_| {
         search_count.set((filtered.with(std::vec::Vec::len), total_count));
     });
-    let all_rows = resolved.rows.clone();
     let fallback = resolved.fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let search = search.get();
-        let fallback = fallback.as_ref().filter(|_| search.is_empty());
-        asset_balance::model::fund_summary(&fund::filter_fund_rows(&all_rows, &search), fallback)
+        let fallback = fallback
+            .as_ref()
+            .filter(|_| search.with(AssetSearch::is_empty));
+        matched.with(|rows| {
+            asset_balance::model::fund_summary(&rows.iter().collect::<Vec<_>>(), fallback)
+        })
     });
     let empty = total_count == 0;
     let pending = Memo::new(move |_| {
@@ -75,11 +90,10 @@ pub(super) fn FundContent(
             tags=tags
             pending=pending
             table=move || {
-                let views = filtered.get();
-                let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
+                let views = sorted.get();
                 view! {
                     <FundHoldingsTable
-                        views=sorted
+                        views=views
                         dividends=dividends
                         sort_key=sort_key
                         sort_order=sort_order
@@ -87,9 +101,8 @@ pub(super) fn FundContent(
                 }
             }
             list=move || {
-                let views = filtered.get();
-                let sorted = sorted_fund_views(&views, sort_key.get(), sort_order.get());
-                view! { <FundHoldingsList views=sorted dividends=dividends /> }
+                let views = sorted.get();
+                view! { <FundHoldingsList views=views dividends=dividends /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
@@ -109,13 +122,6 @@ pub(super) fn FundContent(
             />
         </AssetTabFrame>
     }
-}
-
-fn filtered_fund_views(rows: &[FundBalanceRow], search: &AssetSearch) -> Vec<FundView> {
-    fund::filter_fund_rows(rows, search)
-        .into_iter()
-        .map(fund::fund_view)
-        .collect()
 }
 
 #[cfg(test)]

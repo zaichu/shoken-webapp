@@ -1,4 +1,4 @@
-use crate::api::dto::Stock;
+use crate::api::dto::{Stock, StockCandidates};
 use crate::features::asset_balance;
 use crate::features::asset_balance::{HoldingGroup, HoldingView, ValuationInput};
 use crate::features::dividend_per_share::DividendMaps;
@@ -337,6 +337,11 @@ pub(crate) const CANDIDATE_PAGE_SIZE: u16 = 20;
 
 /// 候補の表示上限。バックエンドの候補APIの上限に合わせる
 pub(crate) const CANDIDATE_LIMIT_MAX: u16 = 100;
+
+/// 「さらに表示」で続きを取れるか。上限まで出したら、残りは検索語を足して探す
+pub(crate) fn has_more_candidates(candidates: &StockCandidates) -> bool {
+    candidates.truncated && candidates.items.len() < usize::from(self::CANDIDATE_LIMIT_MAX)
+}
 
 /// 入力中の逐次検索の対象になるか。2文字から打つのを止めて少し待ってから出す
 pub(crate) fn is_live_searchable(query: &str) -> bool {

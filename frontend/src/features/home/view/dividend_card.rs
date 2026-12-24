@@ -2,6 +2,7 @@ use super::super::model;
 use super::super::store::{self, Fetched, HomeOverviewData};
 use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
+use crate::features::receipts;
 use crate::session;
 use crate::ui::cumulative_chart::CumulativeChart;
 use crate::ui::format;
@@ -30,6 +31,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 title=labels::HOME_THIS_YEAR_DIVIDEND
                 href="/receipts?tab=dividend"
                 link_label=labels::HOME_RECEIPTS_VIEW_LINK
+                on_open=receipts::reset_search()
             />
             {move || {
                 let (current, previous, assets, funds, estimates) = card();

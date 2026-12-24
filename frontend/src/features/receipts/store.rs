@@ -276,6 +276,16 @@ pub(crate) fn mark_tab_for_refresh(
     true
 }
 
+/// ほかの画面から全件を見に来るとき用。前に使った絞り込みを解除する
+pub(crate) fn reset_search() -> Callback<()> {
+    let states = use_context::<crate::app::PageStates>().unwrap_or_default();
+    Callback::new(move |()| {
+        if let Some((_, store)) = states.receipts.get_untracked() {
+            store.search.set(ReceiptSearch::default());
+        }
+    })
+}
+
 pub fn use_receipts_data(
     session: SessionStore,
     initial_tab: RwSignal<ReceiptsTab>,
