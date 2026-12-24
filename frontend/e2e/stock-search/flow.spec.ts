@@ -477,7 +477,7 @@ test('入力を変えた直後のさらに表示は検索語を戻さず新し�
   await more.click();
   await expect(input).toHaveValue('精密');
   await page.clock.fastForward(500);
-  await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toContainText('9907');
+  await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toContainText(['9907']);
 });
 
 test('続きはさらに表示で足せて件数はN件の形で出る', async ({ page }) => {
