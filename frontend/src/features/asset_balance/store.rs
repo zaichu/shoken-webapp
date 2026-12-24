@@ -14,7 +14,6 @@ use leptos::prelude::*;
 use rust_decimal::prelude::ToPrimitive;
 use shared::value::RecordId;
 use std::collections::{HashMap, HashSet};
-use std::ops::ControlFlow;
 
 #[derive(Clone, Debug)]
 pub(crate) struct LoadedRows<T, S> {
@@ -109,10 +108,7 @@ pub(crate) fn truncated_list_warning() -> String {
 
 pub(crate) type BalanceSlot = Option<(Generation, Result<LoadedAssetBalances, String>)>;
 
-// 配当は balances とは別の signal に書く。balances を更新すると
-// ページ側の動的 view が作り直されてカードの開閉状態が失われるため、
-// ここでは slot の世代確認だけを balances から非追跡で読み、
-// 配当 signal だけを更新して子側の表示だけを差し替える。
+// 保有カードの開閉を維持するため、配当の到着を一覧の購読者には通知しない。
 pub(crate) fn apply_dividend_maps(
     balances: &RwSignal<BalanceSlot>,
     dividends: &RwSignal<DividendMaps>,
@@ -123,58 +119,6 @@ pub(crate) fn apply_dividend_maps(
         .with_untracked(|slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation));
     if current {
         dividends.set(maps);
-    }
-}
-
-pub(crate) async fn poll_dividend_maps(
-    session: SessionStore,
-    generation: Generation,
-    codes: Vec<String>,
-    balances: RwSignal<BalanceSlot>,
-    dividends: RwSignal<DividendMaps>,
-    data_ops: RwSignal<DataOps>,
-    poll_rev: u64,
-) {
-    let is_current = move || {
-        session.is_current(generation)
-            && data_ops.with_untracked(|ops| ops.is_current_poll(poll_rev))
-    };
-    let result = dividend_per_share::poll_dividends(
-        &codes,
-        is_current,
-        |_| {},
-        |maps| {
-            if is_current() {
-                apply_dividend_maps(&balances, &dividends, generation, maps);
-                ControlFlow::Continue(true)
-            } else {
-                ControlFlow::Continue(false)
-            }
-        },
-    )
-    .await;
-    let result = match result {
-        Ok(Some(result)) => result,
-        Ok(None) => return,
-        Err(_) => {
-            session.mark_unauthenticated();
-            return;
-        }
-    };
-    if !result.stock_received && is_current() {
-        apply_dividend_maps(
-            &balances,
-            &dividends,
-            generation,
-            dividend_per_share::DividendMaps {
-                responded: true,
-                fund_distributions: result.fund_distributions,
-                ..dividend_per_share::DividendMaps::default()
-            },
-        );
-    }
-    if is_current() {
-        data_ops.update(|ops| ops.dividend_failed = result.failed);
     }
 }
 
@@ -203,6 +147,7 @@ pub(crate) struct DataOps {
     pub(crate) list_rev: u64,
     pub(crate) fund_list_rev: u64,
     pub(crate) poll_rev: u64,
+    polling: bool,
     // 完了時に世代をまたいで減算されないよう、取得中の rev をそのまま持つ
     pub(crate) inflight: HashSet<(BalanceKind, u64)>,
     pub(crate) refresh_errors: HashMap<BalanceKind, String>,
@@ -244,6 +189,8 @@ impl DataOps {
 
     pub(crate) const fn next_poll_rev(&mut self) {
         self.poll_rev += 1;
+        self.polling = false;
+        self.dividend_failed = false;
     }
 
     pub(crate) const fn is_current_poll(&self, rev: u64) -> bool {
@@ -263,14 +210,13 @@ impl DataOps {
     pub(crate) const fn invalidate(&mut self) {
         self.list_rev += 1;
         self.fund_list_rev += 1;
-        self.poll_rev += 1;
+        self.next_poll_rev();
     }
 
     pub(crate) fn reset(&mut self) {
         self.invalidate();
         self.inflight.clear();
         self.refresh_errors.clear();
-        self.dividend_failed = false;
     }
 }
 
@@ -342,7 +288,6 @@ impl Holdings {
             ops.list_rev += 1;
             ops.refresh_errors.remove(&BalanceKind::Stock);
             ops.next_poll_rev();
-            ops.dividend_failed = false;
         });
         self.balances.set(None);
         self.dividends.set(DividendMaps::default());
@@ -357,7 +302,6 @@ impl Holdings {
     }
 
     pub(crate) fn watch_missing(self, session: SessionStore, page: BalancePage) {
-        // 一覧取得中に画面を移った場合も、移動先の配当処理だけを動かす。
         self.page.set_value(page);
         Effect::new(move |_| {
             if session.user.get().is_none() {
@@ -392,29 +336,22 @@ impl Holdings {
             match kind {
                 BalanceKind::Stock => {
                     let result = self::fetch_loaded::<AssetBalance>().await;
-                    if let Some(loaded) =
-                        self.finish(session, generation, kind, rev, self.balances, result)
-                    {
-                        let codes = self::apply_loaded_asset_balances(
-                            generation,
-                            loaded,
-                            self.balances,
-                            self.dividends,
-                        );
-                        self.data_ops.update(DataOps::next_poll_rev);
-                        if self.page.get_value() == BalancePage::Assets {
-                            let poll_rev = self.data_ops.with_untracked(|ops| ops.poll_rev);
-                            self::poll_dividend_maps(
-                                session,
-                                generation,
-                                codes,
-                                self.balances,
-                                self.dividends,
-                                self.data_ops,
-                                poll_rev,
-                            )
-                            .await;
+                    let loaded = self.finish(session, generation, kind, rev, self.balances, result);
+                    let codes = match loaded {
+                        Some(loaded) => Some(self.apply_loaded_asset_balances(generation, loaded)),
+                        // ホームでは一覧の更新に失敗しても、表示中の銘柄で配当を更新する。
+                        None if session.is_current(generation)
+                            && self.page.get_value() == BalancePage::Home
+                            && self
+                                .data_ops
+                                .with_untracked(|ops| ops.is_current(kind, rev)) =>
+                        {
+                            self.current_codes(generation)
                         }
+                        None => None,
+                    };
+                    if let Some(codes) = codes {
+                        self.poll_dividend_maps(session, generation, codes).await;
                     }
                 }
                 BalanceKind::Fund => {
@@ -426,6 +363,84 @@ impl Holdings {
                     }
                 }
             }
+        });
+    }
+
+    fn current_codes(&self, generation: Generation) -> Option<Vec<String>> {
+        self.balances.with_untracked(|slot| {
+            let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
+            Some(dividend_per_share::sorted_codes(
+                &result.as_ref().ok()?.rows,
+            ))
+        })
+    }
+
+    fn apply_loaded_asset_balances(
+        &self,
+        generation: Generation,
+        loaded: LoadedAssetBalances,
+    ) -> Vec<String> {
+        let codes = dividend_per_share::sorted_codes(&loaded.rows);
+        if self.current_codes(generation).as_ref() != Some(&codes) {
+            self.data_ops.update(DataOps::next_poll_rev);
+            self.dividends.set(DividendMaps::default());
+        }
+        self.balances.set(Some((generation, Ok(loaded))));
+        codes
+    }
+
+    async fn poll_dividend_maps(
+        self,
+        session: SessionStore,
+        generation: Generation,
+        codes: Vec<String>,
+    ) {
+        if self.data_ops.with_untracked(|ops| ops.polling) {
+            return;
+        }
+        self.data_ops.update(|ops| ops.polling = true);
+        let rev = self.data_ops.with_untracked(|ops| ops.poll_rev);
+        let is_current = || {
+            session.is_current(generation)
+                && self.data_ops.with_untracked(|ops| ops.is_current_poll(rev))
+        };
+        let result = dividend_per_share::poll_dividends(&codes, is_current, |maps| {
+            self::apply_dividend_maps(&self.balances, &self.dividends, generation, maps);
+        })
+        .await;
+        match result {
+            Ok(Some(result)) => {
+                self.settle_dividends(generation, codes.is_empty(), result);
+            }
+            Ok(None) => {}
+            Err(_) => session.mark_unauthenticated(),
+        }
+    }
+
+    fn settle_dividends(
+        &self,
+        generation: Generation,
+        codes_empty: bool,
+        result: dividend_per_share::DividendPollResult,
+    ) {
+        if !result.stock_received
+            && (codes_empty || !self.dividends.with_untracked(|maps| maps.responded))
+        {
+            self::apply_dividend_maps(
+                &self.balances,
+                &self.dividends,
+                generation,
+                DividendMaps {
+                    responded: true,
+                    stock_failed: !codes_empty,
+                    fund_distributions: result.fund_distributions,
+                    ..DividendMaps::default()
+                },
+            );
+        }
+        self.data_ops.update(|ops| {
+            ops.polling = false;
+            ops.dividend_failed = result.failed;
         });
     }
 
@@ -479,18 +494,6 @@ fn set_slot_error<T, S>(
     } else {
         slot.set(Some((generation, Err(message))));
     }
-}
-
-pub(crate) fn apply_loaded_asset_balances(
-    generation: Generation,
-    loaded: LoadedAssetBalances,
-    balances: RwSignal<BalanceSlot>,
-    dividends: RwSignal<DividendMaps>,
-) -> Vec<String> {
-    let codes = dividend_per_share::sorted_codes(&loaded.rows);
-    dividends.set(DividendMaps::default());
-    balances.set(Some((generation, Ok(loaded))));
-    codes
 }
 
 #[cfg(test)]

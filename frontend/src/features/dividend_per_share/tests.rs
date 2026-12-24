@@ -148,10 +148,9 @@ fn poll_starts_stocks_while_fund_is_pending_and_publishes_together() {
     let mut poll = std::pin::pin!(super::poll_dividends_with(
         &codes,
         || true,
-        |_| assert!(fund_ready.get()),
         |maps| {
+            assert!(fund_ready.get());
             assert_eq!(maps.fund_distributions.total, Decimal::from(200));
-            ControlFlow::Continue(true)
         },
         std::future::poll_fn(|_| {
             if fund_ready.get() {
@@ -181,7 +180,6 @@ fn poll_stops_on_stock_unauthorized_even_while_fund_is_pending() {
         &["9904".to_owned()],
         || true,
         |_| panic!(),
-        |_| panic!(),
         std::future::pending(),
         || std::future::ready(Err(ApiError::http(401))),
         || std::future::ready(()),
@@ -195,7 +193,6 @@ fn poll_discards_unauthorized_response_after_logout() {
     let result = testing::block_on(super::poll_dividends_with(
         &["9904".to_owned()],
         || current.get(),
-        |_| panic!(),
         |_| panic!(),
         std::future::ready(Ok(FundDistributions::default())),
         || async {
@@ -212,7 +209,6 @@ fn poll_without_stocks_only_fetches_fund_distributions() {
     let result = testing::block_on(super::poll_dividends_with(
         &[],
         || true,
-        |fund| assert_eq!(fund.total, Decimal::from(200)),
         |_| panic!(),
         std::future::ready(Ok(FundDistributions {
             total: 200.into(),
@@ -233,10 +229,8 @@ fn poll_publishes_stocks_and_marks_failure_when_fund_fetch_fails() {
     let result = testing::block_on(super::poll_dividends_with(
         &["9904".to_owned()],
         || true,
-        |_| {},
         |maps| {
             assert_eq!(maps.per_share.get("9904"), Some(&50.0));
-            ControlFlow::Continue(true)
         },
         std::future::ready(Err(ApiError::Network)),
         || {
@@ -261,10 +255,8 @@ fn poll_keeps_a_partial_stock_response_after_network_retries() {
     let result = testing::block_on(poll_dividends_with(
         &codes,
         || true,
-        |_| {},
         |maps| {
             published.push(maps);
-            ControlFlow::Continue(true)
         },
         std::future::ready(Ok(FundDistributions {
             total: 200.into(),
@@ -301,7 +293,6 @@ fn poll_stops_on_an_unauthorized_stock_response() {
     let result = testing::block_on(poll_dividends_with(
         &["9904".to_owned()],
         || true,
-        |_| {},
         |_| panic!("an unauthorized response must not publish estimates"),
         std::future::ready(Ok(FundDistributions::default())),
         || std::future::ready(Err(ApiError::http(401))),

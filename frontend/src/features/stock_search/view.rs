@@ -560,6 +560,7 @@ fn NotFoundBody(holding: Option<HoldingGroup>, dividends: RwSignal<DividendMaps>
 /// 行は資産管理のスマホの集計の帯と同じ左にラベル・右に値の1種類にそろえる
 #[component]
 fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> impl IntoView {
+    let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {
         <stock_search::HoldingSection>
             {move || {
@@ -578,7 +579,7 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
                                         .to_string()
                                 });
                             let rows = super::holding::holding_rows(&tiles);
-                            let expanded = RwSignal::new(false);
+                            let expanded = expanded[index];
                             let details_id = format!("holding-account-{index}");
                             view! {
                                 <stock_search::HoldingAccount

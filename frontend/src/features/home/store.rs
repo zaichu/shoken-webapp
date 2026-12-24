@@ -6,7 +6,6 @@ use crate::api::{ApiClient, ApiError};
 use crate::features::asset_balance::{
     BalanceKind, BalancePage, Holdings, LoadedAssetBalances, LoadedFundBalances,
 };
-use crate::features::dividend_per_share;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
 use crate::support::pagination;
@@ -14,7 +13,6 @@ use crate::support::pagination::ListEndpoint;
 use leptos::prelude::*;
 use std::collections::HashMap;
 use std::future::Future;
-use std::ops::ControlFlow;
 
 /// 取得を終えた集計。スロットが None の間は取得中
 #[derive(Clone, Debug, PartialEq)]
@@ -78,7 +76,6 @@ impl SummaryKind {
 pub(crate) struct SummaryFetch {
     rev: u64,
     inflight: bool,
-    estimate_codes: Option<Vec<String>>,
     // 裏再取得が失敗したときだけ立て、表示済みの集計は残したまま失敗を伝える
     failed: bool,
 }
@@ -184,36 +181,12 @@ pub(crate) fn has_current_summary<T>(
     matches!(slot, Some((cached, _)) if *cached == generation)
 }
 
-/// 見積もりの取得完了時に書く値。株式の応答が無いまま終わったときは、
-/// 初回なら投信分だけ(無ければ失敗)で確定させ、再取得なら表示済みを残す。
-/// 途中の投信だけの値はここでは書かない(呼び出し側で先行公開しない)。
-pub(crate) fn settle_estimates_failure(
-    current: Option<&(Generation, Fetched<DividendMaps>)>,
-    generation: Generation,
-    fund: &dividend_per_share::FundDistributions,
-) -> Option<(Generation, Fetched<DividendMaps>)> {
-    if has_current_summary(current, generation) {
-        return None;
-    }
-    if fund.total.is_zero() {
-        Some((generation, Fetched::Failed))
-    } else {
-        Some((
-            generation,
-            Fetched::Loaded(DividendMaps {
-                fund_distributions: fund.clone(),
-                responded: true,
-                ..DividendMaps::default()
-            }),
-        ))
-    }
-}
-
 pub(crate) fn failed_kinds(
     map: &HashMap<(Generation, SummaryKind), SummaryFetch>,
     generation: Generation,
     stock_failed: bool,
     fund_failed: bool,
+    dividend_failed: bool,
 ) -> Vec<SummaryKind> {
     SummaryKind::ALL
         .iter()
@@ -221,6 +194,7 @@ pub(crate) fn failed_kinds(
         .filter(|kind| match kind {
             SummaryKind::Assets => stock_failed,
             SummaryKind::Funds => fund_failed,
+            SummaryKind::Estimates => dividend_failed,
             _ => map
                 .get(&(generation, *kind))
                 .is_some_and(|entry| entry.failed),
@@ -258,7 +232,6 @@ pub(crate) struct HomeOverviewData {
     pub(crate) dividends_current: SummarySlot<Vec<Dividend>>,
     pub(crate) dividends_previous: SummarySlot<Vec<Dividend>>,
     pub(crate) recent: SummarySlot<Vec<Dividend>>,
-    pub(crate) estimates: SummarySlot<DividendMaps>,
     pub(crate) fetch_state: RwSignal<HashMap<(Generation, SummaryKind), SummaryFetch>>,
 }
 
@@ -271,18 +244,35 @@ impl HomeOverviewData {
         self::current_balance(self.holdings.funds, generation)
     }
 
+    pub(crate) fn estimates(
+        &self,
+        assets: Option<&Fetched<LoadedAssetBalances>>,
+    ) -> Option<Fetched<DividendMaps>> {
+        if matches!(assets?, Fetched::Failed) {
+            return Some(Fetched::Failed);
+        }
+        self.holdings.dividends.with(|maps| {
+            if maps.stock_failed && maps.fund_distributions.total.is_zero() {
+                Some(Fetched::Failed)
+            } else {
+                maps.responded.then(|| Fetched::Loaded(maps.clone()))
+            }
+        })
+    }
+
     pub(crate) fn failed_kinds(&self, generation: Generation) -> Vec<SummaryKind> {
         let stock_failed = self.holdings.failed(generation, BalanceKind::Stock);
         let fund_failed = self.holdings.failed(generation, BalanceKind::Fund);
-        self.fetch_state
-            .with(|map| self::failed_kinds(map, generation, stock_failed, fund_failed))
+        let dividend_failed = self.holdings.data_ops.with(|ops| ops.dividend_failed);
+        self.fetch_state.with(|map| {
+            self::failed_kinds(map, generation, stock_failed, fund_failed, dividend_failed)
+        })
     }
 
     fn clear(&self) {
         self.dividends_current.set(None);
         self.dividends_previous.set(None);
         self.recent.set(None);
-        self.estimates.set(None);
     }
 }
 
@@ -310,33 +300,6 @@ pub(crate) fn use_home_overview(session: SessionStore) -> HomeOverviewData {
     holdings.watch_missing(session, BalancePage::Home);
     holdings.refresh(session, BalanceKind::Stock);
     holdings.refresh(session, BalanceKind::Fund);
-
-    // 資産管理で一覧を更新したときにホームの配当取得まで動かさない。
-    let fetching = Memo::new(move |_| {
-        holdings
-            .data_ops
-            .with(|ops| ops.is_fetching(BalanceKind::Stock))
-    });
-    Effect::new(move |_| {
-        let generation = session.generation.get();
-        if session.user.get().is_none() || fetching.get() {
-            return;
-        }
-        let codes = holdings.balances.with(|slot| {
-            let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
-            Some(
-                result
-                    .as_ref()
-                    .map(|loaded| dividend_per_share::sorted_codes(&loaded.rows))
-                    .ok(),
-            )
-        });
-        match codes {
-            Some(Some(codes)) => self::load_estimates(session, generation, codes, data),
-            Some(None) => data.estimates.set(Some((generation, Fetched::Failed))),
-            None => {}
-        }
-    });
     data
 }
 
@@ -346,7 +309,6 @@ fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOvervie
         dividends_current: RwSignal::new(None),
         dividends_previous: RwSignal::new(None),
         recent: RwSignal::new(None),
-        estimates: RwSignal::new(None),
         fetch_state: RwSignal::new(HashMap::new()),
     };
     Effect::new(move |_| {
@@ -391,103 +353,6 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
     );
 }
 
-/// 株式の初回応答より前に出す見積もり。保有が無いときだけ投信分で確定し、
-/// 保有があるときは株式の初回応答まで投信だけを出さず読み込み中のままにするため None を返す
-pub(crate) fn initial_estimates_publish(
-    codes_empty: bool,
-    fund: &dividend_per_share::FundDistributions,
-) -> Option<DividendMaps> {
-    codes_empty.then(|| DividendMaps {
-        fund_distributions: fund.clone(),
-        responded: true,
-        ..DividendMaps::default()
-    })
-}
-
-// 見積もりの pending はバックエンドの集計完了を待つため、応答を書きながら間隔を置いて取り直す
-fn load_estimates(
-    session: SessionStore,
-    generation: Generation,
-    codes: Vec<String>,
-    data: HomeOverviewData,
-) {
-    let fetch_state = data.fetch_state;
-    let key = (generation, SummaryKind::Estimates);
-    let Some((rev, changed)) = fetch_state
-        .try_update(|map| {
-            let entry = map.entry(key).or_default();
-            let changed = entry.estimate_codes.as_ref() != Some(&codes);
-            if changed {
-                entry.estimate_codes = Some(codes.clone());
-                entry.inflight = false;
-                entry.failed = false;
-            }
-            self::begin_summary_fetch(map, generation, SummaryKind::Estimates)
-                .map(|rev| (rev, changed))
-        })
-        .flatten()
-    else {
-        return;
-    };
-    let estimates = data.estimates;
-    if changed {
-        estimates.set(None);
-    }
-    leptos::task::spawn_local(async move {
-        let is_current = || {
-            session.is_current(generation)
-                && fetch_state
-                    .with_untracked(|map| map.get(&key).is_some_and(|entry| entry.rev == rev))
-        };
-        let result = dividend_per_share::poll_dividends(
-            &codes,
-            is_current,
-            |fund_distributions| {
-                if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions)
-                {
-                    estimates.set(Some((generation, Fetched::Loaded(maps))));
-                }
-            },
-            |maps| {
-                estimates.set(Some((generation, Fetched::Loaded(maps))));
-                ControlFlow::Continue(true)
-            },
-        )
-        .await;
-        let result = match result {
-            Ok(Some(result)) => result,
-            Ok(None) => return,
-            Err(_) => {
-                session.mark_unauthenticated();
-                return;
-            }
-        };
-        let is_current = fetch_state
-            .try_update(|map| {
-                self::finish_summary_fetch(map, generation, SummaryKind::Estimates, rev)
-            })
-            .unwrap_or_default();
-        if !session.is_current(generation) || !is_current {
-            return;
-        }
-        if !result.stock_received
-            && !codes.is_empty()
-            && let Some(next) = settle_estimates_failure(
-                estimates.get_untracked().as_ref(),
-                generation,
-                &result.fund_distributions,
-            )
-        {
-            estimates.set(Some(next));
-        }
-        fetch_state.update(|map| {
-            if let Some(entry) = map.get_mut(&key) {
-                entry.failed = result.failed;
-            }
-        });
-    });
-}
-
 /// 再訪時に表示済みのスロットだけ裏で取り直す(未取得は Effect が担う)
 pub(crate) fn refresh_loaded(
     session: SessionStore,
@@ -525,7 +390,6 @@ pub(crate) fn refresh_loaded(
             fetch_recent_dividends(5),
         );
     }
-    // 見積もりの再取得は資産行の更新に連動する Effect に任せる
 }
 
 #[cfg(test)]

@@ -84,7 +84,12 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
         });
 
         let new_row = balance_row(9904);
-        let codes = super::apply_loaded_asset_balances(
+        let holdings = Holdings {
+            balances,
+            dividends,
+            ..Holdings::default()
+        };
+        let codes = holdings.apply_loaded_asset_balances(
             generation,
             LoadedAssetBalances {
                 rows: vec![new_row],
@@ -92,8 +97,6 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
                 summary: None,
                 truncated: false,
             },
-            balances,
-            dividends,
         );
 
         let loaded = balances
@@ -105,6 +108,46 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
         assert_eq!(loaded.rows[0].id.as_str(), "id-9904");
         assert!(dividends.get_untracked().per_share.is_empty());
         assert_eq!(codes, vec!["9904".to_string()]);
+    });
+}
+
+#[test]
+fn failed_stock_estimate_uses_funds_initially_and_keeps_the_displayed_forecast_on_refresh() {
+    Owner::new().with(|| {
+        let holdings = Holdings::default();
+        let generation = Generation::default();
+        let stocks = || LoadedAssetBalances {
+            rows: vec![balance_row(9904)],
+            total: 1,
+            summary: None,
+            truncated: false,
+        };
+        let failure = || dividend_per_share::DividendPollResult {
+            fund_distributions: dividend_per_share::FundDistributions {
+                total: 7000.into(),
+                ..Default::default()
+            },
+            stock_received: false,
+            failed: true,
+        };
+        holdings.apply_loaded_asset_balances(generation, stocks());
+        holdings.settle_dividends(generation, false, failure());
+        let initial = holdings.dividends.get_untracked();
+        assert!(initial.responded && initial.stock_failed);
+        assert_eq!(initial.fund_distributions.total, 7000.into());
+
+        holdings.dividends.set(DividendMaps {
+            per_share: HashMap::from([("9904".to_string(), 50.0)]),
+            responded: true,
+            ..DividendMaps::default()
+        });
+        holdings.apply_loaded_asset_balances(generation, stocks());
+        holdings.settle_dividends(generation, false, failure());
+        assert_eq!(
+            holdings.dividends.get_untracked().per_share.get("9904"),
+            Some(&50.0)
+        );
+        assert!(holdings.data_ops.with_untracked(|ops| ops.dividend_failed));
     });
 }
 
@@ -350,6 +393,7 @@ fn data_ops_reset_clears_inflight_and_error() {
         list_rev: 2,
         fund_list_rev: 0,
         poll_rev: 3,
+        polling: true,
         inflight: std::collections::HashSet::from([(BalanceKind::Stock, 2)]),
         refresh_errors: HashMap::from([(BalanceKind::Stock, "x".to_string())]),
         dividend_failed: true,
@@ -357,6 +401,7 @@ fn data_ops_reset_clears_inflight_and_error() {
     ops.reset();
     assert_eq!(ops.list_rev, 3);
     assert_eq!(ops.poll_rev, 4);
+    assert!(!ops.polling);
     assert!(ops.inflight.is_empty());
     assert!(ops.refresh_error().is_none());
     assert!(!ops.dividend_failed);

@@ -159,22 +159,105 @@ test('ホームと資産管理を往復すると一覧を各1回更新し、投�
   expect(counts).toEqual({ stock: 1, fund: 1 });
 });
 
+test('株式がなくてもホームと資産管理の再訪時に投信の分配金を更新する', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/v1/asset-balances**', (route) => route.fulfill(json(paginated([]))));
+  let amount = 1000;
+  await page.route('**/api/v1/dividends**', (route) => {
+    const date = new URL(route.request().url()).searchParams.get('date_to');
+    if (!date) return route.fallback();
+    return route.fulfill(json(paginated([{
+      id: 'distribution',
+      settlement_date: date,
+      product: '投資信託',
+      account: FUND.account,
+      security_name: FUND.fund_name,
+      security_code: '',
+      shares: 1,
+      unit_price: amount,
+      dividends_before_tax: amount,
+      taxes: 0,
+      net_amount_received: amount,
+      created_at: FUND.created_at,
+    }])));
+  });
+  const home = page.getByTestId('home-overview');
+  const assets = page.getByTestId('portfolio-kpi-grid');
+  await page.goto('/');
+  await expect(home).toContainText('1,000');
+  await openLink(page, '/assetbalance');
+  await expect(assets).toContainText('1,000');
+  await page.waitForLoadState('networkidle');
+  amount = 2000;
+  await openLink(page, '/');
+  await expect(home).toContainText('2,000');
+  amount = 3000;
+  await openLink(page, '/assetbalance');
+  await expect(assets).toContainText('3,000');
+});
+
+test('配当を取得している間に開いた口座の保有情報が応答後も開いている', async ({ page }) => {
+  await setup(page);
+  const other = { ...HOLDING, id: 'holding-2', account: '一般' };
+  await page.route('**/api/v1/asset-balances**', (route) =>
+    route.fulfill(json(paginated([HOLDING, other]))),
+  );
+  const response = Promise.withResolvers<void>();
+  await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+    await response.promise;
+    await route.fulfill(json({ items: [{ security_code: HOLDING.security_code, dividend_per_share: 60, status: 'ok' }] }));
+  });
+  await page.goto('/search?code=9905');
+  const toggle = page.getByTestId('holding-account-toggle').first();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  response.resolve();
+  await expect(page.getByTestId('holding-rows').first()).toContainText('12,000');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+});
+
+async function switchUser(page: Page) {
+  const other = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003' };
+  await mockSession(page, other);
+  await page.evaluate((id) => {
+    const channel = new BroadcastChannel('shoken_session');
+    channel.postMessage(`login:${id}`);
+    channel.close();
+  }, other.id);
+}
+
+test('再ログイン後は同じ銘柄でも前の利用者の予想配当を採用しない', async ({ page }) => {
+  await setup(page);
+  const response = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+    const first = ++requests === 1;
+    if (first) await response.promise;
+    const item = { security_code: HOLDING.security_code, dividend_per_share: first ? 60 : 80, status: 'ok' };
+    await route.fulfill(json({ items: [item] }));
+  });
+  await page.goto('/');
+  await expect.poll(() => requests).toBe(1);
+  await switchUser(page);
+  const band = page.getByTestId('home-overview');
+  await expect(band).toContainText('8,000');
+  const late = page.waitForResponse(/\/dividend-per-share-estimates/);
+  response.resolve();
+  await (await late).finished();
+  await page.waitForLoadState('networkidle');
+  await expect(band).toContainText('8,000');
+});
+
 test('別の利用者で再ログインした後は前の利用者の遅い株式応答を捨てる', async ({ page }) => {
   const { counts, hold } = await setup(page);
   const release = hold('stock');
   await page.goto('/');
   await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
 
-  const other = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003' };
-  await mockSession(page, other);
   await page.route('**/api/v1/asset-balances**', (route) =>
     route.fulfill(json(paginated([{ ...HOLDING, shares: 200 }]))),
   );
-  await page.evaluate((id) => {
-    const channel = new BroadcastChannel('shoken_session');
-    channel.postMessage(`login:${id}`);
-    channel.close();
-  }, other.id);
+  await switchUser(page);
   const band = page.getByTestId('home-overview');
   await expect(band).toContainText('630,000');
   const late = page.waitForResponse(/\/asset-balances/);
@@ -185,6 +268,34 @@ test('別の利用者で再ログインした後は前の利用者の遅い株�
 });
 
 for (const [from, to] of [['/', '/assetbalance'], ['/assetbalance', '/']] as const) {
+  test(`${from} で取得中の同じ予想配当を ${to} でも使い、最新の株数で計算する`, async ({ page }) => {
+    await setup(page);
+    const response = Promise.withResolvers<void>();
+    let batches = 0;
+    let distributions = 0;
+    await page.route('**/api/v1/dividends**', (route) => {
+      if (new URL(route.request().url()).searchParams.has('date_to')) distributions += 1;
+      return route.fallback();
+    });
+    await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+      batches += 1;
+      await response.promise;
+      await route.fulfill(json({ items: [{ security_code: HOLDING.security_code, dividend_per_share: 60, status: 'ok' }] }));
+    });
+    await page.goto(from);
+    await expect.poll(() => batches).toBe(1);
+    await page.route('**/api/v1/asset-balances**', (route) =>
+      route.fulfill(json(paginated([{ ...HOLDING, shares: 200 }]))),
+    );
+    await openLink(page, to);
+    const summary = page.getByTestId(to === '/' ? 'home-overview' : 'portfolio-kpi-grid');
+    await expect(summary).toContainText('630,000');
+    response.resolve();
+    await expect(summary).toContainText('12,000');
+    await page.waitForLoadState('networkidle');
+    expect({ batches, distributions }).toEqual({ batches: 1, distributions: 1 });
+  });
+
   test(`${from} で取得中の株式と投信は ${to} でも同じ応答を使う`, async ({ page }) => {
     const { counts, hold } = await setup(page);
     const stocks = hold('stock');

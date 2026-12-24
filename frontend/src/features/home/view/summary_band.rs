@@ -1,5 +1,5 @@
 use super::super::model;
-use super::super::store::{self, Fetched, HomeOverviewData};
+use super::super::store::{Fetched, HomeOverviewData};
 use super::{funds_of, stocks_of};
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
@@ -19,7 +19,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
         let generation = session.generation.get();
         let assets = data.assets(generation);
         let funds = data.funds(generation);
-        let estimates = store::current_summary(data.estimates, generation);
+        let estimates = data.estimates(assets.as_ref());
         (assets, funds, estimates)
     };
     view! {
