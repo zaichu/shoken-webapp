@@ -351,7 +351,7 @@ fn build_receipts_store(
             return;
         }
         if active_tab.get_untracked() != tab {
-            active_tab.set(tab);
+            store.select_tab(tab);
         }
     });
 
