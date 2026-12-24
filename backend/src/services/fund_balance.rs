@@ -230,22 +230,26 @@ fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
         "基準価額[円]",
         "基準価額(前日比)[円]",
         "基準価額(前月比)[円]",
-        "評価損益[％]",
-        "トータルリターン[円]",
         "通貨単位",
-        "未収分配金",
-        "参考為替レート",
-        "時価評価額[外貨]",
-        "合計額[円]",
     ]
     .into_iter()
     .any(has_value)
     {
         return false;
     }
-    if ["時価評価額[円]", "評価損益[円]", "取得総額[円]"]
-        .into_iter()
-        .any(|column| util::parse_number(row.cell(column)).is_err())
+    if [
+        "取得総額[円]",
+        "時価評価額[円]",
+        "評価損益[円]",
+        "評価損益[％]",
+        "トータルリターン[円]",
+        "未収分配金",
+        "参考為替レート",
+        "時価評価額[外貨]",
+        "合計額[円]",
+    ]
+    .into_iter()
+    .any(|column| util::parse_number(row.cell(column)).is_err())
     {
         return false;
     }
@@ -462,14 +466,27 @@ mod tests {
     }
 
     #[test]
+    fn shifted_details_within_header_width_block_replacement() {
+        for offset in 12..=19 {
+            let mut cells = [""; 21];
+            cells[offset] = "投資信託";
+            cells[offset + 1] = "特定";
+            let (items, errors) = self::transform(&[ROW_A, &cells.join(",")]);
+            assert_eq!(items.len(), 1);
+            assert_eq!(errors.len(), 1, "offset={offset}");
+            assert_eq!(errors[0].row, 2);
+            assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
+        }
+    }
+
+    #[test]
     fn invalid_totals_within_header_width_block_replacement() {
         for row in [
             ",,,,,,,,,,,,投資信託,特定,架空ファンド,受取型,100,-,-,200,300",
             ",,,,,,,,,,,,投資信託,100,,,,,,,",
             ",,,,,,,,,,,,100,特定,,,,,,,",
             ",特定合計,,,,,,,受取型,,,,100,10,,,,,,,",
-            ",,,,,,,,,,,,100,10,5,,,,,,",
-            ",,,,,,,,,,,,100,10,,,,,,,300",
+            ",,,,,,,,,,,,100,10,,,100,,,,",
             ",特定,,,,,,,,,,,100,10,,,,,,,",
             "投資信託,特定合計,,,,,,,,,,,100,10,,,,,,,",
         ] {
@@ -544,6 +561,9 @@ mod tests {
             TOTAL_ROW,
             ACCOUNT_TOTAL_ROW,
             ",特定合計,,,,,,,-,,,,-,-,-,-,-,-,-,-,-",
+            ",,,,,,,,,,,,100,10,5,,,,,,",
+            ",,,,,,,,,,,,100,10,,,,,,,300",
+            ",,,,,,,,,,,,100,10,5.5,-20,-,30,1.5,200,300",
         ]);
         assert!(errors.is_empty(), "unexpected errors: {errors:?}");
         assert_eq!(items.len(), 2);
