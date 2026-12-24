@@ -1,4 +1,5 @@
 use super::*;
+use crate::features::asset_balance::format;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
@@ -201,4 +202,27 @@ fn tab_label_shows_count_only_when_ready() {
     for kind in AssetKind::ALL {
         assert_eq!(kind.tab_label(None), kind.label());
     }
+}
+
+#[test]
+fn shared_price_hides_values_measured_at_csv_import() {
+    for (source, expected) in [("csv", Some(dec!(1500))), ("api", None)] {
+        let mut row = saved_fund("A", source, true, Some(50), "2026-10-17", None);
+        row.base_price_month_change = Some(dec!(1500));
+        row.total_return = Some(dec!(1500));
+        let view = fund_view(&row);
+        assert_eq!(view.base_price_month_change, expected);
+        assert_eq!(view.total_return, expected);
+    }
+}
+
+#[test]
+fn profit_rate_is_calculated_from_unrounded_amounts() {
+    let mut row = saved_fund("A", "api", true, None, "2026-10-17", None);
+    row.total_purchase_amount = dec!(11010);
+    row.market_value = dec!(11566);
+    row.profit_loss = dec!(556);
+    row.profit_loss_rate = Some(dec!(5.0500));
+    let rate = fund_view(&row).profit_loss_rate;
+    assert_eq!(format::format_signed_valuation_rate(rate, 1), "+5.0%");
 }

@@ -90,7 +90,7 @@ function dividendItem(security_code: string, dividend_per_share: number) {
   };
 }
 
-// 口座別と商品別で集まる3行: 9904を特定・NISAで2行、9914を1行
+// 銘柄別・口座別・商品別で集まる3行: 9904を特定・NISAで2行、9914を1行
 const GROUP_HOLDINGS = [
   marketHolding(1, {
     id: 'asset-balance-a',
@@ -173,11 +173,11 @@ test.describe('スマホの構成比', () => {
       'true',
     );
     const list = page.getByTestId('asset-composition-list');
-    await expect(list.getByTestId('comp-row')).toHaveCount(5);
-    await expect(list.getByTestId('comp-row').nth(0)).toContainText('ファンドA');
-    await expect(list.getByTestId('comp-row').nth(0)).toContainText('36.3%');
+    await expect(list.getByTestId('comp-row')).toHaveCount(4);
+    await expect(list.getByTestId('comp-row').nth(0)).toContainText('架空自動車');
+    await expect(list.getByTestId('comp-row').nth(0)).toContainText('¥400,000');
     await expect(page.getByTestId('asset-composition')).toContainText(
-      '5銘柄',
+      '4銘柄',
     );
     await expect(page.getByTestId('asset-composition-donut')).toBeVisible();
 
@@ -203,7 +203,7 @@ test.describe('スマホの構成比', () => {
     await page.goto('/assetbalance/composition');
 
     const list = page.getByTestId('asset-composition-list');
-    await expect(list.getByTestId('comp-row')).toHaveCount(5);
+    await expect(list.getByTestId('comp-row')).toHaveCount(4);
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
       '評価額の合計',
     );
@@ -218,7 +218,7 @@ test.describe('スマホの構成比', () => {
     await expect(page.getByTestId('page-skeleton-note-text')).toContainText(
       '¥25,000',
     );
-    await expect(list.getByTestId('comp-row').nth(0)).toContainText('36.0%');
+    await expect(list.getByTestId('comp-row').nth(0)).toContainText('72.0%');
 
     await page
       .getByTestId('asset-composition-tabs')
@@ -319,14 +319,14 @@ test.describe('スマホの構成比', () => {
 
     const list = page.getByTestId('asset-composition-list');
     const rows = list.getByTestId('comp-row');
-    await expect(rows).toHaveCount(5);
+    await expect(rows).toHaveCount(4);
     const donut = page.getByTestId('asset-composition-donut');
-    await expect(donut.getByTestId('comp-slice')).toHaveCount(5);
+    await expect(donut.getByTestId('comp-slice')).toHaveCount(4);
     const legend = page.getByTestId('asset-composition-legend');
     const items = legend.getByTestId('comp-legend-item');
-    await expect(items).toHaveCount(5);
-    await expect(items.nth(0)).toContainText('ファンドA');
-    await expect(items.nth(0)).toContainText('36.3%');
+    await expect(items).toHaveCount(4);
+    await expect(items.nth(0)).toContainText('架空自動車');
+    await expect(items.nth(1)).toContainText('ファンドA');
     // 5件以下なので「ほか」の行は出さない
     await expect(page.getByTestId('comp-legend-others')).toHaveCount(0);
   });
