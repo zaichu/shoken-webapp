@@ -32,15 +32,10 @@ fn row_chevron() -> impl IntoView {
     }
 }
 
-fn tappable_row(
-    name: impl IntoView + 'static,
-    primary: impl IntoView + 'static,
-    meta: impl IntoView + 'static,
-    secondary: Option<impl IntoView + 'static>,
-) -> impl IntoView {
+fn tappable_row(body: impl IntoView) -> impl IntoView {
     view! {
         <span class="flex min-w-0 items-center gap-2">
-            <span class="min-w-0 flex-1">{row_body(name, primary, meta, secondary)}</span>
+            <span class="min-w-0 flex-1">{body}</span>
             {row_chevron()}
         </span>
     }
@@ -72,7 +67,7 @@ pub fn ListRowButton(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {tappable_row(name, primary, meta, Some(secondary))}
+            {tappable_row(row_body(name, primary, meta, Some(secondary)))}
         </Button>
     }
 }
@@ -92,7 +87,7 @@ pub fn ListRowButtonWithoutSecondary(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {tappable_row(name, primary, meta, None::<()>)}
+            {tappable_row(row_body(name, primary, meta, None::<()>))}
         </Button>
     }
 }
@@ -105,9 +100,21 @@ pub fn ListRowLink(
     meta: impl IntoView + 'static,
     secondary: impl IntoView + 'static,
 ) -> impl IntoView {
+    let body = view! {
+        <div class="list-row-main items-start">
+            <div class="list-row flex-1">
+                <span class="list-row-name">{name}</span>
+                <span class="list-row-meta text-label">{meta}</span>
+            </div>
+            <div class="list-row list-row-values">
+                <span class="list-row-primary">{primary}</span>
+                <span class="list-row-secondary text-label">{secondary}</span>
+            </div>
+        </div>
+    };
     view! {
         <a class="list-row-action" href=href>
-            {tappable_row(name, primary, meta, Some(secondary))}
+            {tappable_row(body)}
         </a>
     }
 }

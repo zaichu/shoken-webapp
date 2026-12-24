@@ -31,16 +31,17 @@
     @apply mt-3 flex items-center justify-center;
   }
 
-  .home-pnl-list .list-row-main {
-    @apply items-start;
+  .home-card-grid .list-row-item,
+  .home-card-grid .list-group-header {
+    @apply border-b-border;
   }
 
-  .home-pnl-list .list-row-primary {
-    @apply max-w-[45%] whitespace-normal break-words;
+  .home-card-grid .list-row-item:last-child {
+    @apply border-b-0;
   }
 
-  .home-pnl-list .list-row-secondary {
-    @apply max-w-[45%] whitespace-normal break-words;
+  .home-pnl-list .list-row-values {
+    @apply max-w-[45%] shrink-0;
   }
 
   /* 一覧の行末・カード内の「詳しく見る」導線。行の右端に寄せるのが既定で、
