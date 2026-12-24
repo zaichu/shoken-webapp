@@ -58,6 +58,16 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         })
     });
 
+    let count = Memo::new(move |_| {
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => Some((
+                filtered_rows.with(Vec::len),
+                data.total.unwrap_or(data.rows.len()),
+            )),
+            _ => None,
+        })
+    });
+
     if let Some(info) = dividend_info {
         watch_dividend_info(info, search, filtered_rows);
     }
@@ -98,10 +108,10 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         // 件数は条件の行の右だけに出す(帯の下との重複を避ける)
         <SkeletonSearch>
             <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
-                <ReceiptsSearchBar store=store tab=Signal::stored(tab) />
+                <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count />
             </div>
             <div class="receipts-mobile-search">
-                <ReceiptsMobileSearchEntry store=store />
+                <ReceiptsMobileSearchEntry store=store count=count />
             </div>
         </SkeletonSearch>
         <ReceiptsList

@@ -143,6 +143,15 @@ fn saved(prev_close: Option<rust_decimal::Decimal>) -> AssetBalanceRow {
 }
 
 #[test]
+fn holding_view_keeps_saved_record_id_for_detail() {
+    let row = self::saved(None);
+    assert_eq!(
+        super::holding_view(&row).id.as_deref(),
+        Some(row.id.as_str())
+    );
+}
+
+#[test]
 fn day_change_maps_per_share_value() {
     let view = holding_view(&saved(Some(dec!(2550))));
     assert_eq!(view.day_change, Some(dec!(50)));

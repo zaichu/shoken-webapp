@@ -244,7 +244,10 @@ fn ReceiptSearchDialog(
 }
 
 #[component]
-pub fn ReceiptsMobileSearchEntry(store: ReceiptsStore) -> impl IntoView {
+pub fn ReceiptsMobileSearchEntry(
+    store: ReceiptsStore,
+    count: Memo<Option<(usize, usize)>>,
+) -> impl IntoView {
     let tab = store.active_tab;
     let search = store.search;
     let sort_order = store.sort_order;
@@ -280,7 +283,7 @@ pub fn ReceiptsMobileSearchEntry(store: ReceiptsStore) -> impl IntoView {
         >
             <ConditionTags search=search has_years=has_years />
             <SearchMetaRow>
-                <ReceiptSearchCount store=store tab=tab testid="receipts-search-count-mobile" />
+                <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
                 <MoreLink
                     href=crate::urls::csv_href_from_receipts()
                     label=labels::CSV_MANAGE_TITLE.to_string()

@@ -1,10 +1,9 @@
 pub(super) mod csv;
 
-use super::holdings::{HoldingView, holding_view};
+use super::holdings::{self, HoldingView};
 use crate::api::ApiError;
 use crate::api::dto::{AssetBalance, AssetBalanceSummary, FundBalance, FundBalanceSummary};
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::search;
 use crate::features::dividend_per_share;
 use crate::features::dividend_per_share::DividendMaps;
@@ -220,60 +219,17 @@ pub(crate) async fn poll_dividend_maps(
     }
 }
 
-fn resolve_row(
-    row: &AssetBalanceRow,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
-) -> AssetBalanceRow {
-    lookup
-        .with(|store| store.get(generation, row).cloned())
-        .unwrap_or_else(|| row.clone())
+pub(crate) fn all_portfolio_views(rows: &[AssetBalanceRow]) -> Vec<HoldingView> {
+    rows.iter().map(holdings::holding_view).collect()
 }
 
-fn resolve_view(
-    row: &AssetBalanceRow,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
-) -> HoldingView {
-    let mut view = holding_view(&resolve_row(row, lookup, generation));
-    // 詳細は保存済み行のレコード ID で開く。lookup の代替行の id ではなく外側の行の id を使う
-    view.id = Some(row.id.to_string());
-    view
-}
-
-/// 合計用の行。一覧の行と同じ値を足すため、lookup の代替行に置き換える
-pub(crate) fn resolved_rows<'a>(
-    rows: impl IntoIterator<Item = &'a AssetBalanceRow>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
-) -> Vec<AssetBalanceRow> {
-    rows.into_iter()
-        .map(|row| resolve_row(row, lookup, generation))
-        .collect()
-}
-
-/// 検索に依存しない全保有分の変換。検索語が変わっても再計算しないよう、
-/// 呼び出し側は rows・lookup・世代だけに依存する Memo から読む
-pub(crate) fn all_portfolio_views(
-    rows: &[AssetBalanceRow],
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
-) -> Vec<HoldingView> {
-    rows.iter()
-        .map(|row| resolve_view(row, lookup, generation))
-        .collect()
-}
-
-/// 絞り込み後の変換だけ。合計に使う全保有分は含まない
 pub(crate) fn filtered_portfolio_views(
     rows: &[AssetBalanceRow],
     search: &crate::features::asset_balance::fund::AssetSearch,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
 ) -> Vec<HoldingView> {
     search::filter_asset_balances(rows, search)
         .into_iter()
-        .map(|row| resolve_view(row, lookup, generation))
+        .map(holdings::holding_view)
         .collect()
 }
 
@@ -364,13 +320,11 @@ pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -
     matches!(slot, Some((cached, _)) if *cached == generation)
 }
 
-// 取得成功時は lookup の seed と配当取得の開始までここでまとめて行う
 pub(crate) fn load_asset_balances(
     session: SessionStore,
     generation: Generation,
     balances: RwSignal<BalanceSlot>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
     data_ops: RwSignal<DataOps>,
 ) {
     data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
@@ -391,9 +345,8 @@ pub(crate) fn load_asset_balances(
                     return;
                 }
                 // ポーリング結果はマップ全体を置き換えるため、保存済み銘柄で取り直す
-                let poll_codes = self::apply_loaded_asset_balances(
-                    generation, loaded, balances, dividends, lookup,
-                );
+                let poll_codes =
+                    self::apply_loaded_asset_balances(generation, loaded, balances, dividends);
                 data_ops.update(DataOps::next_poll_rev);
                 let poll_rev = data_ops.with_untracked(|ops| ops.poll_rev);
                 leptos::task::spawn_local(poll_dividend_maps(
@@ -441,13 +394,7 @@ pub(crate) fn apply_loaded_asset_balances(
     loaded: LoadedAssetBalances,
     balances: RwSignal<BalanceSlot>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
 ) -> Vec<String> {
-    // 同じ世代でも一覧から消えた行を残さない
-    lookup.update(|store| {
-        store.clear();
-        store.seed(generation, &loaded.rows);
-    });
     let codes = dividend_per_share::sorted_codes(&loaded.rows);
     dividends.set(DividendMaps::default());
     balances.set(Some((generation, Ok(loaded))));

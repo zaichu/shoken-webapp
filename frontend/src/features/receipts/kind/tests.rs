@@ -289,7 +289,6 @@ fn receipt_item_delegates_all_accessors() {
     assert_eq!(item.product(), "NISA");
     assert!(item.is_specific());
     assert_ne!(item.cells(), [] as [ReceiptCell; 0]);
-    assert_ne!(item.raw_key(), "");
     assert_eq!(item.search_amount(0), Decimal::new(15000, 2));
     let (a, b, c) = item.summary_amounts();
     assert_eq!(a, Decimal::new(5000, 2));
@@ -309,14 +308,12 @@ fn receipt_row_saved_delegates_all_accessors() {
     assert_eq!(row.product(), "");
     assert!(!row.is_specific());
     assert_ne!(row.cells(), [] as [ReceiptCell; 0]);
-    assert_ne!(row.raw_key(), "");
     assert_eq!(row.search_amount(0), Decimal::new(100, 0));
     let (a, b, c) = row.summary_amounts();
     assert_eq!(a, Decimal::new(5_000_000, 2));
     assert_eq!(b, Decimal::new(1_000_000, 2));
     assert_eq!(c, Decimal::new(4_000_000, 2));
     assert_eq!(row.realized_pnl(), Decimal::new(5_000_000, 2));
-    assert_eq!(row.id(), "id2");
 }
 
 #[test]
@@ -330,14 +327,12 @@ fn receipt_row_dividend_saved_delegates_all_accessors() {
     assert_eq!(row.product(), "NISA");
     assert!(row.is_specific());
     assert_ne!(row.cells(), [] as [ReceiptCell; 0]);
-    assert_ne!(row.raw_key(), "");
     assert_eq!(row.search_amount(0), Decimal::from(150));
     let (a, b, c) = row.summary_amounts();
     assert_eq!(a, Decimal::from(5000));
     assert_eq!(b, Decimal::from(1000));
     assert_eq!(c, Decimal::from(4000));
     assert_eq!(row.realized_pnl(), Decimal::ZERO);
-    assert_eq!(row.id(), "id1");
 }
 
 #[test]
@@ -370,7 +365,6 @@ fn mutualfund_item_delegates_all_accessors() {
     assert_eq!(item.product(), "");
     assert!(item.is_specific());
     assert_ne!(item.cells(), [] as [ReceiptCell; 0]);
-    assert_ne!(item.raw_key(), "");
     assert_eq!(item.search_amount(0), Decimal::ZERO);
     let (a, b, c) = item.summary_amounts();
     assert_eq!(a, Decimal::from(100_000));
@@ -413,15 +407,13 @@ fn mutualfund_exchange_rate_keeps_display_search_and_summary() {
     let second = row_with_rate(150);
     assert_eq!(first.cells(), second.cells());
     assert_eq!(first.summary_amounts(), second.summary_amounts());
-    assert_eq!(first.raw_key(), second.raw_key());
     assert_eq!(first.search_amount(0), second.search_amount(0));
 }
 
 #[test]
-fn raw_key_follows_displayed_amounts() {
+fn summary_follows_displayed_amounts() {
     let first_dividend = dividend_row_with_amounts(5000.0, 1000.0, 4000.0);
     let second_dividend = dividend_row_with_amounts(6000.0, 1000.0, 5000.0);
-    assert_ne!(first_dividend.raw_key(), second_dividend.raw_key());
     assert_ne!(
         first_dividend.summary_amounts(),
         second_dividend.summary_amounts()
@@ -432,7 +424,6 @@ fn raw_key_follows_displayed_amounts() {
         row.realized_profit_and_loss += Decimal::from(1);
         row.realized_profit_and_loss_after_tax += Decimal::from(1);
     }
-    assert_ne!(first_domestic.raw_key(), second_domestic.raw_key());
     assert_ne!(
         first_domestic.summary_amounts(),
         second_domestic.summary_amounts()
@@ -443,7 +434,6 @@ fn raw_key_follows_displayed_amounts() {
         row.realized_profit_and_loss += Decimal::from(1);
         row.realized_profit_and_loss_after_tax += Decimal::from(1);
     }
-    assert_ne!(first_fund.raw_key(), second_fund.raw_key());
     assert_ne!(first_fund.summary_amounts(), second_fund.summary_amounts());
 }
 

@@ -1,7 +1,6 @@
 use super::*;
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceListResponse;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::store::DataOps;
 use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
 use crate::features::dividend_per_share::DividendMaps;
@@ -85,8 +84,6 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
             responded: true,
             ..DividendMaps::default()
         });
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(generation, &[balance_row(9914)]));
 
         let new_row = balance_row(9904);
         let codes = super::apply_loaded_asset_balances(
@@ -99,7 +96,6 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
             },
             balances,
             dividends,
-            lookup,
         );
 
         let loaded = balances
@@ -111,48 +107,6 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
         assert_eq!(loaded.rows[0].id.as_str(), "id-9904");
         assert!(dividends.get_untracked().per_share.is_empty());
         assert_eq!(codes, vec!["9904".to_string()]);
-    });
-}
-
-#[test]
-fn apply_loaded_replaces_same_generation_lookup_values() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let generation = Generation::new(1);
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(generation, &[balance_row(9904), balance_row(9914)]));
-
-        let mut replaced = balance_row(9904);
-        replaced.shares = rust_decimal_macros::dec!(200);
-        apply_loaded_asset_balances(
-            generation,
-            LoadedAssetBalances {
-                rows: vec![replaced],
-                total: 1,
-                summary: None,
-                truncated: false,
-            },
-            balances,
-            dividends,
-            lookup,
-        );
-
-        let shares = lookup.with_untracked(|store| {
-            store
-                .get(generation, &balance_row(9904))
-                .map(|row| row.shares)
-        });
-        assert_eq!(
-            shares,
-            Some(rust_decimal_macros::dec!(200)),
-            "同一世代の置換でも lookup の古い値を残さない"
-        );
-        assert!(
-            lookup.with_untracked(|store| store.get(generation, &balance_row(9914)).is_none()),
-            "置換後に消えた銘柄の lookup も消す"
-        );
     });
 }
 
@@ -501,11 +455,9 @@ fn csv_meta_returns_default_without_user() {
         let session = SessionStore::new();
         let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
         let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store =
-            AssetBalanceCsvStore::new(session, balances, funds, dividends, lookup, data_ops);
+        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
 
         assert_eq!(store.csv_meta(), CsvTabState::default());
     });
@@ -519,11 +471,9 @@ fn csv_meta_reflects_delete_confirm() {
         session.user.set(Some(user("alice")));
         let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
         let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store =
-            AssetBalanceCsvStore::new(session, balances, funds, dividends, lookup, data_ops);
+        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
 
         store.open_delete_confirm();
         let meta = store.csv_meta();
@@ -541,11 +491,9 @@ fn csv_meta_is_scoped_to_session_generation() {
         session.user.set(Some(user("alice")));
         let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
         let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
         let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store =
-            AssetBalanceCsvStore::new(session, balances, funds, dividends, lookup, data_ops);
+        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
 
         store.open_delete_confirm();
         assert!(store.csv_meta().show_delete_confirm);

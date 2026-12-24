@@ -153,6 +153,7 @@ fn ConditionButtons(
 pub fn ReceiptsSearchBar(
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
+    count: Memo<Option<(usize, usize)>>,
     #[prop(optional, default = "h-4 w-4")] icon_size: &'static str,
 ) -> impl IntoView {
     let search = store.search;
@@ -190,7 +191,7 @@ pub fn ReceiptsSearchBar(
                     })
                 }}
                 <ConditionRowEnd>
-                    <ReceiptSearchCount store=store tab=tab testid="receipts-search-count" />
+                    <ReceiptSearchCount count=count testid="receipts-search-count" />
                     <ClearAllButton search=search has_years=has_years />
                 </ConditionRowEnd>
             </AddConditionRow>

@@ -1,9 +1,7 @@
 use crate::api::dto::{
     AssetBalance, AssetBalanceListResponse, AssetBalanceSummary, FundBalance, SessionUser,
 };
-use crate::features::asset_balance::{
-    AssetBalanceCsvStore, AssetBalanceLookupStore, BalanceSlot, DataOps, FundSlot,
-};
+use crate::features::asset_balance::{AssetBalanceCsvStore, BalanceSlot, DataOps, FundSlot};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::SessionStore;
 use crate::support::pagination;
@@ -93,7 +91,6 @@ pub(crate) fn csv_store(
         balances,
         RwSignal::<FundSlot>::new(None),
         dividends,
-        RwSignal::new(AssetBalanceLookupStore::new()),
         RwSignal::new(DataOps::default()),
     )
 }

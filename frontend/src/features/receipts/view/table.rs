@@ -77,9 +77,7 @@ pub fn ReceiptTable(
                 .rows
                 .iter()
                 .zip(group.row_amounts.iter().copied())
-                .map(|((_, _, cells), amounts)| {
-                    cards::card_row_data(tab, cells, &order, fields, amounts)
-                })
+                .map(|(cells, amounts)| cards::card_row_data(tab, cells, &order, fields, amounts))
                 .collect();
             view! {
                 <CompactReceiptGroup
@@ -133,7 +131,7 @@ pub fn ReceiptTable(
                                 {groups.iter().map(|group| {
                                     view! {
                                         {group_header_row(tab, group, &group_label_spans)}
-                                        {group.rows.iter().zip(&group.row_amounts).map(|((_, _, cells), &amounts)| {
+                                        {group.rows.iter().zip(&group.row_amounts).map(|(cells, &amounts)| {
                                             view! {
                                                 <tr>
                                                     {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {

@@ -10,14 +10,12 @@ use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{SortInput, SortKey, SortOrder};
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::session::Generation;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -69,21 +67,14 @@ pub(super) fn StockContent(
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
 ) -> impl IntoView {
     let total_count = rows.len();
     let empty = rows.is_empty();
     let option_rows = rows.clone();
-    // 全保有分の変換は検索語に依存させない。検索入力では絞り込みだけ再計算する
-    let rows_for_all = rows.clone();
-    let all_views =
-        Memo::new(move |_| store::all_portfolio_views(&rows_for_all, lookup, generation));
     let rows_for_filtered = rows.clone();
-    let filtered_views = Memo::new(move |_| {
-        store::filtered_portfolio_views(&rows_for_filtered, &search.get(), lookup, generation)
-    });
-    search_count.set((filtered_views.get_untracked().len(), total_count));
+    let filtered_views =
+        Memo::new(move |_| store::filtered_portfolio_views(&rows_for_filtered, &search.get()));
+    search_count.set((filtered_views.with_untracked(Vec::len), total_count));
     Effect::new(move |_| {
         search_count.set((filtered_views.with(std::vec::Vec::len), total_count));
     });
@@ -97,15 +88,10 @@ pub(super) fn StockContent(
         let search = search.get();
         let fallback = summary_fallback.as_ref().filter(|_| search.is_empty());
         let targets = search::filter_asset_balances(&rows_for_summary, &search);
-        model::stock_summary(&store::resolved_rows(targets, lookup, generation), fallback)
+        model::stock_summary(&targets, fallback)
     });
     let tags = Memo::new(move |_| {
-        let views = if search.with(AssetSearch::is_empty) {
-            all_views
-        } else {
-            filtered_views
-        };
-        views.with(|views| summary::stock_summary_tags(views, &dividends.get()))
+        filtered_views.with(|views| summary::stock_summary_tags(views, &dividends.get()))
     });
     let pending = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);

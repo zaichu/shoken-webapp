@@ -50,9 +50,6 @@ impl ReceiptItem {
     pub(crate) fn cells(&self) -> Vec<ReceiptCell> {
         ReceiptRowData::cells(self)
     }
-    pub(crate) fn raw_key(&self) -> String {
-        ReceiptRowData::raw_key(self)
-    }
     pub(crate) fn search_amount(&self, index: usize) -> Decimal {
         ReceiptRowData::search_amount(self, index)
     }
@@ -89,11 +86,6 @@ pub(crate) trait ReceiptRowData {
     }
     fn cells(&self) -> Vec<ReceiptCell> {
         self.view().cells()
-    }
-    // カードの開閉状態を引き継ぐ照合は表示丸め前の値で行う。
-    // 数量 1.001 と 1.002 はともに「1.00」と出るが別行として区別する。
-    fn raw_key(&self) -> String {
-        self.view().raw_key()
     }
     /// 検索用の金額フィールド。`ReceiptKind::search_amounts` の列番号に対応する。
     fn search_amount(&self, index: usize) -> Decimal {
@@ -169,14 +161,6 @@ impl<'a> RowView<'a> {
         }
     }
 
-    fn raw_key(&self) -> String {
-        match self {
-            Self::Dividend(row) => row.raw_key(),
-            Self::DomesticStock(row) => row.raw_key(),
-            Self::MutualFund(row) => row.raw_key(),
-        }
-    }
-
     const fn search_amount(&self, index: usize) -> Decimal {
         match self {
             Self::Dividend(row) => row.search_amount(index),
@@ -199,12 +183,6 @@ impl<'a> RowView<'a> {
             _ => Decimal::ZERO,
         }
     }
-}
-
-const RAW_KEY_SEPARATOR: &str = "\u{1f}";
-
-fn join_raw_key(parts: &[String]) -> String {
-    parts.join(RAW_KEY_SEPARATOR)
 }
 
 const fn pick_search_amount(index: usize, amounts: [Decimal; 5]) -> Decimal {
@@ -256,21 +234,6 @@ impl DividendView<'_> {
             ReceiptCell::Text(format_row_amount(self.taxes)),
             ReceiptCell::Text(format_row_amount(self.net_amount_received)),
         ]
-    }
-
-    fn raw_key(&self) -> String {
-        join_raw_key(&[
-            self.date.to_string(),
-            self.product.to_string(),
-            self.account.to_string(),
-            self.code.to_string(),
-            self.name.to_string(),
-            self.unit_price.to_string(),
-            self.shares.to_string(),
-            self.dividends_before_tax.to_string(),
-            self.taxes.to_string(),
-            self.net_amount_received.to_string(),
-        ])
     }
 
     const fn search_amount(&self, index: usize) -> Decimal {
@@ -344,22 +307,6 @@ impl DomesticStockView<'_> {
             ReceiptCell::Text(format_row_amount(self.taxes)),
             ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss_after_tax)),
         ]
-    }
-
-    fn raw_key(&self) -> String {
-        join_raw_key(&[
-            self.date.to_string(),
-            self.code.to_string(),
-            self.name.to_string(),
-            self.account.to_string(),
-            self.shares.to_string(),
-            self.asked_price.to_string(),
-            self.proceeds.to_string(),
-            self.purchase_price.to_string(),
-            self.realized_profit_and_loss.to_string(),
-            self.taxes.to_string(),
-            self.realized_profit_and_loss_after_tax.to_string(),
-        ])
     }
 
     const fn search_amount(&self, index: usize) -> Decimal {
@@ -442,21 +389,6 @@ impl MutualfundView<'_> {
             ReceiptCell::Text(format_row_amount(self.taxes)),
             ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss_after_tax)),
         ]
-    }
-
-    fn raw_key(&self) -> String {
-        join_raw_key(&[
-            self.date.to_string(),
-            self.name.to_string(),
-            self.account.to_string(),
-            self.shares.to_string(),
-            self.cancellation_unit_price_yen.to_string(),
-            self.cancellation_amount_yen.to_string(),
-            self.average_acquisition_price_yen.to_string(),
-            self.realized_profit_and_loss.to_string(),
-            self.taxes.to_string(),
-            self.realized_profit_and_loss_after_tax.to_string(),
-        ])
     }
 
     const fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
