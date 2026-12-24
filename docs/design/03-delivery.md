@@ -97,7 +97,8 @@ DB更新中は旧Workerが稼働しうる。列の削除・改名を、その列
 flowchart TB
     Timer["毎日JST 03:00・手動起動 / mainのみ"] --> Backup["DB Backup"]
     DB["PostgreSQL / publicスキーマ"] -->|pg_dump| Backup
-    Backup -->|gzip・age暗号化| Artifact["暗号化バックアップ / 2日保存"]
+    Roles["ロール定義・所属 / パスワードを除く"] -->|pg_dumpall| Backup
+    Backup -->|gzip・age暗号化| Artifact["暗号化バックアップ / 30日保存"]
     Weekly["毎週月曜"] --> Bot["Dependabot / npm・Cargo・Actions"]
     Bot --> PR["依存更新PR"]
     PR -->|patch・minorかつActions以外| Auto["自動マージを有効化"]
@@ -108,7 +109,7 @@ flowchart TB
 根拠:
 
 - [.github/workflows/db-backup.yml:8](../../.github/workflows/db-backup.yml#L8)、[同:27](../../.github/workflows/db-backup.yml#L27)、[同:44](../../.github/workflows/db-backup.yml#L44)、[同:55](../../.github/workflows/db-backup.yml#L55): 起動時刻・main制限・暗号化成果物・保存日数。
-- [scripts/db-backup.sh:58](../../scripts/db-backup.sh#L58): publicスキーマを書き出して圧縮・暗号化する。平文のバックアップを成果物へ載せない。
+- [scripts/db-backup.sh:60](../../scripts/db-backup.sh#L60) でロールと public スキーマをそれぞれ圧縮・暗号化する。平文のバックアップを成果物へ載せない。
 - [.github/dependabot.yml:1](../../.github/dependabot.yml#L1): npm・backend Cargo・frontend Cargo・GitHub Actionsの更新周期。
 - [.github/workflows/dependabot-auto-merge.yml:16](../../.github/workflows/dependabot-auto-merge.yml#L16)、[同:28](../../.github/workflows/dependabot-auto-merge.yml#L28)、[同:40](../../.github/workflows/dependabot-auto-merge.yml#L40): 対象更新だけ自動マージを有効化し、マージ確認後にFrontend CIを起動する条件。
 - [frontend/src/features/csv_sync/port.rs:113](../../frontend/src/features/csv_sync/port.rs#L113)、[同:173](../../frontend/src/features/csv_sync/port.rs#L173)、[同:230](../../frontend/src/features/csv_sync/port.rs#L230): 拡張機能への取得依頼と結果の受信。

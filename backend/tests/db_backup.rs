@@ -180,28 +180,6 @@ fn docker_tool_wrapper(parent: &Path, tool: &str) -> PathBuf {
     wrapper
 }
 
-fn dump_roles(admin_pgurl: &str, workdir: &Workdir) -> String {
-    let wrapper = docker_tool_wrapper(&workdir.path, "pg_dumpall");
-    let out = Command::new(&wrapper)
-        .arg("--roles-only")
-        .arg("-d")
-        .arg(admin_pgurl)
-        .output()
-        .expect("pg_dumpall の起動に失敗");
-    assert!(
-        out.status.success(),
-        "ロール書き出しに失敗: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .filter(|line| {
-            !line.starts_with("CREATE ROLE postgres;") && !line.starts_with("ALTER ROLE postgres ")
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 fn apply_sql(dest_url: &str, sql: &str, context: &str) {
     let mut psql = Command::new("psql")
         .arg(dest_url)
@@ -233,6 +211,7 @@ fn run_backup(pgurl: &str, recipient: &Path, out: &Path) -> std::process::Output
     let workdir = recipient
         .parent()
         .expect("公開鍵の親ディレクトリがありません");
+    docker_tool_wrapper(workdir, "pg_dumpall");
     let pg_dump = docker_tool_wrapper(workdir, "pg_dump");
     let bin_dir = pg_dump.parent().unwrap();
     let path = format!(
@@ -255,67 +234,44 @@ fn run_backup(pgurl: &str, recipient: &Path, out: &Path) -> std::process::Output
         .expect("バックアップスクリプトの起動に失敗")
 }
 
-fn restore_to(dest_url: &str, encrypted: &Path, identity: &Path) {
-    let workdir = encrypted.parent().unwrap();
-    let dumped = workdir.join("dump.sql.gz");
-    let decrypted = run(
-        "age",
+fn decrypted_plaintext(encrypted: &Path, identity: &Path) -> String {
+    let result = run(
+        "bash",
         &[
-            "--decrypt",
-            "--identity",
+            "-o",
+            "pipefail",
+            "-c",
+            r#"age -d -i "$1" "$2" | gzip -dc"#,
+            "decrypt",
             identity.to_str().unwrap(),
-            "--output",
-            dumped.to_str().unwrap(),
             encrypted.to_str().unwrap(),
         ],
     );
     assert!(
-        decrypted.status.success(),
-        "復号に失敗しました: {}",
-        String::from_utf8_lossy(&decrypted.stderr)
+        result.status.success(),
+        "{} の復号・展開に失敗しました",
+        encrypted.display()
     );
-    let gunzipped = run("gzip", &["-dc", dumped.to_str().unwrap()]);
-    assert!(
-        gunzipped.status.success(),
-        "展開に失敗しました: {}",
-        String::from_utf8_lossy(&gunzipped.stderr)
-    );
-    let sql = String::from_utf8_lossy(&gunzipped.stdout)
-        .replace(
-            "CREATE SCHEMA public;",
-            "CREATE SCHEMA IF NOT EXISTS public;",
-        )
-        .replace("dump_owner", "postgres")
-        .replace("backup_operator", "postgres")
-        .replace("pg_database_owner", "postgres");
-    apply_sql(dest_url, &sql, "リストア");
+    String::from_utf8(result.stdout).unwrap()
 }
 
-fn decrypted_plaintext(encrypted: &Path, identity: &Path, workdir: &Workdir) -> String {
-    let dumped = workdir.file("inspect.sql.gz");
-    let decrypted = run(
-        "age",
-        &[
-            "--decrypt",
-            "--identity",
-            identity.to_str().unwrap(),
-            "--output",
-            dumped.to_str().unwrap(),
-            encrypted.to_str().unwrap(),
-        ],
+fn restore_to(dest_url: &str, workdir: &Workdir) {
+    let identity = workdir.file("test-backup.key");
+    let roles = decrypted_plaintext(&workdir.file("backup.roles.sql.gz.age"), &identity);
+    let roles = roles
+        .lines()
+        .filter(|line| {
+            !line.starts_with("CREATE ROLE postgres;") && !line.starts_with("ALTER ROLE postgres ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    apply_sql(dest_url, &roles, "復元先のロール作成");
+    let sql = decrypted_plaintext(&workdir.file("backup.sql.gz.age"), &identity).replacen(
+        "CREATE SCHEMA public;",
+        "CREATE SCHEMA IF NOT EXISTS public;",
+        1,
     );
-    assert!(
-        decrypted.status.success(),
-        "復号に失敗しました: {}",
-        String::from_utf8_lossy(&decrypted.stderr)
-    );
-    let gunzipped = run("gzip", &["-dc", dumped.to_str().unwrap()]);
-    assert!(
-        gunzipped.status.success(),
-        "展開に失敗しました: {}",
-        String::from_utf8_lossy(&gunzipped.stderr)
-    );
-    String::from_utf8_lossy(&gunzipped.stdout).into_owned()
+    apply_sql(dest_url, &sql, "リストア");
 }
 
 #[tokio::test]
@@ -388,13 +344,14 @@ async fn backup_roundtrip_keeps_all_table_counts() {
         String::from_utf8_lossy(&backup.stdout),
         String::from_utf8_lossy(&backup.stderr)
     );
+    source.rm().await.unwrap();
     let stored = fs::read(&encrypted).expect("暗号化ファイルがありません");
     assert_ne!(stored, [] as [u8; 0]);
     assert!(
         !String::from_utf8_lossy(&stored).contains("架空バックアップ銘柄A"),
         "暗号化ファイルに平文が残っています"
     );
-    let plain = decrypted_plaintext(&encrypted, &identity, &workdir);
+    let plain = decrypted_plaintext(&encrypted, &identity);
     assert!(
         plain.contains("架空バックアップ銘柄A"),
         "public のデータが書き出しにありません"
@@ -418,14 +375,15 @@ async fn backup_roundtrip_keeps_all_table_counts() {
             .await
             .expect("復元前の拡張作成に失敗");
     }
-    // dump はロールの定義を含まないため、先に書き出し元のロールだけを作る
-    // (復元手順 docs/db-backup.md と同じ。土台の 0100 全体は app_enter が dump と重複するため使わない)。
-    apply_sql(
-        &dest_url,
-        &dump_roles(&source_url, &workdir),
-        "復元先のロール作成",
-    );
-    restore_to(&dest_url, &encrypted, &identity);
+    restore_to(&dest_url, &workdir);
+    let password_absent: bool = db::query_scalar(
+        "SELECT rolpassword IS NULL FROM pg_authid WHERE rolname = 'backup_operator'",
+        vec![],
+    )
+    .fetch_one(&dest_prep)
+    .await
+    .unwrap();
+    assert!(password_absent, "ロールのパスワードが復元されています");
     let dest_pool = connect_with_retry(&dest_url).await;
     assert_eq!(table_counts(&dest_pool).await, expected);
     let worker_url = format!("postgres://app_worker:restore-test@127.0.0.1:{dest_port}/postgres");
@@ -618,7 +576,7 @@ async fn migration_role_runs_all_migrations_and_force_rls_is_verified_separately
         .unwrap();
     let workdir = Workdir::new();
     let recipient = generate_recipient(&workdir);
-    let encrypted = workdir.file("restore.sql.gz.age");
+    let encrypted = workdir.file("backup.sql.gz.age");
     let backup_url =
         format!("postgres://backup_operator:backup-test@127.0.0.1:{owner_port}/postgres");
     let backup = run_backup(&backup_url, &recipient, &encrypted);
@@ -628,10 +586,10 @@ async fn migration_role_runs_all_migrations_and_force_rls_is_verified_separately
         String::from_utf8_lossy(&backup.stdout),
         String::from_utf8_lossy(&backup.stderr)
     );
+    owner.rm().await.unwrap();
     let target = Postgres::default().with_tag("17").start().await.unwrap();
     let target_port = target.get_host_port_ipv4(5432).await.unwrap();
     let target_admin_url = format!("postgres://postgres:postgres@127.0.0.1:{target_port}/postgres");
-    let target_url = target_admin_url.clone();
     let target_pool = connect_with_retry(&target_admin_url).await;
     for stmt in [
         "CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public",
@@ -640,12 +598,7 @@ async fn migration_role_runs_all_migrations_and_force_rls_is_verified_separately
     ] {
         db::query(stmt, vec![]).execute(&target_pool).await.unwrap();
     }
-    apply_sql(
-        &target_url,
-        &dump_roles(&owner_admin_url, &workdir),
-        "復元先のロール作成",
-    );
-    restore_to(&target_url, &encrypted, &workdir.file("test-backup.key"));
+    restore_to(&target_admin_url, &workdir);
     let restored: i64 = db::query_scalar("SELECT COUNT(*) FROM users", vec![])
         .fetch_one(&target_pool)
         .await
@@ -669,6 +622,7 @@ async fn missing_recipient_fails_without_plaintext() {
     let backup = run_backup(&fake_url, &missing, &out);
     assert!(!backup.status.success(), "公開鍵が無いのに成功しています");
     assert!(!out.exists(), "失敗したのに出力が残っています");
+    assert!(!workdir.file("backup.roles.sql.gz.age").exists());
     for entry in fs::read_dir(&workdir.path).unwrap() {
         let name = entry.unwrap().file_name().to_string_lossy().into_owned();
         let is_sql = std::path::Path::new(&name)
