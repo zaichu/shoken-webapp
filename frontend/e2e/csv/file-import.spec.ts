@@ -4,6 +4,7 @@ import {
   csvRow,
   importCsvFile,
   mockCsvKindStats,
+  openCsvMenu,
   rowStatus,
   savedCount,
 } from '../support/csv-page';
@@ -129,6 +130,45 @@ test('取引明細1種は選んだらそのまま保存し行の状態が更新�
 
   await expect(rowStatus(page, 'dividend')).toContainText('最終取り込み', { timeout: 10000 });
   await expect(savedCount(page, 'dividend')).toContainText('2件');
+});
+
+test('分割取り込みの後続が400でも保存件数を伝え、開いていた一覧を取り直す', async ({ page }) => {
+  await mockSessionAndLists(page, { dividend: 0 });
+  let imports = 0;
+  let refreshed = false;
+  await page.route(/\/dividends(?:\?.*)?$/, route => {
+    if (imports === 2) refreshed = true;
+    return route.fulfill(json(paginated([])));
+  });
+  await page.route(/\/dividend-import-validations$/, route => {
+    const rows = (route.request().postData() ?? '').split(/\r?\n/)
+      .filter(line => line.startsWith('2026/'))
+      .map(line => ({ security_name: line.split(',')[3] }));
+    return route.fulfill(json({ total_rows: rows.length, valid_rows: rows.length, errors: [], rows }));
+  });
+  const message = '保存件数の上限を超えています';
+  await page.route(/\/dividend-imports$/, route => {
+    imports += 1;
+    return route.fulfill(imports === 1
+      ? json({ inserted: 497, skipped: 3, errors: [] })
+      : json({ error: { message } }, 400));
+  });
+  await page.goto('/receipts');
+  await page.locator('a[href="/csv?from=receipts"]').first().click();
+  await openCsvMenu(page, 'dividend');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
+  const rows = Array.from({ length: 501 }, (_, i) => '2026/10/01,国内株式,特定,架空銘柄' + i);
+  await (await chooser).setFiles({
+    name: 'dividend.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(['入金日,商品,口座,銘柄', ...rows].join('\n')),
+  });
+  const row = csvRow(page, 'dividend');
+  await row.getByTestId('status-detail').click();
+  const detail = row.getByTestId('status-detail-content');
+  await expect(detail).toContainText(message);
+  expect.soft(await detail.textContent()).toContain('497');
+  await expect.poll(() => refreshed).toBe(true);
 });
 
 test('明細の部分保存後も失敗件数と行ごとの理由が残り、再取り込みの成功で消える', async ({ page }) => {

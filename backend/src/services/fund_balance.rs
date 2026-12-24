@@ -441,6 +441,27 @@ mod tests {
     }
 
     #[test]
+    fn shifted_detail_blocks_replacement_even_when_it_looks_like_a_total() {
+        let shifted = format!("{}{ROW_B}", ",".repeat(12));
+        let (items, errors) = transform(&[ROW_A, TOTAL_ROW, &shifted]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 2);
+        assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
+    }
+
+    #[test]
+    fn trailing_empty_columns_allow_details_and_totals() {
+        let (items, errors) = transform(&[
+            &format!("{ROW_A},, "),
+            &format!("{ACCOUNT_TOTAL_ROW},,"),
+            &format!("{TOTAL_ROW},,"),
+        ]);
+        assert_eq!(items.len(), 1);
+        assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    #[test]
     fn incomplete_detail_without_kind_or_name_blocks_replacement() {
         for row in [
             ",特定,,,20000",

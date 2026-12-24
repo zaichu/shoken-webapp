@@ -410,6 +410,10 @@ pub fn csv_manage_status_partial_failure(failed: usize) -> String {
     format!("一部失敗（{}）", count(failed))
 }
 
+pub fn csv_import_interrupted(inserted: usize, reason: &str) -> String {
+    format!("{}の保存を確認しました。{reason}", count(inserted))
+}
+
 pub fn csv_row_error(row: usize, message: &str) -> String {
     format!("{row}行目：{message}")
 }

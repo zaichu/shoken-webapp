@@ -408,6 +408,7 @@ pub async fn upload_csv_while_with_progress(
     preview: &CsvPreviewResponse,
     alive: impl Fn() -> bool,
     on_send: impl FnOnce(),
+    mut on_chunk_saved: impl FnMut(usize),
 ) -> Result<CsvUploadResponse, ApiError> {
     if !alive() {
         return Err(ApiError::Cancelled);
@@ -438,11 +439,12 @@ pub async fn upload_csv_while_with_progress(
             send();
         }
         let mut response: CsvUploadResponse = client.post_multipart(path, &form).await?;
+        merged.inserted += response.inserted;
+        on_chunk_saved(merged.inserted);
         for error in &mut response.errors {
             let index = error.row.checked_sub(1).ok_or(ApiError::Parse)?;
             error.row = indices.get(index).ok_or(ApiError::Parse)? + 1;
         }
-        merged.inserted += response.inserted;
         merged.skipped += response.skipped;
         merged.errors.append(&mut response.errors);
     }
