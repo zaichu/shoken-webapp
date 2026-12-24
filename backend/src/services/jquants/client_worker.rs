@@ -8,6 +8,9 @@ use super::{
 };
 use crate::errors::{ApiError, UpstreamError};
 
+// 12秒間隔の次の呼出枠までに本文の取得とキャッシュ更新を終えられるようにする。
+const REQUEST_TIMEOUT_MS: u32 = 10_000;
+
 impl JQuantsClient {
     pub async fn get_fin_summary(
         &self,
@@ -61,7 +64,9 @@ impl JQuantsClient {
 
         // axum ハンドラは Future: Send が必要なため、JsFuture 系の待ち合わせは SendFuture で包む
         let fetch = Fetch::Request(request);
-        let mut response = worker::send::SendFuture::new(fetch.send())
+        let signal =
+            worker::web_sys::AbortSignal::timeout_with_u32(self::REQUEST_TIMEOUT_MS).into();
+        let mut response = worker::send::SendFuture::new(fetch.send_with_signal(&signal))
             .await
             .map_err(|e| {
                 tracing::error!("JQuants API ネットワークエラー: {}", e);

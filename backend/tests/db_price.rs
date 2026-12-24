@@ -488,6 +488,37 @@ async fn dividend_cache_drain_refresh_queue() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn dividend_cache_skips_code_refreshed_during_slot_acquisition() {
+    let (pool, _node) = common::start_test_pool().await;
+    pool.batch_execute(
+        "INSERT INTO dividend_per_share_cache (security_code, status, provider)
+         VALUES ('9904', 'pending', 'jquants');
+         CREATE FUNCTION refresh_before_fetch() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             PERFORM public.dividend_cache_apply_success_v3(
+                 '9904', 62, 'ok', 26, NULL, NULL, 36, NULL, NULL);
+             RETURN NEW;
+         END $$;
+         CREATE TRIGGER refresh_on_reservation AFTER INSERT OR UPDATE
+         ON market_data_provider_rate_control FOR EACH ROW EXECUTE FUNCTION refresh_before_fetch()",
+    )
+    .await
+    .unwrap();
+    let client = JQuantsClient::new("test-api-key".to_string());
+    let attempted = dividend_cache::drain_refresh_queue(&pool, &client)
+        .await
+        .unwrap();
+    assert_eq!(attempted, 0);
+    let items = dividend_cache::get_batch(&pool, None, &["9904".parse().unwrap()])
+        .await
+        .unwrap();
+    assert_eq!(items[0].status, DividendCacheStatus::Ok);
+    assert_eq!(items[0].interim_dividend_per_share, Some(26.0));
+    assert_eq!(items[0].final_dividend_per_share, Some(36.0));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn dividend_cache_refreshes_aged_forecast_before_stored_expiry() {
     let (pool, _node) = start_test_pool().await;
     db::query(
@@ -519,6 +550,7 @@ async fn dividend_cache_refreshes_aged_forecast_before_stored_expiry() {
         .await
         .unwrap();
     assert_eq!(items[0].status, DividendCacheStatus::Error);
+    assert_eq!(items[0].dividend_per_share, Some(100.0));
     assert_eq!(items[1].status, DividendCacheStatus::Ok);
 }
 

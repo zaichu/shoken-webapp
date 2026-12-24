@@ -4,7 +4,7 @@ use crate::services::jquants::{FinancialStatementsQuery, JQuantsClient};
 use shared::dividend_per_share::DividendCacheStatus;
 use shared::value::SecurityCode;
 
-use super::logic::extract_dividend_detail;
+use super::logic;
 
 /// JQuants API から取得してキャッシュを更新する
 pub async fn fetch_and_cache(
@@ -20,7 +20,7 @@ pub async fn fetch_and_cache(
 
     let response = jquants_client.get_fin_summary(params).await?;
 
-    let (dividend_per_share, status, split) = extract_dividend_detail(&response.data);
+    let (dividend_per_share, status, split) = logic::extract_dividend_detail(&response.data)?;
 
     crate::db::query(
         "SELECT public.dividend_cache_apply_success_v3($1, $2, $3, $4, $5, $6, $7, $8, $9)",
