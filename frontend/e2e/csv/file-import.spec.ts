@@ -198,39 +198,52 @@ test('分割取り込みの後続が400でも保存件数を伝え、一覧へ�
   await expect.poll(() => refreshed).toBe(true);
 });
 
-test('明細の部分保存後も失敗件数と行ごとの理由が残り、再取り込みの成功で消える', async ({ page }) => {
+test('分割保存のエラーは元の行番号で表示し、再取り込みの成功で消える', async ({ page }) => {
   const counts = { dividend: 40 };
-  const errors = [{ row: 2, message: '数量が不正です' }, { row: 3, message: '入金日が不正です' }];
   await mockSessionAndLists(page, counts);
-  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
-    total_rows: 3, valid_rows: 1, errors,
+  const chunks: number[] = [];
+  await page.route(/\/api\/v1\/dividend-(?:import-validations|imports)$/, route => {
+    const request = route.request();
+    const lines = (request.postData() ?? '').split(/\r?\n/)
+      .filter(line => line.includes('架空銘柄'));
+    const errors = lines[1].includes('不正')
+      ? [{ row: 2, message: lines[1].startsWith('不正') ? '入金日が不正です' : '数量が不正です' }]
+      : [];
+    if (request.url().endsWith('-validations')) {
+      const rows = lines.filter(line => !line.includes('不正'))
+        .map(line => ({ security_name: line.split(',')[3] }));
+      return route.fulfill(json({ total_rows: lines.length, valid_rows: rows.length, errors, rows }));
+    }
+    chunks.push(lines.length);
+    const skipped = errors.length ? 0 : lines.length - 1;
+    const inserted = lines.length - skipped - errors.length;
+    counts.dividend += inserted;
+    return route.fulfill(json({ inserted, skipped, errors }));
   });
-  await page.route(/\/api\/v1\/dividend-imports$/, route => {
-    counts.dividend += 1;
-    return route.fulfill(json({ inserted: 1, skipped: 0, errors }));
-  });
-  const file = path.join(fixtureDir(), 'dividend-base.csv');
-  await page.goto('/csv');
-  await expect(savedCount(page, 'dividend')).toContainText('40件');
-  await importCsvFile(page, 'dividend', file);
-  await expect(savedCount(page, 'dividend')).toContainText('41件');
-  await expect(rowStatus(page, 'dividend')).toContainText(/一部失敗.*2件/);
+
   const row = csvRow(page, 'dividend');
+  const count = savedCount(page, 'dividend');
+  const rows = Array.from({ length: 502 }, (_, i) => `2026/10/01,国内株式,特定,架空銘柄${i + 1},100`);
+  const upload = (lines: string[]) => row.getByTestId('csv-file-input').setInputFiles({
+    name: 'dividend.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(['入金日,商品,口座,銘柄,数量', ...lines].join('\n')),
+  });
+  await page.goto('/csv');
+  await expect(count).toContainText('40件');
+  const invalid = [...rows];
+  invalid[1] = '2026/10/01,国内株式,特定,架空銘柄2,不正';
+  invalid[501] = '不正,国内株式,特定,架空銘柄502,100';
+  await upload(invalid);
+  await expect(count).toContainText('540件');
+  await expect(rowStatus(page, 'dividend')).toContainText(/一部失敗.*2件/);
   await row.getByTestId('status-detail').click();
   const detail = row.getByTestId('status-detail-content');
-  for (const error of errors) {
-    await expect(detail).toContainText(new RegExp(error.row + '行目.*' + error.message));
-  }
+  await expect(detail).toContainText(/\b2行目.*数量が不正です/);
+  await expect(detail).toContainText(/\b502行目.*入金日が不正です/);
 
-  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
-    total_rows: 3, valid_rows: 3,
-  });
-  await page.route(/\/api\/v1\/dividend-imports$/, route => {
-    counts.dividend += 2;
-    return route.fulfill(json({ inserted: 2, skipped: 1, errors: [] }));
-  });
-  await importCsvFile(page, 'dividend', file);
-  await expect(savedCount(page, 'dividend')).toContainText('43件');
+  await upload(rows);
+  await expect(count).toContainText('542件');
+  expect(chunks).toEqual([500, 2, 500, 2]);
   await expect(row.getByTestId('status-detail')).toBeHidden();
   await expect(detail).toBeHidden();
 });

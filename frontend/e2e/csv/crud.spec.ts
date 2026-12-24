@@ -1,542 +1,127 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from '../support/test';
+import type { Request } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { expect, json, mockSession, test } from '../support/test';
 import {
-  type CsvKindParam,
   csvRow,
+  importCsvFile,
   mockCsvKindStats,
   openCsvDelete,
-  importCsvFile,
   savedCount,
 } from '../support/csv-page';
-import * as path from 'path';
-
-/**
- * 取引明細・資産管理の CSV 管理ページ E2E。
- * API はモックし、fixture CSV を使う。
- */
 
 function fixtureDir(): string {
   return path.resolve(test.info().project.testDir, 'fixtures/csv');
 }
 
-const USER = {
-  id: '00000000-0000-0000-0000-000000000002',
-  email: 'test@example.com',
-  name: 'テストユーザー',
-};
-
-// backend の一覧行と同じフィールド名。DB 行として登録時に id・タイムスタンプを付ける
-const SYN_COMM = {
-  settlement_date: '2025-12-08',
-  product: '国内株式',
-  account: '特定・一般',
-  security_code: '9911',
-  security_name: '架空通信',
-  unit_price: 30,
-  shares: 500,
-  dividends_before_tax: 15000,
-  taxes: 3047,
-  net_amount_received: 11953,
-};
-const SYN_TELECOM = {
-  settlement_date: '2025-12-08',
-  product: '国内株式',
-  account: '特定・一般',
-  security_code: '9910',
-  security_name: '架空電信電話',
-  unit_price: 4,
-  shares: 2500,
-  dividends_before_tax: 10000,
-  taxes: 2031,
-  net_amount_received: 7969,
-};
-const SYN_AUTO = {
-  settlement_date: '2025-12-09',
-  product: '国内株式',
-  account: '特定・一般',
-  security_code: '9904',
-  security_name: '架空自動車',
-  unit_price: 60,
-  shares: 200,
-  dividends_before_tax: 12000,
-  taxes: 2438,
-  net_amount_received: 9562,
-};
-const DIVIDEND_BASE = [
-  {
-    settlement_date: '2025-12-09',
-    product: '国内株式',
-    account: '特定・一般',
-    security_code: '9908',
-    security_name: '架空リース',
-    unit_price: 90.00,
-    shares: 200,
-    dividends_before_tax: 18000,
-    taxes: 3656,
-    net_amount_received: 14344,
-  },
-  {
-    settlement_date: '2025-12-10',
-    product: '国内株式',
-    account: '特定・一般',
-    security_code: '9907',
-    security_name: '架空フィナンシャル・グループ',
-    unit_price: 50,
-    shares: 300,
-    dividends_before_tax: 15000,
-    taxes: 3047,
-    net_amount_received: 11953,
-  },
-  {
-    settlement_date: '2025-09-26',
-    product: '国内株式',
-    account: '特定・一般',
-    security_code: '9906',
-    security_name: '架空エレクトロン',
-    unit_price: 1600,
-    shares: 10,
-    dividends_before_tax: 16000,
-    taxes: 3252,
-    net_amount_received: 12748,
-  },
-];
-// 5行中 SYN_COMM 2行は重複スキップ → 3件反映
-const DIVIDEND_ADDITIONAL = [SYN_COMM, SYN_COMM, SYN_COMM, SYN_TELECOM, SYN_AUTO];
-const DIVIDEND_ADDITIONAL_INSERTED = [SYN_COMM, SYN_TELECOM, SYN_AUTO];
-
-const SYN_ENERGY = {
-  trade_date: '2026-02-09',
-  settlement_date: '2026-02-12',
-  security_code: '9902',
-  security_name: '架空エネルギーホールディングス',
-  account: '特定',
-  shares: 100,
-  asked_price: 1500,
-  proceeds: 150000,
-  purchase_price: 1400,
-  realized_profit_and_loss: 10000,
-  taxes: 2031,
-  realized_profit_and_loss_after_tax: 7969,
-};
-const SYN_POWER = {
-  trade_date: '2026-01-15',
-  settlement_date: '2026-01-18',
-  security_code: '9912',
-  security_name: '架空電力ホールディングス',
-  account: '特定',
-  shares: 200,
-  asked_price: 600,
-  proceeds: 120000,
-  purchase_price: 680,
-  realized_profit_and_loss: -16000,
-  taxes: 0,
-  realized_profit_and_loss_after_tax: -16000,
-};
-const SYN_SHIPPING = {
-  trade_date: '2026-01-20',
-  settlement_date: '2026-01-23',
-  security_code: '9909',
-  security_name: '架空海運',
-  account: '特定',
-  shares: 50,
-  asked_price: 5200,
-  proceeds: 260000,
-  purchase_price: 4800,
-  realized_profit_and_loss: 20000,
-  taxes: 4063,
-  realized_profit_and_loss_after_tax: 15937,
-};
-const SYN_POWER_WEST = {
-  trade_date: '2026-02-12',
-  settlement_date: '2026-02-16',
-  security_code: '9913',
-  security_name: '架空電力西',
-  account: '特定',
-  shares: 100,
-  asked_price: 2000,
-  proceeds: 200000,
-  purchase_price: 1900,
-  realized_profit_and_loss: 10000,
-  taxes: 2031,
-  realized_profit_and_loss_after_tax: 7969,
-};
-const SYN_ELECTRIC = {
-  trade_date: '2026-02-18',
-  settlement_date: '2026-02-21',
-  security_code: '9903',
-  security_name: '架空電機',
-  account: '特定',
-  shares: 150,
-  asked_price: 2100,
-  proceeds: 315000,
-  purchase_price: 2200,
-  realized_profit_and_loss: -15000,
-  taxes: 0,
-  realized_profit_and_loss_after_tax: -15000,
-};
-const DOMESTIC_BASE = [SYN_ENERGY, SYN_POWER, SYN_SHIPPING];
-// 11行中、base 登録済みの架空海運 index=1 のみスキップ → 10件反映
-const DOMESTIC_ADDITIONAL = [
-  SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_POWER_WEST, SYN_ELECTRIC,
-];
-const DOMESTIC_ADDITIONAL_INSERTED = [
-  SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_SHIPPING, SYN_POWER_WEST, SYN_ELECTRIC,
-];
-
-const SYN_US_EQUITY_BASE = {
-  trade_date: '2022-10-28',
-  settlement_date: '2022-11-02',
-  fund_name: '架空インデックス 米国株式',
-  dividends: '再投資型',
-  account: '特定',
-  shares: 3000000,
-  exchange_rate: 0,
-  cancellation_unit_price_yen: 12000,
-  cancellation_amount_yen: 3600000,
-  average_acquisition_price_yen: 10000,
-  realized_profit_and_loss: 600000,
-  taxes: 121860,
-  realized_profit_and_loss_after_tax: 478140,
-};
-const SYN_ALL_US_EQUITY = {
-  trade_date: '2022-12-26',
-  settlement_date: '2022-12-29',
-  fund_name: '架空全米株式インデックス・ファンド',
-  dividends: '再投資型',
-  account: '特定',
-  shares: 500000,
-  exchange_rate: 0,
-  cancellation_unit_price_yen: 15200,
-  cancellation_amount_yen: 7600000,
-  average_acquisition_price_yen: 14800,
-  realized_profit_and_loss: 200000,
-  taxes: 40620,
-  realized_profit_and_loss_after_tax: 159380,
-};
-const SYN_US_EQUITY_ADDITIONAL = {
-  trade_date: '2026-01-08',
-  settlement_date: '2026-01-14',
-  fund_name: '架空インデックス 米国株式',
-  dividends: '再投資型',
-  account: '特定',
-  shares: 700000,
-  exchange_rate: 0,
-  cancellation_unit_price_yen: 30000,
-  cancellation_amount_yen: 2100000,
-  average_acquisition_price_yen: 29000,
-  realized_profit_and_loss: 70000,
-  taxes: 14217,
-  realized_profit_and_loss_after_tax: 55783,
-};
-const SYN_GLOBAL_EQUITY = {
-  trade_date: '2026-02-05',
-  settlement_date: '2026-02-10',
-  fund_name: '架空インデックス 全世界株式(オール・ワールド)',
-  dividends: '再投資型',
-  account: '特定',
-  shares: 1200000,
-  exchange_rate: 0,
-  cancellation_unit_price_yen: 22500,
-  cancellation_amount_yen: 27000000,
-  average_acquisition_price_yen: 21000,
-  realized_profit_and_loss: 1800000,
-  taxes: 365580,
-  realized_profit_and_loss_after_tax: 1434420,
-};
-const MUTUALFUND_BASE = [SYN_US_EQUITY_BASE, SYN_ALL_US_EQUITY];
-// 3行中、ファイル内の S&P500 重複1行のみスキップ → 2件反映
-const MUTUALFUND_ADDITIONAL = [SYN_US_EQUITY_ADDITIONAL, SYN_US_EQUITY_ADDITIONAL, SYN_GLOBAL_EQUITY];
-const MUTUALFUND_ADDITIONAL_INSERTED = [SYN_US_EQUITY_ADDITIONAL, SYN_GLOBAL_EQUITY];
-
-type TabKey = 'dividend' | 'domesticstock' | 'mutualfund';
-type KindParam = 'dividend' | 'stock' | 'fund';
-
-interface TabFixture {
-  listPath: RegExp;
-  previewPath: RegExp;
-  importPath: RegExp;
-  files: Record<string, { previewRows: unknown[]; insertedRows: unknown[] }>;
+async function expectCsv(request: Request, filePath: string) {
+  expect(request.method()).toBe('POST');
+  const form = await new Response(request.postDataBuffer(), {
+    headers: { 'Content-Type': request.headers()['content-type'] },
+  }).formData();
+  const file = form.get('file');
+  if (!(file instanceof File)) throw new Error('file に CSV がありません');
+  expect(file.name).toBe(path.basename(filePath));
+  expect(Buffer.from(await file.arrayBuffer())).toEqual(readFileSync(filePath));
 }
 
-const TAB_FIXTURES: Record<TabKey, TabFixture> = {
-  dividend: {
+const SCENARIOS = [
+  {
+    row: 'dividend', label: '配当金', api: 'dividend',
     listPath: /\/api\/v1\/dividends(?:\?.*)?$/,
-    previewPath: /\/api\/v1\/dividend-import-validations$/,
-    importPath: /\/api\/v1\/dividend-imports$/,
-    files: {
-      'dividend-base.csv': { previewRows: DIVIDEND_BASE, insertedRows: DIVIDEND_BASE },
-      'dividend-additional.csv': {
-        previewRows: DIVIDEND_ADDITIONAL,
-        insertedRows: DIVIDEND_ADDITIONAL_INSERTED,
-      },
-    },
+    base: 3, inserted: 5, skipped: 0, total: 8,
   },
-  domesticstock: {
+  {
+    row: 'domesticstock', label: '国内株式', api: 'domestic-stock',
     listPath: /\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/,
-    previewPath: /\/api\/v1\/domestic-stock-import-validations$/,
-    importPath: /\/api\/v1\/domestic-stock-imports$/,
-    files: {
-      'domesticstock-base.csv': {
-        previewRows: DOMESTIC_BASE,
-        insertedRows: DOMESTIC_BASE,
-      },
-      'domesticstock-additional.csv': {
-        previewRows: DOMESTIC_ADDITIONAL,
-        insertedRows: DOMESTIC_ADDITIONAL_INSERTED,
-      },
-    },
+    base: 3, inserted: 10, skipped: 1, total: 13,
   },
-  mutualfund: {
+  {
+    row: 'mutualfund', label: '投資信託', api: 'mutual-fund',
     listPath: /\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/,
-    previewPath: /\/api\/v1\/mutual-fund-import-validations$/,
-    importPath: /\/api\/v1\/mutual-fund-imports$/,
-    files: {
-      'mutualfund-base.csv': {
-        previewRows: MUTUALFUND_BASE,
-        insertedRows: MUTUALFUND_BASE,
-      },
-      'mutualfund-additional.csv': {
-        previewRows: MUTUALFUND_ADDITIONAL,
-        insertedRows: MUTUALFUND_ADDITIONAL_INSERTED,
-      },
-    },
+    base: 2, inserted: 3, skipped: 0, total: 5,
   },
-};
-
-function uploadFileName(body: string): string {
-  return /filename="([^"]+)"/.exec(body)?.[1] ?? '';
-}
-
-let rowSeq = 0;
-function asDbRow(row: unknown): unknown {
-  rowSeq += 1;
-  return {
-    id: `00000000-0000-0000-0000-${String(rowSeq).padStart(12, '0')}`,
-    ...(row as Record<string, unknown>),
-    created_at: '2026-01-01T00:00:00Z',
-  };
-}
-
-async function setupMocks(page: Page, db: Record<TabKey, unknown[]>) {
-  // 全件削除はデータ消失経路のため、DELETE が確認前・キャンセル後に出ないことを回数で固定する
-  const deleteCounts: Record<TabKey, number> = {
-    dividend: 0,
-    domesticstock: 0,
-    mutualfund: 0,
-  };
-  await page.route(/\/api\/v1\/session$/, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(USER),
-    }),
-  );
-  await mockCsvKindStats(page, {
-    counts: () => ({
-      dividend: db.dividend.length,
-      domesticstock: db.domesticstock.length,
-      mutualfund: db.mutualfund.length,
-    }),
-  });
-  for (const [key, fixture] of Object.entries(TAB_FIXTURES) as [TabKey, TabFixture][]) {
-    await page.route(fixture.listPath, (route) => {
-      if (route.request().method() === 'DELETE') {
-        deleteCounts[key] += 1;
-        db[key] = [];
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: '{}',
-        });
-      }
-      const data = db[key];
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ data, total: data.length, page: 1, per_page: data.length }),
-      });
-    });
-    await page.route(fixture.previewPath, (route) => {
-      const file = fixture.files[uploadFileName(route.request().postData() ?? '')];
-      const rows = file?.previewRows ?? [];
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          total_rows: rows.length,
-          valid_rows: rows.length,
-          errors: [],
-          rows,
-        }),
-      });
-    });
-    await page.route(fixture.importPath, (route) => {
-      const file = fixture.files[uploadFileName(route.request().postData() ?? '')];
-      if (!file) {
-        return route.fulfill({
-          status: 400,
-          contentType: 'application/json',
-          body: JSON.stringify({ message: '不正なファイルです' }),
-        });
-      }
-      db[key].push(...file.insertedRows.map(asDbRow));
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          inserted: file.insertedRows.length,
-          skipped: file.previewRows.length - file.insertedRows.length,
-          errors: [],
-        }),
-      });
-    });
-  }
-  return deleteCounts;
-}
-
-interface Scenario {
-  tab: TabKey;
-  kind: KindParam;
-  /** 表の行を指す data-kind。旧い kind 値とは別 */
-  row: CsvKindParam;
-  label: string;
-  rowLabel: string;
-  baseFile: string;
-  additionalFile: string;
-  baseName: string;
-  additionalName: string;
-}
-
-const SCENARIOS: Scenario[] = [
-  {
-    tab: 'dividend',
-    kind: 'dividend',
-    row: 'dividend',
-    label: '配当金',
-    rowLabel: '取引明細(配当金)',
-    baseFile: 'dividend-base.csv',
-    additionalFile: 'dividend-additional.csv',
-    baseName: '架空リース',
-    additionalName: '架空自動車',
-  },
-  {
-    tab: 'domesticstock',
-    kind: 'stock',
-    row: 'domesticstock',
-    label: '国内株式',
-    rowLabel: '取引明細(国内株式)',
-    baseFile: 'domesticstock-base.csv',
-    additionalFile: 'domesticstock-additional.csv',
-    baseName: '架空海運',
-    additionalName: '架空電力西',
-  },
-  {
-    tab: 'mutualfund',
-    kind: 'fund',
-    row: 'mutualfund',
-    label: '投資信託',
-    rowLabel: '取引明細(投資信託)',
-    baseFile: 'mutualfund-base.csv',
-    additionalFile: 'mutualfund-additional.csv',
-    baseName: '架空インデックス 米国株式',
-    additionalName: '架空インデックス 全世界株式(オール・ワールド)',
-  },
-];
+] as const;
 
 test.describe('取引明細 CSV 取込・削除', () => {
-  for (const scenario of SCENARIOS) {
-    test(`${scenario.label} - base取込→追加取込(反映・スキップ)→全件削除`, async ({ page }) => {
-      const db: Record<TabKey, unknown[]> = {
-        dividend: [],
-        domesticstock: [],
-        mutualfund: [],
-      };
-      const deleteCounts = await setupMocks(page, db);
+  test.beforeEach(async ({ page }) => {
+    await mockSession(page);
+  });
 
-      // 一覧から CSV 管理ページへ移動する(資産管理の見出し右の入口から)
+  for (const scenario of SCENARIOS) {
+    const { row, label, api, total } = scenario;
+    test(`${label} - base取込→追加取込(反映・スキップ)→全件削除`, async ({ page }) => {
+      let saved = 0;
+      let deletes = 0;
+      await mockCsvKindStats(page, { counts: () => ({ [row]: saved }) });
+      await page.route(scenario.listPath, route => {
+        expect(route.request().method()).toBe('DELETE');
+        deletes += 1;
+        saved = 0;
+        return route.fulfill(json({}));
+      });
+
       await page.goto('/assetbalance');
       await page.getByRole('link', { name: 'CSV管理' }).click();
       await expect(page).toHaveURL('/csv');
+      await expect(csvRow(page, row).getByTestId('csv-file-input')).toBeAttached();
+      const count = savedCount(page, row);
+      await expect(count).toContainText('0件');
 
-      // 表は5種類を常に出す。隠し入力は行ごとに付いている
-      await expect(csvRow(page, scenario.row)).toHaveCount(1);
-      await expect(csvRow(page, scenario.row).getByTestId('csv-file-input')).toBeAttached();
-      await expect(savedCount(page, scenario.row)).toContainText('0件');
+      for (const { suffix, inserted, skipped, expected } of [
+        { suffix: 'base', inserted: scenario.base, skipped: 0, expected: scenario.base },
+        { suffix: 'additional', inserted: scenario.inserted, skipped: scenario.skipped, expected: total },
+      ]) {
+        const file = path.join(fixtureDir(), `${row}-${suffix}.csv`);
+        const rows = inserted + skipped;
+        let validated = false;
+        await page.route(`**/api/v1/${api}-import-validations`, async route => {
+          await expectCsv(route.request(), file);
+          validated = true;
+          await route.fulfill(json({ total_rows: rows, valid_rows: rows, errors: [], rows: [] }));
+        }, { times: 1 });
+        await page.route(`**/api/v1/${api}-imports`, async route => {
+          await expectCsv(route.request(), file);
+          expect(validated).toBe(true);
+          saved += inserted;
+          await route.fulfill(json({ inserted, skipped, errors: [] }));
+        }, { times: 1 });
+        await importCsvFile(page, row, file);
+        await expect(count).toContainText(`${expected}件`);
+      }
 
-      const fixture = TAB_FIXTURES[scenario.tab].files;
-      const base = fixture[scenario.baseFile];
-      const additional = fixture[scenario.additionalFile];
-      const baseCount = base.insertedRows.length;
-      const additionalCount = additional.insertedRows.length;
-      const totalCount = baseCount + additionalCount;
-
-      await importCsvFile(page, scenario.row, path.join(fixtureDir(), scenario.baseFile));
-      await expect(savedCount(page, scenario.row)).toContainText(`${baseCount}件`);
-
-      await importCsvFile(page, scenario.row, path.join(fixtureDir(), scenario.additionalFile));
-      await expect(savedCount(page, scenario.row)).toContainText(`${totalCount}件`);
-
-      // 削除は行の操作メニューから確認モーダルで行う
-      await openCsvDelete(page, scenario.row);
+      await openCsvDelete(page, row);
       const modal = page.getByRole('dialog');
-      await expect(modal).toContainText(`${scenario.rowLabel}を削除しますか?`);
+      await expect(modal).toContainText(label);
       await expect(modal).toContainText('元に戻せません');
-      await expect(modal).toContainText(`${totalCount}件`);
+      await expect(modal).toContainText(`${total}件`);
 
-      // 初期フォーカスは「キャンセル」にある
       const cancelButton = modal.getByRole('button', { name: 'キャンセル' });
       await expect(cancelButton).toBeFocused();
-
-      // キャンセルでモーダルが閉じ、DELETE は送られない
       await cancelButton.click();
       await expect(modal).toBeHidden();
-      expect(deleteCounts[scenario.tab]).toBe(0);
+      expect(deletes).toBe(0);
 
-      // 再度開いて確定する
-      await openCsvDelete(page, scenario.row);
-      await modal.getByRole('button', { name: `${totalCount}件を削除する` }).click();
-      // 確定時に DELETE が1回だけ送られる
-      expect(deleteCounts[scenario.tab]).toBe(1);
+      await openCsvDelete(page, row);
+      await modal.getByRole('button', { name: `${total}件を削除する` }).click();
       await expect(modal).toBeHidden();
-      // 削除後は件数を取り直し、その行の削除は選べなくなる
-      await expect(savedCount(page, scenario.row)).toContainText('0件');
+      await expect(count).toContainText('0件');
+      expect(deletes).toBe(1);
     });
   }
 
   test('削除が失敗したらモーダルにエラーを残し、再試行で削除できる', async ({ page }) => {
-    const rows = DIVIDEND_BASE.map(asDbRow);
-    let savedRows = rows.length;
+    let savedRows = 3;
     let deleteCount = 0;
     await mockCsvKindStats(page, { counts: () => ({ dividend: savedRows }) });
-    await page.route(/\/api\/v1\/session$/, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify(USER),
-      }),
-    );
-    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
-      if (route.request().method() === 'DELETE') {
-        deleteCount += 1;
-        if (deleteCount === 1) {
-          return route.fulfill({
-            status: 400,
-            contentType: 'application/json',
-            body: JSON.stringify({ error: { message: '削除に失敗しました' } }),
-          });
-        }
-        savedRows = 0;
-        return route.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          body: '{}',
-        });
+    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, route => {
+      expect(route.request().method()).toBe('DELETE');
+      deleteCount += 1;
+      if (deleteCount === 1) {
+        return route.fulfill(json({ error: { message: '削除に失敗しました' } }, 400));
       }
-      return route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ data: rows, total: rows.length, page: 1, per_page: rows.length }),
-      });
+      savedRows = 0;
+      return route.fulfill(json({}));
     });
 
     await page.goto('/csv');
@@ -565,13 +150,11 @@ test.describe('取引明細 CSV 取込・削除', () => {
   });
 
   test('取込が400で失敗したときはサーバーの理由をそのまま表示する', async ({ page }) => {
-    const db: Record<TabKey, unknown[]> = {
-      dividend: [],
-      domesticstock: [],
-      mutualfund: [],
-    };
-    await setupMocks(page, db);
-    await page.route(TAB_FIXTURES.dividend.importPath, (route) =>
+    await mockCsvKindStats(page, { counts: () => ({ dividend: 0 }) });
+    await page.route('**/api/v1/dividend-import-validations', route =>
+      route.fulfill(json({ total_rows: 3, valid_rows: 3, errors: [], rows: [] })),
+    );
+    await page.route('**/api/v1/dividend-imports', (route) =>
       route.fulfill({
         status: 400,
         contentType: 'application/json',

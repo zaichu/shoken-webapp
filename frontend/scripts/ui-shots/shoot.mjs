@@ -8,10 +8,10 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { SCREENS, THEMES, VIEWPORTS, prepareContext, shouldScroll } from './screens.mjs';
+import { SCREENS, THEMES, VIEWPORTS, isDetail, prepareContext, shouldScroll, shouldShoot } from './screens.mjs';
 
 function parseArgs(argv) {
-  const options = { only: null, viewportWidths: null, detailMobile: false };
+  const options = { only: null, viewportWidths: null };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--port') {
@@ -22,8 +22,6 @@ function parseArgs(argv) {
       options.only = argv[(index += 1)];
     } else if (arg === '--viewports') {
       options.viewportWidths = argv[(index += 1)].split(',').map((width) => Number(width.trim()));
-    } else if (arg === '--detail-mobile') {
-      options.detailMobile = true;
     } else {
       throw new Error(`不明な引数: ${arg}`);
     }
@@ -42,6 +40,22 @@ async function waitForReady(page, selectors) {
     selectors,
     { timeout: 30_000 },
   );
+}
+
+// 頁枠は画面の高さ以上に広がり、そのままではフッターが画面の外へ押し出され続ける
+async function setFrameMinHeight(page, value) {
+  await page.evaluate((minHeight) => {
+    document.querySelector('.page-frame')?.style.setProperty('min-height', minHeight);
+  }, value);
+}
+
+async function fitViewportToContent(page, viewport) {
+  await setFrameMinHeight(page, '0');
+  const overflow = await page.evaluate(() => {
+    const scroller = document.querySelector('.app-scroll');
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+  });
+  await page.setViewportSize({ width: viewport.width, height: viewport.height + overflow });
 }
 
 // 本文(main.app-scroll)を最下端まで送る。スクロール領域は窓ではない
@@ -68,7 +82,6 @@ const viewports = options.viewportWidths
 if (viewports.length === 0) {
   throw new Error('--viewports に一致する幅がありません');
 }
-const detailScreen = (screen) => screen.key.endsWith('-detail');
 
 mkdirSync(options.out, { recursive: true });
 const baseUrl = `http://127.0.0.1:${options.port}`;
@@ -79,7 +92,7 @@ const unexpected = [];
 try {
   for (const screen of screens) {
     for (const viewport of viewports) {
-      if (options.detailMobile && detailScreen(screen) && ![360, 390].includes(viewport.width)) {
+      if (!shouldShoot(screen, viewport)) {
         continue;
       }
       for (const theme of THEMES) {
@@ -97,16 +110,18 @@ try {
           if (screen.prepare) {
             await waitForReady(page, screen.loaded ?? screen.ready);
             await screen.prepare(page);
-          } else if (screen.listPrepare) {
-            await waitForReady(page, screen.loaded ?? screen.ready);
-            await screen.listPrepare(page);
           }
           await waitForReady(page, screen.ready);
           await page.waitForTimeout(500);
+          if (!isDetail(screen)) {
+            await fitViewportToContent(page, viewport);
+          }
           await page.screenshot({ path: join(options.out, `${name}.png`) });
           files.push(`${name}.png`);
           // 表・一覧がある画面はスクロール後も見せる(見出しが追従するか確かめる)
           if (shouldScroll(screen, viewport)) {
+            await setFrameMinHeight(page, '');
+            await page.setViewportSize({ width: viewport.width, height: viewport.height });
             await scrollToBottom(page);
             await page.screenshot({ path: join(options.out, `${name}-scrolled.png`) });
             files.push(`${name}-scrolled.png`);
