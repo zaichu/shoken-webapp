@@ -140,9 +140,9 @@ test.describe('資産管理のタブと URL', () => {
       page.getByRole('button', { name: '口座 NISA を解除' }),
     ).toBeVisible();
     await expect(table).not.toContainText('架空自動車A');
-    // ホームの構成カードから全タブを開く(SPA 遷移のため絞り込みが残る)
+    // ホームの評価損益の大きい銘柄から全タブを開く(SPA 遷移のため絞り込みが残る)
     await page.getByRole('link', { name: '証券Web トップ' }).click();
-    await page.getByTestId('home-composition-card').getByRole('link').click();
+    await page.getByTestId('home-pnl-card').getByRole('link', { name: '資産管理' }).click();
     await expect(page).toHaveURL('/assetbalance?tab=all');
     await expect(page.getByTestId('asset-kind-tab-all')).toHaveAttribute(
       'aria-selected',

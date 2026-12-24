@@ -26,11 +26,6 @@
     }
   }
 
-  /* ホーム最下部の CSV 導線。中央に置く */
-  .home-footlink {
-    @apply mt-3 flex items-center justify-center;
-  }
-
   .home-card-grid .list-row-item,
   .home-card-grid .list-group-header {
     @apply border-b-border;
@@ -44,14 +39,9 @@
     @apply max-w-[45%] shrink-0;
   }
 
-  /* 一覧の行末・カード内の「詳しく見る」導線。行の右端に寄せるのが既定で、
-     中央に置くときは呼び出し側が more-link-centered を足す */
+  /* 一覧の行末・カード内の「詳しく見る」導線。行の右端に寄せる */
   .more-link {
     @apply ml-auto inline-flex min-h-11 items-center whitespace-nowrap text-label font-bold text-accent-text no-underline hover:text-accent-text-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink lg:min-h-6;
-  }
-
-  .more-link-centered {
-    margin-left: 0;
   }
 
   /* チャートの凡例スウォッチ。塗りは呼び出し側がクラスで渡す(style 属性は本番 CSP で止まる) */
