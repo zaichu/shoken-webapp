@@ -117,9 +117,7 @@ pub struct DomesticStock {
 
 /// 国内株式取引 検索条件全体の集計
 ///
-/// trade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座を分離し、
-/// 特定口座の実現損益合計がプラスの時だけ `floor(合計 * 0.20315)` を日次税額として
-/// 日次集計した結果を合計する。
+/// 特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct DomesticStockSummary {
@@ -223,6 +221,8 @@ pub struct Mutualfund {
 }
 
 /// 投資信託 検索条件全体の集計
+///
+/// 特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct MutualfundSummary {

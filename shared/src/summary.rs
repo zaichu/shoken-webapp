@@ -1,7 +1,6 @@
 use crate::domain::{
     Dividend, DividendSummary, DomesticStock, DomesticStockSummary, Mutualfund, MutualfundSummary,
 };
-use crate::tax::tax_amount;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,9 +30,7 @@ fn sum_rows<T, S: Default>(rows: &[T], mut add: impl FnMut(&mut S, &T)) -> S {
 pub trait DomesticDailyRow {
     /// 日次グループのキー兼 `DomesticDailySummary::filter` に入る約定日文字列。
     fn daily_key(&self) -> String;
-    /// 特定口座（account に「特定」を含む）かどうか。
-    fn is_specific_account(&self) -> bool;
-    fn realized_profit_and_loss(&self) -> Decimal;
+    fn daily_amounts(&self) -> (Decimal, Decimal);
 }
 
 impl DomesticDailyRow for DomesticStock {
@@ -48,63 +45,31 @@ impl DomesticDailyRow for DomesticStock {
         self.trade_date.to_string()
     }
 
-    fn is_specific_account(&self) -> bool {
-        self.account.is_specific()
-    }
-
-    fn realized_profit_and_loss(&self) -> Decimal {
-        self.realized_profit_and_loss
+    fn daily_amounts(&self) -> (Decimal, Decimal) {
+        (self.realized_profit_and_loss, self.taxes)
     }
 }
 
-/// 国内株式の日次集計（新しい日付順）。
-///
-/// trade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座の実現損益を分離し、
-/// 特定口座合計がプラスの日だけ `floor(合計 * 税率)` を日次税額とする。
+/// 絞り込み後も年初からの通算で決まった明細税額を使う。
 #[must_use]
 pub fn domestic_daily<R: DomesticDailyRow>(rows: &[R]) -> Vec<DomesticDailySummary> {
     let mut groups: BTreeMap<String, (Decimal, Decimal)> = BTreeMap::new();
     for row in rows {
         let totals = groups.entry(row.daily_key()).or_default();
-        if row.is_specific_account() {
-            totals.0 += row.realized_profit_and_loss();
-        } else {
-            totals.1 += row.realized_profit_and_loss();
-        }
+        let (profit, taxes) = row.daily_amounts();
+        totals.0 += profit;
+        totals.1 += taxes;
     }
     groups
         .into_iter()
         .rev()
-        .map(|(date, (specific, tax_exempt))| {
-            let profit = specific + tax_exempt;
-            let taxes = tax_amount(specific);
-            DomesticDailySummary {
-                filter: date,
-                total_realized_profit_and_loss: profit,
-                total_taxes: taxes,
-                total_realized_profit_and_loss_after_tax: profit - taxes,
-            }
+        .map(|(date, (profit, taxes))| DomesticDailySummary {
+            filter: date,
+            total_realized_profit_and_loss: profit,
+            total_taxes: taxes,
+            total_realized_profit_and_loss_after_tax: profit - taxes,
         })
         .collect()
-}
-
-/// 日次で集約済みの (特定口座損益合計, NISA等損益合計) から検索全体の合計を算出する。
-#[must_use]
-pub fn domestic_totals_from_daily_buckets<I>(daily_buckets: I) -> DomesticStockSummary
-where
-    I: IntoIterator<Item = (Decimal, Decimal)>,
-{
-    daily_buckets.into_iter().fold(
-        DomesticStockSummary::default(),
-        |mut total, (specific, nisa)| {
-            let profit = specific + nisa;
-            let taxes = tax_amount(specific);
-            total.total_realized_profit_and_loss += profit;
-            total.total_taxes += taxes;
-            total.total_realized_profit_and_loss_after_tax += profit - taxes;
-            total
-        },
-    )
 }
 
 /// 国内株式の検索条件全体の合計（日次集計の合算）。
@@ -206,18 +171,17 @@ mod tests {
     }
 
     #[test]
-    fn domestic_daily_groups_by_date_and_taxes_specific_sum() {
-        let rows = vec![
-            domestic("2024-03-01", "特定口座", dec!(10000), dec!(0)),
-            domestic("2024-03-01", "特定口座", dec!(5000), dec!(0)),
+    fn domestic_daily_sums_allocated_taxes_including_refunds() {
+        let rows = [
+            domestic("2024-03-01", "特定口座", dec!(10000), dec!(2031)),
+            domestic("2024-03-01", "特定口座", dec!(5000), dec!(1016)),
             domestic("2024-03-01", "NISA", dec!(2000), dec!(0)),
-            domestic("2024-03-02", "特定", dec!(-3000), dec!(0)),
+            domestic("2024-03-02", "特定口座", dec!(-3000), dec!(-610)),
         ];
         let daily = domestic_daily(&rows);
         assert_eq!(daily.len(), 2);
-        // day1: 特定 +15000 → floor(15000*0.20315)=3047、NISA +2000 は非課税
         assert_eq!(daily[0].filter, "2024-03-02");
-        assert_eq!(daily[0].total_taxes, dec!(0));
+        assert_eq!(daily[0].total_taxes, dec!(-610));
         assert_eq!(daily[1].filter, "2024-03-01");
         assert_eq!(daily[1].total_realized_profit_and_loss, dec!(17000));
         assert_eq!(daily[1].total_taxes, dec!(3047));
@@ -228,23 +192,9 @@ mod tests {
 
         let total = domestic_total(&rows);
         assert_eq!(total.total_realized_profit_and_loss, dec!(14000));
-        assert_eq!(total.total_taxes, dec!(3047));
-        assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(10953));
-    }
-
-    #[test]
-    fn domestic_totals_from_daily_buckets_matches_daily_tax_rule() {
-        let total = domestic_totals_from_daily_buckets(vec![
-            (dec!(15000), dec!(2000)),
-            (dec!(-3000), dec!(0)),
-            (dec!(1), dec!(0)),
-        ]);
-        assert_eq!(total.total_realized_profit_and_loss, dec!(14001));
-        assert_eq!(total.total_taxes, dec!(3047));
-        assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(10954));
-
-        let empty = domestic_totals_from_daily_buckets(std::iter::empty());
-        assert_eq!(empty, DomesticStockSummary::default());
+        assert_eq!(total.total_taxes, dec!(2437));
+        assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(11563));
+        assert_eq!(domestic_total(&rows[3..]).total_taxes, dec!(-610));
     }
 
     fn dividend(before_tax: Decimal, taxes: Decimal) -> Dividend {

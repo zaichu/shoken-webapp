@@ -287,14 +287,12 @@ fn receipt_item_delegates_all_accessors() {
     assert_eq!(item.name(), "TELE");
     assert_eq!(item.account(), "特定");
     assert_eq!(item.product(), "NISA");
-    assert!(item.is_specific());
     assert_ne!(item.cells(), [] as [ReceiptCell; 0]);
     assert_eq!(item.search_amount(0), Decimal::new(15000, 2));
     let (a, b, c) = item.summary_amounts();
     assert_eq!(a, Decimal::new(5000, 2));
     assert_eq!(b, Decimal::new(1000, 2));
     assert_eq!(c, Decimal::new(4000, 2));
-    assert_eq!(item.realized_pnl(), Decimal::ZERO);
 }
 
 #[test]
@@ -306,14 +304,12 @@ fn receipt_row_saved_delegates_all_accessors() {
     assert_eq!(row.name(), "架空");
     assert_eq!(row.account(), "NISA");
     assert_eq!(row.product(), "");
-    assert!(!row.is_specific());
     assert_ne!(row.cells(), [] as [ReceiptCell; 0]);
     assert_eq!(row.search_amount(0), Decimal::new(100, 0));
     let (a, b, c) = row.summary_amounts();
     assert_eq!(a, Decimal::new(5_000_000, 2));
     assert_eq!(b, Decimal::new(1_000_000, 2));
     assert_eq!(c, Decimal::new(4_000_000, 2));
-    assert_eq!(row.realized_pnl(), Decimal::new(5_000_000, 2));
 }
 
 #[test]
@@ -325,14 +321,12 @@ fn receipt_row_dividend_saved_delegates_all_accessors() {
     assert_eq!(row.name(), "TELE");
     assert_eq!(row.account(), "特定");
     assert_eq!(row.product(), "NISA");
-    assert!(row.is_specific());
     assert_ne!(row.cells(), [] as [ReceiptCell; 0]);
     assert_eq!(row.search_amount(0), Decimal::from(150));
     let (a, b, c) = row.summary_amounts();
     assert_eq!(a, Decimal::from(5000));
     assert_eq!(b, Decimal::from(1000));
     assert_eq!(c, Decimal::from(4000));
-    assert_eq!(row.realized_pnl(), Decimal::ZERO);
 }
 
 #[test]
@@ -363,14 +357,12 @@ fn mutualfund_item_delegates_all_accessors() {
     assert_eq!(item.name(), "ABC Fund");
     assert_eq!(item.account(), "特定");
     assert_eq!(item.product(), "");
-    assert!(item.is_specific());
     assert_ne!(item.cells(), [] as [ReceiptCell; 0]);
     assert_eq!(item.search_amount(0), Decimal::ZERO);
     let (a, b, c) = item.summary_amounts();
     assert_eq!(a, Decimal::from(100_000));
     assert_eq!(b, Decimal::from(20000));
     assert_eq!(c, Decimal::from(80000));
-    assert_eq!(item.realized_pnl(), Decimal::ZERO);
 }
 
 #[test]
@@ -462,9 +454,9 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
         )
     };
     let rows = vec![
-        row("a", "2024-06-20", 50000, 10000, 40000),
-        row("b", "2024-06-10", 30000, 6000, 24000),
-        row("c", "2024-05-01", 10000, 2000, 8000),
+        row("a", "2024-06-20", 50000, 0, 50000),
+        row("b", "2024-06-10", 30000, 0, 30000),
+        row("c", "2024-05-01", 10000, 0, 10000),
     ];
     let newest =
         ReceiptsTab::DomesticStock.table_groups(&rows, &rows, "", ReceiptSortOrder::Newest);

@@ -6,7 +6,6 @@ use config::{RECEIPT_KINDS, ReceiptKind};
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 use shared::summary::{self, DomesticDailyRow};
-use shared::tax::SPECIFIC_ACCOUNT_KEYWORD;
 use shared::value::RecordId;
 
 use crate::api::ApiError;
@@ -44,9 +43,6 @@ impl ReceiptItem {
     pub(crate) fn product(&self) -> &str {
         ReceiptRowData::product(self)
     }
-    pub(crate) fn is_specific(&self) -> bool {
-        ReceiptRowData::is_specific(self)
-    }
     pub(crate) fn cells(&self) -> Vec<ReceiptCell> {
         ReceiptRowData::cells(self)
     }
@@ -55,9 +51,6 @@ impl ReceiptItem {
     }
     pub(crate) fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
         ReceiptRowData::summary_amounts(self)
-    }
-    pub(crate) fn realized_pnl(&self) -> Decimal {
-        ReceiptRowData::realized_pnl(self)
     }
 }
 
@@ -81,9 +74,6 @@ pub(crate) trait ReceiptRowData {
     fn product(&self) -> &str {
         self.view().product()
     }
-    fn is_specific(&self) -> bool {
-        self.view().is_specific()
-    }
     fn cells(&self) -> Vec<ReceiptCell> {
         self.view().cells()
     }
@@ -94,10 +84,6 @@ pub(crate) trait ReceiptRowData {
     /// グループ・ヘッダー集計用の金額 3 つ組。(対象金額, 税額, 税引後)
     fn summary_amounts(&self) -> (Decimal, Decimal, Decimal) {
         self.view().summary_amounts()
-    }
-    /// 国内株式の日次集計で特定口座・NISA 等に分けて使う実現損益。
-    fn realized_pnl(&self) -> Decimal {
-        self.view().realized_pnl()
     }
 }
 
@@ -149,10 +135,6 @@ impl<'a> RowView<'a> {
         }
     }
 
-    fn is_specific(&self) -> bool {
-        self.account().contains(SPECIFIC_ACCOUNT_KEYWORD)
-    }
-
     fn cells(&self) -> Vec<ReceiptCell> {
         match self {
             Self::Dividend(row) => row.cells(),
@@ -174,13 +156,6 @@ impl<'a> RowView<'a> {
             Self::Dividend(row) => row.summary_amounts(),
             Self::DomesticStock(row) => row.summary_amounts(),
             Self::MutualFund(row) => row.summary_amounts(),
-        }
-    }
-
-    const fn realized_pnl(&self) -> Decimal {
-        match self {
-            Self::DomesticStock(row) => row.realized_profit_and_loss,
-            _ => Decimal::ZERO,
         }
     }
 }
@@ -505,12 +480,9 @@ impl DomesticDailyRow for ReceiptItem {
         self.date().to_string()
     }
 
-    fn is_specific_account(&self) -> bool {
-        self.is_specific()
-    }
-
-    fn realized_profit_and_loss(&self) -> Decimal {
-        self.realized_pnl()
+    fn daily_amounts(&self) -> (Decimal, Decimal) {
+        let (profit, taxes, _) = self.summary_amounts();
+        (profit, taxes)
     }
 }
 

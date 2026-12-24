@@ -3875,7 +3875,7 @@
       },
       "DomesticStockSummary": {
         "type": "object",
-        "description": "国内株式取引 検索条件全体の集計\n\ntrade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座を分離し、\n特定口座の実現損益合計がプラスの時だけ `floor(合計 * 0.20315)` を日次税額として\n日次集計した結果を合計する。",
+        "description": "国内株式取引 検索条件全体の集計\n\n特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。",
         "required": [
           "total_realized_profit_and_loss",
           "total_taxes",
@@ -4320,7 +4320,7 @@
       },
       "MutualfundSummary": {
         "type": "object",
-        "description": "投資信託 検索条件全体の集計",
+        "description": "投資信託 検索条件全体の集計\n\n特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。",
         "required": [
           "total_realized_profit_and_loss",
           "total_taxes",
@@ -4818,7 +4818,7 @@
           },
           "summary": {
             "type": "object",
-            "description": "国内株式取引 検索条件全体の集計\n\ntrade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座を分離し、\n特定口座の実現損益合計がプラスの時だけ `floor(合計 * 0.20315)` を日次税額として\n日次集計した結果を合計する。",
+            "description": "国内株式取引 検索条件全体の集計\n\n特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。",
             "required": [
               "total_realized_profit_and_loss",
               "total_taxes",
@@ -5145,7 +5145,7 @@
           },
           "summary": {
             "type": "object",
-            "description": "投資信託 検索条件全体の集計",
+            "description": "投資信託 検索条件全体の集計\n\n特定口座の受渡年ごとの累計損益から検索前に明細税額を決め、還付は負の税額として合算する。",
             "required": [
               "total_realized_profit_and_loss",
               "total_taxes",
