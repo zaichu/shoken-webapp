@@ -106,7 +106,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
         state.reload_funds(session);
     };
     view! {
-        <PageFrame title=labels::COMPOSITION back_href="/assetbalance" back_label=labels::ASSET_BALANCE_BACK>
+        <PageFrame title=labels::COMPOSITION back=true>
             <div class="flex flex-1 flex-col">
                 {move || {
                     state.refresh_error()

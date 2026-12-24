@@ -415,15 +415,7 @@ fn navigate_to_search(query: &str) -> bool {
     if current.url.get_untracked() == path {
         return false;
     }
-    let Some(history) = web_sys::window().and_then(|window| window.history().ok()) else {
-        return false;
-    };
-    if history
-        .push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path))
-        .is_err()
-    {
-        return false;
-    }
+    crate::app::push_url(&path, None);
     current.navigate(path);
     true
 }

@@ -223,8 +223,17 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
     let reload_balances = move || balance_state.reload_stocks(session);
     watch_single_candidate(stock_search);
 
-    let body = move || {
-        view! {
+    let url = use_context::<crate::app::CurrentPath>().map(|current| current.url);
+    // 銘柄をリンクから開いたときと、持っている銘柄のときに戻りを出す
+    let back = Memo::new(move |_| {
+        if let Some(url) = url {
+            url.track();
+        }
+        has_holding.get() || crate::app::back_origin().is_some()
+    });
+
+    view! {
+        <PageFrame title=labels::STOCK_SEARCH_TITLE back=back>
             <SearchPageBody
                 stock_search=stock_search
                 loading=loading
@@ -242,29 +251,11 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
                 refresh_error=refresh_error
                 on_retry_balances=reload_balances
             />
-        }
-    };
-    move || {
-        // 持っているときだけ画面の上部に資産管理への戻りも出す
-        if has_holding.get() {
-            view! {
-                <PageFrame
-                    title=labels::STOCK_SEARCH_TITLE
-                    back_href="/assetbalance"
-                    back_label=labels::ASSET_BALANCE_BACK
-                >
-                    {body()}
-                </PageFrame>
-            }
-            .into_any()
-        } else {
-            view! { <PageFrame title=labels::STOCK_SEARCH_TITLE>{body()}</PageFrame> }.into_any()
-        }
+        </PageFrame>
     }
 }
 
-/// 検索欄(本文直上)・結果・保有情報をまとめた本文。戻りの有無で枠を
-/// 作り分けても中身は同じものを使う
+/// 検索欄(本文直上)・結果・保有情報をまとめた本文
 #[component]
 fn SearchPageBody(
     stock_search: super::StockSearch,

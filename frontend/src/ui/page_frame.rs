@@ -1,3 +1,4 @@
+use crate::app;
 use crate::ui::header_scroll;
 use crate::ui::labels;
 use crate::ui::site;
@@ -47,6 +48,21 @@ fn PcHeader() -> impl IntoView {
     }
 }
 
+#[component]
+fn BackLink() -> impl IntoView {
+    let origin = app::back_origin();
+    let from_history = origin.is_some();
+    let (href, title) =
+        origin.unwrap_or_else(|| ("/assetbalance".to_string(), labels::ASSET_BALANCE_TITLE));
+    view! {
+        <div class="page-gutter">
+            <a class="page-back-link" href=href data-history-back=from_history.then_some("")>
+                {labels::back_to(title)}
+            </a>
+        </div>
+    }
+}
+
 /// 全ページ共通の型(ページ名・戻る・本文)。下部ナビは App が描く。
 /// ページ名は幅によらず 1 つだけ出し、PC はヘッダーの下・モバイルは各ページの内容の直前に出る
 #[component]
@@ -54,10 +70,9 @@ pub fn PageFrame(
     /// ページ名(h1)
     #[prop(into)]
     title: String,
-    /// 戻る文字リンク("[資産管理に戻る]" など)。href とラベルはセットで指定する
+    /// true のとき、来た画面へ戻る文字リンクを出す(来た画面が分からなければ資産管理)
     #[prop(into, optional)]
-    back_href: Option<String>,
-    #[prop(into, optional)] back_label: Option<String>,
+    back: Signal<bool>,
     /// ページ名の右に置く低頻度操作への文字リンク([CSV管理] など)
     #[prop(optional)]
     links: Option<Children>,
@@ -102,17 +117,7 @@ pub fn PageFrame(
                     </div>
                 </div>
             </header>
-            {back_href
-                .zip(back_label)
-                .map(|(href, label)| {
-                    view! {
-                        <div class="page-gutter">
-                            <a class="page-back-link" href=href>
-                                {label}
-                            </a>
-                        </div>
-                    }
-                })}
+            {move || back.get().then(|| view! { <BackLink /> })}
             {if full_bleed {
                 // lg 以上では高さを内容に任せる。basis 0 のままだとページ枠が画面高で
                 // 打ち切られ、sticky な上部ヘッダー・表見出しの固定範囲が失われる

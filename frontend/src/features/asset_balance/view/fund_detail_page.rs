@@ -21,11 +21,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
     let state = super::use_asset_balance_state(session, store::BalancePage::Fund);
     view! {
-        <PageFrame
-            title=labels::ASSET_FUND_DETAIL_TITLE
-            back_href="/assetbalance"
-            back_label=labels::ASSET_BALANCE_BACK
-        >
+        <PageFrame title=labels::ASSET_FUND_DETAIL_TITLE back=true>
             <div class="flex flex-1 flex-col">
                 {move || {
                     state.refresh_error()

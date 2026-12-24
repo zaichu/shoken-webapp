@@ -140,7 +140,7 @@ test('390px では検索入力とCSV管理へのリンクにそのまま届く',
   await expect(page).toHaveURL('/csv');
   await expect(csvRow(page, 'assetbalance')).toBeVisible();
   await page.getByRole('link', { name: '資産管理に戻る' }).click();
-  await expect(page).toHaveURL('/assetbalance');
+  await expect(page).toHaveURL('/assetbalance?tab=stock');
   await expect(main).toBeVisible();
 });
 

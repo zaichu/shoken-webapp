@@ -258,7 +258,7 @@ pub fn ReceiptsMobileSearchEntry(
             <SearchMetaRow>
                 <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
                 <MoreLink
-                    href=crate::urls::csv_href_from_receipts()
+                    href="/csv"
                     label=labels::CSV_MANAGE_TITLE.to_string()
                     testid="receipts-csv-link".to_string()
                 />

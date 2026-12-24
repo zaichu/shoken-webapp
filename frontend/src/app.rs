@@ -301,18 +301,97 @@ fn scroll_to_fragment(fragment: String) {
     .forget();
 }
 
-fn navigate(path: CurrentPath, to: &str, replace: bool) {
+fn main_content() -> Option<web_sys::Element> {
+    web_sys::window()?
+        .document()?
+        .get_element_by_id("main-content")
+}
+
+fn browser_history() -> Option<web_sys::History> {
+    web_sys::window()?.history().ok()
+}
+
+/// 履歴の1件に残す情報
+#[derive(Default)]
+struct HistoryEntry {
+    /// リンクを押した画面。ナビから開いた画面と URL を直接開いた画面では無い
+    origin: Option<String>,
+    /// 次の画面へ進んだときのスクロール位置
+    scroll: i32,
+}
+
+impl HistoryEntry {
+    fn current() -> Self {
+        let Some(state) = self::browser_history()
+            .and_then(|history| history.state().ok())
+            .and_then(|state| state.dyn_into::<js_sys::Array>().ok())
+        else {
+            return Self::default();
+        };
+        Self {
+            origin: state.get(0).as_string(),
+            scroll: state
+                .get(1)
+                .as_string()
+                .and_then(|scroll| scroll.parse().ok())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn to_state(&self) -> js_sys::Array {
+        js_sys::Array::of2(
+            &self.origin.as_deref().into(),
+            &self.scroll.to_string().into(),
+        )
+    }
+}
+
+/// 次の画面の履歴を積む。戻ったときに元の位置を見せるため、今の位置も残す
+pub(crate) fn push_url(url: &str, origin: Option<String>) {
+    let Some(history) = self::browser_history() else {
+        return;
+    };
+    let current = HistoryEntry {
+        scroll: self::main_content().map_or(0, |main| main.scroll_top()),
+        ..HistoryEntry::current()
+    };
+    let _ = history.replace_state_with_url(&current.to_state(), "", None);
+    let next = HistoryEntry { origin, scroll: 0 };
+    let _ = history.push_state_with_url(&next.to_state(), "", Some(url));
+}
+
+/// 「戻る」の行き先(URL と画面名)。来た画面が分からなければ無い
+pub(crate) fn back_origin() -> Option<(String, &'static str)> {
+    let origin = HistoryEntry::current().origin?;
+    let title = self::route_for_path(self::pathname_of(&origin)).title();
+    Some((origin, title))
+}
+
+// 一覧は描画や取得が終わるまで短いため、届くまで描画のたびに試す
+fn restore_scroll(path: CurrentPath, url: String, target: i32, frames: u32) {
+    request_animation_frame(move || {
+        let Some(main) = self::main_content() else {
+            return;
+        };
+        if path.url.get_untracked() != url {
+            return;
+        }
+        main.set_scroll_top(target);
+        if main.scroll_top() < target && frames > 0 {
+            self::restore_scroll(path, url, target, frames - 1);
+        }
+    });
+}
+
+fn redirect(path: CurrentPath, to: &str) {
+    self::replace_url(to);
+    self::show(path, to);
+}
+
+fn show(path: CurrentPath, to: &str) {
     let Some(window) = web_sys::window() else {
         return;
     };
-    if let Ok(history) = window.history() {
-        let result = if replace {
-            history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(to))
-        } else {
-            history.push_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(to))
-        };
-        let _ = result;
-    }
     path.navigate(to.to_string());
     if let Some(fragment) = to.split_once('#').map(|(_, fragment)| fragment.to_string()) {
         scroll_to_fragment(fragment);
@@ -325,10 +404,9 @@ fn navigate(path: CurrentPath, to: &str, replace: bool) {
 /// タブの `?tab=` 同期用。履歴は積まず、スクロール・フォーカスも動かさない。
 /// `CurrentPath` も進めないため再マウントは起きず、スワイプの動きを邪魔しない
 pub(crate) fn replace_url(url: &str) {
-    if let Some(window) = web_sys::window()
-        && let Ok(history) = window.history()
-    {
-        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(url));
+    if let Some(history) = self::browser_history() {
+        let state = history.state().unwrap_or(wasm_bindgen::JsValue::NULL);
+        let _ = history.replace_state_with_url(&state, "", Some(url));
     }
 }
 
@@ -363,13 +441,21 @@ fn intercept_link_clicks(path: CurrentPath) {
             return;
         }
         ev.prevent_default();
+        if anchor.has_attribute("data-history-back") {
+            if let Some(history) = self::browser_history() {
+                let _ = history.back();
+            }
+            return;
+        }
         if to == path.url.get_untracked() {
             if let Some(window) = web_sys::window() {
                 scroll_top(&window);
             }
             return;
         }
-        navigate(path, &to, false);
+        let from_nav = anchor.closest("nav").ok().flatten().is_some();
+        self::push_url(&to, (!from_nav).then(self::current_location));
+        self::show(path, &to);
     });
     on_cleanup(move || drop(handle));
 }
@@ -381,11 +467,15 @@ fn follow_browser_history(path: CurrentPath) {
         if same_route_path(&path.url.get_untracked(), &next) {
             return;
         }
-        path.navigate(next);
+        path.navigate(next.clone());
         if let Some(window) = web_sys::window() {
             scroll_top(&window);
             // 戻る/進むでも遷移元のフォーカスがアンマウントされて取り残されないようにする
             focus_main(&window);
+        }
+        let scroll = HistoryEntry::current().scroll;
+        if scroll > 0 {
+            self::restore_scroll(path, next, scroll, 60);
         }
     });
     on_cleanup(move || drop(handle));
@@ -416,7 +506,7 @@ fn redirect_unknown_path(path: CurrentPath, route: Memo<Route>) {
     // route だけを見ると不明パス同士の遷移(NotFound→NotFound)で再発火しないため path を追跡する
     Effect::new(move |_| {
         if route.get() == Route::NotFound && pathname_of(&path.url.get()) != "/404" {
-            navigate(path, "/404", true);
+            self::redirect(path, "/404");
         }
     });
 }
@@ -443,19 +533,15 @@ fn redirect_by_login_state(path: CurrentPath, route: Memo<Route>, session: Sessi
         let current = path.url.get();
         if requires_login(&current, authed) && session.connection_error.get().is_none() {
             save_return_path(&current_location());
-            navigate(path, "/login", true);
+            self::redirect(path, "/login");
         } else if route.get() == Route::Login && authed {
-            navigate(
-                path,
-                &take_return_path().unwrap_or_else(|| "/".to_string()),
-                true,
-            );
+            self::redirect(path, &take_return_path().unwrap_or_else(|| "/".to_string()));
         } else if authed
             && session.loaded.get()
             && pathname_of(&current) == "/"
             && let Some(return_path) = take_return_path()
         {
-            navigate(path, &return_path, true);
+            self::redirect(path, &return_path);
         }
     });
 }

@@ -771,10 +771,10 @@ pub const ASSET_BALANCE_TITLE: &str = "資産管理";
 pub const ASSET_FUND_DETAIL_TITLE: &str = "保有ファンド詳細";
 /// 資産管理: 保有銘柄詳細の画面名
 pub const ASSET_HOLDING_DETAIL_TITLE: &str = "保有銘柄詳細";
-/// 資産管理: 一覧へ戻る操作
-pub const ASSET_BALANCE_BACK: &str = "資産管理に戻る";
-/// 取引明細: 一覧へ戻る操作
-pub const RECEIPTS_BACK: &str = "取引明細に戻る";
+/// 来た画面へ戻る操作
+pub fn back_to(title: &str) -> String {
+    format!("{title}に戻る")
+}
 /// 資産管理: 空状態の見出し
 pub const ASSET_EMPTY_TITLE: &str = "資産管理データがありません";
 /// 資産管理: 空状態の説明
