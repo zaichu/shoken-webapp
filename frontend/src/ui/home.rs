@@ -37,7 +37,7 @@ pub fn use_recent_below_dividend() -> ReadSignal<bool> {
 
 #[component]
 pub fn HomeMain(children: Children) -> impl IntoView {
-    view! { <div class="page-gutter flex flex-1 flex-col pb-4">{children()}</div> }
+    view! { <div class="page-gutter flex flex-1 flex-col pb-4 lg:pb-0">{children()}</div> }
 }
 
 #[component]
