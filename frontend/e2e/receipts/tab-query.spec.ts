@@ -36,6 +36,23 @@ test.describe('取引明細のタブと URL', () => {
     await expect(search).toHaveValue('');
   });
 
+  test('ホームの「すべて見る」は絞り込みを解除し、戻る操作では残す', async ({ page }) => {
+    await setupMocks(page);
+    const search = page.getByRole('tabpanel').getByRole('searchbox');
+    const receipts = page.getByRole('navigation').getByRole('link', { name: '取引明細' }).first();
+    await page.goto('/');
+    await receipts.click();
+    await search.fill('架空自動車');
+    await page.getByRole('navigation').getByRole('link', { name: 'ホーム' }).first().click();
+    await page.goBack();
+    await expect(search).toHaveValue('架空自動車');
+
+    await page.getByRole('navigation').getByRole('link', { name: 'ホーム' }).first().click();
+    await page.getByTestId('home-recent-card').getByRole('link').first().click();
+    await expect(page).toHaveURL('/receipts?tab=dividend');
+    await expect(search).toHaveValue('');
+  });
+
   test('URL を直接開くとそのタブが開く', async ({ page }) => {
     await setupMocks(page);
     for (const tab of TABS) {

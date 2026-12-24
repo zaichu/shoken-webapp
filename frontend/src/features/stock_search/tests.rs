@@ -242,31 +242,60 @@ fn candidates_with(codes: &[&str]) -> StockCandidates {
 
 #[test]
 fn single_candidate_jump_only_for_single_item_query_search() {
+    let single_code = |request: Option<&super::SearchRequest>, candidates: &StockCandidates| {
+        super::single_candidate(request, candidates).map(|stock| stock.code.clone())
+    };
     let query_request = super::SearchRequest::Query("架空".to_string(), 20);
     assert_eq!(
-        super::single_candidate_code(Some(&query_request), &candidates_with(&["9905"])),
+        single_code(Some(&query_request), &candidates_with(&["9905"])),
         Some("9905".to_string())
     );
     assert_eq!(
-        super::single_candidate_code(Some(&query_request), &candidates_with(&[])),
+        single_code(Some(&query_request), &candidates_with(&[])),
         None
     );
     assert_eq!(
-        super::single_candidate_code(Some(&query_request), &candidates_with(&["9905", "9906"])),
+        single_code(Some(&query_request), &candidates_with(&["9905", "9906"])),
         None
     );
     let stock_request = super::SearchRequest::Stock("9905".to_string());
     assert_eq!(
-        super::single_candidate_code(Some(&stock_request), &candidates_with(&["9905"])),
+        single_code(Some(&stock_request), &candidates_with(&["9905"])),
         None
     );
     let live_request = super::SearchRequest::Live("架空".to_string(), 20);
     assert_eq!(
-        super::single_candidate_code(Some(&live_request), &candidates_with(&["9905"])),
+        single_code(Some(&live_request), &candidates_with(&["9905"])),
         None
     );
+    assert_eq!(single_code(None, &candidates_with(&["9905"])), None);
+}
+
+#[test]
+fn only_a_live_name_search_with_choices_is_kept_for_going_back() {
+    let live = |query: &str| super::SearchRequest::Live(query.to_string(), 20);
+    let two = candidates_with(&["9905", "9906"]);
     assert_eq!(
-        super::single_candidate_code(None, &candidates_with(&["9905"])),
+        super::returnable_query(Some(&live("架空")), &two),
+        Some("架空")
+    );
+    assert_eq!(super::returnable_query(Some(&live("9905")), &two), None);
+    assert_eq!(
+        super::returnable_query(Some(&live("架空")), &candidates_with(&["9905"])),
         None
     );
+    let confirmed = super::SearchRequest::Query("架空".to_string(), 20);
+    assert_eq!(super::returnable_query(Some(&confirmed), &two), None);
+}
+
+#[test]
+fn more_candidates_are_offered_only_up_to_the_api_limit() {
+    let candidates = |count: u16, truncated| StockCandidates {
+        items: (0..count).map(|code| stock(&code.to_string())).collect(),
+        total: 101,
+        truncated,
+    };
+    assert!(super::holding::has_more_candidates(&candidates(80, true)));
+    assert!(!super::holding::has_more_candidates(&candidates(100, true)));
+    assert!(!super::holding::has_more_candidates(&candidates(80, false)));
 }

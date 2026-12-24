@@ -103,11 +103,11 @@ pub(crate) const fn is_confirm_pending(pending: bool, request: Option<&SearchReq
     pending && is_confirm_request(request)
 }
 
-pub(crate) fn is_single_candidate_jump(
+pub(crate) const fn is_single_candidate_jump(
     request: Option<&SearchRequest>,
     candidates: &StockCandidates,
 ) -> bool {
-    super::single_candidate_code(request, candidates).is_some()
+    super::single_candidate(request, candidates).is_some()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -344,7 +344,7 @@ pub fn ConditionPanel(
     };
     Effect::new(move |_| {
         if let Some(panel) = panel_ref.get() {
-            dialog::focus_without_scroll(&panel);
+            focus::focus_without_scroll(&panel);
         }
         sync_position();
     });

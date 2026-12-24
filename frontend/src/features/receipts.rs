@@ -14,6 +14,7 @@ use shared::format::format_number;
 use crate::ui::labels;
 
 pub use kind::ReceiptRow;
+pub(crate) use store::reset_search;
 pub use store::{ReceiptsStore, use_receipts_data};
 
 // CSV 最新取得(自動取り込み)がタブごとの取り込み設定を使う

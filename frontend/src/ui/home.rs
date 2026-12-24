@@ -45,11 +45,20 @@ pub fn HomeCardHead(
     title: &'static str,
     href: &'static str,
     link_label: &'static str,
+    #[prop(optional, into)] on_open: Option<Callback<()>>,
 ) -> impl IntoView {
     view! {
         <div class="flex items-center gap-3 px-4 pt-3.5">
             <h2 class="text-heading font-bold text-text">{title}</h2>
-            <MoreLink href=href.to_string() label=link_label.to_string() />
+            <MoreLink
+                href=href.to_string()
+                label=link_label.to_string()
+                on:click=move |_| {
+                    if let Some(on_open) = on_open {
+                        on_open.run(());
+                    }
+                }
+            />
         </div>
     }
 }
