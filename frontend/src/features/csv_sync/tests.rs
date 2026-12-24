@@ -10,10 +10,6 @@ fn delete_requires_current_confirmation_and_matching_nonempty_stats() {
     owner.with(|| {
         let store = CsvSyncStore::new();
         let session = store.session;
-        let assets = asset_balance::use_asset_balance_state(session);
-        let receipts = receipts::use_receipts_data(session, RwSignal::new(ReceiptsTab::Dividend));
-        store.pages.asset_balance.set(Some((Owner::new(), assets)));
-        store.pages.receipts.set(Some((Owner::new(), receipts)));
         assert!(store.prepare_delete(CsvKind::Dividend).is_none());
         session
             .user
@@ -61,18 +57,18 @@ fn kind_table_covers_all_kinds_in_order() {
 
 #[test]
 fn kind_table_routes_receipts_kinds() {
-    assert_eq!(import::receipts_tab_of(CsvKind::AssetBalance), None);
-    assert_eq!(import::receipts_tab_of(CsvKind::FundBalance), None);
+    assert_eq!(CsvKind::AssetBalance.receipts_tab(), None);
+    assert_eq!(CsvKind::FundBalance.receipts_tab(), None);
     assert_eq!(
-        import::receipts_tab_of(CsvKind::Dividend),
+        CsvKind::Dividend.receipts_tab(),
         Some(ReceiptsTab::Dividend)
     );
     assert_eq!(
-        import::receipts_tab_of(CsvKind::DomesticStock),
+        CsvKind::DomesticStock.receipts_tab(),
         Some(ReceiptsTab::DomesticStock)
     );
     assert_eq!(
-        import::receipts_tab_of(CsvKind::MutualFund),
+        CsvKind::MutualFund.receipts_tab(),
         Some(ReceiptsTab::MutualFund)
     );
 }
@@ -105,6 +101,13 @@ fn kind_round_trip() {
     assert_eq!(CsvKind::from_key("unknown"), None);
 }
 
+fn running_state() -> SyncState {
+    SyncState {
+        running: true,
+        ..SyncState::default()
+    }
+}
+
 fn progress(state: ProgressState, kind: CsvKind) -> Event {
     Event::Progress {
         state,
@@ -115,7 +118,7 @@ fn progress(state: ProgressState, kind: CsvKind) -> Event {
 
 #[test]
 fn progress_updates_per_kind_status() {
-    let mut state = SyncState::initial();
+    let mut state = self::running_state();
     state.apply(Event::Progress {
         state: ProgressState::LoginWait,
         kind: None,
@@ -127,7 +130,7 @@ fn progress_updates_per_kind_status() {
     // 取得が始まったらログイン待ちの案内は消える
     assert!(!state.login_wait);
     assert_eq!(
-        state.kinds[CsvKind::Dividend.index()].1,
+        state.kinds[CsvKind::Dividend.index()].status,
         KindStatus::Fetching
     );
 
@@ -137,7 +140,7 @@ fn progress_updates_per_kind_status() {
         reason: Some("失敗した".to_string()),
     });
     assert_eq!(
-        state.kinds[CsvKind::Dividend.index()].1,
+        state.kinds[CsvKind::Dividend.index()].status,
         KindStatus::Failed {
             reason: "失敗した".to_string()
         }
@@ -146,7 +149,7 @@ fn progress_updates_per_kind_status() {
 
 #[test]
 fn result_marks_done_with_line_count_and_failures() {
-    let mut state = SyncState::initial();
+    let mut state = self::running_state();
     state.apply(Event::Result {
         csvs: vec![ReceivedCsv {
             kind: CsvKind::AssetBalance,
@@ -163,11 +166,11 @@ fn result_marks_done_with_line_count_and_failures() {
     // 取り込みが残る間は実行中を維持し、連打による重複送信を防ぐ
     assert!(state.running);
     assert_eq!(
-        state.kinds[CsvKind::AssetBalance.index()].1,
+        state.kinds[CsvKind::AssetBalance.index()].status,
         KindStatus::Done { lines: 4 }
     );
     assert_eq!(
-        state.kinds[CsvKind::Dividend.index()].1,
+        state.kinds[CsvKind::Dividend.index()].status,
         KindStatus::Failed {
             reason: "許可されていません".to_string()
         }
@@ -177,7 +180,7 @@ fn result_marks_done_with_line_count_and_failures() {
 
 #[test]
 fn result_without_csvs_stops_running() {
-    let mut state = SyncState::initial();
+    let mut state = self::running_state();
     state.apply(Event::Result {
         csvs: vec![],
         failures: vec![],
@@ -188,7 +191,7 @@ fn result_without_csvs_stops_running() {
 
 #[test]
 fn quoted_newlines_count_as_one_record() {
-    let mut state = SyncState::initial();
+    let mut state = self::running_state();
     state.apply(Event::Result {
         csvs: vec![ReceivedCsv {
             kind: CsvKind::AssetBalance,
@@ -198,7 +201,7 @@ fn quoted_newlines_count_as_one_record() {
         failures: vec![],
     });
     assert_eq!(
-        state.kinds[CsvKind::AssetBalance.index()].1,
+        state.kinds[CsvKind::AssetBalance.index()].status,
         KindStatus::Done { lines: 3 }
     );
 }
@@ -209,7 +212,7 @@ fn result_csvs_are_marked_done_and_handled_to_import_task() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.apply(Event::Result {
             csvs: vec![ReceivedCsv {
                 kind: CsvKind::Dividend,
@@ -224,7 +227,7 @@ fn result_csvs_are_marked_done_and_handled_to_import_task() {
         assert!(state.running);
         // 本文は表示状態に載せず、取り込みタスクへ渡す(タスクは executor 待ちのままでよい)
         assert_eq!(
-            state.kinds[CsvKind::Dividend.index()].1,
+            state.kinds[CsvKind::Dividend.index()].status,
             KindStatus::Done { lines: 2 }
         );
     });
@@ -254,53 +257,50 @@ fn finish_import_releases_running() {
 }
 
 #[test]
-fn stats_refresh_settles_only_imported_statuses() {
-    let owner = leptos::prelude::Owner::new();
-    owner.with(|| {
-        let store = CsvSyncStore::new();
-        let mut state = SyncState::initial();
-        state.running = false;
-        state.set_kind(
-            CsvKind::AssetBalance,
-            KindStatus::Imported {
-                result: crate::api::dto::CsvUploadResponse {
-                    inserted: 1,
-                    skipped: 0,
-                    errors: vec![],
-                },
-                fetched_at: "2026-10-26T01:02:00Z".to_string(),
-            },
-        );
-        state.set_kind(
-            CsvKind::Dividend,
-            KindStatus::Failed {
-                reason: "取得失敗".to_string(),
-            },
-        );
-        store.state.set(state);
-
-        let previous = store.epoch();
-        store.epoch.update(|epoch| *epoch += 1);
-        store.settle_imported_with_stats(previous);
-        assert!(matches!(
-            store.state().kinds[CsvKind::AssetBalance.index()].1,
-            KindStatus::Imported { .. }
-        ));
-
-        store.settle_imported_with_stats(store.epoch());
-
-        let state = store.state();
+fn stats_update_counts_and_dates_without_losing_partial_errors() {
+    let mut state = SyncState::default();
+    for kind in CsvKind::ALL {
+        let mut response = CsvKindStatsResponse {
+            kinds: vec![CsvKindStat {
+                kind: kind.key().to_string(),
+                label: String::new(),
+                count: 40,
+                date_from: None,
+                date_to: None,
+                latest_imported_at: None,
+            }],
+        };
+        state.apply_stats(&response);
+        let mut result = CsvUploadResponse {
+            inserted: 0,
+            skipped: 1,
+            errors: vec![],
+        };
+        state.record_import(kind, result.clone(), "2026-10-25T00:00:00Z".to_string());
+        if kind.receipts_tab().is_some() {
+            assert_eq!(state.kinds[kind.index()].count, Some(40));
+        }
+        result.inserted = 2;
+        result.errors.push(shared::csv_import::CsvRowError {
+            row: 3,
+            message: String::new(),
+        });
+        state.record_import(kind, result.clone(), String::new());
+        let expected = kind.receipts_tab().is_none().then_some(2);
+        assert_eq!(state.kinds[kind.index()].count, expected);
+        response.kinds[0].count = 42;
+        response.kinds[0].latest_imported_at = Some("2026-10-26T00:00:00Z".to_string());
+        state.apply_stats(&response);
+        let row = &state.kinds[kind.index()];
+        assert_eq!(row.count, Some(42));
+        assert_eq!(row.latest_imported_at, response.kinds[0].latest_imported_at);
         assert_eq!(
-            state.kinds[CsvKind::AssetBalance.index()].1,
-            KindStatus::Waiting
-        );
-        assert_eq!(
-            state.kinds[CsvKind::Dividend.index()].1,
-            KindStatus::Failed {
-                reason: "取得失敗".to_string()
+            row.status,
+            KindStatus::PartialFailure {
+                errors: result.errors
             }
         );
-    });
+    }
 }
 
 #[test]
@@ -314,7 +314,7 @@ fn confirm_answer_no_skips_kind_and_clears_confirm() {
             content: "銘柄コード,銘柄名\n9901,架空\n".to_string(),
             fetched_at: "2026-10-23T00:00:00Z".to_string(),
         };
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.hold_confirm(import::PendingImport {
             csv: csv.clone(),
             new_rows: 10,
@@ -325,11 +325,11 @@ fn confirm_answer_no_skips_kind_and_clears_confirm() {
         });
         let state = store.state();
         assert_eq!(
-            state.kinds[CsvKind::AssetBalance.index()].1,
+            state.kinds[CsvKind::AssetBalance.index()].status,
             KindStatus::Confirming
         );
         assert_eq!(
-            state.import.confirm,
+            state.confirm,
             Some(PlungeConfirm {
                 kind: CsvKind::AssetBalance,
                 new_rows: 10,
@@ -339,9 +339,9 @@ fn confirm_answer_no_skips_kind_and_clears_confirm() {
 
         store.answer_confirm(false);
         let state = store.state();
-        assert_eq!(state.import.confirm, None);
+        assert_eq!(state.confirm, None);
         assert_eq!(
-            state.kinds[CsvKind::AssetBalance.index()].1,
+            state.kinds[CsvKind::AssetBalance.index()].status,
             KindStatus::Skipped {
                 reason: SkipReason::Declined
             }
@@ -355,7 +355,7 @@ fn stale_epoch_confirm_is_ignored() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         // 前の実行(別世代)から遅れて届いた確認は表示しない
         store.hold_confirm(import::PendingImport {
             csv: ReceivedCsv {
@@ -370,15 +370,15 @@ fn stale_epoch_confirm_is_ignored() {
             generation: store.session.generation.get_untracked(),
         });
         let state = store.state();
-        assert_eq!(state.import.confirm, None);
+        assert_eq!(state.confirm, None);
         assert_eq!(
-            state.kinds[CsvKind::FundBalance.index()].1,
+            state.kinds[CsvKind::FundBalance.index()].status,
             KindStatus::Waiting
         );
         // 回答しても pending が無いので何も起きない
         store.answer_confirm(false);
         assert_eq!(
-            store.state().kinds[CsvKind::FundBalance.index()].1,
+            store.state().kinds[CsvKind::FundBalance.index()].status,
             KindStatus::Waiting
         );
     });
@@ -390,7 +390,7 @@ fn stale_generation_confirm_is_ignored() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         // ユーザー切替(セッション世代が進んだ)前の実行から届いた確認は出さない
         store.hold_confirm(import::PendingImport {
             csv: ReceivedCsv {
@@ -404,9 +404,9 @@ fn stale_generation_confirm_is_ignored() {
             epoch: store.epoch.get_untracked(),
             generation: store.session.generation.get_untracked().next(),
         });
-        assert_eq!(store.state().import.confirm, None);
+        assert_eq!(store.state().confirm, None);
         assert_eq!(
-            store.state().kinds[CsvKind::AssetBalance.index()].1,
+            store.state().kinds[CsvKind::AssetBalance.index()].status,
             KindStatus::Waiting
         );
     });
@@ -425,7 +425,7 @@ fn terminal_events_stop_running() {
         ),
         (Event::Unavailable, SyncNotice::Missing),
     ] {
-        let mut state = SyncState::initial();
+        let mut state = self::running_state();
         state.apply(event);
         assert!(!state.running);
         assert_eq!(state.notice, Some(notice));
@@ -433,44 +433,45 @@ fn terminal_events_stop_running() {
 }
 
 #[test]
-fn consecutive_file_imports_keep_row_status_but_reset_run_progress() {
-    let mut state = SyncState::default();
-    for kind in [CsvKind::Dividend, CsvKind::Dividend, CsvKind::MutualFund] {
-        let previous = state.kinds.clone();
-        state.prepare_file_import();
-        assert_eq!(state.import.imported, Vec::<CsvKind>::new());
-        assert!(!state.finished);
-        if !previous.is_empty() {
-            assert_eq!(state.kinds, previous);
-        }
-        state.import.imported.push(kind);
-        state.set_kind(
-            kind,
-            KindStatus::Imported {
-                result: crate::api::dto::CsvUploadResponse {
+fn next_run_never_restores_an_outdated_receipt_count() {
+    let owner = Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        let kind = CsvKind::Dividend;
+        store.state.update(|state| {
+            state.kinds[kind.index()].count = Some(40);
+            state.prepare_file_import();
+            state.record_import(
+                kind,
+                CsvUploadResponse {
                     inserted: 1,
                     skipped: 0,
                     errors: vec![],
                 },
-                fetched_at: String::new(),
-            },
+                "2026-10-26T01:02:00Z".to_string(),
+            );
+        });
+        store.finish_import();
+        store.prepare_fetch(&[CsvKind::AssetBalance]);
+        let row = &store.rows()[kind.index()];
+        assert_eq!(row.count, None);
+        assert_eq!(
+            row.latest_imported_at.as_deref(),
+            Some("2026-10-26T01:02:00Z")
         );
-        state.running = false;
-        state.finished = true;
-    }
+    });
 }
 
 #[test]
 fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
     // 最新取得を一度も実行していない状態でも行の状態を書ける
     let mut state = SyncState::default();
-    assert_eq!(state.kinds, [] as [(CsvKind, KindStatus); 0]);
     state.prepare_file_import();
     assert!(state.running);
     assert_eq!(state.kinds.len(), CsvKind::ALL.len());
     state.set_kind(CsvKind::Dividend, KindStatus::Importing);
     assert_eq!(
-        state.kinds[CsvKind::Dividend.index()].1,
+        state.kinds[CsvKind::Dividend.index()].status,
         KindStatus::Importing
     );
 
@@ -478,7 +479,7 @@ fn prepare_file_import_initializes_kinds_and_blocks_concurrent_runs() {
     state.prepare_file_import();
     assert!(state.running);
     assert_eq!(
-        state.kinds[CsvKind::Dividend.index()].1,
+        state.kinds[CsvKind::Dividend.index()].status,
         KindStatus::Importing
     );
 
@@ -494,7 +495,7 @@ fn cancel_returns_to_before_fetch_with_notice() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.state.update(|state| {
             state.set_kind(CsvKind::Dividend, KindStatus::Fetching);
             state.login_wait = true;
@@ -506,7 +507,12 @@ fn cancel_returns_to_before_fetch_with_notice() {
         assert!(!state.login_wait);
         assert!(state.finished);
         assert_eq!(state.notice, Some(SyncNotice::Cancelled));
-        assert_eq!(state.kinds, Vec::<(CsvKind, KindStatus)>::new());
+        assert!(
+            state
+                .kinds
+                .iter()
+                .all(|row| row.status == KindStatus::Waiting)
+        );
         assert_ne!(store.epoch.get_untracked(), before);
         store.hold_confirm(import::PendingImport {
             csv: ReceivedCsv {
@@ -520,7 +526,7 @@ fn cancel_returns_to_before_fetch_with_notice() {
             epoch: before,
             generation: store.session.generation.get_untracked(),
         });
-        assert!(store.state().import.confirm.is_none());
+        assert!(store.state().confirm.is_none());
     });
 }
 
@@ -545,7 +551,7 @@ fn stale_import_completion_refreshes_its_saved_list() {
         let store = CsvSyncStore::new();
         let generation = store.session.generation.get_untracked();
         let epoch = store.epoch.get_untracked();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.state.update(|state| {
             state.set_kind(CsvKind::AssetBalance, KindStatus::Saving);
         });
@@ -571,7 +577,7 @@ fn starting_another_fetch_preserves_cancelled_import_refresh() {
         let store = CsvSyncStore::new();
         let generation = store.session.generation.get_untracked();
         let epoch = store.epoch.get_untracked();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.state.update(|state| {
             state.set_kind(CsvKind::AssetBalance, KindStatus::Saving);
         });
@@ -600,7 +606,7 @@ fn start_keeps_pending_confirm() {
             content: "銘柄コード,銘柄名\n9901,架空\n".to_string(),
             fetched_at: "2026-10-23T00:00:00Z".to_string(),
         };
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.hold_confirm(import::PendingImport {
             csv,
             new_rows: 10,
@@ -612,9 +618,9 @@ fn start_keeps_pending_confirm() {
         store.start();
         assert!(store.pending.with_untracked(Option::is_some));
         let state = store.state();
-        assert!(state.import.confirm.is_some());
+        assert!(state.confirm.is_some());
         assert_eq!(
-            state.kinds[CsvKind::AssetBalance.index()].1,
+            state.kinds[CsvKind::AssetBalance.index()].status,
             KindStatus::Confirming
         );
     });
@@ -626,7 +632,7 @@ fn start_blocks_rerun_while_importing_without_port() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.state.update(|state| {
             state.set_kind(CsvKind::Dividend, KindStatus::Importing);
         });
@@ -635,7 +641,7 @@ fn start_blocks_rerun_while_importing_without_port() {
         assert!(state.running);
         assert_eq!(state.notice, None);
         assert_eq!(
-            state.kinds[CsvKind::Dividend.index()].1,
+            state.kinds[CsvKind::Dividend.index()].status,
             KindStatus::Importing
         );
     });
@@ -661,14 +667,10 @@ fn restart_after_cancel_clears_notice() {
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        store.state.set(self::running_state());
         store.cancel();
         assert_eq!(store.state().notice, Some(SyncNotice::Cancelled));
-        // start は wasm の接続を使うため単体では呼べず、再開は
-        // start_kinds が置く initial() と同じ状態で確かめる
-        let fresh = SyncState::initial();
-        assert_eq!(fresh.notice, None);
-        store.state.set(fresh);
+        store.prepare_fetch(&CsvKind::ALL);
         let state = store.state();
         assert_eq!(state.notice, None);
         assert!(state.running);

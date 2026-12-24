@@ -30,7 +30,6 @@ use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
-use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
 use crate::features::asset_balance::store::{
     BalanceKind, BalanceSlot, DataOps, FundSlot, LoadedSlotValue,
 };
@@ -134,7 +133,6 @@ pub(crate) struct AssetBalanceState {
     pub(crate) kind: RwSignal<AssetKind>,
     data_ops: RwSignal<DataOps>,
     skip_next_stock_refresh: StoredValue<bool>,
-    pub(crate) csv: AssetBalanceCsvStore,
 }
 
 impl AssetBalanceState {
@@ -148,6 +146,21 @@ impl AssetBalanceState {
 
     pub(crate) const fn data_ops(&self) -> RwSignal<DataOps> {
         self.data_ops
+    }
+
+    pub(crate) fn invalidate_stocks(&self) {
+        self.data_ops.update(|ops| {
+            ops.list_rev += 1;
+            ops.next_poll_rev();
+            ops.dividend_failed = false;
+        });
+        self.balances.set(None);
+        self.dividends.set(DividendMaps::default());
+    }
+
+    pub(crate) fn invalidate_funds(&self) {
+        self.data_ops.update(|ops| ops.fund_list_rev += 1);
+        self.funds.set(None);
     }
 
     /// 国内株式の一覧を読み込む。取り直している間も、今の一覧は表示したままにする
@@ -221,16 +234,35 @@ impl AssetBalanceState {
 
 pub(crate) fn use_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     #[cfg(test)]
-    {
-        // テストでは呼び出しごとに新しい状態を返して独立性を保つ
-        build_asset_balance_state(session)
-    }
+    let state = self::build_asset_balance_state(session);
     #[cfg(not(test))]
-    {
-        // ページ遷移でビューを作り直しても取得済みデータを失わないよう、App コンテキストのスロットに保持する
+    let state = {
         let states = use_context::<crate::app::PageStates>().unwrap_or_default();
-        crate::app::page_state(states.asset_balance, || build_asset_balance_state(session))
-    }
+        crate::app::page_state(states.asset_balance, || {
+            self::build_asset_balance_state(session)
+        })
+    };
+    // 保存中に一覧へ戻った場合も、表示中の画面だけが無効になった一覧を読み直す。
+    Effect::new(move |_| {
+        if session.user.get().is_none() {
+            return;
+        }
+        let generation = session.generation.get();
+        if !state
+            .balances
+            .with(|slot| store::has_current_balances(slot, generation))
+            && !state.is_fetching(BalanceKind::Stock)
+        {
+            state.load_stocks(session);
+        }
+        if !state
+            .funds
+            .with(|slot| matches!(slot, Some((cached, _)) if *cached == generation))
+        {
+            state.refresh_funds(session);
+        }
+    });
+    state
 }
 
 fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
@@ -263,7 +295,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     });
     let kind = RwSignal::new(AssetKind::All);
     let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-    let csv_store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
     let state = AssetBalanceState {
         balances,
         funds,
@@ -278,7 +309,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         kind,
         data_ops,
         skip_next_stock_refresh: StoredValue::new(false),
-        csv: csv_store,
     };
     Effect::new(move |previous: Option<Generation>| {
         let generation = session.generation.get();
@@ -293,14 +323,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         // 前の利用者の取得が残っていると、新しい利用者の一覧を取得中とみなしてしまう
         if previous.is_some_and(|previous| previous != generation) {
             data_ops.update(DataOps::reset);
-        }
-        if !store::has_current_balances(&balances.get_untracked(), generation)
-            && !state.is_fetching(BalanceKind::Stock)
-        {
-            state.load_stocks(session);
-        }
-        if !matches!(funds.get_untracked(), Some((cached, _)) if cached == generation) {
-            state.refresh_funds(session);
         }
         generation
     });

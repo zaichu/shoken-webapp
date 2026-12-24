@@ -507,10 +507,12 @@ pub fn App() -> impl IntoView {
     let csv_sync = crate::features::csv_sync::CsvSyncStore::new();
     provide_context(csv_sync);
     // 受け取った CSV は本人のデータのため、ログアウト・ユーザー切替で必ず捨てる
-    Effect::new(move |_| {
-        if session.user.get().is_none() {
+    Effect::new(move |previous: Option<session::Generation>| {
+        let generation = session.generation.get();
+        if session.user.get().is_none() || previous.is_some_and(|old| old != generation) {
             csv_sync.reset();
         }
+        generation
     });
     scroll_to_initial_fragment(session);
     redirect_unknown_path(path, route);

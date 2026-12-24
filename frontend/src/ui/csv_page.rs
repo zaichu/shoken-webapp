@@ -443,7 +443,7 @@ fn compute_status(
                     key: "confirming",
                 };
             }
-            KindStatus::PartialFailure { errors, .. } => {
+            KindStatus::PartialFailure { errors } => {
                 return CsvRowStatus {
                     text: labels::csv_manage_status_partial_failure(errors.len()),
                     class: "text-negative-vivid".to_string(),
@@ -475,7 +475,7 @@ fn compute_status(
                 };
             }
             // 成功時は最終取込日時で判断する
-            KindStatus::Imported { .. } | KindStatus::Done { .. } | KindStatus::Waiting => {}
+            KindStatus::Done { .. } | KindStatus::Waiting => {}
         }
     }
 

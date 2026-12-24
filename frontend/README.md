@@ -62,7 +62,7 @@ scripts/ui-shots.sh <名前> <before|after> --pr <番号> [--only 画面一覧] 
 
 機能ごとにまとめる。1つの責務で完結する処理は `foo.rs` だけに置く。責務を分ける子モジュールがあるときだけ `foo.rs` + `foo/` にし、親は型・公開窓口・子の組み立て、子は `foo/bar.rs` に置く。`mod.rs` は使わない。単体テストだけの `foo/tests.rs` も下記の配置規則に従う。
 
-一覧と CSV を持つストアは `store.rs` に一覧取得・セッション世代・キャッシュを置き、CSV の状態操作は `store/csv.rs` に置く。CSV 行の型・レスポンス変換は別責務なので機能直下の `csv.rs` に置く。
+一覧の `store.rs` に一覧取得・セッション世代・キャッシュを置く。CSV の取り込み・削除・統計の状態は `csv_sync` が種類ごとに持ち、変更のあった一覧だけを無効にする。CSV 行の型・レスポンス変換は別責務なので機能直下の `csv.rs` に置く。
 
 ```
 src/
@@ -71,8 +71,8 @@ src/
   session/           ログイン状態・無操作ログアウト・タブ間の同期
   ui/                画面部品。site はナビゲーション、state は読み込み・失敗表示
   features/
-    receipts/        取引明細。model・store(+store/csv)・filter・csv・view(画面)
-    asset_balance/   資産管理。model・store(+store/csv)・format・csv・view(画面)など
+    receipts/        取引明細。model・store・filter・csv・view(画面)
+    asset_balance/   資産管理。model・store・format・csv・view(画面)など
     stock_search.rs, stock_search/view.rs  銘柄検索の状態と画面
     csv_page, csv_sync  CSV 管理の画面と、証券会社からの一括取得
     settings, admin_logins  設定と、管理者向けのログイン履歴
@@ -89,7 +89,7 @@ src/
 | 用途 | 正本 | 呼び出し側に残すもの |
 | --- | --- | --- |
 | 一覧の全件取得 | `support/pagination.rs` の `fetch_all_pages`。ページ結合・終了・切り詰め判定は `collect_list_pages`、上限は `LIST_PER_PAGE` / `LIST_MAX_PAGES` | `ListEndpoint` の行・集計型と PATH。ホームの集計のみ取得は同じ PATH を使い、`per_page=1`・年指定を維持する |
-| CSV の状態・通信 | `support/csv_flow.rs` の `CsvTabState` と preview/upload/delete 関数 | `store/csv.rs` の世代確認・ファイル保持・一覧再取得。エラー文言は `ApiError::message()`、銘柄検索の案内文は `user_message()` |
+| CSV の状態・通信 | `support/csv_flow.rs` の `CsvTabState` と preview/upload/delete 関数 | `features/csv_sync` の世代確認・ファイル保持・一覧の無効化。エラー文言は `ApiError::message()`、銘柄検索の案内文は `user_message()` |
 | 金額・数値の書式 | Decimal は `shared::format`、表示要素は `ui/amount.rs` の `Amount` | `asset_balance/format.rs` の f64 変換・巨大値・非有限値の扱い。f64 の丸めは `ui/format.rs` の `intl_fixed` に一本化し、Decimal の丸めと混ぜない |
 | URL と画面遷移 | `app.rs` の `CurrentPath`・`current_location`・`pathname_of`・`navigate` | `ui/site.rs` は現在パスを読んでナビを表示する。OAuth の外部遷移は `SessionStore::login` / `redirect_to`、通常のリンクは `<a>` と App のクリック処理を使う |
 

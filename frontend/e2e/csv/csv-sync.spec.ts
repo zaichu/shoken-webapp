@@ -271,6 +271,10 @@ async function mockSyncApis(
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: [] })),
   );
+  await mockCsvKindStats(page, {
+    counts: () => Object.fromEntries(SYNC_KINDS.map(({ kind }) => [kind, db.get(kind)?.length])),
+    latest: () => Object.fromEntries(calls.import.map(kind => [kind, '2026-10-23T00:00:00Z'])),
+  });
   return calls;
 }
 
@@ -342,7 +346,7 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
     await page.goto('/csv');
     await expect(savedCount(page, kind)).toContainText('3件');
     await page.waitForLoadState('networkidle');
-    calls.list.length = 0;
+    expect(calls.list).toEqual([]);
     await openCsvDelete(page, kind);
     const dialog = page.getByRole('dialog');
     const confirm = dialog.getByRole('button', { name: /件を削除/ });
@@ -361,16 +365,60 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
 }
 
 test.describe('CSV 最新取得', () => {
+  test('5種類の保存直後は置換分だけ件数を出し、統計が届いたら種類ごとに総件数を反映する', async ({ page }) => {
+    await mockSession(page);
+    await mockExtension(page);
+    const calls = await mockSyncApis(page);
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    await page.route(/\/csv-kinds\/stats$/, async route => {
+      const saved = calls.import.length === SYNC_KINDS.length;
+      if (saved) await gate;
+      const kinds = SYNC_KINDS.map(({ kind }, i) => ({
+        kind, label: kind, count: saved ? i + 11 : 2,
+      })).reverse();
+      await route.fulfill(json({ kinds }));
+    });
+    await page.goto('/csv');
+    await expect(savedCount(page, 'dividend')).toContainText('2');
+    await page.getByTestId('csv-fetch-button').click();
+    await emitAllCsvs(page);
+    await expect.poll(() => calls.import.length).toBe(SYNC_KINDS.length);
+    for (const { kind } of SYNC_KINDS.slice(0, 2)) {
+      await expect(savedCount(page, kind)).toContainText('1');
+    }
+    for (const { kind } of SYNC_KINDS.slice(2)) {
+      await expect(savedCount(page, kind)).not.toContainText(/\d/);
+    }
+    release();
+    for (const [i, { kind }] of SYNC_KINDS.entries()) {
+      await expect(savedCount(page, kind)).toContainText(String(i + 11));
+    }
+  });
+
+  test('残高の全置換前に最新の統計を確認し、件数が取れなければ一覧も保存も呼ばない', async ({ page }) => {
+    await mockSession(page);
+    const calls = await mockSyncApis(page);
+    await mockCsvKindStats(page, { counts: () => ({ assetbalance: 1 }) });
+    await page.goto('/csv');
+    await expect(savedCount(page, 'assetbalance')).toContainText('1');
+    await page.route(/\/csv-kinds\/stats$/, route => route.fulfill(json({ kinds: [] })));
+    await csvRow(page, 'assetbalance').getByTestId('csv-file-input').setInputFiles({
+      name: 'balance.csv', mimeType: 'text/csv', buffer: Buffer.from(SYNC_KINDS[0].csv),
+    });
+    await expect.poll(() => calls.preview.length).toBe(1);
+    await expect(csvRow(page, 'assetbalance').getByTestId('csv-file-input')).toBeEnabled();
+    expect(calls.import).toEqual([]);
+    expect(calls.list).toEqual([]);
+  });
+
   test('CSV管理: 統計未取得なら全置換の残高だけ保存済み件数を表示する', async ({ page }) => {
     await mockSession(page);
     const calls = await mockSyncApis(page);
     await mockExtension(page);
 
-    // 一覧のストアを先に作っておく(取り込み後の再取得が未訪問ページを作らないことの確認用)
-    await page.goto('/receipts');
-    await expect(page.getByTestId('receipts-workspace')).toBeVisible();
-    await page.goto('/assetbalance');
-    await expect(page.getByTestId('assetbalance-workspace')).toBeVisible();
+    await page.route(/\/csv-kinds\/stats$/, route =>
+      calls.import.length === SYNC_KINDS.length ? route.fulfill(json({}, 400)) : route.fallback(),
+    );
 
     await page.goto('/csv');
     const button = page.getByTestId('csv-fetch-button');
@@ -407,7 +455,7 @@ test.describe('CSV 最新取得', () => {
     await expect(page.getByText(SECRET_MARK)).toHaveCount(0);
     await expect(button).toBeEnabled();
 
-    // 取り込んだ種類の一覧が再取得され、戻ったページの表に新しい行が出る
+    expect(calls.list).toEqual([]);
     await page.goto('/receipts');
     await expect(page.getByText('架空同期配当').first()).toBeVisible();
     await page.goto('/assetbalance');
@@ -600,13 +648,32 @@ test.describe('CSV 最新取得', () => {
     count = 2;
     release();
     await expect(savedCount(page, 'assetbalance')).toContainText('2');
-    await expect.poll(() => calls.list).toContain('assetbalance');
+    expect(calls.list).toEqual([]);
     await expect(file).toBeDisabled();
     await openCsvMenu(page, 'assetbalance');
     await expect(remove).toBeEnabled();
     await page.keyboard.press('Escape');
     await fetch.click();
     await expect(file).toBeEnabled();
+  });
+
+  test('保存中に資産管理へ戻ると、応答後は変更された国内株式だけ取り直す', async ({ page }) => {
+    await mockSession(page);
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const calls = await mockSyncApis(page, { heldImport: { kind: 'assetbalance', gate } });
+    await page.goto('/csv');
+    await csvRow(page, 'assetbalance').getByTestId('csv-file-input').setInputFiles({
+      name: 'balance.csv', mimeType: 'text/csv', buffer: Buffer.from(SYNC_KINDS[0].csv),
+    });
+    await expect.poll(() => calls.import).toEqual(['assetbalance']);
+    expect(calls.list).toEqual([]);
+    // 資産管理の予想分配金は取引明細と同じ API を商品指定で使う。
+    await page.route(/\/dividends\?.*product=/, route => route.fulfill(json(paginated([]))));
+    await page.getByRole('link', { name: '資産管理に戻る' }).click();
+    await expect.poll(() => calls.list.slice().sort()).toEqual(['assetbalance', 'fundbalance']);
+    release();
+    await expect(page.getByText('架空同期銘柄').first()).toBeVisible();
+    expect(calls.list.slice().sort()).toEqual(['assetbalance', 'assetbalance', 'fundbalance']);
   });
 
   test('取り込み中は同じ種類の削除だけを止め、開いていた確認画面でも確定できない', async ({ page }) => {
@@ -638,7 +705,7 @@ test.describe('CSV 最新取得', () => {
     await expect(remove).toBeEnabled();
   });
 
-  test('削除中は取り込みを止め、応答が失われても再送せず件数と一覧を取り直す', async ({ page }) => {
+  test('削除中は取り込みを止め、応答が失われても再送せず統計だけ取り直す', async ({ page }) => {
     await mockSession(page);
     await mockSyncApis(page, { assetSavedTotal: 1 });
     let deletes = 0;
@@ -668,7 +735,7 @@ test.describe('CSV 最新取得', () => {
     release();
     await expect(savedCount(page, 'assetbalance')).toContainText('0');
     expect(deletes).toBe(1);
-    await expect.poll(() => refreshed).toBe(true);
+    expect(refreshed).toBe(false);
     await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
     await expect(page.getByRole('dialog').getByRole('button', { name: /件を削除/ })).toBeDisabled();
     await expect(fetch).toBeEnabled();
@@ -676,7 +743,7 @@ test.describe('CSV 最新取得', () => {
   });
 
   for (const kind of ['assetbalance', 'dividend'] as const) {
-    test(kind + ' の保存結果が不明なら再送せず件数と一覧を取り直す', async ({ page }) => {
+    test(kind + ' の保存結果が不明なら再送せず統計だけ取り直す', async ({ page }) => {
       await mockSession(page);
       const calls = await mockSyncApis(page);
       const fixture = SYNC_KINDS.find((item) => item.kind === kind)!;
@@ -695,7 +762,7 @@ test.describe('CSV 最新取得', () => {
       await expect(csvRow(page, kind).getByTestId('status-detail')).toBeVisible();
       expect(writes).toBe(1);
       await expect(savedCount(page, kind)).toContainText('2');
-      await expect.poll(() => calls.list).toContain(kind);
+      expect(calls.list).toEqual([]);
     });
   }
 

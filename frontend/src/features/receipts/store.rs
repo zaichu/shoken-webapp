@@ -1,21 +1,15 @@
-mod csv;
-
 #[cfg(test)]
 use super::ReceiptRow;
 use super::{ReceiptTabData, ReceiptsTab, TabState};
 use crate::api::ApiError;
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder};
 use crate::session::{Generation, SessionStore};
-use crate::support::csv_flow::CsvTabState;
 use leptos::prelude::*;
 use std::collections::{HashMap, HashSet};
 
-// 一覧・CSV・裏再取得の状態は同じ世代×タブのキーで管理するため1エントリにまとめる。
-// list が None のエントリは CSV 操作だけが先行した未取得タブ
 #[derive(Default)]
 pub(crate) struct TabCacheEntry {
     pub(crate) list: Option<TabState>,
-    pub(crate) csv: CsvTabState,
     // 裏再取得の失敗は表示済みの一覧とは別に持ち、行を消さない
     pub(crate) refresh_error: Option<String>,
     // 裏再取得の遅れ応答が全件削除の結果を上書きしないための世代内リビジョン
@@ -184,6 +178,19 @@ impl ReceiptsStore {
         Some(self.session.generation.get_untracked())
     }
 
+    pub(crate) fn invalidate(&self, tab: ReceiptsTab) {
+        let Some(generation) = self.current_generation() else {
+            return;
+        };
+        self.tabs.update(|map| {
+            if let Some(entry) = map.get_mut(&(generation, tab)) {
+                entry.fetch_rev += 1;
+                entry.refresh_error = None;
+                entry.list = None;
+            }
+        });
+    }
+
     pub fn reload(&self, tab: ReceiptsTab) {
         let Some(generation) = self.current_generation() else {
             return;
@@ -264,18 +271,40 @@ pub fn use_receipts_data(
     initial_tab: RwSignal<ReceiptsTab>,
 ) -> ReceiptsStore {
     #[cfg(test)]
-    {
-        // テストでは呼び出しごとに新しいストアを返して session ごとの独立性を保つ
-        build_receipts_store(session, initial_tab)
-    }
+    let store = self::build_receipts_store(session, initial_tab);
     #[cfg(not(test))]
-    {
-        // ページ遷移でビューを作り直しても取得済みデータを失わないよう、App コンテキストのスロットに保持する
+    let store = {
         let states = use_context::<crate::app::PageStates>().unwrap_or_default();
         crate::app::page_state(states.receipts, || {
-            build_receipts_store(session, initial_tab)
+            self::build_receipts_store(session, initial_tab)
         })
-    }
+    };
+    Effect::new(move |_| {
+        let user = session.user.get();
+        let active = store.active_tab.get();
+        if user.is_none() {
+            return;
+        }
+        let generation = session.generation.get();
+        store.ensure(active);
+        if self::tab_settled(&store, generation, active) {
+            let mut background: Vec<ReceiptsTab> = ReceiptsTab::ALL
+                .iter()
+                .copied()
+                .filter(|tab| *tab != active)
+                .collect();
+            background.sort_by_key(|tab| {
+                !store
+                    .visited
+                    .with_untracked(|visited| visited.contains(tab))
+            });
+            for tab in background {
+                store.ensure(tab);
+            }
+        }
+    });
+
+    store
 }
 
 fn build_receipts_store(
@@ -341,31 +370,6 @@ fn build_receipts_store(
         }
         if active_tab.get_untracked() != tab {
             store.select_tab(tab);
-        }
-    });
-
-    Effect::new(move |_| {
-        let user = session.user.get();
-        let active = active_tab.get();
-        if user.is_none() {
-            return;
-        }
-        let generation = session.generation.get();
-        store.ensure(active);
-        if tab_settled(&store, generation, active) {
-            let mut background: Vec<ReceiptsTab> = ReceiptsTab::ALL
-                .iter()
-                .copied()
-                .filter(|tab| *tab != active)
-                .collect();
-            background.sort_by_key(|tab| {
-                !store
-                    .visited
-                    .with_untracked(|visited| visited.contains(tab))
-            });
-            for tab in background {
-                store.ensure(tab);
-            }
         }
     });
 

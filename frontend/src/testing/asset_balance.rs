@@ -1,11 +1,7 @@
 use crate::api::dto::{
     AssetBalance, AssetBalanceListResponse, AssetBalanceSummary, FundBalance, SessionUser,
 };
-use crate::features::asset_balance::{AssetBalanceCsvStore, BalanceSlot, DataOps, FundSlot};
-use crate::features::dividend_per_share::DividendMaps;
-use crate::session::SessionStore;
 use crate::support::pagination;
-use leptos::prelude::*;
 use rust_decimal::Decimal;
 
 pub(crate) fn user(id: &str) -> SessionUser {
@@ -79,20 +75,6 @@ pub(crate) fn balance_page(
         }),
         facets: None,
     }
-}
-
-pub(crate) fn csv_store(
-    session: &SessionStore,
-    balances: RwSignal<BalanceSlot>,
-    dividends: RwSignal<DividendMaps>,
-) -> AssetBalanceCsvStore {
-    AssetBalanceCsvStore::new(
-        *session,
-        balances,
-        RwSignal::<FundSlot>::new(None),
-        dividends,
-        RwSignal::new(DataOps::default()),
-    )
 }
 
 #[cfg(test)]

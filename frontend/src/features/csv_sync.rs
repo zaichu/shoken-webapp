@@ -9,12 +9,16 @@ mod view;
 pub(crate) use import::with_csv_extension;
 pub(crate) use view::CsvSyncBody;
 
+use crate::api::dto::{CsvKindStatsResponse, CsvUploadResponse};
 use crate::csv_input;
 use crate::features::asset_balance;
 use crate::features::receipts::{self, ReceiptsTab};
+use crate::support::csv_flow;
 use crate::support::csv_flow::CsvChunking;
+use crate::ui::csv_page::CsvKindRowData;
 use crate::ui::labels;
 use leptos::prelude::*;
+use shared::csv_kind_stats::CsvKindStat;
 
 pub(crate) use shared::csv_kind_stats::CsvKind;
 
@@ -27,7 +31,7 @@ struct CsvKindDef {
     format: &'static str,
     preview_path: &'static str,
     import_path: &'static str,
-    count_path: Option<&'static str>,
+    list_path: &'static str,
     chunking: CsvChunking,
     replace: bool,
     receipts_tab: Option<ReceiptsTab>,
@@ -46,7 +50,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         format: labels::CSV_FORMAT_ASSET_BALANCE,
         preview_path: asset_balance::PREVIEW_PATH,
         import_path: asset_balance::IMPORT_PATH,
-        count_path: Some(asset_balance::LIST_PATH),
+        list_path: asset_balance::LIST_PATH,
         chunking: asset_balance::CSV_CHUNKING,
         replace: true,
         receipts_tab: None,
@@ -63,7 +67,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         format: labels::CSV_FORMAT_FUND_BALANCE,
         preview_path: asset_balance::FUND_PREVIEW_PATH,
         import_path: asset_balance::FUND_IMPORT_PATH,
-        count_path: Some(asset_balance::FUND_LIST_PATH),
+        list_path: asset_balance::FUND_LIST_PATH,
         chunking: asset_balance::FUND_CSV_CHUNKING,
         replace: true,
         receipts_tab: None,
@@ -80,7 +84,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         format: labels::CSV_FORMAT_DIVIDEND,
         preview_path: ReceiptsTab::Dividend.preview_path(),
         import_path: ReceiptsTab::Dividend.import_path(),
-        count_path: None,
+        list_path: ReceiptsTab::Dividend.list_path(),
         chunking: receipts::chunking_for(ReceiptsTab::Dividend),
         replace: false,
         receipts_tab: Some(ReceiptsTab::Dividend),
@@ -97,7 +101,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         format: labels::CSV_FORMAT_DOMESTIC_STOCK,
         preview_path: ReceiptsTab::DomesticStock.preview_path(),
         import_path: ReceiptsTab::DomesticStock.import_path(),
-        count_path: None,
+        list_path: ReceiptsTab::DomesticStock.list_path(),
         chunking: receipts::chunking_for(ReceiptsTab::DomesticStock),
         replace: false,
         receipts_tab: Some(ReceiptsTab::DomesticStock),
@@ -114,7 +118,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
         format: labels::CSV_FORMAT_MUTUAL_FUND,
         preview_path: ReceiptsTab::MutualFund.preview_path(),
         import_path: ReceiptsTab::MutualFund.import_path(),
-        count_path: None,
+        list_path: ReceiptsTab::MutualFund.list_path(),
         chunking: receipts::chunking_for(ReceiptsTab::MutualFund),
         replace: false,
         receipts_tab: Some(ReceiptsTab::MutualFund),
@@ -123,6 +127,10 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
 
 const fn def(kind: CsvKind) -> CsvKindDef {
     CSV_KIND_TABLE[kind.index()]
+}
+
+pub(crate) fn kind_stat(stats: &CsvKindStatsResponse, kind: CsvKind) -> Option<&CsvKindStat> {
+    stats.kinds.iter().find(|stat| stat.kind == kind.key())
 }
 
 pub(crate) trait CsvKindExt {
@@ -199,8 +207,9 @@ impl SkipReason {
 }
 
 /// 進行表示用の種類ごとの状態
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum KindStatus {
+    #[default]
     Waiting,
     Fetching,
     Done {
@@ -210,13 +219,8 @@ pub(crate) enum KindStatus {
     Saving,
     /// 件数激減の確認を出して回答を待っている
     Confirming,
-    Imported {
-        result: crate::api::dto::CsvUploadResponse,
-        fetched_at: String,
-    },
     PartialFailure {
         errors: Vec<shared::csv_import::CsvRowError>,
-        inserted: Option<usize>,
     },
     Skipped {
         reason: SkipReason,
@@ -236,15 +240,6 @@ pub(crate) struct PlungeConfirm {
     pub(crate) saved_rows: usize,
 }
 
-/// 取り込み段の画面状態
-#[derive(Clone, Default)]
-pub(crate) struct ImportProgress {
-    /// 激減の確認待ち。回答で消える
-    pub(crate) confirm: Option<PlungeConfirm>,
-    /// 今回の実行で取り込めた種類。確認待ちで再開を分けても取りこぼさないよう溜める
-    pub(crate) imported: Vec<CsvKind>,
-}
-
 /// 実行が終わったときに出す案内
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SyncNotice {
@@ -256,7 +251,14 @@ pub(crate) enum SyncNotice {
     Error(String),
 }
 
-/// 進行・結果の画面状態。受け取った CSV 本文は表示に不要なので store が別に持つ
+#[derive(Clone, Debug, Default, PartialEq)]
+struct KindState {
+    count: Option<i64>,
+    latest_imported_at: Option<String>,
+    status: KindStatus,
+    delete: csv_flow::CsvSlot,
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct SyncState {
     pub(crate) running: bool,
@@ -264,46 +266,60 @@ pub(crate) struct SyncState {
     pub(crate) login_wait: bool,
     pub(crate) finished: bool,
     pub(crate) notice: Option<SyncNotice>,
-    pub(crate) kinds: Vec<(CsvKind, KindStatus)>,
+    kinds: [KindState; CsvKind::ALL.len()],
     pub(crate) failures: Vec<FetchFailure>,
-    pub(crate) import: ImportProgress,
+    pub(crate) confirm: Option<PlungeConfirm>,
+    stats_revision: u64,
 }
 
 impl SyncState {
-    fn initial() -> Self {
-        Self {
-            running: true,
-            kinds: CsvKind::ALL
-                .into_iter()
-                .map(|kind| (kind, KindStatus::Waiting))
-                .collect(),
-            ..Self::default()
+    fn reset_run(&mut self) {
+        for row in &mut self.kinds {
+            row.status = KindStatus::Waiting;
         }
+        self.login_wait = false;
+        self.notice = None;
+        self.failures.clear();
+        self.confirm = None;
     }
 
     fn set_kind(&mut self, kind: CsvKind, status: KindStatus) {
-        // 実行前(未初期化)の状態へ来た応答は進行表示を持たないので無視する
-        if let Some(slot) = self.kinds.get_mut(kind.index()) {
-            *slot = (kind, status);
+        self.kinds[kind.index()].status = status;
+    }
+
+    fn prepare_file_import(&mut self) {
+        self.running = true;
+        self.finished = false;
+        if self.notice == Some(SyncNotice::Cancelled) {
+            self.notice = None;
         }
     }
 
-    /// ファイル取り込み開始時の準備。最新取得を一度も実行していないと
-    /// kinds が空で set_kind が捨てられるため、必要なら Waiting で埋める。
-    /// 実行中もここで立てて、別行の取り込みや最新取得の同時開始を抑える
-    fn prepare_file_import(&mut self) {
-        if self.kinds.is_empty() {
-            self.kinds = CsvKind::ALL
-                .into_iter()
-                .map(|kind| (kind, KindStatus::Waiting))
-                .collect();
+    fn record_import(&mut self, kind: CsvKind, result: CsvUploadResponse, fetched_at: String) {
+        self.stats_revision += 1;
+        let row = &mut self.kinds[kind.index()];
+        if self::def(kind).replace {
+            row.count = Some(i64::try_from(result.inserted).unwrap_or(i64::MAX));
+        } else if result.inserted > 0 {
+            // 追加件数から保存済みの総件数は分からない。
+            row.count = None;
         }
-        self.running = true;
-        self.finished = false;
-        self.import.imported.clear();
-        // 中止の案内は最新取得の開始でしか下りないため、行からの取り込みでも下ろす
-        if self.notice == Some(SyncNotice::Cancelled) {
-            self.notice = None;
+        row.latest_imported_at = result.errors.is_empty().then_some(fetched_at);
+        row.status = if result.errors.is_empty() {
+            KindStatus::Waiting
+        } else {
+            KindStatus::PartialFailure {
+                errors: result.errors,
+            }
+        };
+    }
+
+    fn apply_stats(&mut self, stats: &CsvKindStatsResponse) {
+        for kind in CsvKind::ALL {
+            let stat = self::kind_stat(stats, kind);
+            let row = &mut self.kinds[kind.index()];
+            row.count = stat.map(|stat| stat.count);
+            row.latest_imported_at = stat.and_then(|stat| stat.latest_imported_at.clone());
         }
     }
 
@@ -397,7 +413,6 @@ pub(crate) struct CsvSyncStore {
     /// 件数激減の確認待ち。回答で残りの取り込みを再開する
     pending: RwSignal<Option<import::PendingImport>, LocalStorage>,
     cancelled_imports: RwSignal<Vec<(u64, crate::session::Generation, CsvKind)>, LocalStorage>,
-    /// 取り込み後の一覧再取得に使うページ状態とセッション世代
     pages: crate::app::PageStates,
     session: crate::session::SessionStore,
 }
@@ -447,17 +462,25 @@ impl CsvSyncStore {
     }
 
     pub(crate) fn csv_meta(&self, kind: CsvKind) -> crate::support::csv_flow::CsvTabState {
-        if let Some(tab) = kind.receipts_tab() {
-            return self.pages.receipts.with(|page| {
-                page.as_ref()
-                    .map_or_default(|(_, store)| store.csv_meta(tab))
-            });
-        }
-        self.pages.asset_balance.with(|page| {
-            page.as_ref().map_or_default(|(_, state)| match kind {
-                CsvKind::AssetBalance => state.csv.csv_meta(),
-                _ => state.csv.fund_csv_meta(),
-            })
+        let generation = self.session.generation.get();
+        self.state
+            .with(|state| csv_flow::csv_meta(&state.kinds[kind.index()].delete, generation))
+    }
+
+    pub(crate) fn rows(&self) -> Vec<CsvKindRowData> {
+        self.state.with(|state| {
+            CsvKind::ALL
+                .into_iter()
+                .map(|kind| {
+                    let row = &state.kinds[kind.index()];
+                    CsvKindRowData {
+                        kind,
+                        count: row.count,
+                        latest_imported_at: row.latest_imported_at.clone(),
+                        sync_status: Some(row.status.clone()),
+                    }
+                })
+                .collect()
         })
     }
 
@@ -523,40 +546,38 @@ impl CsvSyncStore {
 
     fn prepare_fetch(&self, kinds: &[CsvKind]) {
         self.epoch.update(|epoch| *epoch += 1);
-        self.state.set(SyncState {
-            targets: kinds.to_vec(),
-            ..SyncState::initial()
+        self.state.update(|state| {
+            state.reset_run();
+            state.targets = kinds.to_vec();
+            state.running = true;
+            state.finished = false;
         });
         self.pending.set(None);
     }
 
     /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。
     /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す。
-    /// すでに保存された種類の一覧も取り直す(資産管理・取引明細が古いまま残らないように)
     pub(crate) fn cancel(&self) {
         if !self.running() {
             return;
         }
         let epoch = self.epoch.get_untracked();
         let generation = self.session.generation.get_untracked();
-        let imported = self.state.with_untracked(|state| {
-            for (kind, status) in &state.kinds {
-                if matches!(status, KindStatus::Saving) {
-                    self.cancelled_imports
-                        .update(|pending| pending.push((epoch, generation, *kind)));
-                }
-            }
-            state.import.imported.clone()
-        });
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);
         self.pending.set(None);
-        self.state.set(SyncState {
-            notice: Some(SyncNotice::Cancelled),
-            finished: true,
-            ..SyncState::default()
+        self.state.update(|state| {
+            for kind in CsvKind::ALL {
+                if matches!(state.kinds[kind.index()].status, KindStatus::Saving) {
+                    self.cancelled_imports
+                        .update(|pending| pending.push((epoch, generation, kind)));
+                }
+            }
+            state.reset_run();
+            state.running = false;
+            state.finished = true;
+            state.notice = Some(SyncNotice::Cancelled);
         });
-        self.refresh_lists(&imported);
     }
 
     fn import_finished_after_cancel(
@@ -575,7 +596,7 @@ impl CsvSyncStore {
         if pending != Some(true) || !self.session.is_current(generation) {
             return false;
         }
-        self.refresh_lists(&[kind]);
+        self.invalidate_saved(kind);
         true
     }
 
@@ -598,23 +619,12 @@ impl CsvSyncStore {
         self.state.update(|state| state.set_kind(kind, status));
     }
 
-    pub(crate) fn epoch(&self) -> u64 {
-        self.epoch.get_untracked()
+    pub(crate) fn stats_revision(&self) -> u64 {
+        self.state.with_untracked(|state| state.stats_revision)
     }
 
-    pub(crate) fn settle_imported_with_stats(&self, epoch: u64) {
-        if self.epoch() != epoch || self.state.with_untracked(|state| state.running) {
-            return;
-        }
-        self.state.update(|state| {
-            for (_, status) in &mut state.kinds {
-                match status {
-                    KindStatus::Imported { .. } => *status = KindStatus::Waiting,
-                    KindStatus::PartialFailure { inserted, .. } => *inserted = None,
-                    _ => {}
-                }
-            }
-        });
+    pub(crate) fn apply_stats(&self, stats: &CsvKindStatsResponse) {
+        self.state.update(|state| state.apply_stats(stats));
     }
 
     /// この実行とセッションがまだ有効か。リセット・次の実行・ユーザー切替のあとに
@@ -637,7 +647,7 @@ impl CsvSyncStore {
         };
         self.pending.set(Some(pending));
         self.state.update(|state| {
-            state.import.confirm = Some(confirm);
+            state.confirm = Some(confirm);
             state.set_kind(kind, KindStatus::Confirming);
         });
     }
@@ -660,7 +670,7 @@ impl CsvSyncStore {
         if !self.alive(pending.epoch, pending.generation) {
             return;
         }
-        self.state.update(|state| state.import.confirm = None);
+        self.state.update(|state| state.confirm = None);
         let store = *self;
         let epoch = pending.epoch;
         let generation = pending.generation;
@@ -684,35 +694,35 @@ impl CsvSyncStore {
         }
     }
 
-    /// 全種類の処理が終わった。取り込めた種類の一覧を再取得し、実行中を解除する
     fn finish_import(&self) {
-        let imported = self.state.with(|state| state.import.imported.clone());
-        self.refresh_lists(&imported);
         self.state.update(|state| {
             state.running = false;
-            // ファイル取り込みの完了でも統計を取り直す(最新取得は Result イベントで立つ)
             state.finished = true;
         });
     }
 
-    /// 取り込めた種類の一覧を取り直す。ページ未訪問のスロットは未生成なので何もしない
-    fn refresh_lists(&self, imported: &[CsvKind]) {
-        for kind in imported {
-            if let (Some(tab), Some((_, store))) = (
-                import::receipts_tab_of(*kind),
-                self.pages.receipts.get_untracked(),
-            ) {
-                store.reload(tab);
+    fn invalidate_list(&self, kind: CsvKind) {
+        if let Some(tab) = kind.receipts_tab() {
+            if let Some((_, store)) = self.pages.receipts.get_untracked() {
+                store.invalidate(tab);
+            }
+        } else if let Some((_, state)) = self.pages.asset_balance.get_untracked() {
+            if kind == CsvKind::AssetBalance {
+                state.invalidate_stocks();
+            } else {
+                state.invalidate_funds();
             }
         }
-        if let Some((_, state)) = self.pages.asset_balance.get_untracked() {
-            if imported.contains(&CsvKind::AssetBalance) {
-                state.load_stocks(self.session);
-            }
-            if imported.contains(&CsvKind::FundBalance) {
-                state.load_funds(self.session);
-            }
-        }
+    }
+
+    fn invalidate_saved(&self, kind: CsvKind) {
+        self.state.update(|state| {
+            state.stats_revision += 1;
+            let row = &mut state.kinds[kind.index()];
+            row.count = None;
+            row.latest_imported_at = None;
+        });
+        self.invalidate_list(kind);
     }
 
     fn apply(&self, event: port::Event) {

@@ -828,3 +828,42 @@ fn fund_band_pending_replaces_title_notes() {
     };
     assert!(super::summary::fund_has_pending(&resolved));
 }
+
+#[test]
+fn invalidating_one_balance_keeps_the_other_and_expires_late_responses() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        let state = super::use_asset_balance_state(session);
+        let generation = session.generation.get_untracked();
+        state.balances.set(Some((generation, Err(String::new()))));
+        state.funds.set(Some((generation, Err(String::new()))));
+        state.dividends.update(|maps| {
+            maps.per_share.insert("9904".to_string(), 50.0);
+        });
+        state.data_ops.update(|ops| {
+            ops.begin_fetch(BalanceKind::Stock);
+            ops.begin_fetch(BalanceKind::Fund);
+            ops.next_poll_rev();
+        });
+        let before = state.data_ops.get_untracked();
+        state.invalidate_stocks();
+        assert!(state.balances.get_untracked().is_none());
+        assert!(state.dividends.get_untracked().per_share.is_empty());
+        assert!(state.funds.get_untracked().is_some());
+        state.data_ops.with_untracked(|ops| {
+            assert!(!ops.is_current(BalanceKind::Stock, before.list_rev));
+            assert!(!ops.is_current_poll(before.poll_rev));
+            assert!(ops.is_current(BalanceKind::Fund, before.fund_list_rev));
+        });
+        state.balances.set(Some((generation, Err(String::new()))));
+        state.invalidate_funds();
+        assert!(state.balances.get_untracked().is_some());
+        assert!(state.funds.get_untracked().is_none());
+        assert!(
+            !state
+                .data_ops
+                .with_untracked(|ops| ops.is_current(BalanceKind::Fund, before.fund_list_rev))
+        );
+    });
+}
