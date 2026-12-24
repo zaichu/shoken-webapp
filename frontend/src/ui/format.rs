@@ -13,7 +13,7 @@
 //! `format_price` で出す(整数のみの列は0桁、最大2桁)。
 
 use crate::ui::labels;
-use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::prelude::{FromPrimitive, ToPrimitive};
 use rust_decimal::{Decimal, RoundingStrategy};
 use shared::format::{
     format_currency as format_currency_decimal, format_currency_with_options,
@@ -82,11 +82,9 @@ pub fn format_number_value(value: f64) -> String {
     }
 }
 
-/// f64 を Decimal に載せる。載らない値は None
+/// f64 を Decimal に載せる。掛け算や合計で付いた誤差(16桁目以降)は落とす。載らない値は None
 pub fn f64_to_decimal(value: f64) -> Option<Decimal> {
-    Decimal::from_str_exact(&value.to_string())
-        .ok()
-        .map(|value| value.normalize())
+    Decimal::from_f64(value).map(|value| value.normalize())
 }
 
 // Decimal に収まらない合計でも、f64 のまま同じ書式で出す

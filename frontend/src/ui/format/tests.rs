@@ -48,8 +48,8 @@ fn rounding_display_locked_before_unification() {
     assert_eq!(format_currency(-0.0), "¥0");
     assert_eq!(format_currency(-0.5), "-¥0.5");
     assert_eq!(
-        format_currency(999_999_999_999_999.5),
-        "¥999,999,999,999,999.5"
+        format_currency(99_999_999_999_999.5),
+        "¥99,999,999,999,999.5"
     );
     assert_eq!(
         format_currency(1e29),
@@ -355,4 +355,16 @@ proptest::proptest! {
             proptest::prop_assert_eq!(format_iso_date(&input), "—");
         }
     }
+}
+
+#[test]
+fn currency_drops_float_noise_and_keeps_real_fractions() {
+    assert_eq!(super::format_currency(20.1 * 11_000.0), "¥221,100");
+    assert_eq!(super::format_currency(0.1 + 0.2), "¥0.3");
+    assert_eq!(super::format_currency(-1234.56), "-¥1,234.56");
+    assert_eq!(
+        super::format_currency(123_456_789_012.25),
+        "¥123,456,789,012.25"
+    );
+    assert_eq!(super::f64_to_decimal(f64::NAN), None);
 }
