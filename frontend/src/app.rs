@@ -311,8 +311,8 @@ fn browser_history() -> Option<web_sys::History> {
     web_sys::window()?.history().ok()
 }
 
-/// 戻った画面の取得を待つ描画の回数(60Hz で約40秒。時間切れ後の再試行まで含む)
-const RESTORE_FRAMES: u32 = 2400;
+/// 戻った画面の取得を待つ時間。時間切れ(10秒)後の再試行まで含む
+const RESTORE_WAIT_MS: f64 = 30_000.0;
 
 /// 履歴の1件に残す情報
 #[derive(Default)]
@@ -371,7 +371,7 @@ pub(crate) fn back_origin() -> Option<(String, &'static str)> {
 }
 
 // 一覧は取得が終わるまで短いため、本文の高さが変わるたびに、届くまで試す
-fn restore_scroll(path: CurrentPath, url: String, target: i32, height: i32, frames: u32) {
+fn restore_scroll(path: CurrentPath, url: String, target: i32, height: i32, deadline: f64) {
     request_animation_frame(move || {
         let Some(main) = self::main_content() else {
             return;
@@ -386,8 +386,8 @@ fn restore_scroll(path: CurrentPath, url: String, target: i32, height: i32, fram
                 return;
             }
         }
-        if frames > 0 {
-            self::restore_scroll(path, url, target, next_height, frames - 1);
+        if js_sys::Date::now() < deadline {
+            self::restore_scroll(path, url, target, next_height, deadline);
         }
     });
 }
@@ -492,7 +492,7 @@ fn follow_browser_history(path: CurrentPath) {
         }
         let scroll = HistoryEntry::current().scroll;
         if scroll > 0 {
-            self::restore_scroll(path, next, scroll, 0, RESTORE_FRAMES);
+            self::restore_scroll(path, next, scroll, 0, js_sys::Date::now() + RESTORE_WAIT_MS);
         }
     });
     on_cleanup(move || drop(handle));
