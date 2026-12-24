@@ -351,24 +351,19 @@ mod tests {
         );
         let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
         assert_eq!(
-            (
-                preview.total_rows,
-                preview.valid_rows,
-                preview.rows.len(),
-                preview.errors.is_empty(),
-                matches!(MutualfundDomain::preview_csv(b""), Err(ApiError::Csv(_)))
-            ),
-            (1, 1, 1, true, true)
+            preview.rows[0].realized_profit_and_loss_after_tax,
+            rust_decimal_macros::dec!(478110)
         );
+        assert!(matches!(
+            MutualfundDomain::preview_csv(b""),
+            Err(ApiError::Csv(_))
+        ));
         let csv = format!(
             "{}\n\"2022/10/28\",\"2022/11/2\",\"架空インデックス\",\"\",\"特定\",\"解約\",\"1000\",\"1\",\"12000\",\"12000000\",\"10000\",\"600000\"",
             shared::csv_columns::MUTUALFUND_HEADER
         );
         let preview = MutualfundDomain::preview_csv(csv.as_bytes()).unwrap();
-        assert_eq!(
-            (preview.valid_rows, preview.rows[0].dividends.is_none()),
-            (1, true)
-        );
+        assert!(preview.rows[0].dividends.is_none());
     }
 
     #[test]

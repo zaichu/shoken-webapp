@@ -349,22 +349,9 @@ mod tests {
 
     #[test]
     fn test_bulk_entries_match_columns() {
-        let item = CreateFundBalanceRequest {
-            fund_name: "架空米国高配当ファンド".to_string(),
-            account: "特定".parse().unwrap(),
-            dividends_course: Some("受取型".to_string()),
-            shares: rust_decimal_macros::dec!(820000),
-            average_purchase_price: rust_decimal_macros::dec!(10487.80),
-            total_purchase_amount: rust_decimal_macros::dec!(860000),
-            base_price: rust_decimal_macros::dec!(11050),
-            base_price_day_change: Some(rust_decimal_macros::dec!(35)),
-            base_price_month_change: Some(rust_decimal_macros::dec!(210)),
-            market_value: rust_decimal_macros::dec!(906100),
-            profit_loss: rust_decimal_macros::dec!(46100),
-            profit_loss_rate: Some(rust_decimal_macros::dec!(5.36)),
-            total_return: Some(rust_decimal_macros::dec!(58300)),
-        };
-        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
+        let (items, errors) = self::transform(&[ROW_A]);
+        assert_eq!(errors, [] as [CsvRowError; 0]);
+        let entries = super::bulk_entries(&items, UserId::default());
         bulk::assert_entries_match_names_and_types(
             &entries,
             &[

@@ -1728,4 +1728,8 @@ async fn fund_balance_import_uses_expected_nav_date() {
     .await
     .expect("price_as_of");
     assert!(matches);
+    let row = common::view_fund_row(&pool, user_id).await;
+    assert_eq!(row.total_purchase_amount, dec!(100000));
+    assert_eq!(row.market_value, dec!(105000));
+    assert_eq!(row.profit_loss, dec!(5000));
 }
