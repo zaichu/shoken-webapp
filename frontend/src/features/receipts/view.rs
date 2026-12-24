@@ -13,7 +13,7 @@ pub use table::ReceiptTable;
 pub use tabs::{ReceiptsTabNav, TabPanel};
 
 use crate::features::receipts;
-use crate::features::receipts::{ReceiptsTab, TabState};
+use crate::features::receipts::ReceiptsTab;
 use crate::session;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
@@ -55,9 +55,8 @@ pub fn ReceiptsPage() -> impl IntoView {
             tab.sync_tab_url();
         }),
     );
-    let tabs_loading = Memo::new(move |_| {
-        store.auth_loading() || matches!(store.tab_state(active_tab.get()), TabState::Loading)
-    });
+    let tabs_loading =
+        Memo::new(move |_| store.auth_loading() || store.is_loading(active_tab.get()));
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {

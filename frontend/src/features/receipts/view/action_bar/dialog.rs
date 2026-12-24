@@ -1,9 +1,10 @@
 use super::condition::search_category_memos;
+use super::period::PeriodDraftContent;
 use super::search_row::{ConditionTags, ReceiptSearchCount};
-use crate::features::receipts::filter::{DateSegment, ReceiptSearch, ReceiptSortOrder, SearchKey};
+use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
-use crate::ui::dialog::{DialogField, DialogStack};
+use crate::ui::dialog::{DialogField, DialogFieldGroup, DialogStack};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
@@ -34,42 +35,14 @@ fn DialogConditionSection(
     accounts: Memo<Vec<SearchOption>>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let period_value = Memo::new(move |_| {
-        let date = draft.with(|s| {
-            if s.date_all {
-                String::new()
-            } else {
-                s.selected_queries.date.clone()
-            }
-        });
-        if date.is_empty() {
-            return String::new();
-        }
-        let is_year = years.get().into_iter().any(|item| item.value == date);
-        if is_year { date } else { String::new() }
-    });
     let account_value = Memo::new(move |_| draft.with(|s| s.selected_queries.accounts.clone()));
     let product_value = Memo::new(move |_| draft.with(|s| s.selected_queries.products.clone()));
     view! {
         <section aria-label=labels::CONDITION>
             <p class="search-dialog-section-title">{labels::CONDITION}</p>
-            <SearchDialogSelectField
-                label=labels::PERIOD
-                testid="receipts-dialog-period"
-                value=period_value
-                options=years
-                on_select=move |next: String| {
-                    draft.update(|s| {
-                        if next.is_empty() {
-                            s.clear_key(SearchKey::Date, has_years());
-                        } else {
-                            s.date_segment = DateSegment::Year;
-                            s.date_all = false;
-                            s.select_year(next);
-                        }
-                    });
-                }
-            />
+            <DialogFieldGroup label=labels::PERIOD testid="receipts-dialog-period">
+                <PeriodDraftContent draft=draft years=years has_years=has_years />
+            </DialogFieldGroup>
             {move || {
                 (!accounts.get().is_empty())
                     .then(|| {

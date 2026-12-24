@@ -241,7 +241,7 @@ fn RangePicker(search: RwSignal<ReceiptSearch>) -> impl IntoView {
                     });
                 }
             />
-            <span class="text-text-muted">{labels::RANGE_SEPARATOR}</span>
+            <span class="text-text-muted max-sm:hidden">{labels::RANGE_SEPARATOR}</span>
             <PeriodRangeField
                 label=labels::END_DATE
                 value=range_end

@@ -64,15 +64,7 @@ pub fn ReceiptsTabButton(
                 }
             }
         >
-            {move || {
-                let total = match counted.tab_state(tab) {
-                    crate::features::receipts::TabState::Ready(data) => {
-                        Some(data.total.unwrap_or(data.rows.len()))
-                    }
-                    _ => None,
-                };
-                tab.tab_label(total)
-            }}
+            {move || tab.tab_label(counted.count(tab))}
         </TabButton>
     }
 }

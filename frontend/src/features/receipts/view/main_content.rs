@@ -306,6 +306,9 @@ fn ReceiptsList(
                                     all_rows=all_rows
                                     query=query
                                     sort_order=sort_order
+                                    on_sort=Callback::new(move |()| {
+                                        store.sort_order.set(sort_order.reversed());
+                                    })
                                 />
                             }.into_any()
                         }

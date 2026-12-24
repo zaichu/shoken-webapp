@@ -129,6 +129,21 @@ pub fn DialogField(label: &'static str, children: Children) -> impl IntoView {
     }
 }
 
+/// 複数の操作で1項目になるときの見出し。`DialogField` と同じ段にする
+#[component]
+pub fn DialogFieldGroup(
+    label: &'static str,
+    testid: &'static str,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <div class="search-dialog-field" role="group" aria-label=label data-testid=testid>
+            <p class="mb-1 text-label font-bold text-text-deep">{label}</p>
+            {children()}
+        </div>
+    }
+}
+
 #[component]
 #[expect(
     clippy::needless_pass_by_value,

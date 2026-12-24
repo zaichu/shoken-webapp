@@ -57,12 +57,22 @@ impl ReceiptsStore {
         })
     }
 
-    #[cfg(test)]
-    pub fn count(&self, tab: ReceiptsTab) -> usize {
+    /// 保存済みの件数。未取得・失敗は0件と区別して `None` にする
+    pub fn count(&self, tab: ReceiptsTab) -> Option<usize> {
         let generation = self.session.generation.get();
         self.tabs.with(|map| match tab_list(map, generation, tab) {
-            Some(TabState::Ready(data)) => data.total.unwrap_or(data.rows.len()),
-            _ => 0,
+            Some(TabState::Ready(data)) => Some(data.total.unwrap_or(data.rows.len())),
+            _ => None,
+        })
+    }
+
+    pub fn is_loading(&self, tab: ReceiptsTab) -> bool {
+        let generation = self.session.generation.get();
+        self.tabs.with(|map| {
+            matches!(
+                tab_list(map, generation, tab),
+                None | Some(TabState::Loading)
+            )
         })
     }
 

@@ -29,7 +29,6 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
         AmountKind::Plain
     };
     let row_name = name.clone();
-    let sheet_title = name.clone();
     let short_date = format::format_short_date(&date.replace('/', "-"));
     let sheet_open = RwSignal::new(false);
     let account_for_meta = account.clone();
@@ -39,16 +38,9 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
         name,
         code,
         date,
-        account: account_for_meta.clone(),
+        account,
         details,
     };
-
-    let dialog_open = sheet_open;
-    let dialog_card = sheet_card.clone();
-    let (dialog_left, dialog_right) = data::receipt_detail_cells(tab, &dialog_card);
-    let dialog_name = sheet_title.clone();
-    let dialog_code = code_for_meta.clone();
-    let dialog_account = account_for_meta.clone();
 
     view! {
         <li class="list-row-item" data-testid="receipt-card">
@@ -83,16 +75,21 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                     <AccountBadge label=account_for_meta.clone() />
                 }
             />
-            <Show when=move || dialog_open.get()>
-                <DetailDialog
-                    name=dialog_name.clone()
-                    code=dialog_code.clone().unwrap_or_default()
-                    account=dialog_account.clone()
-                    left=dialog_left.clone()
-                    right=dialog_right.clone()
-                    on_close=move || dialog_open.set(false)
-                    testid="receipt-detail-dialog"
-                />
+            <Show when=move || sheet_open.get()>
+                {
+                    let (left, right) = data::receipt_detail_cells(tab, &sheet_card);
+                    view! {
+                        <DetailDialog
+                            name=sheet_card.name.clone()
+                            code=sheet_card.code.clone().unwrap_or_default()
+                            account=sheet_card.account.clone()
+                            left=left
+                            right=right
+                            on_close=move || sheet_open.set(false)
+                            testid="receipt-detail-dialog"
+                        />
+                    }
+                }
             </Show>
         </li>
     }

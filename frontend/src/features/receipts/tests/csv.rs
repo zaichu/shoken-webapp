@@ -57,7 +57,7 @@ fn count_uses_api_total_over_loaded_rows() {
             HashMap::from([((generation, tab), ready(Vec::new(), Some(100_001)))]),
         );
 
-        assert_eq!(store.count(tab), 100_001);
+        assert_eq!(store.count(tab), Some(100_001));
 
         let rows = receipts::dividends();
         let loaded = rows.len();
@@ -67,7 +67,7 @@ fn count_uses_api_total_over_loaded_rows() {
         )]));
         assert_eq!(
             store.count(tab),
-            loaded,
+            Some(loaded),
             "API total が無いときだけ読み込み済み行数に戻る"
         );
     });

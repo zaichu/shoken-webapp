@@ -1,6 +1,6 @@
 use super::amounts;
 use super::cards::{self, CompactReceiptGroup};
-use crate::features::receipts::filter;
+use crate::features::receipts::filter::{self, ReceiptSortOrder};
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnSpec;
 use crate::features::receipts::kind::ColumnTier;
@@ -10,6 +10,7 @@ use crate::ui::amount::Amount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
 use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
+use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
@@ -58,10 +59,11 @@ pub fn ReceiptTable(
     rows: Vec<ReceiptRow>,
     all_rows: Vec<ReceiptRow>,
     query: String,
-    #[prop(optional)] sort_order: Option<filter::ReceiptSortOrder>,
+    sort_order: ReceiptSortOrder,
+    on_sort: Callback<()>,
 ) -> impl IntoView {
     let columns = tab.columns();
-    let groups = tab.table_groups(&rows, &all_rows, &query, sort_order.unwrap_or_default());
+    let groups = tab.table_groups(&rows, &all_rows, &query, sort_order);
     let order = filter::column_order(tab, &rows, &query);
     let promoted = filter::promoted_column(tab, &rows, &query);
     let fields = tab.card_fields();
@@ -126,7 +128,7 @@ pub fn ReceiptTable(
                 <div class="hidden lg:block print:block">
                     <div class="">
                         <table class="receipts-table">
-                            <thead>{header_row(columns, &desktop_order, &tiers)}</thead>
+                            <thead>{header_row(columns, &desktop_order, &tiers, sort_order, on_sort)}</thead>
                             <tbody>
                                 {groups.iter().map(|group| {
                                     view! {
@@ -158,6 +160,8 @@ fn header_row(
     columns: &[ColumnSpec],
     order: &[usize],
     tiers: &[ColumnTier],
+    sort_order: ReceiptSortOrder,
+    on_sort: Callback<()>,
 ) -> impl IntoView + use<> {
     view! {
         <tr>
@@ -169,13 +173,30 @@ fn header_row(
                     CardRole::Account => " receipt-account-col",
                     _ => "",
                 };
+                let sortable = column.card_role == CardRole::Date;
                 view! {
                     <th
                         class=format!("{align}{}{extra_class}", tier.class())
                         scope="col"
                         title=column.header
+                        aria-sort=sortable.then_some(match sort_order {
+                            ReceiptSortOrder::Newest => "descending",
+                            ReceiptSortOrder::Oldest => "ascending",
+                        })
                     >
-                        {column.header}
+                        {if sortable {
+                            view! {
+                                <SortColumnButton
+                                    label=column.header
+                                    active=true
+                                    descending=sort_order == ReceiptSortOrder::Newest
+                                    on_click=move || on_sort.run(())
+                                />
+                            }
+                                .into_any()
+                        } else {
+                            column.header.into_any()
+                        }}
                     </th>
                 }
             }).collect_view()}

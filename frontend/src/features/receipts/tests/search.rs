@@ -45,7 +45,7 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
         );
         assert_eq!(
             leptos::prelude::untrack(|| store.count(ReceiptsTab::Dividend)),
-            3
+            Some(3)
         );
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(store.search.get_untracked().query, "9910");

@@ -405,7 +405,9 @@ test('スマホ: ダイアログで期間を選べる', async ({ page }) => {
   await page.getByTestId('receipts-search-sheet-entry').click();
   const sheet = page.getByTestId('receipts-search-sheet');
   await expect(sheet).toBeVisible();
-  await sheet.getByTestId('receipts-dialog-period').selectOption('2024');
+  const period = sheet.getByTestId('receipts-dialog-period');
+  await period.getByRole('button', { name: '年', exact: true }).click();
+  await period.getByRole('button', { name: '2024年' }).click();
   await sheet.getByTestId('search-dialog-search').click();
 
   await expect(sheet).toBeHidden();
@@ -463,6 +465,39 @@ test('スマホ: Enter で検索し、閉じるは捨て、クリアは下書き
   await cleared.getByTestId('search-dialog-search').click();
   await expect(cleared).toBeHidden();
   await expect(page.getByTestId('receipt-card')).toHaveCount(2);
+});
+
+test('PC で範囲を選んだ期間はスマホのダイアログでも同じ範囲で開き、選び直せる', async ({ page }) => {
+  await gotoReceipts(page, 1280, 800);
+  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  const popover = page.getByRole('dialog', { name: '期間を選ぶ' });
+  await popover.getByRole('button', { name: '範囲', exact: true }).click();
+  await popover.getByLabel('開始日').fill('2023-01-01');
+  await popover.getByLabel('終了日').fill('2023-12-31');
+  await popover.getByRole('button', { name: 'この期間で絞る' }).click();
+  await expect(pcSearch(page)).toContainText('1件 / 2件');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('receipts-search-sheet-entry').click();
+  const sheet = page.getByTestId('receipts-search-sheet');
+  await expect(sheet.getByLabel('開始日')).toHaveValue('2023-01-01');
+  await sheet.getByRole('button', { name: '年月', exact: true }).click();
+  await sheet.getByRole('combobox', { name: '年' }).selectOption('2024');
+  await sheet.getByRole('combobox', { name: '月' }).selectOption('03');
+  await sheet.getByTestId('search-dialog-search').click();
+  await expect(page.getByRole('button', { name: '期間 2024年3月 を解除' })).toBeVisible();
+  await expect(page.getByTestId('receipt-card')).toHaveCount(1);
+});
+
+test('PC: 日付の見出しで古い順と新しい順を切り替えられる', async ({ page }) => {
+  await gotoReceipts(page, 1280, 800);
+  const header = page.getByRole('columnheader', { name: '入金日' });
+  const rows = page.getByRole('row').filter({ hasText: /架空/ });
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  await expect(rows.first()).toContainText('架空自動車');
+  await header.getByRole('button').click();
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  await expect(rows.first()).toContainText('架空電信電話');
 });
 
 test('スマホ: 並べ替えの順序で古い順にできる', async ({ page }) => {
