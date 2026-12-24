@@ -306,19 +306,19 @@ if [ "$PUSH" -eq 0 ]; then
 fi
 
 if [ "$SIDE" = "latest" ]; then
+  git fetch origin main
+  NEW_LATEST="$(mktemp -d)"
+  trap 'stop_server; rm -rf "$NEW_LATEST"' EXIT
+  node "$FRONTEND_DIR/scripts/ui-shots/latest-folders.mjs" \
+    --from "$SHOT_DIR" --dir "$NEW_LATEST" \
+    --commit "$(git rev-parse origin/main)" --date "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
   SHOTS_DIR="$(dirname "$REPO_ROOT")/shots-latest"
   with_shots_worktree "$SHOTS_DIR"
-  MAIN_SHA="$(git rev-parse origin/main)"
-  NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
-  TARGET_DIR="$SHOTS_DIR/latest"
-  mkdir -p "$TARGET_DIR"
-  rm -f "$TARGET_DIR"/*.png
-  cp "$SHOT_DIR"/*.png "$TARGET_DIR/"
-  node "$FRONTEND_DIR/scripts/ui-shots/latest-readme.mjs" \
-    --dir "$TARGET_DIR" --commit "$MAIN_SHA" --date "$NOW"
 
   cd "$SHOTS_DIR"
+  git rm -rq --ignore-unmatch latest
+  cp -r "$NEW_LATEST" latest
   git add latest
   if ! git diff --cached --quiet; then
     git commit -m "${NAME}: 最新の全画面スクリーンショット"

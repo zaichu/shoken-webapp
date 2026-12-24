@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -29,20 +29,41 @@ test('latest の公開時だけ画面・幅の指定を拒否する', (t) => {
   }
 });
 
-test('最新画像の目録は撮影した画面・幅・配色・スクロールだけを案内する', (t) => {
-  const dir = fixture(t);
-  const files = [
-    'asset-stock-390x844-light.png',
-    'asset-stock-1280x800-dark.png',
-    'asset-stock-1280x800-dark-scrolled.png',
-  ];
-  for (const file of files) writeFileSync(join(dir, file), '');
-  execFileSync(process.execPath, [
-    'ui-shots/latest-readme.mjs', '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
-  ], { cwd: import.meta.dirname });
-  const readme = readFileSync(join(dir, 'README.md'), 'utf8');
-  assert.doesNotMatch(readme, /asset-fund|1920/);
-  assert.deepEqual(readme.match(/[\w-]+\.png/g)?.sort(), files.sort());
+test('最新画像を画面ごとのフォルダへ並べ、1枚でも欠けていれば失敗する', (t) => {
+  const from = fixture(t);
+  const dir = join(fixture(t), 'latest');
+  const run = () => spawnSync(process.execPath, [
+    'ui-shots/latest-folders.mjs', '--from', from, '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
+  ], { cwd: import.meta.dirname }).status;
+  for (const screen of screens.SCREENS) {
+    for (const viewport of screens.VIEWPORTS.filter((item) => screens.shouldShoot(screen, item))) {
+      for (const theme of screens.THEMES) {
+        const name = `${screen.key}-${viewport.width}x${viewport.height}-${theme}`;
+        writeFileSync(join(from, `${name}.png`), name);
+        if (screens.shouldScroll(screen, viewport)) writeFileSync(join(from, `${name}-scrolled.png`), name);
+      }
+    }
+  }
+  assert.equal(run(), 0);
+
+  const folder = join(dir, '資産管理', '国内株式');
+  const images = ['スマホ', 'PC', '大画面', 'PC-スクロール後', '大画面-スクロール後'].flatMap((size) => {
+    const [width, state = ''] = size.split(/(?=-)/);
+    return [`${width}-ライト${state}.png`, `${width}-ダーク${state}.png`];
+  });
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith('.png')).sort(), images.sort());
+  assert.equal(readFileSync(join(folder, 'スマホ-ライト.png'), 'utf8'), 'asset-stock-390x844-light');
+
+  const links = (path, pattern) =>
+    [...readFileSync(path, 'utf8').matchAll(pattern)].map((match) => decodeURIComponent(match[1]));
+  assert.deepEqual(links(join(folder, 'README.md'), /src="([^"]+)"/g).sort(), images.sort());
+  assert.deepEqual(
+    links(join(dir, 'README.md'), /\]\(([^)]+)\)/g),
+    screens.SCREENS.map((screen) => screen.label.replaceAll('・', '/')),
+  );
+
+  rmSync(join(from, 'home-1280x800-light.png'));
+  assert.notEqual(run(), 0);
 });
 
 test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
