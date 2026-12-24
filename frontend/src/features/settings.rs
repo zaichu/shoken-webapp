@@ -168,16 +168,23 @@ fn SectionDisplay() -> impl IntoView {
 
 #[component]
 fn SectionData() -> impl IntoView {
+    let session = session::use_session();
     let exporting = RwSignal::new(Option::<ExportKind>::None);
     let export_message = RwSignal::new(Option::<String>::None);
     let export_failed = RwSignal::new(false);
 
     let on_export = move |kind: ExportKind| {
+        let generation = session.generation.get_untracked();
+        let alive = move || session.is_current(generation) && !exporting.is_disposed();
         exporting.set(Some(kind));
         export_message.set(None);
         export_failed.set(false);
         leptos::task::spawn_local(async move {
-            match export::fetch_csv(kind).await {
+            let result = export::fetch_csv(kind, alive).await;
+            if !alive() {
+                return;
+            }
+            match result {
                 Ok((filename, content)) => {
                     if export::download_csv(&filename, &content) {
                         export_message.set(Some(labels::settings_export_saved(&filename)));

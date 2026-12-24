@@ -47,7 +47,6 @@ pub(crate) const fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
 /// 種類ごとの取り込み結果
 enum Outcome {
     Imported(CsvUploadResponse),
-    CancelledAfterWrite,
     Skipped(SkipReason),
     Failed(String),
     /// 件数激減の確認に移す(検証を通った行数と保存済み件数)
@@ -86,9 +85,6 @@ pub(crate) async fn process(
         let outcome = import_csv(store, epoch, generation, csv, confirmed == Some(csv.kind)).await;
         // 応答待ちの間に実行・セッションが変わっていれば旧側の結果は何も書かない
         if !store.alive(epoch, generation) {
-            if matches!(outcome, Outcome::Imported(_) | Outcome::CancelledAfterWrite) {
-                store.import_finished_after_cancel(epoch, generation, csv.kind);
-            }
             return;
         }
         match outcome {
@@ -115,7 +111,7 @@ pub(crate) async fn process(
                 });
                 return;
             }
-            Outcome::CancelledAfterWrite | Outcome::Stale => return,
+            Outcome::Stale => return,
         }
     }
     if store.alive(epoch, generation) {
@@ -222,27 +218,22 @@ async fn import_with_file(
             return Outcome::Stale;
         }
     }
-    let wrote_chunk = std::cell::Cell::new(false);
-    match csv_flow::upload_csv_while_with_progress(
+    let result = csv_flow::upload_csv_while_with_progress(
         plan.import_path,
         file,
         plan.chunking,
         alive,
-        || wrote_chunk.set(true),
+        || store.set_kind(kind, KindStatus::Saving),
     )
-    .await
-    {
+    .await;
+    if !alive() {
+        store.import_finished_after_cancel(epoch, generation, kind);
+        return Outcome::Stale;
+    }
+    match result {
         Ok(result) => Outcome::Imported(result),
         Err(error) => {
-            let uncertain = error.is_retryable() || error == crate::api::ApiError::Parse;
-            if !alive() {
-                return if wrote_chunk.get() || uncertain {
-                    Outcome::CancelledAfterWrite
-                } else {
-                    Outcome::Stale
-                };
-            }
-            if uncertain {
+            if error.is_retryable() || error == crate::api::ApiError::Parse {
                 store.refresh_lists(&[kind]);
             }
             Outcome::Failed(error.message())
@@ -305,9 +296,6 @@ pub(crate) async fn import_single_file(
     store.set_kind(kind, KindStatus::Importing);
     let outcome = import_with_file(store, epoch, generation, kind, &file, &content, false).await;
     if !store.alive(epoch, generation) {
-        if matches!(outcome, Outcome::Imported(_) | Outcome::CancelledAfterWrite) {
-            store.import_finished_after_cancel(epoch, generation, kind);
-        }
         return;
     }
     match outcome {
@@ -333,7 +321,7 @@ pub(crate) async fn import_single_file(
             });
             return;
         }
-        Outcome::CancelledAfterWrite | Outcome::Stale => return,
+        Outcome::Stale => return,
     }
     store.finish_import();
 }

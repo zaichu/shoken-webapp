@@ -89,11 +89,25 @@ fn rows_of<T, S>(result: ListPage<T, S>, id: fn(&T) -> &RecordId) -> Result<Vec<
 }
 
 /// 一覧 API を全ページ取って CSV 化する。ファイル名の日付はローカル日付
-pub(crate) async fn fetch_csv(kind: ExportKind) -> Result<(String, String), ExportError> {
-    let content = match fetch_content(kind).await {
-        Err(ExportError::Inconsistent) => fetch_content(kind).await?,
-        result => result?,
-    };
+pub(crate) async fn fetch_csv(
+    kind: ExportKind,
+    alive: impl Fn() -> bool,
+) -> Result<(String, String), ExportError> {
+    let mut fetch = std::pin::pin!(async {
+        match fetch_content(kind).await {
+            Err(ExportError::Inconsistent) => fetch_content(kind).await,
+            result => result,
+        }
+    });
+    // 各ページの応答や通信リトライの待機から再開するたびに、次の送信前に止める。
+    let content = std::future::poll_fn(|cx| {
+        if alive() {
+            fetch.as_mut().poll(cx)
+        } else {
+            std::task::Poll::Ready(Err(ApiError::Cancelled.into()))
+        }
+    })
+    .await?;
     Ok((kind.filename(&today()), content))
 }
 
