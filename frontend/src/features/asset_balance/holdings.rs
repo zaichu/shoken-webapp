@@ -205,6 +205,27 @@ pub(crate) struct HoldingGroup {
 }
 
 impl HoldingGroup {
+    fn priced_rows(&self) -> impl Iterator<Item = &HoldingView> {
+        self.rows
+            .iter()
+            .filter(|row| row.current_price > Decimal::ZERO)
+    }
+
+    pub(crate) fn market_value(&self) -> Option<Decimal> {
+        self.priced_rows()
+            .map(|row| row.current_price * row.shares)
+            .reduce(|sum, value| sum + value)
+    }
+
+    pub(crate) fn valuation(&self) -> model::HoldingValuation {
+        let market_value = self.market_value();
+        let priced_purchase = self.priced_rows().map(|row| row.purchase).sum();
+        model::HoldingValuation {
+            market_value,
+            profit_loss: model::calculate_valuation(market_value, Some(priced_purchase)),
+        }
+    }
+
     pub(crate) fn average_price(&self) -> Decimal {
         if self.total_shares > Decimal::ZERO {
             self.total_purchase / self.total_shares

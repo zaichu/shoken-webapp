@@ -163,6 +163,52 @@ fn holding_total_tiles_sum_accounts_without_unit_price() {
 }
 
 #[test]
+fn total_valuation_uses_only_priced_accounts_in_either_order() {
+    let mut priced = self::tile_row("特定", dec!(100), dec!(80_000));
+    priced.current_price = dec!(1000);
+    let mut missing = self::tile_row("NISA成長", dec!(100), dec!(150_000));
+    missing.current_price = Decimal::ZERO;
+    let maps = self::ok_maps("9904", 46.0);
+    let mut rows = [priced, missing];
+    for _ in 0..2 {
+        let group = super::find_holding_group(&rows, "9904").unwrap();
+        let total = HoldingTilesData::total(&group, &maps);
+        assert_eq!(total.pnl_tone, SummaryTone::Gain);
+        assert_eq!(
+            total.market,
+            asset_balance::format_row_valuation_amount(Some(dec!(100_000)))
+        );
+        assert_eq!(
+            total.pnl,
+            asset_balance::format_signed_row_valuation_amount(Some(dec!(20_000)))
+        );
+        assert_eq!(
+            total.pnl_rate,
+            asset_balance::format_signed_valuation_rate(Some(25.0), 1)
+        );
+        assert_eq!(group.total_shares, dec!(200));
+        assert_eq!(group.total_purchase, dec!(230_000));
+        assert_eq!(group.average_price(), dec!(1150));
+        assert_eq!(total.yield_text, format::format_percentage_value(4.0));
+        rows.reverse();
+    }
+}
+
+#[test]
+fn total_valuation_sums_each_accounts_own_price() {
+    let first = self::tile_row("特定", dec!(100), dec!(250_000));
+    let mut second = self::tile_row("NISA成長", dec!(50), dec!(130_000));
+    second.current_price = dec!(2000);
+    let group = self::tile_group(vec![first, second]);
+    let total = HoldingTilesData::total(&group, &DividendMaps::default());
+    assert_eq!(
+        total.market,
+        asset_balance::format_row_valuation_amount(Some(dec!(360_000)))
+    );
+    assert_eq!(total.pnl_tone, SummaryTone::Loss);
+}
+
+#[test]
 fn holding_account_tiles_hide_common_items() {
     let group = tile_group(vec![
         tile_row("特定", dec!(100), dec!(250_000)),
@@ -464,6 +510,7 @@ fn held_groups_sort_by_market_value_descending() {
     }
     let views = vec![
         view("9901", dec!(10), dec!(1000)),
+        view("9901", dec!(100), dec!(0)),
         view("9902", dec!(100), dec!(500)),
         view("9903", dec!(10), dec!(1000)),
     ];
