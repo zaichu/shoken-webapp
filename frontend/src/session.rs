@@ -240,9 +240,9 @@ impl SessionStore {
 
     pub async fn logout(&self) {
         // 送信途中で閉じられても起動時に再送できるよう、結果を待たず先に記録する
-        pending_logout::mark();
+        let recorded = pending_logout::mark();
         self.logout_all_tabs();
-        pending_logout::send().await;
+        pending_logout::send(recorded).await;
     }
 
     pub async fn delete_account(
@@ -281,14 +281,10 @@ impl SessionStore {
     }
 
     pub fn login() {
-        if pending_logout::is_pending() {
-            leptos::task::spawn_local(async move {
-                pending_logout::finish_before_login().await;
-                Self::redirect_to(&oauth_authorize_url());
-            });
-        } else {
+        leptos::task::spawn_local(cross_tab::with_session_lock(async {
+            pending_logout::finish_before_login().await;
             Self::redirect_to(&oauth_authorize_url());
-        }
+        }));
     }
 
     fn redirect_to(path: &str) {
@@ -314,7 +310,8 @@ pub fn provide_session(idle_minutes: RwSignal<u32>) -> SessionStore {
     leptos::task::spawn_local(async move {
         // 保留中はセッション確認を行わず、先にログアウトを完了させる
         if pending_logout::is_pending() {
-            startup.logout().await;
+            startup.logout_all_tabs();
+            pending_logout::send(true).await;
             return;
         }
         startup.check().await;

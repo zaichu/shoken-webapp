@@ -133,6 +133,40 @@ pub fn last_activity_ms() -> Option<u64> {
         .and_then(|value| value.parse::<u64>().ok())
 }
 
+// 通常の DELETE のタイムアウト（30秒）を待ち切れるようにする。
+#[wasm_bindgen::prelude::wasm_bindgen(inline_js = r#"
+export async function withSessionLock(run) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 31_000);
+    let started = false;
+    try {
+        return await navigator.locks.request("shoken_session", { signal: controller.signal }, () => {
+            started = true;
+            return run();
+        });
+    } catch (error) {
+        if (started) throw error;
+        return run();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+"#)]
+extern "C" {
+    #[wasm_bindgen::prelude::wasm_bindgen(js_name = withSessionLock)]
+    async fn request_session_lock(run: &Closure<dyn FnMut() -> js_sys::Promise>);
+}
+
+pub async fn with_session_lock(task: impl Future<Output = ()> + 'static) {
+    let run = Closure::once(move || {
+        wasm_bindgen_futures::future_to_promise(async move {
+            task.await;
+            Ok(JsValue::UNDEFINED)
+        })
+    });
+    request_session_lock(&run).await;
+}
+
 const LOGOUT_CLAIM_LOCK: &str = "logout_claim";
 const LOGOUT_CLAIMED_KEY: &str = "logout_claimed_at";
 // 次の無操作ログアウトは最短でも30分後なので、この幅なら次回と取り違えない
