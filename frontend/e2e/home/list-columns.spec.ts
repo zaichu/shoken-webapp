@@ -58,9 +58,8 @@ test('PCでは隣の列の高さが変わっても各列のカードが動かな
 
   for (const width of [1280, 1920]) {
     await page.setViewportSize({ width, height: 800 });
-    const recent = page.getByTestId('home-recent-card');
-    const composition = page.getByTestId('home-composition-card');
-    const [left, right] = width === 1280 ? [recent, composition] : [composition, recent];
+    const right = page.getByTestId('home-recent-card');
+    const left = page.getByTestId('home-composition-card');
     const dividend = page.getByTestId('home-dividend-card');
     await expect.poll(async () => (await left.boundingBox())?.x).toBe((await dividend.boundingBox())?.x);
     const before = await left.boundingBox();
