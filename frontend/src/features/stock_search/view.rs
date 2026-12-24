@@ -446,7 +446,7 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
                 }
                 // URLが変われば遷移先で取得し直す。変わらなければ
                 // 失敗したリクエストの種類(単数/候補)を保って再送する
-                if !super::navigate_to_search(query) {
+                if !super::navigate_to_search(query, None) {
                     stock_search.retry_last();
                 }
             }

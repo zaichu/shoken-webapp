@@ -111,19 +111,11 @@ impl StockSearch {
         if !holding::is_live_searchable(&query) {
             return;
         }
-        let last = self.last_request.get_untracked();
-        let limit = holding::CANDIDATE_PAGE_SIZE;
-        let same = last.as_ref().is_some_and(|request| match request {
-            SearchRequest::Query(last_query, last_limit)
-            | SearchRequest::Live(last_query, last_limit) => {
-                last_query == &query && *last_limit == limit
-            }
-            SearchRequest::Stock(last_code) => last_code == &query,
-        });
-        if same {
+        if self.matches_last_request(&query) {
             return;
         }
-        self.candidate_limit.set(holding::CANDIDATE_PAGE_SIZE);
+        let limit = holding::CANDIDATE_PAGE_SIZE;
+        self.candidate_limit.set(limit);
         self.dispatch_search(SearchRequest::Live(query, limit));
     }
 

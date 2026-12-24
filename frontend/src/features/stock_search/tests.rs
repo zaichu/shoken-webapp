@@ -149,7 +149,7 @@ fn late_responses_cannot_finish_a_new_search_or_restore_cleared_candidates() {
         search.finish_search(first, generation, Err(ApiError::http(400)));
         assert_eq!(search.fresh_first_candidate_code().as_deref(), Some("9906"));
 
-        search.search_for("架空".to_string());
+        search.search_for("架空".to_string(), 20);
         assert!(search.is_confirm_pending());
         assert!(search.candidates().is_none());
         let confirm = search.request_id.get_untracked();
@@ -206,7 +206,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
         ok.fetch_generation.set(generation.next());
         assert!(ok.stock_data().is_none());
         assert!(ok.error_message().is_none());
-        ok.search_for("9904".to_string());
+        ok.search_for("9904".to_string(), 20);
         assert_eq!(ok.stock_code.get_untracked(), "9904");
         assert!(ok.pending.get_untracked());
 

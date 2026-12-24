@@ -93,14 +93,16 @@ for (const [name, open] of [
     await page.route(/\/api\/v1\/stocks\/search/, async (route) => {
       const limit = Number(new URL(route.request().url()).searchParams.get('limit'));
       await new Promise((resolve) => setTimeout(resolve, delay));
-      const items = STOCKS.slice(0, limit).map((stock) => ({ code: stock.security_code, name: stock.security_name }));
+      const items = STOCKS.slice(0, limit).map((stock) => ({ code: stock.security_code, name: stock.security_name, date: '2026-01-01', market_category: 'プライム' }));
       await route.fulfill(json({ items, total: STOCKS.length, truncated: limit < STOCKS.length }));
     });
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/search');
     await page.getByRole('searchbox').fill('架空');
     await page.getByRole('button', { name: 'さらに表示' }).click();
-    const row = page.getByTestId('stock-candidate-row').nth(35);
+    const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+    await expect(rows).toHaveCount(40);
+    const row = rows.nth(35);
     await row.scrollIntoViewIfNeeded();
     const before = await scrollTop(page);
     expect(before).toBeGreaterThan(500);
@@ -110,7 +112,7 @@ for (const [name, open] of [
 
     delay = 2000;
     await back(page).click();
-    await expect(page.getByTestId('stock-candidate-row')).toHaveCount(40);
+    await expect(rows).toHaveCount(40);
     await expect.poll(() => scrollTop(page)).toBe(before);
   });
 }
