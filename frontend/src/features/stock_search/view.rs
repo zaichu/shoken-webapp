@@ -464,7 +464,19 @@ fn CandidatesBody(
     let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
     let has_more = super::holding::has_more_candidates(&candidates);
     view! {
-        <div class="contents" on:click=move |_| stock_search.keep_query_in_history()>
+        <div
+            class="contents"
+            on:click=move |event| {
+                let on_link = event
+                    .target()
+                    .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+                    .and_then(|element| element.closest("a[href]").ok().flatten())
+                    .is_some();
+                if on_link {
+                    stock_search.keep_query_in_history();
+                }
+            }
+        >
             <stock_search::CandidatesTable
                 rows=rows
                 total=candidates.total
