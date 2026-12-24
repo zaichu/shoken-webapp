@@ -162,6 +162,12 @@ export const SCREENS = [
     },
   },
   {
+    key: 'asset-composition',
+    label: '資産管理・構成比',
+    path: '/assetbalance/composition',
+    ready: ['[data-testid="comp-row"]'],
+  },
+  {
     key: 'receipts-dividend',
     label: '取引明細・配当金',
     path: '/receipts',
