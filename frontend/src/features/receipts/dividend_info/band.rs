@@ -73,7 +73,10 @@ pub(crate) fn filtered_band_values(
     let (net_rate, net_rate_tone) = rate_parts(dividend_rate(net, investment));
     let average_price_text = asset.map_or_else(
         || labels::MISSING.to_string(),
-        |a| shared_format::format_currency(a.average_price()),
+        |a| {
+            let price = a.average_price();
+            format::format_price(price, format::price_decimals(std::iter::once(price)))
+        },
     );
     let shares_text = asset.map_or_else(
         || labels::MISSING.to_string(),
