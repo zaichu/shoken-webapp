@@ -706,6 +706,11 @@ impl CsvSyncStore {
             if let Some((_, store)) = self.pages.receipts.get_untracked() {
                 store.invalidate(tab);
             }
+            if tab == ReceiptsTab::Dividend
+                && let Some((_, home)) = self.pages.home_overview.get_untracked()
+            {
+                home.invalidate_dividends();
+            }
         } else if let Some((_, holdings)) = self.pages.holdings.get_untracked() {
             if kind == CsvKind::AssetBalance {
                 holdings.invalidate_stocks();

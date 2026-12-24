@@ -607,6 +607,32 @@ test.describe('CSV 最新取得', () => {
     expect(calls.import).toEqual([]);
   });
 
+  test('配当CSVの保存中にホームを開いても保存後に今年・前年と最近の入金が更新される', async ({ page }) => {
+    await mockSession(page);
+    const { promise: gate, resolve: save } = Promise.withResolvers<void>();
+    const calls = await mockSyncApis(page, { heldImport: { kind: 'dividend', gate } });
+    const fixture = SYNC_KINDS[2];
+    await page.goto('/csv');
+    await csvRow(page, 'dividend').getByTestId('csv-file-input').setInputFiles({
+      name: 'dividend.csv', mimeType: 'text/csv', buffer: Buffer.from(fixture.csv),
+    });
+    await expect.poll(() => calls.import).toEqual(['dividend']);
+    await page.locator('a[href="/"]:visible').first().click();
+    await expect(page.getByTestId('home-recent-card').getByTestId('empty-state')).toBeVisible();
+    const card = page.getByTestId('home-dividend-card');
+    await expect(card).toContainText(/0/);
+    const year = new Date().getFullYear();
+    const years: (string | null)[] = [];
+    await page.route(fixture.listPath, route => {
+      years.push(new URL(route.request().url()).searchParams.get('year'));
+      return route.fallback();
+    });
+    save();
+    await expect(page.getByTestId('home-recent-list')).toContainText(String(fixture.row.security_name));
+    await expect(card).toContainText(String(fixture.row.net_amount_received));
+    expect(years).toEqual(expect.arrayContaining([String(year), String(year - 1), null]));
+  });
+
   test('保存中に中止した種類だけ再操作を止め、別の取得中でも応答後に件数を更新する', async ({ page }) => {
     await mockSession(page);
     await mockExtension(page);
