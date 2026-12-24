@@ -2,11 +2,8 @@
 //! 5種類のCSVを1画面の表で管理する。取得・取り込み・削除は既存の共通ロジックを使用。
 
 use crate::api;
-use crate::api::dto::CsvKindStatsResponse;
-use crate::features::asset_balance;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncBody, CsvSyncStore, KindStatus};
-use crate::features::receipts;
+use crate::features::csv_sync::{CsvKind, CsvSyncBody, CsvSyncStore};
 use crate::session;
 use crate::ui::csv_page::{
     CsvDeleteConfirm, CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack,
@@ -40,49 +37,6 @@ impl CsvPageKindExt for CsvKind {
     }
 }
 
-fn kind_stat(stats: &CsvKindStatsResponse, kind: CsvKind) -> Option<&CsvKindStat> {
-    stats.kinds.iter().find(|stat| stat.kind == kind.key())
-}
-
-fn row_data(
-    kind: CsvKind,
-    stats: Option<&CsvKindStatsResponse>,
-    sync_kinds: &[(CsvKind, KindStatus)],
-) -> CsvKindRowData {
-    let stat = stats.and_then(|response| self::kind_stat(response, kind));
-    let sync_status = sync_kinds
-        .iter()
-        .find(|(sync_kind, _)| *sync_kind == kind)
-        .map(|(_, status)| status.clone());
-    let stat_count = stat.map(|stat| stat.count);
-    let saved_count = |inserted: usize| {
-        if kind.receipts_tab().is_some() {
-            stat_count.filter(|_| inserted == 0)
-        } else {
-            Some(i64::try_from(inserted).unwrap_or(i64::MAX))
-        }
-    };
-    let (count, latest_imported_at) = match &sync_status {
-        Some(KindStatus::Imported { result, fetched_at }) => {
-            (saved_count(result.inserted), Some(fetched_at.clone()))
-        }
-        Some(KindStatus::PartialFailure {
-            inserted: Some(count),
-            ..
-        }) => (saved_count(*count), None),
-        _ => (
-            stat_count,
-            stat.and_then(|stat| stat.latest_imported_at.clone()),
-        ),
-    };
-    CsvKindRowData {
-        kind,
-        count,
-        latest_imported_at,
-        sync_status,
-    }
-}
-
 /// 戻り先の出し分け。取引明細から来たときだけ取引明細へ戻す
 pub(crate) fn csv_back_target(path: &str) -> (&'static str, &'static str) {
     let href = crate::urls::csv_back_href(path);
@@ -99,27 +53,21 @@ fn use_csv_stats(
     delete_target: RwSignal<Option<(CsvKind, session::Generation)>>,
     delete_stat: RwSignal<Option<Result<CsvKindStat, String>>>,
 ) -> (Memo<Vec<CsvKindRowData>>, impl Fn() + Copy) {
-    let stats = RwSignal::new(None::<CsvKindStatsResponse>);
-    let rows = Memo::new(move |_| {
-        let stats = stats.get();
-        let sync_kinds = csv_sync.state().kinds;
-        CsvKind::ALL
-            .into_iter()
-            .map(|kind| self::row_data(kind, stats.as_ref(), &sync_kinds))
-            .collect::<Vec<_>>()
-    });
-
+    let rows = Memo::new(move |_| csv_sync.rows());
     let request_id = RwSignal::new(0_u64);
     let refresh_stats = move || {
         let id = request_id.get_untracked() + 1;
         request_id.set(id);
         let generation = session.generation.get_untracked();
-        let epoch = csv_sync.epoch();
+        let revision = csv_sync.stats_revision();
         let target = delete_target.get_untracked();
         delete_stat.set(None);
         leptos::task::spawn_local(async move {
             let result = api::fetch_csv_kind_stats().await;
-            if request_id.try_get_untracked() != Some(id) || !session.is_current(generation) {
+            if request_id.try_get_untracked() != Some(id)
+                || !session.is_current(generation)
+                || revision != csv_sync.stats_revision()
+            {
                 return;
             }
             if let Some((kind, confirmed)) = target
@@ -130,7 +78,7 @@ fn use_csv_stats(
                     .as_ref()
                     .map_err(crate::api::ApiError::message)
                     .and_then(|response| {
-                        self::kind_stat(response, kind)
+                        csv_sync::kind_stat(response, kind)
                             .filter(|stat| usize::try_from(stat.count).is_ok())
                             .cloned()
                             .ok_or_else(|| crate::api::ApiError::Parse.message())
@@ -138,8 +86,7 @@ fn use_csv_stats(
                 delete_stat.set(Some(stat));
             }
             if let Ok(response) = result {
-                stats.set(Some(response));
-                csv_sync.settle_imported_with_stats(epoch);
+                csv_sync.apply_stats(&response);
             }
         });
     };
@@ -151,15 +98,6 @@ fn use_csv_stats(
         if previous
             .is_none_or(|(was_finished, waiting)| (finished && !was_finished) || pending < waiting)
         {
-            // 次の取り込みで前回の結果が上書きされても、古い件数を復活させない。
-            if finished && let Some(mut current) = stats.get_untracked() {
-                let rows = rows.get_untracked();
-                current.kinds.retain(|stat| {
-                    rows.iter()
-                        .any(|row| row.kind.key() == stat.kind && row.count.is_some())
-                });
-                stats.set(Some(current));
-            }
             refresh_stats();
         }
         (finished, pending)
@@ -171,12 +109,6 @@ fn use_csv_stats(
 #[component]
 pub(crate) fn CsvPage() -> impl IntoView {
     let session = session::use_session();
-    asset_balance::use_asset_balance_state(session);
-    let receipts = receipts::use_receipts_data(
-        session,
-        crate::settings::try_use_settings().receipts_initial_tab,
-    );
-    receipts.revisit();
 
     let csv_sync = csv_sync::use_csv_sync();
 
@@ -285,125 +217,6 @@ mod tests {
         for (kind, expected) in CsvKind::ALL.into_iter().zip(params) {
             assert_eq!(kind.key(), expected);
         }
-    }
-
-    #[test]
-    fn row_data_takes_count_and_time_of_same_kind() {
-        let stats = CsvKindStatsResponse {
-            kinds: vec![shared::csv_kind_stats::CsvKindStat {
-                kind: "dividend".to_string(),
-                label: "取引明細(配当金)".to_string(),
-                count: 77,
-                date_from: None,
-                date_to: None,
-                latest_imported_at: Some("2026-10-25T12:39:00Z".to_string()),
-            }],
-        };
-        let row = row_data(CsvKind::Dividend, Some(&stats), &[]);
-        assert_eq!(row.count, Some(77));
-        assert_eq!(
-            row.latest_imported_at.as_deref(),
-            Some("2026-10-25T12:39:00Z")
-        );
-
-        // 統計に無い種類は件数未取得として扱う
-        let other = row_data(CsvKind::AssetBalance, Some(&stats), &[]);
-        assert_eq!(other.count, None);
-    }
-
-    #[test]
-    fn row_data_maps_sync_status_by_kind() {
-        let sync = [(CsvKind::FundBalance, KindStatus::Fetching)];
-        let row = row_data(CsvKind::FundBalance, None, &sync);
-        assert_eq!(row.sync_status, Some(KindStatus::Fetching));
-        let asset = row_data(CsvKind::AssetBalance, None, &sync);
-        assert_eq!(asset.sync_status, None);
-    }
-
-    #[test]
-    fn row_data_hides_receipt_count_until_refresh() {
-        let stats = CsvKindStatsResponse {
-            kinds: vec![shared::csv_kind_stats::CsvKindStat {
-                kind: "dividend".to_string(),
-                label: "取引明細(配当金)".to_string(),
-                count: 40,
-                date_from: None,
-                date_to: None,
-                latest_imported_at: Some("2026-10-25T12:00:00Z".to_string()),
-            }],
-        };
-        let sync = [(
-            CsvKind::Dividend,
-            KindStatus::Imported {
-                result: crate::api::dto::CsvUploadResponse {
-                    inserted: 1,
-                    skipped: 0,
-                    errors: vec![],
-                },
-                fetched_at: "2026-10-26T01:02:00Z".to_string(),
-            },
-        )];
-
-        let row = super::row_data(CsvKind::Dividend, Some(&stats), &sync);
-
-        assert_eq!(row.count, None);
-        assert_eq!(super::row_data(CsvKind::Dividend, None, &sync).count, None);
-        assert_eq!(
-            row.latest_imported_at.as_deref(),
-            Some("2026-10-26T01:02:00Z")
-        );
-    }
-
-    #[test]
-    fn partial_import_hides_receipt_count_but_duplicates_keep_it() {
-        for kind in [
-            CsvKind::DomesticStock,
-            CsvKind::MutualFund,
-            CsvKind::Dividend,
-        ] {
-            let stats = CsvKindStatsResponse {
-                kinds: vec![shared::csv_kind_stats::CsvKindStat {
-                    kind: kind.key().to_string(),
-                    label: kind.page_label().to_string(),
-                    count: 40,
-                    date_from: None,
-                    date_to: None,
-                    latest_imported_at: None,
-                }],
-            };
-            let partial = KindStatus::PartialFailure {
-                inserted: Some(1),
-                errors: vec![],
-            };
-            let row = super::row_data(kind, Some(&stats), &[(kind, partial.clone())]);
-            assert_eq!(row.count, None);
-            assert_eq!(row.sync_status, Some(partial));
-
-            let duplicate = KindStatus::Imported {
-                result: crate::api::dto::CsvUploadResponse {
-                    inserted: 0,
-                    skipped: 1,
-                    errors: vec![],
-                },
-                fetched_at: "2026-10-26T01:02:00Z".to_string(),
-            };
-            let row = super::row_data(kind, Some(&stats), &[(kind, duplicate.clone())]);
-            assert_eq!(row.count, Some(40));
-            assert_eq!(row.sync_status, Some(duplicate));
-        }
-    }
-
-    #[test]
-    fn replacement_uses_imported_count_before_stats_refresh() {
-        let kind = CsvKind::FundBalance;
-        let sync = [(
-            kind,
-            KindStatus::PartialFailure {
-                inserted: Some(2),
-                errors: vec![],
-            },
-        )];
-        assert_eq!(super::row_data(kind, None, &sync).count, Some(2));
     }
 
     #[test]

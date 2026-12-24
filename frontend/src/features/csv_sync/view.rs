@@ -20,7 +20,7 @@ pub(crate) fn CsvSyncBody() -> impl IntoView {
             {state.login_wait.then(|| {
                 view! { <Alert variant=AlertVariant::Warning>{labels::CSV_SYNC_LOGIN_WAIT}</Alert> }
             })}
-            {state.import.confirm.clone().map(|confirm| {
+            {state.confirm.clone().map(|confirm| {
                 let kind_label = confirm.kind.label();
                 view! {
                     <csv_sync_ui::CsvSyncNotice variant=AlertVariant::Warning testid="csv-sync-confirm">

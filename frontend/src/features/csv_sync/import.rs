@@ -3,46 +3,13 @@
 //! 画面の保存操作を通らないため、安全装置の判定と件数激減の確認はここで行う
 
 use super::{CsvKind, CsvKindExt, CsvSyncStore, KindStatus, ReceivedCsv, SkipReason, guard};
-use crate::api::ApiClient;
-use crate::api::dto::{CsvPreviewResponse, CsvUploadResponse, PaginatedSearchResponse};
-use crate::features::receipts::ReceiptsTab;
+use crate::api::dto::{CsvPreviewResponse, CsvUploadResponse};
 use crate::support::csv_flow;
-use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
 use leptos::prelude::*;
 
 #[cfg(test)]
 mod tests;
-
-/// 種類ごとの取り込み経路。パス・分割・保存方式は既存の CSV 管理の定義そのまま
-struct ImportPlan {
-    preview_path: &'static str,
-    import_path: &'static str,
-    /// 全件置換の対象だけ、激減判定のため保存済み件数を取る一覧 API
-    count_path: Option<&'static str>,
-    chunking: CsvChunking,
-    /// 全件置換か(行エラー時の中止・激減確認の対象)。明細は追加なので対象外
-    replace: bool,
-    /// 取り込み後に再取得する取引明細タブ
-    receipts_tab: Option<ReceiptsTab>,
-}
-
-const fn plan_of(kind: CsvKind) -> ImportPlan {
-    let def = super::def(kind);
-    ImportPlan {
-        preview_path: def.preview_path,
-        import_path: def.import_path,
-        count_path: def.count_path,
-        chunking: def.chunking,
-        replace: def.replace,
-        receipts_tab: def.receipts_tab,
-    }
-}
-
-/// 取り込み後に再取得する明細タブ(保有残高は別の一覧を持つので None)
-pub(crate) const fn receipts_tab_of(kind: CsvKind) -> Option<ReceiptsTab> {
-    plan_of(kind).receipts_tab
-}
 
 /// 種類ごとの取り込み結果
 enum Outcome {
@@ -89,7 +56,7 @@ pub(crate) async fn process(
         }
         match outcome {
             Outcome::Imported(result) => {
-                record_import(store, csv.kind, result, csv.fetched_at.clone());
+                self::record_import(store, csv.kind, result, csv.fetched_at.clone());
             }
             Outcome::Skipped(reason) => {
                 store.set_kind(csv.kind, KindStatus::Skipped { reason });
@@ -125,18 +92,13 @@ fn record_import(
     result: CsvUploadResponse,
     fetched_at: String,
 ) {
-    let status = if result.errors.is_empty() {
-        KindStatus::Imported { result, fetched_at }
-    } else {
-        KindStatus::PartialFailure {
-            errors: result.errors,
-            inserted: Some(result.inserted),
-        }
-    };
-    store.state.update(|state| {
-        state.set_kind(kind, status);
-        state.import.imported.push(kind);
-    });
+    let changed = super::def(kind).replace || result.inserted > 0;
+    store
+        .state
+        .update(|state| state.record_import(kind, result, fetched_at));
+    if changed {
+        store.invalidate_list(kind);
+    }
 }
 
 /// 安全装置 → 検証(preview) → 取り込み(import)。
@@ -183,7 +145,7 @@ async fn import_with_file(
     } else if let Some(reason) = reason {
         return Outcome::Skipped(reason);
     }
-    let plan = plan_of(kind);
+    let plan = super::def(kind);
     let alive = || store.alive(epoch, generation);
     let preview: CsvPreviewResponse =
         match csv_flow::preview_csv(plan.preview_path, file, plan.chunking, alive).await {
@@ -201,10 +163,7 @@ async fn import_with_file(
         return Outcome::Skipped(SkipReason::RowErrors);
     }
     if plan.replace && !confirmed {
-        let Some(count_path) = plan.count_path else {
-            return Outcome::Skipped(SkipReason::CountUnknown);
-        };
-        match saved_total(count_path).await {
+        match self::saved_total(kind).await {
             Ok(saved) if guard::is_plunge(preview.valid_rows, saved) => {
                 return Outcome::NeedsConfirm {
                     new_rows: preview.valid_rows,
@@ -237,7 +196,7 @@ async fn import_with_file(
         Ok(result) => Outcome::Imported(result),
         Err(error) => {
             if saved.is_some() || error.is_retryable() || error == crate::api::ApiError::Parse {
-                store.refresh_lists(&[kind]);
+                store.invalidate_saved(kind);
             }
             Outcome::Failed(saved.map_or_else(
                 || error.message(),
@@ -305,7 +264,7 @@ pub(crate) async fn import_single_file(
         return;
     }
     match outcome {
-        Outcome::Imported(result) => record_import(store, kind, result, fetched_at),
+        Outcome::Imported(result) => self::record_import(store, kind, result, fetched_at),
         Outcome::Skipped(reason) => store.set_kind(kind, KindStatus::Skipped { reason }),
         Outcome::Failed(reason) => store.set_kind(kind, KindStatus::Failed { reason }),
         Outcome::NeedsConfirm {
@@ -340,18 +299,9 @@ async fn read_file_text(file: &web_sys::File) -> Result<String, crate::api::ApiE
     Ok(crate::support::csv_flow::decode_csv_bytes(&bytes).into_owned())
 }
 
-/// 激減判定のための保存済み件数。一覧 API の total を1行だけ取る
-async fn saved_total(path: &'static str) -> Result<usize, crate::api::ApiError> {
-    let response: PaginatedSearchResponse<serde_json::Value, serde_json::Value> =
-        ApiClient::read_client()
-            .get_json(
-                path,
-                &[
-                    ("page", "1"),
-                    ("per_page", "1"),
-                    ("include_summary", "false"),
-                ],
-            )
-            .await?;
-    Ok(usize::try_from(response.total.max(0)).unwrap_or(usize::MAX))
+async fn saved_total(kind: CsvKind) -> Result<usize, crate::api::ApiError> {
+    let stats = crate::api::fetch_csv_kind_stats().await?;
+    super::kind_stat(&stats, kind)
+        .and_then(|stat| usize::try_from(stat.count).ok())
+        .ok_or(crate::api::ApiError::Parse)
 }

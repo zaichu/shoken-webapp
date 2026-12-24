@@ -500,8 +500,6 @@ fn ensure_prunes_stale_generation_in_any_state_map() {
         let tab = ReceiptsTab::Dividend;
         let stale = session.generation.get_untracked().next();
 
-        // csv だけが先行した旧世代の残滓を入れる。||→&& 変異は全エントリの走査を要求するので
-        // 残滓が消えなければ変異を検出できる
         store.tabs.update(|map| {
             map.insert((stale, tab), TabCacheEntry::default());
         });

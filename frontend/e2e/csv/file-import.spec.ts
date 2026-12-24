@@ -95,11 +95,6 @@ test('資産管理1種は選んだらそのまま保存し行の状態が更新�
     latest = new Date().toISOString();
     return route.fulfill(json({ inserted: 2, skipped: 0, errors: [] }));
   });
-  // 激減確認の保存済み件数は 0 件(確認なし)
-  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
-    route.fulfill(json(paginated([]))),
-  );
-
   await page.goto('/csv');
   await importCsvFile(page, 'assetbalance', path.join(fixtureDir(), 'assetbalance-base.csv'));
 
@@ -159,7 +154,7 @@ test('明細の初回保存後に統計の再取得が失敗しても旧件数�
   await openCsvDelete(page, 'dividend');
 });
 
-test('分割取り込みの後続が400でも保存件数を伝え、開いていた一覧を取り直す', async ({ page }) => {
+test('分割取り込みの後続が400でも保存件数を伝え、一覧へ戻った時に取り直す', async ({ page }) => {
   await mockSessionAndLists(page, { dividend: 0 });
   let imports = 0;
   let refreshed = false;
@@ -198,6 +193,8 @@ test('分割取り込みの後続が400でも保存件数を伝え、開いて�
   const detail = row.getByTestId('status-detail-content');
   await expect(detail).toContainText(message);
   expect.soft(await detail.textContent()).toContain('497');
+  expect(refreshed).toBe(false);
+  await page.getByRole('link', { name: '取引明細に戻る' }).click();
   await expect.poll(() => refreshed).toBe(true);
 });
 
@@ -319,22 +316,17 @@ test('全件置換で行エラーがあれば保存せず理由を行に出す',
 });
 
 test('件数激減は確認を出してはい・いいえで分岐する', async ({ page }) => {
-  await mockSessionAndLists(page, { assetbalance: 100 });
+  const counts = { assetbalance: 1 };
+  await mockSessionAndLists(page, counts);
   await mockPreview(page, /\/api\/v1\/asset-balance-import-validations$/, {
     total_rows: 10,
     valid_rows: 10,
   });
-  // 保存済み 100 件 → 激減確認が出る
-  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) => {
-    const url = new URL(route.request().url());
-    if (url.searchParams.get('per_page') === '1') {
-      return route.fulfill(json({ data: [], total: 100, page: 1, per_page: 1 }));
-    }
-    return route.fulfill(json(paginated([])));
-  });
   await mockUpload(page, /\/api\/v1\/asset-balance-imports$/, { inserted: 10 });
 
   await page.goto('/csv');
+  await expect(savedCount(page, 'assetbalance')).toContainText('1');
+  counts.assetbalance = 100;
   await importCsvFile(page, 'assetbalance', path.join(fixtureDir(), 'assetbalance-base.csv'));
 
   const confirm = page.getByTestId('csv-sync-confirm');

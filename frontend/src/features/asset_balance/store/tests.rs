@@ -2,10 +2,8 @@ use super::*;
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceListResponse;
 use crate::features::asset_balance::store::DataOps;
-use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::SessionStore;
-use crate::support::csv_flow::CsvTabState;
 use crate::support::pagination;
 use crate::testing;
 use crate::testing::asset_balance::*;
@@ -251,40 +249,6 @@ fn list_error_from_stale_fetch_is_dropped() {
 }
 
 #[test]
-fn delete_success_invalidates_late_list_and_poll_results() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let generation = session.generation.get_untracked();
-        let store = csv_store(
-            &session,
-            RwSignal::new(None),
-            RwSignal::new(DividendMaps::default()),
-        );
-        store
-            .data_ops
-            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
-        let list_rev = store.data_ops.with_untracked(|ops| ops.list_rev);
-        store.data_ops.update(DataOps::next_poll_rev);
-        let poll_rev = store.data_ops.with_untracked(|ops| ops.poll_rev);
-
-        store.clear_stocks(generation);
-
-        assert!(
-            !store
-                .data_ops
-                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, list_rev))
-        );
-        assert!(
-            !store
-                .data_ops
-                .with_untracked(|ops| ops.is_current_poll(poll_rev))
-        );
-    });
-}
-
-#[test]
 fn poll_rev_supersedes_earlier_poll() {
     let owner = Owner::new();
     owner.with(|| {
@@ -382,76 +346,4 @@ fn data_ops_reset_clears_inflight_and_error() {
     assert!(ops.inflight.is_empty());
     assert!(ops.refresh_error.is_none());
     assert!(!ops.dividend_failed);
-}
-
-#[test]
-fn csv_meta_returns_default_without_user() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
-
-        assert_eq!(store.csv_meta(), CsvTabState::default());
-    });
-}
-
-#[test]
-fn csv_meta_reflects_delete_confirm() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
-
-        store.update_csv(
-            session.generation.get_untracked(),
-            CsvTabState::open_delete_confirm,
-        );
-        let meta = store.csv_meta();
-        assert!(meta.show_delete_confirm);
-        assert!(!meta.deleting);
-        assert!(meta.error.is_none());
-    });
-}
-
-#[test]
-fn csv_meta_is_scoped_to_session_generation() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-        let funds: RwSignal<FundSlot> = RwSignal::new(None);
-        let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
-
-        store.update_csv(
-            session.generation.get_untracked(),
-            CsvTabState::open_delete_confirm,
-        );
-        assert!(store.csv_meta().show_delete_confirm);
-
-        session.mark_unauthenticated();
-        assert_eq!(
-            store.csv_meta(),
-            CsvTabState::default(),
-            "ログアウトでCSV状態は見えなくなる"
-        );
-
-        session.user.set(Some(user("bob")));
-        assert_eq!(
-            store.csv_meta(),
-            CsvTabState::default(),
-            "別ユーザーでも見えない"
-        );
-    });
 }

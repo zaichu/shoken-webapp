@@ -3,7 +3,6 @@ use crate::features::receipts::store;
 use crate::features::receipts::store::TabCacheEntry;
 use crate::features::receipts::*;
 use crate::session::{Generation, SessionStore};
-use crate::support::csv_flow::CsvTabState;
 use crate::testing::receipts;
 use leptos::prelude::*;
 use std::collections::{HashMap, HashSet};
@@ -20,14 +19,10 @@ fn user(id: &str) -> crate::api::dto::SessionUser {
 fn test_store(
     session: &SessionStore,
     cache: HashMap<(Generation, ReceiptsTab), TabState>,
-    csv: HashMap<(Generation, ReceiptsTab), CsvTabState>,
 ) -> ReceiptsStore {
     let mut tabs: HashMap<(Generation, ReceiptsTab), TabCacheEntry> = HashMap::new();
     for (key, list) in cache {
         tabs.entry(key).or_default().list = Some(list);
-    }
-    for (key, csv) in csv {
-        tabs.entry(key).or_default().csv = csv;
     }
     ReceiptsStore {
         session: *session,
@@ -60,10 +55,8 @@ fn count_uses_api_total_over_loaded_rows() {
         let store = test_store(
             &session,
             HashMap::from([((generation, tab), ready(Vec::new(), Some(100_001)))]),
-            HashMap::new(),
         );
 
-        // 取得上限で行が欠けても削除確認は保存済み全件数を示す
         assert_eq!(store.count(tab), 100_001);
 
         let rows = receipts::dividends();
@@ -81,40 +74,7 @@ fn count_uses_api_total_over_loaded_rows() {
 }
 
 #[test]
-fn csv_meta_is_scoped_to_generation_and_cleared_by_logout() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
-        assert_eq!(store.csv_meta(tab), CsvTabState::default());
-
-        session.user.set(Some(user("alice")));
-        store.update_csv_state(
-            session.generation.get_untracked(),
-            tab,
-            CsvTabState::open_delete_confirm,
-        );
-        assert!(store.csv_meta(tab).show_delete_confirm);
-
-        session.mark_unauthenticated();
-        assert_eq!(
-            store.csv_meta(tab),
-            CsvTabState::default(),
-            "世代が進むとCSV状態は見えなくなる"
-        );
-
-        session.user.set(Some(user("bob")));
-        assert_eq!(
-            store.csv_meta(tab),
-            CsvTabState::default(),
-            "別ユーザーでも見えない"
-        );
-    });
-}
-
-#[test]
-fn clear_list_empties_cached_list() {
+fn invalidate_expires_only_the_changed_tab_and_its_inflight_fetch() {
     let owner = Owner::new();
     owner.with(|| {
         let session = SessionStore::new();
@@ -132,29 +92,35 @@ fn clear_list_empties_cached_list() {
                     truncated: false,
                 }),
             )]),
-            HashMap::new(),
         );
 
-        store.clear_list(generation, tab);
-
-        match store.tab_state(tab) {
-            TabState::Ready(data) => assert_eq!(data.rows, [] as [ReceiptItem; 0]),
-            _ => panic!("キャッシュは空の Ready に置き換わる"),
-        }
+        let other = ReceiptsTab::MutualFund;
+        store.tabs.update(|map| {
+            map.insert((generation, other), TabState::Failed(String::new()).into());
+            store::bump_fetch_rev(map, generation, tab);
+        });
+        store.invalidate(tab);
+        assert!(matches!(store.tab_state(tab), TabState::Loading));
+        assert!(matches!(store.tab_state(other), TabState::Failed(_)));
+        assert!(
+            !store
+                .tabs
+                .with_untracked(|map| store::is_current_fetch(map, generation, tab, 1))
+        );
     });
 }
 
 #[test]
-fn delete_success_without_cached_list_creates_nothing() {
+fn invalidate_without_cached_list_creates_nothing() {
     let owner = Owner::new();
     owner.with(|| {
         let session = SessionStore::new();
         session.user.set(Some(user("alice")));
         let generation = session.generation.get_untracked();
         let tab = ReceiptsTab::MutualFund;
-        let store = test_store(&session, HashMap::new(), HashMap::new());
+        let store = test_store(&session, HashMap::new());
 
-        store.clear_list(generation, tab);
+        store.invalidate(tab);
 
         assert!(
             store
@@ -182,7 +148,6 @@ fn refresh_tab_list_marks_cached_tab_loading_only() {
                     truncated: false,
                 }),
             )]),
-            HashMap::new(),
         );
 
         assert!(store.refresh_tab_list(generation, ReceiptsTab::Dividend));
@@ -234,7 +199,6 @@ fn mark_tab_for_refresh_marks_only_existing_entry() {
         Generation::new(0),
         ReceiptsTab::MutualFund
     ));
-    // CSV 側の操作だけで作られたエントリ(一覧未取得)も再取得対象にしない
     map.entry((Generation::new(0), ReceiptsTab::MutualFund))
         .or_default();
     assert!(!store::mark_tab_for_refresh(
@@ -293,7 +257,7 @@ fn tab_settled_only_for_ready_or_failed() {
     owner.with(|| {
         let session = SessionStore::new();
         session.user.set(Some(user("alice")));
-        let store = test_store(&session, HashMap::new(), HashMap::new());
+        let store = test_store(&session, HashMap::new());
         let tab = ReceiptsTab::Dividend;
         assert!(!store::tab_settled(&store, Generation::new(0), tab));
         store.tabs.update(|map| {
@@ -331,7 +295,6 @@ fn ensure_prunes_only_stale_generation_entries() {
                 (session.generation.get_untracked(), ReceiptsTab::Dividend),
                 TabState::Loading,
             )]),
-            HashMap::new(),
         );
         let tab = ReceiptsTab::Dividend;
         let stale = session.generation.get_untracked().next();
@@ -360,48 +323,6 @@ fn ensure_prunes_only_stale_generation_entries() {
 }
 
 #[test]
-fn ensure_prunes_csv_state_when_only_csv_has_stale_entries() {
-    let _ = any_spawner::Executor::init_futures_executor();
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let generation = session.generation.get_untracked();
-        let stale = session.generation.get_untracked().next();
-        let tab = ReceiptsTab::Dividend;
-        let store = test_store(
-            &session,
-            HashMap::from([(
-                (generation, tab),
-                TabState::Ready(ReceiptTabData {
-                    rows: Vec::new(),
-                    total: None,
-                    summary: None,
-                    truncated: false,
-                }),
-            )]),
-            HashMap::from([
-                ((generation, tab), CsvTabState::default()),
-                ((stale, tab), CsvTabState::default()),
-            ]),
-        );
-
-        store.ensure(tab);
-
-        assert!(
-            store
-                .tabs
-                .with_untracked(|map| map.contains_key(&(generation, tab)))
-        );
-        assert!(
-            !store
-                .tabs
-                .with_untracked(|map| map.keys().any(|(cached, _)| *cached == stale))
-        );
-    });
-}
-
-#[test]
 fn ensure_keeps_entries_when_nothing_is_stale() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = Owner::new();
@@ -413,7 +334,6 @@ fn ensure_keeps_entries_when_nothing_is_stale() {
         let store = test_store(
             &session,
             HashMap::from([((generation, tab), TabState::Loading)]),
-            HashMap::from([((generation, tab), CsvTabState::default())]),
         );
 
         store.ensure(tab);
