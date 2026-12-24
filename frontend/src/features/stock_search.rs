@@ -127,14 +127,14 @@ impl StockSearch {
         self.dispatch_search(SearchRequest::Live(query, limit));
     }
 
-    fn show_more_candidates(&self) {
-        let query = self.last_request.get_untracked().map_or_else(
-            || self.stock_code.get_untracked().trim().to_string(),
-            |request| request.query().to_string(),
-        );
-        if query.is_empty() {
-            return;
-        }
+    fn matches_last_request(&self, query: &str) -> bool {
+        self.last_request.with_untracked(|last| {
+            last.as_ref()
+                .is_some_and(|request| request.query() == query)
+        })
+    }
+
+    fn show_more_candidates(&self, query: &str) {
         let next = self
             .candidate_limit
             .get_untracked()
@@ -144,7 +144,7 @@ impl StockSearch {
             return;
         }
         self.candidate_limit.set(next);
-        self.dispatch_search(SearchRequest::Live(query, next));
+        self.dispatch_search(SearchRequest::Live(query.to_string(), next));
     }
 
     fn first_candidate_code(&self) -> Option<String> {

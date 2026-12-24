@@ -1,3 +1,58 @@
+use super::super::{SearchRequest, StockSearch, holding};
+use crate::session::SessionStore;
+use any_spawner::Executor;
+use leptos::prelude::*;
+
+#[test]
+fn short_input_invalidates_the_pending_request_when_composition_ends() {
+    let _ = Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        let search = StockSearch::new(session, "架".to_string(), false);
+        search.last_request.set(Some(SearchRequest::Live(
+            "架空".to_string(),
+            holding::CANDIDATE_PAGE_SIZE,
+        )));
+        search.pending.set(true);
+        let id = search.request_id.get_untracked();
+        let composing = RwSignal::new(true);
+        super::watch_live_search(search, composing, RwSignal::new(0));
+        Executor::poll_local();
+        assert!(search.pending.get_untracked());
+        composing.set(false);
+        Executor::poll_local();
+        assert!(!search.pending.get_untracked());
+        assert!(search.last_request.get_untracked().is_none());
+        search.finish_search(
+            id,
+            session.generation.get_untracked(),
+            Err(crate::api::ApiError::http(400)),
+        );
+        assert!(search.error_message().is_none());
+    });
+}
+
+#[test]
+fn a_confirmed_single_character_query_can_load_more_candidates() {
+    let _ = Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let search = StockSearch::new(SessionStore::new(), "架".to_string(), false);
+        search.last_request.set(Some(SearchRequest::Query(
+            "架".to_string(),
+            holding::CANDIDATE_PAGE_SIZE,
+        )));
+        super::watch_live_search(search, RwSignal::new(false), RwSignal::new(0));
+        Executor::poll_local();
+        assert!(search.matches_last_request("架"));
+        search.show_more_candidates("架");
+        assert!(search.pending.get_untracked());
+        assert_eq!(
+            search.candidate_limit.get_untracked(),
+            holding::CANDIDATE_PAGE_SIZE * 2
+        );
+    });
+}
+
 fn stock(code: &str, name: &str) -> crate::api::dto::Stock {
     crate::api::dto::Stock {
         code: code.to_string(),
