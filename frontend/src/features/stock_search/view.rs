@@ -130,16 +130,13 @@ fn use_portfolio_views(
     balance_state: &AssetBalanceState,
 ) -> Memo<Option<Vec<HoldingView>>> {
     let balances = balance_state.balances();
-    let lookup = balance_state.lookup();
     Memo::new(move |_| {
         session.user.get()?;
         let generation = session.generation.get();
         let rows = balances.with(|slot| {
             asset_balance::resolve_asset_balance(generation, slot).map(|resolved| resolved.rows)
         })?;
-        Some(asset_balance::all_portfolio_views(
-            &rows, lookup, generation,
-        ))
+        Some(asset_balance::all_portfolio_views(&rows))
     })
 }
 

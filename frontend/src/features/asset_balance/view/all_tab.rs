@@ -9,14 +9,11 @@ use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow, FundSortKey};
 use crate::features::asset_balance::holdings;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
-use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::session::Generation;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::value::Account;
@@ -32,8 +29,6 @@ fn matching_rows(
     stock_rows: &[AssetBalanceRow],
     fund_rows: &[FundBalanceRow],
     search: &AssetSearch,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
 ) -> MatchedRows {
     // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
     let scoped = fund::text_only_search(search);
@@ -41,12 +36,11 @@ fn matching_rows(
         search.accounts.is_empty()
             || asset_balance::search::all_account_matches(account, &search.accounts)
     };
-    let mut stocks = store::resolved_rows(
-        search::filter_asset_balances(stock_rows, &scoped),
-        lookup,
-        generation,
-    );
-    stocks.retain(|row| account_matches(row.account.as_ref().map(Account::as_str)));
+    let stocks = search::filter_asset_balances(stock_rows, &scoped)
+        .into_iter()
+        .filter(|row| account_matches(row.account.as_ref().map(Account::as_str)))
+        .cloned()
+        .collect();
     let funds = fund::filter_fund_rows(fund_rows, &scoped)
         .into_iter()
         .filter(|row| account_matches(Some(row.account.as_str())))
@@ -121,8 +115,6 @@ pub(super) fn AllContent(
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
 ) -> impl IntoView {
     let total_count = stock_rows.len() + fund_resolved.rows.len();
     let empty = total_count == 0;
@@ -140,13 +132,7 @@ pub(super) fn AllContent(
     let stock_rows_for_match = stock_rows.clone();
     let fund_rows_for_match = fund_resolved.rows.clone();
     let matched = Memo::new(move |_| {
-        matching_rows(
-            &stock_rows_for_match,
-            &fund_rows_for_match,
-            &search.get(),
-            lookup,
-            generation,
-        )
+        self::matching_rows(&stock_rows_for_match, &fund_rows_for_match, &search.get())
     });
     let filtered = Memo::new(move |_| {
         let maps = dividends.get();
@@ -162,7 +148,7 @@ pub(super) fn AllContent(
         let unfiltered = search.with(AssetSearch::is_empty);
         matched.with(|matched| {
             model::stock_summary(
-                &matched.stocks,
+                &matched.stocks.iter().collect::<Vec<_>>(),
                 stock_totals.as_ref().filter(|_| unfiltered),
             )
             .combine(model::fund_summary(
@@ -231,41 +217,33 @@ mod tests {
     use rust_decimal_macros::dec;
 
     #[test]
-    fn matching_rows_filters_stocks_and_funds_and_uses_refreshed_rows() {
-        Owner::new().with(|| {
-            let generation = Generation::new(1);
-            let mut specific = asset_balance::balance_row(9904);
-            specific.account = Some("特定".parse().unwrap());
-            let without_account = asset_balance::balance_row(9914);
-            let mut refreshed = specific.clone();
-            refreshed.current_price = dec!(3000);
-            let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-            lookup.update(|store| store.seed(generation, &[refreshed]));
-            let stocks = [specific, without_account];
-            let mut nisa = asset_balance::fund_row("300", "-5", None);
-            nisa.account = "NISA".parse().unwrap();
-            let funds = [asset_balance::fund_row("100", "10", None), nisa];
-            let matched =
-                |search: &AssetSearch| matching_rows(&stocks, &funds, search, lookup, generation);
+    fn matching_rows_filters_stocks_and_funds() {
+        let mut specific = asset_balance::balance_row(9904);
+        specific.account = Some("特定".parse().unwrap());
+        let without_account = asset_balance::balance_row(9914);
+        let stocks = [specific, without_account];
+        let mut nisa = asset_balance::fund_row("300", "-5", None);
+        nisa.account = "NISA".parse().unwrap();
+        let funds = [asset_balance::fund_row("100", "10", None), nisa];
+        let matched = |search: &AssetSearch| super::matching_rows(&stocks, &funds, search);
 
-            let all = matched(&AssetSearch::default());
-            assert_eq!((all.stocks.len(), all.funds.len()), (2, 2));
+        let all = matched(&AssetSearch::default());
+        assert_eq!((all.stocks.len(), all.funds.len()), (2, 2));
 
-            let by_account = matched(&AssetSearch {
-                accounts: vec!["特定".to_string()],
-                ..Default::default()
-            });
-            assert_eq!(by_account.stocks.len(), 1);
-            assert_eq!(by_account.stocks[0].current_price, dec!(3000));
-            assert_eq!(by_account.funds.len(), 1);
-            assert_eq!(by_account.funds[0].market_value, dec!(100));
-
-            let by_text = matched(&AssetSearch {
-                text: "ファンド300".to_string(),
-                ..Default::default()
-            });
-            assert_eq!(by_text.stocks.len(), 0);
-            assert_eq!(by_text.funds.len(), 1);
+        let by_account = matched(&AssetSearch {
+            accounts: vec!["特定".to_string()],
+            ..Default::default()
         });
+        assert_eq!(by_account.stocks.len(), 1);
+        assert_eq!(by_account.stocks[0], stocks[0]);
+        assert_eq!(by_account.funds.len(), 1);
+        assert_eq!(by_account.funds[0].market_value, dec!(100));
+
+        let by_text = matched(&AssetSearch {
+            text: "ファンド300".to_string(),
+            ..Default::default()
+        });
+        assert_eq!(by_text.stocks.len(), 0);
+        assert_eq!(by_text.funds.len(), 1);
     }
 }

@@ -28,7 +28,6 @@ pub use holding_detail_page::AssetBalanceHoldingPage;
 
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::csv::AssetBalanceCsvStore;
@@ -113,8 +112,6 @@ impl KindContent {
                     fund_sort_order=state.fund_sort_order
                     kind=self.kinds[index]
                     dividends=state.dividends
-                    lookup=state.lookup
-                    generation=generation
                 />
             }
             .into_any(),
@@ -127,7 +124,6 @@ pub(crate) struct AssetBalanceState {
     balances: RwSignal<BalanceSlot>,
     funds: RwSignal<FundSlot>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
     search: RwSignal<AssetSearch>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
@@ -150,10 +146,6 @@ impl AssetBalanceState {
         self.dividends
     }
 
-    pub(crate) const fn lookup(&self) -> RwSignal<AssetBalanceLookupStore> {
-        self.lookup
-    }
-
     pub(crate) const fn data_ops(&self) -> RwSignal<DataOps> {
         self.data_ops
     }
@@ -168,7 +160,6 @@ impl AssetBalanceState {
             session.generation.get_untracked(),
             self.balances,
             self.dividends,
-            self.lookup,
             self.data_ops,
         );
     }
@@ -246,7 +237,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
     let funds: RwSignal<FundSlot> = RwSignal::new(None);
     let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
-    let lookup = RwSignal::new(AssetBalanceLookupStore::new());
     let search = RwSignal::new(AssetSearch::default());
     let reset_search = search;
     let sort_key = RwSignal::new(SortKey::MarketValue);
@@ -273,13 +263,11 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     });
     let kind = RwSignal::new(AssetKind::All);
     let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
-    let csv_store =
-        AssetBalanceCsvStore::new(session, balances, funds, dividends, lookup, data_ops);
+    let csv_store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
     let state = AssetBalanceState {
         balances,
         funds,
         dividends,
-        lookup,
         search,
         sort_key,
         sort_order,
@@ -295,7 +283,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
     Effect::new(move |previous: Option<Generation>| {
         let generation = session.generation.get();
         if session.user.get().is_none() {
-            lookup.update(super::lookup::AssetBalanceLookupStore::clear);
             balances.set(None);
             funds.set(None);
             dividends.set(DividendMaps::default());
@@ -307,7 +294,6 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         if previous.is_some_and(|previous| previous != generation) {
             data_ops.update(DataOps::reset);
         }
-        lookup.update(|store| store.clear_if_stale(generation));
         if !store::has_current_balances(&balances.get_untracked(), generation)
             && !state.is_fetching(BalanceKind::Stock)
         {

@@ -4,15 +4,13 @@ mod integration;
 use super::summary::{AssetSummaryBand, AssetSummaryBandProps};
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceSummary;
-use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format::*;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, ValuationTotals};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
-use crate::features::asset_balance::store::*;
+use crate::features::asset_balance::store::{self, *};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
 use crate::testing::asset_balance::*;
@@ -130,23 +128,9 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         let mut syn_electronics = balance_row(9914);
         syn_electronics.security_name = "架空エレクトロニクス".to_string();
         syn_electronics.total_purchase_amount = rust_decimal_macros::dec!(200000);
-        let loaded = LoadedAssetBalances {
-            total: 2,
-            rows: vec![toyota, syn_electronics],
-            summary: None,
-            truncated: false,
-        };
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(Generation::new(1), &loaded.rows));
-        let saved_rows: Vec<AssetBalanceRow> = loaded.rows.clone();
-
-        let views = filtered_portfolio_views(
-            &saved_rows,
-            &text_search("9904"),
-            lookup,
-            Generation::new(1),
-        );
-        let all_views = all_portfolio_views(&saved_rows, lookup, Generation::new(1));
+        let saved_rows = [toyota, syn_electronics];
+        let views = store::filtered_portfolio_views(&saved_rows, &self::text_search("9904"));
+        let all_views = store::all_portfolio_views(&saved_rows);
         assert_eq!(views.len(), 1);
         assert_eq!(views[0].code, "9904");
         // 集計は絞り込み前の全保有分を使う
@@ -180,10 +164,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
             assert_eq!(kpi.dividend_yield, Some(5000.0 / 300_000.0 * 100.0));
             assert_eq!(kpi.holdings_count, 2);
         });
-        let totals = model::stock_summary(
-            &resolved_rows(&saved_rows, lookup, Generation::new(1)),
-            None,
-        );
+        let totals = model::stock_summary(&saved_rows.each_ref(), None);
         assert_eq!(totals.market, Some(rust_decimal_macros::dec!(520000)));
 
         let mut first = balance_row(9904);
@@ -192,17 +173,11 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         let mut second = balance_row(9914);
         second.security_name = "Decimal 検証対象 B".to_string();
         second.total_purchase_amount = rust_decimal_macros::dec!(2000.15);
-        let decimal_rows = vec![first, second];
-        lookup.update(|store| store.seed(Generation::new(2), &decimal_rows));
-        let decimal_saved: Vec<AssetBalanceRow> = decimal_rows.clone();
-        let decimal_views = filtered_portfolio_views(
-            &decimal_saved,
-            &text_search("検証対象"),
-            lookup,
-            Generation::new(2),
-        );
+        let decimal_saved = [first, second];
+        let decimal_views =
+            store::filtered_portfolio_views(&decimal_saved, &self::text_search("検証対象"));
         assert_eq!(decimal_views.len(), 2);
-        let decimal_all = all_portfolio_views(&decimal_saved, lookup, Generation::new(2));
+        let decimal_all = store::all_portfolio_views(&decimal_saved);
         let decimal_holdings: Vec<KpiHolding> = decimal_all
             .iter()
             .map(|view| KpiHolding {
@@ -408,14 +383,11 @@ fn asset_dialog_single_select_replaces_value() {
 fn asset_sheet_draft_apply_matches_direct_search() {
     let owner = Owner::new();
     owner.with(|| {
-        let generation = Generation::new(1);
         let mut first = balance_row(9904);
         first.security_name = "架空自動車".to_string();
         let mut second = balance_row(9914);
         second.security_name = "架空エレクトロニクス".to_string();
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(generation, &[first.clone(), second.clone()]));
-        let rows: Vec<AssetBalanceRow> = vec![first, second].into_iter().collect();
+        let rows = [first, second];
 
         let search = RwSignal::new(AssetSearch::default());
         let draft = AssetSearch {
@@ -423,8 +395,8 @@ fn asset_sheet_draft_apply_matches_direct_search() {
             ..Default::default()
         };
         super::search_bar::apply_asset_sheet_draft(search, &draft);
-        let applied = filtered_portfolio_views(&rows, &search.get_untracked(), lookup, generation);
-        let direct = filtered_portfolio_views(&rows, &draft, lookup, generation);
+        let applied = store::filtered_portfolio_views(&rows, &search.get_untracked());
+        let direct = store::filtered_portfolio_views(&rows, &draft);
         assert_eq!(applied.len(), direct.len());
         assert_eq!(applied.len(), 1);
         assert_eq!(applied[0].code, direct[0].code);
@@ -452,131 +424,48 @@ fn asset_dialog_clear_resets_search_but_keeps_sort() {
 }
 
 #[test]
-fn filtered_portfolio_keeps_saved_record_id_for_detail_links() {
-    let owner = Owner::new();
-    owner.with(|| {
-        // lookup が同じレコード(id 一致)の新しい値を返しても、詳細リンクの ID は
-        // 一覧に並んだ保存済み行のものを使う
-        let saved = balance_row(9904);
-        let mut refreshed = saved.clone();
-        refreshed.security_name = "差し替わり行".to_string();
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(Generation::new(1), std::slice::from_ref(&refreshed)));
+fn filtered_portfolio_keeps_values_and_ids_for_same_code_across_accounts() {
+    let mut tokutei = crate::testing::asset_balance::balance_row(9904);
+    tokutei.id = "id-tokutei".to_string().into();
+    tokutei.account = Some("特定".parse().unwrap());
+    tokutei.shares = rust_decimal_macros::dec!(100);
+    let mut nisa = crate::testing::asset_balance::balance_row(9904);
+    nisa.id = "id-nisa".to_string().into();
+    nisa.account = Some("NISA".parse().unwrap());
+    nisa.shares = rust_decimal_macros::dec!(40);
+    nisa.total_purchase_amount = rust_decimal_macros::dec!(100000);
 
-        let saved_id = saved.id.to_string();
-        let rows = vec![saved.clone()];
-        let views =
-            filtered_portfolio_views(&rows, &AssetSearch::default(), lookup, Generation::new(1));
+    let rows = [nisa, tokutei];
+    let views = store::filtered_portfolio_views(&rows, &AssetSearch::default());
 
-        assert_eq!(views[0].id, Some(saved_id));
-        assert_eq!(views[0].name, "差し替わり行", "表示値は lookup の行を使う");
-    });
-}
-
-#[test]
-fn filtered_portfolio_resolves_same_code_rows_by_id() {
-    let owner = Owner::new();
-    owner.with(|| {
-        // 同一銘柄コードを口座別に持つと、各行は自分のレコードの値・口座を出す
-        let mut tokutei = balance_row(9904);
-        tokutei.id = "id-tokutei".to_string().into();
-        tokutei.account = Some("特定".parse().unwrap());
-        tokutei.shares = rust_decimal_macros::dec!(100);
-        let mut nisa = balance_row(9904);
-        nisa.id = "id-nisa".to_string().into();
-        nisa.account = Some("NISA".parse().unwrap());
-        nisa.shares = rust_decimal_macros::dec!(40);
-        nisa.total_purchase_amount = rust_decimal_macros::dec!(100000);
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(Generation::new(1), &[tokutei.clone(), nisa.clone()]));
-
-        // 一覧順が lookup の先頭と違っても各行の値が崩れないよう、逆順で渡す
-        let rows = vec![nisa.clone(), tokutei.clone()];
-        let views =
-            filtered_portfolio_views(&rows, &AssetSearch::default(), lookup, Generation::new(1));
-
-        assert_eq!(views.len(), 2);
-        assert_eq!(views[0].id, Some("id-nisa".to_string()));
-        assert_eq!(views[0].account.as_deref(), Some("NISA"));
-        assert_eq!(views[0].shares, dec!(40));
-        assert_eq!(views[0].purchase, dec!(100_000));
-        assert_eq!(views[1].id, Some("id-tokutei".to_string()));
-        assert_eq!(views[1].account.as_deref(), Some("特定"));
-        assert_eq!(views[1].shares, dec!(100));
-    });
-}
-
-#[test]
-fn filtered_portfolio_all_views_ignore_search_and_follow_lookup() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let generation = Generation::new(1);
-        let mut first = balance_row(9904);
-        first.security_name = "架空自動車".to_string();
-        let mut second = balance_row(9914);
-        second.security_name = "架空エレクトロニクス".to_string();
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(generation, &[first.clone(), second.clone()]));
-        let rows: Vec<AssetBalanceRow> = vec![first, second].into_iter().collect();
-
-        let narrowed = filtered_portfolio_views(&rows, &text_search("9904"), lookup, generation);
-        let unfiltered =
-            filtered_portfolio_views(&rows, &AssetSearch::default(), lookup, generation);
-        let narrowed_all = all_portfolio_views(&rows, lookup, generation);
-        assert_eq!(narrowed.len(), 1);
-        assert_eq!(unfiltered.len(), 2);
-        assert_eq!(narrowed_all.len(), 2);
-        let narrowed_codes: Vec<_> = narrowed_all.iter().map(|view| view.code.clone()).collect();
-        let unfiltered_codes: Vec<_> = all_portfolio_views(&rows, lookup, generation)
-            .iter()
-            .map(|view| view.code.clone())
-            .collect();
-        assert_eq!(
-            narrowed_codes, unfiltered_codes,
-            "検索語を変えても全保有分の内容は変わらない"
-        );
-
-        let mut refreshed = balance_row(9904);
-        refreshed.security_name = "差し替わり行".to_string();
-        lookup.update(|store| store.seed(generation, std::slice::from_ref(&refreshed)));
-        let after_lookup_all = all_portfolio_views(&rows, lookup, generation);
-        assert_eq!(
-            after_lookup_all[0].name, "差し替わり行",
-            "lookup の更新は全保有分に反映される"
-        );
-        let after_lookup_views =
-            filtered_portfolio_views(&rows, &text_search("9904"), lookup, generation);
-        assert_eq!(
-            after_lookup_views[0].name, "差し替わり行",
-            "lookup の更新は検索結果にも反映される"
-        );
-    });
+    assert_eq!(views.len(), 2);
+    assert_eq!(views[0].id, Some("id-nisa".to_string()));
+    assert_eq!(views[0].account.as_deref(), Some("NISA"));
+    assert_eq!(views[0].shares, dec!(40));
+    assert_eq!(views[0].purchase, dec!(100_000));
+    assert_eq!(views[1].id, Some("id-tokutei".to_string()));
+    assert_eq!(views[1].account.as_deref(), Some("特定"));
+    assert_eq!(views[1].shares, dec!(100));
 }
 
 #[test]
 fn filtered_views_are_subset_of_all_views() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let generation = Generation::new(1);
-        let mut first = balance_row(9904);
-        first.security_name = "架空自動車".to_string();
-        let second = balance_row(9914);
-        let lookup = RwSignal::new(AssetBalanceLookupStore::new());
-        lookup.update(|store| store.seed(generation, &[first.clone(), second.clone()]));
-        let rows: Vec<AssetBalanceRow> = vec![first, second].into_iter().collect();
-        let search = text_search("9904");
+    let mut first = crate::testing::asset_balance::balance_row(9904);
+    first.security_name = "架空自動車".to_string();
+    let second = crate::testing::asset_balance::balance_row(9914);
+    let rows = [first, second];
+    let search = self::text_search("9904");
 
-        let views = filtered_portfolio_views(&rows, &search, lookup, generation);
-        let all_views = all_portfolio_views(&rows, lookup, generation);
-        assert_eq!(views.len(), 1);
-        assert_eq!(all_views.len(), 2);
-        assert!(
-            views
-                .iter()
-                .all(|view| all_views.iter().any(|all| all.code == view.code)),
-            "検索結果は全保有分の中にある"
-        );
-    });
+    let views = store::filtered_portfolio_views(&rows, &search);
+    let all_views = store::all_portfolio_views(&rows);
+    assert_eq!(views.len(), 1);
+    assert_eq!(all_views.len(), 2);
+    assert!(
+        views
+            .iter()
+            .all(|view| all_views.iter().any(|all| all.code == view.code)),
+        "検索結果は全保有分の中にある"
+    );
 }
 
 #[test]

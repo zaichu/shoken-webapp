@@ -1,7 +1,6 @@
 use super::condition::condition_count;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::kind;
-use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
 use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::search_controls::{SearchClearButton, SearchCount, SearchTag, SearchTextInput};
@@ -72,18 +71,9 @@ pub(crate) fn SecuritiesInput(search: RwSignal<ReceiptSearch>) -> impl IntoView 
 
 #[component]
 pub(crate) fn ReceiptSearchCount(
-    store: ReceiptsStore,
-    #[prop(into)] tab: Signal<ReceiptsTab>,
+    count: Memo<Option<(usize, usize)>>,
     #[prop(optional)] testid: Option<&'static str>,
 ) -> impl IntoView {
-    let count = Memo::new(move |_| match store.tab_state(tab.get()) {
-        TabState::Ready(data) => {
-            let rows = store.search.with(|s| s.filter_rows(tab.get(), &data.rows));
-            let total = data.total.unwrap_or(data.rows.len());
-            Some((rows.len(), total))
-        }
-        _ => None,
-    });
     move || {
         count.get().map(|(filtered, total)| {
             view! {

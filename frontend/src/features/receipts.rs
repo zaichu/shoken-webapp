@@ -76,17 +76,6 @@ impl ReceiptCell {
     }
 }
 
-impl ReceiptItem {
-    /// 保存済み行の DB id。行単位の DOM キーに使う。
-    pub fn id(&self) -> &str {
-        match self {
-            Self::Dividend(row) => row.id.as_str(),
-            Self::DomesticStock(row) => row.id.as_str(),
-            Self::MutualFund(row) => row.id.as_str(),
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReceiptSummary {
     Dividend(crate::api::dto::DividendSummary),

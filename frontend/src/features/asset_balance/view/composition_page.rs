@@ -107,7 +107,6 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
     let dividends = state.dividends;
-    let lookup = state.lookup;
     state.refresh_stocks(session);
     state.refresh_funds(session);
     let reload = move || {
@@ -142,11 +141,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                     match (view, fund_resolved) {
                         (None, _) | (_, None) => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
                         (Some(view), Some(fund_data)) => {
-                            let views = store::all_portfolio_views(
-                                &view.rows,
-                                lookup,
-                                generation,
-                            );
+                            let views = store::all_portfolio_views(&view.rows);
                             let fund_views: Vec<FundView> = fund_data
                                 .rows
                                 .iter()

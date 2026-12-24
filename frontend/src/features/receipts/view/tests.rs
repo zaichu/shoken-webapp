@@ -893,7 +893,21 @@ fn card_header_carries_code_and_name() {
 }
 
 #[test]
-fn table_groups_carry_group_label_and_row_ids() {
+fn table_rows_ignore_record_ids_but_keep_both_receipts() {
+    let mut rows = receipts::dividends();
+    rows[0] = rows[1].clone();
+    let ReceiptItem::Dividend(other) = &mut rows[0] else {
+        unreachable!()
+    };
+    other.id = "another".to_string().into();
+    let groups =
+        ReceiptsTab::Dividend.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
+    assert_eq!(groups[0].rows.len(), rows.len());
+    assert_eq!(groups[0].rows[0], groups[0].rows[1]);
+}
+
+#[test]
+fn table_groups_keep_cells_in_date_order() {
     let rows = receipts::dividends();
     let groups = ReceiptsTab::Dividend.table_groups(
         &rows,
@@ -901,12 +915,8 @@ fn table_groups_carry_group_label_and_row_ids() {
         "",
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
-    assert_eq!(groups[0].label, "2026年6月");
-    let ids: Vec<Option<&str>> = groups
-        .iter()
-        .flat_map(|group| group.rows.iter().map(|(id, _, _)| id.as_deref()))
-        .collect();
-    assert_eq!(ids, [Some("new"), Some("other"), Some("old")]);
+    assert_eq!(groups[0].rows, [rows[1].cells(), rows[2].cells()]);
+    assert_eq!(groups[1].rows, [rows[0].cells()]);
 }
 
 #[test]

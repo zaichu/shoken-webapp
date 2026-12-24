@@ -46,7 +46,7 @@ pub(crate) fn holding_view(row: &AssetBalanceRow) -> HoldingView {
         row.security_name.as_str()
     };
     HoldingView {
-        id: None,
+        id: Some(row.id.to_string()),
         code: row.security_code.as_str().to_string(),
         name: model::normalize_display_name(name_source),
         account: row.account.as_ref().map(|a| a.as_str().to_string()),

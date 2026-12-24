@@ -14,12 +14,11 @@ use crate::ui::labels;
 
 use super::ReceiptRow;
 
-/// 表の1グループ。行識別子は保存済み行の id。
 pub(crate) struct TableGroup {
     pub(crate) label: String,
     pub(crate) summary: Vec<String>,
     pub(crate) summary_values: Vec<Decimal>,
-    pub(crate) rows: Vec<(Option<String>, String, Vec<ReceiptCell>)>,
+    pub(crate) rows: Vec<Vec<ReceiptCell>>,
     pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
 }
 
@@ -63,10 +62,6 @@ pub(super) fn sorted_rows(
     sorted
 }
 
-pub(super) fn row_tuple(row: &ReceiptRow) -> (Option<String>, String, Vec<ReceiptCell>) {
-    (Some(row.id().to_string()), row.raw_key(), row.cells())
-}
-
 pub(super) fn summarize_groups(
     sorted: &[ReceiptRow],
     key: impl Fn(&ReceiptRow) -> String,
@@ -99,7 +94,7 @@ fn table_group<'a>(
     items: impl Iterator<Item = &'a ReceiptRow>,
 ) -> TableGroup {
     let (rows, row_amounts) = items
-        .map(|row| (row_tuple(row), row.summary_amounts()))
+        .map(|row| (row.cells(), row.summary_amounts()))
         .unzip();
     TableGroup {
         label: group_label(key),

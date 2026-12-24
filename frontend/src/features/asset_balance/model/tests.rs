@@ -659,7 +659,7 @@ fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
     without_price.price_as_of = None;
     without_price.daily_change = dec!(0);
     assert_eq!(
-        stock_summary(&[first, without_prev_close.clone(), without_price], None),
+        super::stock_summary(&[&first, &without_prev_close, &without_price], None),
         ValuationTotals {
             market: Some(dec!(0.5)),
             purchase: dec!(0.3),
@@ -669,7 +669,7 @@ fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
         }
     );
     assert_eq!(
-        stock_summary(&[without_prev_close], None).daily_change,
+        super::stock_summary(&[&without_prev_close], None).daily_change,
         None
     );
 }
@@ -684,7 +684,7 @@ fn stock_summary_does_not_count_unpriced_purchase_as_loss() {
         row
     };
     let rows = [row(dec!(120), dec!(10000)), row(dec!(0), dec!(50000))];
-    let totals = stock_summary(&rows, None);
+    let totals = super::stock_summary(&rows.each_ref(), None);
     assert_eq!(totals.market, Some(dec!(12000)));
     assert_eq!(totals.purchase, dec!(60000));
     assert_eq!(totals.profit, Some(dec!(2000)));
@@ -701,8 +701,8 @@ fn totals_stay_missing_when_no_holding_has_a_price() {
         ..Default::default()
     };
     for stock in [
-        stock_summary(&[row], None),
-        stock_summary(&[], Some(&api_totals)),
+        super::stock_summary(&[&row], None),
+        super::stock_summary(&[], Some(&api_totals)),
     ] {
         let without_funds = stock.combine(fund_summary(&[], None));
         assert_eq!(without_funds.market, None);
@@ -728,7 +728,7 @@ fn stock_summary_prefers_api_totals() {
         ..Default::default()
     };
     assert_eq!(
-        stock_summary(&[asset_balance::balance_row(1)], Some(&summary)),
+        super::stock_summary(&[&asset_balance::balance_row(1)], Some(&summary)),
         ValuationTotals {
             market: Some(dec!(1200)),
             purchase: dec!(51000),

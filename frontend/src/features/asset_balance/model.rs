@@ -272,7 +272,7 @@ impl ValuationTotals {
 
 /// 国内株式の集計値。API集計があるときはそれを使い、無ければ行から求める
 pub(crate) fn stock_summary(
-    rows: &[AssetBalanceRow],
+    rows: &[&AssetBalanceRow],
     fallback: Option<&AssetBalanceSummary>,
 ) -> ValuationTotals {
     if let Some(summary) = fallback {

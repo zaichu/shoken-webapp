@@ -4,7 +4,6 @@ use super::{
 };
 use crate::api::ApiError;
 use crate::features::asset_balance::csv;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
 use crate::support::csv_flow;
@@ -19,7 +18,6 @@ pub(crate) struct AssetBalanceCsvStore {
     pub(crate) balances: RwSignal<BalanceSlot>,
     pub(crate) funds: RwSignal<FundSlot>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
     pub(crate) csv: RwSignal<csv_flow::CsvSlot>,
     pub(crate) csv_fund: RwSignal<csv_flow::CsvSlot>,
     pub(crate) data_ops: RwSignal<DataOps>,
@@ -81,7 +79,6 @@ impl AssetBalanceCsvStore {
         balances: RwSignal<BalanceSlot>,
         funds: RwSignal<FundSlot>,
         dividends: RwSignal<DividendMaps>,
-        lookup: RwSignal<AssetBalanceLookupStore>,
         data_ops: RwSignal<DataOps>,
     ) -> Self {
         Self {
@@ -89,7 +86,6 @@ impl AssetBalanceCsvStore {
             balances,
             funds,
             dividends,
-            lookup,
             csv: RwSignal::new(None),
             csv_fund: RwSignal::new(None),
             data_ops,
@@ -216,7 +212,6 @@ impl AssetBalanceCsvStore {
                     generation,
                     store.balances,
                     store.dividends,
-                    store.lookup,
                     store.data_ops,
                 );
             },
@@ -413,9 +408,6 @@ impl AssetBalanceCsvStore {
                     }),
                 )));
                 store.dividends.set(DividendMaps::default());
-                store
-                    .lookup
-                    .update(super::super::lookup::AssetBalanceLookupStore::clear);
             },
         );
     }

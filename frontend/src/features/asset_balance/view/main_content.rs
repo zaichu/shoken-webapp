@@ -4,11 +4,9 @@ use super::stock_tab::StockContent;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::session::Generation;
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -44,8 +42,6 @@ pub(crate) fn AssetBalanceMainContent(
     fund_sort_order: RwSignal<SortOrder>,
     kind: RwSignal<AssetKind>,
     dividends: RwSignal<DividendMaps>,
-    lookup: RwSignal<AssetBalanceLookupStore>,
-    generation: Generation,
 ) -> impl IntoView {
     view! {
         {move || match kind.get() {
@@ -59,8 +55,6 @@ pub(crate) fn AssetBalanceMainContent(
                         sort_key=sort_key
                         sort_order=sort_order
                         dividends=dividends
-                        lookup=lookup
-                        generation=generation
                     />
                 }
                     .into_any()
@@ -89,8 +83,6 @@ pub(crate) fn AssetBalanceMainContent(
                         sort_key=all_sort_key
                         sort_order=all_sort_order
                         dividends=dividends
-                        lookup=lookup
-                        generation=generation
                     />
                 }
                     .into_any()
@@ -352,7 +344,7 @@ mod tests {
             second.shares = rust_decimal_macros::dec!(200);
             second.total_purchase_amount = rust_decimal_macros::dec!(40000);
             second.current_price = rust_decimal_macros::dec!(200);
-            let rows = [first, second];
+            let rows = [&first, &second];
             let full = model::stock_summary(&rows, None);
             let filtered = model::stock_summary(&rows[..1], None);
             assert_eq!(full.market, Some(rust_decimal_macros::dec!(50000)));

@@ -1,5 +1,4 @@
 use super::*;
-use crate::features::asset_balance::lookup::AssetBalanceLookupStore;
 use crate::features::asset_balance::store::{BalanceKind, DataOps};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::SessionStore;
@@ -13,7 +12,6 @@ fn store_with(session: &SessionStore, balances: RwSignal<BalanceSlot>) -> AssetB
         balances,
         RwSignal::new(None),
         RwSignal::new(DividendMaps::default()),
-        RwSignal::new(AssetBalanceLookupStore::new()),
         RwSignal::new(DataOps::default()),
     )
 }
@@ -143,7 +141,6 @@ fn delete_success_clears_result_and_empties_cached_list() {
             balances,
             RwSignal::new(None),
             dividends,
-            RwSignal::new(AssetBalanceLookupStore::new()),
             RwSignal::new(DataOps::default()),
         );
         store.update_csv(generation, |state| state.deleting = true);
