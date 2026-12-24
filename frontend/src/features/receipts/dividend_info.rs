@@ -100,16 +100,19 @@ impl DividendInfoStore {
         self.session.is_current(generation)
             && self
                 .current
-                .get_untracked()
+                .try_get_untracked()
+                .flatten()
                 .is_some_and(|(g, c)| g == generation && c == code)
     }
 
     fn is_balance_active(&self, generation: Generation, revision: u64, code: &str) -> bool {
-        self.balance_revision.get_untracked() == revision && self.is_current_code(generation, code)
+        self.balance_revision.try_get_untracked() == Some(revision)
+            && self.is_current_code(generation, code)
     }
 
     fn is_poll_active(&self, generation: Generation, revision: u64, code: &str) -> bool {
-        self.code_revision.get_untracked() == revision && self.is_current_code(generation, code)
+        self.code_revision.try_get_untracked() == Some(revision)
+            && self.is_current_code(generation, code)
     }
 
     /// pending（バックエンド処理待ち）と通信失敗は別カウンタで打ち切る

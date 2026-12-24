@@ -86,6 +86,23 @@ fn set_code_dedupes_same_generation_code_and_clears_when_disabled() {
 }
 
 #[test]
+fn disposed_dividend_section_rejects_balance_and_poll_responses() {
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = authenticated_session();
+        let generation = session.generation.get_untracked();
+        let section = Owner::new();
+        let store = section.with(|| DividendInfoStore::new(session));
+        store.current.set(Some((generation, "9904".to_string())));
+        assert!(store.is_balance_active(generation, 0, "9904"));
+        assert!(store.is_poll_active(generation, 0, "9904"));
+        section.cleanup();
+        assert!(!store.is_balance_active(generation, 0, "9904"));
+        assert!(!store.is_poll_active(generation, 0, "9904"));
+    });
+}
+
+#[test]
 fn set_code_bumps_revisions_so_stale_requests_stay_inactive() {
     init_test_executor();
     let owner = Owner::new();

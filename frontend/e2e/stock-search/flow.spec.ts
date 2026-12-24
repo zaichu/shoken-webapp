@@ -380,6 +380,60 @@ test('入力中は確定ボタンを押さなくても候補が出てEnterで1�
   await expect(page.getByText('架空ゲーム')).toBeVisible();
 });
 
+test('入力直後に戻っても待機中の検索は破棄した画面を参照しない', async ({ page }) => {
+  await setupHoldingMocks(page, []);
+  await page.clock.install();
+  await page.goto('/receipts');
+  await page.locator('a[href="/search"]:visible').first().click();
+  await page.getByRole('searchbox').fill('9905');
+  await page.goBack();
+  await expect(page).toHaveURL('/receipts');
+  await page.clock.fastForward(500);
+  expect(await page.pageErrors()).toEqual([]);
+});
+
+async function startDelayedSearch(page: Page, query: string) {
+  await setupHoldingMocks(page, []);
+  const first = Promise.withResolvers<void>();
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [MOCK_STOCK_2], total: 1, truncated: false } }),
+  );
+  await page.route(ROUTES.candidates, async (route) => {
+    await first.promise;
+    await route.fulfill({ json: { items: [MOCK_STOCK], total: 1, truncated: false } });
+  }, { times: 1 });
+  await page.goto('/search');
+  const input = page.getByRole('searchbox');
+  const sent = page.waitForRequest(ROUTES.candidates);
+  await input.fill(query);
+  const request = await sent;
+  const finishFirst = async () => {
+    first.resolve();
+    await (await request.response())!.finished();
+  };
+  const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+  return { input, rows, finishFirst };
+}
+
+test('古い検索の応答が最後に届いてもEnterで最新の候補を開く', async ({ page }) => {
+  const { input, rows, finishFirst } = await startDelayedSearch(page, '9905');
+  await page.route(ROUTES.stock, (route) => route.fulfill({ json: MOCK_STOCK_2 }));
+  await input.fill('9906');
+  await expect(rows).toContainText('9906');
+  await finishFirst();
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search?code=9906');
+});
+
+test('入力を消すと遅れて届いた候補を捨て、同じ語で再検索できる', async ({ page }) => {
+  const { input, rows, finishFirst } = await startDelayedSearch(page, '架空');
+  await input.clear();
+  await finishFirst();
+  await expect(rows).toHaveCount(0);
+  await input.fill('架空');
+  await expect(rows).toContainText('9906');
+});
+
 test('続きはさらに表示で足せて件数はN件の形で出る', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
   await page.route(ROUTES.candidates, (route) => {

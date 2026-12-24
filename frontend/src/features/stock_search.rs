@@ -39,7 +39,9 @@ impl SearchRequest {
 #[derive(Clone, Copy)]
 pub struct StockSearch {
     pub stock_code: RwSignal<String>,
-    search: Action<SearchRequest, Result<SearchResult, ApiError>>,
+    response: RwSignal<Option<Result<SearchResult, ApiError>>>,
+    request_id: RwSignal<u64>,
+    pending: RwSignal<bool>,
     last_request: RwSignal<Option<SearchRequest>>,
     pub candidate_limit: RwSignal<u16>,
     pub has_invalid_code_param: bool,
@@ -48,6 +50,20 @@ pub struct StockSearch {
 }
 
 impl StockSearch {
+    fn new(session: session::SessionStore, initial: String, has_invalid_code_param: bool) -> Self {
+        Self {
+            stock_code: RwSignal::new(initial),
+            response: RwSignal::new(None),
+            request_id: RwSignal::new(0),
+            pending: RwSignal::new(false),
+            last_request: RwSignal::new(None),
+            candidate_limit: RwSignal::new(holding::CANDIDATE_PAGE_SIZE),
+            has_invalid_code_param,
+            fetch_generation: RwSignal::new(session.generation.get_untracked()),
+            session,
+        }
+    }
+
     pub fn stock_data(&self) -> Option<Stock> {
         match self.result()?.ok()? {
             SearchResult::Stock(stock) => Some(stock),
@@ -65,7 +81,7 @@ impl StockSearch {
     fn result(&self) -> Option<Result<SearchResult, ApiError>> {
         self.session
             .is_current(self.fetch_generation.get())
-            .then(|| self.search.value().get())
+            .then(|| self.response.get())
             .flatten()
     }
 
@@ -140,7 +156,7 @@ impl StockSearch {
     /// 打ち直してまだ取り直していない古い候補を開かないようにする。
     /// 取得中は表示が前の結果のままなので、1件目を開かず確定検索へ回す
     fn fresh_first_candidate_code(&self) -> Option<String> {
-        if self.search.pending().get_untracked() {
+        if self.pending.get_untracked() {
             return None;
         }
         let last_request = self.last_request.get_untracked();
@@ -154,10 +170,7 @@ impl StockSearch {
 
     /// 確定の検索だけ取得中か。入力中の逐次検索では入力欄を止めない
     fn is_confirm_pending(&self) -> bool {
-        search_state::is_confirm_pending(
-            self.search.pending().get(),
-            self.last_request.get().as_ref(),
-        )
+        search_state::is_confirm_pending(self.pending.get(), self.last_request.get().as_ref())
     }
 
     /// 失敗したリクエストの種類(単数/候補)を保ったまま再送する
@@ -168,14 +181,42 @@ impl StockSearch {
     }
 
     fn dispatch_search(&self, request: SearchRequest) {
-        // Action::input() は完了後に消えるため再試行用に保持する
+        let id = self.request_id.get_untracked() + 1;
+        self.request_id.set(id);
+        self.pending.set(true);
+        if !matches!(request, SearchRequest::Live(_, _)) {
+            self.response.set(None);
+        }
         self.last_request.set(Some(request.clone()));
         if self.stock_code.get_untracked() != request.query() {
             self.stock_code.set(request.query().to_string());
         }
-        self.fetch_generation
-            .set(self.session.generation.get_untracked());
-        self.search.dispatch(request);
+        let generation = self.session.generation.get_untracked();
+        let search = *self;
+        leptos::task::spawn_local(async move {
+            let result = self::fetch_search(request).await;
+            search.finish_search(id, generation, result);
+        });
+    }
+
+    fn finish_search(
+        &self,
+        id: u64,
+        generation: Generation,
+        result: Result<SearchResult, ApiError>,
+    ) {
+        if self.request_id.try_get_untracked() == Some(id) {
+            self.fetch_generation.set(generation);
+            self.response.set(Some(result));
+            self.pending.set(false);
+        }
+    }
+
+    fn clear_search(&self) {
+        self.request_id.update(|id| *id += 1);
+        self.last_request.set(None);
+        self.response.set(None);
+        self.pending.set(false);
     }
 }
 
@@ -206,6 +247,32 @@ async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchRe
     }
 }
 
+async fn fetch_search(request: SearchRequest) -> Result<SearchResult, ApiError> {
+    match request {
+        // 明示的なコード指定(?code=・候補選択)は単数APIで直接引く。
+        // コード不一致・404は候補に切り替える。候補が空なら
+        // holding付きのNotFoundになり未収録の保有銘柄も辿れる
+        SearchRequest::Stock(code) => {
+            self::fetch_exact_or_candidates(code, holding::CANDIDATE_PAGE_SIZE).await
+        }
+        SearchRequest::Query(query, limit) if list_search::is_single_stock_query(&query) => {
+            self::fetch_exact_or_candidates(query, limit).await
+        }
+        SearchRequest::Query(query, limit) | SearchRequest::Live(query, limit) => {
+            ApiClient::read_client()
+                .get_json::<StockCandidates>(
+                    "/api/v1/stocks/search",
+                    &[
+                        ("query", query.as_str()),
+                        ("limit", limit.to_string().as_str()),
+                    ],
+                )
+                .await
+                .map(SearchResult::Candidates)
+        }
+    }
+}
+
 pub fn use_stock_search() -> StockSearch {
     let (code_param, has_invalid_code_param) = read_code_param();
     let mut initial = code_param.clone();
@@ -216,48 +283,11 @@ pub fn use_stock_search() -> StockSearch {
             .trim()
             .to_string();
     }
-    let session = session::use_session();
-    let stock_code = RwSignal::new(initial.clone());
-    let fetch_generation = RwSignal::new(session.generation.get_untracked());
-    let search = Action::new_unsync(move |request: &SearchRequest| {
-        let request = request.clone();
-        async move {
-            match request {
-                // 明示的なコード指定(?code=・候補選択)は単数APIで直接引く。
-                // コード不一致・404は候補に切り替える。候補が空なら
-                // holding付きのNotFoundになり未収録の保有銘柄も辿れる
-                SearchRequest::Stock(code) => {
-                    fetch_exact_or_candidates(code, holding::CANDIDATE_PAGE_SIZE).await
-                }
-                SearchRequest::Query(query, limit)
-                    if list_search::is_single_stock_query(&query) =>
-                {
-                    fetch_exact_or_candidates(query, limit).await
-                }
-                SearchRequest::Query(query, limit) | SearchRequest::Live(query, limit) => {
-                    ApiClient::read_client()
-                        .get_json::<StockCandidates>(
-                            "/api/v1/stocks/search",
-                            &[
-                                ("query", query.as_str()),
-                                ("limit", limit.to_string().as_str()),
-                            ],
-                        )
-                        .await
-                        .map(SearchResult::Candidates)
-                }
-            }
-        }
-    });
-    let stock_search = StockSearch {
-        stock_code,
-        search,
-        last_request: RwSignal::new(None),
-        candidate_limit: RwSignal::new(holding::CANDIDATE_PAGE_SIZE),
+    let stock_search = StockSearch::new(
+        session::use_session(),
+        initial.clone(),
         has_invalid_code_param,
-        fetch_generation,
-        session,
-    };
+    );
     if !initial.is_empty() {
         if initial_is_code {
             stock_search.search_by_code(initial);

@@ -106,7 +106,7 @@ impl KindFlag {
     }
 
     pub(super) fn get_untracked(self) -> bool {
-        self.slot.get_untracked() == Some(self.kind)
+        self.slot.try_get_untracked().flatten() == Some(self.kind)
     }
 
     pub(super) fn set(self, open: bool) {
@@ -232,12 +232,13 @@ fn CsvKindRow(
                 if !menu_open.get_untracked() {
                     return;
                 }
-                let on_trigger = menu_trigger.get_untracked().is_some_and(|trigger| {
-                    web_sys::window()
-                        .and_then(|window| window.document())
-                        .and_then(|document| document.active_element())
-                        .is_some_and(|active| active.is_same_node(Some(&trigger)))
-                });
+                let Some(trigger) = menu_trigger.try_get_untracked().flatten() else {
+                    return;
+                };
+                let on_trigger = web_sys::window()
+                    .and_then(|window| window.document())
+                    .and_then(|document| document.active_element())
+                    .is_some_and(|active| active.is_same_node(Some(&trigger)));
                 if on_trigger
                     && let Some(menu) = menu_list.get_untracked()
                     && let Ok(Some(first)) = menu.query_selector("button")
