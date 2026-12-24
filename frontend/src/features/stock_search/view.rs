@@ -45,7 +45,10 @@ fn focus_search_result_heading() {
     if let Ok(Some(element)) = document.query_selector(selector)
         && let Ok(heading) = element.dyn_into::<web_sys::HtmlElement>()
     {
-        let _ = heading.focus();
+        // 戻ったときに復元した位置を動かさない
+        let options = web_sys::FocusOptions::new();
+        options.set_prevent_scroll(true);
+        let _ = heading.focus_with_options(&options);
     }
 }
 
@@ -103,9 +106,17 @@ fn watch_single_candidate(stock_search: super::StockSearch) {
     });
 }
 
+/// 候補が届いたら検索語と件数を URL に残し、詳細から戻ったときに同じ候補を出す
+fn watch_returnable_candidates(stock_search: super::StockSearch) {
+    Effect::new(move |_| {
+        if !stock_search.pending.get() {
+            stock_search.keep_query_in_history();
+        }
+    });
+}
+
 fn open_code(stock_search: super::StockSearch, code: String) {
-    stock_search.keep_query_in_history();
-    if !super::navigate_to_search(&code) {
+    if !super::navigate_to_search(&code, Some(crate::app::current_location())) {
         stock_search.search_by_code(code);
     }
 }
@@ -119,8 +130,8 @@ fn open_submit_target(stock_search: super::StockSearch) {
         super::search_state::SubmitTarget::None => {}
         super::search_state::SubmitTarget::OpenCandidate(code) => open_code(stock_search, code),
         super::search_state::SubmitTarget::Search(query) => {
-            if !super::navigate_to_search(&query) {
-                stock_search.search_for(query);
+            if !super::navigate_to_search(&query, None) {
+                stock_search.search_for(query, super::holding::CANDIDATE_PAGE_SIZE);
             }
         }
     }
@@ -222,10 +233,11 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
     let refresh_error = Memo::new(move |_| balance_state.refresh_error());
     let reload_balances = move || balance_state.reload_stocks(session);
     watch_single_candidate(stock_search);
+    watch_returnable_candidates(stock_search);
 
     let url = use_context::<crate::app::CurrentPath>().map(|current| current.url);
-    // 銘柄をリンクから開いたときと、持っている銘柄のときに戻りを出す
     let back = Memo::new(move |_| {
+        // 来た画面は履歴にあり変化を追えないため、URL の変化で読み直す
         if let Some(url) = url {
             url.track();
         }

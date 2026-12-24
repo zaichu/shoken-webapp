@@ -311,6 +311,9 @@ fn browser_history() -> Option<web_sys::History> {
     web_sys::window()?.history().ok()
 }
 
+/// 戻った画面の取得を待つ描画の回数(60Hz で約10秒)
+const RESTORE_FRAMES: u32 = 600;
+
 /// 履歴の1件に残す情報
 #[derive(Default)]
 struct HistoryEntry {
@@ -367,8 +370,8 @@ pub(crate) fn back_origin() -> Option<(String, &'static str)> {
     Some((origin, title))
 }
 
-// 一覧は描画や取得が終わるまで短いため、届くまで描画のたびに試す
-fn restore_scroll(path: CurrentPath, url: String, target: i32, frames: u32) {
+// 一覧は取得が終わるまで短いため、本文の高さが変わるたびに、届くまで試す
+fn restore_scroll(path: CurrentPath, url: String, target: i32, height: i32, frames: u32) {
     request_animation_frame(move || {
         let Some(main) = self::main_content() else {
             return;
@@ -376,9 +379,15 @@ fn restore_scroll(path: CurrentPath, url: String, target: i32, frames: u32) {
         if path.url.get_untracked() != url {
             return;
         }
-        main.set_scroll_top(target);
-        if main.scroll_top() < target && frames > 0 {
-            self::restore_scroll(path, url, target, frames - 1);
+        let next_height = main.scroll_height();
+        if next_height != height {
+            main.set_scroll_top(target);
+            if main.scroll_top() >= target {
+                return;
+            }
+        }
+        if frames > 0 {
+            self::restore_scroll(path, url, target, next_height, frames - 1);
         }
     });
 }
@@ -433,6 +442,14 @@ fn intercept_link_clicks(path: CurrentPath) {
         else {
             return;
         };
+        // ブラウザに任せると履歴が1件増え、画面内の「戻る」が同じ画面に留まる
+        if anchor.get_attribute("href").as_deref() == Some("#main-content") {
+            ev.prevent_default();
+            if let Some(window) = web_sys::window() {
+                focus_main(&window);
+            }
+            return;
+        }
         let Some(to) = spa_href(&anchor) else {
             return;
         };
@@ -475,7 +492,7 @@ fn follow_browser_history(path: CurrentPath) {
         }
         let scroll = HistoryEntry::current().scroll;
         if scroll > 0 {
-            self::restore_scroll(path, next, scroll, 60);
+            self::restore_scroll(path, next, scroll, 0, RESTORE_FRAMES);
         }
     });
     on_cleanup(move || drop(handle));

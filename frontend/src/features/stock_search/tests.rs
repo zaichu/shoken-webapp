@@ -276,16 +276,21 @@ fn only_a_live_name_search_with_choices_is_kept_for_going_back() {
     let live = |query: &str| super::SearchRequest::Live(query.to_string(), 20);
     let two = candidates_with(&["9905", "9906"]);
     assert_eq!(
-        super::returnable_query(Some(&live("架空")), &two),
-        Some("架空")
+        super::returnable_path(Some(&live("架空")), &two),
+        Some(super::search_path("架空"))
     );
-    assert_eq!(super::returnable_query(Some(&live("9905")), &two), None);
+    let more = super::SearchRequest::Live("架空".to_string(), 40);
     assert_eq!(
-        super::returnable_query(Some(&live("架空")), &candidates_with(&["9905"])),
+        super::returnable_path(Some(&more), &two),
+        Some(format!("{}&limit=40", super::search_path("架空")))
+    );
+    assert_eq!(super::returnable_path(Some(&live("9905")), &two), None);
+    assert_eq!(
+        super::returnable_path(Some(&live("架空")), &candidates_with(&["9905"])),
         None
     );
     let confirmed = super::SearchRequest::Query("架空".to_string(), 20);
-    assert_eq!(super::returnable_query(Some(&confirmed), &two), None);
+    assert_eq!(super::returnable_path(Some(&confirmed), &two), None);
 }
 
 #[test]

@@ -26,6 +26,7 @@ use crate::ui::page_skeleton::SkeletonNote;
 use crate::ui::segmented::Segmented;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::underline_tabs;
+use crate::urls;
 use leptos::prelude::*;
 
 const BASIS_OPTIONS: &[(&str, &str)] = &[
@@ -165,8 +166,31 @@ fn CompositionContent(
     funds: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let group = RwSignal::new(CompositionGroup::Holding);
-    let basis = RwSignal::new(CompositionBasis::MarketValue);
+    let url = crate::app::current_location();
+    let group_value = urls::tab_query_value(&url, "group");
+    let group = RwSignal::new(
+        CompositionGroup::ALL
+            .into_iter()
+            .find(|item| Some(item.value()) == group_value.as_deref())
+            .unwrap_or(CompositionGroup::Holding),
+    );
+    let dividend = CompositionBasis::Dividend;
+    let basis = RwSignal::new(
+        if urls::tab_query_value(&url, "basis").as_deref() == Some(dividend.value()) {
+            dividend
+        } else {
+            CompositionBasis::MarketValue
+        },
+    );
+    Effect::watch(
+        move || (group.get().value(), basis.get().value()),
+        |(group, basis), _, _| {
+            crate::app::replace_url(&format!(
+                "/assetbalance/composition?group={group}&basis={basis}"
+            ));
+        },
+        false,
+    );
     let basis_value = Signal::derive(move || basis.get().value().to_string());
     let sources = portfolio::composition_sources(&views, &funds);
     view! {

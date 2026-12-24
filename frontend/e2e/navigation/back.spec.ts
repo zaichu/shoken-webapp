@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, json, mockSession, paginated, test } from '../support/test';
 
 const STOCKS = Array.from({ length: 60 }, (_, index) => ({
@@ -82,4 +82,58 @@ test('URL を直接開いた画面と、ナビから検索した銘柄は、資�
   await page.getByRole('navigation').getByRole('link', { name: '銘柄検索' }).locator('visible=true').click();
   await expect(page).toHaveURL('/search');
   await expect(back(page)).toHaveCount(0);
+});
+
+for (const [name, open] of [
+  ['銘柄名', (row: Locator) => row.getByRole('link').click()],
+  ['行', (row: Locator) => row.locator('td').first().click()],
+] as const) {
+  test(`候補を増やして${name}から開いて戻ると、応答が遅くても同じ件数・同じ位置に戻る`, async ({ page }) => {
+    let delay = 0;
+    await page.route(/\/api\/v1\/stocks\/search/, async (route) => {
+      const limit = Number(new URL(route.request().url()).searchParams.get('limit'));
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const items = STOCKS.slice(0, limit).map((stock) => ({ code: stock.security_code, name: stock.security_name }));
+      await route.fulfill(json({ items, total: STOCKS.length, truncated: limit < STOCKS.length }));
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/search');
+    await page.getByRole('searchbox').fill('架空');
+    await page.getByRole('button', { name: 'さらに表示' }).click();
+    const row = page.getByTestId('stock-candidate-row').nth(35);
+    await row.scrollIntoViewIfNeeded();
+    const before = await scrollTop(page);
+    expect(before).toBeGreaterThan(500);
+    await open(row);
+    await expect(page).toHaveURL('/search?code=9936');
+    await expect(back(page)).toHaveText('銘柄検索に戻る');
+
+    delay = 2000;
+    await back(page).click();
+    await expect(page.getByTestId('stock-candidate-row')).toHaveCount(40);
+    await expect.poll(() => scrollTop(page)).toBe(before);
+  });
+}
+
+test('構成比は、選んだ区分と基準のまま戻る', async ({ page }) => {
+  await page.goto('/assetbalance/composition');
+  await page.getByTestId('comp-tab-product').click();
+  await page.getByTestId('comp-basis').getByText('年間予想配当').click();
+  await page.getByRole('navigation').getByRole('link', { name: '銘柄検索' }).locator('visible=true').click();
+  await page.goBack();
+  await expect(page.getByTestId('comp-tab-product')).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL('/assetbalance/composition?group=product&basis=dividend');
+});
+
+test('本文へのスキップを使っても、1回で来た画面に戻る', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('home-composition-card').getByRole('link').click();
+  await expect(back(page)).toBeVisible();
+  await page.locator('a[href="#main-content"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main-content')).toBeFocused();
+  const label = await back(page).textContent();
+  await back(page).click();
+  await expect(page).toHaveURL('/');
+  expect(label).toBe('ホームに戻る');
 });

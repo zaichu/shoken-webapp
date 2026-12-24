@@ -98,9 +98,9 @@ impl StockSearch {
             .is_some_and(|error| is_not_found(&error))
     }
 
-    fn search_for(&self, query: String) {
-        self.candidate_limit.set(holding::CANDIDATE_PAGE_SIZE);
-        self.dispatch_search(SearchRequest::Query(query, holding::CANDIDATE_PAGE_SIZE));
+    fn search_for(&self, query: String, limit: u16) {
+        self.candidate_limit.set(limit);
+        self.dispatch_search(SearchRequest::Query(query, limit));
     }
 
     fn search_by_code(&self, code: String) {
@@ -239,8 +239,8 @@ impl StockSearch {
             return;
         };
         self.last_request.with_untracked(|request| {
-            if let Some(query) = self::returnable_query(request.as_ref(), &candidates) {
-                current.replace(self::search_path(query));
+            if let Some(path) = self::returnable_path(request.as_ref(), &candidates) {
+                current.replace(path);
             }
         });
     }
@@ -325,10 +325,17 @@ pub fn use_stock_search() -> StockSearch {
         if initial_is_code {
             stock_search.search_by_code(initial);
         } else {
-            stock_search.search_for(initial);
+            stock_search.search_for(initial, self::read_candidate_limit());
         }
     }
     stock_search
+}
+
+fn read_candidate_limit() -> u16 {
+    self::read_query_value("limit")
+        .and_then(|limit| limit.parse::<u16>().ok())
+        .unwrap_or(holding::CANDIDATE_PAGE_SIZE)
+        .clamp(holding::CANDIDATE_PAGE_SIZE, holding::CANDIDATE_LIMIT_MAX)
 }
 
 fn read_code_param() -> (String, bool) {
@@ -391,23 +398,28 @@ const fn single_candidate<'a>(
     Some(item)
 }
 
-/// 逐次検索の候補から詳細へ進むとき、戻る操作で同じ候補へ帰れる検索語。
+/// 逐次検索・さらに表示の候補から詳細へ進むとき、戻る操作で同じ候補へ帰れる URL。
 /// 1件だけのときは戻っても詳細へ進んでしまうため残さない
-fn returnable_query<'a>(
-    request: Option<&'a SearchRequest>,
+fn returnable_path(
+    request: Option<&SearchRequest>,
     candidates: &StockCandidates,
-) -> Option<&'a str> {
+) -> Option<String> {
     match request {
-        Some(SearchRequest::Live(query, _))
+        Some(SearchRequest::Live(query, limit))
             if candidates.items.len() > 1 && !list_search::is_single_stock_query(query) =>
         {
-            Some(query)
+            let path = self::search_path(query);
+            Some(if *limit > holding::CANDIDATE_PAGE_SIZE {
+                format!("{path}&limit={limit}")
+            } else {
+                path
+            })
         }
         _ => None,
     }
 }
 
-fn navigate_to_search(query: &str) -> bool {
+fn navigate_to_search(query: &str, origin: Option<String>) -> bool {
     let Some(current) = use_context::<crate::app::CurrentPath>() else {
         return false;
     };
@@ -415,7 +427,7 @@ fn navigate_to_search(query: &str) -> bool {
     if current.url.get_untracked() == path {
         return false;
     }
-    crate::app::push_url(&path, None);
+    crate::app::push_url(&path, origin);
     current.navigate(path);
     true
 }
