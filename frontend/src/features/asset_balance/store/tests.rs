@@ -251,69 +251,6 @@ fn list_error_from_stale_fetch_is_dropped() {
 }
 
 #[test]
-fn list_loading_counts_inflight_fetch() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let generation = session.generation.get_untracked();
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(Some((
-            generation,
-            Ok(LoadedAssetBalances {
-                rows: vec![balance_row(9904)],
-                total: 1,
-                summary: None,
-                truncated: false,
-            }),
-        )));
-        let store = csv_store(&session, balances, RwSignal::new(DividendMaps::default()));
-
-        assert!(
-            !store.list_loading(),
-            "キャッシュ済みで取得中でなければ false"
-        );
-
-        store
-            .data_ops
-            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
-        let rev = store.data_ops.with_untracked(|ops| ops.list_rev);
-        assert!(store.list_loading(), "キャッシュがあっても再取得中は true");
-
-        store
-            .data_ops
-            .update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
-        assert!(!store.list_loading());
-    });
-}
-
-#[test]
-fn begin_delete_invalidates_inflight_list_result() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let session = SessionStore::new();
-        session.user.set(Some(user("alice")));
-        let store = csv_store(
-            &session,
-            RwSignal::new(None),
-            RwSignal::new(DividendMaps::default()),
-        );
-        store
-            .data_ops
-            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
-        let inflight_rev = store.data_ops.with_untracked(|ops| ops.list_rev);
-
-        store.open_delete_confirm();
-        assert!(store.try_begin_delete().is_some());
-        assert!(
-            !store
-                .data_ops
-                .with_untracked(|ops| ops.is_current(BalanceKind::Stock, inflight_rev)),
-            "削除開始で進行中の一覧取得結果は適用されなくなる"
-        );
-    });
-}
-
-#[test]
 fn delete_success_invalidates_late_list_and_poll_results() {
     let owner = Owner::new();
     owner.with(|| {
@@ -331,9 +268,8 @@ fn delete_success_invalidates_late_list_and_poll_results() {
         let list_rev = store.data_ops.with_untracked(|ops| ops.list_rev);
         store.data_ops.update(DataOps::next_poll_rev);
         let poll_rev = store.data_ops.with_untracked(|ops| ops.poll_rev);
-        store.update_csv(generation, |state| state.deleting = true);
 
-        store.apply_delete_result(generation, Ok(()));
+        store.clear_stocks(generation);
 
         assert!(
             !store
@@ -475,7 +411,10 @@ fn csv_meta_reflects_delete_confirm() {
         let funds: RwSignal<FundSlot> = RwSignal::new(None);
         let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
 
-        store.open_delete_confirm();
+        store.update_csv(
+            session.generation.get_untracked(),
+            CsvTabState::open_delete_confirm,
+        );
         let meta = store.csv_meta();
         assert!(meta.show_delete_confirm);
         assert!(!meta.deleting);
@@ -495,7 +434,10 @@ fn csv_meta_is_scoped_to_session_generation() {
         let funds: RwSignal<FundSlot> = RwSignal::new(None);
         let store = AssetBalanceCsvStore::new(session, balances, funds, dividends, data_ops);
 
-        store.open_delete_confirm();
+        store.update_csv(
+            session.generation.get_untracked(),
+            CsvTabState::open_delete_confirm,
+        );
         assert!(store.csv_meta().show_delete_confirm);
 
         session.mark_unauthenticated();

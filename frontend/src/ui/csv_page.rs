@@ -1,8 +1,6 @@
-use crate::features::asset_balance::AssetBalanceCsvStore;
 use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync;
 use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
-use crate::features::receipts::ReceiptsStore;
 use crate::session;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::format;
@@ -127,13 +125,10 @@ impl KindFlag {
 #[component]
 fn CsvKindRow(
     row_data: CsvKindRowData,
-    asset_csv: AssetBalanceCsvStore,
-    receipts_store: ReceiptsStore,
     csv_sync: CsvSyncStore,
     menu_kind: RwSignal<Option<CsvKind>>,
-    delete_kind: RwSignal<Option<CsvKind>>,
     detail_kind: RwSignal<Option<CsvKind>>,
-    on_stats_changed: Callback<()>,
+    on_delete: Callback<CsvKind>,
 ) -> impl IntoView {
     let kind = row_data.kind;
     let saved_count = row_data.saved_count();
@@ -155,22 +150,14 @@ fn CsvKindRow(
     let row_failed = status_key == "failed";
     let is_stale = status_key == "stale";
 
-    let delete_target = delete_flow::CsvDeleteTarget {
-        kind,
-        asset_csv,
-        receipts_store,
-        csv_sync,
-    };
-    let delete_disabled = Memo::new(move |_| saved_count == Some(0) || delete_target.busy());
+    let delete_disabled = Memo::new(move |_| {
+        saved_count == Some(0) || csv_sync.deleting(&[kind]) || csv_sync.importing(kind)
+    });
     let import_disabled = Memo::new(move |_| csv_sync.import_blocked(&[kind]));
     let file_import_disabled = Memo::new(move |_| csv_sync.file_import_blocked(kind));
 
     let menu_open = KindFlag {
         slot: menu_kind,
-        kind,
-    };
-    let show_delete_confirm = KindFlag {
-        slot: delete_kind,
         kind,
     };
     let detail_open = KindFlag {
@@ -255,8 +242,7 @@ fn CsvKindRow(
         }
         menu_open.set(false);
         focus_trigger();
-        delete_target.prepare();
-        show_delete_confirm.set(true);
+        on_delete.run(kind);
     };
 
     let on_refetch = move |_| {
@@ -416,11 +402,6 @@ fn CsvKindRow(
                 />
             </td>
         </tr>
-        <delete_flow::CsvDeleteConfirm
-            target=delete_target
-            show=show_delete_confirm
-            on_stats_changed=on_stats_changed
-        />
     }
 }
 
@@ -581,14 +562,11 @@ pub(crate) fn CsvManageStack(children: Children) -> impl IntoView {
 #[component]
 pub(crate) fn CsvKindTable(
     rows: Memo<Vec<CsvKindRowData>>,
-    asset_csv: AssetBalanceCsvStore,
-    receipts_store: ReceiptsStore,
     csv_sync: CsvSyncStore,
-    on_stats_changed: Callback<()>,
+    on_delete: Callback<CsvKind>,
 ) -> impl IntoView {
-    // 件数・状態が更新されると行が作り直されるため、開いているメニューと削除確認は表で持つ
+    // 件数・状態が更新されると行が作り直されるため、開いているメニューは表で持つ
     let menu_kind = RwSignal::new(None::<CsvKind>);
-    let delete_kind = RwSignal::new(None::<CsvKind>);
     let detail_kind = RwSignal::new(None::<CsvKind>);
     view! {
         <div>
@@ -624,13 +602,10 @@ pub(crate) fn CsvKindTable(
                                 view! {
                                     <CsvKindRow
                                         row_data=row
-                                        asset_csv=asset_csv
-                                        receipts_store=receipts_store
                                         csv_sync=csv_sync
                                         menu_kind=menu_kind
-                                        delete_kind=delete_kind
                                         detail_kind=detail_kind
-                                        on_stats_changed=on_stats_changed
+                                        on_delete=on_delete
                                     />
                                 }
                             })
@@ -643,6 +618,7 @@ pub(crate) fn CsvKindTable(
 }
 
 mod delete_flow;
+pub(crate) use delete_flow::CsvDeleteConfirm;
 
 #[cfg(test)]
 mod tests;

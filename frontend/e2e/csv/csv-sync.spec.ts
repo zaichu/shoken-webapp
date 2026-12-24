@@ -1,6 +1,6 @@
 import { Page } from '@playwright/test';
 import { expect, test, json, paginated } from '../support/test';
-import { csvRow, mockCsvKindStats, openCsvDelete, openCsvMenu, savedCount } from '../support/csv-page';
+import { type CsvKindParam, csvRow, mockCsvKindStats, openCsvDelete, openCsvMenu, savedCount } from '../support/csv-page';
 
 /**
  * 「CSV 最新取得」ボタンの E2E。拡張機能は window.chrome をモックして、
@@ -75,7 +75,7 @@ async function emitMessage(page: Page, message: unknown) {
 }
 
 interface SyncKind {
-  kind: string;
+  kind: CsvKindParam;
   csv: string;
   listPath: RegExp;
   previewPath: RegExp;
@@ -285,6 +285,78 @@ async function emitFailureResult(page: Page) {
         code: 'file-access-disabled',
       },
     ],
+  });
+}
+
+for (const { kind, listPath, row } of SYNC_KINDS) {
+  test(`${kind} の削除確認は最新の件数と期間を使い、再取得失敗時は確定できない`, async ({ page }) => {
+    await mockSession(page);
+    await mockSyncApis(page);
+    const date = 'price_as_of' in row ? 'price_as_of' : 'trade_date' in row ? 'trade_date' : 'settlement_date';
+    const rows = ['特定', '一般'].map((account, i) => ({
+      ...row, account, [date]: `2026-10-2${i + 1}`,
+      id: `00000000-0000-0000-0000-00000000000${i}`, created_at: '2026-10-22T00:00:00Z',
+    }));
+    let count = 1;
+    let failed = false;
+    let deletes = 0;
+    await page.route(listPath, route => {
+      if (route.request().method() === 'DELETE') {
+        deletes++;
+        return route.fulfill(json({}));
+      }
+      return route.fulfill(failed ? json({}, 400) : json(paginated(rows.slice(0, count))));
+    });
+    await page.route(/\/csv-kinds\/stats$/, route => route.fulfill(failed ? json({}, 400) : json({
+      kinds: [{ kind, label: kind, count, date_from: '2026-10-21', date_to: `2026-10-2${count}` }],
+    })));
+    await page.goto('/csv');
+    await expect(savedCount(page, kind)).toContainText('1件');
+    count = 2;
+    await openCsvDelete(page, kind);
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    await expect(confirm).toBeEnabled();
+    await expect(confirm).toContainText('2件');
+    await expect(dialog).toContainText(/10\/21.*10\/22/);
+    await dialog.getByRole('button', { name: 'キャンセル' }).click();
+    failed = true;
+    await openCsvDelete(page, kind);
+    await expect(dialog.getByRole('alert')).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    expect(deletes).toBe(0);
+  });
+
+  test(`${kind} の削除確認を開き直したら前の統計が遅れても0件を上書きせず、一覧を取り直さない`, async ({ page }) => {
+    await mockSession(page);
+    const calls = await mockSyncApis(page);
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    let requests = 0;
+    const stats = /\/csv-kinds\/stats$/;
+    await page.route(stats, async route => {
+      const request = ++requests;
+      if (request === 2) await gate;
+      const count = request === 3 ? 0 : 3;
+      await route.fulfill(json({ kinds: [{ kind, label: kind, count }] }));
+    });
+    await page.goto('/csv');
+    await expect(savedCount(page, kind)).toContainText('3件');
+    await page.waitForLoadState('networkidle');
+    calls.list.length = 0;
+    await openCsvDelete(page, kind);
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    await expect.poll(() => requests).toBe(2);
+    await expect(confirm).toBeDisabled();
+    await dialog.getByRole('button', { name: 'キャンセル' }).click();
+    await openCsvDelete(page, kind);
+    await expect(savedCount(page, kind)).toContainText('0件');
+    const late = page.waitForResponse(stats);
+    release();
+    await (await late).finished();
+    await expect(confirm).toBeDisabled();
+    await expect(savedCount(page, kind)).toContainText('0件');
+    expect(calls.list).toEqual([]);
   });
 }
 
