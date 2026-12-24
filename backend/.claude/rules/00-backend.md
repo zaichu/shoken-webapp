@@ -87,7 +87,7 @@ gh workflow run deploy-cloudflare-worker.yml
 - `wrangler.toml` の vars/bindings - 設定の正本（ローカルは `[env.dev.*]`）
 - `.dev.vars` - ローカル開発用シークレット（gitignore対象、雛形は `.dev.vars.example`）
 - `.env` - `cargo run --bin migrate` が読む `DATABASE_URL` 専用（gitignore対象）
-- 本番の secrets/vars は `deploy-cloudflare-worker.yml` が GitHub secrets/vars から `wrangler secret put` / `wrangler deploy --var` で注入する
+- 本番の secrets/vars は `deploy-cloudflare-worker.yml` が GitHub secrets/vars から `wrangler deploy` の `--secrets-file` / `--var` で注入する
 
 ## バリデーション
 
