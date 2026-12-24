@@ -37,10 +37,13 @@ jobs:
     outputs:
       crates: ${{ steps.filter.outputs.changes }}
     steps:
+      # PR の変更一覧は REST API から取れるため checkout は要らない
       - name: Checkout repository
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 https://github.com/actions/checkout/releases/tag/v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4 https://github.com/dorny/paths-filter/releases/tag/v4.0.3
@@ -98,6 +101,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 https://github.com/actions/checkout/releases/tag/v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Rust
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2 https://github.com/actions-rust-lang/setup-rust-toolchain/releases/tag/v2.0.2

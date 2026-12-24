@@ -25,10 +25,13 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
     steps:
+      # PR の変更一覧は REST API から取れるため checkout は要らない
       - name: Checkout repository
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 https://github.com/actions/checkout/releases/tag/v7
         with:
           fetch-depth: 0
+          filter: blob:none
 
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v3 https://github.com/dorny/paths-filter/releases/tag/v4.0.3
@@ -48,8 +51,8 @@ jobs:
               - ".github/actions/setup-node-npm/**"
               - "!**/*.md"
 
-  build:
-    name: Check and build
+  check:
+    name: Check
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
@@ -74,15 +77,6 @@ jobs:
           workspaces: frontend -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Install trunk
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -sSfLO https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz
-          curl -sSfLO https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz.sha256
-          echo "$(tr -d '[:space:]' < trunk-x86_64-unknown-linux-gnu.tar.gz.sha256)  trunk-x86_64-unknown-linux-gnu.tar.gz" | sha256sum --check
-          tar -xzf trunk-x86_64-unknown-linux-gnu.tar.gz
-          install -m 755 trunk ~/.cargo/bin/
-
       - name: Setup frontend dependencies and install
         uses: ./.github/actions/setup-node-npm
 
@@ -106,6 +100,43 @@ jobs:
 
       - name: Run Clippy (host)
         run: cargo clippy --all-targets -- -D warnings
+
+  build:
+    name: Build
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 https://github.com/actions/checkout/releases/tag/v7
+
+      - name: Setup Rust
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2 https://github.com/actions-rust-lang/setup-rust-toolchain/releases/tag/v2.0.2
+        with:
+          cache: false
+          target: wasm32-unknown-unknown
+
+      - name: Cache Cargo
+        uses: ./.github/actions/rust-cache
+        with:
+          workspaces: frontend -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install trunk
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -sSfLO https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz
+          curl -sSfLO https://github.com/trunk-rs/trunk/releases/download/v0.22.1/trunk-x86_64-unknown-linux-gnu.tar.gz.sha256
+          echo "$(tr -d '[:space:]' < trunk-x86_64-unknown-linux-gnu.tar.gz.sha256)  trunk-x86_64-unknown-linux-gnu.tar.gz" | sha256sum --check
+          tar -xzf trunk-x86_64-unknown-linux-gnu.tar.gz
+          install -m 755 trunk ~/.cargo/bin/
+
+      - name: Setup frontend dependencies and install
+        uses: ./.github/actions/setup-node-npm
 
       - name: Build frontend bundle
         run: env -u NO_COLOR trunk build --release --dist dist-e2e
@@ -250,7 +281,7 @@ jobs:
 
   ci:
     name: Check, build, and E2E
-    needs: [changes, build, e2e, e2e-deploy]
+    needs: [changes, check, build, e2e, e2e-deploy]
     if: always()
     runs-on: ubuntu-latest
 
@@ -259,6 +290,7 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           FRONTEND_CHANGED: ${{ needs.changes.outputs.frontend }}
+          CHECK_RESULT: ${{ needs.check.result }}
           BUILD_RESULT: ${{ needs.build.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           E2E_DEPLOY_RESULT: ${{ needs['e2e-deploy'].result }}
@@ -270,6 +302,7 @@ jobs:
           }
           report changes "$CHANGES_RESULT"
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] || [ "$FRONTEND_CHANGED" = "true" ]; then
+            report check "$CHECK_RESULT"
             report build "$BUILD_RESULT"
             report e2e "$E2E_RESULT"
             report e2e-deploy "$E2E_DEPLOY_RESULT"
