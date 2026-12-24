@@ -3,11 +3,10 @@ use super::day_change::day_change_cell;
 use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
-use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
+use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
-use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
@@ -20,38 +19,26 @@ use leptos::prelude::*;
 
 #[component]
 pub fn AssetHoldingsTable(
-    views: Vec<HoldingView>,
+    rows: Vec<HoldingRow>,
     /// 見出しに出している代表の基準日("YYYY-MM-DD")。違う行だけ日付を出す
     #[expect(
         clippy::needless_pass_by_value,
         reason = "Leptos component props are owned by the view"
     )]
     price_date_rep: Option<String>,
-    dividends: RwSignal<DividendMaps>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
     let price_date_rep = price_date_rep.clone();
-    let date_outliers = asset_columns::stock_date_outliers(&views, price_date_rep.as_deref());
+    let date_outliers = asset_columns::stock_date_outliers(&rows, price_date_rep.as_deref());
     let (average_price_decimals, current_price_decimals, dividend_decimals) =
-        asset_columns::stock_table_decimals(&views, &dividends.get());
-    let row_dividends: Vec<_> = views
-        .iter()
-        .map(|view| {
-            holdings::holding_dividend(
-                &view.code,
-                balance_format::dec_to_f64(&view.shares),
-                balance_format::dec_to_f64(&view.average_price),
-                &dividends.get(),
-            )
-        })
-        .collect();
-    let rate_sizer = balance_format::longest_valuation_rate_text(views.iter().map(|view| {
-        model::holding_valuation(&ValuationInput::from(view))
+        asset_columns::stock_table_decimals(&rows);
+    let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| {
+        model::holding_valuation(&ValuationInput::from(&row.view))
             .profit_loss
             .rate
     }));
-    let selected = RwSignal::new(None::<HoldingView>);
+    let selected = RwSignal::new(None::<HoldingRow>);
     view! {
         <div data-testid="asset-holdings-table">
             <table class="asset-table">
@@ -59,16 +46,14 @@ pub fn AssetHoldingsTable(
                     {asset_columns::stock_table_head(sort_key, sort_order)}
                 </thead>
                 <tbody>
-                    {views
+                    {rows
                         .into_iter()
                         .zip(date_outliers)
-                        .zip(row_dividends)
-                        .map(|((view, is_outlier), dividend)| {
+                        .map(|(row, is_outlier)| {
                             view! {
                                 <AssetHoldingRow
-                                    view=view
+                                    row=row
                                     is_outlier=is_outlier
-                                    dividend=dividend
                                     average_price_decimals=average_price_decimals
                                     current_price_decimals=current_price_decimals
                                     dividend_decimals=dividend_decimals
@@ -81,9 +66,10 @@ pub fn AssetHoldingsTable(
                 </tbody>
             </table>
             {move || {
-                selected.get().map(|dialog| {
+                selected.get().map(|row| {
                     let (left, right) =
-                        asset_columns::holding_detail_cells(&dialog, &dividends.get());
+                        asset_columns::holding_detail_cells(&row);
+                    let dialog = row.view;
                     let name = dialog.name.clone();
                     let code = dialog.code.clone();
                     let account = dialog.account.clone().unwrap_or_default();
@@ -108,15 +94,16 @@ pub fn AssetHoldingsTable(
 
 #[component]
 fn AssetHoldingRow(
-    view: HoldingView,
+    row: HoldingRow,
     is_outlier: bool,
-    dividend: HoldingDividend,
     average_price_decimals: u32,
     current_price_decimals: u32,
     dividend_decimals: u32,
     rate_sizer: String,
-    selected: RwSignal<Option<HoldingView>>,
+    selected: RwSignal<Option<HoldingRow>>,
 ) -> impl IntoView {
+    let open_row = row.clone();
+    let HoldingRow { view, dividend } = row;
     let valuation = model::holding_valuation(&ValuationInput::from(&view));
     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
     let pnl_text = balance_format::format_signed_row_valuation_amount(valuation.profit_loss.amount);
@@ -129,9 +116,8 @@ fn AssetHoldingRow(
     } else {
         None
     };
-    let open_view = view.clone();
     view! {
-        <DetailRow on_open=move || selected.set(Some(open_view.clone()))>
+        <DetailRow on_open=move || selected.set(Some(open_row.clone()))>
             <td class="col-text">
                 <TableSecurityCode code=view.code.clone() />
             </td>

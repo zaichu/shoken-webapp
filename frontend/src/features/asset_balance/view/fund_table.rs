@@ -54,7 +54,7 @@ pub fn FundHoldingsTable(
             {move || {
                 selected.get().map(|dialog| {
                     let (left, right) =
-                        asset_columns::fund_detail_cells(&dialog, &dividends.get());
+                        dividends.with(|maps| asset_columns::fund_detail_cells(&dialog, maps));
                     let name = dialog.name.clone();
                     let account = dialog.account.clone();
                     view! {
@@ -144,8 +144,7 @@ fn FundHoldingRow(
             </td>
             <td class="col-num">
                 {move || {
-                    let maps = dividends.get();
-                    if !maps.responded {
+                    if !dividends.with(|maps| maps.responded) {
                         return view! {
                             <AssetMarker text=labels::unavailable_text(
                                 labels::UnavailableKind::Pending,
@@ -154,11 +153,14 @@ fn FundHoldingRow(
                         }
                             .into_any();
                     }
-                    let text = crate::features::dividend_per_share::fund_distribution_for(
-                            &view.name,
-                            &view.account,
-                            &maps,
-                        )
+                    let text = dividends
+                        .with(|maps| {
+                            crate::features::dividend_per_share::fund_distribution_for(
+                                &view.name,
+                                &view.account,
+                                maps,
+                            )
+                        })
                         .map_or_else(
                             || labels::MISSING.to_string(),
                             format::format_currency,
@@ -199,7 +201,7 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let open = RwSignal::new(false);
                     let dialog_data = Memo::new(move |_| {
                         let (left, right) =
-                            asset_columns::fund_detail_cells(&dialog_view, &dividends.get());
+                            dividends.with(|maps| asset_columns::fund_detail_cells(&dialog_view, maps));
                         (
                             dialog_view.name.clone(),
                             dialog_view.account.clone(),

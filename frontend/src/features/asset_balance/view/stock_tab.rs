@@ -6,56 +6,41 @@ use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
-use crate::features::asset_balance::format;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
-use crate::features::asset_balance::holdings::HoldingView;
+use crate::features::asset_balance::holdings::{HoldingRow, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{SortInput, SortKey, SortOrder};
 use crate::features::asset_balance::search;
-use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
-fn sorted_views(
+/// 並べ替えた株式行。PC表とモバイル一覧で共有する
+fn sorted_rows(
     views: &[HoldingView],
     dividends: &DividendMaps,
     key: SortKey,
     order: SortOrder,
-) -> Vec<usize> {
-    let dividends_vec: Vec<_> = views
+) -> Vec<HoldingRow> {
+    let rows: Vec<_> = views
         .iter()
-        .map(|view| {
-            holdings::holding_dividend(
-                &view.code,
-                format::dec_to_f64(&view.shares),
-                format::dec_to_f64(&view.average_price),
-                dividends,
-            )
+        .map(|view| HoldingRow {
+            view: view.clone(),
+            dividend: holdings::view_dividend(view, dividends),
         })
         .collect();
-    let inputs: Vec<_> = views
-        .iter()
-        .zip(dividends_vec.iter())
-        .map(|(view, dividend)| SortInput {
-            code: view.code.as_str(),
-            valuation: view.into(),
-            dividend,
-        })
-        .collect();
-    portfolio::sort_holdings(inputs, key, order)
-}
-
-/// 株式行を並べ替えた結果。PC表とモバイル一覧で共有する
-fn sorted_stock_views(
-    views: &[HoldingView],
-    dividends: &DividendMaps,
-    key: SortKey,
-    order: SortOrder,
-) -> Vec<HoldingView> {
-    asset_balance::model::apply_order(views, sorted_views(views, dividends, key, order))
+    let order = portfolio::sort_holdings(
+        rows.iter().map(|row| SortInput {
+            code: row.view.code.as_str(),
+            valuation: (&row.view).into(),
+            dividend: &row.dividend,
+        }),
+        key,
+        order,
+    );
+    model::apply_order(&rows, order)
 }
 
 #[component]
@@ -72,8 +57,17 @@ pub(super) fn StockContent(
     let empty = rows.is_empty();
     let option_rows = rows.clone();
     let rows_for_filtered = rows.clone();
-    let filtered_views =
-        Memo::new(move |_| store::filtered_portfolio_views(&rows_for_filtered, &search.get()));
+    let matched = Memo::new(move |_| {
+        search.with(|search| {
+            search::filter_asset_balances(&rows_for_filtered, search)
+                .into_iter()
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    });
+    let filtered_views = Memo::new(move |_| {
+        matched.with(|rows| rows.iter().map(holdings::holding_view).collect::<Vec<_>>())
+    });
     search_count.set((filtered_views.with_untracked(Vec::len), total_count));
     Effect::new(move |_| {
         search_count.set((filtered_views.with(std::vec::Vec::len), total_count));
@@ -82,16 +76,15 @@ pub(super) fn StockContent(
     let date_rep = summary::stock_price_date_rep(&rows);
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
     let course_options = Memo::new(|_| Vec::<String>::new());
-    let rows_for_summary = rows.clone();
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
-        let search = search.get();
-        let fallback = summary_fallback.as_ref().filter(|_| search.is_empty());
-        let targets = search::filter_asset_balances(&rows_for_summary, &search);
-        model::stock_summary(&targets, fallback)
+        let fallback = summary_fallback
+            .as_ref()
+            .filter(|_| search.with(AssetSearch::is_empty));
+        matched.with(|rows| model::stock_summary(&rows.iter().collect::<Vec<_>>(), fallback))
     });
     let tags = Memo::new(move |_| {
-        filtered_views.with(|views| summary::stock_summary_tags(views, &dividends.get()))
+        filtered_views.with(|views| dividends.with(|maps| summary::stock_summary_tags(views, maps)))
     });
     let pending = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
@@ -109,14 +102,11 @@ pub(super) fn StockContent(
             )
         }
     });
-    let sorted_rows = move || {
-        sorted_stock_views(
-            &filtered_views.get(),
-            &dividends.get(),
-            sort_key.get(),
-            sort_order.get(),
-        )
-    };
+    let sorted = Memo::new(move |_| {
+        filtered_views.with(|views| {
+            dividends.with(|maps| sorted_rows(views, maps, sort_key.get(), sort_order.get()))
+        })
+    });
     view! {
         <AssetTabFrame
             section_id="assetbalance-stock-list"
@@ -125,20 +115,19 @@ pub(super) fn StockContent(
             tags=tags
             pending=pending
             table=move || {
-                let sorted = sorted_rows();
+                let rows = sorted.get();
                 view! {
                     <AssetHoldingsTable
-                        views=sorted
+                        rows=rows
                         price_date_rep=date_rep.clone()
-                        dividends=dividends
                         sort_key=sort_key
                         sort_order=sort_order
                     />
                 }
             }
             list=move || {
-                let sorted = sorted_rows();
-                view! { <HoldingsList views=sorted dividends=dividends /> }
+                let rows = sorted.get();
+                view! { <HoldingsList rows=rows /> }
             }
             search=search
             no_match=Signal::derive(move || filtered_views.with(std::vec::Vec::is_empty))
@@ -157,5 +146,46 @@ pub(super) fn StockContent(
                 sort_order=sort_order
             />
         </AssetTabFrame>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::asset_balance;
+
+    #[test]
+    fn sorted_rows_follow_the_dividend_estimate() {
+        let views = [9904, 9914].map(|code| {
+            let mut row = asset_balance::balance_row(code);
+            row.shares = Decimal::ONE_HUNDRED;
+            holdings::holding_view(&row)
+        });
+        let sorted = |maps: &DividendMaps| {
+            super::sorted_rows(&views, maps, SortKey::Dividend, SortOrder::Desc)
+                .into_iter()
+                .map(|row| (row.view.code, row.dividend.annual))
+                .collect::<Vec<_>>()
+        };
+        let mut maps = DividendMaps {
+            responded: true,
+            ..Default::default()
+        };
+        maps.per_share.insert("9904".to_string(), 10.0);
+        assert_eq!(
+            sorted(&maps),
+            [
+                ("9904".to_string(), Some(1000.0)),
+                ("9914".to_string(), None)
+            ]
+        );
+        maps.per_share.insert("9914".to_string(), 20.0);
+        assert_eq!(
+            sorted(&maps),
+            [
+                ("9914".to_string(), Some(2000.0)),
+                ("9904".to_string(), Some(1000.0))
+            ]
+        );
     }
 }

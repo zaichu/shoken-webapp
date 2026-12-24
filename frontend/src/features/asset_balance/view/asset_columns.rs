@@ -3,7 +3,7 @@ use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::holdings;
-use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
+use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio;
@@ -20,23 +20,13 @@ use crate::urls;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
-pub(crate) fn stock_table_decimals(
-    views: &[HoldingView],
-    dividends: &DividendMaps,
-) -> (u32, u32, u32) {
+pub(crate) fn stock_table_decimals(rows: &[HoldingRow]) -> (u32, u32, u32) {
     let average_price_decimals =
-        format::price_decimals(views.iter().map(|view| view.average_price));
+        format::price_decimals(rows.iter().map(|row| row.view.average_price));
     let current_price_decimals =
-        format::price_decimals(views.iter().map(|view| view.current_price));
-    let dividend_decimals = format::unit_price_decimals(views.iter().filter_map(|view| {
-        holdings::holding_dividend(
-            &view.code,
-            balance_format::dec_to_f64(&view.shares),
-            balance_format::dec_to_f64(&view.average_price),
-            dividends,
-        )
-        .per_share
-    }));
+        format::price_decimals(rows.iter().map(|row| row.view.current_price));
+    let dividend_decimals =
+        format::unit_price_decimals(rows.iter().filter_map(|row| row.dividend.per_share));
     (
         average_price_decimals,
         current_price_decimals,
@@ -44,14 +34,11 @@ pub(crate) fn stock_table_decimals(
     )
 }
 
-pub(crate) fn stock_date_outliers(
-    views: &[HoldingView],
-    price_date_rep: Option<&str>,
-) -> Vec<bool> {
+pub(crate) fn stock_date_outliers(rows: &[HoldingRow], price_date_rep: Option<&str>) -> Vec<bool> {
     balance_format::price_date_outliers(
-        &views
+        &rows
             .iter()
-            .map(|view| view.price_as_of.clone())
+            .map(|row| row.view.price_as_of.clone())
             .collect::<Vec<_>>(),
         price_date_rep,
     )
@@ -221,12 +208,7 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         profit: valuation.profit_loss.amount,
         rate: valuation.profit_loss.rate,
         href: Some(holdings::holding_stock_href(&view.code)),
-        dividend: Some(holdings::holding_dividend(
-            &view.code,
-            balance_format::dec_to_f64(&view.shares),
-            balance_format::dec_to_f64(&view.average_price),
-            dividends,
-        )),
+        dividend: Some(holdings::view_dividend(view, dividends)),
         fund_annual: None,
         current_price: Some(view.current_price),
         average_price: Some(view.average_price),
@@ -309,8 +291,7 @@ pub(crate) fn sort_unified(rows: &[UnifiedRow], key: FundSortKey, order: SortOrd
 }
 
 pub(crate) fn holding_detail_cells(
-    view: &HoldingView,
-    dividends: &DividendMaps,
+    HoldingRow { view, dividend }: &HoldingRow,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let valuation = model::holding_valuation(&ValuationInput::from(view));
     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
@@ -321,22 +302,16 @@ pub(crate) fn holding_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.day_change),
         balance_format::valuation_tone(view.day_change),
     );
-    let dividend = holdings::holding_dividend(
-        &view.code,
-        balance_format::dec_to_f64(&view.shares),
-        balance_format::dec_to_f64(&view.average_price),
-        dividends,
-    );
     let current_text = shared::format::format_currency(view.current_price);
     let average_text = shared::format::format_currency(view.average_price);
     let purchase_text = shared::format::format_currency(view.purchase);
     let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
     let per_share = holdings::format_dividend_per_share(
-        &dividend,
+        dividend,
         format::unit_price_decimals(dividend.per_share.into_iter()),
     );
-    let annual = holdings::format_dividend_annual(&dividend);
-    let yield_text = holdings::format_dividend_yield(&dividend);
+    let annual = holdings::format_dividend_annual(dividend);
+    let yield_text = holdings::format_dividend_yield(dividend);
     let as_of = labels::stock_price_point_value(view.price_as_of.as_deref());
     let left = vec![
         DetailCell::with_sub(

@@ -58,12 +58,7 @@ fn basis_cells(
                 (value, cause)
             }
             CompositionBasis::Dividend => {
-                let dividend = holdings::holding_dividend(
-                    &view.code,
-                    balance_format::dec_to_f64(&view.shares),
-                    balance_format::dec_to_f64(&view.average_price),
-                    dividends,
-                );
+                let dividend = holdings::view_dividend(view, dividends);
                 let cause = if !dividends.responded || dividend.status.as_deref() == Some("pending")
                 {
                     Some(Pending)
@@ -243,7 +238,7 @@ fn CompositionContent(
             {move || {
                 let current_basis = basis.get();
                 let current_group = group.get();
-                let cells = basis_cells(&views, &funds, current_basis, &dividends.get());
+                let cells = dividends.with(|maps| basis_cells(&views, &funds, current_basis, maps));
                 let values: Vec<Option<f64>> =
                     cells.iter().map(|(value, _)| *value).collect();
                 let cell_causes: Vec<Option<labels::UnavailableKind>> =

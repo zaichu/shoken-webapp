@@ -130,8 +130,15 @@ pub(super) fn AllContent(
         self::matching_rows(&stock_rows_for_match, &fund_rows_for_match, &search.get())
     });
     let filtered = Memo::new(move |_| {
-        let maps = dividends.get();
-        matched.with(|matched| unified_rows(matched, &maps, stock_date_rep.as_deref()))
+        dividends.with(|maps| {
+            matched.with(|matched| unified_rows(matched, maps, stock_date_rep.as_deref()))
+        })
+    });
+    let sorted = Memo::new(move |_| {
+        filtered.with(|rows| {
+            let order = asset_columns::sort_unified(rows, sort_key.get(), sort_order.get());
+            model::apply_order(rows, order)
+        })
     });
     search_count.set((filtered.with_untracked(std::vec::Vec::len), total_count));
     Effect::new(move |_| {
@@ -163,9 +170,10 @@ pub(super) fn AllContent(
         }
     });
     let tags = Memo::new(move |_| {
-        let maps = dividends.get();
         let purchase = summary.get().purchase;
-        matched.with(|matched| self::matched_summary_tags(matched, &maps, purchase))
+        dividends.with(|maps| {
+            matched.with(|matched| self::matched_summary_tags(matched, maps, purchase))
+        })
     });
     view! {
         <AssetTabFrame
@@ -175,14 +183,11 @@ pub(super) fn AllContent(
             tags=tags
             pending=pending
             table=move || {
-                let rows = filtered.get();
-                view! { <AssetMergedTable rows=rows sort_key=sort_key sort_order=sort_order /> }
+                view! { <AssetMergedTable rows=sorted sort_key=sort_key sort_order=sort_order /> }
             }
             list=move || {
-                let rows = filtered.get();
-                let order = asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get());
-                let sorted = asset_balance::model::apply_order(&rows, order);
-                view! { <AssetMergedList rows=sorted /> }
+                let rows = sorted.get();
+                view! { <AssetMergedList rows=rows /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))

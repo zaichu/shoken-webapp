@@ -1,9 +1,8 @@
 use super::asset_columns;
 use crate::features::asset_balance::format as balance_format;
-use crate::features::asset_balance::holdings::HoldingView;
+use crate::features::asset_balance::holdings::HoldingRow;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
-use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
@@ -12,19 +11,20 @@ use crate::ui::list_row::ListRowButton;
 use leptos::prelude::*;
 
 #[component]
-pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
-    let rate_sizer = balance_format::longest_valuation_rate_text(views.iter().map(|view| {
-        model::holding_valuation(&ValuationInput::from(view))
+pub fn HoldingsList(rows: Vec<HoldingRow>) -> impl IntoView {
+    let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| {
+        model::holding_valuation(&ValuationInput::from(&row.view))
             .profit_loss
             .rate
     }));
     view! {
         <>
             <ul class="asset-compact-list" data-testid="asset-holdings-list">
-            {views
+            {rows
                 .into_iter()
-                .map(|view| {
-                    let valuation = model::holding_valuation(&ValuationInput::from(&view));
+                .map(|row| {
+                    let view = &row.view;
+                    let valuation = model::holding_valuation(&ValuationInput::from(view));
                     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
                     let rate_sizer = rate_sizer.clone();
                     let pnl_text = balance_format::format_signed_row_valuation_amount(
@@ -41,16 +41,7 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                     let code = view.code.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
-                    let dialog_name = view.name.clone();
-                    let dialog_code = view.code.clone();
-                    let dialog_account = view.account.clone();
-                    let dialog_view = view.clone();
                     let open = RwSignal::new(false);
-                    let open_for_dialog = open;
-                    let (left, right) = asset_columns::holding_detail_cells(
-                        &dialog_view,
-                        &dividends.get(),
-                    );
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
@@ -94,16 +85,21 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
                                 }
                             />
                             <Show when=move || open.get()>
-                                <DetailDialog
-                                    name=dialog_name.clone()
-                                    code=dialog_code.clone()
-                                    account=dialog_account.clone().unwrap_or_default()
-                                    left=left.clone()
-                                    right=right.clone()
-                                    on_close=move || open_for_dialog.set(false)
-                                    testid="asset-holding-dialog"
-                                    link_code=dialog_code.clone()
-                                />
+                                {
+                                    let (left, right) = asset_columns::holding_detail_cells(&row);
+                                    view! {
+                                        <DetailDialog
+                                            name=row.view.name.clone()
+                                            code=row.view.code.clone()
+                                            account=row.view.account.clone().unwrap_or_default()
+                                            left=left
+                                            right=right
+                                            on_close=move || open.set(false)
+                                            testid="asset-holding-dialog"
+                                            link_code=row.view.code.clone()
+                                        />
+                                    }
+                                }
                             </Show>
                         </li>
                     }
@@ -117,7 +113,8 @@ pub fn HoldingsList(views: Vec<HoldingView>, dividends: RwSignal<DividendMaps>) 
 #[cfg(test)]
 mod tests {
     use super::super::asset_columns;
-    use crate::features::asset_balance::holdings::HoldingView;
+    use crate::features::asset_balance::holdings;
+    use crate::features::asset_balance::holdings::{HoldingRow, HoldingView};
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
@@ -139,10 +136,15 @@ mod tests {
         }
     }
 
+    fn row(view: HoldingView, dividends: &DividendMaps) -> HoldingRow {
+        let dividend = holdings::view_dividend(&view, dividends);
+        HoldingRow { view, dividend }
+    }
+
     #[test]
     fn holding_dialog_preserves_order() {
         let (left, right) =
-            asset_columns::holding_detail_cells(&sample_view(), &DividendMaps::default());
+            asset_columns::holding_detail_cells(&row(sample_view(), &DividendMaps::default()));
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
         assert_eq!(
             left_labels,
@@ -169,7 +171,8 @@ mod tests {
     #[test]
     fn holding_dialog_uses_row_basis() {
         let view = sample_view();
-        let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        let (left, right) =
+            asset_columns::holding_detail_cells(&row(view.clone(), &DividendMaps::default()));
         assert!(left[0].value.contains("2,600") || left[0].value.contains("2600"));
         assert!(right[1].value.contains("250,000") || right[1].value.contains("250000"));
         assert!(right[2].value.contains("260,000") || right[2].value.contains("260000"));
@@ -183,7 +186,8 @@ mod tests {
         view.purchase = dec!(3750.00);
         view.current_price = dec!(2345.60);
         view.day_change = Some(dec!(0.00));
-        let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        let (left, right) =
+            asset_columns::holding_detail_cells(&row(view.clone(), &DividendMaps::default()));
         assert_eq!(left[0].value, "¥2,345.6");
         assert_eq!(left[0].sub.as_deref(), Some("¥0"));
         assert_eq!(left[1].value, "¥2,500");
@@ -193,7 +197,8 @@ mod tests {
         assert_eq!(right[2].sub.as_deref(), Some("-¥232"));
 
         view.current_price = dec!(0.00);
-        let (_, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        let (_, right) =
+            asset_columns::holding_detail_cells(&row(view.clone(), &DividendMaps::default()));
         assert_eq!(right[2].value, labels::MISSING);
         assert_eq!(right[2].sub, None);
     }
@@ -205,7 +210,7 @@ mod tests {
             ..Default::default()
         };
         dividends.per_share.insert("9904".to_string(), 12.5);
-        let (left, right) = asset_columns::holding_detail_cells(&sample_view(), &dividends);
+        let (left, right) = asset_columns::holding_detail_cells(&row(sample_view(), &dividends));
         assert_eq!(left[3].value, "¥12.5");
         assert_eq!(right[3].value, "¥1,250");
     }
@@ -216,7 +221,8 @@ mod tests {
         view.day_change = Some(dec!(-30));
         view.current_price = dec!(2000);
         view.purchase = dec!(250_000);
-        let (left, right) = asset_columns::holding_detail_cells(&view, &DividendMaps::default());
+        let (left, right) =
+            asset_columns::holding_detail_cells(&row(view.clone(), &DividendMaps::default()));
         let price = &left[0];
         assert_eq!(price.kind, AmountKind::Plain);
         assert!(!price.bold);

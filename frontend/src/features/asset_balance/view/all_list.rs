@@ -18,19 +18,11 @@ use leptos::prelude::*;
 
 #[component]
 pub fn AssetMergedTable(
-    rows: Vec<UnifiedRow>,
+    rows: Memo<Vec<UnifiedRow>>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
-    let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);
-    let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| row.rate));
     let selected = RwSignal::new(None::<UnifiedRow>);
-    let sorted = Memo::new(move |_| {
-        asset_columns::sort_unified(&rows, sort_key.get(), sort_order.get())
-            .into_iter()
-            .map(|index| rows[index].clone())
-            .collect::<Vec<_>>()
-    });
     view! {
         <div data-testid="asset-merged-table">
             <table class="asset-table">
@@ -39,9 +31,12 @@ pub fn AssetMergedTable(
                 </thead>
                 <tbody>
                     {move || {
-                        sorted
-                            .get()
-                            .into_iter()
+                        let rows = rows.get();
+                        let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);
+                        let rate_sizer = balance_format::longest_valuation_rate_text(
+                            rows.iter().map(|row| row.rate),
+                        );
+                        rows.into_iter()
                             .map(|row| {
                                 view! {
                                     <AssetMergedRow
@@ -212,13 +207,8 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                     let code = row.code.clone();
                     let account = row.account.clone();
                     let quantity = row.quantity.clone();
-                    let dialog_name = row.name.clone();
-                    let dialog_code = row.code.clone();
-                    let dialog_account = row.account.clone();
                     let dialog_row = row.clone();
                     let open = RwSignal::new(false);
-                    let open_for_dialog = open;
-                    let (left, right) = asset_columns::unified_detail_cells(&dialog_row);
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
@@ -265,16 +255,23 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                 }
                             />
                             <Show when=move || open.get()>
-                                <DetailDialog
-                                    name=dialog_name.clone()
-                                    code=dialog_code.clone().unwrap_or_default()
-                                    account=dialog_account.clone().unwrap_or_default()
-                                    left=left.clone()
-                                    right=right.clone()
-                                    on_close=move || open_for_dialog.set(false)
-                                    testid="asset-merged-dialog"
-                                    link_code=dialog_row.code.clone().unwrap_or_default()
-                                />
+                                {
+                                    let (left, right) =
+                                        asset_columns::unified_detail_cells(&dialog_row);
+                                    let code = dialog_row.code.clone().unwrap_or_default();
+                                    view! {
+                                        <DetailDialog
+                                            name=dialog_row.name.clone()
+                                            code=code.clone()
+                                            account=dialog_row.account.clone().unwrap_or_default()
+                                            left=left
+                                            right=right
+                                            on_close=move || open.set(false)
+                                            testid="asset-merged-dialog"
+                                            link_code=code
+                                        />
+                                    }
+                                }
                             </Show>
                         </li>
                     }
