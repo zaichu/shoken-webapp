@@ -544,6 +544,27 @@ fn cancel_during_preview_does_not_wait_for_a_save() {
 }
 
 #[test]
+fn only_dividend_import_invalidates_home_dividends() {
+    use crate::features::home;
+
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let store = CsvSyncStore::new();
+        provide_context(store.pages);
+        let home = home::use_home_overview(store.session);
+        let generation = store.session.generation.get_untracked();
+        let slots = [home.dividends_current, home.dividends_previous, home.recent];
+        for slot in slots {
+            slot.set(Some((generation, home::Fetched::Loaded(Vec::new()))));
+        }
+        store.invalidate_list(CsvKind::DomesticStock);
+        assert!(slots.iter().all(|slot| slot.get_untracked().is_some()));
+        store.invalidate_list(CsvKind::Dividend);
+        assert!(slots.iter().all(|slot| slot.get_untracked().is_none()));
+    });
+}
+
+#[test]
 fn stale_import_completion_refreshes_its_saved_list() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = leptos::prelude::Owner::new();

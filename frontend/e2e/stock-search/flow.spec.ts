@@ -641,6 +641,25 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
 });
 
+test('複数候補を残して保有一覧の取得失敗を表示し、再試行で価格が戻る', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  await mockEmptyFundBalances(page);
+  await page.route(ASSET_ROUTES.assetBalances, route => route.fulfill({ status: 400, json: {} }), { times: 1 });
+  await page.route(ROUTES.candidates, route =>
+    route.fulfill({ json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false } }),
+  );
+
+  await page.goto('/search?query=架空');
+  const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+  await expect(rows).toHaveCount(2);
+  const error = page.getByTestId('list-load-error');
+  await expect(error.getByRole('alert')).toBeVisible();
+  await error.getByRole('button').click();
+  await expect(rows.filter({ hasText: MOCK_STOCK.code })).toContainText(/2,?600/);
+  await expect(rows).toHaveCount(2);
+  await expect(error).toHaveCount(0);
+});
+
 test('候補が空でも保有一覧の取得失敗は再試行できる', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>

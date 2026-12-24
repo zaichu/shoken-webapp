@@ -222,6 +222,7 @@ async fn fetch_recent_dividends(count: usize) -> Result<Vec<Dividend>, ApiError>
 #[derive(Clone, Copy)]
 pub(crate) struct HomeOverviewData {
     holdings: Holdings,
+    dividends_invalidated: Trigger,
     pub(crate) dividends_current: SummarySlot<Vec<Dividend>>,
     pub(crate) dividends_previous: SummarySlot<Vec<Dividend>>,
     pub(crate) recent: SummarySlot<Vec<Dividend>>,
@@ -262,10 +263,18 @@ impl HomeOverviewData {
         })
     }
 
-    fn clear(&self) {
+    pub(crate) fn invalidate_dividends(&self) {
+        self.fetch_state.update(|map| {
+            for entry in map.values_mut() {
+                entry.rev += 1;
+                entry.inflight = false;
+                entry.failed = false;
+            }
+        });
         self.dividends_current.set(None);
         self.dividends_previous.set(None);
         self.recent.set(None);
+        self.dividends_invalidated.notify();
     }
 }
 
@@ -291,15 +300,19 @@ pub(crate) fn use_home_overview(session: SessionStore) -> HomeOverviewData {
         self::build_home_overview(session, holdings)
     });
     holdings.on_visit(session, BalancePage::Home);
-    if session.user.get_untracked().is_some() {
-        self::load_home_data(session, session.generation.get_untracked(), data);
-    }
+    Effect::new(move |_| {
+        data.dividends_invalidated.track();
+        if session.user.get().is_some() {
+            self::load_home_data(session, session.generation.get(), data);
+        }
+    });
     data
 }
 
 fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOverviewData {
     let data = HomeOverviewData {
         holdings,
+        dividends_invalidated: Trigger::new(),
         dividends_current: RwSignal::new(None),
         dividends_previous: RwSignal::new(None),
         recent: RwSignal::new(None),
@@ -308,13 +321,11 @@ fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOvervie
     Effect::new(move |_| {
         let generation = session.generation.get();
         if session.user.get().is_none() {
-            data.clear();
+            data.invalidate_dividends();
             // 前ユーザーの取得中エントリが残ると次ユーザーの同種取得が欠かされる
             data.fetch_state
                 .update(|map| map.retain(|(cached, _), _| *cached == generation));
-            return;
         }
-        load_home_data(session, generation, data);
     });
     data
 }

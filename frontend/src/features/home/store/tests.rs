@@ -106,6 +106,37 @@ fn summary_fetch_drops_stale_response() {
 }
 
 #[test]
+fn clearing_dividends_supersedes_inflight_requests() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let data = super::build_home_overview(session, Holdings::default());
+        for kind in [
+            SummaryKind::DividendsCurrent,
+            SummaryKind::DividendsPrevious,
+            SummaryKind::Recent,
+        ] {
+            let start = || {
+                data.fetch_state
+                    .try_update(|map| super::begin_summary_fetch(map, generation, kind))
+                    .flatten()
+            };
+            let old = start().unwrap();
+            data.invalidate_dividends();
+            data.fetch_state.update(|map| {
+                assert!(!super::finish_summary_fetch(map, generation, kind, old));
+            });
+            let new = start().expect("保存前の取得を待たずに取り直せる");
+            data.fetch_state.update(|map| {
+                assert!(!super::finish_summary_fetch(map, generation, kind, old));
+                assert!(super::finish_summary_fetch(map, generation, kind, new));
+            });
+        }
+    });
+}
+
+#[test]
 fn settle_summary_keeps_displayed_value_on_refresh_error() {
     let generation = Generation::new(1);
     let error = || -> Result<u32, ApiError> { Err(ApiError::http(500)) };

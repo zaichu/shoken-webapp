@@ -368,6 +368,9 @@ fn SearchPageBody(
                         let views = held_views.unwrap_or_default();
                         let query = stock_search.stock_code.get();
                         view! {
+                            {balance_message.map(|message| view! {
+                                <stock_search::BalanceError message=message on_retry=on_retry_balances />
+                            })}
                             <CandidatesBody
                                 candidates=candidates
                                 views=views
