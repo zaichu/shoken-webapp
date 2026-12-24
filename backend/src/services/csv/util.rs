@@ -142,8 +142,7 @@ impl<'a> CsvRowView<'a> {
     }
 
     pub(super) fn has_extra_values(&self) -> bool {
-        self.record.len() > self.index.width
-            && self.values().skip(self.index.width).any(|s| !s.is_empty())
+        self.values().skip(self.index.width).any(|s| !s.is_empty())
     }
 
     pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
