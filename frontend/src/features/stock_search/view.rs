@@ -58,6 +58,10 @@ fn watch_live_search(
     Effect::new(move |_| {
         let input = stock_search.stock_code.get();
         let trimmed = input.trim().to_string();
+        if trimmed.is_empty() {
+            stock_search.clear_search();
+            return;
+        }
         if !super::search_state::should_schedule_live_search(is_composing.get(), &trimmed) {
             return;
         }
@@ -65,11 +69,17 @@ fn watch_live_search(
         let version = live_version.get_untracked();
         leptos::task::spawn_local(async move {
             gloo_timers::future::TimeoutFuture::new(300).await;
-            let current_input = stock_search.stock_code.get_untracked();
+            let (Some(current_input), Some(current_version), Some(composing)) = (
+                stock_search.stock_code.try_get_untracked(),
+                live_version.try_get_untracked(),
+                is_composing.try_get_untracked(),
+            ) else {
+                return;
+            };
             if super::search_state::is_live_search_stale(
                 version,
-                live_version.get_untracked(),
-                is_composing.get_untracked(),
+                current_version,
+                composing,
                 current_input.trim(),
                 &trimmed,
             ) {
@@ -164,7 +174,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let dividends = balance_state.dividends();
     let data_ops = balance_state.data_ops();
     balance_state.refresh_stocks(session);
-    let loading = stock_search.search.pending();
+    let loading = stock_search.pending;
     // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
     // (止めるとフォーカスが外れてIMEの変換が切れる)
     let confirm_loading = Memo::new(move |_| stock_search.is_confirm_pending());
@@ -258,7 +268,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
 #[component]
 fn SearchPageBody(
     stock_search: super::StockSearch,
-    loading: Memo<bool>,
+    loading: RwSignal<bool>,
     confirm_loading: Memo<bool>,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + Copy + 'static,
     on_enter: impl Fn() + Copy + Send + Sync + 'static,
@@ -419,7 +429,7 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
         <ListLoadError
             message=message
             on_retry=move || {
-                if stock_search.search.pending().get_untracked() {
+                if stock_search.pending.get_untracked() {
                     return;
                 }
                 let input = stock_search.stock_code.get_untracked();

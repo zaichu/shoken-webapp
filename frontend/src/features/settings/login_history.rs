@@ -309,11 +309,14 @@ impl LoginHistory {
             match fetch_history_page(HISTORY_PAGE_SIZE, offset).await {
                 Ok(rows) => {
                     let exhausted = !pagination::page_is_full(rows.len(), history_page_size());
-                    self.entries.update(|all| {
+                    let Some(total) = self.entries.try_update(|all| {
                         all.extend(rows);
                         all.truncate(HISTORY_MAX_TOTAL);
-                    });
-                    if exhausted || self.entries.with_untracked(Vec::len) >= HISTORY_MAX_TOTAL {
+                        all.len()
+                    }) else {
+                        return;
+                    };
+                    if exhausted || total >= HISTORY_MAX_TOTAL {
                         self.has_more.set(false);
                     }
                 }

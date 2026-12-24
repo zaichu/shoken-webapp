@@ -122,20 +122,42 @@ fn stock(code: &str) -> Stock {
     }
 }
 
-fn search_with(
-    value: Option<Result<SearchResult, ApiError>>,
-) -> Action<super::SearchRequest, Result<SearchResult, ApiError>> {
-    Action::new_local_with_value(value, |request: &super::SearchRequest| {
-        let request = request.clone();
-        async move {
-            Ok(match request {
-                super::SearchRequest::Stock(code) => SearchResult::Stock(stock(&code)),
-                super::SearchRequest::Query(query, _) | super::SearchRequest::Live(query, _) => {
-                    SearchResult::Stock(stock(&query))
-                }
-            })
-        }
-    })
+fn search_with(session: SessionStore, value: Result<SearchResult, ApiError>) -> StockSearch {
+    let search = StockSearch::new(session, String::new(), false);
+    search.response.set(Some(value));
+    search
+}
+
+#[test]
+fn late_responses_cannot_finish_a_new_search_or_restore_cleared_candidates() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let search = StockSearch::new(session, String::new(), false);
+        search.search_live("架空".to_string());
+        let first = search.request_id.get_untracked();
+        search.clear_search();
+        search.search_live("架空".to_string());
+        let latest = search.request_id.get_untracked();
+        let candidates = || Ok(SearchResult::Candidates(self::candidates_with(&["9906"])));
+        search.finish_search(first, generation, candidates());
+        assert!(search.pending.get_untracked());
+        assert!(search.candidates().is_none());
+        search.finish_search(latest, generation, candidates());
+        search.finish_search(first, generation, Err(ApiError::http(400)));
+        assert_eq!(search.fresh_first_candidate_code().as_deref(), Some("9906"));
+
+        search.search_for("架空".to_string());
+        assert!(search.is_confirm_pending());
+        assert!(search.candidates().is_none());
+        let confirm = search.request_id.get_untracked();
+        search.clear_search();
+        search.finish_search(confirm, generation, candidates());
+        assert!(!search.is_confirm_pending());
+        assert!(search.candidates().is_none());
+    });
 }
 
 #[test]
@@ -146,19 +168,14 @@ fn candidate_response_keeps_items_and_total_without_selecting_a_stock() {
             let session = SessionStore::new();
             let generation = session.generation.get_untracked();
             let candidate_count = items.len();
-            let search = StockSearch {
-                stock_code: RwSignal::new("架空".to_string()),
-                search: search_with(Some(Ok(SearchResult::Candidates(StockCandidates {
+            let search = self::search_with(
+                session,
+                Ok(SearchResult::Candidates(StockCandidates {
                     items,
                     total: if candidate_count == 0 { 0 } else { 25 },
                     truncated: candidate_count > 0,
-                })))),
-                has_invalid_code_param: false,
-                last_request: RwSignal::new(None),
-                candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
-                fetch_generation: RwSignal::new(generation),
-                session,
-            };
+                })),
+            );
             let candidates = search.candidates().unwrap();
             assert_eq!(candidates.items.len(), candidate_count);
             assert_eq!(candidates.total, if candidate_count == 0 { 0 } else { 25 });
@@ -180,17 +197,7 @@ fn stock_data_and_error_message_follow_result_and_generation() {
         session.user.set(Some(user("alice")));
         let generation = session.generation.get_untracked();
 
-        let ok = StockSearch {
-            stock_code: RwSignal::new(String::new()),
-            search: search_with(Some(Ok(SearchResult::Stock(stock("9904"))))),
-            has_invalid_code_param: false,
-            last_request: RwSignal::new(None),
-            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
-            fetch_generation: RwSignal::new(generation),
-            session,
-        };
-        ok.search_for("9904".to_string());
-        assert_eq!(ok.stock_code.get_untracked(), "9904");
+        let ok = self::search_with(session, Ok(SearchResult::Stock(self::stock("9904"))));
         assert_eq!(
             ok.stock_data().map(|stock| stock.code),
             Some("9904".to_string())
@@ -199,34 +206,24 @@ fn stock_data_and_error_message_follow_result_and_generation() {
         ok.fetch_generation.set(generation.next());
         assert!(ok.stock_data().is_none());
         assert!(ok.error_message().is_none());
+        ok.search_for("9904".to_string());
+        assert_eq!(ok.stock_code.get_untracked(), "9904");
+        assert!(ok.pending.get_untracked());
 
-        let err = StockSearch {
-            stock_code: RwSignal::new(String::new()),
-            search: search_with(Some(Err(ApiError::Http {
+        let err = self::search_with(
+            session,
+            Err(ApiError::Http {
                 status: 400,
                 server_message: Some("取得失敗".to_string()),
-            }))),
-            has_invalid_code_param: false,
-            last_request: RwSignal::new(None),
-            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
-            fetch_generation: RwSignal::new(generation),
-            session,
-        };
+            }),
+        );
         assert!(err.stock_data().is_none());
         assert_eq!(err.error_message().as_deref(), Some("取得失敗"));
         assert!(!err.is_not_found());
         err.fetch_generation.set(generation.next());
         assert!(err.error_message().is_none());
 
-        let not_found = StockSearch {
-            stock_code: RwSignal::new(String::new()),
-            search: search_with(Some(Err(ApiError::http(404)))),
-            has_invalid_code_param: false,
-            last_request: RwSignal::new(None),
-            candidate_limit: RwSignal::new(super::holding::CANDIDATE_PAGE_SIZE),
-            fetch_generation: RwSignal::new(generation),
-            session,
-        };
+        let not_found = self::search_with(session, Err(ApiError::http(404)));
         assert!(not_found.stock_data().is_none());
         assert!(not_found.error_message().is_none());
         assert!(not_found.is_not_found());

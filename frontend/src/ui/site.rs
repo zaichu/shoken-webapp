@@ -419,8 +419,8 @@ fn UserMenu(
             leptos::task::spawn_local(async move {
                 gloo_timers::future::TimeoutFuture::new(0).await;
                 // 遅延描画の間に利用者が移動したフォーカスを奪わない
-                if menu_open.get_untracked()
-                    && menu_generation.get_untracked() == current_gen
+                if menu_open.try_get_untracked() == Some(true)
+                    && menu_generation.try_get_untracked() == Some(current_gen)
                     && trigger_is_active(trigger_ref)
                     && let Some(ul) = menu_items_ref.get_untracked()
                 {

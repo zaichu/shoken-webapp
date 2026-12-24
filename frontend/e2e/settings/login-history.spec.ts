@@ -62,6 +62,28 @@ test('履歴は10件ずつ増え、残りが無くなると「もっと見る」
   await expect(more).toHaveCount(0);
 });
 
+test('履歴の追加取得中に移動しても破棄した一覧を参照しない', async ({ page }) => {
+  await mockHistory(page);
+  await page.goto('/settings#login-history');
+  const more = page.getByTestId('login-history-more');
+  await expect(more).toBeVisible();
+  const next = Promise.withResolvers<void>();
+  const history = /\/api\/v1\/login-history\?/;
+  await page.route(history, async (route) => {
+    await next.promise;
+    await route.fallback();
+  });
+  const sent = page.waitForRequest(history);
+  await more.click();
+  const request = await sent;
+  await page.locator('a[href="/search"]:visible').first().click();
+  await expect(page).toHaveURL('/search');
+  next.resolve();
+  await (await request.response())!.finished();
+  await page.waitForLoadState('networkidle');
+  expect(await page.pageErrors()).toEqual([]);
+});
+
 test('登録した端末はログイン履歴より上に並ぶ', async ({ page }) => {
   await mockHistory(page);
   await page.goto('/settings');
