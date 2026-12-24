@@ -400,8 +400,6 @@ fn load_estimates(
                 entry.estimate_codes = Some(codes.clone());
                 entry.inflight = false;
                 entry.failed = false;
-            } else if !entry.failed {
-                return None;
             }
             self::begin_summary_fetch(map, generation, SummaryKind::Estimates)
                 .map(|rev| (rev, changed))
