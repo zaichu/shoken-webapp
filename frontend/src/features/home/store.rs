@@ -227,6 +227,7 @@ async fn fetch_dividend_year(year: u32) -> Result<Vec<Dividend>, ApiError> {
     let page = pagination::fetch_all_pages_filtered::<Dividend>(
         &[("year", year.as_str())],
         pagination::LIST_MAX_PAGES,
+        false,
     )
     .await?;
     Ok(page.rows)

@@ -345,9 +345,11 @@ test('配当金の取得中に先頭へ追加された場合は全ページを�
     security_name: `架空商事${index}`,
   }));
   const pages: number[] = [];
+  const summaries: number[] = [];
   await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     const current = Number(params.get('page'));
+    if (params.has('include_summary')) summaries.push(current);
     const size = Number(params.get('per_page'));
     const list = pages.length === 0 ? rows.slice(1) : rows;
     pages.push(current);
@@ -364,6 +366,7 @@ test('配当金の取得中に先頭へ追加された場合は全ページを�
   const names = content.trim().split('\n').slice(1).map((line) => line.split(',')[4]);
   expect(names.sort()).toEqual(rows.map((row) => row.security_name).sort());
   expect(pages).toEqual([1, 2, 1, 2]);
+  expect(summaries).toEqual([]);
 });
 
 test('再取得後も配当金のIDが重複したら理由を表示して保存しない', async ({ page }) => {

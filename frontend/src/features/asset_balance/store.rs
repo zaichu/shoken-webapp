@@ -15,6 +15,7 @@ use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::prelude::ToPrimitive;
+use shared::value::RecordId;
 use std::collections::HashSet;
 use std::ops::ControlFlow;
 
@@ -74,6 +75,7 @@ impl ListEndpoint for AssetBalance {
     type Row = Self;
     type Summary = AssetBalanceSummary;
 
+    const ID: fn(&Self) -> &RecordId = |row| &row.id;
     const PATH: &'static str = super::csv::LIST_PATH;
 }
 
@@ -82,6 +84,7 @@ impl ListEndpoint for FundBalance {
     type Row = Self;
     type Summary = FundBalanceSummary;
 
+    const ID: fn(&Self) -> &RecordId = |row| &row.id;
     const PATH: &'static str = super::fund::FUND_LIST_PATH;
 }
 

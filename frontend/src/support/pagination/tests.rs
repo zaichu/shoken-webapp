@@ -1,5 +1,7 @@
 use super::*;
+use crate::api::dto::AssetBalance;
 use crate::testing;
+use crate::testing::asset_balance;
 use std::future::ready;
 use std::ops::Range;
 
@@ -29,6 +31,86 @@ fn collect(
     .unwrap();
     assert_eq!(calls.get(), pages.len());
     result
+}
+
+#[test]
+fn retries_changed_total_even_when_all_ids_are_unique() {
+    let calls = std::cell::Cell::new(0);
+    let page = testing::block_on(super::collect_consistent_pages(
+        2,
+        2,
+        AssetBalance::ID,
+        |number| {
+            let call = calls.get();
+            calls.set(call + 1);
+            let (range, total) = match (call, number) {
+                (0, 1) => (9900..9902, 4),
+                (1, 2) => (9902..9903, 3),
+                (2, 1) => (9901..9903, 3),
+                (3, 2) => (9903..9904, 3),
+                _ => panic!("unexpected page {number}"),
+            };
+            std::future::ready(Ok(asset_balance::balance_page(
+                range,
+                total,
+                Some(call.into()),
+            )))
+        },
+    ))
+    .unwrap();
+    assert_eq!(calls.get(), 4);
+    assert_eq!(page.rows[0].id.as_str(), "id-9901");
+    assert_eq!(page.summary.unwrap().total_purchase_amount, 2.into());
+}
+
+#[test]
+fn repeated_duplicate_returns_only_unique_rows_from_the_retry_without_stale_summary() {
+    let calls = std::cell::Cell::new(0);
+    let page = testing::block_on(super::collect_consistent_pages(
+        2,
+        2,
+        AssetBalance::ID,
+        |number| {
+            let start = match (calls.get(), number) {
+                (0, 1) => 9900,
+                (1, 2) => 9901,
+                (2, 1) => 9910,
+                (3, 2) => 9911,
+                _ => panic!("unexpected page {number}"),
+            };
+            calls.set(calls.get() + 1);
+            std::future::ready(Ok(asset_balance::balance_page(
+                start..start + 2,
+                4,
+                Some(1.into()),
+            )))
+        },
+    ))
+    .unwrap();
+    assert_eq!(calls.get(), 4);
+    let ids: Vec<_> = page.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, ["id-9910", "id-9911", "id-9912"]);
+    assert!(page.summary.is_none());
+    assert!(!page.truncated);
+}
+
+#[test]
+fn short_page_below_total_is_retried_but_a_page_cap_is_not() {
+    for (size, expected_calls) in [(1, 2), (2, 1)] {
+        let calls = std::cell::Cell::new(0);
+        let page = testing::block_on(super::collect_consistent_pages(
+            2,
+            1,
+            AssetBalance::ID,
+            |_| {
+                calls.set(calls.get() + 1);
+                std::future::ready(Ok(asset_balance::balance_page(9900..9900 + size, 3, None)))
+            },
+        ))
+        .unwrap();
+        assert_eq!(calls.get(), expected_calls);
+        assert_eq!(page.truncated, size == 2);
+    }
 }
 
 #[test]

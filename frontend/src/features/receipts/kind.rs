@@ -7,6 +7,7 @@ use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 use shared::summary::{self, DomesticDailyRow};
 use shared::tax::SPECIFIC_ACCOUNT_KEYWORD;
+use shared::value::RecordId;
 
 use crate::api::ApiError;
 use crate::api::dto::{
@@ -584,18 +585,21 @@ impl DomesticDailyRow for ReceiptItem {
 impl ListEndpoint for Dividend {
     type Row = Self;
     type Summary = DividendSummary;
+    const ID: fn(&Self) -> &RecordId = |row| &row.id;
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::Dividend as usize].list_path;
 }
 
 impl ListEndpoint for DomesticStock {
     type Row = Self;
     type Summary = DomesticStockSummary;
+    const ID: fn(&Self) -> &RecordId = |row| &row.id;
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::DomesticStock as usize].list_path;
 }
 
 impl ListEndpoint for Mutualfund {
     type Row = Self;
     type Summary = MutualfundSummary;
+    const ID: fn(&Self) -> &RecordId = |row| &row.id;
     const PATH: &'static str = RECEIPT_KINDS[ReceiptsTab::MutualFund as usize].list_path;
 }
 
