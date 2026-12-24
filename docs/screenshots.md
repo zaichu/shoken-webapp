@@ -3,9 +3,8 @@
 `screenshots` ブランチに置く。作業ブランチには画像を載せない(PR の差分に混ぜない)。
 
 - `latest/` … 全画面の最新(390・1280・1920 × ライト・ダーク、表・一覧は PC のスクロール後つき)。
-  `latest/README.md` に画面の一覧と撮った main のコミット・日時を書く。
-  ファイル名は `<画面キー>-<幅>x<高さ>-<light|dark>[-scrolled].png`
-  (例: `asset-stock-1280x800-dark.png`)。Muse に見せて横断レビューをもらうときの正本。
+  画面ごとのフォルダに分ける(例: `latest/資産管理/国内株式/PC-ダーク.png`)。
+  `latest/README.md` と各フォルダの README を開くと画像が並んで見える。Muse に見せて横断レビューをもらうときの正本。
 - `pr<番号>/before・after` … PR の確認用。PR が開いている間だけ置き、マージや close で消す。
 
 データはすべて架空のモック(`frontend/scripts/ui-shots/data.mjs`)。本番の接続情報・実保有データには触らない。
@@ -71,7 +70,7 @@ frontend/scripts/ui-shots.sh --cleanup-pr <マージしたPR番号>
 
 1. `latest/` を作り直す(上の後片付け)。
 2. OpenCode で `muse-spark` モデルを使い、下のひな形で依頼する。
-   読ませる画像は `latest/` の現物(ファイル名に画面・幅・テーマが入っている)と
+   読ませる画像は `latest/` の現物(フォルダ名が画面、ファイル名が幅とテーマ)と
    `latest/README.md`(画面の一覧)。
 3. 返ってきた指摘を Issue にまとめる。1画面だけの好みの指摘は採用しない。
    画面をまたいだ不ぞろい(全画面に効く直し)から直す。
@@ -81,7 +80,7 @@ frontend/scripts/ui-shots.sh --cleanup-pr <マージしたPR番号>
 ```text
 screenshots ブランチの latest/ にある全画面のスクリーンショットを見て、
 デザインレビューをしてください。
-目録は latest/README.md です(ファイル名は <画面キー>-<幅>x<高さ>-<light|dark>[-scrolled].png)。
+目録は latest/README.md です(フォルダ名が画面、ファイル名が「スマホ・PC・大画面」-「ライト・ダーク」)。
 
 観点:
 - frontend-design の品質(作り込みではなく画面をまたいだ一貫性)

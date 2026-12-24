@@ -312,11 +312,8 @@ if [ "$SIDE" = "latest" ]; then
   NOW="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
   TARGET_DIR="$SHOTS_DIR/latest"
-  mkdir -p "$TARGET_DIR"
-  rm -f "$TARGET_DIR"/*.png
-  cp "$SHOT_DIR"/*.png "$TARGET_DIR/"
-  node "$FRONTEND_DIR/scripts/ui-shots/latest-readme.mjs" \
-    --dir "$TARGET_DIR" --commit "$MAIN_SHA" --date "$NOW"
+  node "$FRONTEND_DIR/scripts/ui-shots/latest-folders.mjs" \
+    --from "$SHOT_DIR" --dir "$TARGET_DIR" --commit "$MAIN_SHA" --date "$NOW"
 
   cd "$SHOTS_DIR"
   git add latest

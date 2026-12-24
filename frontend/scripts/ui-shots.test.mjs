@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -29,20 +29,29 @@ test('latest の公開時だけ画面・幅の指定を拒否する', (t) => {
   }
 });
 
-test('最新画像の目録は撮影した画面・幅・配色・スクロールだけを案内する', (t) => {
-  const dir = fixture(t);
-  const files = [
+test('最新画像を画面ごとのフォルダへ並べ、撮った画像だけを README に出す', (t) => {
+  const from = fixture(t);
+  const dir = join(fixture(t), 'latest');
+  for (const file of [
     'asset-stock-390x844-light.png',
     'asset-stock-1280x800-dark.png',
     'asset-stock-1280x800-dark-scrolled.png',
-  ];
-  for (const file of files) writeFileSync(join(dir, file), '');
+    'home-1280x800-light.png',
+  ]) writeFileSync(join(from, file), file);
+  mkdirSync(join(dir, '前回だけの画面'), { recursive: true });
   execFileSync(process.execPath, [
-    'ui-shots/latest-readme.mjs', '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
+    'ui-shots/latest-folders.mjs', '--from', from, '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
   ], { cwd: import.meta.dirname });
-  const readme = readFileSync(join(dir, 'README.md'), 'utf8');
-  assert.doesNotMatch(readme, /asset-fund|1920/);
-  assert.deepEqual(readme.match(/[\w-]+\.png/g)?.sort(), files.sort());
+
+  assert.deepEqual(readdirSync(dir).sort(), ['README.md', 'ホーム', '資産管理'].sort());
+  const folder = join(dir, '資産管理', '国内株式');
+  const images = ['PC-ダーク-スクロール後.png', 'PC-ダーク.png', 'スマホ-ライト.png'];
+  assert.deepEqual(readdirSync(folder).sort(), ['README.md', ...images].sort());
+  assert.equal(readFileSync(join(folder, 'スマホ-ライト.png'), 'utf8'), 'asset-stock-390x844-light.png');
+
+  const shown = (path) => [...readFileSync(path, 'utf8').matchAll(/src="([^"]+)"/g)].map((match) => decodeURIComponent(match[1]));
+  assert.deepEqual(shown(join(folder, 'README.md')).sort(), images.sort());
+  assert.deepEqual(shown(join(dir, 'README.md')).sort(), ['ホーム/PC-ライト.png', '資産管理/国内株式/スマホ-ライト.png'].sort());
 });
 
 test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
