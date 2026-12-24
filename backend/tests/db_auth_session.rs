@@ -130,22 +130,9 @@ async fn devices_are_ordered_by_latest_session_use_even_without_login_history() 
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_expired_sessions() {
-    use axum::{
-        Router,
-        body::Body,
-        http::{Request, StatusCode, header::SET_COOKIE},
-        routing::get,
-    };
-    use backend::{
-        config::Config,
-        handlers::v1::auth,
-        models::user::GoogleUserInfo,
-        services::login_event::ClientInfo,
-        state::{AppState, Secrets},
-    };
-    use std::sync::Arc;
-    use tower::ServiceExt;
+async fn session_cookie_is_rejected_after_expiry_or_logout() {
+    use axum::http::header::SET_COOKIE;
+    use backend::services::login_event::ClientInfo;
 
     let (pool, _node) = start_test_pool().await;
     let (valid_token, _, _) = auth_svc::upsert_user_rotate_session_with_login_event(
@@ -175,21 +162,17 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
         google_oauth: None,
         jquants_client: None,
     };
-    let app = Router::new()
-        .route("/api/v1/session", get(auth::get_session))
-        .with_state(state);
-    let response = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/session")
-                .header("cookie", format!("__Host-session_token={valid_token}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
+    let app = backend::handlers::v1::auth_routes().with_state(state);
+    let session = async |method: Method| {
+        let request = Request::builder()
+            .method(method)
+            .uri("/api/v1/session")
+            .header("cookie", format!("__Host-session_token={valid_token}"))
+            .body(Body::empty())
+            .unwrap();
+        app.clone().oneshot(request).await.unwrap()
+    };
+    assert_eq!(session(Method::GET).await.status(), StatusCode::OK);
 
     db::query(
         "UPDATE sessions SET expires_at = NOW() - INTERVAL '1 second' WHERE token_hash = $1",
@@ -198,18 +181,23 @@ async fn session_cookie_legacy_migration_preserves_valid_sessions_and_rejects_ex
     .execute(&pool)
     .await
     .unwrap();
-    let expired = app
-        .oneshot(
-            Request::builder()
-                .uri("/api/v1/session")
-                .header("cookie", format!("__Host-session_token={valid_token}"))
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
+    let expired = session(Method::GET).await;
     assert_eq!(expired.status(), StatusCode::UNAUTHORIZED);
     assert!(expired.headers().get(SET_COOKIE).is_none());
+
+    db::query(
+        "UPDATE sessions SET expires_at = NOW() + INTERVAL '1 hour' WHERE token_hash = $1",
+        vec![Bind::Bytes(valid_token.hash())],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(session(Method::GET).await.status(), StatusCode::OK);
+    assert_eq!(session(Method::DELETE).await.status(), StatusCode::OK);
+    assert_eq!(
+        session(Method::GET).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[tokio::test]
@@ -373,23 +361,6 @@ async fn auth_session_upsert_rotate_and_delete() {
     );
     assert!(
         auth_svc::select_user_by_session(&pool, session2)
-            .await
-            .unwrap()
-            .is_none()
-    );
-
-    // delete_session で明示失効
-    let updated = db::query("UPDATE sessions SET expires_at = NOW() + INTERVAL '1 hour' WHERE token_hash = sha256(convert_to($1::text, 'UTF8'))",
-        vec![Bind::from(session2.to_string())])
-        .execute(&pool)
-        .await
-        .unwrap();
-    assert_eq!(updated, 1, "期限復帰が対象行を更新すること");
-    auth_svc::delete_session(&pool, session2)
-        .await
-        .expect("セッション削除");
-    assert!(
-        auth_svc::select_user_id_by_session(&pool, session2)
             .await
             .unwrap()
             .is_none()

@@ -602,45 +602,65 @@ async fn dividend_bulk_create_keeps_duplicate_rows_in_same_batch() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn domestic_stock_bulk_create_and_list() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
+async fn delete_transactions_only_removes_the_requested_kind() {
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use backend::services::domain::search;
+    use tower::ServiceExt;
 
-    let items = vec![
-        make_domestic_stock_item("9935"),
-        make_domestic_stock_item("9936"),
-        make_domestic_stock_item("9937"),
+    let (pool, _node) = common::start_test_pool().await;
+    let stocks = [
+        common::make_domestic_stock_item("9935"),
+        common::make_domestic_stock_item("9936"),
+        common::make_domestic_stock_item("9937"),
     ];
-    let created = domestic_stock_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
-        .await
-        .expect("domestic_stock bulk_create failed");
-    assert_eq!(created.inserted, 3);
-    assert_eq!(created.skipped, 0);
+    let funds = [
+        common::make_mutualfund_item("テスト投信A"),
+        common::make_mutualfund_item("テスト投信B"),
+    ];
+    let limit = RowLimit::new(i64::MAX);
+    for (path, remaining) in [
+        ("/api/v1/domestic-stock-transactions", (0, 2)),
+        ("/api/v1/mutual-fund-transactions", (3, 0)),
+    ] {
+        let (app, user_id, token) = common::csv_test_app(&pool).await;
+        let stock = domestic_stock_svc::bulk_create(&pool, user_id, &stocks, limit)
+            .await
+            .unwrap();
+        let fund = mutualfund_svc::bulk_create(&pool, user_id, &funds, limit)
+            .await
+            .unwrap();
+        assert_eq!((stock.inserted, stock.skipped), (3, 0));
+        assert_eq!((fund.inserted, fund.skipped), (2, 0));
 
-    let rows = domain_search::<domestic_stock_svc::DomesticStockDomain>(
-        &pool,
-        user_id,
-        default_domestic_stock_search_params(),
-    )
-    .await
-    .expect("domestic_stock list failed")
-    .data;
-    assert_eq!(rows.len(), 3);
-
-    let deleted = bulk::delete_all::<domestic_stock_svc::DomesticStockDomain>(&pool, user_id)
-        .await
-        .expect("domestic_stock delete_all failed");
-    assert_eq!(deleted, 3);
-
-    let rows = domain_search::<domestic_stock_svc::DomesticStockDomain>(
-        &pool,
-        user_id,
-        default_domestic_stock_search_params(),
-    )
-    .await
-    .expect("domestic_stock list after delete failed")
-    .data;
-    assert_eq!(rows.len(), 0);
+        let counts = async || {
+            let stocks = search::search::<domestic_stock_svc::DomesticStockDomain>(
+                &pool,
+                user_id,
+                common::default_domestic_stock_search_params(),
+            )
+            .await
+            .unwrap();
+            let funds = search::search::<mutualfund_svc::MutualfundDomain>(
+                &pool,
+                user_id,
+                common::default_mutualfund_search_params(),
+            )
+            .await
+            .unwrap();
+            (stocks.data.len(), funds.data.len())
+        };
+        assert_eq!(counts().await, (3, 2));
+        let request = Request::delete(path)
+            .header("cookie", format!("__Host-session_token={token}"))
+            .body(Body::empty())
+            .unwrap();
+        let response = app.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(counts().await, remaining, "{path}");
+    }
 }
 
 #[tokio::test]
@@ -661,48 +681,6 @@ async fn domestic_stock_bulk_create_skips_duplicates() {
         .expect("second domestic_stock bulk_create failed");
     assert_eq!(second.inserted, 0);
     assert_eq!(second.skipped, 1);
-}
-
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn mutualfund_bulk_create_and_list() {
-    let (pool, _node) = start_test_pool().await;
-    let user_id = create_test_user(&pool).await;
-
-    let items = vec![
-        make_mutualfund_item("テスト投信A"),
-        make_mutualfund_item("テスト投信B"),
-    ];
-    let created = mutualfund_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
-        .await
-        .expect("mutualfund bulk_create failed");
-    assert_eq!(created.inserted, 2);
-    assert_eq!(created.skipped, 0);
-
-    let rows = domain_search::<mutualfund_svc::MutualfundDomain>(
-        &pool,
-        user_id,
-        default_mutualfund_search_params(),
-    )
-    .await
-    .expect("mutualfund list failed")
-    .data;
-    assert_eq!(rows.len(), 2);
-
-    let deleted = bulk::delete_all::<mutualfund_svc::MutualfundDomain>(&pool, user_id)
-        .await
-        .expect("mutualfund delete_all failed");
-    assert_eq!(deleted, 2);
-
-    let rows = domain_search::<mutualfund_svc::MutualfundDomain>(
-        &pool,
-        user_id,
-        default_mutualfund_search_params(),
-    )
-    .await
-    .expect("mutualfund list after delete failed")
-    .data;
-    assert_eq!(rows.len(), 0);
 }
 
 #[tokio::test]

@@ -247,6 +247,32 @@ async fn mutualfund_csv_keeps_same_trade_in_different_accounts() {
     assert_eq!(second.inserted, 0);
     assert_eq!(second.skipped, 2);
     assert_eq!(second.errors, [] as [shared::csv_import::CsvRowError; 0]);
+
+    let mut params = common::default_mutualfund_search_params();
+    params.search.include_summary = Some(true);
+    let result = search::search::<mutualfund_svc::MutualfundDomain>(&pool, user_id, params)
+        .await
+        .unwrap();
+    assert_eq!(result.data.len(), 2);
+    for (account, taxes, net) in [
+        ("特定", dec!(121890), dec!(478110)),
+        ("NISA", dec!(0), dec!(600000)),
+    ] {
+        let row = result
+            .data
+            .iter()
+            .find(|row| row.account.as_str() == account)
+            .unwrap();
+        assert_eq!(row.taxes, taxes, "{account}");
+        assert_eq!(row.realized_profit_and_loss_after_tax, net, "{account}");
+    }
+    let summary = result.summary.unwrap();
+    assert_eq!(summary.total_realized_profit_and_loss, dec!(1200000));
+    assert_eq!(summary.total_taxes, dec!(121890));
+    assert_eq!(
+        summary.total_realized_profit_and_loss_after_tax,
+        dec!(1078110)
+    );
 }
 
 #[tokio::test]
