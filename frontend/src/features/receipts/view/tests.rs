@@ -327,6 +327,29 @@ fn header_tones_mark_negative_profit_only() {
     );
 }
 #[test]
+fn dividend_search_uses_own_name_when_code_is_empty() {
+    let mut rows = receipts::dividends();
+    for row in &mut rows {
+        if let ReceiptItem::Dividend(dividend) = row {
+            dividend.security_code.clear();
+        }
+    }
+    let query = rows[0].name();
+    let filtered = filter::filter_receipts(ReceiptsTab::Dividend, &rows, query);
+    let groups = ReceiptsTab::Dividend.table_groups(
+        &filtered,
+        &rows,
+        query,
+        filter::ReceiptSortOrder::Newest,
+    );
+    assert_eq!(groups.len(), 1);
+    assert_eq!(
+        groups[0].label,
+        shared::normalize::normalize_display_name(query)
+    );
+}
+
+#[test]
 fn dividend_search_groups_by_latest_name_from_unfiltered_rows() {
     let rows = receipts::dividends();
     let filtered = filter::filter_receipts(ReceiptsTab::Dividend, &rows, "9910 2024");

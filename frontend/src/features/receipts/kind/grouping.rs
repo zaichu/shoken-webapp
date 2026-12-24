@@ -144,6 +144,9 @@ pub(super) fn dividend_table_groups(
     // 同じ銘柄コードでも新しい行の銘柄名を優先する。絞り込み前の全行から引く
     let mut latest: HashMap<&str, (&str, &str)> = HashMap::new();
     for row in all_rows {
+        if row.code().is_empty() {
+            continue;
+        }
         match latest.get_mut(row.code()) {
             Some(entry) if row.date() > entry.0 => {
                 *entry = (row.date(), row.name());
