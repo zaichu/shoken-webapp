@@ -37,7 +37,10 @@ impl ExportError {
 
 impl From<ApiError> for ExportError {
     fn from(error: ApiError) -> Self {
-        Self::Api(error)
+        match error {
+            ApiError::InconsistentList => Self::Inconsistent,
+            _ => Self::Api(error),
+        }
     }
 }
 
@@ -76,9 +79,6 @@ fn rows_of<T, S>(result: ListPage<T, S>) -> Result<Vec<T>, ExportError> {
     if result.truncated {
         return Err(ExportError::Truncated);
     }
-    if result.inconsistent {
-        return Err(ExportError::Inconsistent);
-    }
     Ok(result.rows)
 }
 
@@ -104,12 +104,26 @@ async fn fetch_rows<E: pagination::ListEndpoint>() -> Result<Vec<E::Row>, Export
     self::rows_of(pagination::fetch_all_pages_filtered::<E>(&[], EXPORT_MAX_PAGES, false).await?)
 }
 
+async fn fetch_balance_rows<E: pagination::ListEndpoint>() -> Result<Vec<E::Row>, ExportError> {
+    let rows = self::fetch_rows::<E>().await?;
+    // 全件置換では件数が変わらず、ページ間で ID が重複しない場合もある。
+    if rows.len() > E::PER_PAGE {
+        let first =
+            pagination::fetch_data_vec::<E::Row>(E::PATH, &[("page", "1"), ("per_page", "1")])
+                .await?;
+        if first.first().map(E::ID) != rows.first().map(E::ID) {
+            return Err(ExportError::Inconsistent);
+        }
+    }
+    Ok(rows)
+}
+
 async fn fetch_content(kind: ExportKind) -> Result<String, ExportError> {
     Ok(match kind {
         ExportKind::Dividend => self::dividends_csv(&self::fetch_rows::<Dividend>().await?),
         ExportKind::AssetBalance => self::asset_balances_csv(
-            &self::fetch_rows::<AssetBalance>().await?,
-            &self::fetch_rows::<FundBalance>().await?,
+            &self::fetch_balance_rows::<AssetBalance>().await?,
+            &self::fetch_balance_rows::<FundBalance>().await?,
         ),
         ExportKind::Transaction => self::transactions_csv(
             &self::fetch_rows::<DomesticStock>().await?,

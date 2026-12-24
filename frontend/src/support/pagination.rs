@@ -30,7 +30,7 @@ pub struct ListPage<T, S> {
     pub rows: Vec<T>,
     /// API の total。実際に取得できた行数(rows.len)とは一致しないことがある
     pub total: Option<usize>,
-    pub inconsistent: bool,
+    inconsistent: bool,
     pub summary: Option<S>,
     pub truncated: bool,
 }
@@ -120,22 +120,14 @@ pub(crate) async fn collect_consistent_pages<T, S, Fut>(
 where
     Fut: Future<Output = Result<PaginatedSearchResponse<T, S>, ApiError>>,
 {
-    let mut retried = false;
-    loop {
-        let mut page = self::collect_list_pages(per_page, max_pages, &fetch_page).await?;
+    for _ in 0..2 {
+        let page = self::collect_list_pages(per_page, max_pages, &fetch_page).await?;
         let mut ids = HashSet::new();
-        page.inconsistent |= page.rows.iter().any(|row| !ids.insert(id(row)));
-        if !page.inconsistent {
+        if !page.inconsistent && page.rows.iter().all(|row| ids.insert(id(row))) {
             return Ok(page);
         }
-        if retried {
-            let mut seen = HashSet::new();
-            page.rows.retain(|row| seen.insert(id(row).clone()));
-            page.summary = None;
-            return Ok(page);
-        }
-        retried = true;
     }
+    Err(ApiError::InconsistentList)
 }
 
 /// API は 1 ページあたり最大 `per_page` 件しか返さないため、

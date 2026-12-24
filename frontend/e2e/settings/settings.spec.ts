@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { promises as fs } from 'fs';
-import { expect, test, json, paginated, mockSession } from '../support/test';
+import { expect, test, json, paginated, mockSession, mockEmptyFundBalances } from '../support/test';
 
 const DIVIDEND = {
   id: '00000000-0000-0000-0000-000000000001',
@@ -295,22 +295,23 @@ test('配当金のCSVエクスポートがダウンロードされ内容に個�
   expect(content).not.toContain('test@example.com');
 });
 
+const STOCK = {
+  id: 'stock-1',
+  security_code: '9904',
+  security_name: '架空自動車',
+  account: '特定',
+  shares: 100,
+  average_purchase_price: 900,
+  total_purchase_amount: 90000,
+  current_price: 1000,
+  daily_change: 10,
+  created_at: '2024-03-01T00:00:00Z',
+};
+
 test('投信残高の取得に失敗したら株式だけの資産管理CSVを保存しない', async ({ page }) => {
   await mockAuthorizedAuth(page);
-  const stock = {
-    id: 'stock-1',
-    security_code: '9904',
-    security_name: '架空自動車',
-    account: '特定',
-    shares: 100,
-    average_purchase_price: 900,
-    total_purchase_amount: 90000,
-    current_price: 1000,
-    daily_change: 10,
-    created_at: '2024-03-01T00:00:00Z',
-  };
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
-    route.fulfill(json(paginated([stock]))),
+    route.fulfill(json(paginated([STOCK]))),
   );
   await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ message: 'error' }, 400)),
@@ -324,6 +325,44 @@ test('投信残高の取得に失敗したら株式だけの資産管理CSVを�
   await expect(page.locator('#data')).toContainText(/失敗/);
   expect(downloads).toBe(0);
 });
+
+for (const { total, replaced } of [
+  { total: 1001, replaced: true },
+  { total: 1001, replaced: false },
+  { total: 1000, replaced: false },
+]) {
+  const outcome = replaced ? '同件数で全置換したら保存しない' : '変更がなければ保存する';
+  test(`資産管理CSV（${total}件）は取得中に${outcome}`, async ({ page }) => {
+    await mockAuthorizedAuth(page);
+    await mockEmptyFundBalances(page);
+    const requests: number[][] = [];
+    await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const current = Number(params.get('page'));
+      const size = Number(params.get('per_page'));
+      const start = (current - 1) * size;
+      const version = replaced && requests.length > 0 ? 'new' : 'old';
+      requests.push([current, size]);
+      const data = Array.from({ length: Math.min(size, total - start) }, (_, i) => ({
+        ...STOCK,
+        id: `${version}-${start + i}`,
+        security_name: `架空自動車${version}-${start + i}`,
+      }));
+      return route.fulfill(json(paginated(data, { page: current, per_page: size, total })));
+    });
+    let downloads = 0;
+    page.on('download', () => downloads++);
+    await page.goto('/settings');
+    await page.getByTestId('export-asset-balances').click();
+    if (replaced) {
+      await expect(page.locator('#data')).toContainText(/取得中.*変更/);
+      expect(downloads).toBe(0);
+    } else {
+      await expect.poll(() => downloads).toBe(1);
+    }
+    expect(requests).toEqual(total === 1000 ? [[1, 1000]] : [[1, 1000], [2, 1000], [1, 1]]);
+  });
+}
 
 test('配当金CSVの応答前にログアウト通知を受けたら保存しない', async ({ page }) => {
   await mockAuthorizedAuth(page);

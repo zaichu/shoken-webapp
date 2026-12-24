@@ -46,6 +46,7 @@ pub enum ApiError {
         server_message: Option<String>,
     },
     Parse,
+    InconsistentList,
 }
 
 impl ApiError {
@@ -65,7 +66,7 @@ impl ApiError {
         match self {
             Self::Network | Self::Timeout => true,
             Self::Http { status, .. } => *status >= 500,
-            Self::Cancelled | Self::Parse => false,
+            Self::Cancelled | Self::Parse | Self::InconsistentList => false,
         }
     }
 
@@ -78,7 +79,7 @@ impl ApiError {
             Self::Network => labels::API_CHECK_NETWORK.to_string(),
             Self::Timeout => labels::API_RETRY_TIMEOUT.to_string(),
             Self::Cancelled => labels::API_CANCELLED.to_string(),
-            Self::Parse => labels::API_DATA_LOAD_FAILED.to_string(),
+            Self::Parse | Self::InconsistentList => labels::API_DATA_LOAD_FAILED.to_string(),
             Self::Http { status, .. } => match status {
                 400 => labels::API_CHECK_INPUT.to_string(),
                 401 => labels::API_LOGIN_REQUIRED.to_string(),
@@ -97,6 +98,7 @@ impl ApiError {
             Self::Timeout => labels::API_TIMEOUT.to_string(),
             Self::Cancelled => labels::API_CANCELLED.to_string(),
             Self::Parse => labels::API_PARSE_FAILED.to_string(),
+            Self::InconsistentList => labels::API_DATA_LOAD_FAILED.to_string(),
             Self::Http {
                 status,
                 server_message,

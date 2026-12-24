@@ -64,7 +64,7 @@ fn retries_changed_total_even_when_all_ids_are_unique() {
 }
 
 #[test]
-fn repeated_duplicate_returns_only_unique_rows_from_the_retry_without_stale_summary() {
+fn repeated_duplicate_fails_instead_of_returning_partial_rows() {
     let calls = std::cell::Cell::new(0);
     let page = testing::block_on(super::collect_consistent_pages(
         2,
@@ -85,13 +85,9 @@ fn repeated_duplicate_returns_only_unique_rows_from_the_retry_without_stale_summ
                 Some(1.into()),
             )))
         },
-    ))
-    .unwrap();
+    ));
     assert_eq!(calls.get(), 4);
-    let ids: Vec<_> = page.rows.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(ids, ["id-9910", "id-9911", "id-9912"]);
-    assert!(page.summary.is_none());
-    assert!(!page.truncated);
+    assert!(page.is_err());
 }
 
 #[test]
@@ -106,10 +102,13 @@ fn short_page_below_total_is_retried_but_a_page_cap_is_not() {
                 calls.set(calls.get() + 1);
                 std::future::ready(Ok(asset_balance::balance_page(9900..9900 + size, 3, None)))
             },
-        ))
-        .unwrap();
+        ));
         assert_eq!(calls.get(), expected_calls);
-        assert_eq!(page.truncated, size == 2);
+        if size == 2 {
+            assert!(page.unwrap().truncated);
+        } else {
+            assert!(page.is_err());
+        }
     }
 }
 
