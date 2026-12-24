@@ -1,25 +1,13 @@
 @layer components {
-  /* ホームのカード置き場。1920 以上は左列(2fr)に配当・内訳、右列(1fr)に最近・損益の
-     独立した縦列。狭い幅では DOM 順(配当→内訳→最近→損益)にそのまま積む */
   .home-card-grid {
     @apply grid grid-cols-1 items-start lg:grid-cols-[2fr_1fr];
     gap: var(--space-card);
     margin-top: var(--space-card);
   }
 
-  /* 列の包み。狭い幅では透過して4枚を DOM 順のまま並べ、1920 以上でのみ
-     左右の独立した縦列になる(行を共有しないため片列の空きが出ない) */
   .home-card-col {
-    display: contents;
-  }
-
-  @media (width >= 120rem) {
-    .home-card-col {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-card);
-      min-width: 0;
-    }
+    @apply contents lg:flex lg:min-w-0 lg:flex-col;
+    gap: var(--space-card);
   }
 
   @media (width < 64rem) {

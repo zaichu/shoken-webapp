@@ -15,14 +15,16 @@
     @apply flex flex-col;
   }
 
-  /* 保有情報の行。資産管理のスマホの帯と同じ左にラベル・右に値の1種類にそろえ、
-     PC もスマホも同じ行で出す。格子の2列見せはやめ、行の間隔は全部同じにする */
   .holding-rows {
-    @apply flex flex-col;
+    @apply grid grid-cols-1 lg:grid-cols-2 lg:gap-x-8;
   }
 
   .holding-rows .summary-item {
     @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+  }
+
+  .holding-rows .summary-item:nth-last-child(2):nth-child(odd) {
+    @apply lg:border-b-0;
   }
 
   .holding-rows .summary-item:last-child {
@@ -34,7 +36,7 @@
   }
 
   .holding-rows .summary-value {
-    @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+    @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight lg:text-sm;
   }
 
   @media (width < 64rem) {
