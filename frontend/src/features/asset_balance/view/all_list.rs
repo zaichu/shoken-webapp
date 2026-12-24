@@ -23,6 +23,11 @@ pub fn AssetMergedTable(
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
     let selected = RwSignal::new(None::<UnifiedRow>);
+    // 開いた時点の写しなので、配当の推定が届いたら古い値を見せずに閉じる
+    Effect::new(move |_| {
+        rows.track();
+        selected.set(None);
+    });
     view! {
         <div data-testid="asset-merged-table">
             <table class="asset-table">
