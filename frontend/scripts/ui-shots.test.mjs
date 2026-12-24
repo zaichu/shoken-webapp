@@ -45,6 +45,15 @@ test('最新画像の目録は撮影した画面・幅・配色・スクロー�
   assert.deepEqual(readme.match(/[\w-]+\.png/g)?.sort(), files.sort());
 });
 
+test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
+  for (const viewport of screens.VIEWPORTS) {
+    for (const screen of screens.SCREENS) {
+      assert.equal(screens.shouldShoot(screen, viewport),
+        !screen.key.endsWith('-detail') || viewport.key.startsWith('sp-'));
+    }
+  }
+});
+
 test('スクロール後は対象画面の PC 幅だけで撮影・掲載する', () => {
   const list = screens.SCREENS.find((screen) => screen.scroll);
   const pc = screens.VIEWPORTS.find((viewport) => viewport.key.startsWith('pc-'));

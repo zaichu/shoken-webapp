@@ -17,33 +17,21 @@ function fulfillSession(user: object | null) {
 test('プローブが出したセッション確認を Wasm 側は撃ち直さない', async ({
   page,
 }) => {
-  let sessionAt = -1;
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/v1/session')) {
-      sessionAt = Date.now();
-    }
-  });
+  const session = /\/api\/v1\/session$/;
   let sessionCount = 0;
-  await page.route(/\/api\/v1\/session$/, (route) => {
+  await page.route(session, route => {
     sessionCount += 1;
     return route.fulfill(fulfillSession(ALICE));
   });
-  // localhost では wasm 取得が速く、イベントの到着順だけではプローブ由来か区別できない。
-  // wasm の応答を遅らせ、遅延の間にセッション確認が出ていることで固定する
-  // (index.html からプローブを外すと、Wasm 側の確認は wasm 応答後になり落ちる)
-  let wasmReleasedAt = -1;
-  await page.route(/\.wasm$/, async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
-    wasmReleasedAt = Date.now();
-    return route.continue();
+  const started = page.waitForRequest(session);
+  await page.route(/\.wasm$/, async route => {
+    await started;
+    await route.continue();
   });
 
   await page.goto('/');
   await expect(page.getByText(ALICE.name)).toBeVisible();
-
   expect(sessionCount).toBe(1);
-  expect(sessionAt).toBeGreaterThan(0);
-  expect(sessionAt).toBeLessThan(wasmReleasedAt);
 });
 
 test('プローブが通信失敗したときだけ Wasm 側が撃ち直す', async ({ page }) => {
@@ -95,20 +83,29 @@ test('セッション確認の1回目が 5xx でも撃ち直して表示名が�
   expect(sessionCount).toBe(2);
 });
 
-test('セッション応答が遅くても待ち時間内なら未ログインにしない', async ({
-  page,
-}) => {
+test('プローブが3秒で時間切れになっても再確認の期限直前まで応答を待つ', async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  const session = /\/api\/v1\/session$/;
+  const retry = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   let sessionCount = 0;
-  await page.route(/\/api\/v1\/session$/, async (route) => {
+  await page.route(session, async route => {
     sessionCount += 1;
-    // プローブの時間切れ(3s)より遅いが、撃ち直しの残り予算(7s)には間に合う
-    await new Promise((resolve) => setTimeout(resolve, 6_000));
-    return route.fulfill(fulfillSession(ALICE));
+    if (sessionCount === 1) return;
+    retry.resolve();
+    await release.promise;
+    await route.fulfill(fulfillSession(ALICE));
   });
 
+  const started = page.waitForRequest(session);
   await page.goto('/');
-  await expect(page.getByText(ALICE.name)).toBeVisible({ timeout: 15_000 });
-  // プローブ + 撃ち直し
+  await started;
+  await page.clock.fastForward(3_000);
+  await retry.promise;
+  await page.clock.fastForward(6_999);
+  release.resolve();
+  await expect(page.getByText(ALICE.name)).toBeVisible();
   expect(sessionCount).toBe(2);
 });
 
@@ -134,11 +131,12 @@ test('無応答でも従来の合計時間内で未ログイン表示になる',
 });
 
 test('セッション確認が遅いときは読み込み表示のまま待つ', async ({ page }) => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  let sessionCount = 0;
   await page.route(/\/api\/v1\/session$/, async (route) => {
+    sessionCount += 1;
     await gate;
     return route.fulfill(fulfillSession(ALICE));
   });
@@ -147,8 +145,10 @@ test('セッション確認が遅いときは読み込み表示のまま待つ',
   await expect(
     page.locator('#main-content').getByText('読み込み中…'),
   ).toBeVisible();
+  await page.clock.fastForward(2_999);
   release();
   await expect(page.getByText(ALICE.name)).toBeVisible();
+  expect(sessionCount).toBe(1);
 });
 
 test('ログアウト保留中はプローブを出さず DELETE が先に出る', async ({

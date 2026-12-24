@@ -26,6 +26,14 @@ export const VIEWPORTS = [
 
 export const THEMES = ['light', 'dark'];
 
+export function isDetail(screen) {
+  return screen.key.endsWith('-detail');
+}
+
+export function shouldShoot(screen, viewport) {
+  return !isDetail(screen) || viewport.key.startsWith('sp-');
+}
+
 export function shouldScroll(screen, viewport) {
   return Boolean(screen.scroll) && viewport.width > 768;
 }
@@ -153,9 +161,6 @@ export const SCREENS = [
         .getByTestId('asset-row-button').click();
       await page.getByTestId('asset-holding-dialog').waitFor({ state: 'visible' });
     },
-    listPrepare: async (page) => {
-      await page.getByRole('tab', { name: /国内株式/ }).click();
-    },
   },
   {
     key: 'asset-fund',
@@ -180,9 +185,6 @@ export const SCREENS = [
         .filter({ hasText: '架空・世界革新テクノロジー株式インデックスファンド＜購入・換金手数料なし＞' })
         .getByTestId('asset-row-button').click();
       await page.getByTestId('asset-fund-dialog').waitFor({ state: 'visible' });
-    },
-    listPrepare: async (page) => {
-      await page.getByRole('tab', { name: /投資信託/ }).click();
     },
   },
   {

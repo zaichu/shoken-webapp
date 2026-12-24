@@ -6,6 +6,11 @@ import {
 
 test.use({ viewport: { width: 1280, height: 900 } });
 
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+});
+
 test('銘柄名のコピーでカーソルの右上に完了の札が出る', async ({
   page,
   context,
@@ -47,13 +52,15 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
     expect(popupBox.x, '札はボタンの右側').toBeGreaterThanOrEqual(buttonBox.x);
   }
   // 連打しても古いタイマーが新しい表示を消さない
-  await page.waitForTimeout(1000);
+  await page.clock.fastForward(1_000);
+  await page.evaluate(() => navigator.clipboard.writeText(''));
   await copyButton.click();
-  await page.waitForTimeout(1000);
-  await expect(table.getByRole('status')).toContainText('コピーしました');
-  await expect(table.getByRole('status')).toHaveCount(0, { timeout: 10000 });
-  const clip = await page.evaluate(() => navigator.clipboard.readText());
-  expect(clip).toBe('架空フィナンシャル・グループ(9907)');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toBe('架空フィナンシャル・グループ(9907)');
+  await page.clock.fastForward(1_000);
+  await expect(popup).toBeVisible();
+  await page.clock.fastForward(1_000);
+  await expect(popup).toHaveCount(0);
 });
 
 test('コピー直後に画面を移ってもエラーにならない', async ({
@@ -85,7 +92,7 @@ test('コピー直後に画面を移ってもエラーにならない', async ({
   await expect(table.getByRole('status')).toContainText('コピーしました');
   await page.getByRole('link', { name: 'ホーム' }).first().click();
   await expect(page).toHaveURL('/');
-  await page.waitForTimeout(3000);
+  await page.clock.fastForward(2_000);
   expect(errors).toEqual([]);
 });
 
@@ -117,7 +124,8 @@ test.describe('スマホ', () => {
     await copyButton.click();
     const popup = dialog.getByRole('status');
     await expect(popup).toContainText('コピーしました');
-    await expect(popup).toHaveCount(0, { timeout: 10000 });
+    await page.clock.fastForward(2_000);
+    await expect(popup).toHaveCount(0);
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     expect(clip).toBe('架空フィナンシャル・グループ(9907)');
   });
