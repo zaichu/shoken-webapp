@@ -212,6 +212,39 @@ impl StockSearch {
         }
     }
 
+    /// 候補1件の名前検索は結果へ置き換える(履歴は残さない)。戻るで検索前に戻れる
+    fn show_single_candidate(&self, stock: Stock) {
+        let Some(current) = use_context::<crate::app::CurrentPath>() else {
+            return;
+        };
+        current.replace(format!("/search?code={}", urlencoding::encode(&stock.code)));
+        self.stock_code.set(stock.code.clone());
+        self.last_request
+            .set(Some(SearchRequest::Stock(stock.code.clone())));
+        self.response.set(Some(Ok(SearchResult::Stock(stock))));
+        if let Some(window) = web_sys::window() {
+            crate::app::scroll_top(&window);
+        }
+    }
+
+    /// 銘柄の詳細を見ている途中の検索では、その銘柄の履歴を残すため置き換えない
+    fn keep_query_in_history(&self) {
+        if !self::url_stock_code().is_empty() {
+            return;
+        }
+        let Some(current) = use_context::<crate::app::CurrentPath>() else {
+            return;
+        };
+        let Some(candidates) = untrack(|| self.candidates()) else {
+            return;
+        };
+        self.last_request.with_untracked(|request| {
+            if let Some(query) = self::returnable_query(request.as_ref(), &candidates) {
+                current.replace(self::search_path(query));
+            }
+        });
+    }
+
     fn clear_search(&self) {
         self.request_id.update(|id| *id += 1);
         self.last_request.set(None);
@@ -344,18 +377,34 @@ fn search_path(query: &str) -> String {
 }
 
 /// 名前などで確定検索して候補が1件だけのとき、一覧を出さず銘柄の結果へ進む。
-/// ?code= に置き換えるためコードだけ返す。入力中の逐次検索・コード指定では一覧を残す
-fn single_candidate_code(
+/// 入力中の逐次検索・コード指定では一覧を残す
+const fn single_candidate<'a>(
     request: Option<&SearchRequest>,
-    candidates: &StockCandidates,
-) -> Option<String> {
+    candidates: &'a StockCandidates,
+) -> Option<&'a Stock> {
     if !matches!(request, Some(SearchRequest::Query(_, _))) {
         return None;
     }
     let [item] = candidates.items.as_slice() else {
         return None;
     };
-    Some(item.code.clone())
+    Some(item)
+}
+
+/// 逐次検索の候補から詳細へ進むとき、戻る操作で同じ候補へ帰れる検索語。
+/// 1件だけのときは戻っても詳細へ進んでしまうため残さない
+fn returnable_query<'a>(
+    request: Option<&'a SearchRequest>,
+    candidates: &StockCandidates,
+) -> Option<&'a str> {
+    match request {
+        Some(SearchRequest::Live(query, _))
+            if candidates.items.len() > 1 && !list_search::is_single_stock_query(query) =>
+        {
+            Some(query)
+        }
+        _ => None,
+    }
 }
 
 fn navigate_to_search(query: &str) -> bool {
@@ -377,33 +426,6 @@ fn navigate_to_search(query: &str) -> bool {
     }
     current.navigate(path);
     true
-}
-
-/// 候補1件の名前検索は結果へ置き換える(履歴は残さない)。
-/// 戻るで検索前に戻れる。置き換え後は再マウントで ?code= の取得が走る
-fn replace_to_search_code(code: &str) {
-    let Some(current) = use_context::<crate::app::CurrentPath>() else {
-        return;
-    };
-    let path = format!("/search?code={}", urlencoding::encode(code));
-    if current.url.get_untracked() == path {
-        return;
-    }
-    let Some(window) = web_sys::window() else {
-        return;
-    };
-    let Ok(history) = window.history() else {
-        return;
-    };
-    if history
-        .replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path))
-        .is_err()
-    {
-        return;
-    }
-    current.navigate(path);
-    crate::app::scroll_top(&window);
-    crate::app::focus_main(&window);
 }
 
 #[cfg(test)]

@@ -1,7 +1,62 @@
+use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 const FOCUSABLE_SELECTOR: &str =
     "button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex=\"-1\"])";
+
+/// 開いた面を閉じたとき、開く前の操作位置へ戻す。
+/// 間に一覧が作り直されて要素が外れていたら、同じ id の要素へ戻す
+pub(crate) fn restore_on_cleanup() {
+    let previous = active_element();
+    on_cleanup(move || {
+        let Some(previous) = previous else { return };
+        if previous.is_connected() {
+            focus_without_scroll(&previous);
+        } else {
+            focus_by_id(&previous.id());
+        }
+    });
+}
+
+/// フォーカス中の要素が作り直しで外れるとき、描き直した同じ id の要素へ戻す
+pub(crate) fn keep_across_rerender() {
+    let Some(id) = active_element()
+        .map(|element| element.id())
+        .filter(|id| !id.is_empty())
+    else {
+        return;
+    };
+    gloo_timers::callback::Timeout::new(0, move || {
+        if active_element().is_none_or(|element| element.tag_name() == "BODY") {
+            focus_by_id(&id);
+        }
+    })
+    .forget();
+}
+
+fn active_element() -> Option<web_sys::HtmlElement> {
+    web_sys::window()?
+        .document()?
+        .active_element()?
+        .dyn_into::<web_sys::HtmlElement>()
+        .ok()
+}
+
+fn focus_by_id(id: &str) {
+    if let Some(element) = web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.get_element_by_id(id))
+        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        focus_without_scroll(&element);
+    }
+}
+
+pub(crate) fn focus_without_scroll(element: &web_sys::HtmlElement) {
+    let options = web_sys::FocusOptions::new();
+    options.set_prevent_scroll(true);
+    let _ = element.focus_with_options(&options);
+}
 
 fn same_element(a: &web_sys::HtmlElement, b: &web_sys::HtmlElement) -> bool {
     a.unchecked_ref::<web_sys::Node>()
@@ -29,10 +84,7 @@ pub(crate) fn trap_focus(event: &web_sys::KeyboardEvent) {
     }
     let first = &focusables[0];
     let last = &focusables[focusables.len() - 1];
-    let active = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| document.active_element())
-        .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok());
+    let active = active_element();
     let in_trap = active
         .as_ref()
         .is_some_and(|active| focusables.iter().any(|item| same_element(item, active)));

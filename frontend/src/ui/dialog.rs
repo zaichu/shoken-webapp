@@ -21,12 +21,6 @@ pub(crate) fn move_root_to_body(root: NodeRef<leptos::html::Div>) {
     });
 }
 
-pub(crate) fn focus_without_scroll(element: &web_sys::HtmlElement) {
-    let options = web_sys::FocusOptions::new();
-    options.set_prevent_scroll(true);
-    let _ = element.focus_with_options(&options);
-}
-
 pub(crate) fn is_pc_width() -> bool {
     web_sys::window()
         .and_then(|window| window.match_media("(width >= 64rem)").ok())
@@ -155,19 +149,10 @@ pub fn DialogShell(
     use_page_scroll_lock();
     move_root_to_body(root_ref);
     Effect::new(move |_| {
-        let previous_focus = web_sys::window()
-            .and_then(|window| window.document())
-            .and_then(|document| document.active_element());
+        focus::restore_on_cleanup();
         if let Some(panel) = panel_ref.get() {
-            focus_without_scroll(&panel);
+            focus::focus_without_scroll(&panel);
         }
-        on_cleanup(move || {
-            if let Some(element) = previous_focus
-                && let Ok(element) = element.dyn_into::<web_sys::HtmlElement>()
-            {
-                focus_without_scroll(&element);
-            }
-        });
     });
     view! {
         <div class="search-dialog-root" node_ref=root_ref>

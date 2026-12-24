@@ -24,8 +24,9 @@ pub fn ConfirmDeleteModal(
     dialog::use_page_scroll_lock();
     dialog::move_root_to_body(root_ref);
     Effect::new(move |_| {
+        focus::restore_on_cleanup();
         if let Some(button) = cancel_button_ref.get() {
-            dialog::focus_without_scroll(&button);
+            focus::focus_without_scroll(&button);
         }
     });
     // 削除要求が飛んでいる間に閉じると結果を追えなくなるため、閉じ操作は完了まで無効化する

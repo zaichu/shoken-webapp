@@ -60,6 +60,12 @@ impl CurrentPath {
         self.url.set(path);
         self.navigation.notify();
     }
+
+    /// 画面を作り直さずに、今の履歴の URL だけを置き換える
+    pub(crate) fn replace(self, path: String) {
+        replace_url(&path);
+        self.url.set(path);
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

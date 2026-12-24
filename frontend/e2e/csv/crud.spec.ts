@@ -149,6 +149,29 @@ test.describe('取引明細 CSV 取込・削除', () => {
     await expect(count).toContainText('0件');
   });
 
+  test('削除確認を閉じても削除しても、操作した行のメニューにフォーカスが戻る', async ({ page }) => {
+    let count = 3;
+    await mockCsvKindStats(page, { counts: () => ({ dividend: count }) });
+    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
+      expect(route.request().method()).toBe('DELETE');
+      count = 0;
+      return route.fulfill(json({}));
+    });
+    await page.goto('/csv');
+    const menu = csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' });
+
+    await openCsvDelete(page, 'dividend');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(menu).toBeFocused();
+
+    await openCsvDelete(page, 'dividend');
+    await page.getByRole('dialog').getByRole('button', { name: '3件を削除する' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(savedCount(page, 'dividend')).toContainText('0');
+    await expect(menu).toBeFocused();
+  });
+
   test('取込が400で失敗したときはサーバーの理由をそのまま表示する', async ({ page }) => {
     await mockCsvKindStats(page, { counts: () => ({ dividend: 0 }) });
     await page.route('**/api/v1/dividend-import-validations', route =>

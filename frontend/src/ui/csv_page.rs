@@ -3,6 +3,7 @@ use crate::features::csv_sync;
 use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
 use crate::session;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
+use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
 use leptos::ev;
@@ -348,6 +349,7 @@ fn CsvKindRow(
                         aria_expanded=move || menu_open.get()
                         on_click=move |_| menu_open.toggle()
                         node_ref=menu_trigger
+                        attr:id=format!("csv-menu-{}", kind.key())
                     >
                         <span class="text-cell font-bold">{labels::CSV_MANAGE_COL_MENU}</span>
                     </Button>
@@ -392,7 +394,7 @@ fn CsvKindRow(
                 <input
                     type="file"
                     accept=".csv"
-                    class="sr-only"
+                    hidden
                     id=input_id.clone()
                     data-testid="csv-file-input"
                     disabled=file_import_disabled
@@ -595,6 +597,7 @@ pub(crate) fn CsvKindTable(
                 </thead>
                 <tbody class="divide-y divide-border-subtle">
                     {move || {
+                        focus::keep_across_rerender();
                         rows
                             .get()
                             .into_iter()

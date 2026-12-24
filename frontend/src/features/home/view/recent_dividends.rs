@@ -1,6 +1,7 @@
 use super::super::store::{self, Fetched, HomeOverviewData};
 use crate::api::dto::Dividend;
 use crate::features::asset_balance;
+use crate::features::receipts;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::AccountBadge;
@@ -212,7 +213,12 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
     };
     view! {
         <HomeListCard testid="home-recent-card">
-            <HomeCardHead title=labels::HOME_RECENT_DIVIDENDS href="/receipts?tab=dividend" link_label=labels::HOME_SEE_ALL />
+            <HomeCardHead
+                title=labels::HOME_RECENT_DIVIDENDS
+                href="/receipts?tab=dividend"
+                link_label=labels::HOME_SEE_ALL
+                on_open=receipts::reset_search()
+            />
             {move || match card() {
                 None => view! { <HomeCardSkeleton /> }.into_any(),
                 Some(Fetched::Failed) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
