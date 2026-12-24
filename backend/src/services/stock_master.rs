@@ -2,7 +2,7 @@
 //! scheduled イベントから週1回(または表が空のとき=初期投入)実行する。
 
 use crate::db::{Bind, Db};
-use crate::errors::ApiError;
+use crate::errors::{ApiError, UpstreamError};
 use crate::services::jquants::{EquitiesMasterResponse, JQuantsClient};
 use crate::services::price_cron;
 use std::collections::HashSet;
@@ -25,7 +25,7 @@ pub struct StockRow {
 /// 上場銘柄一覧を stock 行へ写す。
 /// 5桁コードのうち末尾 `0` の行だけが普通株（末尾 5/6 は優先株式）なので採用し、
 /// `code` は先頭4桁とする。同一の4桁 code が複数来た場合は先着を残す（防御）
-fn map_master(response: &EquitiesMasterResponse) -> Vec<StockRow> {
+fn map_master(response: &EquitiesMasterResponse) -> Result<Vec<StockRow>, ApiError> {
     let mut seen = HashSet::new();
     let non_empty = |s: &Option<String>| s.as_deref().filter(|v| !v.is_empty()).map(str::to_owned);
     response
@@ -33,13 +33,13 @@ fn map_master(response: &EquitiesMasterResponse) -> Vec<StockRow> {
         .iter()
         .filter(|row| row.code.len() == 5 && row.code.is_ascii() && row.code.ends_with('0'))
         .filter(|row| seen.insert(row.code[..4].to_string()))
-        .filter_map(|row| {
-            Some(StockRow {
+        .map(|row| {
+            Ok(StockRow {
                 date: Date::parse(
                     &row.date,
                     &&time::format_description::well_known::Iso8601::DATE,
                 )
-                .ok()?,
+                .map_err(|_| UpstreamError::Invalid("上場銘柄一覧の基準日が不正".to_string()))?,
                 code: row.code[..4].to_string(),
                 name: row.company_name.clone(),
                 market_category: row.market_name.clone(),
@@ -179,7 +179,7 @@ pub async fn maybe_refresh(
 
     let result = async {
         let response = client.get_equities_master().await?;
-        let rows = map_master(&response);
+        let rows = map_master(&response)?;
         // 上流の応答が0件(契約変更・フィルタ全落ち)なら、マスタを空にしない
         if rows.is_empty() {
             return Err(ApiError::Internal("J-Quants 上場銘柄一覧が0件"));
@@ -221,12 +221,13 @@ mod tests {
 
     #[test]
     fn test_map_master_keeps_only_zero_tail_and_truncates_to_4_digits() {
-        let rows = map_master(&response(vec![
+        let rows = super::map_master(&response(vec![
             master_row("99310", "架空水産"),
             master_row("99325", "架空飲料 優先株式"),
             master_row("99326", "架空航空 優先株式"),
             master_row("99320", "架空飲料"),
-        ]));
+        ]))
+        .expect("普通株の変換");
         let codes: Vec<&str> = rows.iter().map(|r| r.code.as_str()).collect();
         assert_eq!(codes, ["9931", "9932"]);
         // 優先株式が先に来ても採用されるのは普通株(末尾0)の行だけ
@@ -237,25 +238,47 @@ mod tests {
     #[test]
     fn test_map_master_dedupes_same_4_digit_code() {
         // 末尾 0 だけでは衝突しないため、防御として先着を残す経路を検証する
-        let rows = map_master(&response(vec![
+        let rows = super::map_master(&response(vec![
             master_row("99310", "先の行"),
             master_row("99310", "後の行"),
-        ]));
+        ]))
+        .expect("普通株の変換");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].name, "先の行");
     }
 
     #[test]
-    fn test_map_master_skips_malformed_rows() {
+    fn test_map_master_skips_non_target_codes() {
         for code in ["9931", "993100", "9931A", "９９３１０"] {
             assert!(
-                map_master(&response(vec![master_row(code, "x")])).is_empty(),
+                super::map_master(&response(vec![master_row(code, "x")]))
+                    .expect("対象外のコードは除外")
+                    .is_empty(),
                 "{code}"
             );
         }
-        let mut bad_date = master_row("99310", "x");
+    }
+
+    #[test]
+    fn test_map_master_rejects_partial_list_on_invalid_common_stock_date() {
+        let mut bad_date = master_row("99320", "架空飲料");
         bad_date.date = "2026/10/15".to_string();
-        assert!(map_master(&response(vec![bad_date])).is_empty());
+        let data = response(vec![
+            master_row("99310", "架空水産"),
+            bad_date,
+            master_row("99330", "架空航空"),
+        ]);
+        assert!(super::map_master(&data).is_err());
+    }
+
+    #[test]
+    fn test_map_master_ignores_invalid_date_on_preferred_stock() {
+        let mut preferred = master_row("99325", "架空飲料 優先株式");
+        preferred.date = "2026/10/15".to_string();
+        let data = response(vec![preferred, master_row("99320", "架空飲料")]);
+        let rows = super::map_master(&data).expect("優先株は除外");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].code, "9932");
     }
 
     #[test]
@@ -263,7 +286,7 @@ mod tests {
         let mut row = master_row("99310", "架空水産");
         row.sector17_name = Some(String::new());
         row.sector33_name = None;
-        let rows = map_master(&response(vec![row]));
+        let rows = super::map_master(&response(vec![row])).expect("普通株の変換");
         assert_eq!(rows.len(), 1);
         let r = &rows[0];
         assert_eq!(
@@ -279,10 +302,11 @@ mod tests {
 
     #[test]
     fn test_columns_builds_all_unnest_vectors_from_single_pass() {
-        let rows = map_master(&response(vec![
+        let rows = super::map_master(&response(vec![
             master_row("99310", "架空水産"),
             master_row("99320", "架空飲料"),
-        ]));
+        ]))
+        .expect("普通株の変換");
         let cols = columns(&rows);
         assert_eq!(cols.dates.len(), 2);
         assert_eq!(cols.codes, ["9931", "9932"]);
