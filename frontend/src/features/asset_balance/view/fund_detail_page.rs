@@ -1,4 +1,3 @@
-use super::use_asset_balance_state;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::FundView;
@@ -20,8 +19,7 @@ use leptos::prelude::*;
 #[component]
 pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
     let session = session::use_session();
-    let state = use_asset_balance_state(session);
-    state.refresh_funds(session);
+    let state = super::use_asset_balance_state(session, store::BalancePage::Fund);
     view! {
         <PageFrame
             title=labels::ASSET_FUND_DETAIL_TITLE

@@ -45,7 +45,7 @@ fn is_nav_active(path: &str, to: &str) -> bool {
 fn current_path() -> RwSignal<String> {
     use_context::<CurrentPath>().map_or_else(
         || RwSignal::new(app::current_location()),
-        |current| current.0,
+        |current| current.url,
     )
 }
 

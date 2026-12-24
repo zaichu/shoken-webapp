@@ -69,10 +69,6 @@ pub(crate) fn fund_market(funds: Option<&Fetched<LoadedFundBalances>>) -> f64 {
 pub fn HomePage() -> impl IntoView {
     let session = session::use_session();
     let data = store::use_home_overview(session);
-    // 再訪では表示済みの値を消さず、取得済みの slot だけ裏で取り直す(未取得は Effect が担う)
-    if session.user.get_untracked().is_some() {
-        store::refresh_loaded(session, session.generation.get_untracked(), data);
-    }
     view! {
         <PageFrame title=labels::HOME_TITLE full_bleed=true hide_guest_header=true>
             <HomeDashboard data=data />

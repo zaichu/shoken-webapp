@@ -834,7 +834,7 @@ fn invalidating_one_balance_keeps_the_other_and_expires_late_responses() {
     let _ = any_spawner::Executor::init_futures_executor();
     Owner::new().with(|| {
         let session = SessionStore::new();
-        let state = super::use_asset_balance_state(session).holdings;
+        let state = super::use_asset_balance_state(session, BalancePage::Assets).holdings;
         let generation = session.generation.get_untracked();
         state.balances.set(Some((generation, Err(String::new()))));
         state.funds.set(Some((generation, Err(String::new()))));

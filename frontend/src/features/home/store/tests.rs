@@ -23,17 +23,20 @@ fn summary_endpoints_share_the_list_paths() {
 }
 
 #[test]
-fn has_current_summary_only_matches_same_generation() {
-    let generation = Generation::new(1);
-    let other = Generation::new(2);
-    let slot = (generation, Fetched::Loaded(7u32));
-    assert!(has_current_summary(Some(&slot), generation));
-    assert!(!has_current_summary(Some(&slot), other));
-    assert!(!has_current_summary::<u32>(
-        Some(&(generation, Fetched::Failed)),
-        other
-    ));
-    assert!(!has_current_summary::<u32>(None, generation));
+fn current_summary_only_returns_the_same_generation() {
+    Owner::new().with(|| {
+        let generation = Generation::new(1);
+        let slot = RwSignal::new(Some((generation, Fetched::Loaded(7u32))));
+        assert_eq!(
+            super::current_summary(slot, generation),
+            Some(Fetched::Loaded(7))
+        );
+        assert_eq!(super::current_summary(slot, generation.next()), None);
+        slot.set(Some((generation, Fetched::Failed)));
+        assert_eq!(super::current_summary(slot, generation.next()), None);
+        slot.set(None);
+        assert_eq!(super::current_summary(slot, generation), None);
+    });
 }
 
 #[test]

@@ -239,6 +239,8 @@ pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -
 pub(crate) enum BalancePage {
     Home,
     Assets,
+    Stock,
+    Fund,
 }
 
 #[derive(Clone, Copy)]
@@ -301,8 +303,14 @@ impl Holdings {
         self.funds.set(None);
     }
 
-    pub(crate) fn watch_missing(self, session: SessionStore, page: BalancePage) {
+    pub(crate) fn on_visit(self, session: SessionStore, page: BalancePage) {
         self.page.set_value(page);
+        if page != BalancePage::Fund {
+            self.refresh(session, BalanceKind::Stock);
+        }
+        if page != BalancePage::Stock {
+            self.refresh(session, BalanceKind::Fund);
+        }
         Effect::new(move |_| {
             if session.user.get().is_none() {
                 return;
@@ -323,7 +331,7 @@ impl Holdings {
         });
     }
 
-    pub(crate) fn refresh(self, session: SessionStore, kind: BalanceKind) {
+    fn refresh(self, session: SessionStore, kind: BalanceKind) {
         if session.user.get_untracked().is_none()
             || self.data_ops.with_untracked(|ops| ops.is_fetching(kind))
         {

@@ -163,13 +163,11 @@ fn use_holding_group(
 }
 
 #[component]
-pub(crate) fn StockSearchPage() -> impl IntoView {
+pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView {
     let stock_search = super::use_stock_search();
     let session = session::use_session();
-    let balance_state = asset_balance::use_asset_balance_state(session);
     let balances = balance_state.balances();
     let dividends = balance_state.dividends();
-    balance_state.refresh_stocks(session);
     let loading = stock_search.pending;
     // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
     // (止めるとフォーカスが外れてIMEの変換が切れる)

@@ -24,14 +24,14 @@ mod tests;
 
 pub use composition_page::AssetBalanceCompositionPage;
 pub use fund_detail_page::AssetFundHoldingPage;
-pub use holding_detail_page::AssetBalanceHoldingPage;
+pub(crate) use holding_detail_page::AssetBalanceHoldingPage;
 
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::{
-    BalanceKind, BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
+    BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
 };
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
@@ -135,7 +135,6 @@ pub(crate) struct AssetBalanceState {
     fund_sort_key: RwSignal<FundSortKey>,
     fund_sort_order: RwSignal<SortOrder>,
     pub(crate) kind: RwSignal<AssetKind>,
-    skip_next_stock_refresh: StoredValue<bool>,
 }
 
 impl AssetBalanceState {
@@ -151,28 +150,10 @@ impl AssetBalanceState {
         self.holdings.data_ops.with(DataOps::refresh_error)
     }
 
-    pub(crate) fn refresh_stocks(&self, session: SessionStore) {
-        let skip = self.skip_next_stock_refresh.get_value();
-        self.skip_next_stock_refresh.set_value(false);
-        if !skip {
-            self.holdings.refresh(session, BalanceKind::Stock);
-        }
-    }
-
-    fn refresh_funds(&self, session: SessionStore) {
-        self.holdings.refresh(session, BalanceKind::Fund);
-    }
-
-    /// 読み込んだばかりの一覧を持って別の画面へ置き換えるとき、次の画面で取り直さない
-    fn skip_next_stock_refresh(&self) {
-        self.skip_next_stock_refresh.set_value(true);
-    }
-
     /// 国内株式の一覧を空にしてから読み込む
     pub(crate) fn reload_stocks(&self, session: SessionStore) {
         if session.user.get_untracked().is_some() {
             self.holdings.balances.set(None);
-            self.holdings.refresh(session, BalanceKind::Stock);
         }
     }
 
@@ -180,20 +161,22 @@ impl AssetBalanceState {
     fn reload_funds(&self, session: SessionStore) {
         if session.user.get_untracked().is_some() {
             self.holdings.funds.set(None);
-            self.refresh_funds(session);
         }
     }
 }
 
-pub(crate) fn use_asset_balance_state(session: SessionStore) -> AssetBalanceState {
+pub(crate) fn use_asset_balance_state(
+    session: SessionStore,
+    page: BalancePage,
+) -> AssetBalanceState {
     let states = use_context::<crate::app::PageStates>().unwrap_or_default();
     let holdings = crate::app::page_state(states.holdings, Holdings::default);
-    holdings.watch_missing(session, BalancePage::Assets);
-    crate::app::page_state(states.asset_balance, || {
-        holdings.refresh(session, BalanceKind::Stock);
-        holdings.refresh(session, BalanceKind::Fund);
+    let first = states.asset_balance.with_untracked(Option::is_none);
+    let state = crate::app::page_state(states.asset_balance, || {
         self::build_asset_balance_state(session, holdings)
-    })
+    });
+    holdings.on_visit(session, if first { BalancePage::Assets } else { page });
+    state
 }
 
 fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> AssetBalanceState {
@@ -232,7 +215,6 @@ fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> Asset
         fund_sort_key,
         fund_sort_order,
         kind,
-        skip_next_stock_refresh: StoredValue::new(false),
     };
     Effect::new(move |_| {
         if session.user.get().is_none() {
@@ -317,7 +299,7 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
 #[component]
 pub fn AssetBalancePage() -> impl IntoView {
     let session = session::use_session();
-    let state = use_asset_balance_state(session);
+    let state = self::use_asset_balance_state(session, BalancePage::Assets);
     let holdings = state.holdings;
     apply_url_kind(&state);
     let busy = move || {
@@ -358,8 +340,6 @@ pub fn AssetBalancePage() -> impl IntoView {
             .search
             .update(|search| *search = fund::text_only_search(search));
     });
-    state.refresh_stocks(session);
-    state.refresh_funds(session);
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {

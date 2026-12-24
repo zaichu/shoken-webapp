@@ -1,4 +1,3 @@
-use super::use_asset_balance_state;
 use crate::features::asset_balance;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
@@ -105,10 +104,8 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
 #[component]
 pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
-    let state = use_asset_balance_state(session);
+    let state = super::use_asset_balance_state(session, store::BalancePage::Assets);
     let dividends = state.holdings.dividends;
-    state.refresh_stocks(session);
-    state.refresh_funds(session);
     let reload = move || {
         state.reload_stocks(session);
         state.reload_funds(session);
