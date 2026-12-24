@@ -218,6 +218,7 @@ async fn import_with_file(
             return Outcome::Stale;
         }
     }
+    let mut saved = None;
     let result = csv_flow::upload_csv_while_with_progress(
         plan.import_path,
         file,
@@ -225,6 +226,7 @@ async fn import_with_file(
         &preview,
         alive,
         || store.set_kind(kind, KindStatus::Saving),
+        |inserted| saved = Some(inserted),
     )
     .await;
     if !alive() {
@@ -234,10 +236,13 @@ async fn import_with_file(
     match result {
         Ok(result) => Outcome::Imported(result),
         Err(error) => {
-            if error.is_retryable() || error == crate::api::ApiError::Parse {
+            if saved.is_some() || error.is_retryable() || error == crate::api::ApiError::Parse {
                 store.refresh_lists(&[kind]);
             }
-            Outcome::Failed(error.message())
+            Outcome::Failed(saved.map_or_else(
+                || error.message(),
+                |inserted| labels::csv_import_interrupted(inserted, &error.message()),
+            ))
         }
     }
 }
