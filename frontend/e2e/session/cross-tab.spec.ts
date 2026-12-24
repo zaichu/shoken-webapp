@@ -5,6 +5,18 @@ import { mockCsvKindStats, openCsvDelete } from '../support/csv-page';
 const ACTIVITY_KEY = 'last_activity_at';
 const MINUTE = 60_000;
 const OTHER_USER = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' };
+const ASSET_BALANCES = Array.from({ length: 30 }, (_, index) => ({
+  id: `asset-${index}`,
+  security_code: String(9900 + index),
+  security_name: `架空商事${index}`,
+  account: '特定',
+  shares: 100,
+  average_purchase_price: 900,
+  total_purchase_amount: 90000,
+  current_price: 1000,
+  daily_change: 10,
+  created_at: '2026-01-01T00:00:00Z',
+}));
 
 async function logoutViaUserMenu(page: Page) {
   await page.getByRole('button', { name: 'メニュー' }).click();
@@ -59,9 +71,9 @@ test('片方のタブでログアウトするともう片方も未認証にな�
 
 test('別タブの同じ利用者なら残高の削除確認を保ち、別の利用者なら閉じて再取得する', async ({ page, context }) => {
   await mockSession(context);
-  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 30 }) });
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: ASSET_BALANCES.length }) });
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, route =>
-    route.fulfill(json(paginated([], { total: 30 }))));
+    route.fulfill(json(paginated(ASSET_BALANCES))));
   await page.goto('/csv');
   await openCsvDelete(page, 'assetbalance');
   const dialog = page.getByRole('dialog');
@@ -79,14 +91,14 @@ test('別タブの同じ利用者なら残高の削除確認を保ち、別の�
 
 test('ログイン通知前の残高削除は画面の利用者を送り、不一致なら再送せずセッションを取り直す', async ({ page }) => {
   await mockSession(page);
-  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 30 }) });
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: ASSET_BALANCES.length }) });
   const deletes: (string | undefined)[] = [];
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, route => {
     if (route.request().method() === 'DELETE') {
       deletes.push(route.request().headers()['x-expected-user-id']);
       return route.fulfill(json({}, 412));
     }
-    return route.fulfill(json(paginated([], { total: 30 })));
+    return route.fulfill(json(paginated(ASSET_BALANCES)));
   });
   await page.goto('/csv');
   await openCsvDelete(page, 'assetbalance');
