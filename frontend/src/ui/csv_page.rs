@@ -23,8 +23,9 @@ pub(crate) struct CsvKindRowData {
 }
 
 impl CsvKindRowData {
-    fn saved_count(&self) -> usize {
-        usize::try_from(self.count.unwrap_or(0).max(0)).unwrap_or(usize::MAX)
+    fn saved_count(&self) -> Option<usize> {
+        self.count
+            .map(|count| usize::try_from(count.max(0)).unwrap_or(usize::MAX))
     }
 }
 
@@ -135,9 +136,7 @@ fn CsvKindRow(
     on_stats_changed: Callback<()>,
 ) -> impl IntoView {
     let kind = row_data.kind;
-    let count = row_data.count;
     let saved_count = row_data.saved_count();
-    let count_ready = count.is_some();
     let latest_imported_at = row_data.latest_imported_at;
     let sync_status = row_data.sync_status;
 
@@ -151,7 +150,7 @@ fn CsvKindRow(
         kind,
         sync_status.as_ref(),
         latest_imported_at.as_deref(),
-        count_ready,
+        saved_count.is_some(),
     );
     let row_failed = status_key == "failed";
     let is_stale = status_key == "stale";
@@ -162,8 +161,7 @@ fn CsvKindRow(
         receipts_store,
         csv_sync,
     };
-    let delete_disabled =
-        Memo::new(move |_| !count_ready || saved_count == 0 || delete_target.busy());
+    let delete_disabled = Memo::new(move |_| saved_count == Some(0) || delete_target.busy());
     let import_disabled = Memo::new(move |_| csv_sync.import_blocked(&[kind]));
     let file_import_disabled = Memo::new(move |_| csv_sync.file_import_blocked(kind));
 
@@ -308,10 +306,7 @@ fn CsvKindRow(
                 class="px-4 py-3 whitespace-nowrap text-right text-text-muted max-sm:col-start-2 max-sm:row-start-1 max-sm:pr-2"
                 data-testid="saved-count"
             >
-                {count.map_or_else(
-                    || labels::MISSING.to_string(),
-                    |count| labels::count(usize::try_from(count.max(0)).unwrap_or(usize::MAX)),
-                )}
+                {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}
             </td>
             <td class="px-4 py-3 whitespace-nowrap max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:whitespace-normal max-sm:pt-0 max-sm:text-cell">
                 <div class="csv-status-line">

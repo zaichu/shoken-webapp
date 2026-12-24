@@ -4,6 +4,7 @@ import {
   csvRow,
   importCsvFile,
   mockCsvKindStats,
+  openCsvDelete,
   openCsvMenu,
   rowStatus,
   savedCount,
@@ -130,6 +131,32 @@ test('取引明細1種は選んだらそのまま保存し行の状態が更新�
 
   await expect(rowStatus(page, 'dividend')).toContainText('最終取り込み', { timeout: 10000 });
   await expect(savedCount(page, 'dividend')).toContainText('2件');
+});
+
+test('明細の初回保存後に統計の再取得が失敗しても旧件数を出さず削除確認を開ける', async ({ page }) => {
+  await mockSessionAndLists(page, { dividend: 0 });
+  await mockPreview(page, /\/api\/v1\/dividend-import-validations$/, {
+    total_rows: 3, valid_rows: 3,
+  });
+  await mockUpload(page, /\/api\/v1\/dividend-imports$/, { inserted: 3 });
+  await page.goto('/csv');
+  const count = savedCount(page, 'dividend');
+  await expect(count).toContainText(/0/);
+
+  const stats = /\/api\/v1\/csv-kinds\/stats$/;
+  await page.route(stats, route => route.fulfill(json({}, 400)));
+  const file = path.join(fixtureDir(), 'dividend-base.csv');
+  const refresh = page.waitForResponse(stats);
+  await importCsvFile(page, 'dividend', file);
+  await (await refresh).finished();
+  await expect(count).not.toContainText(/\d/);
+
+  await mockUpload(page, /\/api\/v1\/dividend-imports$/, { inserted: 0, skipped: 3 });
+  const retry = page.waitForResponse(stats);
+  await importCsvFile(page, 'dividend', file);
+  await (await retry).finished();
+  await expect(count).not.toContainText(/\d/);
+  await openCsvDelete(page, 'dividend');
 });
 
 test('分割取り込みの後続が400でも保存件数を伝え、開いていた一覧を取り直す', async ({ page }) => {
@@ -261,6 +288,7 @@ test('統計の応答待ちに別のCSVがスキップされても保存済み�
   const pending = page.waitForRequest(stats);
   await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
   await pending;
+  await expect(savedCount(page, 'dividend')).not.toContainText(/\d/);
   await importCsvFile(page, 'assetbalance', path.join(fixtureDir(), 'assetbalance-base.csv'));
   await expect(rowStatus(page, 'assetbalance')).toHaveAttribute('data-status', 'skipped');
   release();
