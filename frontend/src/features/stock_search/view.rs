@@ -58,11 +58,11 @@ fn watch_live_search(
     Effect::new(move |_| {
         let input = stock_search.stock_code.get();
         let trimmed = input.trim().to_string();
-        if trimmed.is_empty() {
-            stock_search.clear_search();
-            return;
-        }
-        if !super::search_state::should_schedule_live_search(is_composing.get(), &trimmed) {
+        let composing = is_composing.get();
+        if !super::search_state::should_schedule_live_search(composing, &trimmed) {
+            if trimmed.is_empty() || (!composing && !stock_search.matches_last_request(&trimmed)) {
+                stock_search.clear_search();
+            }
             return;
         }
         live_version.update(|version| *version += 1);
@@ -206,8 +206,13 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         open_code(stock_search, code);
     };
     let on_more = move || {
+        let input = stock_search.stock_code.get_untracked();
+        let query = input.trim();
+        if !stock_search.matches_last_request(query) {
+            return;
+        }
         cancel_live();
-        stock_search.show_more_candidates();
+        stock_search.show_more_candidates(query);
     };
 
     watch_live_search(stock_search, is_composing, live_version);

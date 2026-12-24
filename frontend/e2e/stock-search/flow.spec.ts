@@ -425,13 +425,59 @@ test('古い検索の応答が最後に届いてもEnterで最新の候補を開
   await expect(page).toHaveURL('/search?code=9906');
 });
 
-test('入力を消すと遅れて届いた候補を捨て、同じ語で再検索できる', async ({ page }) => {
-  const { input, rows, finishFirst } = await startDelayedSearch(page, '架空');
-  await input.clear();
-  await finishFirst();
-  await expect(rows).toHaveCount(0);
+for (const remaining of ['', '架']) {
+  test(`入力を${remaining.length}文字まで消すと遅れて届いた候補を捨て、同じ語で再検索できる`, async ({ page }) => {
+    const { input, rows, finishFirst } = await startDelayedSearch(page, '架空');
+    await input.fill(remaining);
+    await finishFirst();
+    await expect(rows).toHaveCount(0);
+    await input.fill('架空');
+    await expect(rows).toContainText('9906');
+  });
+}
+
+test('変換中は候補を保ち、1文字で変換を終えると消え、Enterで確定検索できる', async ({ page }) => {
+  await setupHoldingMocks(page, []);
+  await page.route(ROUTES.candidates, (route) =>
+    route.fulfill({ json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 3, truncated: true } }),
+  );
+  await page.goto('/search');
+  const input = page.getByRole('searchbox');
+  const more = page.getByTestId('stock-candidates-show-more');
   await input.fill('架空');
-  await expect(rows).toContainText('9906');
+  await expect(more).toBeVisible();
+  await input.dispatchEvent('compositionstart');
+  await input.fill('架');
+  await expect(more).toBeVisible();
+  await input.dispatchEvent('compositionend');
+  await expect(more).toBeHidden();
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search?query=' + encodeURIComponent('架'));
+  await expect(more).toBeVisible();
+  await page.reload();
+  await expect(more).toBeVisible();
+});
+
+test('入力を変えた直後のさらに表示は検索語を戻さず新しい検索を妨げない', async ({ page }) => {
+  await setupHoldingMocks(page, []);
+  await page.route(ROUTES.candidates, (route) => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const json = query === '架空'
+      ? { items: [MOCK_STOCK, MOCK_STOCK_2], total: 3, truncated: true }
+      : { items: [MOCK_STOCK_3], total: 1, truncated: false };
+    return route.fulfill({ json });
+  });
+  await page.clock.install();
+  await page.goto('/search?query=' + encodeURIComponent('架空'));
+  const more = page.getByTestId('stock-candidates-show-more');
+  await expect(more).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const input = page.getByRole('searchbox');
+  await input.fill('精密');
+  await more.click();
+  await expect(input).toHaveValue('精密');
+  await page.clock.fastForward(500);
+  await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toContainText('9907');
 });
 
 test('続きはさらに表示で足せて件数はN件の形で出る', async ({ page }) => {
