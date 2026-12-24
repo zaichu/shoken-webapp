@@ -140,6 +140,36 @@ test('ホームを直接開くと一覧の取得は1回ずつ', async ({ page })
   expect(counts).toEqual({ stock: 1, fund: 1 });
 });
 
+test('ホームの再訪では取得中の年次配当を共有し、取得済みの配当だけ更新する', async ({ page }) => {
+  await setup(page);
+  const pending = Promise.withResolvers<void>();
+  const counts = { current: 0, previous: 0, recent: 0 };
+  const year = String(await page.evaluate(() => new Date().getFullYear()));
+  await page.route('**/api/v1/dividends**', async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has('date_to')) return route.fallback();
+    const requested = params.get('year');
+    if (requested === year) {
+      counts.current += 1;
+      await pending.promise;
+    } else if (requested) {
+      counts.previous += 1;
+    } else {
+      counts.recent += 1;
+    }
+    return route.fallback();
+  });
+  await page.goto('/');
+  await expect.poll(() => counts).toEqual({ current: 1, previous: 1, recent: 1 });
+  await openLink(page, '/assetbalance');
+  await expect(page.getByTestId('asset-merged-table')).toBeVisible();
+  await openLink(page, '/');
+  await expect.poll(() => counts).toEqual({ current: 1, previous: 2, recent: 2 });
+  pending.resolve();
+  await page.waitForLoadState('networkidle');
+  expect(counts).toEqual({ current: 1, previous: 2, recent: 2 });
+});
+
 test('ホームと資産管理を往復すると一覧を各1回更新し、投信の更新失敗時は前の残高を残す', async ({ page }) => {
   const { counts, failing, reset } = await setup(page);
   const band = page.getByTestId('home-overview');

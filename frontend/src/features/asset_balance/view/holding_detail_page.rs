@@ -1,4 +1,3 @@
-use super::use_asset_balance_state;
 use crate::app::CurrentPath;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::store;
@@ -13,10 +12,11 @@ use leptos::prelude::*;
 /// 旧 `/assetbalance/holdings/:id` は銘柄画面(`/search?code=`)へ置き換える。
 /// 保存済み行の ID から銘柄コードを引いて同じ銘柄の画面を開く
 #[component]
-pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
+pub(crate) fn AssetBalanceHoldingPage(
+    id: String,
+    state: super::AssetBalanceState,
+) -> impl IntoView {
     let session = session::use_session();
-    let state = use_asset_balance_state(session);
-    state.refresh_stocks(session);
     // 行が見つかれば銘柄画面へ置き換える(履歴は残さない)。描画の副作用で1度だけ行う
     let redirected = std::cell::Cell::new(false);
     let redirect_to_search = move |code: &str| {
@@ -24,15 +24,10 @@ pub fn AssetBalanceHoldingPage(id: String) -> impl IntoView {
             return;
         }
         redirected.set(true);
-        state.skip_next_stock_refresh();
         let path = holdings::holding_stock_href(code);
-        if let Some(window) = web_sys::window()
-            && let Ok(history) = window.history()
-        {
-            let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path));
-        }
+        crate::app::replace_url(&path);
         if let Some(current) = use_context::<CurrentPath>() {
-            current.0.set(path);
+            current.url.set(path);
         }
     };
     view! {

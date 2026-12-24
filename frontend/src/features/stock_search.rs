@@ -363,7 +363,7 @@ fn navigate_to_search(query: &str) -> bool {
         return false;
     };
     let path = search_path(query);
-    if current.0.get_untracked() == path {
+    if current.url.get_untracked() == path {
         return false;
     }
     let Some(history) = web_sys::window().and_then(|window| window.history().ok()) else {
@@ -375,7 +375,7 @@ fn navigate_to_search(query: &str) -> bool {
     {
         return false;
     }
-    current.0.set(path);
+    current.navigate(path);
     true
 }
 
@@ -386,7 +386,7 @@ fn replace_to_search_code(code: &str) {
         return;
     };
     let path = format!("/search?code={}", urlencoding::encode(code));
-    if current.0.get_untracked() == path {
+    if current.url.get_untracked() == path {
         return;
     }
     let Some(window) = web_sys::window() else {
@@ -401,7 +401,7 @@ fn replace_to_search_code(code: &str) {
     {
         return;
     }
-    current.0.set(path);
+    current.navigate(path);
     crate::app::scroll_top(&window);
     crate::app::focus_main(&window);
 }

@@ -174,13 +174,6 @@ pub(crate) fn current_summary<T: Clone + Send + Sync + 'static>(
         .map(|(_, summary)| summary)
 }
 
-pub(crate) fn has_current_summary<T>(
-    slot: Option<&(Generation, Fetched<T>)>,
-    generation: Generation,
-) -> bool {
-    matches!(slot, Some((cached, _)) if *cached == generation)
-}
-
 pub(crate) fn failed_kinds(
     map: &HashMap<(Generation, SummaryKind), SummaryFetch>,
     generation: Generation,
@@ -297,9 +290,10 @@ pub(crate) fn use_home_overview(session: SessionStore) -> HomeOverviewData {
     let data = crate::app::page_state(states.home_overview, || {
         self::build_home_overview(session, holdings)
     });
-    holdings.watch_missing(session, BalancePage::Home);
-    holdings.refresh(session, BalanceKind::Stock);
-    holdings.refresh(session, BalanceKind::Fund);
+    holdings.on_visit(session, BalancePage::Home);
+    if session.user.get_untracked().is_some() {
+        self::load_home_data(session, session.generation.get_untracked(), data);
+    }
     data
 }
 
@@ -351,45 +345,6 @@ fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverv
         data.fetch_state,
         fetch_recent_dividends(5),
     );
-}
-
-/// 再訪時に表示済みのスロットだけ裏で取り直す(未取得は Effect が担う)
-pub(crate) fn refresh_loaded(
-    session: SessionStore,
-    generation: Generation,
-    data: HomeOverviewData,
-) {
-    let year = js_sys::Date::new_0().get_full_year();
-    if has_current_summary(data.dividends_current.get_untracked().as_ref(), generation) {
-        load_summary(
-            session,
-            generation,
-            SummaryKind::DividendsCurrent,
-            data.dividends_current,
-            data.fetch_state,
-            fetch_dividend_year(year),
-        );
-    }
-    if has_current_summary(data.dividends_previous.get_untracked().as_ref(), generation) {
-        load_summary(
-            session,
-            generation,
-            SummaryKind::DividendsPrevious,
-            data.dividends_previous,
-            data.fetch_state,
-            fetch_dividend_year(year - 1),
-        );
-    }
-    if has_current_summary(data.recent.get_untracked().as_ref(), generation) {
-        load_summary(
-            session,
-            generation,
-            SummaryKind::Recent,
-            data.recent,
-            data.fetch_state,
-            fetch_recent_dividends(5),
-        );
-    }
 }
 
 #[cfg(test)]

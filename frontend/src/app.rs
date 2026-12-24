@@ -1,7 +1,7 @@
 use crate::features::admin_logins::AdminLoginsPage;
 use crate::features::asset_balance::{
     AssetBalanceCompositionPage, AssetBalanceHoldingPage, AssetBalancePage, AssetBalanceState,
-    AssetFundHoldingPage, Holdings,
+    AssetFundHoldingPage, BalancePage, Holdings,
 };
 use crate::features::csv_page::CsvPage;
 use crate::features::home::{HomeOverviewData, HomePage};
@@ -50,7 +50,17 @@ fn take_return_path() -> Option<String> {
 
 /// アプリ内遷移でナビのアクティブ表示を追随させるための現在パス(pathname + search)
 #[derive(Clone, Copy)]
-pub(crate) struct CurrentPath(pub RwSignal<String>);
+pub(crate) struct CurrentPath {
+    pub(crate) url: RwSignal<String>,
+    navigation: Trigger,
+}
+
+impl CurrentPath {
+    pub(crate) fn navigate(self, path: String) {
+        self.url.set(path);
+        self.navigation.notify();
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Route {
@@ -285,7 +295,7 @@ fn scroll_to_fragment(fragment: String) {
     .forget();
 }
 
-fn navigate(path: RwSignal<String>, to: &str, replace: bool) {
+fn navigate(path: CurrentPath, to: &str, replace: bool) {
     let Some(window) = web_sys::window() else {
         return;
     };
@@ -297,7 +307,7 @@ fn navigate(path: RwSignal<String>, to: &str, replace: bool) {
         };
         let _ = result;
     }
-    path.set(to.to_string());
+    path.navigate(to.to_string());
     if let Some(fragment) = to.split_once('#').map(|(_, fragment)| fragment.to_string()) {
         scroll_to_fragment(fragment);
     } else {
@@ -321,7 +331,7 @@ const fn show_bottom_nav_for(route: Route) -> bool {
 }
 
 // 同一オリジンのリンクをクリック遷移に変え、wasm とセッション確認のやり直しを省く
-fn intercept_link_clicks(path: RwSignal<String>) {
+fn intercept_link_clicks(path: CurrentPath) {
     let handle = window_event_listener(ev::click, move |ev| {
         if ev.default_prevented()
             || ev.button() != 0
@@ -343,11 +353,11 @@ fn intercept_link_clicks(path: RwSignal<String>) {
             return;
         };
         // ハッシュ遷移はブラウザの既定のスクロールに任せる
-        if hash_only_change(&path.get_untracked(), &to) {
+        if hash_only_change(&path.url.get_untracked(), &to) {
             return;
         }
         ev.prevent_default();
-        if to == path.get_untracked() {
+        if to == path.url.get_untracked() {
             if let Some(window) = web_sys::window() {
                 scroll_top(&window);
             }
@@ -358,14 +368,14 @@ fn intercept_link_clicks(path: RwSignal<String>) {
     on_cleanup(move || drop(handle));
 }
 
-fn follow_browser_history(path: RwSignal<String>) {
+fn follow_browser_history(path: CurrentPath) {
     let handle = window_event_listener(ev::popstate, move |_| {
         // #フラグメント遷移でも popstate は発火するので、パスが変わらない限り再描画しない
         let next = current_location();
-        if same_route_path(&path.get_untracked(), &next) {
+        if same_route_path(&path.url.get_untracked(), &next) {
             return;
         }
-        path.set(next);
+        path.navigate(next);
         if let Some(window) = web_sys::window() {
             scroll_top(&window);
             // 戻る/進むでも遷移元のフォーカスがアンマウントされて取り残されないようにする
@@ -396,10 +406,10 @@ fn scroll_to_initial_fragment(session: SessionStore) {
     });
 }
 
-fn redirect_unknown_path(path: RwSignal<String>, route: Memo<Route>) {
+fn redirect_unknown_path(path: CurrentPath, route: Memo<Route>) {
     // route だけを見ると不明パス同士の遷移(NotFound→NotFound)で再発火しないため path を追跡する
     Effect::new(move |_| {
-        if route.get() == Route::NotFound && pathname_of(&path.get()) != "/404" {
+        if route.get() == Route::NotFound && pathname_of(&path.url.get()) != "/404" {
             navigate(path, "/404", true);
         }
     });
@@ -418,13 +428,13 @@ fn sync_document_title(route: Memo<Route>, session: SessionStore) {
     });
 }
 
-fn redirect_by_login_state(path: RwSignal<String>, route: Memo<Route>, session: SessionStore) {
+fn redirect_by_login_state(path: CurrentPath, route: Memo<Route>, session: SessionStore) {
     Effect::new(move |_| {
         if !session.loaded.get() {
             return;
         }
         let authed = session.user.get().is_some();
-        let current = path.get();
+        let current = path.url.get();
         if requires_login(&current, authed) && session.connection_error.get().is_none() {
             save_return_path(&current_location());
             navigate(path, "/login", true);
@@ -445,10 +455,11 @@ fn redirect_by_login_state(path: RwSignal<String>, route: Memo<Route>, session: 
 }
 
 #[component]
-fn CurrentPage(path: RwSignal<String>, route: Memo<Route>, session: SessionStore) -> impl IntoView {
+fn CurrentPage(path: CurrentPath, route: Memo<Route>, session: SessionStore) -> impl IntoView {
     move || {
-        // ?code= などクエリだけの遷移でも再マウントさせるためパス全体を追跡する
-        let current = path.get();
+        // 旧URLの解決では同じ画面を維持し、クエリ変更を含む通常の遷移で作り直す。
+        path.navigation.track();
+        let current = path.url.get_untracked();
         if !session.loaded.get() {
             return view! { <Loading /> }.into_any();
         }
@@ -468,17 +479,29 @@ fn CurrentPage(path: RwSignal<String>, route: Memo<Route>, session: SessionStore
                 },
             );
         }
-        match route.get() {
+        match route.get_untracked() {
             Route::Home => view! { <HomePage /> }.into_any(),
-            Route::Search => view! { <StockSearchPage /> }.into_any(),
+            Route::Search | Route::AssetBalanceHolding => {
+                let state = crate::features::asset_balance::use_asset_balance_state(
+                    session,
+                    BalancePage::Stock,
+                );
+                let id = self::holding_id(&current).map(str::to_owned);
+                (move || {
+                    if let Some(id) = &id
+                        && route.get() == Route::AssetBalanceHolding
+                    {
+                        view! { <AssetBalanceHoldingPage id=id.clone() state=state /> }.into_any()
+                    } else {
+                        view! { <StockSearchPage balance_state=state /> }.into_any()
+                    }
+                })
+                .into_any()
+            }
             Route::Receipts => view! { <ReceiptsPage /> }.into_any(),
             Route::Csv => view! { <CsvPage /> }.into_any(),
             Route::AssetBalance => view! { <AssetBalancePage /> }.into_any(),
             Route::AssetBalanceComposition => view! { <AssetBalanceCompositionPage /> }.into_any(),
-            Route::AssetBalanceHolding => {
-                let id = holding_id(&current).unwrap_or_default().to_string();
-                view! { <AssetBalanceHoldingPage id=id /> }.into_any()
-            }
             Route::AssetFundHolding => {
                 let id = fund_holding_id(&current).unwrap_or_default().to_string();
                 view! { <AssetFundHoldingPage id=id /> }.into_any()
@@ -495,13 +518,16 @@ fn CurrentPage(path: RwSignal<String>, route: Memo<Route>, session: SessionStore
 
 #[component]
 pub fn App() -> impl IntoView {
-    let path = RwSignal::new(current_location());
-    provide_context(CurrentPath(path));
+    let path = CurrentPath {
+        url: RwSignal::new(self::current_location()),
+        navigation: Trigger::new(),
+    };
+    provide_context(path);
     provide_context(AppOwner(Owner::current().unwrap_or_default()));
     let pages = PageStates::default();
     provide_context(pages);
     provide_context(AccountDeleteConfirm(RwSignal::new(None)));
-    let route = Memo::new(move |_| route_for_path(pathname_of(&path.get())));
+    let route = Memo::new(move |_| route_for_path(pathname_of(&path.url.get())));
     intercept_link_clicks(path);
     follow_browser_history(path);
 
