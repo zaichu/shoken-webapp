@@ -73,6 +73,22 @@
         ],
         "summary": "アカウント削除確認を開始（v1）",
         "operationId": "v1_create_account_deletion_confirmation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/AccountDeletionConfirmationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "削除確認の Cookie を発行しました",
@@ -86,6 +102,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "確認画面を開いた利用者と異なる",
             "content": {
               "application/json": {
                 "schema": {
@@ -2696,6 +2722,18 @@
   },
   "components": {
     "schemas": {
+      "AccountDeletionConfirmationRequest": {
+        "type": "object",
+        "properties": {
+          "expected_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
       "AssetBalance": {
         "type": "object",
         "description": "保有銘柄モデル（DB + APIレスポンス兼用）",

@@ -136,7 +136,7 @@ pub fn BottomNav(#[prop(optional, into)] class: Option<String>) -> impl IntoView
 /// 削除確認の開閉をページをまたいで共有する。メニューはページ枠内で遷移ごとに
 /// 作り直されるため、結果表示中にアンマウントされないようダイアログはシェルが持つ
 #[derive(Clone, Copy)]
-pub(crate) struct AccountDeleteConfirm(pub(crate) RwSignal<bool>);
+pub(crate) struct AccountDeleteConfirm(pub(crate) RwSignal<Option<(String, session::Generation)>>);
 
 /// ページ枠の右上に置くアカウント導線(ログイン/メニュー)。アカウント削除の確認だけを扱う
 #[component]
@@ -187,22 +187,53 @@ pub fn AccountMenu(
 /// App がシェル直下に1つだけ描く
 #[component]
 pub fn AccountDeleteDialog() -> impl IntoView {
-    let Some(delete_confirm_open) = use_context::<AccountDeleteConfirm>().map(|confirm| confirm.0)
-    else {
-        return ().into_any();
-    };
+    let delete_target = expect_context::<AccountDeleteConfirm>().0;
     let session = session::use_session();
-    let delete_error = RwSignal::new(Option::<String>::None);
+    let delete_error = RwSignal::new(Option::<crate::api::ApiError>::None);
+    let error_message =
+        Signal::derive(move || delete_error.get().map(|error| error.user_message()));
     let deleting = RwSignal::new(false);
     let deleting_memo = Memo::new(move |_| deleting.get());
+    let confirm_ready = Memo::new(move |_| {
+        delete_target
+            .get()
+            .is_some_and(|(_, generation)| session.generation.get() == generation)
+    });
     Effect::new(move |_| {
-        if delete_confirm_open.get() {
+        if delete_target.get().is_none() {
             delete_error.set(None);
+            deleting.set(false);
+        } else if !confirm_ready.get() {
+            let show_auth_error = session.user.get().is_none()
+                && delete_error
+                    .get()
+                    .is_some_and(|error| error.is_unauthorized());
+            if !show_auth_error {
+                delete_target.set(None);
+            }
         }
     });
+    let confirm = move || {
+        let Some((user_id, generation)) = delete_target.get_untracked() else {
+            return;
+        };
+        deleting.set(true);
+        delete_error.set(None);
+        leptos::task::spawn_local(async move {
+            let result = session.delete_account(&user_id, generation).await;
+            if delete_target.get_untracked() != Some((user_id, generation)) {
+                return;
+            }
+            deleting.set(false);
+            match result {
+                Ok(()) => delete_target.set(None),
+                Err(error) => delete_error.set(Some(error)),
+            }
+        });
+    };
     let content = view! {
         {move || {
-            if !delete_confirm_open.get() {
+            if delete_target.get().is_none() {
                 return ().into_any();
             }
             view! {
@@ -212,20 +243,10 @@ pub fn AccountDeleteDialog() -> impl IntoView {
                         .to_string()
                     confirm_label=labels::ACCOUNT_DELETE_CONFIRM.to_string()
                     loading=deleting_memo
-                    error=delete_error
-                    on_confirm=move || {
-                        deleting.set(true);
-                        delete_error.set(None);
-                        leptos::task::spawn_local(async move {
-                            let result = session.delete_account().await;
-                            deleting.set(false);
-                            match result {
-                                Ok(()) => delete_confirm_open.set(false),
-                                Err(error) => delete_error.set(Some(error.user_message())),
-                            }
-                        });
-                    }
-                    on_cancel=move || delete_confirm_open.set(false)
+                    confirm_ready=confirm_ready
+                    error=error_message
+                    on_confirm=confirm
+                    on_cancel=move || delete_target.set(None)
                 />
             }
                 .into_any()

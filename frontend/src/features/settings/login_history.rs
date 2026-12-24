@@ -603,7 +603,7 @@ fn DeviceRevokeConfirm(
         request.send(format!("/api/v1/devices/{}", entry.id), move || {
             on_close();
             if entry.is_current {
-                session.mark_unauthenticated();
+                session.logout_all_tabs();
             } else {
                 on_revoked();
             }
@@ -629,7 +629,7 @@ fn LogoutAllConfirm(on_close: impl Fn() + Copy + 'static) -> impl IntoView {
     let confirm = move || {
         request.send("/api/v1/sessions".to_string(), move || {
             on_close();
-            session.mark_unauthenticated();
+            session.logout_all_tabs();
         });
     };
     view! {

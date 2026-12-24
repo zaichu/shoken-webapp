@@ -31,6 +31,15 @@ async function openDevices(page: Page) {
   return { warnings, removeDevice: (id: string) => (remaining = devices.filter((device) => device.id !== id)) };
 }
 
+async function openOtherTab(page: Page) {
+  const other = await page.context().newPage();
+  await mockSession(other);
+  await other.goto('/settings');
+  await other.getByRole('button', { name: 'アカウントを削除' }).click();
+  await expect(other.getByRole('dialog')).toBeVisible();
+  return other;
+}
+
 /** DELETE を止めておき、指定した応答で返す */
 async function holdDelete(page: Page, path: RegExp) {
   let respond!: (status: number) => void;
@@ -53,6 +62,7 @@ async function expectCannotClose(page: Page) {
 
 test('端末の解除は実行中に閉じられず、成功すると閉じて一覧を取り直す', async ({ page }) => {
   const { warnings, removeDevice } = await openDevices(page);
+  const other = await openOtherTab(page);
   const respond = await holdDelete(page, /\/api\/v1\/devices\/device-other$/);
   await page.getByTestId('device-revoke').nth(1).click();
   const dialog = page.getByRole('dialog');
@@ -63,6 +73,7 @@ test('端末の解除は実行中に閉じられず、成功すると閉じて�
   respond(204);
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('device-revoke')).toHaveCount(1);
+  await expect(other.getByRole('dialog')).toBeVisible();
   expect(warnings).toEqual([]);
 });
 
@@ -85,17 +96,21 @@ test('端末の解除に失敗したら理由を出して閉じられ、開き�
 
 test('使用中の端末を解除すると未ログインになる', async ({ page }) => {
   const { warnings } = await openDevices(page);
+  const other = await openOtherTab(page);
   const respond = await holdDelete(page, /\/api\/v1\/devices\/device-current$/);
   await page.getByTestId('device-revoke').first().click();
   await page.getByRole('dialog').getByRole('button', { name: /解除/ }).click();
   respond(204);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('#devices')).toHaveCount(0);
+  await expect(other).toHaveURL(/\/login/);
+  await expect(other.getByRole('dialog')).toHaveCount(0);
   expect(warnings).toEqual([]);
 });
 
 test('すべてログアウトは実行中に閉じられず、失敗のあとやり直すと未ログインになる', async ({ page }) => {
   const { warnings } = await openDevices(page);
+  const other = await openOtherTab(page);
   const fail = await holdDelete(page, /\/api\/v1\/sessions$/);
   await page.getByTestId('device-logout-all').click();
   const dialog = page.getByRole('dialog');
@@ -104,6 +119,7 @@ test('すべてログアウトは実行中に閉じられず、失敗のあと�
   await expectCannotClose(page);
   fail(400);
   await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(other.getByRole('dialog')).toBeVisible();
 
   const succeed = await holdDelete(page, /\/api\/v1\/sessions$/);
   await confirm.click();
@@ -111,5 +127,7 @@ test('すべてログアウトは実行中に閉じられず、失敗のあと�
   succeed(204);
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('#devices')).toHaveCount(0);
+  await expect(other).toHaveURL(/\/login/);
+  await expect(other.getByRole('dialog')).toHaveCount(0);
   expect(warnings).toEqual([]);
 });

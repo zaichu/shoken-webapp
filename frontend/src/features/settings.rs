@@ -522,8 +522,13 @@ const THEME_SEGMENTS: [(&str, &str); 3] = [
 
 #[component]
 fn SectionDanger() -> impl IntoView {
-    let delete_confirm_open = use_context::<crate::ui::site::AccountDeleteConfirm>()
-        .map_or_else(|| RwSignal::new(false), |confirm| confirm.0);
+    let session = session::use_session();
+    let delete_target = expect_context::<crate::ui::site::AccountDeleteConfirm>().0;
+    let open_delete = move |_| {
+        if let Some(user) = session.user.get_untracked() {
+            delete_target.set(Some((user.id, session.generation.get_untracked())));
+        }
+    };
 
     view! {
         <settings_ui::SettingsSection id="danger" labelledby="danger-heading">
@@ -546,7 +551,7 @@ fn SectionDanger() -> impl IntoView {
                     <settings_ui::SettingsDangerRow title=labels::SETTINGS_DELETE_ACCOUNT note=labels::SETTINGS_DELETE_ACCOUNT_NOTE>
                         <Button
                             variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
-                            on_click=move |_| delete_confirm_open.set(true)
+                            on_click=open_delete
                         >
                             {labels::SETTINGS_DELETE_ACCOUNT_ACTION}
                         </Button>

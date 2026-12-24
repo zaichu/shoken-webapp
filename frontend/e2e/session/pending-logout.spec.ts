@@ -51,20 +51,13 @@ test('ログアウト失敗を保留し、間隔を伸ばして再送し、再�
   await expect.poll(() => pendingFlag(page)).toBe('1');
   await expect.poll(() => deleteCount).toBe(1);
 
-  // 通信断はクライアント内部でも3回再送する(1s/2s/4s後)ので計4回で失敗確定する
-  await page.clock.fastForward(1_000);
-  await expect.poll(() => deleteCount).toBe(2);
-  await page.clock.fastForward(2_000);
-  await expect.poll(() => deleteCount).toBe(3);
-  await page.clock.fastForward(4_000);
-  await expect.poll(() => deleteCount).toBe(4);
-
-  // 保留中は間隔を伸ばして再送を続ける(10s→30s→60s、各回さらに内部再送あり)
-  await page.clock.fastForward(10_000);
-  await expect.poll(() => deleteCount).toBeGreaterThan(4);
-  const resent = deleteCount;
-  await page.clock.fastForward(60_000);
-  await expect.poll(() => deleteCount).toBeGreaterThan(resent);
+  for (const [index, delay] of [10_000, 30_000, 60_000].entries()) {
+    await page.clock.fastForward(delay - 2_000);
+    await page.clock.runFor(100);
+    expect(deleteCount).toBe(index + 1);
+    await page.clock.fastForward(2_000);
+    await expect.poll(() => deleteCount).toBe(index + 2);
+  }
 
   // セッションAPIが有効を返し続けても、起動時は先にログアウトを再送して未認証のままにする
   deleteFails = false;
@@ -78,6 +71,30 @@ test('ログアウト失敗を保留し、間隔を伸ばして再送し、再�
   await expect(page.getByRole('button', { name: 'メニュー' })).toBeHidden();
   await expect.poll(() => pendingFlag(page)).toBeNull();
   expect(getCount).toBe(getsBeforeReload);
+});
+
+test('再送待ちに別タブが保留を解除したら新しいセッションを削除しない', async ({ page, context }) => {
+  let deleteCount = 0;
+  await context.route(/\/api\/v1\/session$/, (route) => {
+    if (route.request().method() === 'DELETE') {
+      deleteCount += 1;
+      return route.abort('failed');
+    }
+    return route.fulfill({ json: MOCK_USER });
+  });
+  const other = await context.newPage();
+  await other.goto('/');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'メニュー' })).toBeVisible();
+  await page.clock.install();
+  await logoutViaUserMenu(page);
+  await expect(loggedOutHomeIndicator(page)).toBeVisible();
+  await expect.poll(() => deleteCount).toBe(1);
+  await other.evaluate(key => localStorage.removeItem(key), PENDING_KEY);
+  await expect.poll(() => pendingFlag(page)).toBeNull();
+  await page.clock.fastForward(12_000);
+  await page.clock.runFor(200);
+  expect(deleteCount).toBe(1);
 });
 
 test('ログアウトが401を返したらセッション消失とみなして保留にしない', async ({ page }) => {

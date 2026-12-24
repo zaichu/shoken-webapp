@@ -166,7 +166,9 @@ test('ログアウトが実行されると未認証表示になる', async ({ pa
 test('設定ページの危険な操作からアカウント削除確認ダイアログが開く', async ({ page }) => {
   await mockAuthorizedAuth(page);
   const calls: string[] = [];
+  let expectedUserId: string | undefined;
   await page.route(/\/api\/v1\/account-deletion-confirmations$/, async (route) => {
+    expectedUserId = route.request().postDataJSON().expected_user_id;
     calls.push('confirm');
     await route.fulfill({
       status: 200,
@@ -197,8 +199,28 @@ test('設定ページの危険な操作からアカウント削除確認ダイ�
   await dialog.getByRole('button', { name: '削除する' }).click();
 
   await expect.poll(() => calls.join(',')).toBe('confirm,delete');
+  expect(expectedUserId).toBe(MOCK_USER.id);
   await expect(dialog).toHaveCount(0);
   await expect(loginScreenButton(page)).toBeVisible();
+});
+
+test('確認APIで利用者の不一致が判明したら削除せず古い確認画面を閉じる', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  await page.route(/\/api\/v1\/account-deletion-confirmations$/, route =>
+    route.fulfill({ status: 403, json: {} }),
+  );
+  let deletes = 0;
+  await page.route(/\/api\/v1\/account$/, route => {
+    deletes += 1;
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'アカウントを削除' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '削除する' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(loginScreenButton(page)).toBeVisible();
+  expect(deletes).toBe(0);
 });
 
 test('設定ページで確認APIが失敗したときダイアログにエラーが出て再試行で削除を完了できる', async ({
@@ -381,6 +403,25 @@ test('削除APIの応答が失われてセッションも失効したときは�
   expect(deleteAttempts).toBe(1);
 });
 
+test('応答喪失後のセッション確認で利用者が変わっていたら削除を再送しない', async ({ page }) => {
+  let deletes = 0;
+  await page.route(/\/api\/v1\/session$/, route =>
+    route.fulfill({ json: deletes ? { ...MOCK_USER, id: 'other' } : MOCK_USER }),
+  );
+  await page.route(/\/api\/v1\/account-deletion-confirmations$/, route =>
+    route.fulfill({ json: { message: 'ok' } }),
+  );
+  await page.route(/\/api\/v1\/account$/, route => {
+    deletes += 1;
+    return deletes === 1 ? route.abort() : route.fulfill({ status: 204 });
+  });
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'アカウントを削除' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '削除する' }).click();
+  await expect(loginScreenButton(page)).toBeVisible();
+  expect(deletes).toBe(1);
+});
+
 test('削除要求がサーバーに届かなかった一時的な失敗では再送して削除を完了する', async ({
   page,
 }) => {
@@ -455,6 +496,7 @@ test('セッション失効で確認APIが401を返したとき削除APIは呼�
   await expect(loginScreenButton(page)).toBeVisible();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('alert')).toContainText('ログインが必要です');
+  await expect(dialog.getByRole('button', { name: '削除する' })).toBeDisabled();
   expect(deleteAttempts).toBe(0);
 });
 

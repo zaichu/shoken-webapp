@@ -497,7 +497,7 @@ pub fn App() -> impl IntoView {
     provide_context(CurrentPath(path));
     provide_context(AppOwner(Owner::current().unwrap_or_default()));
     provide_context(PageStates::default());
-    provide_context(AccountDeleteConfirm(RwSignal::new(false)));
+    provide_context(AccountDeleteConfirm(RwSignal::new(None)));
     let route = Memo::new(move |_| route_for_path(pathname_of(&path.get())));
     intercept_link_clicks(path);
     follow_browser_history(path);

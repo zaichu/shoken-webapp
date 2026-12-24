@@ -55,6 +55,46 @@ test('片方のタブでログアウトするともう片方も未認証にな�
   expect(deleteCount).toBe(1);
 });
 
+test('別タブでログアウトしたら開いていた削除確認を閉じる', async ({ context }) => {
+  await stubSession(context, () => {});
+  const { pageA, pageB } = await openLoggedInPages(context);
+  await pageA.goto('/settings');
+  await pageA.getByRole('button', { name: 'アカウントを削除' }).click();
+  await expect(pageA.getByRole('dialog')).toBeVisible();
+  await logoutViaUserMenu(pageB);
+  await expect(pageA).toHaveURL(/\/login/);
+  await expect(pageA.getByRole('dialog')).toHaveCount(0);
+});
+
+test('確認APIの応答を待つ間にログアウトしたら削除に進まない', async ({ context }) => {
+  await stubSession(context, () => {});
+  const { pageA, pageB } = await openLoggedInPages(context);
+  const confirmation = /\/api\/v1\/account-deletion-confirmations$/;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => (release = resolve));
+  await pageA.route(confirmation, async route => {
+    await held;
+    await route.fulfill({ json: { message: 'ok' } });
+  });
+  let deletes = 0;
+  await pageA.route(/\/api\/v1\/account$/, route => {
+    deletes += 1;
+    return route.fulfill({ status: 204 });
+  });
+  await pageA.goto('/settings');
+  await pageA.getByRole('button', { name: 'アカウントを削除' }).click();
+  const request = pageA.waitForRequest(confirmation);
+  await pageA.getByRole('dialog').getByRole('button', { name: '削除する' }).click();
+  await request;
+  await logoutViaUserMenu(pageB);
+  await expect(pageA).toHaveURL(/\/login/);
+  const response = pageA.waitForResponse(confirmation);
+  release();
+  await (await response).finished();
+  await expect(pageA.getByRole('dialog')).toHaveCount(0);
+  expect(deletes).toBe(0);
+});
+
 test('片方のタブでアカウント削除するともう片方も未認証になる', async ({ context }) => {
   await stubSession(context, () => {});
   await context.route(/\/api\/v1\/account-deletion-confirmations$/, (route) =>
