@@ -4,7 +4,7 @@
       "name": "same_day_offset",
       "daily": [{ "filter": "2024-03-01", "total_realized_profit_and_loss": 0, "total_taxes": 0, "total_realized_profit_and_loss_after_tax": 0 }],
       "total": { "total_realized_profit_and_loss": 0, "total_taxes": 0, "total_realized_profit_and_loss_after_tax": 0 },
-      "row_taxes_total": 2031
+      "row_taxes_total": 0
     },
     {
       "name": "loss_day",
@@ -22,7 +22,7 @@
       "name": "decimal_values",
       "daily": [{ "filter": "2024-03-04", "total_realized_profit_and_loss": 10.25, "total_taxes": 2, "total_realized_profit_and_loss_after_tax": 8.25 }],
       "total": { "total_realized_profit_and_loss": 10.25, "total_taxes": 2, "total_realized_profit_and_loss_after_tax": 8.25 },
-      "row_taxes_total": 2.08
+      "row_taxes_total": 2
     },
     {
       "name": "floor_boundary",
@@ -52,7 +52,7 @@
       "name": "same_day_taxable_offset",
       "daily": [{ "filter": "2024-03-09", "total_realized_profit_and_loss": 120000, "total_taxes": 24378, "total_realized_profit_and_loss_after_tax": 95622 }],
       "total": { "total_realized_profit_and_loss": 120000, "total_taxes": 24378, "total_realized_profit_and_loss_after_tax": 95622 },
-      "row_taxes_total": 30472
+      "row_taxes_total": 24378
     },
     {
       "name": "empty",

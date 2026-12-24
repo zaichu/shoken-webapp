@@ -4,7 +4,7 @@
       "name": "same_day_offset",
       "rows": [
         { "trade_date": "2024-03-01", "account": "特定口座", "realized_profit_and_loss": 10000, "taxes": 2031 },
-        { "trade_date": "2024-03-01", "account": "特定口座", "realized_profit_and_loss": -10000, "taxes": 0 }
+        { "trade_date": "2024-03-01", "account": "特定口座", "realized_profit_and_loss": -10000, "taxes": -2031 }
       ]
     },
     {
@@ -23,7 +23,7 @@
     {
       "name": "decimal_values",
       "rows": [
-        { "trade_date": "2024-03-04", "account": "特定口座", "realized_profit_and_loss": 10.25, "taxes": 2.08 }
+        { "trade_date": "2024-03-04", "account": "特定口座", "realized_profit_and_loss": 10.25, "taxes": 2 }
       ]
     },
     {
@@ -54,7 +54,7 @@
       "name": "same_day_taxable_offset",
       "rows": [
         { "trade_date": "2024-03-09", "account": "特定口座", "realized_profit_and_loss": 150000, "taxes": 30472 },
-        { "trade_date": "2024-03-09", "account": "特定口座", "realized_profit_and_loss": -30000, "taxes": 0 }
+        { "trade_date": "2024-03-09", "account": "特定口座", "realized_profit_and_loss": -30000, "taxes": -6094 }
       ]
     },
     { "name": "empty", "rows": [] }

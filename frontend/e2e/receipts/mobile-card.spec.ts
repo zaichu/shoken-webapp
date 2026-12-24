@@ -187,8 +187,8 @@ test('国内株式は月単位でまとめ、日ごとの見出しは出さな�
       contentType: 'application/json',
       body: JSON.stringify(paginated([
         DOMESTIC,
-        { ...DOMESTIC, id: 'second', trade_date: '2024-02-02' },
-        { ...DOMESTIC, id: 'third', trade_date: '2024-02-02' },
+        { ...DOMESTIC, id: 'second', trade_date: '2024-02-02', taxes: 1016, realized_profit_and_loss_after_tax: 3984 },
+        { ...DOMESTIC, id: 'third', trade_date: '2024-02-02', taxes: 1016, realized_profit_and_loss_after_tax: 3984 },
       ])),
     }),
   );
@@ -209,9 +209,7 @@ test('国内株式は月単位でまとめ、日ごとの見出しは出さな�
   const monthHeading = table.locator('tbody tr').filter({ hasText: '2024年2月' });
   await expect(monthHeading.first()).toBeVisible();
   const amounts = await monthHeading.first().locator('td:not([colspan])').allTextContents();
-  const feb1Tax = 1_015;
-  const feb2Tax = 2_031;
-  const monthlyTax = feb1Tax + feb2Tax;
+  const monthlyTax = 3_047;
   expect(amounts.map((text) => Number(text.replace(/[¥,]/g, '').replace('−', '-')))).toEqual([
     15_000, -monthlyTax, 15_000 - monthlyTax,
   ]);

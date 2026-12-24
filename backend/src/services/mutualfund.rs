@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, Tx};
+use crate::db::{Bind, Db, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
@@ -12,7 +12,7 @@ use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
 use crate::services::domain::bulk::RowLimit;
 use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
-use crate::services::domain::search::Search;
+use crate::services::domain::search::{self, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
@@ -167,11 +167,6 @@ impl CsvImport for MutualfundDomain {
     }
 }
 
-const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(realized_profit_and_loss), 0) AS total_realized_profit_and_loss, \
-     COALESCE(SUM(taxes), 0) AS total_taxes, \
-     COALESCE(SUM(realized_profit_and_loss_after_tax), 0) AS total_realized_profit_and_loss_after_tax \
-     FROM mutualfunds";
-
 impl Search for MutualfundDomain {
     type Data = Mutualfund;
     type Params = MutualfundSearchQueryParams;
@@ -179,8 +174,7 @@ impl Search for MutualfundDomain {
 
     const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, fund_name, dividends, \
         account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, \
-        average_acquisition_price_yen, realized_profit_and_loss, taxes, \
-        realized_profit_and_loss_after_tax, created_at";
+        average_acquisition_price_yen, realized_profit_and_loss, created_at";
     const ORDER_BY: &'static str = " ORDER BY trade_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("trade_date");
     const FILTER_FIELDS: &'static [FilterField] = &[
@@ -212,16 +206,16 @@ impl Search for MutualfundDomain {
         }
     }
 
-    /// 検索条件全体の summary を算出する（ページ内だけでなく検索条件全体の合計）
+    fn rows_query(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
+        search::trade_rows::<Self>(user_id, filter)
+    }
+
     async fn fetch_summary(
         tx: &mut Tx,
         user_id: UserId,
         filter: &SearchFilter,
     ) -> Result<MutualfundSummary, ApiError> {
-        Ok(Self::filtered_query(SUMMARY_SQL, user_id, filter)
-            .build_query_as::<MutualfundSummary>()
-            .fetch_one(&mut *tx)
-            .await?)
+        search::trade_summary::<Self>(tx, user_id, filter).await
     }
 }
 

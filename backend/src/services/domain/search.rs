@@ -9,6 +9,7 @@ use crate::models::common::{
     FacetOption, PaginatedSearchResponse, SearchFacets, SearchParamsAccessor,
 };
 use serde::Serialize;
+use shared::tax;
 use shared::value::UserId;
 use std::fmt::Display;
 use std::future::Future;
@@ -103,18 +104,22 @@ pub trait Search: Domain {
         )
     }
 
-    /// 一覧 data 用の SELECT クエリに共通の WHERE 句・ORDER BY・LIMIT/OFFSET を積む
+    fn rows_query(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
+        Self::filtered_query(
+            format!("SELECT {} FROM {}", Self::COLUMNS, Self::FROM),
+            user_id,
+            filter,
+        )
+    }
+
+    /// 一覧 data 用の SELECT クエリに ORDER BY・LIMIT/OFFSET を積む
     fn data_query(
         user_id: UserId,
         filter: &SearchFilter,
         per_page: i64,
         offset: i64,
     ) -> QueryBuilder {
-        let mut qb = Self::filtered_query(
-            format!("SELECT {} FROM {}", Self::COLUMNS, Self::FROM),
-            user_id,
-            filter,
-        );
+        let mut qb = Self::rows_query(user_id, filter);
         qb.push(Self::ORDER_BY);
         qb.push(" LIMIT ").push_bind(per_page);
         qb.push(" OFFSET ").push_bind(offset);
@@ -145,6 +150,71 @@ pub trait Search: Domain {
     ) -> impl Future<Output = Result<AggregateResult<Self::Summary>, ApiError>> + Send {
         collect_aggregates::<Self>(tx, user_id, filter, include_summary, include_facets)
     }
+}
+
+// 同日の明細は約定日とIDで順序を固定し、各行の差額を足すと日次の税額になるようにする。
+fn trade_query<D: Search>(user_id: UserId, filter: &SearchFilter, select: &str) -> QueryBuilder {
+    let columns = D::COLUMNS;
+    let table = D::TABLE;
+    let mut qb = QueryBuilder::new(format!(
+        "WITH trades AS (
+            SELECT {columns}, COALESCE(settlement_date, trade_date) AS tax_date,
+                   CASE WHEN POSITION("
+    ));
+    qb.push_bind(tax::SPECIFIC_ACCOUNT_KEYWORD)
+        .push(format!(
+            " IN account) > 0 THEN realized_profit_and_loss ELSE 0 END AS taxable
+            FROM {table} WHERE user_id = "
+        ))
+        .push_bind(user_id)
+        .push(
+            "
+        ), running AS (
+            SELECT *, SUM(taxable) OVER (
+                PARTITION BY account, EXTRACT(YEAR FROM tax_date)
+                ORDER BY tax_date, trade_date, id
+            ) AS cumulative
+            FROM trades
+        ), taxed AS (
+            SELECT *, FLOOR(GREATEST(cumulative, 0) * ",
+        )
+        .push_bind(tax::TAX_RATE)
+        .push(") - FLOOR(GREATEST(cumulative - taxable, 0) * ")
+        .push_bind(tax::TAX_RATE)
+        .push(format!(
+            ") AS taxes
+            FROM running
+        )
+        SELECT {select} FROM taxed"
+        ));
+    D::push_filters(&mut qb, user_id, filter);
+    qb
+}
+
+pub(crate) fn trade_rows<D: Search>(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
+    self::trade_query::<D>(
+        user_id,
+        filter,
+        &format!(
+            "{}, taxes, realized_profit_and_loss - taxes AS realized_profit_and_loss_after_tax",
+            D::COLUMNS
+        ),
+    )
+}
+
+pub(crate) async fn trade_summary<D: Search>(
+    tx: &mut Tx,
+    user_id: UserId,
+    filter: &SearchFilter,
+) -> Result<D::Summary, ApiError> {
+    let mut qb = self::trade_query::<D>(
+        user_id,
+        filter,
+        "COALESCE(SUM(realized_profit_and_loss), 0) AS total_realized_profit_and_loss,
+         COALESCE(SUM(taxes), 0) AS total_taxes,
+         COALESCE(SUM(realized_profit_and_loss - taxes), 0) AS total_realized_profit_and_loss_after_tax",
+    );
+    Ok(qb.build_query_as::<D::Summary>().fetch_one(tx).await?)
 }
 
 /// FACETS の1件分を取得する。Group/Security の違いだけをここで吸収する

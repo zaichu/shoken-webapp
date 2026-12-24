@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, Tx};
+use crate::db::{Bind, Db, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
@@ -12,13 +12,11 @@ use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
 use crate::services::domain::bulk::RowLimit;
 use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
-use crate::services::domain::search::Search;
+use crate::services::domain::search::{self, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
-use shared::summary::domestic_totals_from_daily_buckets;
-use shared::tax::SPECIFIC_ACCOUNT_KEYWORD;
 use shared::value::UserId;
 
 /// 国内株式ドメイン
@@ -158,20 +156,6 @@ impl CsvImport for DomesticStockDomain {
     }
 }
 
-struct DailyBucket {
-    specific_total: Decimal,
-    nisa_total: Decimal,
-}
-
-impl crate::db::FromRow for DailyBucket {
-    fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
-        Ok(Self {
-            specific_total: row.try_get::<_, crate::db::Numeric>("specific_total")?.0,
-            nisa_total: row.try_get::<_, crate::db::Numeric>("nisa_total")?.0,
-        })
-    }
-}
-
 impl Search for DomesticStockDomain {
     type Data = DomesticStock;
     type Params = DomesticStockSearchQueryParams;
@@ -179,7 +163,7 @@ impl Search for DomesticStockDomain {
 
     const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, security_code, \
         security_name, account, shares, asked_price, proceeds, purchase_price, \
-        realized_profit_and_loss, taxes, realized_profit_and_loss_after_tax, created_at";
+        realized_profit_and_loss, created_at";
     const ORDER_BY: &'static str = " ORDER BY trade_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("trade_date");
     const FILTER_FIELDS: &'static [FilterField] = &[
@@ -214,37 +198,16 @@ impl Search for DomesticStockDomain {
         }
     }
 
-    /// 検索条件全体の summary を算出する。
-    ///
-    /// trade_date ごとに特定口座（account に「特定」を含む）と NISA 等口座の実現損益を分離し、
-    /// 特定口座合計がプラスの時だけ `floor(合計 * 税率)` を日次税額として計算したうえで、
-    /// 日次結果を合計する。口座区分の判定は shared::tax の正準定数を使う。
+    fn rows_query(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
+        search::trade_rows::<Self>(user_id, filter)
+    }
+
     async fn fetch_summary(
         tx: &mut Tx,
         user_id: UserId,
         filter: &SearchFilter,
     ) -> Result<DomesticStockSummary, ApiError> {
-        let mut qb = Self::filtered_query(
-            "WITH filtered AS (SELECT trade_date, account, realized_profit_and_loss FROM domestic_stocks",
-            user_id,
-            filter,
-        );
-        qb.push("), daily AS (SELECT trade_date, COALESCE(SUM(realized_profit_and_loss) FILTER (WHERE POSITION(")
-            .push_bind(SPECIFIC_ACCOUNT_KEYWORD)
-            .push(" IN account) > 0), 0) AS specific_total, COALESCE(SUM(realized_profit_and_loss) FILTER (WHERE POSITION(")
-            .push_bind(SPECIFIC_ACCOUNT_KEYWORD)
-            .push(
-                " IN account) = 0), 0) AS nisa_total FROM filtered GROUP BY trade_date) \
-                 SELECT specific_total, nisa_total FROM daily",
-            );
-        let rows = qb
-            .build_query_as::<DailyBucket>()
-            .fetch_all(&mut *tx)
-            .await?;
-        Ok(domestic_totals_from_daily_buckets(
-            rows.into_iter()
-                .map(|row| (row.specific_total, row.nisa_total)),
-        ))
+        search::trade_summary::<Self>(tx, user_id, filter).await
     }
 }
 
@@ -325,7 +288,6 @@ mod tests {
     use super::*;
     use crate::models::csv_import::CsvPreviewResponse;
     use crate::services::csv::pipeline::CsvImport;
-    use crate::services::domain::search;
     use rust_decimal_macros::dec;
     use shared::csv_columns;
     use time::Date;
@@ -572,9 +534,6 @@ mod tests {
         let day2 = Date::from_calendar_date(2026, time::Month::try_from(2).unwrap(), 11).unwrap();
         let day3 = Date::from_calendar_date(2026, time::Month::try_from(2).unwrap(), 12).unwrap();
 
-        // day1: 特定 +10000/+5000、NISA +2000。特定合計は日次で課税される
-        // day2: 特定 -3000（日をまたぐ損失。全体合算ではなく日次で非課税）
-        // day3: 特定 +1（端数で税額0になる境界）
         let items = vec![
             make_summary_item(day1, "特定", "9902", dec!(10000)),
             make_summary_item(day1, "特定", "9902", dec!(5000)),
@@ -595,10 +554,10 @@ mod tests {
         let expected_all = shared::summary::domestic_total(&all.data);
         assert_eq!(all_summary, expected_all);
         assert_eq!(all_summary.total_realized_profit_and_loss, dec!(14001));
-        assert_eq!(all_summary.total_taxes, dec!(3047));
+        assert_eq!(all_summary.total_taxes, dec!(2438));
         assert_eq!(
             all_summary.total_realized_profit_and_loss_after_tax,
-            dec!(10954)
+            dec!(11563)
         );
 
         let mut filtered = DomesticStockSearchQueryParams::default();
@@ -613,7 +572,7 @@ mod tests {
             shared::summary::domestic_total(&filtered.data)
         );
         assert_eq!(filtered_summary.total_realized_profit_and_loss, dec!(1));
-        assert_eq!(filtered_summary.total_taxes, dec!(0));
+        assert_eq!(filtered_summary.total_taxes, dec!(1));
 
         let mut empty = DomesticStockSearchQueryParams::default();
         empty.search.include_summary = Some(true);

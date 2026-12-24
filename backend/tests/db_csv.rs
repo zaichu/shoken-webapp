@@ -614,6 +614,98 @@ async fn csv_kind_stats_match_balance_list_dates() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn domestic_yearly_tax_refunds_losses_before_filtering_and_pagination() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let csv = format!(
+        "{}\n\
+         2026/06/01,2026/06/03,9902,架空電力,特定,-,売付,100,1200,120000,2100,-90000\n\
+         2026/01/05,2026/01/07,9901,架空水産,特定,-,売付,100,2000,200000,1000,100000",
+        shared::csv_columns::DOMESTIC_STOCK_HEADER
+    );
+    domestic_stock_svc::DomesticStockDomain::upload_csv(
+        &pool,
+        user,
+        csv.as_bytes(),
+        RowLimit::new(10),
+    )
+    .await
+    .unwrap();
+    let mut params = common::default_domestic_stock_search_params();
+    params.search.include_summary = Some(true);
+    let all =
+        search::search::<domestic_stock_svc::DomesticStockDomain>(&pool, user, params.clone())
+            .await
+            .unwrap();
+    let total = all.summary.unwrap();
+    assert_eq!(total.total_taxes, dec!(2031));
+    assert_eq!(total.total_realized_profit_and_loss_after_tax, dec!(7969));
+    assert_eq!(all.data[1].taxes, dec!(20315));
+    assert_eq!(all.data[0].taxes, dec!(-18284));
+    assert_eq!(all.data[0].realized_profit_and_loss_after_tax, dec!(-71716));
+
+    params.search.pagination.per_page = Some(1);
+    let page =
+        search::search::<domestic_stock_svc::DomesticStockDomain>(&pool, user, params.clone())
+            .await
+            .unwrap();
+    assert_eq!(page.data.len(), 1);
+    assert_eq!(page.data[0].taxes, all.data[0].taxes);
+    assert_eq!(page.summary.unwrap(), total);
+
+    params.search.year_month = Some("2026-06".into());
+    params.security_code = Some("9902".into());
+    let june = search::search::<domestic_stock_svc::DomesticStockDomain>(&pool, user, params)
+        .await
+        .unwrap();
+    assert_eq!(june.total, 1);
+    assert_eq!(june.data[0].taxes, all.data[0].taxes);
+    assert_eq!(june.summary.unwrap().total_taxes, dec!(-18284));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn mutualfund_yearly_tax_uses_settlement_year_before_search() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let csv = format!(
+        "{}\n\
+         2025/12/22,2025/12/26,前年分,,特定,解約,1,1,1,1,1,-100000\n\
+         2025/12/29,2026/01/05,架空投信甲,,特定,解約,1,1,1,1,1,100000\n\
+         2026/06/01,2026/06/05,架空投信乙,,特定,解約,1,1,1,1,1,-90000\n\
+         2026/07/01,2026/07/06,架空投信丙,,特定,解約,1,1,1,1,1,-20000\n\
+         2026/08/03,2026/08/07,架空投信丁,,特定,解約,1,1,1,1,1,5000",
+        shared::csv_columns::MUTUALFUND_HEADER
+    );
+    mutualfund_svc::MutualfundDomain::upload_csv(&pool, user, csv.as_bytes(), RowLimit::new(10))
+        .await
+        .unwrap();
+    let mut params = common::default_mutualfund_search_params();
+    params.search.include_summary = Some(true);
+    let all = search::search::<mutualfund_svc::MutualfundDomain>(&pool, user, params.clone())
+        .await
+        .unwrap();
+    assert_eq!(all.summary.unwrap().total_taxes, dec!(0));
+    assert_eq!(
+        all.data.iter().map(|row| row.taxes).collect::<Vec<_>>(),
+        [dec!(0), dec!(-2031), dec!(-18284), dec!(20315), dec!(0)]
+    );
+    params.fund_name = Some("架空投信乙".into());
+    let filtered = search::search::<mutualfund_svc::MutualfundDomain>(&pool, user, params)
+        .await
+        .unwrap();
+    assert_eq!(filtered.data[0].taxes, dec!(-18284));
+    assert_eq!(
+        filtered
+            .summary
+            .unwrap()
+            .total_realized_profit_and_loss_after_tax,
+        dec!(-71716)
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn csv_kind_stats_match_receipt_list_dates() {
     let (pool, _node) = common::start_test_pool().await;
     let user = common::create_test_user(&pool).await;

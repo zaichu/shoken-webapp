@@ -305,8 +305,8 @@ fn shared_mutual_fund_fixtures_match() {
 #[test]
 fn domestic_daily_groups_rows_with_the_same_date() {
     let rows = vec![
-        domestic("2024-03-01", "特定口座", dec!(1000), dec!(0)),
-        domestic("2024-03-01", "特定口座", dec!(2000), dec!(0)),
+        domestic("2024-03-01", "特定口座", dec!(1000), dec!(203)),
+        domestic("2024-03-01", "特定口座", dec!(2000), dec!(406)),
     ];
 
     assert_eq!(
@@ -337,7 +337,7 @@ fn domestic_daily_sorts_unsorted_dates_descending() {
 #[test]
 fn domestic_daily_taxes_specific_account_profit() {
     let result =
-        calculate_domestic_daily(&[domestic("2024-03-01", "特定口座", dec!(10000), dec!(0))]);
+        calculate_domestic_daily(&[domestic("2024-03-01", "特定口座", dec!(10000), dec!(2031))]);
 
     assert_eq!(
         result[0],
@@ -370,7 +370,7 @@ fn domestic_daily_does_not_tax_nisa_profit() {
 #[test]
 fn domestic_daily_only_taxes_specific_account_in_mixed_accounts() {
     let rows = vec![
-        domestic("2024-03-01", "特定口座", dec!(10000), dec!(0)),
+        domestic("2024-03-01", "特定口座", dec!(10000), dec!(2031)),
         domestic("2024-03-01", "NISA口座", dec!(5000), dec!(0)),
     ];
 
@@ -383,8 +383,8 @@ fn domestic_daily_only_taxes_specific_account_in_mixed_accounts() {
 #[test]
 fn domestic_daily_returns_separate_dates_descending() {
     let rows = vec![
-        domestic("2024-03-02", "特定口座", dec!(2000), dec!(0)),
-        domestic("2024-03-01", "特定口座", dec!(1000), dec!(0)),
+        domestic("2024-03-02", "特定口座", dec!(2000), dec!(406)),
+        domestic("2024-03-01", "特定口座", dec!(1000), dec!(203)),
     ];
 
     assert_eq!(
@@ -407,14 +407,14 @@ fn domestic_total_returns_zero_for_empty_input() {
 #[test]
 fn domestic_total_sums_all_daily_fields() {
     let rows = vec![
-        domestic("2024-03-01", "特定口座", dec!(10000), dec!(0)),
-        domestic("2024-03-02", "特定口座", dec!(-3000), dec!(0)),
-        domestic("2024-03-03", "特定口座", dec!(5000), dec!(0)),
+        domestic("2024-03-01", "特定口座", dec!(10000), dec!(2031)),
+        domestic("2024-03-02", "特定口座", dec!(-3000), dec!(-609)),
+        domestic("2024-03-03", "特定口座", dec!(5000), dec!(1015)),
     ];
 
     assert_eq!(
         calculate_domestic_total(&rows),
-        stock_totals(dec!(12000), dec!(3046), dec!(8954))
+        stock_totals(dec!(12000), dec!(2437), dec!(9563))
     );
 }
 
@@ -629,27 +629,16 @@ fn naive_domestic_daily(rows: &[DomesticStock]) -> Vec<DomesticDailySummary> {
         std::collections::BTreeMap::new();
     for row in rows {
         let entry = by_date.entry(&row.trade_date).or_default();
-        if row.account.is_specific() {
-            entry.0 += row.realized_profit_and_loss;
-        } else {
-            entry.1 += row.realized_profit_and_loss;
-        }
+        entry.0 += row.realized_profit_and_loss;
+        entry.1 += row.taxes;
     }
     let mut result: Vec<DomesticDailySummary> = by_date
         .into_iter()
-        .map(|(date, (specific, exempt))| {
-            let profit = specific + exempt;
-            let taxes = if specific > Decimal::ZERO {
-                (specific * shared::tax::TAX_RATE).floor()
-            } else {
-                Decimal::ZERO
-            };
-            DomesticDailySummary {
-                filter: date.to_string(),
-                total_realized_profit_and_loss: profit,
-                total_taxes: taxes,
-                total_realized_profit_and_loss_after_tax: profit - taxes,
-            }
+        .map(|(date, (profit, taxes))| DomesticDailySummary {
+            filter: date.to_string(),
+            total_realized_profit_and_loss: profit,
+            total_taxes: taxes,
+            total_realized_profit_and_loss_after_tax: profit - taxes,
         })
         .collect();
     result.sort_by(|a, b| b.filter.cmp(&a.filter));
@@ -687,13 +676,14 @@ proptest::proptest! {
                 arb_date(),
                 proptest::sample::select(vec!["特定口座", "NISA口座", "一般"]),
                 arb_decimal(),
+                arb_decimal(),
             ),
             0..16usize
         ),
     ) {
         let rows: Vec<DomesticStock> = rows
             .into_iter()
-            .map(|(date, account, pnl)| domestic(&date, account, pnl, dec!(0)))
+            .map(|(date, account, pnl, taxes)| domestic(&date, account, pnl, taxes))
             .collect();
         proptest::prop_assert_eq!(
             calculate_domestic_daily(&rows),

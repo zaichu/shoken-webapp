@@ -238,7 +238,7 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
                 total_realized_profit_and_loss_after_tax: dec!(9999),
             }),
             "9904",
-            [dec!(1000), dec!(203), dec!(797)],
+            [dec!(1000), dec!(888), dec!(112)],
         ),
         (
             ReceiptsTab::MutualFund,
@@ -456,8 +456,54 @@ fn mutual_fund_name_groups_and_domestic_monthly_groups() {
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
     assert_eq!(groups[0].label, "2024年3月");
-    assert_eq!(groups[0].summary_values, [dec!(1000), dec!(203), dec!(797)]);
+    assert_eq!(groups[0].summary_values, [dec!(1000), dec!(888), dec!(112)]);
     assert_eq!(groups[0].row_amounts[0], (dec!(1000), dec!(888), dec!(112)));
+}
+
+#[test]
+fn yearly_tax_matches_month_groups_and_filtered_band() {
+    let tab = ReceiptsTab::DomesticStock;
+    let ReceiptItem::DomesticStock(mut january) = receipts::domestic().remove(0) else {
+        unreachable!()
+    };
+    january.trade_date = "2026-01-05".into();
+    january.settlement_date = "2026-01-07".into();
+    january.realized_profit_and_loss = dec!(100000);
+    january.taxes = dec!(20315);
+    january.realized_profit_and_loss_after_tax = dec!(79685);
+    let mut june = january.clone();
+    june.id = "june".to_string().into();
+    june.trade_date = "2026-06-01".into();
+    june.settlement_date = "2026-06-03".into();
+    june.realized_profit_and_loss = dec!(-90000);
+    june.taxes = dec!(-18284);
+    june.realized_profit_and_loss_after_tax = dec!(-71716);
+    let rows = [
+        ReceiptItem::DomesticStock(january),
+        ReceiptItem::DomesticStock(june),
+    ];
+    let groups = tab.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
+    let band = |rows: &[ReceiptRow]| {
+        super::summary::header_summary(tab, rows, None, true)
+            .into_iter()
+            .map(|item| item.1)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(band(&rows), [dec!(10000), dec!(2031), dec!(7969)]);
+    assert_eq!(groups.len(), 2);
+    for (group, month) in groups.iter().zip(["2026-06", "2026-01"]) {
+        let filtered = filter::filter_receipts(tab, &rows, month);
+        assert_eq!(group.summary_values, band(&filtered));
+        assert_eq!(group.summary_values, tab.client_summary_triple(&filtered));
+    }
+    assert_eq!(
+        groups[0].summary_values,
+        [dec!(-90000), dec!(-18284), dec!(-71716)]
+    );
+    assert_eq!(
+        groups[1].summary_values,
+        [dec!(100000), dec!(20315), dec!(79685)]
+    );
 }
 
 #[test]
@@ -483,7 +529,7 @@ fn domestic_monthly_summary_groups_by_month() {
     assert_eq!(groups[0].rows.len(), 3);
     assert_eq!(
         groups[0].summary_values,
-        [dec!(3000), dec!(609), dec!(2391)]
+        [dec!(3000), dec!(2664), dec!(336)]
     );
 }
 #[test]
@@ -1416,7 +1462,7 @@ fn band_value_keeps_man_decimal_for_dust_loss() {
 }
 
 #[test]
-fn domestic_month_nets_specific_trades_by_day_and_keeps_row_tax() {
+fn domestic_month_sums_same_day_refunds_and_excludes_nisa_from_tax() {
     let trade = |day: &str, account: &str, profit: Decimal, tax: Decimal| {
         let mut item = receipts::domestic().remove(0);
         if let ReceiptItem::DomesticStock(row) = &mut item {
@@ -1429,8 +1475,8 @@ fn domestic_month_nets_specific_trades_by_day_and_keeps_row_tax() {
         item
     };
     let rows = [
-        trade("2024-03-01", "特定", dec!(10000), dec!(2031)),
-        trade("2024-03-01", "特定", dec!(-10000), dec!(0)),
+        trade("2024-03-01", "特定", dec!(10000), dec!(1828)),
+        trade("2024-03-01", "特定", dec!(-10000), dec!(-1828)),
         trade("2024-03-01", "NISA", dec!(500), dec!(0)),
         trade("2024-03-02", "特定", dec!(3), dec!(0)),
         trade("2024-03-02", "特定", dec!(3), dec!(0)),
@@ -1438,7 +1484,7 @@ fn domestic_month_nets_specific_trades_by_day_and_keeps_row_tax() {
     ];
     let tab = ReceiptsTab::DomesticStock;
     let groups = tab.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
-    assert_eq!(groups[0].summary_values, [dec!(506), dec!(1), dec!(505)]);
+    assert_eq!(groups[0].summary_values, [dec!(506), dec!(0), dec!(506)]);
     assert_eq!(
         groups[0].summary_values,
         tab.client_summary_triple(&rows[..5])
@@ -1446,7 +1492,7 @@ fn domestic_month_nets_specific_trades_by_day_and_keeps_row_tax() {
     assert!(
         groups[0]
             .row_amounts
-            .contains(&(dec!(10000), dec!(2031), dec!(7969)))
+            .contains(&(dec!(10000), dec!(1828), dec!(8172)))
     );
     let subset = tab.table_groups(&rows[..2], &rows, "", filter::ReceiptSortOrder::Oldest);
     assert_eq!(subset[0].summary_values, [Decimal::ZERO; 3]);
