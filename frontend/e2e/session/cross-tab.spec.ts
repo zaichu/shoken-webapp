@@ -1,8 +1,10 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, loggedOutHomeIndicator, test, MOCK_USER, mockSession } from '../support/test';
+import { expect, json, loggedOutHomeIndicator, test, MOCK_USER, mockSession, paginated } from '../support/test';
+import { mockCsvKindStats, openCsvDelete } from '../support/csv-page';
 
 const ACTIVITY_KEY = 'last_activity_at';
 const MINUTE = 60_000;
+const OTHER_USER = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' };
 
 async function logoutViaUserMenu(page: Page) {
   await page.getByRole('button', { name: 'メニュー' }).click();
@@ -53,6 +55,85 @@ test('片方のタブでログアウトするともう片方も未認証にな�
   await expect.poll(() => deleteCount).toBe(1);
   await pageA.waitForTimeout(500);
   expect(deleteCount).toBe(1);
+});
+
+test('別タブの同じ利用者なら残高の削除確認を保ち、別の利用者なら閉じて再取得する', async ({ page, context }) => {
+  await mockSession(context);
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 30 }) });
+  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, route =>
+    route.fulfill(json(paginated([], { total: 30 }))));
+  await page.goto('/csv');
+  await openCsvDelete(page, 'assetbalance');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /件を削除/ })).toBeEnabled();
+  const other = await context.newPage();
+  await other.goto('/settings');
+  await expect(other.getByText(MOCK_USER.email)).toBeVisible();
+  await expect(dialog).toBeVisible();
+
+  await mockSession(context, OTHER_USER);
+  await other.reload();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+});
+
+test('起動時の古い応答が別タブのログイン後に届いても利用者を戻さない', async ({ page, context }) => {
+  await mockSession(context, OTHER_USER);
+  // 別タブの起動を待つ間にプローブが時間切れにならないようにする
+  await page.clock.install({ time: new Date('2026-10-01T00:00:00Z') });
+  await page.clock.pauseAt(new Date('2026-10-01T00:01:00Z'));
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const session = /\/api\/v1\/session$/;
+  await page.route(session, async route => {
+    await gate;
+    await route.fulfill(json(MOCK_USER));
+  }, { times: 1 });
+  const started = page.waitForRequest(session);
+  await page.goto('/settings');
+  await started;
+  await expect(page.getByRole('main')).toBeAttached();
+  const other = await context.newPage();
+  await other.goto('/settings');
+  const current = page.getByRole('button', { name: /別の利用者/ });
+  await expect(current).toBeVisible();
+  const response = page.waitForResponse(session);
+  release();
+  await (await response).finished();
+  await current.click();
+  await expect(page.getByTestId('logout')).toBeVisible();
+});
+
+test('storage 経由で別タブの利用者が変わったら書き出しの次の取得に進まない', async ({ page, context }) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(window, 'BroadcastChannel', { value: undefined });
+  });
+  await mockSession(context);
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const stocks = /\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/;
+  await page.route(stocks, async route => {
+    await gate;
+    await route.fulfill(json(paginated([])));
+  });
+  let funds = 0;
+  await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, route => {
+    funds += 1;
+    return route.fulfill(json(paginated([])));
+  });
+  await page.goto('/settings');
+  const request = page.waitForRequest(stocks);
+  await page.getByTestId('export-transactions').click();
+  await request;
+  await mockSession(context, OTHER_USER);
+  const other = await context.newPage();
+  await other.goto('/settings');
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+  const response = page.waitForResponse(stocks);
+  const download = page.waitForEvent('download', { timeout: 1500 }).catch(() => null);
+  release();
+  await (await response).finished();
+  expect(await download).toBeNull();
+  expect(funds).toBe(0);
+  await expect(page.getByTestId('export-transactions')).toBeEnabled();
 });
 
 test('別タブでログアウトしたら開いていた削除確認を閉じる', async ({ context }) => {

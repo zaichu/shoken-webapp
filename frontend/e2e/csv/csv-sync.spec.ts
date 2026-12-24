@@ -686,19 +686,7 @@ test.describe('CSV 最新取得', () => {
     expect(sent.some((chunk) => chunk.includes(trade('100')) && chunk.includes(trade('100.0')))).toBe(true);
   });
 
-  test('分割送信の途中でログアウトすると残りのチャンクは送らない', async ({ page }) => {
-    let loggedIn = true;
-    await page.route(/\/api\/v1\/session$/, (route) => {
-      if (route.request().method() === 'DELETE') {
-        loggedIn = false;
-        return route.fulfill(json({ message: 'ok' }));
-      }
-      return route.fulfill(
-        loggedIn
-          ? json(USER)
-          : { status: 401, contentType: 'application/json', body: '{"message":"unauthorized"}' },
-      );
-    });
+  async function holdFirstDividendImport(page: Page) {
     let releaseImport: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
       releaseImport = resolve;
@@ -728,8 +716,44 @@ test.describe('CSV 最新取得', () => {
       failures: [],
     });
 
-    // 1チャンク目の import が応答待ちの間にログアウトする
     await expect.poll(() => calls.import.includes('dividend')).toBe(true);
+    return { calls, releaseImport };
+  }
+
+  test('分割送信の途中で別タブの利用者が変わると残りを送らず、取り込みを再開できる', async ({ page, context }) => {
+    let user = USER;
+    await context.route(/\/api\/v1\/session$/, route => route.fulfill(json(user)));
+    const { calls, releaseImport } = await holdFirstDividendImport(page);
+    user = { ...USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' };
+    const other = await context.newPage();
+    await other.goto('/settings');
+    await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+    const response = page.waitForResponse(/\/dividend-imports$/);
+    releaseImport();
+    await (await response).finished();
+    await page.getByTestId('csv-fetch-button').click();
+    await emitMessage(page, {
+      type: 'result',
+      csvs: [{ kind: 'assetbalance', content: SYNC_KINDS[0].csv, fetchedAt: '2026-10-23T00:00:00Z' }],
+      failures: [],
+    });
+    await expect.poll(() => calls.import).toEqual(['dividend', 'assetbalance']);
+  });
+
+  test('分割送信の途中でログアウトすると残りのチャンクは送らない', async ({ page }) => {
+    let loggedIn = true;
+    await page.route(/\/api\/v1\/session$/, (route) => {
+      if (route.request().method() === 'DELETE') {
+        loggedIn = false;
+        return route.fulfill(json({ message: 'ok' }));
+      }
+      return route.fulfill(
+        loggedIn
+          ? json(USER)
+          : { status: 401, contentType: 'application/json', body: '{"message":"unauthorized"}' },
+      );
+    });
+    const { calls, releaseImport } = await holdFirstDividendImport(page);
     await page.getByRole('button', { name: /テストユーザーのアカウントメニュー/ }).click();
     await page.getByRole('menuitem', { name: 'ログアウト' }).click();
     await expect(csvRow(page, 'dividend')).toHaveCount(0);
