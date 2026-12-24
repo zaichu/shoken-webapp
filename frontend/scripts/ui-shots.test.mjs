@@ -55,6 +55,19 @@ test('最新画像を画面ごとのフォルダへ並べ、撮った画像だ�
   assert.deepEqual(links(join(dir, 'README.md'), /\]\(([^)]+)\)/g), ['ホーム', '資産管理/国内株式']);
 });
 
+test('撮った画像がなければ、今の latest を残して失敗する', (t) => {
+  const from = fixture(t);
+  const dir = fixture(t);
+  writeFileSync(join(dir, '今の画像.png'), '');
+  for (const source of [from, join(from, 'ない')]) {
+    const { status } = spawnSync(process.execPath, [
+      'ui-shots/latest-folders.mjs', '--from', source, '--dir', dir, '--commit', 'abc', '--date', '2026-01-01',
+    ], { cwd: import.meta.dirname });
+    assert.notEqual(status, 0);
+    assert.deepEqual(readdirSync(dir), ['今の画像.png']);
+  }
+});
+
 test('詳細ダイアログはスマホだけで撮り、一覧は全幅で撮る', () => {
   for (const viewport of screens.VIEWPORTS) {
     for (const screen of screens.SCREENS) {

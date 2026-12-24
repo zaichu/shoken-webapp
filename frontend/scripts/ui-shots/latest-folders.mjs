@@ -5,7 +5,7 @@
 // 使い:
 //   node scripts/ui-shots/latest-folders.mjs --from <撮影先> --dir <latest のディレクトリ> --commit <main の SHA> --date <ISO日時>
 
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { SCREENS, THEMES, VIEWPORTS } from './screens.mjs';
@@ -57,6 +57,9 @@ function placeScreen(screen) {
   return folder;
 }
 
+if (!readdirSync(options.from).some((file) => file.endsWith('.png'))) {
+  throw new Error(`撮った画像がないため、今の画像を残して止めました: ${options.from}`);
+}
 rmSync(options.dir, { recursive: true, force: true });
 mkdirSync(options.dir, { recursive: true });
 
