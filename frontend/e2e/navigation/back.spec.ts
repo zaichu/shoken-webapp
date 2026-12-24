@@ -139,3 +139,20 @@ test('本文へのスキップを使っても、1回で来た画面に戻る', a
   await expect(page).toHaveURL('/');
   expect(label).toBe('ホームに戻る');
 });
+
+test('検索をやめて保有一覧から開いた銘柄は、保有一覧に戻る', async ({ page }) => {
+  await page.route(/\/api\/v1\/stocks\/search/, (route) => {
+    const items = STOCKS.slice(0, 2).map((stock) => ({ code: stock.security_code, name: stock.security_name, date: '2026-01-01', market_category: 'プライム' }));
+    return route.fulfill(json({ items, total: 2, truncated: false }));
+  });
+  await page.goto('/search');
+  await page.getByRole('searchbox').fill('架空');
+  await expect(page).toHaveURL(/query=/);
+  await page.getByRole('searchbox').fill('');
+  await expect(page).toHaveURL('/search');
+  await page.getByText('架空銘柄30', { exact: true }).locator('visible=true').click();
+  await expect(page).toHaveURL('/search?code=9931');
+  await back(page).click();
+  await expect(page).toHaveURL('/search');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+});
