@@ -1,7 +1,7 @@
 use crate::features::admin_logins::AdminLoginsPage;
 use crate::features::asset_balance::{
     AssetBalanceCompositionPage, AssetBalanceHoldingPage, AssetBalancePage, AssetBalanceState,
-    AssetFundHoldingPage,
+    AssetFundHoldingPage, Holdings,
 };
 use crate::features::csv_page::CsvPage;
 use crate::features::home::{HomeOverviewData, HomePage};
@@ -237,6 +237,7 @@ pub(crate) struct AppOwner(pub Owner);
 // Owner は Send ではないため LocalStorage のシグナルを使う
 #[derive(Clone, Copy)]
 pub(crate) struct PageStates {
+    pub(crate) holdings: RwSignal<Option<(Owner, Holdings)>, LocalStorage>,
     // テストでは use_receipts_data が都度新しいストアを返すため、このスロットは読まれない
     pub(crate) receipts: RwSignal<Option<(Owner, ReceiptsStore)>, LocalStorage>,
     pub(crate) asset_balance: RwSignal<Option<(Owner, AssetBalanceState)>, LocalStorage>,
@@ -246,6 +247,7 @@ pub(crate) struct PageStates {
 impl Default for PageStates {
     fn default() -> Self {
         Self {
+            holdings: RwSignal::new_local(None),
             receipts: RwSignal::new_local(None),
             asset_balance: RwSignal::new_local(None),
             home_overview: RwSignal::new_local(None),
@@ -496,7 +498,8 @@ pub fn App() -> impl IntoView {
     let path = RwSignal::new(current_location());
     provide_context(CurrentPath(path));
     provide_context(AppOwner(Owner::current().unwrap_or_default()));
-    provide_context(PageStates::default());
+    let pages = PageStates::default();
+    provide_context(pages);
     provide_context(AccountDeleteConfirm(RwSignal::new(None)));
     let route = Memo::new(move |_| route_for_path(pathname_of(&path.get())));
     intercept_link_clicks(path);
@@ -510,6 +513,9 @@ pub fn App() -> impl IntoView {
     Effect::new(move |previous: Option<session::Generation>| {
         let generation = session.generation.get();
         if session.user.get().is_none() || previous.is_some_and(|old| old != generation) {
+            if let Some((_, holdings)) = pages.holdings.get_untracked() {
+                holdings.reset();
+            }
             csv_sync.reset();
         }
         generation

@@ -41,11 +41,11 @@ fn summary_fetch_blocks_second_request_while_inflight() {
     let generation = Generation::new(1);
     let mut map = HashMap::new();
     assert_eq!(
-        begin_summary_fetch(&mut map, generation, SummaryKind::Assets),
+        begin_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious),
         Some(1)
     );
     assert_eq!(
-        begin_summary_fetch(&mut map, generation, SummaryKind::Assets),
+        begin_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious),
         None,
         "取得中の同じ集計を重ねて要求しない"
     );
@@ -57,11 +57,11 @@ fn summary_fetch_blocks_second_request_while_inflight() {
     assert!(finish_summary_fetch(
         &mut map,
         generation,
-        SummaryKind::Assets,
+        SummaryKind::DividendsPrevious,
         1
     ));
     assert_eq!(
-        begin_summary_fetch(&mut map, generation, SummaryKind::Assets),
+        begin_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious),
         Some(2),
         "応答後は再取得できる"
     );
@@ -73,7 +73,7 @@ fn estimates_refresh_same_codes_only_after_completion() {
     Owner::new().with(|| {
         let session = SessionStore::new();
         let generation = session.generation.get_untracked();
-        let data = super::build_home_overview(session);
+        let data = super::build_home_overview(session, Holdings::default());
         let kind = SummaryKind::Estimates;
         let load = || super::load_estimates(session, generation, vec!["9904".into()], data);
         let revision = || {
@@ -97,33 +97,33 @@ fn estimates_refresh_same_codes_only_after_completion() {
 fn summary_fetch_drops_stale_response() {
     let generation = Generation::new(1);
     let mut map = HashMap::new();
-    let rev = begin_summary_fetch(&mut map, generation, SummaryKind::Assets).unwrap();
+    let rev = begin_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious).unwrap();
     assert!(finish_summary_fetch(
         &mut map,
         generation,
-        SummaryKind::Assets,
+        SummaryKind::DividendsPrevious,
         rev
     ));
-    let next = begin_summary_fetch(&mut map, generation, SummaryKind::Assets).unwrap();
+    let next = begin_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious).unwrap();
     assert!(
-        !finish_summary_fetch(&mut map, generation, SummaryKind::Assets, rev),
+        !finish_summary_fetch(&mut map, generation, SummaryKind::DividendsPrevious, rev),
         "古い応答は inflight を下ろさない"
     );
     assert!(
-        map.get(&(generation, SummaryKind::Assets))
+        map.get(&(generation, SummaryKind::DividendsPrevious))
             .is_some_and(|entry| entry.inflight),
         "新しい取得はまだ取得中のまま"
     );
     assert!(finish_summary_fetch(
         &mut map,
         generation,
-        SummaryKind::Assets,
+        SummaryKind::DividendsPrevious,
         next
     ));
     // 別世代のキーは同じ rev でも混ざらない
     let other = Generation::new(2);
     assert_eq!(
-        begin_summary_fetch(&mut map, other, SummaryKind::Assets),
+        begin_summary_fetch(&mut map, other, SummaryKind::DividendsPrevious),
         Some(1)
     );
 }
@@ -173,10 +173,16 @@ fn refresh_failed_ignores_other_generations() {
         failed: true,
         ..SummaryFetch::default()
     };
-    map.insert((other, SummaryKind::Assets), failed());
-    assert_eq!(failed_kinds(&map, generation), Vec::<SummaryKind>::new());
+    map.insert((other, SummaryKind::DividendsPrevious), failed());
+    assert_eq!(
+        super::failed_kinds(&map, generation, false, false),
+        Vec::<SummaryKind>::new()
+    );
     map.insert((generation, SummaryKind::Recent), failed());
-    assert_ne!(failed_kinds(&map, generation), Vec::<SummaryKind>::new());
+    assert_ne!(
+        super::failed_kinds(&map, generation, false, false),
+        Vec::<SummaryKind>::new()
+    );
 }
 
 #[test]
@@ -188,14 +194,12 @@ fn failed_kinds_lists_failed_in_display_order() {
         ..SummaryFetch::default()
     };
     map.insert((generation, SummaryKind::Estimates), failed());
-    map.insert((generation, SummaryKind::Assets), failed());
-    map.insert((generation, SummaryKind::Funds), SummaryFetch::default());
     assert_eq!(
-        failed_kinds(&map, generation),
+        super::failed_kinds(&map, generation, true, false),
         vec![SummaryKind::Assets, SummaryKind::Estimates]
     );
     assert_eq!(
-        failed_kinds(&map, Generation::new(2)),
+        super::failed_kinds(&map, Generation::new(2), false, false),
         Vec::<SummaryKind>::new()
     );
 }

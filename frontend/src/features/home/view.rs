@@ -83,18 +83,6 @@ pub fn HomePage() -> impl IntoView {
 #[component]
 fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
-    let snapshot = move || {
-        let generation = session.generation.get();
-        (
-            store::current_summary(data.assets, generation),
-            store::current_summary(data.funds, generation),
-            store::current_summary(data.dividends_current, generation),
-            store::current_summary(data.dividends_previous, generation),
-            store::current_summary(data.recent, generation),
-            store::current_summary(data.estimates, generation),
-            generation,
-        )
-    };
     view! {
         <Show
             when=move || session.user.get().is_some()
@@ -119,10 +107,7 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
             <div class="page-gutter">
                 <HomeStatusNote>
                     {move || {
-                        let (_, _, _, _, _, _, generation) = snapshot();
-                        let failed = data
-                            .fetch_state
-                            .with(|map| store::failed_kinds(map, generation));
+                        let failed = data.failed_kinds(session.generation.get());
                         (!failed.is_empty()).then(|| {
                             let names: Vec<&str> =
                                 failed.iter().map(|kind| kind.label()).collect();

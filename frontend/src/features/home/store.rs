@@ -3,8 +3,9 @@
 
 use crate::api::dto::{Dividend, DividendListResponse};
 use crate::api::{ApiClient, ApiError};
-use crate::features::asset_balance;
-use crate::features::asset_balance::{LoadedAssetBalances, LoadedFundBalances};
+use crate::features::asset_balance::{
+    BalanceKind, BalancePage, Holdings, LoadedAssetBalances, LoadedFundBalances,
+};
 use crate::features::dividend_per_share;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
@@ -211,13 +212,18 @@ pub(crate) fn settle_estimates_failure(
 pub(crate) fn failed_kinds(
     map: &HashMap<(Generation, SummaryKind), SummaryFetch>,
     generation: Generation,
+    stock_failed: bool,
+    fund_failed: bool,
 ) -> Vec<SummaryKind> {
     SummaryKind::ALL
         .iter()
         .copied()
-        .filter(|kind| {
-            map.get(&(generation, *kind))
-                .is_some_and(|entry| entry.failed)
+        .filter(|kind| match kind {
+            SummaryKind::Assets => stock_failed,
+            SummaryKind::Funds => fund_failed,
+            _ => map
+                .get(&(generation, *kind))
+                .is_some_and(|entry| entry.failed),
         })
         .collect()
 }
@@ -248,8 +254,7 @@ async fn fetch_recent_dividends(count: usize) -> Result<Vec<Dividend>, ApiError>
 
 #[derive(Clone, Copy)]
 pub(crate) struct HomeOverviewData {
-    pub(crate) assets: SummarySlot<LoadedAssetBalances>,
-    pub(crate) funds: SummarySlot<LoadedFundBalances>,
+    holdings: Holdings,
     pub(crate) dividends_current: SummarySlot<Vec<Dividend>>,
     pub(crate) dividends_previous: SummarySlot<Vec<Dividend>>,
     pub(crate) recent: SummarySlot<Vec<Dividend>>,
@@ -258,9 +263,22 @@ pub(crate) struct HomeOverviewData {
 }
 
 impl HomeOverviewData {
+    pub(crate) fn assets(&self, generation: Generation) -> Option<Fetched<LoadedAssetBalances>> {
+        self::current_balance(self.holdings.balances, generation)
+    }
+
+    pub(crate) fn funds(&self, generation: Generation) -> Option<Fetched<LoadedFundBalances>> {
+        self::current_balance(self.holdings.funds, generation)
+    }
+
+    pub(crate) fn failed_kinds(&self, generation: Generation) -> Vec<SummaryKind> {
+        let stock_failed = self.holdings.failed(generation, BalanceKind::Stock);
+        let fund_failed = self.holdings.failed(generation, BalanceKind::Fund);
+        self.fetch_state
+            .with(|map| self::failed_kinds(map, generation, stock_failed, fund_failed))
+    }
+
     fn clear(&self) {
-        self.assets.set(None);
-        self.funds.set(None);
         self.dividends_current.set(None);
         self.dividends_previous.set(None);
         self.recent.set(None);
@@ -268,16 +286,63 @@ impl HomeOverviewData {
     }
 }
 
+fn current_balance<T: Clone + Send + Sync + 'static>(
+    slot: RwSignal<Option<(Generation, Result<T, String>)>>,
+    generation: Generation,
+) -> Option<Fetched<T>> {
+    slot.with(|slot| {
+        let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
+        Some(
+            result
+                .as_ref()
+                .map_or(Fetched::Failed, |loaded| Fetched::Loaded(loaded.clone())),
+        )
+    })
+}
+
 // ページ遷移でビューを作り直しても取得済みの集計を失わないよう、App コンテキストのスロットに保持する
 pub(crate) fn use_home_overview(session: SessionStore) -> HomeOverviewData {
     let states = use_context::<crate::app::PageStates>().unwrap_or_default();
-    crate::app::page_state(states.home_overview, || build_home_overview(session))
+    let holdings = crate::app::page_state(states.holdings, Holdings::default);
+    let data = crate::app::page_state(states.home_overview, || {
+        self::build_home_overview(session, holdings)
+    });
+    holdings.watch_missing(session, BalancePage::Home);
+    holdings.refresh(session, BalanceKind::Stock);
+    holdings.refresh(session, BalanceKind::Fund);
+
+    // 資産管理で一覧を更新したときにホームの配当取得まで動かさない。
+    let fetching = Memo::new(move |_| {
+        holdings
+            .data_ops
+            .with(|ops| ops.is_fetching(BalanceKind::Stock))
+    });
+    Effect::new(move |_| {
+        let generation = session.generation.get();
+        if session.user.get().is_none() || fetching.get() {
+            return;
+        }
+        let codes = holdings.balances.with(|slot| {
+            let (_, result) = slot.as_ref().filter(|(cached, _)| *cached == generation)?;
+            Some(
+                result
+                    .as_ref()
+                    .map(|loaded| dividend_per_share::sorted_codes(&loaded.rows))
+                    .ok(),
+            )
+        });
+        match codes {
+            Some(Some(codes)) => self::load_estimates(session, generation, codes, data),
+            Some(None) => data.estimates.set(Some((generation, Fetched::Failed))),
+            None => {}
+        }
+    });
+    data
 }
 
-fn build_home_overview(session: SessionStore) -> HomeOverviewData {
+fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOverviewData {
     let data = HomeOverviewData {
-        assets: RwSignal::new(None),
-        funds: RwSignal::new(None),
+        holdings,
         dividends_current: RwSignal::new(None),
         dividends_previous: RwSignal::new(None),
         recent: RwSignal::new(None),
@@ -295,55 +360,11 @@ fn build_home_overview(session: SessionStore) -> HomeOverviewData {
         }
         load_home_data(session, generation, data);
     });
-    // 見積もりは保有株式の銘柄コードが揃ってから取るため、資産行の着地を別 Effect で追う
-    Effect::new(move |_| {
-        let generation = session.generation.get();
-        if session.user.get().is_none() {
-            return;
-        }
-        let settled = data.assets.with(|slot| match slot {
-            Some((cached, fetched)) if *cached == generation => Some(fetched.loaded().is_some()),
-            _ => None,
-        });
-        match settled {
-            // 資産行の着地待ち
-            None => return,
-            // 資産の取得失敗。見積もりは取れないので失敗側で確定させる
-            Some(false) => {
-                data.estimates.set(Some((generation, Fetched::Failed)));
-                return;
-            }
-            Some(true) => {}
-        }
-        let codes = data.assets.with(|slot| match slot {
-            Some((cached, Fetched::Loaded(loaded))) if *cached == generation => {
-                dividend_per_share::sorted_codes(&loaded.rows)
-            }
-            _ => Vec::new(),
-        });
-        load_estimates(session, generation, codes, data);
-    });
     data
 }
 
 fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverviewData) {
     let year = js_sys::Date::new_0().get_full_year();
-    load_summary(
-        session,
-        generation,
-        SummaryKind::Assets,
-        data.assets,
-        data.fetch_state,
-        asset_balance::fetch_asset_balances(),
-    );
-    load_summary(
-        session,
-        generation,
-        SummaryKind::Funds,
-        data.funds,
-        data.fetch_state,
-        asset_balance::fetch_fund_balances(),
-    );
     load_summary(
         session,
         generation,
@@ -474,26 +495,6 @@ pub(crate) fn refresh_loaded(
     data: HomeOverviewData,
 ) {
     let year = js_sys::Date::new_0().get_full_year();
-    if has_current_summary(data.assets.get_untracked().as_ref(), generation) {
-        load_summary(
-            session,
-            generation,
-            SummaryKind::Assets,
-            data.assets,
-            data.fetch_state,
-            asset_balance::fetch_asset_balances(),
-        );
-    }
-    if has_current_summary(data.funds.get_untracked().as_ref(), generation) {
-        load_summary(
-            session,
-            generation,
-            SummaryKind::Funds,
-            data.funds,
-            data.fetch_state,
-            asset_balance::fetch_fund_balances(),
-        );
-    }
     if has_current_summary(data.dividends_current.get_untracked().as_ref(), generation) {
         load_summary(
             session,

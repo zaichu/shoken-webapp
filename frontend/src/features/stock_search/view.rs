@@ -169,7 +169,6 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
     let balance_state = asset_balance::use_asset_balance_state(session);
     let balances = balance_state.balances();
     let dividends = balance_state.dividends();
-    let data_ops = balance_state.data_ops();
     balance_state.refresh_stocks(session);
     let loading = stock_search.pending;
     // 確定の検索だけ取得中にする。入力中の逐次検索では入力欄を止めない
@@ -221,7 +220,7 @@ pub(crate) fn StockSearchPage() -> impl IntoView {
         let generation = session.generation.get();
         balances.with(|slot| asset_balance::list_error(generation, slot))
     });
-    let refresh_error = Memo::new(move |_| data_ops.with(|ops| ops.refresh_error.clone()));
+    let refresh_error = Memo::new(move |_| balance_state.refresh_error());
     let reload_balances = move || balance_state.reload_stocks(session);
     watch_single_candidate(stock_search);
 

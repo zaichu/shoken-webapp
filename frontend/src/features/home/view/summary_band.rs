@@ -17,8 +17,8 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
     let state = move || {
         let generation = session.generation.get();
-        let assets = store::current_summary(data.assets, generation);
-        let funds = store::current_summary(data.funds, generation);
+        let assets = data.assets(generation);
+        let funds = data.funds(generation);
         let estimates = store::current_summary(data.estimates, generation);
         (assets, funds, estimates)
     };

@@ -706,11 +706,11 @@ impl CsvSyncStore {
             if let Some((_, store)) = self.pages.receipts.get_untracked() {
                 store.invalidate(tab);
             }
-        } else if let Some((_, state)) = self.pages.asset_balance.get_untracked() {
+        } else if let Some((_, holdings)) = self.pages.holdings.get_untracked() {
             if kind == CsvKind::AssetBalance {
-                state.invalidate_stocks();
+                holdings.invalidate_stocks();
             } else {
-                state.invalidate_funds();
+                holdings.invalidate_funds();
             }
         }
     }
