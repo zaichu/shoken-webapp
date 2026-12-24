@@ -441,6 +441,10 @@ impl CsvSyncStore {
         self.deleting(kinds) || self.awaiting_save(kinds)
     }
 
+    pub(crate) fn file_import_blocked(&self, kind: CsvKind) -> bool {
+        self.running() || self.import_blocked(&[kind])
+    }
+
     pub(crate) fn csv_meta(&self, kind: CsvKind) -> crate::support::csv_flow::CsvTabState {
         if let Some(tab) = kind.receipts_tab() {
             return self.pages.receipts.with(|page| {
@@ -477,7 +481,7 @@ impl CsvSyncStore {
 
     /// 行で選んだファイルをそのまま保存する。最新取得と同じ安全装置を通す
     pub(crate) fn import_file(&self, kind: CsvKind, file: web_sys::File) {
-        if self.running() || self.import_blocked(&[kind]) {
+        if self.file_import_blocked(kind) {
             return;
         }
         self.epoch.update(|epoch| *epoch += 1);

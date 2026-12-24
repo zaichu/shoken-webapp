@@ -184,12 +184,20 @@ fn result_csvs_are_marked_done_and_handled_to_import_task() {
 
 #[test]
 fn finish_import_releases_running() {
+    use wasm_bindgen::JsCast;
+
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = leptos::prelude::Owner::new();
     owner.with(|| {
         let store = CsvSyncStore::new();
-        store.state.set(SyncState::initial());
+        // ファイルを読む非同期タスクは進めず、選択直後の状態だけを確かめる。
+        store.import_file(
+            CsvKind::AssetBalance,
+            wasm_bindgen::JsValue::NULL.unchecked_into(),
+        );
+        assert!(store.file_import_blocked(CsvKind::Dividend));
         store.finish_import();
+        assert!(!store.file_import_blocked(CsvKind::Dividend));
         // ページ未訪問なら再取得は何もせず、実行中だけ解除する
         assert!(!store.state().running);
         // ファイル取り込みの完了でも統計を取り直せるよう完了を立てる
@@ -497,6 +505,8 @@ fn stale_import_completion_refreshes_its_saved_list() {
         assert!(store.importing(CsvKind::AssetBalance));
         assert!(!store.importing(CsvKind::Dividend));
         assert!(store.import_blocked(&CsvKind::ALL));
+        assert!(store.file_import_blocked(CsvKind::AssetBalance));
+        assert!(!store.file_import_blocked(CsvKind::Dividend));
         assert!(!store.import_blocked(&[CsvKind::Dividend]));
         assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
         assert!(!store.importing(CsvKind::AssetBalance));

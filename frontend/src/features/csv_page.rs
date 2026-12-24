@@ -5,7 +5,7 @@ use crate::api;
 use crate::api::dto::CsvKindStatsResponse;
 use crate::features::asset_balance;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind, CsvSyncBody, KindStatus};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncBody, KindStatus};
 use crate::features::receipts;
 use crate::session;
 use crate::ui::csv_page::{CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack};
@@ -48,17 +48,24 @@ fn row_data(
         .iter()
         .find(|(sync_kind, _)| *sync_kind == kind)
         .map(|(_, status)| status.clone());
+    let stat_count = stat.map(|stat| stat.count);
+    let saved_count = |inserted: usize| {
+        if kind.receipts_tab().is_some() {
+            stat_count
+        } else {
+            Some(i64::try_from(inserted).unwrap_or(i64::MAX))
+        }
+    };
     let (count, latest_imported_at) = match &sync_status {
-        Some(KindStatus::Imported { result, fetched_at }) => (
-            Some(i64::try_from(result.inserted).unwrap_or(i64::MAX)),
-            Some(fetched_at.clone()),
-        ),
+        Some(KindStatus::Imported { result, fetched_at }) => {
+            (saved_count(result.inserted), Some(fetched_at.clone()))
+        }
         Some(KindStatus::PartialFailure {
             inserted: Some(count),
             ..
-        }) => (Some(i64::try_from(*count).unwrap_or(i64::MAX)), None),
+        }) => (saved_count(*count), None),
         _ => (
-            stat.map(|stat| stat.count),
+            stat_count,
             stat.and_then(|stat| stat.latest_imported_at.clone()),
         ),
     };
@@ -226,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn row_data_prefers_import_result_until_stats_refresh() {
+    fn row_data_keeps_receipt_count_from_stats_until_refresh() {
         let stats = CsvKindStatsResponse {
             kinds: vec![shared::csv_kind_stats::CsvKindStat {
                 kind: "dividend".to_string(),
@@ -247,13 +254,63 @@ mod tests {
             },
         )];
 
-        let row = row_data(CsvKind::Dividend, Some(&stats), &sync);
+        let row = super::row_data(CsvKind::Dividend, Some(&stats), &sync);
 
-        assert_eq!(row.count, Some(1));
+        assert_eq!(row.count, Some(40));
+        assert_eq!(super::row_data(CsvKind::Dividend, None, &sync).count, None);
         assert_eq!(
             row.latest_imported_at.as_deref(),
             Some("2026-10-26T01:02:00Z")
         );
+    }
+
+    #[test]
+    fn partial_or_duplicate_import_does_not_replace_receipt_count() {
+        for kind in [
+            CsvKind::DomesticStock,
+            CsvKind::MutualFund,
+            CsvKind::Dividend,
+        ] {
+            let stats = CsvKindStatsResponse {
+                kinds: vec![shared::csv_kind_stats::CsvKindStat {
+                    kind: kind.key().to_string(),
+                    label: kind.page_label().to_string(),
+                    count: 40,
+                    latest_imported_at: None,
+                }],
+            };
+            for status in [
+                KindStatus::PartialFailure {
+                    inserted: Some(1),
+                    errors: vec![],
+                },
+                KindStatus::Imported {
+                    result: crate::api::dto::CsvUploadResponse {
+                        inserted: 0,
+                        skipped: 1,
+                        errors: vec![],
+                    },
+                    fetched_at: "2026-10-26T01:02:00Z".to_string(),
+                },
+            ] {
+                let row = super::row_data(kind, Some(&stats), &[(kind, status.clone())]);
+                assert_eq!(row.count, Some(40));
+                assert_eq!(row.sync_status, Some(status));
+            }
+        }
+    }
+
+    #[test]
+    fn replacement_uses_imported_count_before_stats_refresh() {
+        let kind = CsvKind::FundBalance;
+        let sync = [(
+            kind,
+            KindStatus::PartialFailure {
+                inserted: Some(2),
+                errors: vec![],
+            },
+        )];
+        assert_eq!(super::row_data(kind, None, &sync).count, Some(2));
     }
 
     #[test]
