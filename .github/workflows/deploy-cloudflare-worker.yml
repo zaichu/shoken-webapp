@@ -137,12 +137,6 @@ jobs:
         working-directory: backend
         shell: bash
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      DATABASE_URL: ${{ secrets.DATABASE_URL }}
-      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-      JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
       # ログイン完了後のリダイレクト先。repo variable FRONTEND_URL が無ければ Pages を使う
       FRONTEND_URL: ${{ vars.FRONTEND_URL }}
       HYPERDRIVE_NAME: shoken-backend-db
@@ -190,6 +184,10 @@ jobs:
       # キャッシュは書き込みに連動して無効化されないため、read-after-write が必要な本アプリでは切る
       - name: Ensure Hyperdrive config exists
         id: hyperdrive
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
           config_id="$(wrangler hyperdrive list 2>/dev/null \
@@ -221,6 +219,12 @@ jobs:
 
       # 手順5: Worker secrets / vars。実値は GitHub secrets から注入しログに出さない
       - name: Set Worker secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
         run: |
           set -euo pipefail
           for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET JQUANTS_API_KEY; do
@@ -235,6 +239,9 @@ jobs:
       # *.workers.dev のサブドメインを API で取り、BACKEND_URL を先に確定する
       - name: Resolve workers.dev subdomain
         id: subdomain
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           subdomain="$(curl -sf \
@@ -246,6 +253,9 @@ jobs:
       - name: Bootstrap workers.dev subdomain
         id: bootstrap
         if: steps.subdomain.outputs.subdomain == ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           wrangler deploy
@@ -257,6 +267,9 @@ jobs:
 
       - name: Deploy to Cloudflare Workers
         id: deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
           subdomain="${{ steps.subdomain.outputs.subdomain }}${{ steps.bootstrap.outputs.subdomain }}"
