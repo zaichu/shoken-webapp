@@ -503,7 +503,7 @@ fn compute_status(
         }
     }
 
-    if !count_ready {
+    if !count_ready && latest_imported_at.is_none() {
         return CsvRowStatus {
             text: labels::MISSING.to_string(),
             class: "text-text-muted".to_string(),

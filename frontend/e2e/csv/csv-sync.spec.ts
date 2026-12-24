@@ -316,9 +316,11 @@ test.describe('CSV 最新取得', () => {
     await emitAllCsvs(page);
 
     await expect(button).not.toContainText('キャンセル');
+    for (const { kind } of SYNC_KINDS) {
+      await expect(csvRow(page, kind)).toContainText(/最終取り込み \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
+    }
     for (const kind of ['assetbalance', 'fundbalance'] as const) {
       await expect(savedCount(page, kind)).toContainText('1');
-      await expect(csvRow(page, kind)).toContainText(/最終取り込み \d{4}\/\d{2}\/\d{2} \d{2}:\d{2}/);
     }
     for (const kind of ['dividend', 'domesticstock', 'mutualfund'] as const) {
       await expect(savedCount(page, kind)).not.toContainText(/\d/);
