@@ -172,6 +172,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0138_dividend_split_interim_final",
         include_str!("../../migrations/0138_dividend_split_interim_final.sql"),
     ),
+    (
+        "0139_drop_finished_monitor_functions",
+        include_str!("../../migrations/0139_drop_finished_monitor_functions.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

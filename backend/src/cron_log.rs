@@ -61,10 +61,6 @@ pub fn should_log_db_access_at(scheduled_ms: f64) -> bool {
 /// 残った関数の内訳もロールごとに 1 行出す。EXECUTE を持つ public の関数を数え、
 /// 所有者ごとの件数と拡張の関数(pg_depend の deptype='e')かどうかの件数、
 /// 拡張でない関数の名前を最大 10 件出す。読み取りだけで権限は変えない。
-/// 末尾の range_check_violations は 0119 の CHECK 制約(dividend_per_share_cache。#2112 で VALIDATE 予定)と
-/// #2112 で追加予定の shares > 0 制約に先立つ違反件数だけを出す(値・利用者は出さない)。
-/// 個人表への直接参照は権限のないロールで検査自体が落ちるため、
-/// 件数の取得は SECURITY DEFINER の range_check_violation_counts_v2 に閉じ込める
 pub const DB_ACCESS_STATE_SQL: &str = r"
 SELECT pg_catalog.format('session current_user=%s rolbypassrls=%s rolsuper=%s',
            r.rolname, r.rolbypassrls::text, r.rolsuper::text)
@@ -190,10 +186,6 @@ SELECT pg_catalog.format('function_leftover_grants role=%s total=%s ext=%s own=%
                       ORDER BY p.proname LIMIT 10) n), '-') END)
 FROM (VALUES ('anon'), ('authenticated'), ('service_role')) AS v(rolname)
 LEFT JOIN pg_catalog.pg_roles r ON r.rolname = v.rolname
-UNION ALL
-SELECT pg_catalog.format('range_check_violations %s', public.range_check_violation_counts_v2())
-UNION ALL
-SELECT pg_catalog.format('db_stats_monitor %s', public.db_stats_monitor_counts_v2())
 ";
 
 pub struct ElapsedTimer {
@@ -375,8 +367,6 @@ mod tests {
             "function_leftover_grants",
             "owners=",
             "names=",
-            "range_check_violations",
-            "db_stats_monitor ",
         ] {
             assert!(
                 DB_ACCESS_STATE_SQL.contains(fragment),
@@ -441,7 +431,6 @@ mod tests {
             "classid",
             "deptype = 'e'",
             "privilege_type = 'EXECUTE'",
-            "db_stats_monitor_counts_v2()",
         ] {
             assert!(
                 DB_ACCESS_STATE_SQL.contains(fragment),
