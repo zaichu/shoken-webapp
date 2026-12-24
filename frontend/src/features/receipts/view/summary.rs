@@ -1,5 +1,5 @@
 use crate::features::receipts;
-use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsTab};
+use crate::features::receipts::{ReceiptRow, ReceiptSummary, ReceiptsTab};
 use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
@@ -23,18 +23,13 @@ pub fn profit_tone(value: Decimal) -> StatTone {
 
 pub fn header_summary(
     tab: ReceiptsTab,
-    data: &ReceiptTabData,
+    rows: &[ReceiptRow],
+    summary: Option<&ReceiptSummary>,
     filtering: bool,
 ) -> Vec<(&'static str, Decimal, StatTone)> {
-    let api = data
-        .summary
-        .as_ref()
-        .and_then(|s| tab.api_summary_triple(s));
-    let values = receipts::select_header_summary(
-        api.as_ref(),
-        filtering,
-        tab.client_summary_triple(&data.rows),
-    );
+    let api = summary.and_then(|s| tab.api_summary_triple(s));
+    let values =
+        receipts::select_header_summary(api, filtering, || tab.client_summary_triple(rows));
     tab.header_items()
         .into_iter()
         .enumerate()

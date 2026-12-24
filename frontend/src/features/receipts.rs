@@ -121,16 +121,14 @@ pub struct ReceiptTabData {
     pub truncated: bool,
 }
 
-pub fn select_header_summary<T: Clone>(
-    api_summary: Option<&T>,
+pub fn select_header_summary<T>(
+    api_summary: Option<T>,
     filtering: bool,
-    client_summary: T,
+    client_summary: impl FnOnce() -> T,
 ) -> T {
-    if filtering {
-        client_summary
-    } else {
-        api_summary.map_or(client_summary, Clone::clone)
-    }
+    api_summary
+        .filter(|_| !filtering)
+        .unwrap_or_else(client_summary)
 }
 
 pub fn truncated_list_warning() -> String {

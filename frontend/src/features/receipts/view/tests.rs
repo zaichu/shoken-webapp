@@ -14,7 +14,7 @@ use crate::features::receipts::filter::ReceiptSearch;
 use crate::features::receipts::kind;
 use crate::features::receipts::kind::ColumnTier;
 use crate::features::receipts::{
-    ReceiptCell, ReceiptItem, ReceiptRow, ReceiptSummary, ReceiptTabData, ReceiptsTab,
+    ReceiptCell, ReceiptItem, ReceiptRow, ReceiptSummary, ReceiptsTab,
 };
 use crate::testing::receipts;
 use crate::ui::amount::AmountKind;
@@ -199,6 +199,23 @@ fn period_note_short_spans_filtered_rows() {
 }
 
 #[test]
+fn header_skips_row_addition_when_api_totals_are_available() {
+    let mut rows = receipts::dividends();
+    if let ReceiptItem::Dividend(row) = &mut rows[0] {
+        row.dividends_before_tax = Decimal::MAX;
+    }
+    let summary = ReceiptSummary::Dividend(DividendSummary {
+        total_dividends_before_tax: dec!(100),
+        total_taxes: dec!(20),
+        total_net_amount_received: dec!(80),
+    });
+    assert_eq!(
+        super::summary::header_summary(ReceiptsTab::Dividend, &rows, Some(&summary), false)[0].1,
+        dec!(100)
+    );
+}
+
+#[test]
 fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
     let cases = [
         (
@@ -236,38 +253,39 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
         ),
     ];
     for (tab, rows, summary, query, expected) in cases {
-        let mut data = ReceiptTabData {
-            rows: rows.clone(),
-            total: None,
-            summary: Some(summary),
-            truncated: false,
-        };
+        let summary = Some(&summary);
         assert_eq!(
-            header_summary(tab, &data, false)
+            super::summary::header_summary(tab, &rows, summary, false)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
             [dec!(9999); 3]
         );
-        data.rows = filter::filter_receipts(tab, &rows, query);
+        let filtered = filter::filter_receipts(tab, &rows, query);
         assert_eq!(
-            header_summary(tab, &data, true)
+            super::summary::header_summary(tab, &filtered, summary, true)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
             expected
         );
-        data.rows = filter::filter_receipts(tab, &rows, "　");
-        assert_ne!(header_summary(tab, &data, true)[0].1, dec!(9999));
-        data.rows = filter::filter_receipts(tab, &rows, "該当なし");
+        let filtered = filter::filter_receipts(tab, &rows, "　");
+        assert_ne!(
+            super::summary::header_summary(tab, &filtered, summary, true)[0].1,
+            dec!(9999)
+        );
+        let filtered = filter::filter_receipts(tab, &rows, "該当なし");
         assert_eq!(
-            header_summary(tab, &data, true)
+            super::summary::header_summary(tab, &filtered, summary, true)
                 .iter()
                 .map(|v| v.1)
                 .collect::<Vec<_>>(),
             [Decimal::ZERO; 3]
         );
-        assert_eq!(header_summary(tab, &data, false)[0].1, dec!(9999));
+        assert_eq!(
+            super::summary::header_summary(tab, &filtered, summary, false)[0].1,
+            dec!(9999)
+        );
     }
 }
 
@@ -288,17 +306,12 @@ fn period_note_short_spans_first_to_last_year_month() {
 #[test]
 fn header_tones_mark_negative_profit_only() {
     let tones = |profit: Decimal, taxes: Decimal, after_tax: Decimal| {
-        let data = ReceiptTabData {
-            rows: vec![],
-            total: None,
-            summary: Some(ReceiptSummary::DomesticStock(DomesticStockSummary {
-                total_realized_profit_and_loss: profit,
-                total_taxes: taxes,
-                total_realized_profit_and_loss_after_tax: after_tax,
-            })),
-            truncated: false,
-        };
-        header_summary(ReceiptsTab::DomesticStock, &data, false)
+        let summary = ReceiptSummary::DomesticStock(DomesticStockSummary {
+            total_realized_profit_and_loss: profit,
+            total_taxes: taxes,
+            total_realized_profit_and_loss_after_tax: after_tax,
+        });
+        super::summary::header_summary(ReceiptsTab::DomesticStock, &[], Some(&summary), false)
             .iter()
             .map(|v| v.2)
             .collect::<Vec<_>>()
@@ -1051,14 +1064,8 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
     let query = "9905";
     let filtered = filter::filter_receipts(ReceiptsTab::DomesticStock, &rows, query);
     assert_eq!(filtered.len(), 1);
-    let data = ReceiptTabData {
-        rows: filtered.clone(),
-        total: None,
-        summary: None,
-        truncated: false,
-    };
     assert_eq!(
-        header_summary(ReceiptsTab::DomesticStock, &data, true)
+        super::summary::header_summary(ReceiptsTab::DomesticStock, &filtered, None, true)
             .iter()
             .map(|v| v.1)
             .collect::<Vec<_>>(),
