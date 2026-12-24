@@ -132,6 +132,52 @@ async function setupHomeMocks(page: Page) {
   );
 }
 
+test('保有銘柄の追加後は遅れて届いた旧銘柄分だけの予想配当を採用しない', async ({ page }) => {
+  await setupHomeMocks(page);
+  let stocks = STOCKS.slice(0, 1);
+  await page.route('**/api/v1/asset-balances**', (route) =>
+    route.fulfill(json(paginated(stocks))),
+  );
+  const requests: string[][] = [];
+  const first = Promise.withResolvers<void>();
+  const refresh = Promise.withResolvers<void>();
+  await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+    const codes: string[] = route.request().postDataJSON().security_codes;
+    requests.push(codes);
+    if (requests.length === 1) await first.promise;
+    if (requests.length === 3) await refresh.promise;
+    const items = codes.map((security_code) => ({ security_code, dividend_per_share: 50, status: 'ok' }));
+    await route.fulfill(json({ items }));
+  });
+  const revisit = async () => {
+    await page.locator('a[href="/receipts"]:visible').first().click();
+    await expect(page).toHaveURL(/\/receipts$/);
+    await page.goBack();
+  };
+  await page.goto('/');
+  await expect.poll(() => requests).toEqual([['9904']]);
+  stocks = STOCKS;
+  await revisit();
+  const band = page.getByTestId('home-overview');
+  await expect(band).toContainText('7,500');
+  const late = page.waitForResponse(/\/dividend-per-share-estimates/);
+  first.resolve();
+  await (await late).finished();
+
+  stocks = [STOCKS[1], { ...STOCKS[0], shares: 200 }];
+  await page.route('**/api/v1/dividends**', (route) => {
+    const date = new URL(route.request().url()).searchParams.get('date_to');
+    if (!date) return route.fallback();
+    const fund = { ...dividend('fund', date, 800, '架空ファンド'), product: '投資信託', security_code: '' };
+    return route.fulfill(json(paginated([fund])));
+  });
+  await revisit();
+  await expect.poll(() => requests).toEqual([['9904'], ['9904', '9914'], ['9904', '9914']]);
+  await expect(band).toContainText('12,500');
+  refresh.resolve();
+  await expect(band).toContainText('13,500');
+});
+
 test('配当の取得中に先頭に追加されたら集計を要求せずに取り直す', async ({ page }) => {
   await setupHomeMocks(page);
   const rows = Array.from({ length: 1002 }, (_, index) =>

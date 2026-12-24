@@ -146,6 +146,10 @@ function userSession(user: unknown): SessionResponder {
 async function logoutViaUserMenu(page: Page) {
   await page.getByRole('button', { name: 'メニュー' }).click();
   await page.getByTestId('logout').click();
+  await page.waitForURL('**/login');
+  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
+  // ログイン画面は DELETE の送信前にも表示されるため、応答を処理して保留が解けるまで待つ
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('pending_logout'))).toBeNull();
 }
 
 function unauthorizedSession(): SessionResponder {
@@ -279,8 +283,6 @@ test('ログアウトでDELETEが呼ばれて/loginへ遷移し、別ユーザ�
 
   session.responder = unauthorizedSession();
   await logoutViaUserMenu(page);
-  await page.waitForURL('**/login');
-  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
   // 送信途中の画面遷移で保留扱いになり、起動時の再送で2回呼ばれることがある
   expect(session.deleteCount).toBeGreaterThanOrEqual(1);
   expect(session.deleteCount).toBeLessThanOrEqual(2);
@@ -310,8 +312,6 @@ test('ログアウト後に旧データが残らない', async ({ page }) => {
 
   session.responder = unauthorizedSession();
   await logoutViaUserMenu(page);
-  await page.waitForURL('**/login');
-  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
 
   await page.waitForTimeout(1200);
   await expect(page).toHaveURL(/\/login$/);
@@ -334,8 +334,6 @@ test('同一ユーザーでログアウト→再ログインしても明細が�
 
   session.responder = unauthorizedSession();
   await logoutViaUserMenu(page);
-  await page.waitForURL('**/login');
-  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toBeVisible();
   // 送信途中の画面遷移で保留扱いになり、起動時の再送で2回呼ばれることがある
   expect(session.deleteCount).toBeGreaterThanOrEqual(1);
   expect(session.deleteCount).toBeLessThanOrEqual(2);

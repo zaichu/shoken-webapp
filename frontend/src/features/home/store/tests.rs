@@ -68,6 +68,32 @@ fn summary_fetch_blocks_second_request_while_inflight() {
 }
 
 #[test]
+fn estimates_refresh_same_codes_only_after_completion() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let data = super::build_home_overview(session);
+        let kind = SummaryKind::Estimates;
+        let load = || super::load_estimates(session, generation, vec!["9904".into()], data);
+        let revision = || {
+            data.fetch_state
+                .with_untracked(|map| map[&(generation, kind)].rev)
+        };
+
+        load();
+        let first = revision();
+        load();
+        assert_eq!(revision(), first);
+        data.fetch_state.update(|map| {
+            assert!(super::finish_summary_fetch(map, generation, kind, first));
+        });
+        load();
+        assert!(revision() > first);
+    });
+}
+
+#[test]
 fn summary_fetch_drops_stale_response() {
     let generation = Generation::new(1);
     let mut map = HashMap::new();

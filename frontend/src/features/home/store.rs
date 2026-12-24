@@ -77,6 +77,7 @@ impl SummaryKind {
 pub(crate) struct SummaryFetch {
     rev: u64,
     inflight: bool,
+    estimate_codes: Option<Vec<String>>,
     // 裏再取得が失敗したときだけ立て、表示済みの集計は残したまま失敗を伝える
     failed: bool,
 }
@@ -389,19 +390,37 @@ fn load_estimates(
     codes: Vec<String>,
     data: HomeOverviewData,
 ) {
-    let Some(rev) = data
-        .fetch_state
-        .try_update(|map| begin_summary_fetch(map, generation, SummaryKind::Estimates))
+    let fetch_state = data.fetch_state;
+    let key = (generation, SummaryKind::Estimates);
+    let Some((rev, changed)) = fetch_state
+        .try_update(|map| {
+            let entry = map.entry(key).or_default();
+            let changed = entry.estimate_codes.as_ref() != Some(&codes);
+            if changed {
+                entry.estimate_codes = Some(codes.clone());
+                entry.inflight = false;
+                entry.failed = false;
+            }
+            self::begin_summary_fetch(map, generation, SummaryKind::Estimates)
+                .map(|rev| (rev, changed))
+        })
         .flatten()
     else {
         return;
     };
     let estimates = data.estimates;
-    let fetch_state = data.fetch_state;
+    if changed {
+        estimates.set(None);
+    }
     leptos::task::spawn_local(async move {
+        let is_current = || {
+            session.is_current(generation)
+                && fetch_state
+                    .with_untracked(|map| map.get(&key).is_some_and(|entry| entry.rev == rev))
+        };
         let result = dividend_per_share::poll_dividends(
             &codes,
-            || session.is_current(generation),
+            is_current,
             |fund_distributions| {
                 if let Some(maps) = initial_estimates_publish(codes.is_empty(), fund_distributions)
                 {
@@ -409,9 +428,6 @@ fn load_estimates(
                 }
             },
             |maps| {
-                if !session.is_current(generation) {
-                    return ControlFlow::Break(());
-                }
                 estimates.set(Some((generation, Fetched::Loaded(maps))));
                 ControlFlow::Continue(true)
             },
@@ -426,7 +442,9 @@ fn load_estimates(
             }
         };
         let is_current = fetch_state
-            .try_update(|map| finish_summary_fetch(map, generation, SummaryKind::Estimates, rev))
+            .try_update(|map| {
+                self::finish_summary_fetch(map, generation, SummaryKind::Estimates, rev)
+            })
             .unwrap_or_default();
         if !session.is_current(generation) || !is_current {
             return;
@@ -442,7 +460,7 @@ fn load_estimates(
             estimates.set(Some(next));
         }
         fetch_state.update(|map| {
-            if let Some(entry) = map.get_mut(&(generation, SummaryKind::Estimates)) {
+            if let Some(entry) = map.get_mut(&key) {
                 entry.failed = result.failed;
             }
         });
