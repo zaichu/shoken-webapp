@@ -199,6 +199,18 @@ mod tests {
     }
 
     #[test]
+    fn holding_dialog_keeps_the_fraction_of_the_dividend_per_share() {
+        let mut dividends = DividendMaps {
+            responded: true,
+            ..Default::default()
+        };
+        dividends.per_share.insert("9904".to_string(), 12.5);
+        let (left, right) = asset_columns::holding_detail_cells(&sample_view(), &dividends);
+        assert_eq!(left[3].value, "¥12.5");
+        assert_eq!(right[3].value, "¥1,250");
+    }
+
+    #[test]
     fn only_deltas_carry_sign_and_color() {
         let mut view = sample_view();
         view.day_change = Some(dec!(-30));

@@ -1,4 +1,5 @@
 use super::sort_header::{sort_header, sort_header_titled};
+use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::holdings;
@@ -330,7 +331,10 @@ pub(crate) fn holding_detail_cells(
     let average_text = shared::format::format_currency(view.average_price);
     let purchase_text = shared::format::format_currency(view.purchase);
     let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
-    let per_share = holdings::format_dividend_per_share(&dividend, 0);
+    let per_share = holdings::format_dividend_per_share(
+        &dividend,
+        format::unit_price_decimals(dividend.per_share.into_iter()),
+    );
     let annual = holdings::format_dividend_annual(&dividend);
     let yield_text = holdings::format_dividend_yield(&dividend);
     let as_of = labels::stock_price_point_value(view.price_as_of.as_deref());
@@ -402,7 +406,7 @@ pub(crate) fn fund_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.view_day_change())
     };
     let day_tone = balance_format::valuation_tone(view.view_day_change());
-    let month_text = if view.nav_pending() {
+    let month_text = if view.nav_pending() && view.price_source == FundPriceSource::Csv {
         labels::PENDING_UPDATE.to_string()
     } else {
         balance_format::format_signed_row_valuation_amount(view.base_price_month_change)

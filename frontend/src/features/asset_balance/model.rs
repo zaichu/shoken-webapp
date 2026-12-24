@@ -13,7 +13,7 @@ use std::collections::HashMap;
 pub(crate) const FUND_UNITS_PER_BASE_PRICE: Decimal = Decimal::from_parts(10_000, 0, 0, false, 0);
 
 /// 取得総額に対する損益の率(%)。取得総額が0のときは出さない
-fn profit_rate(profit: Decimal, purchase: Decimal) -> Option<f64> {
+pub(crate) fn profit_rate(profit: Decimal, purchase: Decimal) -> Option<f64> {
     profit
         .checked_div(purchase)?
         .checked_mul(Decimal::ONE_HUNDRED)?
