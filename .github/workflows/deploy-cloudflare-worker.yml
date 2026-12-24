@@ -217,25 +217,6 @@ jobs:
           DATABASE_URL: ${{ secrets.MIGRATION_DATABASE_URL != '' && secrets.MIGRATION_DATABASE_URL || secrets.DATABASE_URL }}
         run: cargo run --bin migrate
 
-      # 手順5: Worker secrets / vars。実値は GitHub secrets から注入しログに出さない
-      - name: Set Worker secrets
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
-        run: |
-          set -euo pipefail
-          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET JQUANTS_API_KEY; do
-            if [[ -n "${!name:-}" ]]; then
-              printf %s "${!name}" | wrangler secret put "${name}" >/dev/null
-              echo "${name} を設定しました"
-            else
-              echo "::warning::${name} が未設定のためスキップします"
-            fi
-          done
-
       # *.workers.dev のサブドメインを API で取り、BACKEND_URL を先に確定する
       - name: Resolve workers.dev subdomain
         id: subdomain
@@ -265,17 +246,30 @@ jobs:
           [[ -n "${subdomain}" ]] || { echo "::error::workers.dev サブドメインを解決できませんでした"; exit 1; }
           echo "subdomain=${subdomain}" >> "$GITHUB_OUTPUT"
 
+      # 手順5: secrets / vars はコードと同じ版で1回だけ反映する。実値は GitHub secrets から注入しログに出さない。
+      # ファイルに無い項目は Worker に登録済みの値が残る
       - name: Deploy to Cloudflare Workers
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          JQUANTS_API_KEY: ${{ secrets.JQUANTS_API_KEY }}
         run: |
           set -euo pipefail
+          secrets_file="$(mktemp)"
+          trap 'rm -f "${secrets_file}"' EXIT
+          jq -n '$ENV | {GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, JQUANTS_API_KEY}
+            | with_entries(select(.value != ""))' > "${secrets_file}"
+          for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET JQUANTS_API_KEY; do
+            [[ -n "${!name}" ]] || echo "::warning::${name} が未設定のため、登録済みの値を残します"
+          done
           subdomain="${{ steps.subdomain.outputs.subdomain }}${{ steps.bootstrap.outputs.subdomain }}"
           worker_url="https://${WORKER_NAME}.${subdomain}.workers.dev"
           frontend_url="${FRONTEND_URL:-https://shoken-webapp.pages.dev}"
           wrangler deploy \
+            --secrets-file "${secrets_file}" \
             --var "APP_ENV:production" \
             --var "BACKEND_URL:${worker_url}" \
             --var "FRONTEND_URL:${frontend_url}"

@@ -261,7 +261,7 @@ secrets 再投入が必要。
 
 ## 7. 必要な Cloudflare API トークンの権限 (実値は書かない)
 
-- Account / **Workers Scripts: Edit** — `wrangler deploy`、`wrangler secret put`、
+- Account / **Workers Scripts: Edit** — `wrangler deploy`(`--secrets-file` を含む)、
   cron/ratelimits/hyperdrive バインディング設定 (スクリプトの一部) 用。
 - Account / **Hyperdrive: Edit** — `wrangler hyperdrive create` 用
   (ダッシュボードで 1 回作る運用なら CI トークンには不要)。
