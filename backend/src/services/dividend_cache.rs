@@ -178,16 +178,12 @@ async fn fetch_cached_items(
     Ok(build_batch_items(codes, &cache_map, now))
 }
 
-/// scheduled イベントから stale/pending 銘柄を消化する。
-/// レート制御は market_data_provider_rate_control で全インスタンス共有されるため、
-/// isolate が並走しても 12 秒間隔は破られない（429→cooldown+中断、スロット失敗→中断）。
-/// 戻り値は今回の実行で実際に取得を試みた件数（ログ・テスト用）
-pub async fn drain_refresh_queue(
+async fn refresh_candidates(
     pool: &Db,
-    jquants_client: &JQuantsClient,
-) -> Result<usize, ApiError> {
+    code: Option<&SecurityCode>,
+) -> Result<Vec<SecurityCode>, ApiError> {
     // 予想改定を早く拾うため、取得成功時だけ保存済み TTL に上限をかける。
-    let codes: Vec<SecurityCode> = crate::db::query(
+    let codes = crate::db::query(
         r"
         SELECT security_code
         FROM (
@@ -197,14 +193,16 @@ pub async fn drain_refresh_queue(
                         ELSE stale_at
                    END AS refresh_at
             FROM dividend_per_share_cache
+            WHERE $3::text IS NULL OR security_code = $3
         ) AS cache
         WHERE status = 'pending' OR refresh_at IS NULL OR refresh_at < NOW()
         ORDER BY refresh_at ASC NULLS FIRST, updated_at ASC
         LIMIT $1
         ",
         vec![
-            Bind::from(MAX_DRAIN_CODES_PER_RUN),
+            Bind::from(self::MAX_DRAIN_CODES_PER_RUN),
             Bind::from(logic::FORECAST_TTL_SECS),
+            Bind::from(code.map(SecurityCode::as_str)),
         ],
     )
     .fetch_all::<(SecurityCode,), _>(pool)
@@ -212,7 +210,18 @@ pub async fn drain_refresh_queue(
     .into_iter()
     .map(|(code,)| code)
     .collect();
+    Ok(codes)
+}
 
+/// scheduled イベントから stale/pending 銘柄を消化する。
+/// レート制御は market_data_provider_rate_control で全インスタンス共有されるため、
+/// isolate が並走しても 12 秒間隔は破られない（429→cooldown+中断、スロット失敗→中断）。
+/// 戻り値は今回の実行で実際に取得を試みた件数（ログ・テスト用）
+pub async fn drain_refresh_queue(
+    pool: &Db,
+    jquants_client: &JQuantsClient,
+) -> Result<usize, ApiError> {
+    let codes = self::refresh_candidates(pool, None).await?;
     cache_info!("配当キャッシュ drain 対象: count={}", codes.len());
 
     let selected = codes.len();
@@ -229,6 +238,12 @@ pub async fn drain_refresh_queue(
             cache_error!("レート制御スロット取得失敗");
             gave_up = true;
             break;
+        }
+        if self::refresh_candidates(pool, Some(&code))
+            .await?
+            .is_empty()
+        {
+            continue;
         }
         attempted += 1;
         match fetch_and_cache(pool, jquants_client, &code).await {
