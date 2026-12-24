@@ -128,7 +128,7 @@ pub fn ReceiptTable(
                 <div class="hidden lg:block print:block">
                     <div class="">
                         <table class="receipts-table">
-                            <thead>{header_row(tab, columns, &desktop_order, &tiers, sort_order, on_sort)}</thead>
+                            <thead>{header_row(columns, &desktop_order, &tiers, sort_order, on_sort)}</thead>
                             <tbody>
                                 {groups.iter().map(|group| {
                                     view! {
@@ -157,7 +157,6 @@ pub fn ReceiptTable(
 }
 
 fn header_row(
-    tab: ReceiptsTab,
     columns: &[ColumnSpec],
     order: &[usize],
     tiers: &[ColumnTier],
@@ -174,7 +173,7 @@ fn header_row(
                     CardRole::Account => " receipt-account-col",
                     _ => "",
                 };
-                let sortable = column.header == tab.date_label();
+                let sortable = column.card_role == CardRole::Date;
                 view! {
                     <th
                         class=format!("{align}{}{extra_class}", tier.class())
