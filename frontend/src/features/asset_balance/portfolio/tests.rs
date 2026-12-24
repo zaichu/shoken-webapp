@@ -340,7 +340,7 @@ fn composition_groups_share_the_same_total_and_amounts() {
 }
 
 #[test]
-fn composition_entries_keep_rows_for_holding_and_aggregate_for_account() {
+fn composition_entries_merge_accounts_for_holding_and_holdings_for_account() {
     let (sources, _) = mixed_sources();
     let basis = vec![
         Some(300.0),
@@ -351,11 +351,14 @@ fn composition_entries_keep_rows_for_holding_and_aggregate_for_account() {
     ];
 
     let holding = composition_entries(&sources, CompositionGroup::Holding, &basis);
-    assert_eq!(holding.len(), 5);
-    assert_eq!(holding[0].name, "ファンドA");
-    assert_eq!(holding[0].sub, "");
-    assert_eq!(holding[0].value, Some(400.0));
-    assert_eq!(holding[0].href.as_deref(), Some("4"));
+    assert_eq!(holding.len(), 4);
+    let car = holding
+        .iter()
+        .find(|entry| entry.name == "架空自動車")
+        .unwrap();
+    assert_eq!(car.sub, "9904");
+    assert_eq!(car.value, Some(400.0));
+    assert_eq!(car.holdings, 2);
 
     let account = composition_entries(&sources, CompositionGroup::Account, &basis);
     assert_eq!(account.len(), 2);
@@ -363,6 +366,49 @@ fn composition_entries_keep_rows_for_holding_and_aggregate_for_account() {
     assert_eq!(account[0].value, Some(900.0));
     assert_eq!(account[0].holdings, 3);
     assert_eq!(account[1].name, "NISA");
+}
+
+#[test]
+fn composition_entries_separate_fund_courses_and_link_only_to_a_shared_page() {
+    let fund = |sub, account, href| {
+        composition_source(
+            "ファンドA",
+            sub,
+            Some(account),
+            CompositionProduct::Fund,
+            Some(href),
+        )
+    };
+    let stock = |account| {
+        composition_source(
+            "架空自動車",
+            "9904",
+            Some(account),
+            CompositionProduct::Stock,
+            Some("/search?code=9904"),
+        )
+    };
+    let sources = [
+        fund("再投資型", "特定", "/funds/1"),
+        fund("再投資型", "NISA", "/funds/2"),
+        fund("受取型", "特定", "/funds/3"),
+        stock("特定"),
+        stock("NISA"),
+    ];
+    let basis = [Some(300.0), Some(200.0), Some(50.0), Some(20.0), Some(10.0)];
+    let entries = composition_entries(&sources, CompositionGroup::Holding, &basis);
+    let summary: Vec<_> = entries
+        .iter()
+        .map(|entry| (entry.sub.as_str(), entry.value, entry.href.as_deref()))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            ("再投資型", Some(500.0), None),
+            ("受取型", Some(50.0), Some("/funds/3")),
+            ("9904", Some(30.0), Some("/search?code=9904")),
+        ]
+    );
 }
 
 #[test]
@@ -523,8 +569,8 @@ fn composition_legend_groups_the_sixth_and_later_into_others() {
     let sources: Vec<CompositionSource> = (0..7)
         .map(|i| {
             composition_source(
-                Box::leak(format!("銘柄{i:02}").into_boxed_str()),
-                "9900",
+                &format!("銘柄{i:02}"),
+                &format!("99{i:02}"),
                 Some("特定"),
                 CompositionProduct::Stock,
                 None,
@@ -698,33 +744,30 @@ fn combine_missing_causes_prefers_out_of_scope_only_then_pending() {
 }
 
 #[test]
-fn entries_with_causes_keep_per_source_reasons_for_holding_group() {
+fn entries_with_causes_keep_reasons_for_each_holding() {
     use UnavailableKind::{NoDividend, OutOfScope, Unavailable};
     let (sources, _) = mixed_sources();
-    // 配当基準の想定: 1行だけ値があり、残りは欠測・無配・対象外(投信)
     let basis = vec![Some(300.0), None, None, None, None];
     let causes = vec![
         None,
         Some(Unavailable),
         Some(NoDividend),
         Some(OutOfScope),
-        Some(OutOfScope),
+        Some(Unavailable),
     ];
     let entries =
         composition_entries_with_causes(&sources, CompositionGroup::Holding, &basis, &causes);
-    assert_eq!(entries.len(), 5);
+    assert_eq!(entries.len(), 4);
     assert_eq!(entries[0].value, Some(300.0));
     assert_eq!(entries[0].missing, None);
     assert_eq!(entries[1].value, None);
-    assert_eq!(entries[1].missing, Some(Unavailable));
+    assert_eq!(entries[1].missing, Some(NoDividend));
+    assert_eq!(entries[2].name, "ファンドA");
     assert_eq!(entries[2].value, None);
-    assert_eq!(entries[2].missing, Some(NoDividend));
-    assert_eq!(entries[3].name, "ファンドA");
+    assert_eq!(entries[2].missing, Some(OutOfScope));
+    assert_eq!(entries[3].name, "ファンドB");
     assert_eq!(entries[3].value, None);
-    assert_eq!(entries[3].missing, Some(OutOfScope));
-    assert_eq!(entries[4].name, "ファンドB");
-    assert_eq!(entries[4].value, None);
-    assert_eq!(entries[4].missing, Some(OutOfScope));
+    assert_eq!(entries[3].missing, Some(Unavailable));
 }
 
 #[test]

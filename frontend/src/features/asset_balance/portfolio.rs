@@ -11,6 +11,7 @@ use crate::ui::labels::UnavailableKind;
 use crate::urls;
 use rust_decimal::Decimal;
 use std::cmp::Ordering;
+use std::collections::HashMap;
 
 /// 並べ替えの指標。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -338,15 +339,8 @@ pub fn composition_entries_with_causes(
     basis: &[Option<f64>],
     causes: &[Option<UnavailableKind>],
 ) -> Vec<CompositionEntry> {
-    fn entry_key(source: &CompositionSource, group: CompositionGroup) -> String {
-        match group {
-            CompositionGroup::Holding => String::new(),
-            CompositionGroup::Product => source.product.label().to_string(),
-            CompositionGroup::Account => source.account.clone().unwrap_or_default(),
-        }
-    }
     let mut entries: Vec<CompositionEntry> = Vec::new();
-    let mut positions: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    let mut positions: HashMap<(String, String), usize> = HashMap::new();
     let mut member_causes: Vec<Vec<UnavailableKind>> = Vec::new();
     for ((source, value), cause) in sources
         .iter()
@@ -354,7 +348,6 @@ pub fn composition_entries_with_causes(
         .zip(causes.iter().copied().chain(std::iter::repeat(None)))
     {
         let value = value.filter(|value| *value != 0.0);
-        let key = entry_key(source, group);
         let color_key = match group {
             CompositionGroup::Holding => match source.product {
                 CompositionProduct::Stock => source.sub.clone(),
@@ -366,38 +359,33 @@ pub fn composition_entries_with_causes(
                 |account| badge::account_display_name(account).to_string(),
             ),
         };
-        let is_new_holding = matches!(group, CompositionGroup::Holding);
-        let position = if is_new_holding {
-            entries.len()
-        } else if let Some(&position) = positions.get(&key) {
-            position
-        } else {
-            let position = entries.len();
-            positions.insert(key.clone(), position);
-            position
+        let (key, name, sub) = match group {
+            CompositionGroup::Holding => (
+                (color_key.clone(), source.sub.clone()),
+                source.name.clone(),
+                source.sub.clone(),
+            ),
+            CompositionGroup::Product => (
+                (color_key.clone(), String::new()),
+                color_key.clone(),
+                String::new(),
+            ),
+            CompositionGroup::Account => (
+                (source.account.clone().unwrap_or_default(), String::new()),
+                color_key.clone(),
+                String::new(),
+            ),
         };
+        let position = *positions.entry(key).or_insert(entries.len());
         if position == entries.len() {
             entries.push(CompositionEntry {
                 color_key,
-                name: match group {
-                    CompositionGroup::Holding => source.name.clone(),
-                    CompositionGroup::Product => source.product.label().to_string(),
-                    CompositionGroup::Account => source.account.as_deref().map_or_else(
-                        || {
-                            labels::unavailable_text(labels::UnavailableKind::Unassigned)
-                                .to_string()
-                        },
-                        |account| badge::account_display_name(account).to_string(),
-                    ),
-                },
-                sub: match group {
-                    CompositionGroup::Holding => source.sub.clone(),
-                    CompositionGroup::Product | CompositionGroup::Account => String::new(),
-                },
+                name,
+                sub,
                 value: None,
                 missing: None,
                 holdings: 0,
-                href: None,
+                href: source.href.clone(),
             });
             member_causes.push(Vec::new());
         }
@@ -411,9 +399,7 @@ pub fn composition_entries_with_causes(
             member_causes[position].push(cause);
         }
         entry.holdings += 1;
-        if entry.holdings == 1 {
-            entry.href.clone_from(&source.href);
-        } else {
+        if entry.holdings > 1 && (group != CompositionGroup::Holding || entry.href != source.href) {
             entry.href = None;
         }
     }

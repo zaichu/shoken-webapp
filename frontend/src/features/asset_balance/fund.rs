@@ -1,10 +1,10 @@
 //! 投資信託の保有残高。国内株式(資産残高)と同じ画面に乗せるため、
 //! 行の読み出し・絞り込み・並べ替え・合計はここにまとめる
 
+use super::model;
 use super::portfolio;
 use super::portfolio::SortOrder;
 use crate::api::dto::{FundBalance, FundPriceSource};
-use crate::features::asset_balance::format;
 use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
 use rust_decimal::Decimal;
@@ -146,6 +146,8 @@ impl FundView {
 }
 
 pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
+    // 前月比とトータルリターンは CSV にしか無く、共有の基準価額とは時点が合わない
+    let from_csv = row.price_source == FundPriceSource::Csv;
     FundView {
         id: Some(row.id.to_string()),
         name: row.fund_name.clone(),
@@ -156,11 +158,11 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         purchase: row.total_purchase_amount,
         base_price: row.base_price,
         base_price_day_change: row.base_price_day_change,
-        base_price_month_change: row.base_price_month_change,
+        base_price_month_change: row.base_price_month_change.filter(|_| from_csv),
         market_value: row.market_value,
         profit_loss: row.profit_loss,
-        profit_loss_rate: row.profit_loss_rate.as_ref().map(format::dec_to_f64),
-        total_return: row.total_return,
+        profit_loss_rate: model::profit_rate(row.profit_loss, row.total_purchase_amount),
+        total_return: row.total_return.filter(|_| from_csv),
         price_as_of: Some(row.price_as_of.clone()),
         price_source: row.price_source,
         is_nav_latest: row.nav_is_latest,

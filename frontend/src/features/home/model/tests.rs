@@ -645,6 +645,17 @@ fn pnl_extremes_pick_top_gains_and_losses() {
 }
 
 #[test]
+fn fund_pnl_rate_is_calculated_from_unrounded_amounts() {
+    let mut row = fund("架空ファンド", "特定", 11_566, 556);
+    row.profit_loss_rate = Some(dec!(5.0500));
+    let holdings = holding_pnls(&[], &[row]);
+    assert_eq!(
+        asset_balance::format_signed_valuation_rate(holdings[0].rate, 1),
+        "+5.0%"
+    );
+}
+
+#[test]
 fn annual_forecast_uses_per_share_and_shares() {
     let stocks = vec![
         stock("1111", "A", 100, 0, 10_000),

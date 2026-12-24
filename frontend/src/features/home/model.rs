@@ -448,7 +448,7 @@ pub(crate) fn holding_pnls(stocks: &[AssetBalance], funds: &[FundBalance]) -> Ve
         name: asset_balance::normalize_display_name(&row.fund_name),
         href: urls::fund_holding_href(&row.id),
         profit_loss: row.profit_loss,
-        rate: row.profit_loss_rate.as_ref().map(asset_balance::dec_to_f64),
+        rate: asset_balance::profit_rate(row.profit_loss, row.total_purchase_amount),
     });
     stock_rows.chain(fund_rows).collect()
 }
