@@ -752,7 +752,7 @@
         ],
         "responses": {
           "200": {
-            "description": "CSV種類ごとの件数と最終取込日時",
+            "description": "CSV種類ごとの件数・対象期間・最終取込日時",
             "content": {
               "application/json": {
                 "schema": {
@@ -3420,6 +3420,22 @@
             "type": "integer",
             "format": "int64",
             "description": "保存済み件数"
+          },
+          "date_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "対象期間の開始日（残高は基準日、配当金は入金日、売却明細は約定日）"
+          },
+          "date_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "対象期間の終了日（対象日がないときは開始日とともに省略）"
           },
           "kind": {
             "type": "string",

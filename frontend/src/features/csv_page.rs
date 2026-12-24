@@ -215,6 +215,8 @@ mod tests {
                 kind: "dividend".to_string(),
                 label: "取引明細(配当金)".to_string(),
                 count: 77,
+                date_from: None,
+                date_to: None,
                 latest_imported_at: Some("2026-10-25T12:39:00Z".to_string()),
             }],
         };
@@ -246,6 +248,8 @@ mod tests {
                 kind: "dividend".to_string(),
                 label: "取引明細(配当金)".to_string(),
                 count: 40,
+                date_from: None,
+                date_to: None,
                 latest_imported_at: Some("2026-10-25T12:00:00Z".to_string()),
             }],
         };
@@ -283,6 +287,8 @@ mod tests {
                     kind: kind.key().to_string(),
                     label: kind.page_label().to_string(),
                     count: 40,
+                    date_from: None,
+                    date_to: None,
                     latest_imported_at: None,
                 }],
             };
