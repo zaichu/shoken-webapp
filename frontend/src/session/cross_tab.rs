@@ -62,11 +62,7 @@ fn on_login(session: SessionStore, user_id: &str) {
     {
         return;
     }
-    session.loaded.set(false);
-    session.mark_unauthenticated();
-    leptos::task::spawn_local(async move {
-        session.refresh(false).await;
-    });
+    session.reload();
 }
 
 thread_local! {

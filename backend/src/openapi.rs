@@ -1,5 +1,7 @@
-use utoipa::OpenApi;
+use utoipa::openapi::path::{ParameterBuilder, ParameterIn};
 use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::openapi::{Content, Ref, RefOr, Required, ResponseBuilder};
+use utoipa::{OpenApi, PartialSchema};
 
 use crate::{
     errors::{ErrorDetails, ErrorResponse},
@@ -131,6 +133,49 @@ impl utoipa::Modify for SecurityAddon {
                 "cookieAuth",
                 SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new("__Host-session_token"))),
             );
+            let header = ParameterBuilder::new()
+                .name(shared::common::EXPECTED_USER_HEADER)
+                .parameter_in(ParameterIn::Header)
+                .required(Required::False)
+                .description(Some("操作開始時の利用者 ID"))
+                .schema(Some(shared::value::UserId::schema()))
+                .build();
+            components
+                .parameters
+                .insert("ExpectedUserId".into(), header.into());
+        }
+        let mismatch = ResponseBuilder::new()
+            .description("操作開始時の利用者と認証済みの利用者が一致しません")
+            .content(
+                "application/json",
+                Content::new(Some(Ref::from_schema_name("ErrorResponse"))),
+            )
+            .build();
+        for (path, item) in &mut openapi.paths.paths {
+            if path == "/api/v1/session" {
+                continue;
+            }
+            for operation in [
+                &mut item.get,
+                &mut item.post,
+                &mut item.put,
+                &mut item.delete,
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|op| op.security.is_some())
+            {
+                operation
+                    .parameters
+                    .get_or_insert_default()
+                    .push(RefOr::Ref(Ref::new(
+                        "#/components/parameters/ExpectedUserId",
+                    )));
+                operation
+                    .responses
+                    .responses
+                    .insert("412".into(), mismatch.clone().into());
+            }
         }
     }
 }
@@ -161,6 +206,21 @@ mod tests {
         assert_eq!(account["in"], "query");
         assert_eq!(account["required"], false);
         assert_eq!(account["schema"]["type"], "string");
+    }
+
+    #[test]
+    fn protected_operations_document_the_optional_user_header() {
+        let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let delete = &doc["paths"]["/api/v1/asset-balances"]["delete"];
+        let param = &delete["parameters"][0];
+        let header = param["$ref"].as_str().map_or(param, |reference| {
+            doc.pointer(reference.trim_start_matches('#')).unwrap()
+        });
+        assert_eq!(header["name"], "x-expected-user-id");
+        assert_eq!(header["in"], "header");
+        assert_eq!(header["required"], false);
+        assert!(delete["responses"]["412"].is_object());
+        assert!(doc["paths"]["/api/v1/session"]["get"]["responses"]["412"].is_null());
     }
 
     #[test]

@@ -11,6 +11,7 @@ pub fn build_cors_layer(cors_origins: &[String], allow_preview_origins: bool) ->
         axum::http::header::ACCEPT,
         axum::http::header::ORIGIN,
         axum::http::header::AUTHORIZATION,
+        axum::http::HeaderName::from_static(shared::common::EXPECTED_USER_HEADER),
     ];
 
     let allowed_methods = vec![
@@ -183,6 +184,31 @@ mod tests {
                 "unexpected classification: {origin}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn preflight_allows_expected_user_id() {
+        let origin = "https://frontend.example.com";
+        let response = self::build_test_app(&[origin.to_string()], false)
+            .oneshot(
+                Request::builder()
+                    .method(Method::OPTIONS)
+                    .uri("/health")
+                    .header("origin", origin)
+                    .header("access-control-request-method", "DELETE")
+                    .header("access-control-request-headers", "x-expected-user-id")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert!(
+            response.headers()["access-control-allow-headers"]
+                .to_str()
+                .unwrap()
+                .split(',')
+                .any(|value| value.trim() == "x-expected-user-id")
+        );
     }
 
     #[tokio::test]

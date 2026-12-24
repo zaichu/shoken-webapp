@@ -1,7 +1,7 @@
 pub mod oauth;
 
 use crate::errors::{ApiError, ErrorResponse};
-use crate::extractors::auth::AuthenticatedUser;
+use crate::extractors::auth::{self, AuthenticatedUser};
 use crate::handlers::v1::auth::oauth as auth_oauth;
 use crate::models::common::MessageResponse;
 use crate::models::user::UserResponse;
@@ -9,7 +9,7 @@ use crate::services::auth as auth_service;
 use crate::state::AppState;
 use axum::{
     extract::State,
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Json},
 };
 use axum_extra::extract::{CookieJar, cookie::Cookie};
@@ -153,6 +153,7 @@ pub async fn delete_session(State(state): State<AppState>, jar: CookieJar) -> im
 )]
 pub async fn delete_account(
     State(state): State<AppState>,
+    headers: HeaderMap,
     jar: CookieJar,
 ) -> Result<impl IntoResponse, ApiError> {
     let session_id = crate::handlers::v1::auth::oauth::get_session_id_from_jar(&jar)?;
@@ -174,6 +175,7 @@ pub async fn delete_account(
         .await?
         .ok_or(ApiError::Unauthorized("セッションが無効または期限切れです"))?;
 
+    auth::check_expected_user(&headers, user_id)?;
     auth_service::delete_account(&state.pool, user_id).await?;
 
     let is_secure = state.config.secure_cookie;
@@ -520,7 +522,8 @@ mod tests {
         // 有効な確認はガードを通過し、後段のDB処理へ進む(閉じたpoolのため即座に失敗する)
         let state = make_test_state();
         state.pool.close().await;
-        let err = delete_account(State(state), jar_with(&value))
+        let delete = |state, jar| self::delete_account(State(state), HeaderMap::new(), jar);
+        let err = delete(state, jar_with(&value))
             .await
             .err()
             .expect("閉じたpoolのため削除は失敗する");
@@ -544,7 +547,7 @@ mod tests {
             ("期限切れ", expired),
             ("別セッション", other_session),
         ] {
-            let err = delete_account(State(make_test_state()), jar_with(&cookie_value))
+            let err = delete(self::make_test_state(), jar_with(&cookie_value))
                 .await
                 .err()
                 .expect("無効な確認は拒否されること");
@@ -558,7 +561,7 @@ mod tests {
             auth_service::SESSION_COOKIE_NAME,
             session_id.to_string(),
         ));
-        let err = delete_account(State(make_test_state()), jar_no_confirmation)
+        let err = delete(self::make_test_state(), jar_no_confirmation)
             .await
             .err()
             .expect("確認 Cookie なしは拒否されること");

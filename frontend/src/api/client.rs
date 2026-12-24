@@ -1,4 +1,4 @@
-use crate::ui::labels;
+use crate::{session, ui::labels};
 use gloo_timers::future::TimeoutFuture;
 use serde::{Serialize, de::DeserializeOwned};
 use std::cell::Cell;
@@ -131,6 +131,7 @@ enum RequestBody {
 #[derive(Clone, Debug)]
 pub struct ApiClient {
     base_url: String,
+    expected_user_id: Option<String>,
     timeout_ms: u64,
     max_retries: u32,
     retry_delay_ms: u64,
@@ -138,7 +139,7 @@ pub struct ApiClient {
 }
 
 impl ApiClient {
-    pub const fn new(
+    pub fn new(
         base_url: String,
         timeout_ms: u64,
         max_retries: u32,
@@ -147,6 +148,7 @@ impl ApiClient {
     ) -> Self {
         Self {
             base_url,
+            expected_user_id: session::current_user_id(),
             timeout_ms,
             max_retries,
             retry_delay_ms,
@@ -246,6 +248,17 @@ impl ApiClient {
         query: &[(&str, &str)],
         body: &RequestBody,
     ) -> Result<String, ApiError> {
+        let expected = match path {
+            "/api/v1/session"
+            | "/api/v1/stocks"
+            | "/api/v1/stocks/search"
+            | "/api/v1/notification-logout" => None,
+            _ => Some(
+                self.expected_user_id
+                    .as_deref()
+                    .ok_or(ApiError::Cancelled)?,
+            ),
+        };
         let controller = web_sys::AbortController::new().map_err(|_| ApiError::Network)?;
         let signal = controller.signal();
         let timed_out = Rc::new(Cell::new(false));
@@ -259,10 +272,13 @@ impl ApiClient {
 
         let url = self.url(path, query);
         let parsed_method: http::Method = method.parse().map_err(|_| ApiError::Network)?;
-        let builder = gloo_net::http::RequestBuilder::new(&url)
+        let mut builder = gloo_net::http::RequestBuilder::new(&url)
             .method(parsed_method)
             .credentials(web_sys::RequestCredentials::Include)
             .abort_signal(Some(signal.as_ref()));
+        if let Some(id) = expected {
+            builder = builder.header(shared::common::EXPECTED_USER_HEADER, id);
+        }
         let request = match body {
             RequestBody::None => builder.build().map_err(|_| ApiError::Network)?,
             RequestBody::Json(json) => builder
@@ -280,6 +296,11 @@ impl ApiClient {
         })?;
         if !response.ok() {
             let status = response.status();
+            if status == http::StatusCode::PRECONDITION_FAILED.as_u16()
+                && let Some(id) = expected
+            {
+                session::on_user_mismatch(id);
+            }
             let server_message = response
                 .text()
                 .await

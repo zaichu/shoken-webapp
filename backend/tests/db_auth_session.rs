@@ -20,6 +20,62 @@ use common::*;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn expected_user_protects_balances_when_the_cookie_changes() {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, owner, token) = common::csv_test_app(&pool).await;
+    let other = common::create_test_user(&pool).await;
+    let imported = common::post_csv(
+        &app,
+        token,
+        "/api/v1/asset-balance-imports",
+        &common::make_asset_balance_csv(),
+    )
+    .await;
+    assert!(imported.status().is_success());
+    let rows = common::asset_balance_rows(&pool, owner).await;
+    assert_eq!(rows.len(), 1);
+
+    let request = |method| {
+        Request::builder()
+            .method(method)
+            .uri("/api/v1/asset-balances")
+            .header("cookie", format!("__Host-session_token={token}"))
+    };
+    for method in [Method::DELETE, Method::GET] {
+        let response = app
+            .clone()
+            .oneshot(
+                request(method)
+                    .header("x-expected-user-id", other.to_string())
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::PRECONDITION_FAILED);
+    }
+    assert_eq!(common::asset_balance_rows(&pool, owner).await, rows);
+    let legacy = app
+        .clone()
+        .oneshot(request(Method::GET).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(legacy.status(), StatusCode::OK);
+    let matched = app
+        .oneshot(
+            request(Method::DELETE)
+                .header("x-expected-user-id", owner.to_string())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(matched.status(), StatusCode::OK);
+    assert_eq!(common::asset_balance_rows(&pool, owner).await.len(), 0);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn devices_are_ordered_by_latest_session_use_even_without_login_history() {
     use backend::services::login_event;
     use time::{Duration, OffsetDateTime};
@@ -573,21 +629,31 @@ async fn account_delete_confirmation_http_lifecycle() {
         .map(|(_, v)| v.to_string())
         .expect("Cookie 値を取り出せること");
 
-    let response = app
+    let delete = || {
+        Request::builder()
+            .method(Method::DELETE)
+            .uri("/api/v1/account")
+            .header(
+                "cookie",
+                format!(
+                    "__Host-session_token={session_token}; account_delete_confirmation={confirmation}"
+                ),
+            )
+    };
+    let mismatch = app
         .clone()
         .oneshot(
-            Request::builder()
-                .method(Method::DELETE)
-                .uri("/api/v1/account")
-                .header(
-                    "cookie",
-                    format!(
-                        "__Host-session_token={session_token}; account_delete_confirmation={confirmation}"
-                    ),
-                )
+            delete()
+                .header("x-expected-user-id", Uuid::new_v4().to_string())
                 .body(Body::empty())
                 .unwrap(),
         )
+        .await
+        .unwrap();
+    assert_eq!(mismatch.status(), StatusCode::PRECONDITION_FAILED);
+    let response = app
+        .clone()
+        .oneshot(delete().body(Body::empty()).unwrap())
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);

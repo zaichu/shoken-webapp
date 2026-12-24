@@ -588,7 +588,9 @@ pub async fn csv_test_app(pool: &Db) -> (axum::Router, UserId, SessionToken) {
         jquants_client: None,
     };
     (
-        backend::handlers::v1::csv_upload_routes().with_state(state),
+        backend::handlers::v1::csv_upload_routes()
+            .merge(backend::handlers::v1::data_routes())
+            .with_state(state),
         user_id,
         session,
     )
