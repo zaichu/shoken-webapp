@@ -154,6 +154,11 @@
     text-align: inherit;
   }
 
+  /* 左そろえの列は矢印を文字の後ろに置き、見出しと値の左端をそろえる */
+  .col-text > .asset-th-sort {
+    @apply inline-flex flex-row-reverse items-center align-middle;
+  }
+
   .asset-th-sort[aria-pressed="true"] {
     @apply font-bold text-text-deep;
   }

@@ -266,6 +266,13 @@ pub enum ReceiptSortOrder {
 }
 
 impl ReceiptSortOrder {
+    pub(crate) const fn reversed(self) -> Self {
+        match self {
+            Self::Newest => Self::Oldest,
+            Self::Oldest => Self::Newest,
+        }
+    }
+
     pub(crate) const fn value(self) -> &'static str {
         match self {
             Self::Newest => "newest",

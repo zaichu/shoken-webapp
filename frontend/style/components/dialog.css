@@ -43,7 +43,7 @@
 
   /* 全幅の帯では5択を等分に分ける */
   .condition-segment > .segment-option {
-    @apply flex-1;
+    @apply flex-1 whitespace-nowrap max-sm:px-1;
   }
 
   .condition-option-list {
