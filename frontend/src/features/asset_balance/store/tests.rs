@@ -143,14 +143,20 @@ fn fund_refresh_failure_keeps_the_loaded_balance() {
             }),
         )));
         let ops = RwSignal::new(DataOps::default());
-        super::set_slot_error(funds, generation, "取得失敗".to_string(), ops);
+        super::set_slot_error(
+            funds,
+            generation,
+            "取得失敗".to_string(),
+            ops,
+            BalanceKind::Fund,
+        );
         let slot = funds.get_untracked();
         assert!(super::list_error(generation, &slot).is_none());
         assert_eq!(
             super::resolve_fund_balance(generation, &slot).unwrap().rows,
             [row]
         );
-        assert!(ops.with_untracked(|ops| ops.refresh_error.is_some()));
+        assert!(ops.with_untracked(|ops| ops.refresh_error().is_some()));
     });
 }
 
@@ -158,8 +164,12 @@ fn fund_refresh_failure_keeps_the_loaded_balance() {
 fn list_error_keeps_cached_rows_and_reports_refresh_error() {
     let owner = Owner::new();
     owner.with(|| {
-        let generation = Generation::new(1);
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(Some((
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let holdings = Holdings::default();
+        let balances = holdings.balances;
+        let data_ops = holdings.data_ops;
+        balances.set(Some((
             generation,
             Ok(LoadedAssetBalances {
                 rows: vec![balance_row(9904)],
@@ -168,17 +178,16 @@ fn list_error_keeps_cached_rows_and_reports_refresh_error() {
                 truncated: false,
             }),
         )));
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
 
-        apply_list_error(
+        holdings.finish(
+            session,
             generation,
+            BalanceKind::Stock,
             rev,
-            "サーバーエラーが発生しました".to_string(),
             balances,
-            data_ops,
+            Err(ApiError::http(500)),
         );
 
         let loaded = balances
@@ -191,8 +200,8 @@ fn list_error_keeps_cached_rows_and_reports_refresh_error() {
             "再取得失敗でも表示中の一覧を消さない"
         );
         assert_eq!(
-            data_ops.with_untracked(|ops| ops.refresh_error.clone()),
-            Some("サーバーエラーが発生しました".to_string())
+            data_ops.with_untracked(DataOps::refresh_error),
+            Some(ApiError::http(500).message())
         );
     });
 }
@@ -201,26 +210,28 @@ fn list_error_keeps_cached_rows_and_reports_refresh_error() {
 fn list_error_without_cache_sets_error_slot() {
     let owner = Owner::new();
     owner.with(|| {
-        let generation = Generation::new(1);
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let holdings = Holdings::default();
+        let balances = holdings.balances;
+        let data_ops = holdings.data_ops;
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let rev = data_ops.with_untracked(|ops| ops.list_rev);
-        data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
 
-        apply_list_error(
+        holdings.finish(
+            session,
             generation,
+            BalanceKind::Stock,
             rev,
-            "認証が必要です".to_string(),
             balances,
-            data_ops,
+            Err(ApiError::http(401)),
         );
 
         assert!(matches!(
             balances.get_untracked(),
             Some((cached, Err(_))) if cached == generation
         ));
-        assert!(data_ops.with_untracked(|ops| ops.refresh_error.is_none()));
+        assert!(data_ops.with_untracked(|ops| ops.refresh_error().is_none()));
     });
 }
 
@@ -228,23 +239,26 @@ fn list_error_without_cache_sets_error_slot() {
 fn list_error_from_stale_fetch_is_dropped() {
     let owner = Owner::new();
     owner.with(|| {
-        let generation = Generation::new(1);
-        let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-        let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let holdings = Holdings::default();
+        let balances = holdings.balances;
+        let data_ops = holdings.data_ops;
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
         let stale_rev = data_ops.with_untracked(|ops| ops.list_rev);
         data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
 
-        apply_list_error(
+        holdings.finish(
+            session,
             generation,
+            BalanceKind::Stock,
             stale_rev,
-            "サーバーエラーが発生しました".to_string(),
             balances,
-            data_ops,
+            Err(ApiError::http(500)),
         );
 
         assert!(balances.get_untracked().is_none());
-        assert!(data_ops.with_untracked(|ops| ops.refresh_error.is_none()));
+        assert!(data_ops.with_untracked(|ops| ops.refresh_error().is_none()));
     });
 }
 
@@ -337,13 +351,13 @@ fn data_ops_reset_clears_inflight_and_error() {
         fund_list_rev: 0,
         poll_rev: 3,
         inflight: std::collections::HashSet::from([(BalanceKind::Stock, 2)]),
-        refresh_error: Some("x".to_string()),
+        refresh_errors: HashMap::from([(BalanceKind::Stock, "x".to_string())]),
         dividend_failed: true,
     };
     ops.reset();
     assert_eq!(ops.list_rev, 3);
     assert_eq!(ops.poll_rev, 4);
     assert!(ops.inflight.is_empty());
-    assert!(ops.refresh_error.is_none());
+    assert!(ops.refresh_error().is_none());
     assert!(!ops.dividend_failed);
 }

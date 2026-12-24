@@ -30,17 +30,15 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
         >
             <div class="flex flex-1 flex-col">
                 {move || {
-                    state
-                        .data_ops
-                        .with(|ops| ops.refresh_error.clone())
+                    state.refresh_error()
                         .map(|message| {
                             view! { <AssetPageError message=message /> }
                         })
                 }}
                 {move || {
                     let generation = session.generation.get();
-                    let list_error = state.funds.with(|slot| store::list_error(generation, slot));
-                    let view = state
+                    let list_error = state.holdings.funds.with(|slot| store::list_error(generation, slot));
+                    let view = state.holdings
                         .funds
                         .with(|slot| store::resolve_fund_balance(generation, slot));
                     if let Some(message) = list_error {

@@ -13,7 +13,7 @@ use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::prelude::ToPrimitive;
 use shared::value::RecordId;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
 #[derive(Clone, Debug)]
@@ -95,48 +95,9 @@ async fn fetch_loaded<E: ListEndpoint>() -> Result<LoadedRows<E::Row, E::Summary
     })
 }
 
-pub(crate) async fn fetch_fund_balances() -> Result<LoadedFundBalances, ApiError> {
-    fetch_loaded::<FundBalance>().await
-}
-
 pub(crate) type FundSlot = Option<(Generation, Result<LoadedFundBalances, String>)>;
 
 pub(crate) type LoadedSlotValue<T, S> = Option<(Generation, Result<LoadedRows<T, S>, String>)>;
-
-// ファンドは株価・配当の外部取得がなく、一覧取得だけで表示まで完結する
-pub(crate) fn load_fund_balances(
-    session: SessionStore,
-    generation: Generation,
-    funds: RwSignal<FundSlot>,
-    data_ops: RwSignal<DataOps>,
-) {
-    data_ops.update(|ops| ops.begin_fetch(BalanceKind::Fund));
-    let rev = data_ops.with_untracked(|ops| ops.fund_list_rev);
-    leptos::task::spawn_local(async move {
-        match fetch_fund_balances().await {
-            Err(error) => {
-                data_ops.update(|ops| ops.end_fetch(BalanceKind::Fund, rev));
-                if session.is_current(generation)
-                    && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
-                {
-                    set_slot_error(funds, generation, error.message(), data_ops);
-                }
-            }
-            Ok(loaded) => {
-                data_ops.update(|ops| ops.end_fetch(BalanceKind::Fund, rev));
-                if session.is_current(generation)
-                    && data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Fund, rev))
-                {
-                    funds.set(Some((generation, Ok(loaded))));
-                }
-            }
-        }
-    });
-}
-
-pub(crate) async fn fetch_asset_balances() -> Result<LoadedAssetBalances, ApiError> {
-    fetch_loaded::<AssetBalance>().await
-}
 
 pub(crate) fn truncated_list_warning() -> String {
     labels::asset_truncated_warning(&format::format_number_value(
@@ -244,11 +205,18 @@ pub(crate) struct DataOps {
     pub(crate) poll_rev: u64,
     // 完了時に世代をまたいで減算されないよう、取得中の rev をそのまま持つ
     pub(crate) inflight: HashSet<(BalanceKind, u64)>,
-    pub(crate) refresh_error: Option<String>,
+    pub(crate) refresh_errors: HashMap<BalanceKind, String>,
     pub(crate) dividend_failed: bool,
 }
 
 impl DataOps {
+    pub(crate) fn refresh_error(&self) -> Option<String> {
+        self.refresh_errors
+            .get(&BalanceKind::Stock)
+            .or_else(|| self.refresh_errors.get(&BalanceKind::Fund))
+            .cloned()
+    }
+
     pub(crate) fn begin_fetch(&mut self, kind: BalanceKind) {
         let rev = match kind {
             BalanceKind::Stock => &mut self.list_rev,
@@ -256,18 +224,22 @@ impl DataOps {
         };
         *rev += 1;
         self.inflight.insert((kind, *rev));
-        self.refresh_error = None;
+        self.refresh_errors.remove(&kind);
     }
 
     pub(crate) fn end_fetch(&mut self, kind: BalanceKind, rev: u64) {
         self.inflight.remove(&(kind, rev));
     }
 
-    pub(crate) const fn is_current(&self, kind: BalanceKind, rev: u64) -> bool {
+    const fn revision(&self, kind: BalanceKind) -> u64 {
         match kind {
-            BalanceKind::Stock => self.list_rev == rev,
-            BalanceKind::Fund => self.fund_list_rev == rev,
+            BalanceKind::Stock => self.list_rev,
+            BalanceKind::Fund => self.fund_list_rev,
         }
+    }
+
+    pub(crate) const fn is_current(&self, kind: BalanceKind, rev: u64) -> bool {
+        self.revision(kind) == rev
     }
 
     pub(crate) const fn next_poll_rev(&mut self) {
@@ -280,9 +252,7 @@ impl DataOps {
 
     /// 結果が一覧に反映される取得が飛んでいるか。削除などで無効になった取得は数えない
     pub(crate) fn is_fetching(&self, kind: BalanceKind) -> bool {
-        self.inflight
-            .iter()
-            .any(|(fetching, rev)| *fetching == kind && self.is_current(kind, *rev))
+        self.inflight.contains(&(kind, self.revision(kind)))
     }
 
     #[cfg(test)]
@@ -299,7 +269,7 @@ impl DataOps {
     pub(crate) fn reset(&mut self) {
         self.invalidate();
         self.inflight.clear();
-        self.refresh_error = None;
+        self.refresh_errors.clear();
         self.dividend_failed = false;
     }
 }
@@ -319,55 +289,175 @@ pub(crate) fn has_current_balances(slot: &BalanceSlot, generation: Generation) -
     matches!(slot, Some((cached, _)) if *cached == generation)
 }
 
-pub(crate) fn load_asset_balances(
-    session: SessionStore,
-    generation: Generation,
-    balances: RwSignal<BalanceSlot>,
-    dividends: RwSignal<DividendMaps>,
-    data_ops: RwSignal<DataOps>,
-) {
-    data_ops.update(|ops| ops.begin_fetch(BalanceKind::Stock));
-    let rev = data_ops.with_untracked(|ops| ops.list_rev);
-    leptos::task::spawn_local(async move {
-        match fetch_asset_balances().await {
-            Err(error) => {
-                data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
-                if session.is_current(generation) {
-                    apply_list_error(generation, rev, error.message(), balances, data_ops);
-                }
-            }
-            Ok(loaded) => {
-                data_ops.update(|ops| ops.end_fetch(BalanceKind::Stock, rev));
-                if !session.is_current(generation)
-                    || !data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev))
-                {
-                    return;
-                }
-                // ポーリング結果はマップ全体を置き換えるため、保存済み銘柄で取り直す
-                let poll_codes =
-                    self::apply_loaded_asset_balances(generation, loaded, balances, dividends);
-                data_ops.update(DataOps::next_poll_rev);
-                let poll_rev = data_ops.with_untracked(|ops| ops.poll_rev);
-                leptos::task::spawn_local(poll_dividend_maps(
-                    session, generation, poll_codes, balances, dividends, data_ops, poll_rev,
-                ));
-            }
-        }
-    });
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BalancePage {
+    Home,
+    Assets,
 }
 
-pub(crate) fn apply_list_error(
-    generation: Generation,
-    rev: u64,
-    message: String,
-    balances: RwSignal<BalanceSlot>,
-    data_ops: RwSignal<DataOps>,
-) {
-    if !data_ops.with_untracked(|ops| ops.is_current(BalanceKind::Stock, rev)) {
-        return;
+#[derive(Clone, Copy)]
+pub(crate) struct Holdings {
+    pub(crate) balances: RwSignal<BalanceSlot>,
+    pub(crate) funds: RwSignal<FundSlot>,
+    pub(crate) dividends: RwSignal<DividendMaps>,
+    pub(crate) data_ops: RwSignal<DataOps>,
+    page: StoredValue<BalancePage>,
+}
+
+impl Default for Holdings {
+    fn default() -> Self {
+        Self {
+            balances: RwSignal::new(None),
+            funds: RwSignal::new(None),
+            dividends: RwSignal::new(DividendMaps::default()),
+            data_ops: RwSignal::new(DataOps::default()),
+            page: StoredValue::new(BalancePage::Assets),
+        }
     }
-    // キャッシュ済みの行は残し、エラーだけを出す(キャッシュ済みデータとエラーは別々に扱う)
-    set_slot_error(balances, generation, message, data_ops);
+}
+
+impl Holdings {
+    pub(crate) fn failed(&self, generation: Generation, kind: BalanceKind) -> bool {
+        let error = match kind {
+            BalanceKind::Stock => self
+                .balances
+                .with(|slot| self::list_error(generation, slot)),
+            BalanceKind::Fund => self.funds.with(|slot| self::list_error(generation, slot)),
+        };
+        error.is_some()
+            || self
+                .data_ops
+                .with(|ops| ops.refresh_errors.contains_key(&kind))
+    }
+
+    pub(crate) fn reset(&self) {
+        self.data_ops.update(DataOps::reset);
+        self.balances.set(None);
+        self.funds.set(None);
+        self.dividends.set(DividendMaps::default());
+    }
+
+    pub(crate) fn invalidate_stocks(&self) {
+        self.data_ops.update(|ops| {
+            ops.list_rev += 1;
+            ops.refresh_errors.remove(&BalanceKind::Stock);
+            ops.next_poll_rev();
+            ops.dividend_failed = false;
+        });
+        self.balances.set(None);
+        self.dividends.set(DividendMaps::default());
+    }
+
+    pub(crate) fn invalidate_funds(&self) {
+        self.data_ops.update(|ops| {
+            ops.fund_list_rev += 1;
+            ops.refresh_errors.remove(&BalanceKind::Fund);
+        });
+        self.funds.set(None);
+    }
+
+    pub(crate) fn watch_missing(self, session: SessionStore, page: BalancePage) {
+        // 一覧取得中に画面を移った場合も、移動先の配当処理だけを動かす。
+        self.page.set_value(page);
+        Effect::new(move |_| {
+            if session.user.get().is_none() {
+                return;
+            }
+            let generation = session.generation.get();
+            if !self
+                .balances
+                .with(|slot| self::has_current_balances(slot, generation))
+            {
+                self.refresh(session, BalanceKind::Stock);
+            }
+            if !self
+                .funds
+                .with(|slot| matches!(slot, Some((cached, _)) if *cached == generation))
+            {
+                self.refresh(session, BalanceKind::Fund);
+            }
+        });
+    }
+
+    pub(crate) fn refresh(self, session: SessionStore, kind: BalanceKind) {
+        if session.user.get_untracked().is_none()
+            || self.data_ops.with_untracked(|ops| ops.is_fetching(kind))
+        {
+            return;
+        }
+        let generation = session.generation.get_untracked();
+        self.data_ops.update(|ops| ops.begin_fetch(kind));
+        let rev = self.data_ops.with_untracked(|ops| ops.revision(kind));
+        leptos::task::spawn_local(async move {
+            match kind {
+                BalanceKind::Stock => {
+                    let result = self::fetch_loaded::<AssetBalance>().await;
+                    if let Some(loaded) =
+                        self.finish(session, generation, kind, rev, self.balances, result)
+                    {
+                        let codes = self::apply_loaded_asset_balances(
+                            generation,
+                            loaded,
+                            self.balances,
+                            self.dividends,
+                        );
+                        self.data_ops.update(DataOps::next_poll_rev);
+                        if self.page.get_value() == BalancePage::Assets {
+                            let poll_rev = self.data_ops.with_untracked(|ops| ops.poll_rev);
+                            self::poll_dividend_maps(
+                                session,
+                                generation,
+                                codes,
+                                self.balances,
+                                self.dividends,
+                                self.data_ops,
+                                poll_rev,
+                            )
+                            .await;
+                        }
+                    }
+                }
+                BalanceKind::Fund => {
+                    let result = self::fetch_loaded::<FundBalance>().await;
+                    if let Some(loaded) =
+                        self.finish(session, generation, kind, rev, self.funds, result)
+                    {
+                        self.funds.set(Some((generation, Ok(loaded))));
+                    }
+                }
+            }
+        });
+    }
+
+    fn finish<T: Send + Sync + 'static, S: Send + Sync + 'static>(
+        self,
+        session: SessionStore,
+        generation: Generation,
+        kind: BalanceKind,
+        rev: u64,
+        slot: RwSignal<LoadedSlotValue<T, S>>,
+        result: Result<LoadedRows<T, S>, ApiError>,
+    ) -> Option<LoadedRows<T, S>> {
+        self.data_ops.update(|ops| ops.end_fetch(kind, rev));
+        if !session.is_current(generation)
+            || !self
+                .data_ops
+                .with_untracked(|ops| ops.is_current(kind, rev))
+        {
+            return None;
+        }
+        match result {
+            Ok(loaded) => Some(loaded),
+            Err(error) => {
+                if error.is_unauthorized() && self.page.get_value() == BalancePage::Home {
+                    session.mark_unauthenticated();
+                } else {
+                    self::set_slot_error(slot, generation, error.message(), self.data_ops, kind);
+                }
+                None
+            }
+        }
+    }
 }
 
 fn set_slot_error<T, S>(
@@ -375,6 +465,7 @@ fn set_slot_error<T, S>(
     generation: Generation,
     message: String,
     data_ops: RwSignal<DataOps>,
+    kind: BalanceKind,
 ) where
     T: Send + Sync + 'static,
     S: Send + Sync + 'static,
@@ -382,7 +473,9 @@ fn set_slot_error<T, S>(
     let has_cached =
         slot.with_untracked(|slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation));
     if has_cached {
-        data_ops.update(|ops| ops.refresh_error = Some(message));
+        data_ops.update(|ops| {
+            ops.refresh_errors.insert(kind, message);
+        });
     } else {
         slot.set(Some((generation, Err(message))));
     }

@@ -106,7 +106,7 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
 pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
-    let dividends = state.dividends;
+    let dividends = state.holdings.dividends;
     state.refresh_stocks(session);
     state.refresh_funds(session);
     let reload = move || {
@@ -117,21 +117,19 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
         <PageFrame title=labels::COMPOSITION back_href="/assetbalance" back_label=labels::ASSET_BALANCE_BACK>
             <div class="flex flex-1 flex-col">
                 {move || {
-                    state
-                        .data_ops
-                        .with(|ops| ops.refresh_error.clone())
+                    state.refresh_error()
                         .map(|message| {
                             view! { <AssetPageError message=message /> }
                         })
                 }}
                 {move || {
                     let generation = session.generation.get();
-                    let list_error = state.balances.with(|slot| store::list_error(generation, slot));
-                    let fund_error = state.funds.with(|slot| store::list_error(generation, slot));
-                    let view = state
+                    let list_error = state.holdings.balances.with(|slot| store::list_error(generation, slot));
+                    let fund_error = state.holdings.funds.with(|slot| store::list_error(generation, slot));
+                    let view = state.holdings
                         .balances
                         .with(|slot| store::resolve_asset_balance(generation, slot));
-                    let fund_resolved = state
+                    let fund_resolved = state.holdings
                         .funds
                         .with(|slot| store::resolve_fund_balance(generation, slot));
                     if let Some(message) = list_error.or(fund_error) {

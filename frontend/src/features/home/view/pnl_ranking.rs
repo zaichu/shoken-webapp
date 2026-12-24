@@ -1,5 +1,5 @@
 use super::super::model;
-use super::super::store::{self, Fetched, HomeOverviewData};
+use super::super::store::{Fetched, HomeOverviewData};
 use super::{funds_of, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
@@ -15,8 +15,8 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
     let card = move || {
         let generation = session.generation.get();
-        let assets = store::current_summary(data.assets, generation);
-        let funds = store::current_summary(data.funds, generation);
+        let assets = data.assets(generation);
+        let funds = data.funds(generation);
         (assets, funds)
     };
     view! {

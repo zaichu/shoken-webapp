@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { mockCsvKindStats, savedCount } from '../support/csv-page';
-import { expect, test, json, mockSession, paginated } from '../support/test';
+import { expect, test, json, MOCK_USER, mockSession, paginated } from '../support/test';
 
 const STOCK = {
   date: '2026-01-01',
@@ -138,6 +138,93 @@ test('ホームを直接開くと一覧の取得は1回ずつ', async ({ page })
   await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
   await page.waitForLoadState('networkidle');
   expect(counts).toEqual({ stock: 1, fund: 1 });
+});
+
+test('ホームと資産管理を往復すると一覧を各1回更新し、投信の更新失敗時は前の残高を残す', async ({ page }) => {
+  const { counts, failing, reset } = await setup(page);
+  const band = page.getByTestId('home-overview');
+  await page.goto('/');
+  await expect(band).toContainText('370,000');
+  reset();
+  await openLink(page, '/assetbalance');
+  await expect(page.getByTestId('asset-merged-table')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(counts).toEqual({ stock: 1, fund: 1 });
+
+  reset();
+  failing.fund = true;
+  await openLink(page, '/');
+  await expect(page.getByRole('status').filter({ hasText: '投資信託' })).toBeVisible();
+  await expect(band).toContainText('370,000');
+  expect(counts).toEqual({ stock: 1, fund: 1 });
+});
+
+test('別の利用者で再ログインした後は前の利用者の遅い株式応答を捨てる', async ({ page }) => {
+  const { counts, hold } = await setup(page);
+  const release = hold('stock');
+  await page.goto('/');
+  await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
+
+  const other = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003' };
+  await mockSession(page, other);
+  await page.route('**/api/v1/asset-balances**', (route) =>
+    route.fulfill(json(paginated([{ ...HOLDING, shares: 200 }]))),
+  );
+  await page.evaluate((id) => {
+    const channel = new BroadcastChannel('shoken_session');
+    channel.postMessage(`login:${id}`);
+    channel.close();
+  }, other.id);
+  const band = page.getByTestId('home-overview');
+  await expect(band).toContainText('630,000');
+  const late = page.waitForResponse(/\/asset-balances/);
+  release();
+  await (await late).finished();
+  await page.waitForLoadState('networkidle');
+  await expect(band).toContainText('630,000');
+});
+
+for (const [from, to] of [['/', '/assetbalance'], ['/assetbalance', '/']] as const) {
+  test(`${from} で取得中の株式と投信は ${to} でも同じ応答を使う`, async ({ page }) => {
+    const { counts, hold } = await setup(page);
+    const stocks = hold('stock');
+    const funds = hold('fund');
+    await page.goto(from);
+    await expect.poll(() => counts).toEqual({ stock: 1, fund: 1 });
+    await openLink(page, to);
+    await expect(page.getByTestId(to === '/' ? 'home-overview' : 'assetbalance-workspace')).toBeVisible();
+    stocks();
+    funds();
+    if (to === '/') {
+      await expect(page.getByTestId('home-overview')).toContainText('370,000');
+    } else {
+      await expect(page.getByTestId('asset-merged-table')).toBeVisible();
+    }
+    await page.waitForLoadState('networkidle');
+    expect(counts).toEqual({ stock: 1, fund: 1 });
+  });
+}
+
+test('ホームに戻ると資産管理で更新した株価を使い、再取得後は最新の株価に切り替わる', async ({ page }) => {
+  await setup(page);
+  const band = page.getByTestId('home-overview');
+  await page.goto('/');
+  await expect(band).toContainText('370,000');
+
+  const stocks = (price: number) => json(paginated([{ ...HOLDING, current_price: price }]));
+  await page.route('**/api/v1/asset-balances**', (route) => route.fulfill(stocks(2700)));
+  await openLink(page, '/assetbalance');
+  await expect(page.getByTestId('asset-merged-table')).toContainText('270,000');
+
+  const refresh = Promise.withResolvers<void>();
+  await page.route('**/api/v1/asset-balances**', async (route) => {
+    await refresh.promise;
+    await route.fulfill(stocks(2800));
+  });
+  await openLink(page, '/');
+  await expect(band).toContainText('380,000');
+  refresh.resolve();
+  await expect(band).toContainText('390,000');
 });
 
 test('CSV管理を直接開くと一覧を取得せずに統計を表示する', async ({ page }) => {

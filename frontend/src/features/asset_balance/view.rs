@@ -31,7 +31,7 @@ use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::{
-    BalanceKind, BalanceSlot, DataOps, FundSlot, LoadedSlotValue,
+    BalanceKind, BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
 };
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
@@ -71,9 +71,13 @@ impl KindContent {
         let generation = self.session.generation.get();
         let state = self.state;
         let list_error = state
+            .holdings
             .balances
             .with(|slot| store::list_error(generation, slot));
-        let fund_error = state.funds.with(|slot| store::list_error(generation, slot));
+        let fund_error = state
+            .holdings
+            .funds
+            .with(|slot| store::list_error(generation, slot));
         if let Some(message) = list_error.or(fund_error) {
             let session = self.session;
             let reload = move || {
@@ -83,9 +87,11 @@ impl KindContent {
             return view! { <ListLoadError message=message on_retry=reload /> }.into_any();
         }
         let resolved = state
+            .holdings
             .balances
             .with(|slot| store::resolve_asset_balance(generation, slot));
         let resolved_fund = state
+            .holdings
             .funds
             .with(|slot| store::resolve_fund_balance(generation, slot));
         let index = AssetKind::ALL
@@ -110,7 +116,7 @@ impl KindContent {
                     fund_sort_key=state.fund_sort_key
                     fund_sort_order=state.fund_sort_order
                     kind=self.kinds[index]
-                    dividends=state.dividends
+                    dividends=state.holdings.dividends
                 />
             }
             .into_any(),
@@ -120,9 +126,7 @@ impl KindContent {
 
 #[derive(Clone, Copy)]
 pub(crate) struct AssetBalanceState {
-    balances: RwSignal<BalanceSlot>,
-    funds: RwSignal<FundSlot>,
-    dividends: RwSignal<DividendMaps>,
+    holdings: Holdings,
     search: RwSignal<AssetSearch>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
@@ -131,83 +135,32 @@ pub(crate) struct AssetBalanceState {
     fund_sort_key: RwSignal<FundSortKey>,
     fund_sort_order: RwSignal<SortOrder>,
     pub(crate) kind: RwSignal<AssetKind>,
-    data_ops: RwSignal<DataOps>,
     skip_next_stock_refresh: StoredValue<bool>,
 }
 
 impl AssetBalanceState {
     pub(crate) const fn balances(&self) -> RwSignal<BalanceSlot> {
-        self.balances
+        self.holdings.balances
     }
 
     pub(crate) const fn dividends(&self) -> RwSignal<DividendMaps> {
-        self.dividends
+        self.holdings.dividends
     }
 
-    pub(crate) const fn data_ops(&self) -> RwSignal<DataOps> {
-        self.data_ops
+    pub(crate) fn refresh_error(&self) -> Option<String> {
+        self.holdings.data_ops.with(DataOps::refresh_error)
     }
 
-    pub(crate) fn invalidate_stocks(&self) {
-        self.data_ops.update(|ops| {
-            ops.list_rev += 1;
-            ops.next_poll_rev();
-            ops.dividend_failed = false;
-        });
-        self.balances.set(None);
-        self.dividends.set(DividendMaps::default());
-    }
-
-    pub(crate) fn invalidate_funds(&self) {
-        self.data_ops.update(|ops| ops.fund_list_rev += 1);
-        self.funds.set(None);
-    }
-
-    /// 国内株式の一覧を読み込む。取り直している間も、今の一覧は表示したままにする
-    pub(crate) fn load_stocks(&self, session: SessionStore) {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        store::load_asset_balances(
-            session,
-            session.generation.get_untracked(),
-            self.balances,
-            self.dividends,
-            self.data_ops,
-        );
-    }
-
-    /// 投資信託の一覧を読み込む。取り直している間も、今の一覧は表示したままにする
-    pub(crate) fn load_funds(&self, session: SessionStore) {
-        if session.user.get_untracked().is_none() {
-            return;
-        }
-        store::load_fund_balances(
-            session,
-            session.generation.get_untracked(),
-            self.funds,
-            self.data_ops,
-        );
-    }
-
-    /// 画面を開いたときに国内株式の一覧を読み込む。もう取得中ならその結果を使う
     pub(crate) fn refresh_stocks(&self, session: SessionStore) {
         let skip = self.skip_next_stock_refresh.get_value();
         self.skip_next_stock_refresh.set_value(false);
-        if !skip && !self.is_fetching(BalanceKind::Stock) {
-            self.load_stocks(session);
+        if !skip {
+            self.holdings.refresh(session, BalanceKind::Stock);
         }
     }
 
-    /// 画面を開いたときに投資信託の一覧を読み込む。もう取得中ならその結果を使う
     fn refresh_funds(&self, session: SessionStore) {
-        if !self.is_fetching(BalanceKind::Fund) {
-            self.load_funds(session);
-        }
-    }
-
-    fn is_fetching(&self, kind: BalanceKind) -> bool {
-        self.data_ops.with_untracked(|ops| ops.is_fetching(kind))
+        self.holdings.refresh(session, BalanceKind::Fund);
     }
 
     /// 読み込んだばかりの一覧を持って別の画面へ置き換えるとき、次の画面で取り直さない
@@ -218,57 +171,32 @@ impl AssetBalanceState {
     /// 国内株式の一覧を空にしてから読み込む
     pub(crate) fn reload_stocks(&self, session: SessionStore) {
         if session.user.get_untracked().is_some() {
-            self.balances.set(None);
-            self.load_stocks(session);
+            self.holdings.balances.set(None);
+            self.holdings.refresh(session, BalanceKind::Stock);
         }
     }
 
     /// 投資信託の一覧を空にしてから読み込む
     fn reload_funds(&self, session: SessionStore) {
         if session.user.get_untracked().is_some() {
-            self.funds.set(None);
-            self.load_funds(session);
+            self.holdings.funds.set(None);
+            self.refresh_funds(session);
         }
     }
 }
 
 pub(crate) fn use_asset_balance_state(session: SessionStore) -> AssetBalanceState {
-    #[cfg(test)]
-    let state = self::build_asset_balance_state(session);
-    #[cfg(not(test))]
-    let state = {
-        let states = use_context::<crate::app::PageStates>().unwrap_or_default();
-        crate::app::page_state(states.asset_balance, || {
-            self::build_asset_balance_state(session)
-        })
-    };
-    // 保存中に一覧へ戻った場合も、表示中の画面だけが無効になった一覧を読み直す。
-    Effect::new(move |_| {
-        if session.user.get().is_none() {
-            return;
-        }
-        let generation = session.generation.get();
-        if !state
-            .balances
-            .with(|slot| store::has_current_balances(slot, generation))
-            && !state.is_fetching(BalanceKind::Stock)
-        {
-            state.load_stocks(session);
-        }
-        if !state
-            .funds
-            .with(|slot| matches!(slot, Some((cached, _)) if *cached == generation))
-        {
-            state.refresh_funds(session);
-        }
-    });
-    state
+    let states = use_context::<crate::app::PageStates>().unwrap_or_default();
+    let holdings = crate::app::page_state(states.holdings, Holdings::default);
+    holdings.watch_missing(session, BalancePage::Assets);
+    crate::app::page_state(states.asset_balance, || {
+        holdings.refresh(session, BalanceKind::Stock);
+        holdings.refresh(session, BalanceKind::Fund);
+        self::build_asset_balance_state(session, holdings)
+    })
 }
 
-fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
-    let balances: RwSignal<BalanceSlot> = RwSignal::new(None);
-    let funds: RwSignal<FundSlot> = RwSignal::new(None);
-    let dividends: RwSignal<DividendMaps> = RwSignal::new(DividendMaps::default());
+fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> AssetBalanceState {
     let search = RwSignal::new(AssetSearch::default());
     let reset_search = search;
     let sort_key = RwSignal::new(SortKey::MarketValue);
@@ -294,11 +222,8 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         fund_sort_order.set(sort.order);
     });
     let kind = RwSignal::new(AssetKind::All);
-    let data_ops: RwSignal<DataOps> = RwSignal::new(DataOps::default());
     let state = AssetBalanceState {
-        balances,
-        funds,
-        dividends,
+        holdings,
         search,
         sort_key,
         sort_order,
@@ -307,24 +232,12 @@ fn build_asset_balance_state(session: SessionStore) -> AssetBalanceState {
         fund_sort_key,
         fund_sort_order,
         kind,
-        data_ops,
         skip_next_stock_refresh: StoredValue::new(false),
     };
-    Effect::new(move |previous: Option<Generation>| {
-        let generation = session.generation.get();
+    Effect::new(move |_| {
         if session.user.get().is_none() {
-            balances.set(None);
-            funds.set(None);
-            dividends.set(DividendMaps::default());
-            data_ops.update(DataOps::reset);
             reset_search.set(AssetSearch::default());
-            return generation;
         }
-        // 前の利用者の取得が残っていると、新しい利用者の一覧を取得中とみなしてしまう
-        if previous.is_some_and(|previous| previous != generation) {
-            data_ops.update(DataOps::reset);
-        }
-        generation
     });
     state
 }
@@ -361,15 +274,13 @@ fn apply_url_kind(state: &AssetBalanceState) {
 fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> impl IntoView {
     view! {
         {move || {
-            state
-                .data_ops
-                .with(|ops| ops.refresh_error.clone())
+            state.refresh_error()
                 .map(|message| {
                     view! { <AssetWorkspaceError message=message /> }
                 })
         }}
         {move || {
-            state
+            state.holdings
                 .data_ops
                 .with(|ops| ops.dividend_failed)
                 .then(|| {
@@ -378,7 +289,7 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
         }}
         {move || {
             let generation = session.generation.get();
-            state
+            state.holdings
                 .balances
                 .with(|slot| store::resolve_asset_balance(generation, slot))
                 .and_then(|view| view.warning)
@@ -390,7 +301,7 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
         }}
         {move || {
             let generation = session.generation.get();
-            state
+            state.holdings
                 .funds
                 .with(|slot| store::resolve_fund_balance(generation, slot))
                 .and_then(|view| view.warning)
@@ -407,11 +318,22 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
 pub fn AssetBalancePage() -> impl IntoView {
     let session = session::use_session();
     let state = use_asset_balance_state(session);
+    let holdings = state.holdings;
     apply_url_kind(&state);
+    let busy = move || {
+        !session.loaded.get()
+            || holdings.data_ops.with(|ops| !ops.inflight.is_empty())
+            || (session.user.get().is_some()
+                && !holdings
+                    .balances
+                    .with(|slot| store::has_current_balances(slot, session.generation.get())))
+    };
     let tab_counts = Memo::new(move |_| {
         let generation = session.generation.get();
-        let stock = state.balances.with(|slot| loaded_total(slot, generation));
-        let fund = state.funds.with(|slot| loaded_total(slot, generation));
+        let stock = holdings
+            .balances
+            .with(|slot| loaded_total(slot, generation));
+        let fund = holdings.funds.with(|slot| loaded_total(slot, generation));
         fund::tab_totals(stock, fund)
     });
     let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
@@ -461,19 +383,7 @@ pub fn AssetBalancePage() -> impl IntoView {
         <div
             class="flex flex-1 flex-col min-h-0 lg:flex-none"
             data-testid="assetbalance-workspace"
-            aria-busy=move || {
-                if !session.loaded.get()
-                    || state.data_ops.with(|ops| !ops.inflight.is_empty())
-                    || (session.user.get().is_some()
-                        && state
-                            .balances
-                            .get()
-                            .is_none_or(|(cached, _)| cached != session.generation.get())) {
-                    "true"
-                } else {
-                    "false"
-                }
-            }
+            aria-busy=move || if busy() { "true" } else { "false" }
         >
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
