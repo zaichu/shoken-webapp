@@ -157,11 +157,7 @@ pub(crate) struct HoldingTilesData {
 
 impl HoldingTilesData {
     fn of(input: TileInput<'_>) -> Self {
-        let valuation = asset_balance::holding_valuation(&ValuationInput {
-            current_price: input.current_price,
-            shares: input.shares,
-            total_purchase_amount: input.purchase,
-        });
+        let valuation = input.valuation;
         let dividend = asset_balance::holding_dividend(
             input.code,
             asset_balance::dec_to_f64(&input.shares),
@@ -200,6 +196,7 @@ impl HoldingTilesData {
             .flatten();
         Self::of(TileInput {
             code: &group.code,
+            valuation: group.valuation(),
             current_price: group.current_price,
             price_as_of: group.price_as_of.clone(),
             shares: group.total_shares,
@@ -215,6 +212,7 @@ impl HoldingTilesData {
     pub(crate) fn account(row: &HoldingView, group: &HoldingGroup, maps: &DividendMaps) -> Self {
         Self::of(TileInput {
             code: &group.code,
+            valuation: asset_balance::holding_valuation(&ValuationInput::from(row)),
             current_price: row.current_price,
             price_as_of: group.price_as_of.clone(),
             shares: row.shares,
@@ -231,6 +229,7 @@ impl HoldingTilesData {
 /// `HoldingTilesData::of` への入力。引数が増えすぎないよう1つにまとめる
 struct TileInput<'a> {
     code: &'a str,
+    valuation: asset_balance::HoldingValuation,
     current_price: Decimal,
     price_as_of: Option<String>,
     shares: Decimal,
@@ -397,10 +396,9 @@ pub(crate) fn highlight_parts(text: &str, query: &str) -> Vec<(String, bool)> {
 pub(crate) fn held_groups_by_market_value(views: &[HoldingView]) -> Vec<HoldingGroup> {
     let mut groups = asset_balance::group_holdings_by_code(views);
     groups.sort_by(|left, right| {
-        let left_market = left.total_shares * left.current_price;
-        let right_market = right.total_shares * right.current_price;
-        right_market
-            .cmp(&left_market)
+        right
+            .market_value()
+            .cmp(&left.market_value())
             .then_with(|| left.code.cmp(&right.code))
     });
     groups

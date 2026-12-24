@@ -182,6 +182,35 @@ fn holdings_use_the_displayed_accounts_and_weight_prices_by_shares() {
 }
 
 #[test]
+fn filtered_band_rounds_only_the_displayed_average_price() {
+    let rows = [
+        self::balance("特定", dec!(1000), dec!(100)),
+        self::balance("NISA成長投資枠", dec!(2000), dec!(50)),
+    ];
+    let group = super::holding_for_accounts(&rows, &["特定".into(), "NISA".into()]).unwrap();
+    let band = super::filtered_band_values(
+        &self::totals(dec!(6000), dec!(0), dec!(6000)),
+        Some(&group),
+        None,
+        false,
+    );
+    let pc = band
+        .pc_items
+        .iter()
+        .find(|item| item.label == labels::AVERAGE_PRICE)
+        .unwrap();
+    let mobile = band
+        .breakdown
+        .iter()
+        .find(|item| item.label == labels::AVERAGE_PRICE)
+        .unwrap();
+    let expected = crate::ui::format::format_price(group.average_price(), 2);
+    assert_eq!(pc.value, expected);
+    assert_eq!(mobile.value, expected);
+    assert_eq!(group.average_price(), dec!(200000) / dec!(150));
+}
+
+#[test]
 fn grouped_dividend_accounts_use_combined_purchase_for_yield() {
     use rust_decimal::prelude::ToPrimitive;
 
