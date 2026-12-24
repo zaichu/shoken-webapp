@@ -37,6 +37,28 @@
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }
 
+  @media (width < 40rem) {
+    .operation-log-list .list-row {
+      @apply flex-row flex-wrap justify-between gap-x-3;
+    }
+
+    .operation-log-list .list-row-main {
+      @apply contents;
+    }
+
+    .operation-log-list .list-row-primary {
+      @apply order-first w-full whitespace-normal text-left;
+    }
+
+    .operation-log-list .list-row-name {
+      @apply flex-none whitespace-nowrap text-label font-normal text-text-muted;
+    }
+
+    .operation-log-list .list-row-sub {
+      @apply gap-0;
+    }
+  }
+
   /* 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
      率の枠は一覧で一番長い率が入る固定幅にして行をまたいで縦にそろえる */
   .pnl-pair {

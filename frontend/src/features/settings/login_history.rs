@@ -198,7 +198,7 @@ pub fn SectionOperationLog() -> impl IntoView {
                     Some(Err(message)) => view! { <ListLoadError message=message on_retry=move || load() /> }.into_any(),
                     Some(Ok(())) if entries.with(Vec::is_empty) => view! { <EmptyState title=labels::OPERATION_LOG_EMPTY.to_string() /> }.into_any(),
                     Some(Ok(())) => view! {
-                        <ul class="asset-compact-list" role="list">
+                        <ul class="asset-compact-list operation-log-list" role="list">
                             {entries.with(std::clone::Clone::clone).into_iter().map(|entry| {
                                 let title = format!("{} · {}", operation_label(&entry.operation), operation_target_label(&entry.target));
                                 let datetime = self::format_datetime(&entry.occurred_at);

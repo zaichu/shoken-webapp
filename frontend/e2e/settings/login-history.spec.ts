@@ -100,6 +100,35 @@ test('登録した端末はログイン履歴より上に並ぶ', async ({ page 
   expect(order).toEqual(['devices', 'login-history', 'operation-log']);
 });
 
+test('スマホで操作名が長くても記録の日時と削除の見出しが縦に折れない', async ({ page }) => {
+  await mockHistory(page);
+  const logout = { ...operationLogs[0], operation: 'logout_all', target: 'account', count: 3 };
+  await page.route(/\/api\/v1\/operation-logs\?/, (route) =>
+    route.fulfill(json({ data: [logout] })),
+  );
+  await page.setViewportSize({ width: 360, height: 844 });
+  await page.goto('/settings');
+
+  const datetime = page.locator('#operation-log li').getByText(/\d+:\d+/);
+  const titles = page.locator('#danger').getByText(/を削除$/);
+  await expect(datetime).toBeVisible();
+  await expect(titles.first()).toBeVisible();
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const fields of [datetime, titles]) {
+      const fits = await fields.evaluateAll((elements) =>
+        elements.every((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = new Set(Array.from(range.getClientRects(), (rect) => rect.top));
+          return lines.size === 1 && el.scrollWidth <= el.clientWidth;
+        }),
+      );
+      expect.soft(fits, `${width}px ${fields}`).toBe(true);
+    }
+  }
+});
+
 test('操作の記録は10件ずつ増え、残りが無くなると「もっと見る」が消える', async ({ page }) => {
   await mockHistory(page);
   await page.goto('/settings#operation-log');
