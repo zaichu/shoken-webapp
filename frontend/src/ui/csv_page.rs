@@ -165,6 +165,7 @@ fn CsvKindRow(
     let delete_disabled =
         Memo::new(move |_| !count_ready || saved_count == 0 || delete_target.busy());
     let import_disabled = Memo::new(move |_| csv_sync.import_blocked(&[kind]));
+    let file_import_disabled = Memo::new(move |_| csv_sync.file_import_blocked(kind));
 
     let menu_open = KindFlag {
         slot: menu_kind,
@@ -387,7 +388,7 @@ fn CsvKindRow(
                                 <Button
                                     variant=ButtonVariant::MenuItem
                                     class="min-h-11 flex items-center gap-2 rounded text-text-deep"
-                                    disabled=move || import_disabled.get()
+                                    disabled=file_import_disabled
                                     on_click=on_file_import
                                 >
                                     <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 12v6m0-6l-2.5 2.5M12 12l2.5 2.5"/></svg>
@@ -413,7 +414,7 @@ fn CsvKindRow(
                     class="sr-only"
                     id=input_id.clone()
                     data-testid="csv-file-input"
-                    disabled=move || import_disabled.get()
+                    disabled=file_import_disabled
                     aria-label=labels::CSV_FILE_SELECT
                     node_ref=file_input
                     on:change=on_file_change

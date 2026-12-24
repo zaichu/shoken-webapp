@@ -219,11 +219,9 @@ pub async fn bulk_create(
 }
 
 fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
-    if !row.cell("ファンド").is_empty() {
-        return false;
-    }
     let has_value = |column| !matches!(row.cell(column), "" | "-");
     if [
+        "ファンド",
         "分配金コース",
         "保有数量[口]",
         "(内訳 通常数量[口])",
@@ -232,18 +230,31 @@ fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
         "基準価額[円]",
         "基準価額(前日比)[円]",
         "基準価額(前月比)[円]",
+        "評価損益[％]",
+        "トータルリターン[円]",
+        "通貨単位",
+        "未収分配金",
+        "参考為替レート",
+        "時価評価額[外貨]",
+        "合計額[円]",
     ]
     .into_iter()
     .any(has_value)
     {
         return false;
     }
+    if ["時価評価額[円]", "評価損益[円]", "取得総額[円]"]
+        .into_iter()
+        .any(|column| util::parse_number(row.cell(column)).is_err())
+    {
+        return false;
+    }
     // 口座別合計には取得総額も入る。
-    row.cell("口座区分").contains("合計")
-        || row.cell("投資信託種別").contains("合計")
-        || (row.cell("投資信託種別").is_empty()
-            && row.cell("口座区分").is_empty()
-            && !has_value("取得総額[円]"))
+    match (row.cell("投資信託種別"), row.cell("口座区分")) {
+        ("" | "-", "" | "-") => !has_value("取得総額[円]"),
+        ("" | "-", label) | (label, "" | "-") => label.contains("合計"),
+        _ => false,
+    }
 }
 
 /// 投資信託残高 CSV の1行を CreateFundBalanceRequest に変換
@@ -451,6 +462,26 @@ mod tests {
     }
 
     #[test]
+    fn invalid_totals_within_header_width_block_replacement() {
+        for row in [
+            ",,,,,,,,,,,,投資信託,特定,架空ファンド,受取型,100,-,-,200,300",
+            ",,,,,,,,,,,,投資信託,100,,,,,,,",
+            ",,,,,,,,,,,,100,特定,,,,,,,",
+            ",特定合計,,,,,,,受取型,,,,100,10,,,,,,,",
+            ",,,,,,,,,,,,100,10,5,,,,,,",
+            ",,,,,,,,,,,,100,10,,,,,,,300",
+            ",特定,,,,,,,,,,,100,10,,,,,,,",
+            "投資信託,特定合計,,,,,,,,,,,100,10,,,,,,,",
+        ] {
+            let (items, errors) = self::transform(&[ROW_A, row]);
+            assert_eq!(items.len(), 1);
+            assert_eq!(errors.len(), 1, "{row}");
+            assert_eq!(errors[0].row, 2);
+            assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
+        }
+    }
+
+    #[test]
     fn trailing_empty_columns_allow_details_and_totals() {
         let (items, errors) = transform(&[
             &format!("{ROW_A},, "),
@@ -507,7 +538,13 @@ mod tests {
 
     #[test]
     fn test_summary_rows_excluded() {
-        let (items, errors) = transform(&[ROW_A, ROW_B, TOTAL_ROW, ACCOUNT_TOTAL_ROW]);
+        let (items, errors) = self::transform(&[
+            ROW_A,
+            ROW_B,
+            TOTAL_ROW,
+            ACCOUNT_TOTAL_ROW,
+            ",特定合計,,,,,,,-,,,,-,-,-,-,-,-,-,-,-",
+        ]);
         assert!(errors.is_empty(), "unexpected errors: {errors:?}");
         assert_eq!(items.len(), 2);
     }
