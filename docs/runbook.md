@@ -78,7 +78,7 @@ Supabase の Session pooler の証明書を検証するには、`sslmode=verify-
 ## 環境変数（本番）
 
 Cloudflare Workers 側の vars/secrets は `deploy-cloudflare-worker.yml` が GitHub
-secrets/vars から注入する（`wrangler secret put` と `wrangler deploy --var`）。
+secrets/vars から注入する（`wrangler deploy` の `--secrets-file` と `--var`）。
 `FRONTEND_URL` はリポジトリ variable で上書きでき、未設定時の既定は
 `https://shoken-webapp.pages.dev`。CORS の許可 origin は `CORS_ORIGINS` var 未設定時に
 コード既定値（`backend/src/config.rs`）が使われ、本番では `shoken-webapp.pages.dev` を
