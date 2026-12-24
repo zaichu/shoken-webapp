@@ -111,15 +111,18 @@ pub(crate) fn CsvPage() -> impl IntoView {
 
     let running = RwSignal::new(false);
     Effect::new(move |_| running.set(csv_sync.running()));
-    let deleting = Memo::new(move |_| csv_sync.deleting(&CsvKind::ALL));
+    let fetch_disabled = Memo::new(move |_| csv_sync.import_blocked(&CsvKind::ALL));
 
-    Effect::new(move |previous: Option<bool>| {
+    Effect::new(move |previous: Option<(bool, usize)>| {
         let sync_state = csv_sync.state();
         let finished = sync_state.finished && !sync_state.running;
-        if previous.is_none() || (finished && previous == Some(false)) {
+        let pending = csv_sync.pending_save_count();
+        if previous
+            .is_none_or(|(was_finished, waiting)| (finished && !was_finished) || pending < waiting)
+        {
             refresh_stats();
         }
-        finished
+        (finished, pending)
     });
 
     // 表は5種類を常に出し、統計が未取得なら件数は「—」で削除も選べない
@@ -142,7 +145,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
                 {/* 取得カード */}
                 <CsvManageFetchCard
                     running=running.read_only()
-                    deleting=deleting
+                    fetch_disabled=fetch_disabled
                     on_fetch=Callback::new(move |_| csv_sync.start())
                     on_cancel=Callback::new(move |_| csv_sync.cancel())
                 />

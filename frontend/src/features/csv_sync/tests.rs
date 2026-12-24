@@ -469,6 +469,19 @@ fn cancel_returns_to_before_fetch_with_notice() {
 }
 
 #[test]
+fn cancel_during_preview_does_not_wait_for_a_save() {
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let store = CsvSyncStore::new();
+        store.prepare_fetch(&[CsvKind::AssetBalance]);
+        store.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+        store.cancel();
+        assert!(!store.importing(CsvKind::AssetBalance));
+        assert!(store.cancelled_imports.with_untracked(Vec::is_empty));
+    });
+}
+
+#[test]
 fn stale_import_completion_refreshes_its_saved_list() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = leptos::prelude::Owner::new();
@@ -478,10 +491,16 @@ fn stale_import_completion_refreshes_its_saved_list() {
         let epoch = store.epoch.get_untracked();
         store.state.set(SyncState::initial());
         store.state.update(|state| {
-            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Saving);
         });
         store.cancel();
+        assert!(store.importing(CsvKind::AssetBalance));
+        assert!(!store.importing(CsvKind::Dividend));
+        assert!(store.import_blocked(&CsvKind::ALL));
+        assert!(!store.import_blocked(&[CsvKind::Dividend]));
         assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        assert!(!store.importing(CsvKind::AssetBalance));
+        assert!(!store.import_blocked(&CsvKind::ALL));
         assert!(!store.import_finished_after_cancel(epoch, generation, CsvKind::Dividend));
     });
 }
@@ -496,11 +515,11 @@ fn starting_another_fetch_preserves_cancelled_import_refresh() {
         let epoch = store.epoch.get_untracked();
         store.state.set(SyncState::initial());
         store.state.update(|state| {
-            state.set_kind(CsvKind::AssetBalance, KindStatus::Importing);
+            state.set_kind(CsvKind::AssetBalance, KindStatus::Saving);
         });
         store.cancel();
 
-        store.prepare_fetch(&CsvKind::ALL);
+        store.prepare_fetch(&[CsvKind::Dividend]);
 
         assert!(store.cancelled_imports.with_untracked(|pending| {
             pending.contains(&(epoch, generation, CsvKind::AssetBalance))

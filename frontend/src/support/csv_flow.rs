@@ -371,14 +371,16 @@ pub async fn upload_csv_while_with_progress(
     file: &web_sys::File,
     chunking: CsvChunking,
     alive: impl Fn() -> bool,
-    mut on_chunk_saved: impl FnMut(),
+    on_send: impl FnOnce(),
 ) -> Result<CsvUploadResponse, ApiError> {
     if !alive() {
         return Err(ApiError::Cancelled);
     }
     let client = ApiClient::default_client().with_max_retries(0);
     if !chunking.import_chunked {
-        return client.post_multipart(path, &csv_form_data(file)?).await;
+        let form = csv_form_data(file)?;
+        on_send();
+        return client.post_multipart(path, &form).await;
     }
     let chunks = split_file_chunks(file, chunking, CSV_CHUNK_ROWS).await?;
     if !alive() {
@@ -391,14 +393,16 @@ pub async fn upload_csv_while_with_progress(
         errors: Vec::new(),
     };
     let mut offset = 0usize;
+    let mut on_send = Some(on_send);
     for chunk in chunks {
         if !alive() {
             return Err(ApiError::Cancelled);
         }
-        let mut response: CsvUploadResponse = client
-            .post_multipart(path, &chunk_form_data(&chunk, &filename)?)
-            .await?;
-        on_chunk_saved();
+        let form = chunk_form_data(&chunk, &filename)?;
+        if let Some(send) = on_send.take() {
+            send();
+        }
+        let mut response: CsvUploadResponse = client.post_multipart(path, &form).await?;
         for error in &mut response.errors {
             error.row += offset;
         }

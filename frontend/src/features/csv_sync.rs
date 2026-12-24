@@ -206,6 +206,7 @@ pub(crate) enum KindStatus {
         lines: usize,
     },
     Importing,
+    Saving,
     /// 件数激減の確認を出して回答を待っている
     Confirming,
     Imported {
@@ -420,6 +421,24 @@ impl CsvSyncStore {
     pub(crate) fn importing(&self, kind: CsvKind) -> bool {
         self.state
             .with(|state| state.running && state.targets.contains(&kind))
+            || self.awaiting_save(&[kind])
+    }
+
+    fn awaiting_save(&self, kinds: &[CsvKind]) -> bool {
+        let generation = self.session.generation.get();
+        self.cancelled_imports.with(|pending| {
+            pending
+                .iter()
+                .any(|(_, session, kind)| *session == generation && kinds.contains(kind))
+        })
+    }
+
+    pub(crate) fn pending_save_count(&self) -> usize {
+        self.cancelled_imports.with(Vec::len)
+    }
+
+    pub(crate) fn import_blocked(&self, kinds: &[CsvKind]) -> bool {
+        self.deleting(kinds) || self.awaiting_save(kinds)
     }
 
     pub(crate) fn csv_meta(&self, kind: CsvKind) -> crate::support::csv_flow::CsvTabState {
@@ -458,7 +477,7 @@ impl CsvSyncStore {
 
     /// 行で選んだファイルをそのまま保存する。最新取得と同じ安全装置を通す
     pub(crate) fn import_file(&self, kind: CsvKind, file: web_sys::File) {
-        if self.running() || self.deleting(&[kind]) {
+        if self.running() || self.import_blocked(&[kind]) {
             return;
         }
         self.epoch.update(|epoch| *epoch += 1);
@@ -476,7 +495,7 @@ impl CsvSyncStore {
 
     fn start_kinds(&self, kinds: &[CsvKind]) {
         // 確認待ちの取り込みは残し、行の再取得で確認を消さない
-        if self.pending.with_untracked(Option::is_some) || self.deleting(kinds) {
+        if self.pending.with_untracked(Option::is_some) || self.import_blocked(kinds) {
             return;
         }
         // 取り込み中の再取得は抑える。拡張機能の取得中だけ置き換える
@@ -513,31 +532,16 @@ impl CsvSyncStore {
         if !self.running() {
             return;
         }
-        // state を戻すと imported が消えるため、先に取り出して一覧を取り直す。
-        // 送信中だった種類は保存された可能性があるので含める
         let epoch = self.epoch.get_untracked();
         let generation = self.session.generation.get_untracked();
         let imported = self.state.with_untracked(|state| {
-            let mut kinds = state.import.imported.clone();
             for (kind, status) in &state.kinds {
-                if matches!(status, KindStatus::Importing) && !kinds.contains(kind) {
-                    kinds.push(*kind);
+                if matches!(status, KindStatus::Saving) {
+                    self.cancelled_imports
+                        .update(|pending| pending.push((epoch, generation, *kind)));
                 }
             }
-            kinds
-        });
-        self.cancelled_imports.update(|pending| {
-            for kind in &imported {
-                let entry = (epoch, generation, *kind);
-                if self.state.with_untracked(|state| {
-                    state.kinds.iter().any(|(item, status)| {
-                        item == kind && matches!(status, KindStatus::Importing)
-                    })
-                }) && !pending.contains(&entry)
-                {
-                    pending.push(entry);
-                }
-            }
+            state.import.imported.clone()
         });
         self.stop_active();
         self.epoch.update(|epoch| *epoch += 1);

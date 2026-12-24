@@ -295,6 +295,48 @@ test('配当金のCSVエクスポートがダウンロードされ内容に個�
   expect(content).not.toContain('test@example.com');
 });
 
+test('配当金CSVの応答前にログアウト通知を受けたら保存しない', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const path = /\/api\/v1\/dividends(?:\?.*)?$/;
+  await page.route(path, async route => {
+    await gate;
+    await route.fulfill(json(paginated([DIVIDEND])));
+  });
+  await page.goto('/settings');
+  const request = page.waitForRequest(path);
+  await page.getByTestId('export-dividends').click();
+  await request;
+  await page.evaluate(() => new BroadcastChannel('shoken_session').postMessage('logout'));
+  await expect(page).toHaveURL(/\/login/);
+  const response = page.waitForResponse(path);
+  const download = page.waitForEvent('download', { timeout: 1500 }).catch(() => null);
+  release();
+  await (await response).finished();
+  expect(await download).toBeNull();
+});
+
+test('国内株式の取得中に設定を離れたら取引履歴CSVの投資信託を取得しない', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+  const stocks = /\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/;
+  await page.route(stocks, async route => {
+    await gate;
+    await route.fulfill(json(paginated([])));
+  });
+  await page.goto('/settings');
+  const request = page.waitForRequest(stocks);
+  await page.getByTestId('export-transactions').click();
+  await request;
+  await page.locator('a[href="/search"]').first().click();
+  await expect(page).toHaveURL(/\/search/);
+  const response = page.waitForResponse(stocks);
+  const funds = page.waitForRequest(/\/mutual-fund-transactions\?/, { timeout: 1500 }).catch(() => null);
+  release();
+  await (await response).finished();
+  expect(await funds).toBeNull();
+});
+
 test('配当金の取得中に先頭へ追加された場合は全ページを取り直してCSVに保存する', async ({ page }) => {
   await mockAuthorizedAuth(page);
   const rows = Array.from({ length: 1002 }, (_, index) => ({
