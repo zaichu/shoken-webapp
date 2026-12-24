@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, FromRow, Tx};
+use crate::db::{Bind, Db, Executor, FromRow, Tx};
 use crate::errors::ApiError;
 use crate::models::common::{BulkCreateResponse, FacetOption, SearchFacets};
 use crate::models::csv_import::CsvRowError;
@@ -140,7 +140,7 @@ impl CsvImport for DividendDomain {
     }
 }
 
-const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, \
+const SUMMARY_SQL: &str = "SELECT COUNT(*) AS count, COALESCE(SUM(dividends_before_tax), 0) AS total_dividends_before_tax, \
      COALESCE(SUM(taxes), 0) AS total_taxes, \
      COALESCE(SUM(net_amount_received), 0) AS total_net_amount_received \
      FROM dividends";
@@ -373,7 +373,14 @@ impl Search for DividendDomain {
         include_summary: bool,
         include_facets: bool,
     ) -> Result<AggregateResult<DividendSummary>, ApiError> {
-        if !include_summary && !include_facets {
+        if !include_facets {
+            if include_summary {
+                let query = Self::filtered_query(SUMMARY_SQL, user_id, filter).build();
+                let rows = (&*tx).query_rows(&query.sql, &query.params).await?;
+                let row = rows.first().ok_or(crate::db::DbError::RowNotFound)?;
+                let total = row.try_get("count").map_err(crate::db::DbError::from)?;
+                return Ok((total, Some(DividendSummary::from_row(row)?), None));
+            }
             let mut count_qb = Self::count_query(user_id, filter);
             let total: i64 = count_qb.build_query_scalar().fetch_one(&mut *tx).await?;
             return Ok((total, None, None));
@@ -387,15 +394,13 @@ impl Search for DividendDomain {
             .await?;
         // 銘柄の最新名は集計とは別の DISTINCT ON で取り、Rust 側で上書きする
         // (ARRAY_AGG を GROUPING SETS 内で回すと全行ソートが重いため)
-        if include_facets {
-            let mut name_qb = Self::filtered_query(LATEST_SECURITY_NAME_SQL, user_id, filter);
-            name_qb.push(" ORDER BY security_code, settlement_date DESC, id DESC");
-            let names = name_qb
-                .build_query_as::<(String, String)>()
-                .fetch_all(&mut *tx)
-                .await?;
-            Self::apply_latest_security_names(&mut rows, &names);
-        }
+        let mut name_qb = Self::filtered_query(LATEST_SECURITY_NAME_SQL, user_id, filter);
+        name_qb.push(" ORDER BY security_code, settlement_date DESC, id DESC");
+        let names = name_qb
+            .build_query_as::<(String, String)>()
+            .fetch_all(&mut *tx)
+            .await?;
+        Self::apply_latest_security_names(&mut rows, &names);
         Self::split_aggregate_rows(rows, include_summary, include_facets)
     }
 }
