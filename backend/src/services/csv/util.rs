@@ -102,6 +102,7 @@ pub fn parse_date(s: &str) -> Result<Date, CellError> {
 #[derive(Debug, Default)]
 pub struct HeaderIndex {
     map: HashMap<String, usize>,
+    width: usize,
 }
 
 fn normalize_header(header: &str) -> String {
@@ -110,13 +111,12 @@ fn normalize_header(header: &str) -> String {
 
 impl HeaderIndex {
     pub fn new<'a>(headers: impl IntoIterator<Item = &'a str>) -> Self {
-        Self {
-            map: headers
-                .into_iter()
-                .enumerate()
-                .map(|(i, header)| (normalize_header(header), i))
-                .collect(),
+        let mut index = Self::default();
+        for header in headers {
+            index.map.insert(normalize_header(header), index.width);
+            index.width += 1;
         }
+        index
     }
 
     fn get(&self, name: &str) -> Option<usize> {
@@ -139,6 +139,16 @@ pub struct CsvRowView<'a> {
 impl<'a> CsvRowView<'a> {
     pub const fn new(record: &'a csv::StringRecord, index: &'a HeaderIndex) -> Self {
         Self { record, index }
+    }
+
+    pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
+        if self.values().skip(self.index.width).any(|s| !s.is_empty()) {
+            return Err(cell_error(
+                row_num,
+                "見出しの列数を超える値があります".to_string(),
+            ));
+        }
+        Ok(())
     }
 
     /// 列名でセル値を参照する（列が存在しない場合は空文字）

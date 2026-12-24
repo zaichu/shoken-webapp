@@ -1,7 +1,6 @@
 use crate::api::dto::{CsvPreviewResponse, CsvUploadResponse};
 use crate::api::{ApiClient, ApiError};
 use crate::session::Generation;
-use rust_decimal::prelude::ToPrimitive;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CsvTabState {
@@ -147,41 +146,77 @@ pub(crate) fn record_ranges(bytes: &[u8]) -> Vec<(usize, usize)> {
     ranges
 }
 
-/// データ行を最大 max_rows ずつの連続レンジに切る。
-/// backend は送信単位で同一行の出現回数を数えるため、改行を除いて同じ行は同じチャンクに収める
-fn chunk_record_groups<'a>(
-    bytes: &[u8],
-    data: &'a [(usize, usize)],
+// 保存時と同じ変換を通ったプレビューの行をキーにし、同じ取引の出現回数を送信間で分断しない。
+fn chunk_record_groups(
+    preview: &CsvPreviewResponse,
     max_rows: usize,
-) -> Vec<&'a [(usize, usize)]> {
+) -> Result<Vec<Vec<usize>>, ApiError> {
     use std::collections::HashMap;
-    let record = |&(start, end): &(usize, usize)| {
-        let row = &bytes[start..end];
-        row.strip_suffix(b"\r\n")
-            .or_else(|| row.strip_suffix(b"\n"))
-            .unwrap_or(row)
-    };
-    let mut last_index: HashMap<&[u8], usize> = HashMap::new();
-    for (i, range) in data.iter().enumerate() {
-        last_index.insert(record(range), i);
-    }
-    let mut groups = Vec::new();
-    let mut start = 0;
-    while start < data.len() {
-        let mut end = (start + max_rows).min(data.len());
-        // チャンク内のレコードと同じバイト列が後方に残る限り末尾を伸ばす
-        while let Some(last) = data[start..end]
-            .iter()
-            .map(|range| last_index[record(range)])
-            .max()
-            .filter(|last| *last >= end)
-        {
-            end = last + 1;
+    let mut group_by_row = HashMap::new();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut errors = preview.errors.iter().peekable();
+    let mut rows = preview.rows.iter();
+    for i in 0..preview.total_rows {
+        if errors.next_if(|error| error.row == i + 1).is_some() {
+            groups.push(vec![i]);
+            continue;
         }
-        groups.push(&data[start..end]);
-        start = end;
+        let row = rows.next().ok_or(ApiError::Parse)?;
+        let group = *group_by_row.entry(row).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[group].push(i);
     }
-    groups
+    if rows.next().is_some() || errors.next().is_some() {
+        return Err(ApiError::Parse);
+    }
+
+    let mut chunks = Vec::new();
+    let mut chunk = Vec::new();
+    for group in groups {
+        if group.len() > max_rows {
+            return Err(ApiError::Parse);
+        }
+        if chunk.len() + group.len() > max_rows {
+            chunks.push(std::mem::take(&mut chunk));
+        }
+        chunk.extend(group);
+    }
+    if !chunk.is_empty() {
+        chunks.push(chunk);
+    }
+    // 末尾に改行のないレコードは、送信内でも必ず最後に置く。
+    for chunk in &mut chunks {
+        chunk.sort_unstable();
+    }
+    Ok(chunks)
+}
+
+fn nonempty_records(bytes: &[u8], records: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    records
+        .iter()
+        .copied()
+        .filter(|&(start, end)| {
+            csv_fields(&decode_csv_bytes(&bytes[start..end]))
+                .iter()
+                .any(|field| !field.trim().is_empty())
+        })
+        .collect()
+}
+
+fn chunk_bytes(
+    bytes: &[u8],
+    header_end: usize,
+    data: &[(usize, usize)],
+    indices: &[usize],
+) -> Vec<u8> {
+    let mut chunk = bytes[..header_end].to_vec();
+    for &index in indices {
+        let (start, end) = data[index];
+        chunk.extend_from_slice(&bytes[start..end]);
+    }
+    chunk
 }
 
 /// backend の decode_bytes と同じ判定(UTF-8 を試み、失敗時は Shift-JIS)
@@ -273,13 +308,11 @@ fn detect_preamble_lines(bytes: &[u8], records: &[(usize, usize)], marker: &str)
         .map(|index| index + 1)
 }
 
-/// ファイルを「前置行 + 最大 max_rows レコード」のチャンク Blob 列に切る。
-/// 小さいファイルはそのまま 1 要素で返す
 async fn split_file_chunks(
     file: &web_sys::File,
     chunking: CsvChunking,
-    max_rows: usize,
-) -> Result<Vec<web_sys::Blob>, ApiError> {
+    preview: Option<&CsvPreviewResponse>,
+) -> Result<Vec<(web_sys::Blob, Vec<usize>)>, ApiError> {
     let buf = wasm_bindgen_futures::JsFuture::from(file.array_buffer())
         .await
         .map_err(|_| ApiError::Network)?;
@@ -289,37 +322,39 @@ async fn split_file_chunks(
         .header_marker
         .and_then(|marker| detect_preamble_lines(&bytes, &records, marker))
         .unwrap_or(chunking.header_lines);
-    let header_records = records.len().min(header_lines);
-    let data = &records[header_records..];
-    if data.len() <= max_rows {
-        // 前置行を含めてそのまま送れる
-        return file
+    let data = &records[records.len().min(header_lines)..];
+    if data.len() <= CSV_CHUNK_ROWS {
+        let blob = file
             .slice_with_f64_and_f64(0.0, file.size())
-            .map(|b| vec![b])
-            .map_err(|_| ApiError::Network);
+            .map_err(|_| ApiError::Network)?;
+        return Ok(vec![(blob, (0..data.len()).collect())]);
     }
-    let header_end = records
-        .get(header_records.saturating_sub(1))
-        .map_or(0.0, |(_, end)| end.to_f64().unwrap_or(f64::MAX));
-    let header = file
-        .slice_with_f64_and_f64(0.0, header_end)
-        .map_err(|_| ApiError::Network)?;
-    chunk_record_groups(&bytes, data, max_rows)
-        .iter()
-        .map(|group| {
-            let Some((first, last)) = group.first().zip(group.last()) else {
-                return Err(ApiError::Network);
-            };
-            let data_slice = file
-                .slice_with_f64_and_f64(
-                    first.0.to_f64().unwrap_or(f64::MAX),
-                    last.1.to_f64().unwrap_or(f64::MAX),
-                )
-                .map_err(|_| ApiError::Network)?;
+    let header_end = data[0].0;
+    // プレビューの処理対象から空行が落ちた場合だけ、元のレコードとの対応を取り直す。
+    let filtered = preview
+        .filter(|result| result.total_rows != data.len())
+        .map(|_| nonempty_records(&bytes, data));
+    let data = filtered.as_deref().unwrap_or(data);
+    let groups = if let Some(preview) = preview {
+        if data.len() != preview.total_rows {
+            return Err(ApiError::Parse);
+        }
+        chunk_record_groups(preview, CSV_CHUNK_ROWS)?
+    } else {
+        (0..data.len())
+            .step_by(CSV_CHUNK_ROWS)
+            .map(|start| (start..(start + CSV_CHUNK_ROWS).min(data.len())).collect())
+            .collect()
+    };
+    groups
+        .into_iter()
+        .map(|indices| {
+            let chunk = chunk_bytes(&bytes, header_end, data, &indices);
             let parts = js_sys::Array::new();
-            parts.push(&header);
-            parts.push(&data_slice);
-            web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(|_| ApiError::Network)
+            parts.push(&js_sys::Uint8Array::from(chunk.as_slice()));
+            let blob =
+                web_sys::Blob::new_with_u8_array_sequence(&parts).map_err(|_| ApiError::Network)?;
+            Ok((blob, indices))
         })
         .collect()
 }
@@ -338,12 +373,12 @@ pub async fn preview_csv<R: serde::de::DeserializeOwned>(
             .post_multipart(path, &csv_form_data(file)?)
             .await;
     }
-    let chunks = split_file_chunks(file, chunking, CSV_CHUNK_ROWS).await?;
+    let chunks = split_file_chunks(file, chunking, None).await?;
     let client = ApiClient::default_client();
     // backend の拡張子ガードと E2E モックの filename ルックアップが実名を使うため維持する
     let filename = file.name();
     let mut merged = CsvPreviewResponse::<R>::default();
-    for chunk in chunks {
+    for (chunk, _) in chunks {
         if !alive() {
             return Err(ApiError::Cancelled);
         }
@@ -370,6 +405,7 @@ pub async fn upload_csv_while_with_progress(
     path: &str,
     file: &web_sys::File,
     chunking: CsvChunking,
+    preview: &CsvPreviewResponse,
     alive: impl Fn() -> bool,
     on_send: impl FnOnce(),
 ) -> Result<CsvUploadResponse, ApiError> {
@@ -382,7 +418,7 @@ pub async fn upload_csv_while_with_progress(
         on_send();
         return client.post_multipart(path, &form).await;
     }
-    let chunks = split_file_chunks(file, chunking, CSV_CHUNK_ROWS).await?;
+    let chunks = split_file_chunks(file, chunking, Some(preview)).await?;
     if !alive() {
         return Err(ApiError::Cancelled);
     }
@@ -392,9 +428,8 @@ pub async fn upload_csv_while_with_progress(
         skipped: 0,
         errors: Vec::new(),
     };
-    let mut offset = 0usize;
     let mut on_send = Some(on_send);
-    for chunk in chunks {
+    for (chunk, indices) in chunks {
         if !alive() {
             return Err(ApiError::Cancelled);
         }
@@ -404,14 +439,14 @@ pub async fn upload_csv_while_with_progress(
         }
         let mut response: CsvUploadResponse = client.post_multipart(path, &form).await?;
         for error in &mut response.errors {
-            error.row += offset;
+            let index = error.row.checked_sub(1).ok_or(ApiError::Parse)?;
+            error.row = indices.get(index).ok_or(ApiError::Parse)? + 1;
         }
-        // 行番号は処理対象レコードの連番(= inserted+skipped+errors)
-        offset += response.inserted + response.skipped + response.errors.len();
         merged.inserted += response.inserted;
         merged.skipped += response.skipped;
         merged.errors.append(&mut response.errors);
     }
+    merged.errors.sort_unstable_by_key(|error| error.row);
     Ok(merged)
 }
 
