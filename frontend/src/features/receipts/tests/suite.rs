@@ -48,20 +48,26 @@ fn unauthorized_error_uses_401_message() {
 
 #[test]
 fn header_summary_uses_api_value_without_search() {
-    assert_eq!(select_header_summary(Some(&"api"), false, "client"), "api");
+    assert_eq!(
+        super::select_header_summary(Some("api"), false, || panic!()),
+        "api"
+    );
 }
 
 #[test]
 fn header_summary_uses_client_value_during_search() {
     assert_eq!(
-        select_header_summary(Some(&"api"), true, "client"),
+        super::select_header_summary(Some("api"), true, || "client"),
         "client"
     );
 }
 
 #[test]
 fn header_summary_uses_client_value_without_api_summary() {
-    assert_eq!(select_header_summary(None, false, "client"), "client");
+    assert_eq!(
+        super::select_header_summary(None, false, || "client"),
+        "client"
+    );
 }
 
 #[test]
@@ -73,7 +79,7 @@ fn header_summary_uses_client_value_for_account_only_filter() {
     );
     assert!(search.has_any_filter());
     assert_eq!(
-        select_header_summary(Some(&"api"), search.has_any_filter(), "client"),
+        super::select_header_summary(Some("api"), search.has_any_filter(), || "client"),
         "client"
     );
 }

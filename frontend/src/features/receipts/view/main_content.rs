@@ -5,7 +5,7 @@ use crate::features::receipts::filter;
 use crate::features::receipts::kind;
 use crate::features::receipts::view::{ReceiptTable, SummaryStrip, summary};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
-use crate::features::receipts::{ReceiptRow, ReceiptTabData, ReceiptsStore, ReceiptsTab, TabState};
+use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
@@ -179,16 +179,14 @@ fn ReceiptsSummary(
         }
         let filtering = search.with(filter::ReceiptSearch::has_any_filter);
         tab_state.with(|state| match state {
-            TabState::Ready(data) => Some(summary::header_summary(
-                tab,
-                &ReceiptTabData {
-                    rows: filtered_rows.with(std::clone::Clone::clone),
-                    total: None,
-                    summary: data.summary.clone(),
-                    truncated: false,
-                },
-                filtering,
-            )),
+            TabState::Ready(data) => filtered_rows.with(|rows| {
+                Some(summary::header_summary(
+                    tab,
+                    rows,
+                    data.summary.as_ref(),
+                    filtering,
+                ))
+            }),
             _ => None,
         })
     });

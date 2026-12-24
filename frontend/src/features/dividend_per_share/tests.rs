@@ -140,6 +140,119 @@ fn dividend_poll_failed_matches_home_estimates_rule() {
 }
 
 #[test]
+fn poll_starts_stocks_while_fund_is_pending_and_publishes_together() {
+    let codes = ["9904".to_owned()];
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    let stock_started = std::cell::Cell::new(false);
+    let fund_ready = std::cell::Cell::new(false);
+    let mut poll = std::pin::pin!(super::poll_dividends_with(
+        &codes,
+        || true,
+        |_| assert!(fund_ready.get()),
+        |maps| {
+            assert_eq!(maps.fund_distributions.total, Decimal::from(200));
+            ControlFlow::Continue(true)
+        },
+        std::future::poll_fn(|_| {
+            if fund_ready.get() {
+                std::task::Poll::Ready(Ok(FundDistributions {
+                    total: 200.into(),
+                    ..FundDistributions::default()
+                }))
+            } else {
+                std::task::Poll::Pending
+            }
+        }),
+        || async {
+            assert!(!stock_started.replace(true));
+            Ok(DividendBatchResponse::default())
+        },
+        || std::future::ready(()),
+    ));
+    assert!(poll.as_mut().poll(&mut cx).is_pending());
+    assert!(stock_started.get());
+    fund_ready.set(true);
+    assert!(testing::block_on(poll).unwrap().unwrap().stock_received);
+}
+
+#[test]
+fn poll_stops_on_stock_unauthorized_even_while_fund_is_pending() {
+    let result = testing::block_on(super::poll_dividends_with(
+        &["9904".to_owned()],
+        || true,
+        |_| panic!(),
+        |_| panic!(),
+        std::future::pending(),
+        || std::future::ready(Err(ApiError::http(401))),
+        || std::future::ready(()),
+    ));
+    assert!(matches!(result, Err(error) if error.is_unauthorized()));
+}
+
+#[test]
+fn poll_discards_unauthorized_response_after_logout() {
+    let current = std::cell::Cell::new(true);
+    let result = testing::block_on(super::poll_dividends_with(
+        &["9904".to_owned()],
+        || current.get(),
+        |_| panic!(),
+        |_| panic!(),
+        std::future::ready(Ok(FundDistributions::default())),
+        || async {
+            current.set(false);
+            Err(ApiError::http(401))
+        },
+        || std::future::ready(()),
+    ));
+    assert!(matches!(result, Ok(None)));
+}
+
+#[test]
+fn poll_without_stocks_only_fetches_fund_distributions() {
+    let result = testing::block_on(super::poll_dividends_with(
+        &[],
+        || true,
+        |fund| assert_eq!(fund.total, Decimal::from(200)),
+        |_| panic!(),
+        std::future::ready(Ok(FundDistributions {
+            total: 200.into(),
+            ..FundDistributions::default()
+        })),
+        || async { panic!() },
+        || std::future::ready(()),
+    ))
+    .unwrap()
+    .unwrap();
+    assert!(!result.stock_received);
+    assert!(!result.failed);
+    assert_eq!(result.fund_distributions.total, Decimal::from(200));
+}
+
+#[test]
+fn poll_publishes_stocks_and_marks_failure_when_fund_fetch_fails() {
+    let result = testing::block_on(super::poll_dividends_with(
+        &["9904".to_owned()],
+        || true,
+        |_| {},
+        |maps| {
+            assert_eq!(maps.per_share.get("9904"), Some(&50.0));
+            ControlFlow::Continue(true)
+        },
+        std::future::ready(Err(ApiError::Network)),
+        || {
+            std::future::ready(Ok(DividendBatchResponse {
+                items: vec![self::estimate("9904", Some(50.0), "ok")],
+            }))
+        },
+        || std::future::ready(()),
+    ))
+    .unwrap()
+    .unwrap();
+    assert!(result.stock_received);
+    assert!(result.failed);
+}
+
+#[test]
 fn poll_keeps_a_partial_stock_response_after_network_retries() {
     let codes = ["9904".to_owned()];
     let mut requests = 0;

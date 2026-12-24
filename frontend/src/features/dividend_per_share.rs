@@ -1,6 +1,7 @@
 //! `/api/v1/dividend-per-share-estimates` のバッチ取得。
 //! 資産管理ページと取引明細の配当タブで共有するため切り出した。
 
+use leptos::either::Either;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use serde::Deserialize;
@@ -10,6 +11,7 @@ use shared::value::{Account, SecurityCode};
 use std::collections::HashMap;
 use std::future::Future;
 use std::ops::ControlFlow;
+use std::task::Poll;
 
 use crate::api::dto::AssetBalance;
 use crate::api::dto::Dividend;
@@ -306,7 +308,33 @@ where
     Wait: Future<Output = ()>,
 {
     let mut budget = DividendPollBudget::new(codes.len());
-    let fund_result = fetch_fund.await;
+    if !is_current() {
+        return Ok(None);
+    }
+    let (fund_result, mut next_batch) = if codes.is_empty() {
+        (fetch_fund.await, None)
+    } else {
+        let mut fund = std::pin::pin!(fetch_fund);
+        let mut stock = std::pin::pin!(fetch_batch());
+        // 401 ならもう片方の応答を待たずに中断する。
+        let first = std::future::poll_fn(|cx| {
+            if let Poll::Ready(result) = fund.as_mut().poll(cx) {
+                return Poll::Ready(Either::Left(result));
+            }
+            stock.as_mut().poll(cx).map(Either::Right)
+        })
+        .await;
+        if !is_current() {
+            return Ok(None);
+        }
+        match first {
+            Either::Left(Err(error)) | Either::Right(Err(error)) if error.is_unauthorized() => {
+                return Err(error);
+            }
+            Either::Left(result) => (result, Some(stock.await)),
+            Either::Right(result) => (fund.await, Some(result)),
+        }
+    };
     if !is_current() {
         return Ok(None);
     }
@@ -317,8 +345,11 @@ where
     };
     let mut stock_received = false;
     on_fund(&fund_distributions);
-    while !codes.is_empty() && is_current() {
-        match fetch_batch().await {
+    while let Some(result) = next_batch {
+        if !is_current() {
+            return Ok(None);
+        }
+        match result {
             Ok(batch) => {
                 let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
                 maps.fund_distributions.clone_from(&fund_distributions);
@@ -331,7 +362,7 @@ where
                 }
             }
             Err(error) => {
-                if error.is_unauthorized() && is_current() {
+                if error.is_unauthorized() {
                     return Err(error);
                 }
                 if budget.finish_network_error() {
@@ -340,6 +371,10 @@ where
             }
         }
         wait().await;
+        if !is_current() {
+            return Ok(None);
+        }
+        next_batch = Some(fetch_batch().await);
     }
     Ok(Some(DividendPollResult {
         fund_distributions,
