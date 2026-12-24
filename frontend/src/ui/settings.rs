@@ -104,7 +104,7 @@ pub fn SettingsDangerRow(
     children: Children,
 ) -> impl IntoView {
     view! {
-        <div class="flex items-center justify-between py-3">
+        <div class="flex items-center justify-between py-3 max-sm:flex-col max-sm:items-start max-sm:gap-3">
             <div>
                 <div class="font-bold text-negative">{title}</div>
                 <div class="text-cell text-text-muted">{note}</div>
