@@ -239,8 +239,8 @@ impl StockSearch {
 
     /// 検索をやめたら検索語を履歴から外し、詳細から戻ったときに保有一覧を出す
     fn forget_query_in_history() {
-        if self::read_query_value("query").is_some()
-            && let Some(current) = use_context::<crate::app::CurrentPath>()
+        if let Some(current) = use_context::<crate::app::CurrentPath>()
+            && self::read_query_value("query").is_some()
         {
             current.replace("/search".to_string());
         }
