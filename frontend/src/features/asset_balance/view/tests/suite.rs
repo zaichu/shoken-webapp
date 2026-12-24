@@ -4,12 +4,14 @@ mod integration;
 use super::summary::{AssetSummaryBand, AssetSummaryBandProps};
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceSummary;
+use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format::*;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, ValuationTotals};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
+use crate::features::asset_balance::search;
 use crate::features::asset_balance::store::{self, *};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
@@ -27,6 +29,13 @@ fn text_search(text: &str) -> AssetSearch {
         text: text.to_string(),
         ..Default::default()
     }
+}
+
+fn filtered_views(rows: &[AssetBalanceRow], search: &AssetSearch) -> Vec<HoldingView> {
+    search::filter_asset_balances(rows, search)
+        .into_iter()
+        .map(holding_view)
+        .collect()
 }
 
 #[test]
@@ -129,7 +138,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         syn_electronics.security_name = "架空エレクトロニクス".to_string();
         syn_electronics.total_purchase_amount = rust_decimal_macros::dec!(200000);
         let saved_rows = [toyota, syn_electronics];
-        let views = store::filtered_portfolio_views(&saved_rows, &self::text_search("9904"));
+        let views = self::filtered_views(&saved_rows, &self::text_search("9904"));
         let all_views = store::all_portfolio_views(&saved_rows);
         assert_eq!(views.len(), 1);
         assert_eq!(views[0].code, "9904");
@@ -174,8 +183,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         second.security_name = "Decimal 検証対象 B".to_string();
         second.total_purchase_amount = rust_decimal_macros::dec!(2000.15);
         let decimal_saved = [first, second];
-        let decimal_views =
-            store::filtered_portfolio_views(&decimal_saved, &self::text_search("検証対象"));
+        let decimal_views = self::filtered_views(&decimal_saved, &self::text_search("検証対象"));
         assert_eq!(decimal_views.len(), 2);
         let decimal_all = store::all_portfolio_views(&decimal_saved);
         let decimal_holdings: Vec<KpiHolding> = decimal_all
@@ -395,8 +403,8 @@ fn asset_sheet_draft_apply_matches_direct_search() {
             ..Default::default()
         };
         super::search_bar::apply_asset_sheet_draft(search, &draft);
-        let applied = store::filtered_portfolio_views(&rows, &search.get_untracked());
-        let direct = store::filtered_portfolio_views(&rows, &draft);
+        let applied = self::filtered_views(&rows, &search.get_untracked());
+        let direct = self::filtered_views(&rows, &draft);
         assert_eq!(applied.len(), direct.len());
         assert_eq!(applied.len(), 1);
         assert_eq!(applied[0].code, direct[0].code);
@@ -436,7 +444,7 @@ fn filtered_portfolio_keeps_values_and_ids_for_same_code_across_accounts() {
     nisa.total_purchase_amount = rust_decimal_macros::dec!(100000);
 
     let rows = [nisa, tokutei];
-    let views = store::filtered_portfolio_views(&rows, &AssetSearch::default());
+    let views = self::filtered_views(&rows, &AssetSearch::default());
 
     assert_eq!(views.len(), 2);
     assert_eq!(views[0].id, Some("id-nisa".to_string()));
@@ -456,7 +464,7 @@ fn filtered_views_are_subset_of_all_views() {
     let rows = [first, second];
     let search = self::text_search("9904");
 
-    let views = store::filtered_portfolio_views(&rows, &search);
+    let views = self::filtered_views(&rows, &search);
     let all_views = store::all_portfolio_views(&rows);
     assert_eq!(views.len(), 1);
     assert_eq!(all_views.len(), 2);

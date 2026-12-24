@@ -1,4 +1,5 @@
 use crate::features::asset_balance::csv::AssetBalanceRow;
+use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::dividend_per_share::DividendMaps;
@@ -67,6 +68,22 @@ pub(crate) struct HoldingDividend {
     pub(crate) status: Option<String>,
     /// 推定の応答を受けたマップから作ったか。未応答は取得中と出す
     pub(crate) responded: bool,
+}
+
+/// 保有株の一覧と詳細で共有する1行分
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HoldingRow {
+    pub(crate) view: HoldingView,
+    pub(crate) dividend: HoldingDividend,
+}
+
+pub(crate) fn view_dividend(view: &HoldingView, maps: &DividendMaps) -> HoldingDividend {
+    holding_dividend(
+        &view.code,
+        balance_format::dec_to_f64(&view.shares),
+        balance_format::dec_to_f64(&view.average_price),
+        maps,
+    )
 }
 
 pub(crate) fn holding_dividend(
