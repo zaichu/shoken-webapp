@@ -28,7 +28,7 @@ if [[ -z "${PGURL}" ]]; then
   exit 1
 fi
 
-for tool in pg_dump gzip age; do
+for tool in pg_dump pg_dumpall gzip age; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "バックアップに必要な道具がありません" >&2
     exit 1
@@ -49,23 +49,26 @@ if ! printf '%s' "$recipient" | grep -Eq '^age1[0-9a-z]{58}$'; then
   exit 1
 fi
 
-err_file="$(mktemp)"
+roles_out="${OUT%.sql.gz.age}.roles.sql.gz.age"
 tmp_out="${OUT}.tmp.$$"
+tmp_roles="${roles_out}.tmp.$$"
 cleanup() {
-  rm -f "$err_file" "$tmp_out"
+  rm -f "$tmp_out" "$tmp_roles"
 }
 trap cleanup EXIT
 
-dump_args=(--schema=public)
-if ! pg_dump "${dump_args[@]}" "$PGURL" 2>"$err_file" | gzip -c | age --recipient "$recipient" --output "$tmp_out"; then
+if ! pg_dumpall --roles-only --no-role-passwords -d "$PGURL" 2>/dev/null | gzip -c | age --recipient "$recipient" --output "$tmp_roles"; then
+  echo "ロールの書き出しに失敗しました" >&2
+  exit 1
+fi
+if ! pg_dump --schema=public "$PGURL" 2>/dev/null | gzip -c | age --recipient "$recipient" --output "$tmp_out"; then
   echo "バックアップの書き出しに失敗しました" >&2
   exit 1
 fi
-if [[ ! -s "$tmp_out" ]]; then
+if [[ ! -s "$tmp_roles" || ! -s "$tmp_out" ]]; then
   echo "バックアップの書き出しに失敗しました" >&2
   exit 1
 fi
+mv "$tmp_roles" "$roles_out"
 mv "$tmp_out" "$OUT"
-trap - EXIT
-rm -f "$err_file"
-printf '%s\n' "$OUT"
+printf '%s\n' "$OUT" "$roles_out"

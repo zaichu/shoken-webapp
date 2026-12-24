@@ -1,18 +1,18 @@
 # DB バックアップ
 
-Supabase の DB を毎日 artifact に残す。Neon 時代の反省 (データを取り出せなかった) を受け、保存先は「GitHub に暗号化して保存」(案A)。
+毎日、GitHub Actions の artifact に暗号化したバックアップを **30日間** 保存する。復元には、戻したい日の artifact 1個と別途保管した age の秘密鍵を使う。
 
 ## 仕組み
 
 - `.github/workflows/db-backup.yml` が毎日 JST 03:00 (UTC 18:00) と手動 (`workflow_dispatch`) で実行する
-- `scripts/db-backup.sh` が `pg_dump --schema=public` の出力をパイプで `gzip` → `age` 暗号化し、`*.sql.gz.age` だけを `actions/upload-artifact` で 2 日保存する
-- 書き出すのは public だけ。`_sqlx_migrations` は public にあるので残る。auth・storage・realtime・vault などの Supabase の管理用スキーマは含めない。復元先の Supabase に元からあるものと衝突させないため
-- 保存は 2 日。毎日 1 回取るので、常に最新の 1〜2 個が残り、復元には最新の 1 個を使う。失敗したら GitHub のメールで通知が来るので見逃さない。2 日続けて失敗すると、バックアップが無くなる
+- `scripts/db-backup.sh` が次の2ファイルを作り、同じ artifact に入れる。どちらも標準出力をパイプで gzip に渡し、同じ age 公開鍵で暗号化する
+  - `db-backup-<日時>.sql.gz.age` は `pg_dump --schema=public` の出力。定義・データ・所有者・権限と `_sqlx_migrations` を含む。Supabase の auth・storage・realtime・vault などの管理用スキーマは含めない
+  - `db-backup-<日時>.roles.sql.gz.age` は `pg_dumpall --roles-only --no-role-passwords` の出力。クラスタのロール定義と所属を含み、パスワードとそのハッシュは含めない
 - 平文の dump を artifact・ログ・キャッシュ・リポジトリに出さない。暗号化できなければ失敗する
 - 公開鍵は `.github/backup-recipient.txt` (age の公開鍵 1 行)。秘密鍵はリポジトリにも CI にも置かない
 - 公開鍵のファイルが無い・空・形式が違うときは、バックアップせずに失敗する
-- 接続は `secrets.BACKUP_DATABASE_URL` を優先し、未登録なら `secrets.DATABASE_URL` にフォールバックする。値は backup ステップの `env: DB_ADMIN_URL` だけで渡す。`pg_dump` のエラー本文は接続文字列が混ざり得るため、固定の文言に置き換える
-- `pg_dump` は PostgreSQL 17 以上が必要 (Supabase が 17)。PGDG の apt で `postgresql-client-17` を入れる
+- 接続は `secrets.BACKUP_DATABASE_URL` を優先し、未登録なら `secrets.DATABASE_URL` を使う。値は backup ステップの `env: DB_ADMIN_URL` だけで渡す。接続情報が混ざり得るため、両コマンドのエラーは固定の文言に置き換える
+- `pg_dump` と `pg_dumpall` は PostgreSQL 17 以上が必要 (Supabase が 17)。PGDG の apt で `postgresql-client-17` を入れる
 
 ## 秘密鍵の保管
 
@@ -21,31 +21,35 @@ Supabase の DB を毎日 artifact に残す。Neon 時代の反省 (データ�
 
 ## 復元手順
 
-書き出すのは public の定義とデータ(`pg_dump --schema=public`)。ロール定義は含まないが、
-`OWNER TO`・`GRANT` は含むため、復元先には先にロールを作る。土台の 0100 全体は当てない
-(`CREATE FUNCTION app_enter` が dump と重複して失敗することを確認済み)。
-`pg_dumpall --roles-only` でロールだけを作り、拡張は別に用意する。
-ロール定義はバックアップに含まれないため、復元時は書き出し元 DB から取る
-(元 DB が無い場合に備え、必要なら `pg_dumpall --roles-only` の出力を別途保管する)。
+1. GitHub Actions の **DB Backup** で、戻したい時点の成功した実行から `db-backup-<実行ID>` をダウンロードする。展開して、同じ日時の暗号化ファイル2個があることを確認する。元DBへの接続は不要。
+2. 復元先に新規の PostgreSQL 17 クラスタと空の DB を用意する。ロールはクラスタ全体に反映されるため、既存サービスと共有しない。以下は初期管理ロールが `postgres` の環境で、復元先のスーパーユーザーとして実行する。マイグレーションは先に適用しない。
+3. 展開したディレクトリで、`PREFIX` をファイル名の日時まで、`IDENTITY` を秘密鍵のパス、`DEST` を復元先への接続文字列に設定し、Bash で実行する。既存の `postgres` は作成・変更せず、ロールの所属と権限は復元する。
 
 ```bash
-# 1. 復元先にロールと拡張を用意する(復元先の superuser で実行)
-pg_dumpall --roles-only -d "<書き出し元の接続文字列>" \
-  | grep -vE '^(CREATE ROLE postgres;|ALTER ROLE postgres WITH )' \
-  | psql "<復元先の接続文字列>" -v ON_ERROR_STOP=1
-#    CREATE/ALTER ROLE postgres の2行は復元先に既にあるため除く(そのまま流すと失敗する)。
-#    所属情報は残るため、限定関数の所有ロール(app_*_executor)への OWNER TO・GRANT も復元できる
-psql "<復元先の接続文字列>" -v ON_ERROR_STOP=1 \
-  -c "CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;" \
-  -c "CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;" \
-  -c "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;"
+set -euo pipefail
+: "${PREFIX:?}" "${IDENTITY:?}" "${DEST:?}"
 
-# 2. artifact をダウンロード・展開し、復号してそのまま流し込む
-#    (平文をディスクに残さないようパイプで渡す。復元先のオブジェクトを所有する復元用ロールで接続する)
-{ age -d -i <秘密鍵ファイル> db-backup-YYYYMMDDTHHMMSSZ.sql.gz.age | gunzip -c | sed 's/^CREATE SCHEMA public;/CREATE SCHEMA IF NOT EXISTS public;/'; } | psql "<復元先のオブジェクト所有者となる新しい DB 接続文字列>"
+psql -X -v ON_ERROR_STOP=1 "$DEST" \
+  -c "CREATE EXTENSION citext WITH SCHEMA public" \
+  -c "CREATE EXTENSION pg_trgm WITH SCHEMA public" \
+  -c "CREATE EXTENSION pgcrypto WITH SCHEMA public"
 
-# 3. 件数を照合する (例: 全テーブルの件数)
-psql "<新しい DB の接続文字列>" -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY table_name"
+age -d -i "$IDENTITY" "$PREFIX.roles.sql.gz.age" | gzip -dc \
+  | grep -vE '^(CREATE ROLE postgres;|ALTER ROLE postgres )' \
+  | psql -X -q -v ON_ERROR_STOP=1 "$DEST"
+
+age -d -i "$IDENTITY" "$PREFIX.sql.gz.age" | gzip -dc \
+  | sed '1,/^CREATE SCHEMA public;$/s/^CREATE SCHEMA public;$/CREATE SCHEMA IF NOT EXISTS public;/' \
+  | psql -X -q -v ON_ERROR_STOP=1 "$DEST"
+```
+
+4. 復元先の `psql` で public の各テーブルの件数を確認する。アプリを接続する前に、必要なログインロールに新しいパスワードを設定する。例えば `app_worker` には対話式の `\password` を使う。
+
+```sql
+SELECT format('SELECT %L AS table_name, count(*) FROM public.%I', tablename, tablename)
+FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+\gexec
+\password app_worker
 ```
 
 ## Supabase 側の準備
@@ -79,26 +83,13 @@ ALTER DEFAULT PRIVILEGES FOR ROLE migration_admin IN SCHEMA public
   GRANT SELECT ON SEQUENCES TO backup_operator;
 ```
 
-GitHub Actions は URL のログインロールで直接 `pg_dump` を実行する。最初の手動実行で専用 URL による dump が成功することを確かめる。`BYPASSRLS` を持つ URL は Workers の Hyperdrive に設定しない。
+GitHub Actions は URL のログインロールで `pg_dumpall` と `pg_dump` を実行する。最初の手動実行で両方の書き出しが成功したことを確かめる。`BYPASSRLS` を持つ URL は Workers の Hyperdrive に設定しない。読み取り専用の `backup_operator` は復元には使わない。
 
-復元は空の disposable DB で行い、暗号化 dump を復号して `psql` に流すときは復元先のオブジェクトを所有する復元用ロールで接続する。`backup_operator` は読み取り専用のため復元に使わない。既存スキーマを置換する場合、実行者が対象オブジェクトを所有し、拡張の作成・削除権限も持つことを事前に確認する。復元完了後に全 public base table の件数を照合する。
+## ローカルでの復元テスト
 
-## 実際に復元を試す手順
-
-```bash
-# 1. テスト用の空 DB を用意する (ローカルの Docker など)
-# 2. 上の復元手順で書き戻す
-# 3. 全テーブルの件数が本番と一致することを確かめる
-```
-
-自動テスト (`backend/tests/db_backup.rs`) が、ローカルの Docker (`postgres:17`) で
-ダミーデータ → 書き出し → 暗号化 → 復号 → 別の DB に復元 → public の全テーブルの件数一致、
-テスト用の別スキーマが書き出しに含まれないこと、復元先に `pg_dumpall --roles-only` で
-ロールを作ること、復元した DB でアプリのロール(`app_worker`)の利用者 Tx から利用者の行が読めること、
-および公開鍵が無いときの失敗を確かめる。移行ロール(`migration_admin`)による全 migration 適用も、
-本番の移行ロールと同じ条件(非 superuser・`CREATEROLE`・`BYPASSRLS`)で確かめる。
+`backend/tests/db_backup.rs` は Docker の PostgreSQL 17 にダミーデータを入れ、専用ロールでバックアップを取る。元のコンテナを削除してから暗号化ファイル2個とテスト用の秘密鍵で別の空の DB に復元し、public の全テーブルの件数と `app_worker` の利用者トランザクションでの読み取りを確認する。ロールのパスワードと別スキーマのデータが復元されないこと、公開鍵が無い場合の失敗、移行ロールによるマイグレーションと FORCE RLS も確認する。
 
 ```bash
-# 手元で回すときは pg_dump/psql 17・gzip・age/age-keygen・Docker が要る
-cargo test --test db_backup -- --ignored
+# Docker、psql 17、gzip、age、age-keygen を用意する
+env RUSTC_WRAPPER=sccache cargo test -p backend --test db_backup -- --ignored
 ```

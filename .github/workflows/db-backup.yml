@@ -1,9 +1,9 @@
 name: DB Backup
 
-# Supabase の DB を pg_dump で書き出し、age で暗号化して artifact に残す。
+# Supabase の public スキーマとロールを age で暗号化して同じ artifact に残す。
 # 平文の dump を artifact・ログに出さないため、暗号化はパイプで直接行い、
 # 接続文字列はこのステップの env だけに渡す。
-# 公開リポジトリでは Actions のログが誰でも見えるため、pg_dump のエラー本文は
+# 公開リポジトリでは Actions のログが誰でも見えるため、pg_dump と pg_dumpall のエラー本文は
 # 接続文字列が混ざり得るので出さず、固定の文言に置き換える (scripts/db-backup.sh)。
 on:
   schedule:
@@ -48,14 +48,16 @@ jobs:
           set -euo pipefail
           set +x
           [[ -n "${DB_ADMIN_URL:-}" ]] || { echo "::error::secrets.BACKUP_DATABASE_URL または secrets.DATABASE_URL が未設定です"; exit 1; }
-          OUT="db-backup-$(date -u +%Y%m%dT%H%M%SZ).sql.gz.age"
-          echo "OUT=${OUT}" >> "$GITHUB_ENV"
-          bash scripts/db-backup.sh "$OUT"
+          PREFIX="db-backup-$(date -u +%Y%m%dT%H%M%SZ)"
+          echo "PREFIX=${PREFIX}" >> "$GITHUB_ENV"
+          bash scripts/db-backup.sh "$PREFIX.sql.gz.age"
 
       - name: Upload encrypted backup
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7 https://github.com/actions/upload-artifact/releases/tag/v7
         with:
           name: db-backup-${{ github.run_id }}
-          path: ${{ env.OUT }}
-          retention-days: 2
+          path: |
+            ${{ env.PREFIX }}.sql.gz.age
+            ${{ env.PREFIX }}.roles.sql.gz.age
+          retention-days: 30
           if-no-files-found: error
