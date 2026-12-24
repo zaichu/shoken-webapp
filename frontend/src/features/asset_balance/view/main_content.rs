@@ -386,7 +386,7 @@ mod tests {
             ("架空ファンドA", "NISAつみたて投資枠"),
         ];
         let total = |rows: &[(&str, &str)]| {
-            summary::filtered_fund_distributions(rows.iter().copied(), &maps)
+            dividend_per_share::filtered_fund_distributions(rows.iter().copied(), &maps)
         };
         assert_eq!(total(&holdings), 7000.into());
         assert_eq!(total(&holdings[..2]), 5000.into());

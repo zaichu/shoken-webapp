@@ -40,8 +40,8 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
             {move || {
                 let (assets, funds, estimates) = state();
                 let loading = assets.is_none() || funds.is_none();
-                let (merged, daily, pending) = if loading {
-                    (None, None, false)
+                let (merged, daily, pending, kpi) = if loading {
+                    (None, None, false, None)
                 } else {
                     let stock_summary = assets.as_ref().and_then(Fetched::loaded).map(|loaded| {
                         loaded
@@ -71,14 +71,17 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         fund_rows,
                         stock_summary.as_ref(),
                     );
-                    (merged, daily, pending)
+                    let kpi = estimates.as_ref().and_then(Fetched::loaded).map(|maps| {
+                        model::annual_dividend_forecast(stock_rows, fund_rows, maps)
+                    });
+                    (merged, daily, pending, kpi)
                 };
                 view! {
                     <BandTiles
                         merged=merged
                         daily=daily
                         estimates=estimates
-                        stocks=stocks_of(assets.as_ref()).unwrap_or(&[]).to_vec()
+                        kpi=kpi
                         loading=loading
                         show_pending=pending
                     />
@@ -93,7 +96,7 @@ fn BandTiles(
     merged: Option<AssetBalanceSummary>,
     daily: Option<Decimal>,
     estimates: Option<Fetched<DividendMaps>>,
-    stocks: Vec<crate::api::dto::AssetBalance>,
+    kpi: Option<asset_balance::PortfolioKpi>,
     loading: bool,
     #[prop(optional)] show_pending: bool,
 ) -> impl IntoView {
@@ -143,7 +146,6 @@ fn BandTiles(
     };
     let estimates_pending = estimates.is_none();
     let maps = estimates.as_ref().and_then(Fetched::loaded);
-    let kpi = maps.map(|maps| model::annual_dividend_forecast(&stocks, maps));
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()
     } else {

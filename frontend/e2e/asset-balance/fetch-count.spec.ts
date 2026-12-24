@@ -189,6 +189,47 @@ test('ホームと資産管理を往復すると一覧を各1回更新し、投�
   expect(counts).toEqual({ stock: 1, fund: 1 });
 });
 
+test('前回の株式配当と保有口座の分配金だけをホームと資産管理の年間予想に含める', async ({ page }) => {
+  await setup(page);
+  await page.route('**/api/v1/dividend-per-share-estimates**', (route) =>
+    route.fulfill(json({ items: [{ security_code: HOLDING.security_code, dividend_per_share: 50, status: 'error' }] })),
+  );
+  await page.route('**/api/v1/dividends**', (route) => {
+    const date = new URL(route.request().url()).searchParams.get('date_to');
+    if (!date) return route.fallback();
+    const distribution = {
+      id: 'held',
+      settlement_date: date,
+      product: '投資信託',
+      account: FUND.account,
+      security_name: FUND.fund_name,
+      security_code: '',
+      shares: 1,
+      unit_price: 2000,
+      dividends_before_tax: 2000,
+      taxes: 0,
+      net_amount_received: 2000,
+      created_at: FUND.created_at,
+    };
+    return route.fulfill(json(paginated([
+      distribution,
+      { ...distribution, id: 'sold', security_name: '架空売却済ファンド' },
+      { ...distribution, id: 'other', account: 'NISA' },
+    ])));
+  });
+  await page.goto('/');
+  await expect(page.getByTestId('home-overview')).toContainText('7,000');
+  await openLink(page, '/assetbalance');
+  const summary = page.getByTestId('portfolio-kpi-grid');
+  await expect(summary).toContainText('7,000');
+  await page.getByTestId('asset-kind-tab-stock').click();
+  await expect(summary).toContainText('5,000');
+  await expect(page.getByTestId('asset-holdings-table').getByRole('row', { name: /架空ゲーム/ })).toContainText('5,000');
+  await page.getByTestId('asset-kind-tab-fund').click();
+  await expect(summary).toContainText('2,000');
+  await expect(summary).toContainText(/\b2(?:\.0+)?%/);
+});
+
 test('株式がなくてもホームと資産管理の再訪時に投信の分配金を更新する', async ({ page }) => {
   await setup(page);
   await page.route('**/api/v1/asset-balances**', (route) => route.fulfill(json(paginated([]))));

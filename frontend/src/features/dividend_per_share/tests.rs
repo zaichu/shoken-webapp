@@ -103,11 +103,7 @@ fn fund_distributions_keep_detailed_receipts_within_their_account() {
 
 #[test]
 fn pending_max_retries_saturates_for_huge_holdings() {
-    assert_eq!(dividend_pending_max_retries(0), DIVIDEND_BASE_RETRIES);
-    assert_eq!(
-        dividend_pending_max_retries(usize::MAX),
-        DIVIDEND_PENDING_MAX_RETRIES
-    );
+    assert_eq!(super::dividend_pending_max_retries(usize::MAX), u32::MAX);
 }
 
 #[test]
@@ -122,21 +118,46 @@ fn dividend_poll_budget_stops_when_settled_or_exhausted() {
 }
 
 #[test]
-fn dividend_poll_budget_stops_after_network_retries() {
-    let mut budget = DividendPollBudget::new(1);
-    for _ in 0..DIVIDEND_NETWORK_MAX_RETRIES {
-        assert!(!budget.finish_network_error());
+fn poll_does_not_retry_api_client_errors() {
+    for error in [ApiError::http(400), ApiError::http(500), ApiError::Timeout] {
+        let result = testing::block_on(super::poll_dividends_with(
+            &["9904".to_owned()],
+            || true,
+            |_| panic!(),
+            std::future::ready(Ok(FundDistributions::default())),
+            || std::future::ready(Err(error.clone())),
+            || -> std::future::Ready<()> { panic!("API の失敗を再試行した") },
+        ))
+        .unwrap()
+        .unwrap();
+        assert!(result.failed);
+        assert!(!result.stock_received);
     }
-    assert!(budget.finish_network_error());
 }
 
 #[test]
-fn dividend_poll_failed_matches_home_estimates_rule() {
-    assert!(!dividend_poll_failed(false, true, false));
-    assert!(!dividend_poll_failed(false, false, true));
-    assert!(dividend_poll_failed(true, true, false));
-    assert!(dividend_poll_failed(true, false, true));
-    assert!(dividend_poll_failed(false, false, false));
+fn poll_reports_failure_if_still_pending_at_the_limit() {
+    let mut waits = 0;
+    let result = testing::block_on(super::poll_dividends_with(
+        &["9904".to_owned()],
+        || true,
+        |_| {},
+        std::future::ready(Ok(FundDistributions::default())),
+        || {
+            std::future::ready(Ok(DividendBatchResponse {
+                items: vec![self::estimate("9904", None, "pending")],
+            }))
+        },
+        || {
+            waits += 1;
+            assert!(waits <= super::dividend_pending_max_retries(1));
+            std::future::ready(())
+        },
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(waits, super::dividend_pending_max_retries(1));
+    assert!(result.failed);
 }
 
 #[test]
@@ -171,7 +192,9 @@ fn poll_starts_stocks_while_fund_is_pending_and_publishes_together() {
     assert!(poll.as_mut().poll(&mut cx).is_pending());
     assert!(stock_started.get());
     fund_ready.set(true);
-    assert!(testing::block_on(poll).unwrap().unwrap().stock_received);
+    let result = testing::block_on(poll).unwrap().unwrap();
+    assert!(result.stock_received);
+    assert!(!result.failed);
 }
 
 #[test]
@@ -247,7 +270,7 @@ fn poll_publishes_stocks_and_marks_failure_when_fund_fetch_fails() {
 }
 
 #[test]
-fn poll_keeps_a_partial_stock_response_after_network_retries() {
+fn poll_keeps_a_partial_stock_response_on_network_error() {
     let codes = ["9904".to_owned()];
     let mut requests = 0;
     let mut waits = 0;
@@ -280,12 +303,12 @@ fn poll_keeps_a_partial_stock_response_after_network_retries() {
     ))
     .unwrap()
     .unwrap();
-    assert_eq!(requests, 2 + DIVIDEND_NETWORK_MAX_RETRIES);
-    assert_eq!(waits, 1 + DIVIDEND_NETWORK_MAX_RETRIES);
+    assert_eq!(requests, 2);
+    assert_eq!(waits, 1);
     assert_eq!(published.len(), 1);
     assert_eq!(published[0].fund_distributions.total, 200.into());
     assert!(result.stock_received);
-    assert!(!result.failed);
+    assert!(result.failed);
 }
 
 #[test]
@@ -392,30 +415,80 @@ fn portfolio_kpi_with_forecast_combines_stocks_and_funds() {
     let mut maps = DividendMaps::default();
     maps.per_share.insert("9904".to_string(), 50.0);
     assert_eq!(
-        portfolio_kpi_with_forecast(&holdings, &maps).total_annual_dividends,
+        super::portfolio_kpi_with_forecast(&holdings, &[], &maps).total_annual_dividends,
         Some(5_000.0)
     );
-    maps.fund_distributions.total = Decimal::from(7_000);
-    let kpi = portfolio_kpi_with_forecast(&holdings, &maps);
+    let funds = [crate::testing::asset_balance::fund_row("100", "10", None)];
+    for (name, account, amount) in [
+        ("ファンド100", "特定", 7000),
+        ("ファンド100", "NISA", 1000),
+        ("ファンド200", "特定", 2000),
+    ] {
+        let key = super::fund_distribution_key(name, account).unwrap();
+        maps.fund_distributions
+            .by_account
+            .insert(key, amount.into());
+    }
+    let kpi = super::portfolio_kpi_with_forecast(&holdings, &funds, &maps);
     assert_eq!(kpi.total_annual_dividends, Some(12_000.0));
     assert_eq!(
-        portfolio_kpi_with_forecast(&[], &maps).total_annual_dividends,
+        super::portfolio_kpi_with_forecast(&[], &funds, &maps).total_annual_dividends,
         Some(7_000.0)
     );
     assert!(
-        portfolio_kpi_with_forecast(&holdings, &DividendMaps::default())
+        super::portfolio_kpi_with_forecast(&holdings, &funds, &DividendMaps::default())
             .total_annual_dividends
             .is_none()
     );
 }
 
 #[test]
-fn dividend_pending_max_retries_matches_hook() {
-    assert_eq!(dividend_pending_max_retries(0), 3);
-    assert_eq!(dividend_pending_max_retries(1), 4);
-    assert_eq!(dividend_pending_max_retries(2), 5);
-    assert_eq!(dividend_pending_max_retries(100), 83);
-    assert_eq!(dividend_pending_max_retries(usize::MAX), 100);
+fn pending_budget_covers_initial_cron_delay_and_four_codes_per_minute() {
+    for (count, minutes) in [(1, 2), (4, 2), (5, 3), (40, 11), (100, 26), (101, 27)] {
+        let retries = super::dividend_pending_max_retries(count);
+        assert_eq!(retries * super::DIVIDEND_RETRY_DELAY_MS, minutes * 60_000);
+    }
+}
+
+#[test]
+fn fetch_dividend_batch_splits_at_one_hundred_and_merges_responses() {
+    let mut codes: Vec<_> = (9900..=9999).map(|n| n.to_string()).collect();
+    codes.push("990A".to_owned());
+    let mut sizes = Vec::new();
+    let result = testing::block_on(super::fetch_dividend_batch(&codes, |request| {
+        sizes.push(request.security_codes.len());
+        let items = request
+            .security_codes
+            .iter()
+            .map(|code| self::estimate(code.as_str(), Some(50.0), "ok"))
+            .collect();
+        std::future::ready(Ok(DividendBatchResponse { items }))
+    }))
+    .unwrap();
+    assert_eq!(sizes, [100, 1]);
+    assert_eq!(
+        result
+            .items
+            .into_iter()
+            .map(|item| item.security_code)
+            .collect::<Vec<_>>(),
+        codes
+    );
+}
+
+#[test]
+fn batch_keeps_last_known_dividend_after_error() {
+    let batch = DividendBatchResponse {
+        items: vec![
+            self::estimate("9904", Some(50.0), "error"),
+            self::estimate("9905", Some(0.0), "error"),
+            self::estimate("9906", None, "error"),
+        ],
+    };
+    let (maps, _) = super::dividend_maps_from_batch(&batch);
+    assert_eq!(maps.per_share.get("9904"), Some(&50.0));
+    assert_eq!(maps.per_share.get("9905"), Some(&0.0));
+    assert!(!maps.per_share.contains_key("9906"));
 }
 
 fn estimate(code: &str, per_share: Option<f64>, status: &str) -> DividendEstimateItem {
@@ -527,13 +600,10 @@ proptest::proptest! {
     }
 
     #[test]
-    fn prop_pending_max_retries_bounds_and_monotone(count in 0usize..10_000) {
-        let retries = dividend_pending_max_retries(count);
+    fn prop_pending_max_retries_monotone(count in 0usize..10_000) {
+        let retries = super::dividend_pending_max_retries(count);
         proptest::prop_assert!(
-            (DIVIDEND_BASE_RETRIES..=DIVIDEND_PENDING_MAX_RETRIES).contains(&retries)
-        );
-        proptest::prop_assert!(
-            retries <= dividend_pending_max_retries(count.saturating_add(1))
+            retries <= super::dividend_pending_max_retries(count.saturating_add(1))
         );
     }
 
@@ -570,9 +640,8 @@ proptest::proptest! {
                 if status == "pending" {
                     expected_pending = true;
                 }
-                if status == "ok"
-                    && let Some(per_share) = item.dividend_per_share
-                    && per_share > 0.0
+                if let Some(per_share) = item.dividend_per_share
+                    && ((status == "ok" && per_share > 0.0) || (status == "error" && per_share >= 0.0))
                 {
                     expected_per_share
                         .insert(item.security_code.clone(), per_share);

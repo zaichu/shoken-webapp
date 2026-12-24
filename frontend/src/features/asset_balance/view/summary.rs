@@ -6,7 +6,7 @@ use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi, ValuationTotals};
 use crate::features::asset_balance::store::ResolvedFundBalance;
-use crate::features::dividend_per_share::{self, DividendMaps};
+use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
@@ -134,22 +134,6 @@ pub(crate) fn is_stock_views_no_dividend_only(
             dividends,
         ))
     })
-}
-
-pub(crate) fn filtered_fund_distributions<'a>(
-    holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
-    maps: &DividendMaps,
-) -> Decimal {
-    // 複数の口座枠や分配金コースが同じ明細に対応しても一度だけ数える。
-    holdings
-        .into_iter()
-        .flat_map(|(name, account)| {
-            dividend_per_share::fund_distribution_keys_for_holding(name, account)
-        })
-        .collect::<std::collections::HashSet<_>>()
-        .iter()
-        .filter_map(|key| maps.fund_distributions.by_account.get(key))
-        .sum()
 }
 
 pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: Decimal) -> Vec<SummaryTag> {

@@ -115,7 +115,6 @@ impl DividendInfoStore {
             && self.is_current_code(generation, code)
     }
 
-    /// pending（バックエンド処理待ち）と通信失敗は別カウンタで打ち切る
     async fn poll_dividend(&self, generation: Generation, revision: u64, code: String) {
         let codes = vec![code.clone()];
         let mut budget = dividend_per_share::DividendPollBudget::new(codes.len());
@@ -144,9 +143,7 @@ impl DividendInfoStore {
                     return;
                 }
                 self.per_share_loading.set(false);
-                if budget.finish_network_error() {
-                    return;
-                }
+                return;
             }
             dividend_per_share::wait_dividend_retry().await;
         }

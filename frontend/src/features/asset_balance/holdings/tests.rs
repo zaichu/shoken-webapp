@@ -88,6 +88,21 @@ fn dividend_display_distinguishes_no_dividend_and_unavailable() {
 }
 
 #[test]
+fn error_with_previous_dividend_uses_it_for_the_row_and_yield() {
+    let mut maps = DividendMaps {
+        responded: true,
+        ..DividendMaps::default()
+    };
+    maps.status.insert("9904".to_owned(), "error".to_owned());
+    maps.per_share.insert("9904".to_owned(), 50.0);
+    let dividend = super::holding_dividend("9904", 100.0, 2500.0, &maps);
+    assert_eq!(dividend.per_share, Some(50.0));
+    assert_eq!(dividend.annual, Some(5000.0));
+    assert_eq!(dividend.yield_value, Some(2.0));
+    assert_eq!(super::dividend_display_kind(&dividend), None);
+}
+
+#[test]
 fn missing_dividend_keeps_yield_unknown() {
     for status in [None, Some("pending"), Some("error")] {
         let mut maps = DividendMaps {

@@ -11,20 +11,17 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::task::Poll;
 
-use crate::api::dto::AssetBalance;
-use crate::api::dto::Dividend;
+use crate::api::dto::{AssetBalance, Dividend, FundBalance};
 use crate::api::{ApiClient, ApiError};
 use crate::csv_input;
 use crate::features::asset_balance::{KpiHolding, PortfolioKpi};
 use crate::support::pagination;
 use crate::ui::{badge, labels};
 
-pub(crate) const DIVIDEND_RETRY_DELAY_MS: u32 = 15_000;
-pub(crate) const DIVIDEND_NETWORK_MAX_RETRIES: u32 = 3;
+const DIVIDEND_RETRY_DELAY_MS: u32 = 15_000;
 const DIVIDEND_BATCH_PATH: &str = "/api/v1/dividend-per-share-estimates";
-const DIVIDEND_PENDING_MAX_RETRIES: u32 = 100;
-const DIVIDEND_BASE_RETRIES: u32 = 3;
-const DIVIDEND_MILLIS_PER_CODE: u64 = 12_000;
+const DIVIDEND_BATCH_SIZE: usize = 100;
+const DIVIDEND_CODES_PER_MINUTE: usize = 4;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct DividendMaps {
@@ -133,6 +130,20 @@ pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiE
     Ok(self::fund_distributions(&page.rows, &from, &to))
 }
 
+pub(crate) fn filtered_fund_distributions<'a>(
+    holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
+    maps: &DividendMaps,
+) -> Decimal {
+    // 複数の口座枠や分配金コースが同じ明細に対応しても一度だけ数える。
+    holdings
+        .into_iter()
+        .flat_map(|(name, account)| self::fund_distribution_keys_for_holding(name, account))
+        .collect::<std::collections::HashSet<_>>()
+        .iter()
+        .filter_map(|key| maps.fund_distributions.by_account.get(key))
+        .sum()
+}
+
 pub(crate) fn fund_distribution_for(name: &str, account: &str, maps: &DividendMaps) -> Option<f64> {
     self::fund_distribution_keys_for_holding(name, account)
         .filter_map(|key| maps.fund_distributions.by_account.get(&key))
@@ -179,23 +190,28 @@ pub(crate) fn sorted_codes(rows: &[AssetBalance]) -> Vec<String> {
 
 pub(crate) fn portfolio_kpi_with_forecast(
     holdings: &[KpiHolding],
+    funds: &[FundBalance],
     maps: &DividendMaps,
 ) -> PortfolioKpi {
     let mut kpi =
         crate::features::asset_balance::calculate_portfolio_kpi(holdings, &maps.per_share);
+    let distributions = self::filtered_fund_distributions(
+        funds
+            .iter()
+            .map(|row| (row.fund_name.as_str(), row.account.as_str())),
+        maps,
+    );
     kpi.total_annual_dividends =
-        self::combine_annual_forecast(kpi.total_annual_dividends, maps.fund_distributions.total);
+        self::combine_annual_forecast(kpi.total_annual_dividends, distributions);
     kpi
 }
 
 pub(crate) fn dividend_pending_max_retries(unique_count: usize) -> u32 {
-    let windows = (unique_count as u64)
-        .saturating_mul(DIVIDEND_MILLIS_PER_CODE)
-        .div_ceil(u64::from(DIVIDEND_RETRY_DELAY_MS));
-    let dynamic = windows.saturating_add(u64::from(DIVIDEND_BASE_RETRIES));
-    DIVIDEND_BASE_RETRIES.max(
-        u32::try_from(dynamic.min(u64::from(DIVIDEND_PENDING_MAX_RETRIES))).unwrap_or(u32::MAX),
-    )
+    // 次の cron が動くまでの最大1分を処理時間に加える。
+    let minutes = unique_count.div_ceil(self::DIVIDEND_CODES_PER_MINUTE) + 1;
+    u32::try_from(minutes)
+        .unwrap_or(u32::MAX)
+        .saturating_mul(60_000 / self::DIVIDEND_RETRY_DELAY_MS)
 }
 
 pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (DividendMaps, bool) {
@@ -212,9 +228,12 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
                 has_pending = true;
             }
         }
-        if item.status.as_deref() == Some("ok")
-            && let Some(per_share) = item.dividend_per_share
-            && per_share > 0.0
+        if let Some(per_share) = item.dividend_per_share
+            && match item.status.as_deref() {
+                Some("ok") => per_share > 0.0,
+                Some("error") => per_share >= 0.0,
+                _ => false,
+            }
         {
             maps.per_share.insert(item.security_code.clone(), per_share);
         }
@@ -235,39 +254,27 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
 }
 
 pub(crate) struct DividendPollBudget {
-    pending_used: u32,
-    network_used: u32,
-    max_pending: u32,
+    remaining: u32,
 }
 
 impl DividendPollBudget {
     pub(crate) fn new(code_count: usize) -> Self {
         Self {
-            pending_used: 0,
-            network_used: 0,
-            max_pending: dividend_pending_max_retries(code_count),
+            remaining: self::dividend_pending_max_retries(code_count),
         }
     }
 
     pub(crate) const fn finish_batch(&mut self, has_pending: bool) -> bool {
-        if !has_pending || self.pending_used >= self.max_pending {
+        if !has_pending || self.remaining == 0 {
             return true;
         }
-        self.pending_used += 1;
-        false
-    }
-
-    pub(crate) const fn finish_network_error(&mut self) -> bool {
-        if self.network_used >= DIVIDEND_NETWORK_MAX_RETRIES {
-            return true;
-        }
-        self.network_used += 1;
+        self.remaining -= 1;
         false
     }
 }
 
 pub(crate) async fn wait_dividend_retry() {
-    gloo_timers::future::TimeoutFuture::new(DIVIDEND_RETRY_DELAY_MS).await;
+    gloo_timers::future::TimeoutFuture::new(self::DIVIDEND_RETRY_DELAY_MS).await;
 }
 
 pub(crate) struct DividendPollResult {
@@ -281,13 +288,20 @@ pub(crate) async fn poll_dividends(
     is_current: impl Fn() -> bool,
     on_batch: impl FnMut(DividendMaps),
 ) -> Result<Option<DividendPollResult>, ApiError> {
-    poll_dividends_with(
+    self::poll_dividends_with(
         codes,
-        is_current,
+        &is_current,
         on_batch,
-        fetch_fund_distributions(),
-        || fetch_dividend_batch(codes, post_dividend_batch),
-        wait_dividend_retry,
+        self::fetch_fund_distributions(),
+        || {
+            self::fetch_dividend_batch(codes, |request| async {
+                if !is_current() {
+                    return Err(ApiError::Cancelled);
+                }
+                self::post_dividend_batch(request).await
+            })
+        },
+        self::wait_dividend_retry,
     )
     .await
 }
@@ -341,28 +355,24 @@ where
         Err(_) => (true, FundDistributions::default()),
     };
     let mut stock_received = false;
+    let mut stock_complete = codes.is_empty();
     while let Some(result) = next_batch {
         if !is_current() {
             return Ok(None);
         }
         match result {
             Ok(batch) => {
-                let (mut maps, has_pending) = dividend_maps_from_batch(&batch);
+                let (mut maps, has_pending) = self::dividend_maps_from_batch(&batch);
                 maps.fund_distributions.clone_from(&fund_distributions);
                 on_batch(maps);
                 stock_received = true;
                 if budget.finish_batch(has_pending) {
+                    stock_complete = !has_pending;
                     break;
                 }
             }
-            Err(error) => {
-                if error.is_unauthorized() {
-                    return Err(error);
-                }
-                if budget.finish_network_error() {
-                    break;
-                }
-            }
+            Err(error) if error.is_unauthorized() => return Err(error),
+            Err(_) => break,
         }
         wait().await;
         if !is_current() {
@@ -373,12 +383,8 @@ where
     Ok(Some(DividendPollResult {
         fund_distributions,
         stock_received,
-        failed: dividend_poll_failed(fund_failed, codes.is_empty(), stock_received),
+        failed: fund_failed || !stock_complete,
     }))
-}
-
-const fn dividend_poll_failed(fund_failed: bool, codes_empty: bool, stock_received: bool) -> bool {
-    fund_failed || (!codes_empty && !stock_received)
 }
 
 /// 本番の HTTP 実行。実ネットワーク境界のため mutation 評価は除外する
@@ -387,7 +393,7 @@ pub(crate) async fn post_dividend_batch(
 ) -> Result<DividendBatchResponse, ApiError> {
     ApiClient::default_client()
         .post_json::<DividendPerShareBatchRequest, DividendBatchResponse>(
-            DIVIDEND_BATCH_PATH,
+            self::DIVIDEND_BATCH_PATH,
             &request,
         )
         .await
@@ -395,16 +401,21 @@ pub(crate) async fn post_dividend_batch(
 
 pub(crate) async fn fetch_dividend_batch<F, Fut>(
     codes: &[String],
-    post_json: F,
+    mut post_json: F,
 ) -> Result<DividendBatchResponse, ApiError>
 where
-    F: FnOnce(DividendPerShareBatchRequest) -> Fut,
+    F: FnMut(DividendPerShareBatchRequest) -> Fut,
     Fut: std::future::Future<Output = Result<DividendBatchResponse, ApiError>>,
 {
-    post_json(DividendPerShareBatchRequest {
-        security_codes: codes.iter().cloned().map(SecurityCode::from_raw).collect(),
-    })
-    .await
+    let mut items = Vec::with_capacity(codes.len());
+    for chunk in codes.chunks(self::DIVIDEND_BATCH_SIZE) {
+        let batch = post_json(DividendPerShareBatchRequest {
+            security_codes: chunk.iter().cloned().map(SecurityCode::from_raw).collect(),
+        })
+        .await?;
+        items.extend(batch.items);
+    }
+    Ok(DividendBatchResponse { items })
 }
 
 #[cfg(test)]
