@@ -407,6 +407,31 @@ mod tests {
     }
 
     #[test]
+    fn unquoted_thousands_separator_rejects_only_the_shifted_row() {
+        let loss = "2026/03/02,2026/03/04,9904,架空株,特定,-,売付,100,1500,\"150,000\",1600,-10000";
+        let shifted = loss.replace("\"150,000\"", "150,000");
+        let preview = preview_with_header(HEADER, &format!("{loss},, \n{shifted}\n{BASIC_ROW}"));
+        assert_eq!((preview.total_rows, preview.valid_rows), (3, 2));
+        assert_eq!(preview.errors.len(), 1);
+        assert_eq!(preview.errors[0].row, 2);
+        let row = &preview.rows[0];
+        assert_eq!(row.proceeds, dec!(150000));
+        assert_eq!(row.realized_profit_and_loss, dec!(-10000));
+        assert_eq!(row.taxes, dec!(0));
+    }
+
+    #[test]
+    fn preview_preserves_both_occurrences_with_the_same_normalized_values() {
+        let row = "2026/03/02,2026/03/04,9904,架空株,特定,-,売付,100,1500,150000,1490,1000";
+        let other =
+            "2026-3-2,2026/3/4,9904,架 空 株,特定,-,売付,\"100.0\",1500,\"150,000\",1490,1000";
+        let preview = preview_with_header(HEADER, &format!("{row}\n{other}"));
+        assert_eq!(preview.valid_rows, 2);
+        let rows = serde_json::to_value(preview.rows).unwrap();
+        assert_eq!(rows[0], rows[1]);
+    }
+
+    #[test]
     fn test_preview_csv() {
         assert_eq!(
             assert_preview_ok(BASIC_ROW).rows[0].security_name,

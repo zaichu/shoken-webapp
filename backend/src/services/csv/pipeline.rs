@@ -189,7 +189,10 @@ where
 
     for (index, row) in table.rows().enumerate() {
         let row_num = RowNumber::new(index + 1);
-        match transform_row(&row, row_num) {
+        match row
+            .validate_width(row_num)
+            .and_then(|()| transform_row(&row, row_num))
+        {
             Ok(item) => items.push(item),
             Err(error) => errors.push(error),
         }

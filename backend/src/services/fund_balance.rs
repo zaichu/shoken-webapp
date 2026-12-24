@@ -218,12 +218,32 @@ pub async fn bulk_create(
     .await
 }
 
-/// 投資信託残高 CSV に混ざる合計・罫線行を除外する。
-/// 種別欄が空・または「合計」を含む値がある行だけに絞り、ファンド名を持つ行は誤除外しない
 fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
-    row.cell("ファンド").trim().is_empty()
-        && (row.cell("投資信託種別").trim().is_empty()
-            || row.values().any(|value| value.contains("合計")))
+    if !row.cell("ファンド").is_empty() {
+        return false;
+    }
+    let has_value = |column| !matches!(row.cell(column), "" | "-");
+    if [
+        "分配金コース",
+        "保有数量[口]",
+        "(内訳 通常数量[口])",
+        "(内訳 積立数量[口])",
+        "平均取得価額[円]",
+        "基準価額[円]",
+        "基準価額(前日比)[円]",
+        "基準価額(前月比)[円]",
+    ]
+    .into_iter()
+    .any(has_value)
+    {
+        return false;
+    }
+    // 口座別合計には取得総額も入る。
+    row.cell("口座区分").contains("合計")
+        || row.cell("投資信託種別").contains("合計")
+        || (row.cell("投資信託種別").is_empty()
+            && row.cell("口座区分").is_empty()
+            && !has_value("取得総額[円]"))
 }
 
 /// 投資信託残高 CSV の1行を CreateFundBalanceRequest に変換
@@ -418,6 +438,22 @@ mod tests {
         assert!(items.is_empty());
         assert_eq!(errors.len(), 1);
         assert!(errors[0].message.contains("保有数量"), "{errors:?}");
+    }
+
+    #[test]
+    fn incomplete_detail_without_kind_or_name_blocks_replacement() {
+        for row in [
+            ",特定,,,20000",
+            ",,,,20000",
+            ",特定,,,,,,,30000",
+            ",,,,,,,,30000",
+        ] {
+            let (items, errors) = transform(&[ROW_A, row, TOTAL_ROW, ACCOUNT_TOTAL_ROW]);
+            assert_eq!(items.len(), 1);
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].row, 2);
+            assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
+        }
     }
 
     #[test]

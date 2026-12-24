@@ -222,6 +222,7 @@ async fn import_with_file(
         plan.import_path,
         file,
         plan.chunking,
+        &preview,
         alive,
         || store.set_kind(kind, KindStatus::Saving),
     )

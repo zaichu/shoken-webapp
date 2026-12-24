@@ -650,6 +650,42 @@ test.describe('CSV 最新取得', () => {
     expect(calls.import).toEqual([]);
   });
 
+  test('500行目と501行目の数量表記が違っても同じ取引は一度に送る', async ({ page }) => {
+    await mockSession(page);
+    await mockSyncApis(page);
+    await mockExtension(page);
+    const sent: string[][] = [];
+    const records = (body: string) => body.split(/\r?\n/).filter((line) => line.startsWith('2026/'));
+    await page.route(/\/domestic-stock-import-validations$/, (route) => {
+      const rows = records(route.request().postData() ?? '').map((line) => ({
+        shares: Number(line.split(',')[7]),
+      }));
+      return route.fulfill(json({ total_rows: rows.length, valid_rows: rows.length, errors: [], rows }));
+    });
+    await page.route(/\/domestic-stock-imports$/, (route) => {
+      const rows = records(route.request().postData() ?? '');
+      sent.push(rows);
+      return route.fulfill(json({ inserted: rows.length, skipped: 0, errors: [] }));
+    });
+    await page.goto('/csv');
+    await page.getByTestId('csv-fetch-button').click();
+    const trade = (shares: string) => `2026/03/02,2026/03/04,9904,架空株,特定,-,売付,${shares},1500,150000,1490,1000`;
+    const content = [
+      '約定日,受渡日,銘柄コード,銘柄名,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]',
+      ...Array.from({ length: 499 }, (_, i) => trade(String(i + 101))),
+      trade('100'),
+      trade('100.0'),
+    ].join('\n');
+    await emitMessage(page, {
+      type: 'result',
+      csvs: [{ kind: 'domesticstock', content, fetchedAt: new Date().toISOString() }],
+      failures: [],
+    });
+    await expect.poll(() => sent.flat().length).toBe(501);
+    expect(sent.every((chunk) => chunk.length <= 500)).toBe(true);
+    expect(sent.some((chunk) => chunk.includes(trade('100')) && chunk.includes(trade('100.0')))).toBe(true);
+  });
+
   test('分割送信の途中でログアウトすると残りのチャンクは送らない', async ({ page }) => {
     let loggedIn = true;
     await page.route(/\/api\/v1\/session$/, (route) => {
@@ -668,6 +704,12 @@ test.describe('CSV 最新取得', () => {
       releaseImport = resolve;
     });
     const calls = await mockSyncApis(page, { heldImport: { kind: 'dividend', gate } });
+    await page.route(/\/dividend-import-validations$/, (route) => {
+      const rows = (route.request().postData() ?? '').split(/\r?\n/)
+        .filter((line) => line.startsWith('2026/'))
+        .map((line) => ({ security_name: line.split(',')[3] }));
+      return route.fulfill(json({ total_rows: rows.length, valid_rows: rows.length, errors: [], rows }));
+    });
     await mockExtension(page);
     await page.goto('/csv');
     await page.getByTestId('csv-fetch-button').click();

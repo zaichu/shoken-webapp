@@ -302,6 +302,7 @@ fn transform_asset_balance_row(
     row_num: RowNumber,
     account: Account,
 ) -> Result<CreateAssetBalanceRequest, CsvRowError> {
+    row.validate_width(row_num)?;
     // 必須の数値を先に検証し、銘柄コードが空でも不正な行はエラーとして報告する
     let shares = util::parse_required_strict_number(row, "保有数量［株］", row_num)?;
     let average_purchase_price =
@@ -338,8 +339,21 @@ mod tests {
 
     type ExpectedRow<'a> = (&'a str, Decimal, Decimal, Decimal, Decimal, Decimal);
 
-    const HEADER: &str = "銘柄コード,銘柄名,保有数量［株］,執行中［株］,平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
-    const ASSET_BALANCE_CSV_HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
+    const HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
+
+    #[test]
+    fn extra_values_block_replacement_only_on_holdings() {
+        let csv = make_asset_balance_csv(&[
+            TEST_ROW_1,
+            &format!("{TEST_ROW_2},,1"),
+            &format!("{ACCOUNT_SUMMARY_ROW},1"),
+        ]);
+        let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+        assert_eq!(preview.valid_rows, 1);
+        assert_eq!(preview.errors.len(), 1);
+        assert_eq!(preview.errors[0].row, 3);
+        assert!(AssetBalanceDomain::ensure_importable(&preview.rows, &preview.errors).is_err());
+    }
 
     #[test]
     fn test_bulk_entries_match_columns() {
@@ -381,8 +395,9 @@ mod tests {
     const SYN_RESOURCE_BAD_PRICE_ROW: &str = "\"9901\",\"架空資源開発\",\"200\",\"0\",\"200\",\"0\",\"2,000.00\",\"400,000\",\"不明\",\"50.0\",\"600,000\",\"50.00\"";
 
     fn parse_row_csv(row: &str) -> (Vec<CreateAssetBalanceRequest>, Vec<CsvRowError>) {
+        const SHORT_HEADER: &str = "銘柄コード,銘柄名,保有数量［株］,執行中［株］,平均取得価額［円］,取得総額［円］,現在値［円］,現在値（前日比）［円］,時価評価額［円］,評価損益［％］";
         let table = pipeline::parse_csv_with_config(
-            format!("{HEADER}\n{row}\n{ACCOUNT_SUMMARY_ROW}\n").as_bytes(),
+            format!("{SHORT_HEADER}\n{row}\n{ACCOUNT_SUMMARY_ROW}\n").as_bytes(),
             &CsvParserConfig {
                 exclude_row_fn: None,
                 header_marker: None,
@@ -401,7 +416,7 @@ mod tests {
              ,前月比［円］,\"-120,000\"\n\
              ,評価損益［円］,\"2,200,000\"\n\
              ■特定口座\n\n\
-             {ASSET_BALANCE_CSV_HEADER}\n{}",
+             {HEADER}\n{}",
             rows.join("\n")
         )
     }
@@ -718,9 +733,9 @@ mod tests {
     #[test]
     fn test_multi_account_csv_keeps_first_heading() {
         let csv = format!(
-            "■特定口座\n{ASSET_BALANCE_CSV_HEADER}\n{SYN_RESOURCE_ROW}\n\
+            "■特定口座\n{HEADER}\n{SYN_RESOURCE_ROW}\n\
              ,,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"\n\
-             ■NISA口座\n{ASSET_BALANCE_CSV_HEADER}\n{SYN_GAME_ROW}\n\
+             ■NISA口座\n{HEADER}\n{SYN_GAME_ROW}\n\
              ,,,,,,NISA口座合計,\"5,000,000\",,,\"7,000,000\",\"40.00\"\n"
         );
         let table =
