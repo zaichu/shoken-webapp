@@ -288,8 +288,8 @@ fn export_filenames_use_label_and_date() {
 fn export_checks_total_and_ids_across_pages() {
     let first = dividend(&json!({}));
     let second = dividend(&json!({"id": "550e8400-e29b-41d4-a716-446655440002"}));
-    let collect = |initial_total, last: &Dividend, limit| {
-        testing::block_on(pagination::collect_consistent_pages(
+    let export = |initial_total, last: &Dividend, limit| {
+        let page = testing::block_on(pagination::collect_consistent_pages(
             1,
             limit,
             <Dividend as pagination::ListEndpoint>::ID,
@@ -308,10 +308,9 @@ fn export_checks_total_and_ids_across_pages() {
                     facets: None,
                 }))
             },
-        ))
-        .unwrap()
+        ))?;
+        super::rows_of(page)
     };
-    let export = |total, last, limit| super::rows_of(collect(total, last, limit));
     assert!(matches!(
         export(3, &second, 2),
         Err(ExportError::Inconsistent)
