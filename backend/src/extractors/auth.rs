@@ -4,6 +4,7 @@ use crate::models::user::User;
 use crate::services::auth as auth_service;
 use crate::state::AppState;
 use axum::extract::FromRef;
+use axum::http::HeaderMap;
 use axum_extra::extract::CookieJar;
 use shared::value::UserId;
 
@@ -54,9 +55,20 @@ where
             .map_err(session_lookup_error)?
             .ok_or(ApiError::Unauthorized("セッションが無効または期限切れです"))?;
 
+        self::check_expected_user(&parts.headers, user.id)?;
         Ok(Self(user))
     }
 }
+
+pub(crate) fn check_expected_user(headers: &HeaderMap, user_id: UserId) -> Result<(), ApiError> {
+    for expected in headers.get_all(shared::common::EXPECTED_USER_HEADER) {
+        if uuid::Uuid::try_parse_ascii(expected.as_bytes()).ok() != Some(user_id.get()) {
+            return Err(ApiError::UserMismatch);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use {
@@ -70,7 +82,7 @@ mod tests {
             state::{AppState, Secrets},
         },
         axum::extract::FromRequestParts,
-        axum::http::StatusCode,
+        axum::http::{HeaderMap, StatusCode},
         shared::value::UserId,
         std::sync::Arc,
         time::OffsetDateTime,
@@ -120,6 +132,20 @@ mod tests {
 
         assert!(matches!(error, ApiError::Database(_)));
         assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
+    fn expected_user_must_match_when_supplied() {
+        let id = UserId::from(uuid::Uuid::new_v4());
+        let mut headers = HeaderMap::new();
+        assert!(super::check_expected_user(&headers, id).is_ok());
+        headers.insert("x-expected-user-id", id.to_string().parse().unwrap());
+        assert!(super::check_expected_user(&headers, id).is_ok());
+        for value in ["", "invalid", &uuid::Uuid::new_v4().to_string()] {
+            headers.insert("x-expected-user-id", value.parse().unwrap());
+            let error = super::check_expected_user(&headers, id).unwrap_err();
+            assert_eq!(error.status(), StatusCode::PRECONDITION_FAILED);
+        }
     }
 
     #[test]

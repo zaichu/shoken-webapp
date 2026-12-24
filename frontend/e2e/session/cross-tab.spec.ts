@@ -77,6 +77,31 @@ test('別タブの同じ利用者なら残高の削除確認を保ち、別の�
   await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
 });
 
+test('ログイン通知前の残高削除は画面の利用者を送り、不一致なら再送せずセッションを取り直す', async ({ page }) => {
+  await mockSession(page);
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 30 }) });
+  const deletes: (string | undefined)[] = [];
+  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, route => {
+    if (route.request().method() === 'DELETE') {
+      deletes.push(route.request().headers()['x-expected-user-id']);
+      return route.fulfill(json({}, 412));
+    }
+    return route.fulfill(json(paginated([], { total: 30 })));
+  });
+  await page.goto('/csv');
+  await openCsvDelete(page, 'assetbalance');
+  await page.route(/\/api\/v1\/session$/, route => {
+    expect(route.request().headers()['x-expected-user-id']).toBeUndefined();
+    return route.fulfill(json(OTHER_USER));
+  });
+  await page.getByRole('dialog').getByRole('button', { name: /件を削除/ }).click();
+  await expect.poll(() => deletes.length).toBe(1);
+  expect(deletes).toEqual([MOCK_USER.id]);
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(deletes).toHaveLength(1);
+});
+
 test('起動時の古い応答が別タブのログイン後に届いても利用者を戻さない', async ({ page, context }) => {
   await mockSession(context, OTHER_USER);
   // 別タブの起動を待つ間にプローブが時間切れにならないようにする
@@ -122,7 +147,7 @@ test('storage 経由で別タブの利用者が変わったら書き出しの次
   await page.goto('/settings');
   const request = page.waitForRequest(stocks);
   await page.getByTestId('export-transactions').click();
-  await request;
+  expect((await request).headers()['x-expected-user-id']).toBe(MOCK_USER.id);
   await mockSession(context, OTHER_USER);
   const other = await context.newPage();
   await other.goto('/settings');

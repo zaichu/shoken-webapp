@@ -17,6 +17,11 @@
         ],
         "summary": "アカウントを削除（v1）",
         "operationId": "v1_delete_account",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "アカウントを削除しました",
@@ -40,6 +45,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -73,6 +88,11 @@
         ],
         "summary": "アカウント削除確認を開始（v1）",
         "operationId": "v1_create_account_deletion_confirmation",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -112,6 +132,16 @@
           },
           "403": {
             "description": "確認画面を開いた利用者と異なる",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -199,6 +229,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -242,6 +275,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "サーバーエラー",
             "content": {
@@ -267,6 +310,11 @@
         ],
         "summary": "保有銘柄 CSV をバリデーション（v1）",
         "operationId": "v1_asset_balance_validate_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -308,6 +356,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -333,6 +391,11 @@
         ],
         "summary": "保有銘柄 CSV をインポート（v1）",
         "operationId": "v1_asset_balance_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -366,6 +429,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -463,6 +536,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -496,6 +572,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -519,6 +605,11 @@
         ],
         "summary": "保有銘柄を全置換（v1）",
         "operationId": "v1_asset_balance_replace",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -560,6 +651,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -583,6 +684,11 @@
         ],
         "summary": "保有銘柄を全削除（v1）",
         "operationId": "v1_asset_balance_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "全ての保有銘柄データを削除しました",
@@ -596,6 +702,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -629,6 +745,11 @@
         ],
         "summary": "GET /api/v1/csv-kinds/stats - CSV管理画面用の種類ごと統計を取得",
         "operationId": "csv_kind_stats",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "CSV種類ごとの件数と最終取込日時",
@@ -642,6 +763,16 @@
           },
           "401": {
             "description": "ログインが必要です"
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -658,6 +789,11 @@
         ],
         "summary": "自分が使った端末の一覧を返す（v1）",
         "operationId": "v1_device_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "自分が使った端末の一覧を返す",
@@ -671,6 +807,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -703,6 +849,9 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -735,6 +884,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -751,6 +910,11 @@
         ],
         "summary": "配当金 CSV をバリデーション（DB 書き込みなし）（v1）",
         "operationId": "v1_dividend_validate_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -792,6 +956,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -817,6 +991,11 @@
         ],
         "summary": "配当金 CSV をインポート（v1）",
         "operationId": "v1_dividend_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -857,6 +1036,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -873,6 +1062,11 @@
         ],
         "summary": "配当利回りを一括取得（v1）",
         "operationId": "v1_dividend_per_share_estimate",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -906,6 +1100,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1068,6 +1272,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -1101,6 +1308,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1124,6 +1341,11 @@
         ],
         "summary": "配当金を全削除（v1）",
         "operationId": "v1_dividend_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "全ての配当金データを削除しました",
@@ -1137,6 +1359,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1170,6 +1402,11 @@
         ],
         "summary": "国内株式取引 CSV をバリデーション（v1）",
         "operationId": "v1_domestic_stock_validate_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1211,6 +1448,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1236,6 +1483,11 @@
         ],
         "summary": "国内株式取引 CSV をインポート（v1）",
         "operationId": "v1_domestic_stock_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1269,6 +1521,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1412,6 +1674,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -1445,6 +1710,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1468,6 +1743,11 @@
         ],
         "summary": "国内株式取引を全削除（v1）",
         "operationId": "v1_domestic_stock_transaction_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "全ての国内株式取引データを削除しました",
@@ -1481,6 +1761,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1514,6 +1804,11 @@
         ],
         "summary": "投資信託残高 CSV をバリデーション（v1）",
         "operationId": "v1_fund_balance_validate_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1555,6 +1850,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1580,6 +1885,11 @@
         ],
         "summary": "投資信託残高 CSV をインポート（v1）",
         "operationId": "v1_fund_balance_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1613,6 +1923,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1701,6 +2021,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -1734,6 +2057,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1757,6 +2090,11 @@
         ],
         "summary": "投資信託残高を全削除（v1）",
         "operationId": "v1_fund_balance_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "全ての投資信託残高データを削除しました",
@@ -1770,6 +2108,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1823,6 +2171,9 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -1838,6 +2189,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -1861,6 +2222,11 @@
         ],
         "summary": "投資信託 CSV をバリデーション（v1）",
         "operationId": "v1_mutual_fund_validate_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1902,6 +2268,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -1927,6 +2303,11 @@
         ],
         "summary": "投資信託 CSV をインポート（v1）",
         "operationId": "v1_mutual_fund_import",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "multipart/form-data": {
@@ -1960,6 +2341,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -2103,6 +2494,9 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -2136,6 +2530,16 @@
               }
             }
           },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "レート制限を超過",
             "content": {
@@ -2159,6 +2563,11 @@
         ],
         "summary": "投資信託を全削除（v1）",
         "operationId": "v1_mutual_fund_transaction_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "全ての投資信託データを削除しました",
@@ -2172,6 +2581,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -2286,6 +2705,11 @@
         ],
         "summary": "自分のログイン通知設定を取得する（v1）",
         "operationId": "v1_notification_settings_get",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "自分のログイン通知設定を返す",
@@ -2299,6 +2723,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -2320,6 +2754,11 @@
         ],
         "summary": "自分のログイン通知設定を更新する（v1）",
         "operationId": "v1_notification_settings_put",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -2343,6 +2782,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -2463,6 +2912,9 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
@@ -2478,6 +2930,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -2561,6 +3023,11 @@
         ],
         "summary": "すべての端末をログアウトする（v1）",
         "operationId": "v1_session_delete_all",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
         "responses": {
           "200": {
             "description": "すべての端末からログアウトしました",
@@ -2574,6 +3041,16 @@
           },
           "401": {
             "description": "認証が必要",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
             "content": {
               "application/json": {
                 "schema": {
@@ -4880,6 +5357,18 @@
               "null"
             ]
           }
+        }
+      }
+    },
+    "parameters": {
+      "ExpectedUserId": {
+        "name": "x-expected-user-id",
+        "in": "header",
+        "description": "操作開始時の利用者 ID",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
         }
       }
     },

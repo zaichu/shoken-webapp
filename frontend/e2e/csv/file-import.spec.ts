@@ -137,10 +137,12 @@ test('分割取り込みの後続が400でも保存件数を伝え、開いて�
   let imports = 0;
   let refreshed = false;
   await page.route(/\/dividends(?:\?.*)?$/, route => {
+    expect(route.request().headers()['x-expected-user-id']).toBe(USER.id);
     if (imports === 2) refreshed = true;
     return route.fulfill(json(paginated([])));
   });
   await page.route(/\/dividend-import-validations$/, route => {
+    expect(route.request().headers()['x-expected-user-id']).toBe(USER.id);
     const rows = (route.request().postData() ?? '').split(/\r?\n/)
       .filter(line => line.startsWith('2026/'))
       .map(line => ({ security_name: line.split(',')[3] }));
@@ -148,6 +150,7 @@ test('分割取り込みの後続が400でも保存件数を伝え、開いて�
   });
   const message = '保存件数の上限を超えています';
   await page.route(/\/dividend-imports$/, route => {
+    expect(route.request().headers()['x-expected-user-id']).toBe(USER.id);
     imports += 1;
     return route.fulfill(imports === 1
       ? json({ inserted: 497, skipped: 3, errors: [] })

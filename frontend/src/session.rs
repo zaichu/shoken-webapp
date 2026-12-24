@@ -6,6 +6,29 @@ mod probe;
 use crate::api::dto::{MessageResponse, SessionUser};
 use crate::api::{ApiClient, ApiError};
 use leptos::prelude::*;
+use std::cell::Cell;
+
+thread_local! {
+    // spawn_local の中では Leptos のコンテキストを参照できない。
+    static SESSION: Cell<Option<SessionStore>> = const { Cell::new(None) };
+}
+
+pub(crate) fn current_user_id() -> Option<String> {
+    SESSION
+        .get()?
+        .user
+        .with_untracked(|user| user.as_ref().map(|user| user.id.clone()))
+}
+
+pub(crate) fn on_user_mismatch(expected: &str) {
+    if let Some(session) = SESSION.get()
+        && session
+            .user
+            .with_untracked(|user| user.as_ref().is_some_and(|user| user.id == expected))
+    {
+        session.reload();
+    }
+}
 
 #[derive(serde::Deserialize)]
 pub(crate) struct SessionResponse {
@@ -125,6 +148,14 @@ impl SessionStore {
 
     pub async fn check(&self) {
         self.refresh(true).await;
+    }
+
+    fn reload(self) {
+        self.loaded.set(false);
+        self.mark_unauthenticated();
+        leptos::task::spawn_local(async move {
+            self.refresh(false).await;
+        });
     }
 
     async fn refresh(&self, notify_login: bool) {
@@ -275,6 +306,7 @@ impl Default for SessionStore {
 
 pub fn provide_session(idle_minutes: RwSignal<u32>) -> SessionStore {
     let session = SessionStore::new();
+    SESSION.set(Some(session));
     provide_context(session);
     idle::watch_idle_logout(session, idle_minutes);
     cross_tab::watch_notifications(session);

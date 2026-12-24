@@ -247,7 +247,6 @@ impl fmt::Display for RecordId {
     }
 }
 
-/// ユーザー ID。wire には出ないため typed 時のみ存在する
 #[cfg(feature = "typed")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

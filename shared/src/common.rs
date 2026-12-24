@@ -9,6 +9,8 @@
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{fmt::Display, str::FromStr};
 
+pub const EXPECTED_USER_HEADER: &str = "x-expected-user-id";
+
 /// URL query は数値や boolean も文字列として届くため、対象型へ明示的に parse する。
 fn deserialize_optional_from_string<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where

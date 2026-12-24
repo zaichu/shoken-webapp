@@ -368,13 +368,11 @@ pub async fn preview_csv<R: serde::de::DeserializeOwned>(
     if !alive() {
         return Err(ApiError::Cancelled);
     }
+    let client = ApiClient::default_client();
     if !chunking.preview_chunked {
-        return ApiClient::default_client()
-            .post_multipart(path, &csv_form_data(file)?)
-            .await;
+        return client.post_multipart(path, &csv_form_data(file)?).await;
     }
     let chunks = split_file_chunks(file, chunking, None).await?;
-    let client = ApiClient::default_client();
     // backend の拡張子ガードと E2E モックの filename ルックアップが実名を使うため維持する
     let filename = file.name();
     let mut merged = CsvPreviewResponse::<R>::default();

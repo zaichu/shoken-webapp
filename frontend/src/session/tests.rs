@@ -1,6 +1,27 @@
 use super::*;
 
 #[test]
+fn mismatch_only_invalidates_the_session_that_sent_the_request() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = SessionStore::new();
+        super::SESSION.set(Some(session));
+        session.set_user(Some(self::alice()));
+        session.loaded.set(true);
+        let generation = session.generation.get_untracked();
+        super::on_user_mismatch("previous");
+        assert_eq!(super::current_user_id().as_deref(), Some("a"));
+        assert!(session.loaded.get_untracked());
+        super::on_user_mismatch("a");
+        assert!(!session.is_current(generation));
+        assert!(!session.loaded.get_untracked());
+        assert_eq!(super::current_user_id(), None);
+        super::SESSION.set(None);
+    });
+}
+
+#[test]
 fn session_response_reads_admin_permission_with_safe_default() {
     let response: SessionResponse =
         serde_json::from_str(r#"{"id":"a","email":"a@example.com","is_admin":true}"#).unwrap();
