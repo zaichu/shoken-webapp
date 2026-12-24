@@ -16,7 +16,7 @@ pub use shared::csv_kind_stats::{CsvKindStat, CsvKindStatsResponse};
         ("cookieAuth" = [])
     ),
     responses(
-        (status = 200, description = "CSV種類ごとの件数と最終取込日時", body = CsvKindStatsResponse),
+        (status = 200, description = "CSV種類ごとの件数・対象期間・最終取込日時", body = CsvKindStatsResponse),
         (status = 401, description = "ログインが必要です"),
     )
 )]

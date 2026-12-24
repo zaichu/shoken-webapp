@@ -2,21 +2,26 @@ use crate::db::{Bind, Db};
 use crate::errors::ApiError;
 use shared::csv_kind_stats::{CsvKind, CsvKindStat, CsvKindStatsResponse};
 use shared::value::UserId;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
-/// 5表の件数・最終作成日時と履歴の最終取込日時を1回の問い合わせで取る。
-/// 履歴結合・順序は `ORDER BY ord` で固定し、表示順の決定は SQL が担う
-const STATS_SQL: &str = "SELECT agg.kind, agg.count, agg.max_created_at, h.last_imported_at \
+// 残高の基準日は共有価格の採用で変わるため、一覧と同じビューを使う。
+const STATS_SQL: &str = "SELECT agg.kind, agg.count, agg.max_created_at, agg.date_from, agg.date_to, h.last_imported_at \
     FROM ( \
-        SELECT 'assetbalance' AS kind, 0 AS ord, COUNT(*) AS count, MAX(created_at) AS max_created_at FROM asset_balances WHERE user_id = $1 \
+        SELECT 'assetbalance' AS kind, 0 AS ord, COUNT(*) AS count, MAX(created_at) AS max_created_at, \
+               MIN(price_as_of) AS date_from, MAX(price_as_of) AS date_to \
+        FROM asset_balances_view WHERE user_id = $1 \
         UNION ALL \
-        SELECT 'fundbalance', 1, COUNT(*), MAX(created_at) FROM fund_balances WHERE user_id = $1 \
+        SELECT 'fundbalance', 1, COUNT(*), MAX(created_at), MIN(price_as_of), MAX(price_as_of) \
+        FROM fund_balances_view WHERE user_id = $1 \
         UNION ALL \
-        SELECT 'dividend', 2, COUNT(*), MAX(created_at) FROM dividends WHERE user_id = $1 \
+        SELECT 'dividend', 2, COUNT(*), MAX(created_at), MIN(settlement_date), MAX(settlement_date) \
+        FROM dividends WHERE user_id = $1 \
         UNION ALL \
-        SELECT 'domesticstock', 3, COUNT(*), MAX(created_at) FROM domestic_stocks WHERE user_id = $1 \
+        SELECT 'domesticstock', 3, COUNT(*), MAX(created_at), MIN(trade_date), MAX(trade_date) \
+        FROM domestic_stocks WHERE user_id = $1 \
         UNION ALL \
-        SELECT 'mutualfund', 4, COUNT(*), MAX(created_at) FROM mutualfunds WHERE user_id = $1 \
+        SELECT 'mutualfund', 4, COUNT(*), MAX(created_at), MIN(trade_date), MAX(trade_date) \
+        FROM mutualfunds WHERE user_id = $1 \
     ) AS agg \
     LEFT JOIN csv_import_history h ON h.user_id = $1 AND h.kind = agg.kind \
     ORDER BY agg.ord";
@@ -33,6 +38,8 @@ const KIND_LABELS: [(CsvKind, &str); 5] = [
 struct CsvKindStatRow {
     kind: String,
     count: i64,
+    date_from: Option<Date>,
+    date_to: Option<Date>,
     max_created_at: Option<OffsetDateTime>,
     last_imported_at: Option<OffsetDateTime>,
 }
@@ -42,6 +49,8 @@ impl crate::db::FromRow for CsvKindStatRow {
         Ok(Self {
             kind: row.try_get("kind")?,
             count: row.try_get("count")?,
+            date_from: row.try_get("date_from")?,
+            date_to: row.try_get("date_to")?,
             max_created_at: row.try_get("max_created_at")?,
             last_imported_at: row.try_get("last_imported_at")?,
         })
@@ -85,6 +94,8 @@ pub async fn collect_csv_kind_stats(
                 .unwrap_or_default()
                 .to_string(),
             kind: row.kind,
+            date_from: row.date_from.map(|date| date.to_string()),
+            date_to: row.date_to.map(|date| date.to_string()),
             latest_imported_at: resolve_latest(row.count, row.max_created_at, row.last_imported_at),
             count: row.count,
         })

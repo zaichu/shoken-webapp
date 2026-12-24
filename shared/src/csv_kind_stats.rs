@@ -54,6 +54,14 @@ pub struct CsvKindStat {
     pub label: String,
     /// 保存済み件数
     pub count: i64,
+    /// 対象期間の開始日（残高は基準日、配当金は入金日、売却明細は約定日）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "utoipa", schema(format = Date))]
+    pub date_from: Option<String>,
+    /// 対象期間の終了日（対象日がないときは開始日とともに省略）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "utoipa", schema(format = Date))]
+    pub date_to: Option<String>,
     /// 最終取込日時 (ISO 8601, UTC)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_imported_at: Option<String>,
@@ -99,6 +107,8 @@ mod tests {
             kind: "assetbalance".to_string(),
             label: "資産管理(国内株式)".to_string(),
             count: 100,
+            date_from: Some("2026-09-30".to_string()),
+            date_to: Some("2026-10-23".to_string()),
             latest_imported_at: Some("2026-10-25T12:39:00Z".to_string()),
         };
         let json = serde_json::to_value(&stat).expect("serialize");
@@ -108,6 +118,8 @@ mod tests {
                 "kind": "assetbalance",
                 "label": "資産管理(国内株式)",
                 "count": 100,
+                "date_from": "2026-09-30",
+                "date_to": "2026-10-23",
                 "latest_imported_at": "2026-10-25T12:39:00Z"
             })
         );
@@ -121,6 +133,8 @@ mod tests {
             kind: "dividend".to_string(),
             label: "取引明細(配当金)".to_string(),
             count: 0,
+            date_from: None,
+            date_to: None,
             latest_imported_at: None,
         };
         let json = serde_json::to_value(&stat).expect("serialize");
@@ -144,12 +158,16 @@ mod tests {
                     kind: "assetbalance".to_string(),
                     label: "資産管理(国内株式)".to_string(),
                     count: 50,
+                    date_from: None,
+                    date_to: None,
                     latest_imported_at: Some("2026-10-25T12:39:00Z".to_string()),
                 },
                 CsvKindStat {
                     kind: "dividend".to_string(),
                     label: "取引明細(配当金)".to_string(),
                     count: 0,
+                    date_from: None,
+                    date_to: None,
                     latest_imported_at: None,
                 },
             ],

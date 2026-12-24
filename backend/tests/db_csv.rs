@@ -6,14 +6,18 @@ use backend::{
     models::dividend::CreateDividendRequest,
     models::domestic_stock::CreateDomesticStockRequest,
     services::asset_balance as asset_balance_svc,
+    services::csv::stats,
     services::dividend as dividend_svc,
     services::domain::bulk::{self, RowLimit},
+    services::domain::search,
     services::domain::search::search as domain_search,
     services::domestic_stock as domestic_stock_svc,
+    services::fund_balance,
     services::mutualfund as mutualfund_svc,
     services::stock_price::{self, ClosePrice},
 };
 use rust_decimal_macros::dec;
+use shared::csv_kind_stats::{CsvKind, CsvKindStat};
 use shared::value::{SecurityCode, UserId};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
@@ -492,7 +496,184 @@ async fn csv_kind_stats_queries_all_five_tables() {
         stats
             .kinds
             .iter()
+            .all(|stat| stat.date_from.is_none() && stat.date_to.is_none())
+    );
+    assert!(
+        stats
+            .kinds
+            .iter()
             .all(|stat| stat.latest_imported_at.is_none())
+    );
+}
+
+fn assert_list_period(
+    stat: &CsvKindStat,
+    dates: impl Iterator<Item = Date> + Clone,
+    expected: (&str, &str),
+) {
+    let first = dates.clone().min().map(|date| date.to_string());
+    let last = dates.max().map(|date| date.to_string());
+    assert_eq!(
+        first.as_deref().zip(last.as_deref()),
+        Some(expected),
+        "{}",
+        stat.kind
+    );
+    assert_eq!(stat.count, 2, "{}", stat.kind);
+    assert_eq!(stat.date_from, first, "{}", stat.kind);
+    assert_eq!(stat.date_to, last, "{}", stat.kind);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn csv_kind_stats_match_balance_list_dates() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let day = time::macros::date!(2024 - 03 - 20);
+    let mut second = common::make_asset_item("9902");
+    second.account = "NISA".parse().unwrap();
+    let assets = [common::make_asset_item("9901"), second];
+    asset_balance_svc::bulk_create(&pool, user, &assets, RowLimit::new(10))
+        .await
+        .unwrap();
+    let unpriced = stats::collect_csv_kind_stats(&pool, user).await.unwrap();
+    let asset = &unpriced.kinds[CsvKind::AssetBalance.index()];
+    assert_eq!(asset.count, 2);
+    assert!(asset.date_from.is_none() && asset.date_to.is_none());
+
+    stock_price::apply_close_price(
+        &pool,
+        &"9901".parse().unwrap(),
+        &ClosePrice {
+            close: dec!(1000),
+            as_of: day,
+            prev_close: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    for name in ["架空共有ファンド", "架空積立ファンド"] {
+        common::insert_fund_row(
+            &pool,
+            user,
+            name,
+            dec!(10000),
+            dec!(10000),
+            dec!(10000),
+            None,
+            dec!(10000),
+            dec!(0),
+            day,
+            day.midnight().assume_utc(),
+        )
+        .await;
+    }
+    db::query(
+        "INSERT INTO fund_codes SELECT fund_name_normalize($1), '90000001', $1",
+        vec![Bind::from("架空共有ファンド")],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    common::put_fund_price(
+        &pool,
+        "90000001",
+        "11000",
+        "100",
+        time::macros::date!(2024 - 03 - 22),
+    )
+    .await;
+
+    let assets = search::search::<asset_balance_svc::AssetBalanceDomain>(
+        &pool,
+        user,
+        common::default_asset_balance_search_params(),
+    )
+    .await
+    .unwrap();
+    let funds = search::search::<fund_balance::FundBalanceDomain>(
+        &pool,
+        user,
+        backend::models::fund_balance::FundBalanceSearchQueryParams::default(),
+    )
+    .await
+    .unwrap();
+    let stats = stats::collect_csv_kind_stats(&pool, user).await.unwrap();
+    self::assert_list_period(
+        &stats.kinds[CsvKind::AssetBalance.index()],
+        assets.data.iter().filter_map(|row| row.price_as_of),
+        ("2024-03-20", "2024-03-20"),
+    );
+    self::assert_list_period(
+        &stats.kinds[CsvKind::FundBalance.index()],
+        funds.data.iter().map(|row| row.price_as_of),
+        ("2024-03-20", "2024-03-22"),
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn csv_kind_stats_match_receipt_list_dates() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut dividend = common::make_dividend_item("9901");
+    dividend.settlement_date = time::macros::date!(2023 - 12 - 28);
+    dividend.account = "NISA".parse().unwrap();
+    let dividends = [dividend, common::make_dividend_item("9901")];
+    dividend_svc::bulk_create(&pool, user, &dividends, limit)
+        .await
+        .unwrap();
+    let mut stock = common::make_domestic_stock_item("9901");
+    stock.trade_date = time::macros::date!(2024 - 03 - 18);
+    let stocks = [stock, common::make_domestic_stock_item("9902")];
+    domestic_stock_svc::bulk_create(&pool, user, &stocks, limit)
+        .await
+        .unwrap();
+    let mut fund = common::make_mutualfund_item("架空投信甲");
+    fund.trade_date = time::macros::date!(2024 - 03 - 21);
+    let funds = [fund, common::make_mutualfund_item("架空投信乙")];
+    mutualfund_svc::bulk_create(&pool, user, &funds, limit)
+        .await
+        .unwrap();
+
+    let dividends = search::search::<dividend_svc::DividendDomain>(
+        &pool,
+        user,
+        common::default_dividend_search_params(),
+    )
+    .await
+    .unwrap();
+    let stocks = search::search::<domestic_stock_svc::DomesticStockDomain>(
+        &pool,
+        user,
+        common::default_domestic_stock_search_params(),
+    )
+    .await
+    .unwrap();
+    let funds = search::search::<mutualfund_svc::MutualfundDomain>(
+        &pool,
+        user,
+        common::default_mutualfund_search_params(),
+    )
+    .await
+    .unwrap();
+    let stats = stats::collect_csv_kind_stats(&pool, user).await.unwrap();
+    self::assert_list_period(
+        &stats.kinds[CsvKind::Dividend.index()],
+        dividends.data.iter().map(|row| row.settlement_date),
+        ("2023-12-28", "2024-03-25"),
+    );
+    self::assert_list_period(
+        &stats.kinds[CsvKind::DomesticStock.index()],
+        stocks.data.iter().map(|row| row.trade_date),
+        ("2024-03-18", "2024-03-20"),
+    );
+    self::assert_list_period(
+        &stats.kinds[CsvKind::MutualFund.index()],
+        funds.data.iter().map(|row| row.trade_date),
+        ("2024-03-20", "2024-03-21"),
     );
 }
 
