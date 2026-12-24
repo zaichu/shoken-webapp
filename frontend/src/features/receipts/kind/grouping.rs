@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use leptos::prelude::Get;
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 
@@ -96,12 +97,16 @@ fn table_group<'a>(
     let (rows, row_amounts) = items
         .map(|row| (row.cells(), row.summary_amounts()))
         .unzip();
+    let format_subtotal = match settings::amount_unit_signal().get() {
+        settings::AmountUnit::Yen => shared::format::format_row_amount,
+        _ => settings::format_amount,
+    };
     TableGroup {
         label: group_label(key),
         summary: summary_values
             .iter()
             .copied()
-            .map(settings::format_amount)
+            .map(format_subtotal)
             .collect(),
         summary_values,
         rows,

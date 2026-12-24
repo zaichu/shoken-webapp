@@ -49,6 +49,26 @@ async function mockApi(page: Page) {
   );
 }
 
+test('PCでは隣の列の高さが変わっても各列のカードが動かない', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  await expect(page.getByTestId('home-recent-list')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: 800 });
+    const recent = page.getByTestId('home-recent-card');
+    const composition = page.getByTestId('home-composition-card');
+    const [left, right] = width === 1280 ? [recent, composition] : [composition, recent];
+    const dividend = page.getByTestId('home-dividend-card');
+    await expect.poll(async () => (await left.boundingBox())?.x).toBe((await dividend.boundingBox())?.x);
+    const before = await left.boundingBox();
+    await right.evaluate((card) => { card.style.minHeight = `${card.offsetHeight + window.innerHeight}px`; });
+    expect((await left.boundingBox())?.y).toBe(before?.y);
+    await right.evaluate((card) => card.style.removeProperty('min-height'));
+  }
+});
+
 test('最近の配当入金は2行で名前と金額が重ならず全文が出る', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await mockApi(page);

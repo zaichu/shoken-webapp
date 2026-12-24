@@ -374,6 +374,21 @@ fn dividend_search_groups_by_latest_name_from_unfiltered_rows() {
     assert_eq!(groups[0].summary, ["¥1,000", "¥200", "¥800"]);
 }
 
+#[test]
+fn monthly_subtotal_uses_the_same_fractional_yen_format_as_its_row() {
+    let mut rows = receipts::dividends();
+    rows.truncate(1);
+    let ReceiptItem::Dividend(row) = &mut rows[0] else {
+        unreachable!()
+    };
+    row.dividends_before_tax = dec!(500.2);
+    row.net_amount_received = dec!(400.2);
+    let groups =
+        ReceiptsTab::Dividend.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
+    let group = &groups[0];
+    assert_eq!(group.rows[0].last().unwrap().text(), group.summary[2]);
+}
+
 // 表示単位は合計欄(グループ小計)だけに使い、明細の行は1円単位のまま出す
 #[test]
 fn receipt_rows_stay_in_yen_while_group_summary_follows_the_unit() {

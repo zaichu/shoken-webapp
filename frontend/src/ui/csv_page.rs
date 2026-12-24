@@ -289,7 +289,7 @@ fn CsvKindRow(
                 <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
             <td
-                class="px-4 py-3 whitespace-nowrap text-right text-text-muted max-sm:col-start-2 max-sm:row-start-1 max-sm:pr-2"
+                class="px-4 py-3 whitespace-nowrap text-right text-text-muted max-sm:col-start-2 max-sm:row-start-1 max-sm:pr-2 max-sm:pb-0"
                 data-testid="saved-count"
             >
                 {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}
@@ -577,7 +577,7 @@ pub(crate) fn CsvKindTable(
                     <col />
                     <col class="csv-kind-col-menu" />
                 </colgroup>
-                <thead class="bg-surface-sunken border-b border-border max-sm:hidden">
+                <thead class="border-b border-border max-sm:hidden">
                     <tr>
                         <th class="px-4 py-3 text-left text-cell font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">
                             {labels::CSV_MANAGE_COL_KIND}

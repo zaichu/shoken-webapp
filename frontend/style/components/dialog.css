@@ -169,11 +169,19 @@
   }
 
   .detail-dialog-grid {
-    @apply grid grid-cols-2 gap-4;
+    @apply grid grid-flow-row-dense grid-cols-2 gap-x-4;
   }
 
   .detail-dialog-col {
-    @apply flex min-w-0 flex-col;
+    display: contents;
+  }
+
+  .detail-dialog-col:first-child > .detail-dialog-row {
+    grid-column: 1;
+  }
+
+  .detail-dialog-col:last-child > .detail-dialog-row {
+    grid-column: 2;
   }
 
   .detail-dialog-row {
