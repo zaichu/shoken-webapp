@@ -2,6 +2,8 @@ use super::{Domain, WriteMode};
 use crate::db::{Bind, Db, Executor, Query, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
+use postgres_types::Kind;
+use rust_decimal::Decimal;
 use shared::value::UserId;
 use std::fmt;
 #[cfg(not(target_arch = "wasm32"))]
@@ -94,65 +96,103 @@ impl BulkTimer {
     }
 }
 
-/// bulk insert の UNNEST に渡す user_id 配列を生成する。
-pub fn user_ids_for_bulk_insert(user_id: UserId, total: usize) -> Vec<UserId> {
-    vec![user_id; total]
+/// `UNNEST` で一括登録する1列。値は行の順に並ぶ
+pub struct BulkColumn {
+    name: &'static str,
+    values: Bind,
 }
 
-pub struct BulkBind {
-    pub name: &'static str,
-    pub sql_type: &'static str,
-    pub bind: Bind,
+impl BulkColumn {
+    pub fn user_id(user_id: UserId, rows: usize) -> Self {
+        Self {
+            name: "user_id",
+            values: Bind::from(vec![user_id; rows]),
+        }
+    }
+
+    pub fn date<T>(name: &'static str, rows: &[T], value: impl Fn(&T) -> time::Date) -> Self {
+        Self {
+            name,
+            values: Bind::from(rows.iter().map(value).collect::<Vec<_>>()),
+        }
+    }
+
+    pub fn text<T>(name: &'static str, rows: &[T], value: impl Fn(&T) -> &str) -> Self {
+        let values: Vec<String> = rows.iter().map(|row| value(row).to_owned()).collect();
+        Self {
+            name,
+            values: Bind::from(values),
+        }
+    }
+
+    pub fn optional_text<T>(
+        name: &'static str,
+        rows: &[T],
+        value: impl Fn(&T) -> Option<&str>,
+    ) -> Self {
+        let values: Vec<Option<String>> = rows
+            .iter()
+            .map(|row| value(row).map(str::to_owned))
+            .collect();
+        Self {
+            name,
+            values: Bind::from(values),
+        }
+    }
+
+    pub fn numeric<T>(name: &'static str, rows: &[T], value: impl Fn(&T) -> Decimal) -> Self {
+        Self {
+            name,
+            values: Bind::decimal_vec(rows.iter().map(value).collect()),
+        }
+    }
+
+    pub fn optional_numeric<T>(
+        name: &'static str,
+        rows: &[T],
+        value: impl Fn(&T) -> Option<Decimal>,
+    ) -> Self {
+        Self {
+            name,
+            values: Bind::optional_decimal_vec(rows.iter().map(value).collect()),
+        }
+    }
+
+    fn placeholder(&self, position: usize) -> String {
+        let ty = self.values.declared_type();
+        let element = match ty.kind() {
+            Kind::Array(element) => element,
+            _ => &ty,
+        };
+        format!("${position}::{element}[]")
+    }
 }
 
-pub fn bulk_columns_sql(entries: &[BulkBind]) -> String {
-    entries
+pub fn columns_sql(columns: &[BulkColumn]) -> String {
+    columns
         .iter()
-        .map(|entry| entry.name)
+        .map(|column| column.name)
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-pub fn unnest_params_sql(entries: &[BulkBind]) -> String {
-    entries
+pub fn unnest_params_sql(columns: &[BulkColumn]) -> String {
+    columns
         .iter()
         .enumerate()
-        .map(|(index, entry)| format!("${}::{}[]", index + 1, entry.sql_type))
+        .map(|(index, column)| column.placeholder(index + 1))
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-pub fn scalar_user_param_sql(entry_count: usize) -> String {
-    format!("${}::uuid", entry_count + 1)
-}
-
-pub fn bulk_binds(entries: Vec<BulkBind>) -> Vec<Bind> {
-    entries.into_iter().map(|entry| entry.bind).collect()
+pub fn binds(columns: Vec<BulkColumn>) -> Vec<Bind> {
+    columns.into_iter().map(|column| column.values).collect()
 }
 
 #[cfg(test)]
-pub fn expected_unnest_type(sql_type: &str) -> postgres_types::Type {
-    match sql_type {
-        "uuid" => postgres_types::Type::UUID_ARRAY,
-        "date" => postgres_types::Type::DATE_ARRAY,
-        "text" => postgres_types::Type::TEXT_ARRAY,
-        "numeric" => postgres_types::Type::NUMERIC_ARRAY,
-        _ => panic!("unknown sql_type: {sql_type}"),
-    }
-}
-
-#[cfg(test)]
-pub fn assert_entries_match_names_and_types(entries: &[BulkBind], expected_names: &[&str]) {
-    let names: Vec<&str> = entries.iter().map(|entry| entry.name).collect();
-    assert_eq!(names, expected_names);
-    for entry in entries {
-        assert_eq!(
-            entry.bind.declared_type(),
-            expected_unnest_type(entry.sql_type),
-            "column {}",
-            entry.name
-        );
-    }
+pub fn assert_column_names(columns: &[BulkColumn], expected: &[&str]) {
+    let names: Vec<&str> = columns.iter().map(|column| column.name).collect();
+    assert_eq!(names, expected);
 }
 
 /// content_hash の算出式。保存するハッシュは旧式 (`md5(a || '|' || b ...)`) のままにし、
@@ -160,7 +200,7 @@ pub fn assert_entries_match_names_and_types(entries: &[BulkBind], expected_names
 /// 同一内容の判定はハッシュ一致だけでなく内容列の突き合わせで行うため、
 /// `|` を含む異なる明細 (`1234|A`+`B` と `1234`+`A|B`) の衝突も数え分けられる。
 /// migration の backfill と同一実装にすること。
-pub fn content_hash_expr(parts: &[&str]) -> String {
+fn content_hash_expr(parts: &[&str]) -> String {
     format!("md5({})", parts.join(" || '|' || "))
 }
 
@@ -173,7 +213,7 @@ pub fn content_hash_expr(parts: &[&str]) -> String {
 /// 振り直すため、保存済みの分で飛ばした番号の穴は作らない (穴があると旧Workerの
 /// 件数数えとずれて再取込で欠落するため)。
 /// 新旧 Worker が同じ値を書くため、新→旧・旧→新どちらの順の再取込でも増えない。
-pub fn dedup_insert_sql(
+fn dedup_insert_sql(
     table: &str,
     columns: &str,
     hash_expr: &str,
@@ -309,21 +349,33 @@ async fn begin_bulk_write<D: Domain>(
     Ok(tx)
 }
 
-/// 追記型ドメインの一括登録共通骨格（空なら DB に触れず即時応答）。
-/// ドメイン側は UNNEST の INSERT クエリ（バインド済み）だけを渡す
-pub async fn bulk_insert<D: Domain, T>(
+/// 追記型ドメインの一括登録（空なら DB に触れず即時応答）。
+/// 同じ内容の行も入力にある数だけ保存し、保存済みの分だけを飛ばす。
+/// 増分だけの CSV に保存済みと同じ内容の行があると、それも保存済みとして飛ばす
+/// （区別するには取引 ID などの外部キーが要る）
+pub async fn append<D: Domain, T: Sync>(
     pool: &Db,
     user_id: UserId,
     items: &[T],
     limit: RowLimit,
-    insert: Query,
+    columns: Vec<BulkColumn>,
+    hash_parts: &[&str],
 ) -> Result<BulkCreateResponse, ApiError> {
     let timer = match BulkTimer::new_with_guard(D::NAME, items) {
         Ok(timer) => timer,
         Err(empty) => return Ok(empty),
     };
+    let sql = dedup_insert_sql(
+        D::TABLE,
+        &columns_sql(&columns),
+        &content_hash_expr(hash_parts),
+        &unnest_params_sql(&columns),
+        &format!("${}::uuid", columns.len() + 1),
+    );
+    let mut params = binds(columns);
+    params.push(Bind::from(user_id));
     let mut tx = begin_bulk_write::<D>(pool, user_id, items.len(), limit).await?;
-    let affected = insert.execute(&mut tx).await?;
+    let affected = crate::db::query(sql, params).execute(&mut tx).await?;
     tx.commit().await?;
     timer.finish_from_affected(affected)
 }
@@ -450,8 +502,10 @@ mod integration_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{BulkTimer, RowLimit, exceeds_user_row_limit, user_ids_for_bulk_insert};
+    use super::{BulkColumn, BulkTimer, RowLimit, exceeds_user_row_limit};
+    use crate::db::Bind;
     use crate::services::domain::WriteMode;
+    use rust_decimal::Decimal;
     use shared::value::UserId;
     use uuid::Uuid;
 
@@ -545,19 +599,6 @@ mod tests {
     }
 
     #[test]
-    fn test_user_ids_for_bulk_insert() {
-        let id = UserId::from(Uuid::new_v4());
-        let result = user_ids_for_bulk_insert(id, 3);
-        assert_eq!(result.len(), 3);
-        assert!(result.iter().all(|&v| v == id));
-
-        assert_eq!(
-            user_ids_for_bulk_insert(id, 0),
-            [] as [shared::value::UserId; 0]
-        );
-    }
-
-    #[test]
     fn test_content_hash_expr_uses_pipe() {
         assert_eq!(
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
@@ -566,35 +607,37 @@ mod tests {
     }
 
     #[test]
-    fn test_bulk_sql_generation_uses_entry_order() {
-        let entries = vec![
-            super::BulkBind {
-                name: "user_id",
-                sql_type: "uuid",
-                bind: crate::db::Bind::from(vec![UserId::from(Uuid::new_v4())]),
-            },
-            super::BulkBind {
-                name: "trade_date",
-                sql_type: "date",
-                bind: crate::db::Bind::from(vec![time::Date::MAX]),
-            },
-            super::BulkBind {
-                name: "shares",
-                sql_type: "numeric",
-                bind: crate::db::Bind::decimal_vec(vec![rust_decimal::Decimal::ONE]),
-            },
+    fn user_id_column_repeats_the_id_for_every_row() {
+        let id = UserId::from(Uuid::new_v4());
+        for rows in [0, 3] {
+            let column = BulkColumn::user_id(id, rows);
+            assert_eq!(
+                format!("{:?}", column.values),
+                format!("{:?}", Bind::from(vec![id; rows]))
+            );
+        }
+    }
+
+    #[test]
+    fn column_sql_follows_the_order_and_types_of_the_values() {
+        let rows = [Decimal::ONE, Decimal::TWO];
+        let columns = vec![
+            BulkColumn::user_id(UserId::from(Uuid::new_v4()), rows.len()),
+            BulkColumn::date("trade_date", &rows, |_| time::Date::MAX),
+            BulkColumn::text("account", &rows, |_| "特定"),
+            BulkColumn::optional_text("dividends", &rows, |_| None),
+            BulkColumn::numeric("shares", &rows, |row| *row),
+            BulkColumn::optional_numeric("total_return", &rows, |_| None),
         ];
         assert_eq!(
-            super::bulk_columns_sql(&entries),
-            "user_id, trade_date, shares"
+            super::columns_sql(&columns),
+            "user_id, trade_date, account, dividends, shares, total_return"
         );
         assert_eq!(
-            super::unnest_params_sql(&entries),
-            "$1::uuid[], $2::date[], $3::numeric[]"
+            super::unnest_params_sql(&columns),
+            "$1::uuid[], $2::date[], $3::text[], $4::text[], $5::numeric[], $6::numeric[]"
         );
-        assert_eq!(super::scalar_user_param_sql(entries.len()), "$4::uuid");
-        super::assert_entries_match_names_and_types(&entries, &["user_id", "trade_date", "shares"]);
-        assert_eq!(super::bulk_binds(entries).len(), 3);
+        assert_eq!(super::binds(columns).len(), 6);
     }
 
     #[test]

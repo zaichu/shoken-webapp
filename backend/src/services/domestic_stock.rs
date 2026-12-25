@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, QueryBuilder, Tx};
+use crate::db::{Db, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
@@ -10,13 +10,12 @@ use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
 use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
-use crate::services::domain::bulk::RowLimit;
+use crate::services::domain::bulk::{BulkColumn, RowLimit};
 use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
 use crate::services::domain::search::{self, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
-use rust_decimal::Decimal;
 use shared::value::UserId;
 
 /// 国内株式ドメイン
@@ -36,95 +35,26 @@ const DOMESTIC_STOCK_HASH_PARTS: &[&str] = &[
     "taxes::text",
     "realized_profit_and_loss_after_tax::text",
 ];
-fn bulk_entries(items: &[CreateDomesticStockRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let trade_dates: Vec<time::Date> = items.iter().map(|i| i.trade_date).collect();
-    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
-    let security_codes: Vec<String> = items
-        .iter()
-        .map(|i| i.security_code.as_str().to_owned())
-        .collect();
-    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let asked_prices: Vec<Decimal> = items.iter().map(|i| i.asked_price).collect();
-    let proceeds: Vec<Decimal> = items.iter().map(|i| i.proceeds).collect();
-    let purchase_prices: Vec<Decimal> = items.iter().map(|i| i.purchase_price).collect();
-    let realized_pls: Vec<Decimal> = items.iter().map(|i| i.realized_profit_and_loss).collect();
-    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
-    let realized_pls_after_tax: Vec<Decimal> = items
-        .iter()
-        .map(|i| i.realized_profit_and_loss_after_tax)
-        .collect();
+
+fn bulk_columns(items: &[CreateDomesticStockRequest], user_id: UserId) -> Vec<BulkColumn> {
     vec![
-        bulk::BulkBind {
-            name: "user_id",
-            sql_type: "uuid",
-            bind: Bind::from(user_ids),
-        },
-        bulk::BulkBind {
-            name: "trade_date",
-            sql_type: "date",
-            bind: Bind::from(trade_dates),
-        },
-        bulk::BulkBind {
-            name: "settlement_date",
-            sql_type: "date",
-            bind: Bind::from(settlement_dates),
-        },
-        bulk::BulkBind {
-            name: "security_code",
-            sql_type: "text",
-            bind: Bind::from(security_codes),
-        },
-        bulk::BulkBind {
-            name: "security_name",
-            sql_type: "text",
-            bind: Bind::from(security_names),
-        },
-        bulk::BulkBind {
-            name: "account",
-            sql_type: "text",
-            bind: Bind::from(accounts),
-        },
-        bulk::BulkBind {
-            name: "shares",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(shares),
-        },
-        bulk::BulkBind {
-            name: "asked_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(asked_prices),
-        },
-        bulk::BulkBind {
-            name: "proceeds",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(proceeds),
-        },
-        bulk::BulkBind {
-            name: "purchase_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(purchase_prices),
-        },
-        bulk::BulkBind {
-            name: "realized_profit_and_loss",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(realized_pls),
-        },
-        bulk::BulkBind {
-            name: "taxes",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(taxes),
-        },
-        bulk::BulkBind {
-            name: "realized_profit_and_loss_after_tax",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(realized_pls_after_tax),
-        },
+        BulkColumn::user_id(user_id, items.len()),
+        BulkColumn::date("trade_date", items, |i| i.trade_date),
+        BulkColumn::date("settlement_date", items, |i| i.settlement_date),
+        BulkColumn::text("security_code", items, |i| i.security_code.as_str()),
+        BulkColumn::text("security_name", items, |i| i.security_name.as_str()),
+        BulkColumn::text("account", items, |i| i.account.as_str()),
+        BulkColumn::numeric("shares", items, |i| i.shares),
+        BulkColumn::numeric("asked_price", items, |i| i.asked_price),
+        BulkColumn::numeric("proceeds", items, |i| i.proceeds),
+        BulkColumn::numeric("purchase_price", items, |i| i.purchase_price),
+        BulkColumn::numeric("realized_profit_and_loss", items, |i| {
+            i.realized_profit_and_loss
+        }),
+        BulkColumn::numeric("taxes", items, |i| i.taxes),
+        BulkColumn::numeric("realized_profit_and_loss_after_tax", items, |i| {
+            i.realized_profit_and_loss_after_tax
+        }),
     ]
 }
 
@@ -211,50 +141,19 @@ impl Search for DomesticStockDomain {
     }
 }
 
-/// 国内株式取引を一括追加（全件挿入）
-/// 同一内容の行が複数ある場合も全件保存する。
-///
-/// 再アップロード防止:
-///   content_hash + グローバル occurrence_index（user_id + content_hash 単位の通し番号）により
-///   DB に既存の行と同一内容・同一順序の行はスキップされる。
-///   対象: 累積CSV（既存分を含む再アップロード）および増分CSV（新規分を追加したアップロード）。
-///
-/// 注意:
-///   純増分CSV（新規分のみ）で既存行と同一ハッシュの行が含まれる場合は
-///   batch_index <= existing_count でスキップされる。
-///   この挙動を避けるには外部キー（取引ID等）による識別が別途必要。
 pub async fn bulk_create(
     pool: &Db,
     user_id: UserId,
     items: &[CreateDomesticStockRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let entries = bulk_entries(items, user_id);
-    let columns_sql = bulk::bulk_columns_sql(&entries);
-    let unnest_sql = bulk::unnest_params_sql(&entries);
-    let user_param = bulk::scalar_user_param_sql(entries.len());
-    let mut binds = bulk::bulk_binds(entries);
-    binds.push(Bind::from(user_id));
-
-    // content_hash は PostgreSQL md5 関数で算出（migration backfill と同一実装）
-    // batch_occurrence_index はバッチ内での content_hash 別の連番（WITH ORDINALITY で入力順保持）
-    // db_counts は既存 DB の (user_id, content_hash) 単位の件数（他ユーザーに引っ張られない）
-    // batch_occurrence_index > existing_count の行のみ挿入し、ON CONFLICT で冪等性を保証
-    bulk::bulk_insert::<DomesticStockDomain, _>(
+    bulk::append::<DomesticStockDomain, _>(
         pool,
         user_id,
         items,
         limit,
-        crate::db::query(
-            bulk::dedup_insert_sql(
-                "domestic_stocks",
-                &columns_sql,
-                &bulk::content_hash_expr(DOMESTIC_STOCK_HASH_PARTS),
-                &unnest_sql,
-                &user_param,
-            ),
-            binds,
-        ),
+        self::bulk_columns(items, user_id),
+        DOMESTIC_STOCK_HASH_PARTS,
     )
     .await
 }
@@ -286,8 +185,10 @@ fn transform_domestic_stock_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::Bind;
     use crate::models::csv_import::CsvPreviewResponse;
     use crate::services::csv::pipeline::CsvImport;
+    use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
     use shared::csv_columns;
     use time::Date;
@@ -297,10 +198,10 @@ mod tests {
     const BASIC_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9902\",\"架空エネルギーホールディングス\",\"特定\",\"-\",\"売付\",\"100\",\"1,500.0\",\"150,000\",\"1,400.00\",\"10,000\"";
 
     #[test]
-    fn test_bulk_entries_match_columns() {
-        let entries = bulk_entries(&[make_test_item()], UserId::default());
-        bulk::assert_entries_match_names_and_types(
-            &entries,
+    fn test_bulk_columns_match_table() {
+        let columns = bulk_columns(&[make_test_item()], UserId::default());
+        bulk::assert_column_names(
+            &columns,
             &[
                 "user_id",
                 "trade_date",
@@ -317,7 +218,7 @@ mod tests {
                 "realized_profit_and_loss_after_tax",
             ],
         );
-        assert_eq!(DOMESTIC_STOCK_HASH_PARTS.len(), entries.len() - 1);
+        assert_eq!(DOMESTIC_STOCK_HASH_PARTS.len(), columns.len() - 1);
     }
     const NISA_ROW: &str = "\"2026/02/09\",\"2026/02/12\",\"9911\",\"A B C D\",\"NISA\",\"-\",\"売付\",\"100\",\"1500.0\",\"150000\",\"1400.00\",\"10000\"";
     const MISSING_NAME_HEADER: &str = "約定日,受渡日,銘柄コード,口座,信用区分,取引,数量[株],売却/決済単価[円],売却/決済額[円],平均取得価額[円],実現損益[円]";

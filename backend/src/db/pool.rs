@@ -1,6 +1,6 @@
 use super::error::{self, DbError, DbFuture, Executor};
-use super::rtt::{DbRttConfig, DbRttContext, DbRttOrigin, DbTimer};
-use super::tag;
+use super::rtt::{DbRttConfig, DbRttContext, DbRttOrigin};
+use super::session::Session;
 #[cfg(not(target_arch = "wasm32"))]
 use super::tls;
 #[cfg(not(target_arch = "wasm32"))]
@@ -165,6 +165,30 @@ impl Db {
     }
 }
 
+impl Db {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) async fn client(&self) -> Result<deadpool_postgres::Object, DbError> {
+        let DbInner::Pool(pool) = &*self.inner;
+        pool.get()
+            .await
+            .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    async fn client(&self) -> Result<std::rc::Rc<tokio_postgres::Client>, DbError> {
+        let DbInner::Worker(db) = &*self.inner;
+        db.client().await
+    }
+
+    const fn session<'a>(&self, client: &'a tokio_postgres::Client) -> Session<'a> {
+        Session {
+            client,
+            rtt: self.rtt,
+            rtt_context: self.rtt_context,
+        }
+    }
+}
+
 impl Executor for Db {
     fn query_rows<'a>(
         &'a self,
@@ -172,38 +196,8 @@ impl Executor for Db {
         params: &'a [super::bind::Bind],
     ) -> DbFuture<'a, Result<Vec<tokio_postgres::Row>, DbError>> {
         error::db_future(async move {
-            let sample_every = self.rtt.sample_every;
-            let rtt_context = self.rtt_context;
-            // 計時は接続取得の後に開始する。Worker の Db はリクエストごとに作られ、
-            // 初回の問い合わせでは接続確立・認証の待ちが入るため、含めると
-            // SQL 1往復の計測が汚れる
-            match &*self.inner {
-                #[cfg(not(target_arch = "wasm32"))]
-                DbInner::Pool(pool) => {
-                    let obj = pool
-                        .get()
-                        .await
-                        .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
-                    let timer = DbTimer::start();
-                    let out = obj
-                        .query_typed(sql, &error::typed_params(params))
-                        .await
-                        .map_err(|e| error::db_err("query", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-                #[cfg(target_arch = "wasm32")]
-                DbInner::Worker(db) => {
-                    let client = db.client().await?;
-                    let timer = DbTimer::start();
-                    let out = client
-                        .query_typed(sql, &error::typed_params(params))
-                        .await
-                        .map_err(|e| error::db_err("query", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-            }
+            let client = self.client().await?;
+            self.session(&client).query_rows(sql, params).await
         })
     }
 
@@ -213,69 +207,15 @@ impl Executor for Db {
         params: &'a [super::bind::Bind],
     ) -> DbFuture<'a, Result<u64, DbError>> {
         error::db_future(async move {
-            let sample_every = self.rtt.sample_every;
-            let rtt_context = self.rtt_context;
-            match &*self.inner {
-                #[cfg(not(target_arch = "wasm32"))]
-                DbInner::Pool(pool) => {
-                    let obj = pool
-                        .get()
-                        .await
-                        .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
-                    let timer = DbTimer::start();
-                    let out = obj
-                        .execute_typed(sql, &error::typed_params(params))
-                        .await
-                        .map_err(|e| error::db_err("execute", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-                #[cfg(target_arch = "wasm32")]
-                DbInner::Worker(db) => {
-                    let client = db.client().await?;
-                    let timer = DbTimer::start();
-                    let out = client
-                        .execute_typed(sql, &error::typed_params(params))
-                        .await
-                        .map_err(|e| error::db_err("execute", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-            }
+            let client = self.client().await?;
+            self.session(&client).execute(sql, params).await
         })
     }
 
     fn batch_execute<'a>(&'a self, sql: &'a str) -> DbFuture<'a, Result<(), DbError>> {
         error::db_future(async move {
-            let sample_every = self.rtt.sample_every;
-            let rtt_context = self.rtt_context;
-            match &*self.inner {
-                #[cfg(not(target_arch = "wasm32"))]
-                DbInner::Pool(pool) => {
-                    let obj = pool
-                        .get()
-                        .await
-                        .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
-                    let timer = DbTimer::start();
-                    let out = obj
-                        .batch_execute(sql)
-                        .await
-                        .map_err(|e| error::db_err("batch", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-                #[cfg(target_arch = "wasm32")]
-                DbInner::Worker(db) => {
-                    let client = db.client().await?;
-                    let timer = DbTimer::start();
-                    let out = client
-                        .batch_execute(sql)
-                        .await
-                        .map_err(|e| error::db_err("batch", sql, e));
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                }
-            }
+            let client = self.client().await?;
+            self.session(&client).batch_execute(sql).await
         })
     }
 }

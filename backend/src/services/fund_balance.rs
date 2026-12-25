@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, Tx};
+use crate::db::{Db, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::CsvRowError;
@@ -10,13 +10,12 @@ use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
 use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
-use crate::services::domain::bulk::RowLimit;
+use crate::services::domain::bulk::{BulkColumn, RowLimit};
 use crate::services::domain::facets::{FacetOrder, FacetSlot, FacetSpec, GroupField};
 use crate::services::domain::search::Search;
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
-use rust_decimal::Decimal;
 use shared::normalize;
 use shared::value::{Account, UserId};
 
@@ -29,101 +28,26 @@ impl Domain for FundBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
-fn bulk_entries(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let fund_names: Vec<String> = items.iter().map(|i| i.fund_name.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let dividends_courses: Vec<Option<String>> =
-        items.iter().map(|i| i.dividends_course.clone()).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let average_purchase_prices: Vec<Decimal> =
-        items.iter().map(|i| i.average_purchase_price).collect();
-    let total_purchase_amounts: Vec<Decimal> =
-        items.iter().map(|i| i.total_purchase_amount).collect();
-    let base_prices: Vec<Decimal> = items.iter().map(|i| i.base_price).collect();
-    let base_price_day_changes: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.base_price_day_change).collect();
-    let base_price_month_changes: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.base_price_month_change).collect();
-    let market_values: Vec<Decimal> = items.iter().map(|i| i.market_value).collect();
-    let profit_losses: Vec<Decimal> = items.iter().map(|i| i.profit_loss).collect();
-    let profit_loss_rates: Vec<Option<Decimal>> =
-        items.iter().map(|i| i.profit_loss_rate).collect();
-    let total_returns: Vec<Option<Decimal>> = items.iter().map(|i| i.total_return).collect();
+fn bulk_columns(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<BulkColumn> {
     vec![
-        bulk::BulkBind {
-            name: "user_id",
-            sql_type: "uuid",
-            bind: Bind::from(user_ids),
-        },
-        bulk::BulkBind {
-            name: "fund_name",
-            sql_type: "text",
-            bind: Bind::from(fund_names),
-        },
-        bulk::BulkBind {
-            name: "account",
-            sql_type: "text",
-            bind: Bind::from(accounts),
-        },
-        bulk::BulkBind {
-            name: "dividends_course",
-            sql_type: "text",
-            bind: Bind::from(dividends_courses),
-        },
-        bulk::BulkBind {
-            name: "shares",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(shares),
-        },
-        bulk::BulkBind {
-            name: "average_purchase_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(average_purchase_prices),
-        },
-        bulk::BulkBind {
-            name: "total_purchase_amount",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(total_purchase_amounts),
-        },
-        bulk::BulkBind {
-            name: "base_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(base_prices),
-        },
-        bulk::BulkBind {
-            name: "base_price_day_change",
-            sql_type: "numeric",
-            bind: Bind::optional_decimal_vec(base_price_day_changes),
-        },
-        bulk::BulkBind {
-            name: "base_price_month_change",
-            sql_type: "numeric",
-            bind: Bind::optional_decimal_vec(base_price_month_changes),
-        },
-        bulk::BulkBind {
-            name: "market_value",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(market_values),
-        },
-        bulk::BulkBind {
-            name: "profit_loss",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(profit_losses),
-        },
-        bulk::BulkBind {
-            name: "profit_loss_rate",
-            sql_type: "numeric",
-            bind: Bind::optional_decimal_vec(profit_loss_rates),
-        },
-        bulk::BulkBind {
-            name: "total_return",
-            sql_type: "numeric",
-            bind: Bind::optional_decimal_vec(total_returns),
-        },
+        BulkColumn::user_id(user_id, items.len()),
+        BulkColumn::text("fund_name", items, |i| i.fund_name.as_str()),
+        BulkColumn::text("account", items, |i| i.account.as_str()),
+        BulkColumn::optional_text("dividends_course", items, |i| i.dividends_course.as_deref()),
+        BulkColumn::numeric("shares", items, |i| i.shares),
+        BulkColumn::numeric("average_purchase_price", items, |i| {
+            i.average_purchase_price
+        }),
+        BulkColumn::numeric("total_purchase_amount", items, |i| i.total_purchase_amount),
+        BulkColumn::numeric("base_price", items, |i| i.base_price),
+        BulkColumn::optional_numeric("base_price_day_change", items, |i| i.base_price_day_change),
+        BulkColumn::optional_numeric("base_price_month_change", items, |i| {
+            i.base_price_month_change
+        }),
+        BulkColumn::numeric("market_value", items, |i| i.market_value),
+        BulkColumn::numeric("profit_loss", items, |i| i.profit_loss),
+        BulkColumn::optional_numeric("profit_loss_rate", items, |i| i.profit_loss_rate),
+        BulkColumn::optional_numeric("total_return", items, |i| i.total_return),
     ]
 }
 
@@ -197,10 +121,10 @@ pub async fn bulk_create(
     items: &[CreateFundBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let entries = bulk_entries(items, user_id);
-    let columns_sql = bulk::bulk_columns_sql(&entries);
-    let unnest_sql = bulk::unnest_params_sql(&entries);
-    let binds = bulk::bulk_binds(entries);
+    let columns = self::bulk_columns(items, user_id);
+    let columns_sql = bulk::columns_sql(&columns);
+    let unnest_sql = bulk::unnest_params_sql(&columns);
+    let binds = bulk::binds(columns);
 
     bulk::bulk_replace::<FundBalanceDomain>(
         pool,
@@ -348,11 +272,11 @@ mod tests {
     }
 
     #[test]
-    fn test_bulk_entries_match_columns() {
+    fn test_bulk_columns_match_table() {
         let (items, errors) = self::transform(&[ROW_A]);
         assert_eq!(errors, [] as [CsvRowError; 0]);
-        let entries = super::bulk_entries(&items, UserId::default());
-        bulk::assert_entries_match_names_and_types(
+        let entries = super::bulk_columns(&items, UserId::default());
+        bulk::assert_column_names(
             &entries,
             &[
                 "user_id",
