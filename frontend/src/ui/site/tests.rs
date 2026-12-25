@@ -40,20 +40,38 @@ fn nav_active_covers_sub_paths() {
 }
 
 #[test]
-fn menu_arrow_down_stops_at_last_item() {
-    assert_eq!(next_menu_index(-1, 4, 1), 0);
-    assert_eq!(next_menu_index(2, 4, 1), 3);
-    assert_eq!(next_menu_index(3, 4, 1), 3);
-    assert_eq!(next_menu_index(0, 1, 1), 0);
+fn menu_arrow_keys_stop_at_both_ends() {
+    let next = |key, focused| user_menu::next_menu_index(key, false, focused, 0, 4);
+    assert_eq!(next("ArrowDown", Some(2)), Some(3));
+    assert_eq!(next("ArrowDown", Some(3)), Some(3));
+    assert_eq!(next("ArrowUp", Some(3)), Some(2));
+    assert_eq!(next("ArrowUp", Some(0)), Some(0));
 }
 
 #[test]
-fn menu_arrow_up_stops_at_first_item() {
-    assert_eq!(next_menu_index(3, 4, -1), 2);
-    assert_eq!(next_menu_index(0, 4, -1), 0);
-    assert_eq!(next_menu_index(-1, 4, -1), 0);
-    assert_eq!(next_menu_index(0, 1, -1), 0);
+fn menu_arrow_keys_continue_from_the_last_item_when_focus_is_elsewhere() {
+    let next = |key, last_index| user_menu::next_menu_index(key, false, None, last_index, 4);
+    assert_eq!(next("ArrowDown", 1), Some(2));
+    assert_eq!(next("ArrowUp", 2), Some(1));
 }
+
+#[test]
+fn menu_tab_wraps_only_at_the_ends() {
+    let next = |shift, focused| user_menu::next_menu_index("Tab", shift, focused, 3, 4);
+    assert_eq!(next(false, Some(3)), Some(0));
+    assert_eq!(next(true, Some(0)), Some(3));
+    assert_eq!(next(false, Some(1)), None);
+    assert_eq!(next(true, Some(3)), None);
+    assert_eq!(next(false, None), None);
+}
+
+#[test]
+fn menu_keys_do_nothing_without_items() {
+    for key in ["ArrowDown", "ArrowUp", "Tab"] {
+        assert_eq!(user_menu::next_menu_index(key, false, None, 0, 0), None);
+    }
+}
+
 #[test]
 fn initials_prefers_first_and_last_name_part() {
     use crate::ui::avatar;
