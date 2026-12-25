@@ -369,3 +369,11 @@ fn currency_drops_float_noise_and_keeps_real_fractions() {
     );
     assert_eq!(super::f64_to_decimal(f64::NAN), None);
 }
+
+#[test]
+fn percent_is_rounded_only_once() {
+    assert_eq!(
+        super::format_percentage_value(409.0 / 10_447.0 * 100.0),
+        "3.91%"
+    );
+}

@@ -82,11 +82,13 @@ pub fn format_number_value(value: f64) -> String {
     }
 }
 
-/// f64 を Decimal に載せる。掛け算や合計で付いた誤差は小数第6位で丸めて落とす。載らない値は None
+/// 金額などの f64 を Decimal に載せる。掛け算や合計で付いた誤差は小数第6位で丸めて落とす。載らない値は None
 pub fn f64_to_decimal(value: f64) -> Option<Decimal> {
-    Decimal::from_str_exact(&value.to_string())
-        .ok()
-        .map(|value| value.round_dp(6).normalize())
+    self::exact_decimal(value).map(|value| value.round_dp(6).normalize())
+}
+
+fn exact_decimal(value: f64) -> Option<Decimal> {
+    Decimal::from_str_exact(&value.to_string()).ok()
 }
 
 // Decimal に収まらない合計でも、f64 のまま同じ書式で出す
@@ -164,7 +166,8 @@ pub fn format_fixed_percent(value: f64, decimals: u32) -> String {
     if !value.is_finite() {
         return labels::MISSING.to_string();
     }
-    f64_to_decimal(value).map_or_else(
+    // 表示の桁へは1度だけ丸める。先に6桁へ丸めると端数が繰り上がる
+    self::exact_decimal(value).map_or_else(
         || {
             format!(
                 "{:.prec$}%",
