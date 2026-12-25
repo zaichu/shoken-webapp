@@ -97,6 +97,7 @@
       --color-chart-4: #199e70;
       --color-chart-5: #c98500;
       --color-chart-6: #d55181;
+      --color-chart-rest-alt: #55555d;
       --color-chart-previous: var(--color-chart-1);
 
       --color-band: #292112;

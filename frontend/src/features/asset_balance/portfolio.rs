@@ -438,6 +438,7 @@ pub fn composition_percentages(values: &[Option<f64>]) -> (f64, Vec<Option<f64>>
 pub const COMPOSITION_LEGEND_MAX: usize = 5;
 
 const COMPOSITION_REST_COLOR: usize = 6;
+const COMPOSITION_REST_ALT_COLOR: usize = 7;
 
 /// 商品と口座の色。ホームと同じ色になるよう名前に固定する
 const FALLBACK_CHART_COLORS: [usize; 5] = [0, 1, 2, 4, 5];
@@ -479,7 +480,8 @@ pub const fn composition_slice_class(color: usize) -> &'static str {
         3 => "comp-slice-3",
         4 => "comp-slice-4",
         5 => "comp-slice-5",
-        _ => "comp-slice-rest",
+        COMPOSITION_REST_COLOR => "comp-slice-rest",
+        _ => "comp-slice-rest-alt",
     }
 }
 
@@ -499,7 +501,8 @@ pub struct CompositionRow {
 
 /// 区分をドーナツと一覧に出す行に分ける。全区分を1行ずつ出し、
 /// 「その他」にはまとめない。並びは entries のまま(比率の降順)。
-/// 銘柄は色の数より多いため、凡例に出す上位だけに順に色を付け、残りは灰色にする
+/// 銘柄は色の数より多いため、凡例に出す上位だけに順に色を付け、残りは灰色にする。
+/// 1%未満の切れには区切り線が無いので、隣どうしが分かるよう濃淡を交互にする
 pub fn composition_rows(
     group: CompositionGroup,
     entries: &[CompositionEntry],
@@ -518,7 +521,8 @@ pub fn composition_rows(
             computable: percentage.is_some(),
             color: match group {
                 CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
-                CompositionGroup::Holding => COMPOSITION_REST_COLOR,
+                CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
+                CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
                 CompositionGroup::Product | CompositionGroup::Account => {
                     composition_color(&entry.color_key)
                 }

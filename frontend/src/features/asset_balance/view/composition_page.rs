@@ -158,8 +158,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     }
 }
 
-/// 構成比(PCもスマホも同じ形。上にタブ・基準切り替え・ドーナツ、下に一覧)。
-/// 国内株式と投資信託の両方を区分に入れる
+/// 構成比。国内株式と投資信託の両方を区分に入れる
 #[component]
 fn CompositionContent(
     views: Vec<HoldingView>,

@@ -638,7 +638,7 @@ fn composition_legend_keeps_ratio_order_for_uncomputable_last() {
 }
 
 #[test]
-fn holdings_shown_in_the_legend_have_distinct_colors_and_the_rest_share_one() {
+fn holdings_in_the_legend_have_distinct_colors_and_neighbors_never_match() {
     let sources: Vec<_> = (0..8)
         .map(|index| {
             composition_source(
@@ -662,8 +662,13 @@ fn holdings_shown_in_the_legend_have_distinct_colors_and_the_rest_share_one() {
     top.sort_unstable();
     top.dedup();
     assert_eq!(top.len(), 5);
-    assert!(colors[5..].iter().all(|color| *color == colors[5]));
-    assert!(!top.contains(&colors[5]));
+    assert!(colors.windows(2).all(|pair| pair[0] != pair[1]));
+    assert!(colors[5..].iter().all(|color| !top.contains(color)));
+    assert!(
+        colors[5..]
+            .iter()
+            .all(|color| composition_fill_class(*color) == "bg-chart-rest")
+    );
 }
 
 #[test]

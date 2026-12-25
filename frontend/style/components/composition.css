@@ -99,6 +99,10 @@
     stroke: var(--color-chart-rest);
   }
 
+  .comp-slice-rest-alt {
+    stroke: var(--color-chart-rest-alt);
+  }
+
   .comp-slice-gap {
     fill: none;
     stroke: var(--color-page);
