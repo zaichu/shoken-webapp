@@ -118,9 +118,9 @@ impl crate::db::FromRow for YourModel {
 
 ## 一括登録（重複スキップ・置換）
 
-`services/domain/bulk.rs` の `bulk_insert`（追記型・`ON CONFLICT DO NOTHING`）/ `bulk_replace`（置換型・全削除して INSERT）が共通骨格。ドメイン側は UNNEST の INSERT クエリを組み立てて渡すだけで、ユーザー行ロック・行数上限（`state.config.user_row_limit`）チェック・計測ログは共通側が持つ。
+`services/domain/bulk.rs` の `append`（追記型・`ON CONFLICT DO NOTHING`）/ `bulk_replace`（置換型・全削除して INSERT）が共通骨格。ドメイン側は `BulkColumn` で列を並べるだけで（置換型は INSERT クエリも渡す）、ユーザー行ロック・行数上限（`state.config.user_row_limit`）チェック・計測ログは共通側が持つ。
 
-実例: `services/dividend.rs`（追記型）、`services/asset_balance.rs`（置換型）。UNNEST の型対応は `bulk-processing` スキルと `crate::db::Bind` の `From<Vec<..>>` impl を参照。
+実例: `services/dividend.rs`（追記型）、`services/asset_balance.rs`（置換型）。列の書き方は `bulk-processing` スキルを参照。
 
 ## J-Quants API V2 連携
 

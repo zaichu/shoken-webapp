@@ -158,7 +158,6 @@ impl BulkColumn {
         }
     }
 
-    /// `$n::numeric[]` のような、配列の要素型まで書いたプレースホルダー
     fn placeholder(&self, position: usize) -> String {
         let ty = self.values.declared_type();
         let element = match ty.kind() {
@@ -504,6 +503,7 @@ mod integration_tests {
 #[cfg(test)]
 mod tests {
     use super::{BulkColumn, BulkTimer, RowLimit, exceeds_user_row_limit};
+    use crate::db::Bind;
     use crate::services::domain::WriteMode;
     use rust_decimal::Decimal;
     use shared::value::UserId;
@@ -604,6 +604,18 @@ mod tests {
             super::content_hash_expr(&["a::text", "b", "COALESCE(c, '')"]),
             "md5(a::text || '|' || b || '|' || COALESCE(c, ''))"
         );
+    }
+
+    #[test]
+    fn user_id_column_repeats_the_id_for_every_row() {
+        let id = UserId::from(Uuid::new_v4());
+        for rows in [0, 3] {
+            let column = BulkColumn::user_id(id, rows);
+            assert_eq!(
+                format!("{:?}", column.values),
+                format!("{:?}", Bind::from(vec![id; rows]))
+            );
+        }
     }
 
     #[test]
