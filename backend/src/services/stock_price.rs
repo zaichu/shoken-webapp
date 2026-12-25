@@ -153,6 +153,14 @@ pub fn parse_chart_close(body: &str, max_as_of: Date) -> Result<ClosePrice, ApiE
 #[cfg(any(target_arch = "wasm32", test))]
 use price_cron::upstream_status_error as chart_status_error;
 
+#[cfg(any(target_arch = "wasm32", test))]
+fn chart_url(base_url: &str, code: &SecurityCode) -> String {
+    format!(
+        "{base_url}/{}.T?range=5d&interval=1d&events=split",
+        code.as_str()
+    )
+}
+
 /// Yahoo chart API から終値を取得する。ホスト側では実行経路がないためエラー固定
 /// （テストは parse_chart_close / apply_close_price を直接検証する）
 #[cfg(not(target_arch = "wasm32"))]
@@ -174,11 +182,7 @@ async fn fetch_close_price(
 ) -> Result<ClosePrice, ApiError> {
     use worker::{Fetch, Headers, Method, Request, RequestInit};
 
-    // 直近5営業日の日足。最後の確定バーが終値、その前が前日終値
-    let url = format!(
-        "{base_url}/{}.T?range=5d&interval=1d&events=split",
-        code.as_str()
-    );
+    let url = self::chart_url(base_url, code);
     let headers = Headers::new();
     for &(name, value) in CHART_REQUEST_HEADERS {
         headers.set(name, value).map_err(UpstreamError::Transport)?;
@@ -358,6 +362,29 @@ mod tests {
     const T20240118: i64 = T20240116 + 86400 * 2;
     const T20240119: i64 = T20240116 + 86400 * 3;
     const MAX: Date = Date::MAX;
+
+    #[test]
+    fn chart_requests_splits_with_daily_prices() {
+        let url = super::chart_url(super::CHART_BASE_URL, &"9932".parse().unwrap());
+        let url = url::Url::parse(&url).unwrap();
+        assert!(url.path().ends_with("/9932.T"));
+        let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(params["range"], "5d");
+        assert_eq!(params["interval"], "1d");
+        assert_eq!(params["events"], "split");
+    }
+
+    #[tokio::test]
+    async fn apply_close_price_propagates_database_failure() {
+        let pool = crate::db::connect_pool_lazy("postgresql:///test_db", 1).unwrap();
+        let price = super::parse_chart_close(
+            &self::chart_body(&[(self::T20240116, Some(1010.0))]),
+            self::MAX,
+        )
+        .unwrap();
+        let result = super::apply_close_price(&pool, &"9932".parse().unwrap(), &price).await;
+        assert!(matches!(result, Err(ApiError::Database(_))));
+    }
 
     #[test]
     fn chart_uses_latest_valid_split_by_jst_date() {
