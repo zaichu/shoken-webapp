@@ -510,12 +510,11 @@ fn composition_rows_keep_every_entry_without_other() {
     let entries = composition_entries(&sources, CompositionGroup::Holding, &basis);
     let (_, percentages) =
         composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
-    let rows = composition_rows(&entries, &percentages);
+    let rows = composition_rows(CompositionGroup::Holding, &entries, &percentages);
     assert_eq!(rows.len(), 5);
     assert!(!rows.iter().any(|row| row.name.contains("その他")));
     assert_eq!(rows[0].name, "A");
     assert!(rows[0].computable);
-    assert_eq!(rows[2].color, composition_color("9920"));
     assert_eq!(rows[4].name, "E");
     assert!(rows[4].computable);
 }
@@ -541,7 +540,7 @@ fn composition_rows_keep_uncomputable_as_their_own_row_at_the_end() {
     let entries = composition_entries(&sources, CompositionGroup::Holding, &[Some(100.0), None]);
     let (_, percentages) =
         composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
-    let rows = composition_rows(&entries, &percentages);
+    let rows = composition_rows(CompositionGroup::Holding, &entries, &percentages);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].name, "A");
     assert!(rows[0].computable);
@@ -639,29 +638,32 @@ fn composition_legend_keeps_ratio_order_for_uncomputable_last() {
 }
 
 #[test]
-fn composition_color_stays_with_item_key() {
-    let (sources, basis) = composition_stock_sources();
+fn holdings_shown_in_the_legend_have_distinct_colors_and_the_rest_share_one() {
+    let sources: Vec<_> = (0..8)
+        .map(|index| {
+            composition_source(
+                &format!("銘柄{index}"),
+                &format!("990{index}"),
+                Some("特定"),
+                CompositionProduct::Stock,
+                Some("1"),
+            )
+        })
+        .collect();
+    let basis: Vec<_> = (0..8).map(|index| Some(100.0 - f64::from(index))).collect();
     let entries = composition_entries(&sources, CompositionGroup::Holding, &basis);
     let (_, percentages) =
         composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
-    let original = composition_rows(&entries, &percentages);
-    let changed_order_basis = [Some(2.1), Some(8.9), Some(9.0), Some(30.0), Some(50.0)];
-    let reordered_entries =
-        composition_entries(&sources, CompositionGroup::Holding, &changed_order_basis);
-    let (_, reordered_percentages) = composition_percentages(
-        &reordered_entries
-            .iter()
-            .map(|entry| entry.value)
-            .collect::<Vec<_>>(),
-    );
-    let reordered = composition_rows(&reordered_entries, &reordered_percentages);
-    for row in original {
-        let matching = reordered
-            .iter()
-            .find(|candidate| candidate.name == row.name)
-            .unwrap();
-        assert_eq!(row.color, matching.color, "{}", row.name);
-    }
+    let colors: Vec<usize> = composition_rows(CompositionGroup::Holding, &entries, &percentages)
+        .iter()
+        .map(|row| row.color)
+        .collect();
+    let mut top = colors[..5].to_vec();
+    top.sort_unstable();
+    top.dedup();
+    assert_eq!(top.len(), 5);
+    assert!(colors[5..].iter().all(|color| *color == colors[5]));
+    assert!(!top.contains(&colors[5]));
 }
 
 #[test]

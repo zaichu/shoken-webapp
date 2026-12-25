@@ -120,6 +120,7 @@
   --color-chart-4: #1baf7a;
   --color-chart-5: #eda100;
   --color-chart-6: #e87ba4;
+  --color-chart-rest: var(--color-text-faint);
   --color-chart-previous: var(--color-chart-1);
 
   --shadow-elevation-1: 0 12px 34px -30px rgba(15, 23, 42, 0.85);
