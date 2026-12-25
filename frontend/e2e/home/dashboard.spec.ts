@@ -613,6 +613,16 @@ test.describe('グラフを指でなぞる', () => {
     await page.touchscreen.tap(head.x + 5, head.y + 5);
     await expect(selected).toHaveCount(0);
 
+    // スクロールすると選択は解除されるため、途中で一度でも選ばれたかを記録する
+    await plot.evaluate((element) => {
+      element.dataset.selectedCount = '0';
+      new MutationObserver((records) => {
+        const count = records.filter(
+          (record) => (record.target as HTMLElement).dataset.selected === 'true',
+        ).length;
+        element.dataset.selectedCount = String(Number(element.dataset.selectedCount) + count);
+      }).observe(element, { attributes: true, attributeFilter: ['data-selected'], subtree: true });
+    });
     await touch('touchStart', at(8));
     for (const dy of [-20, -60, -100, -140]) {
       await touch('touchMove', at(8, dy));
@@ -621,7 +631,7 @@ test.describe('グラフを指でなぞる', () => {
     await expect
       .poll(() => page.locator('#main-content').evaluate((main) => main.scrollTop))
       .toBeGreaterThan(0);
-    await expect(selected).toHaveCount(0);
+    await expect(plot).toHaveAttribute('data-selected-count', '0');
   });
 });
 
