@@ -1,15 +1,17 @@
+mod delete_flow;
+mod row_menu;
+mod row_status;
+
 use crate::features::csv_page::CsvPageKindExt;
-use crate::features::csv_sync;
 use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
 use crate::session;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::focus;
-use crate::ui::format;
 use crate::ui::labels;
-use leptos::ev;
-use leptos::html;
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
+use row_status::{CsvRowStatus, RowState};
+
+pub(crate) use delete_flow::CsvDeleteConfirm;
 
 /// 種類ごとの行データ。統計が未取得なら count は None
 #[derive(Clone, Debug, PartialEq)]
@@ -26,14 +28,6 @@ impl CsvKindRowData {
         self.count
             .map(|count| usize::try_from(count.max(0)).unwrap_or(usize::MAX))
     }
-}
-
-pub(crate) struct CsvRowStatus {
-    pub text: String,
-    pub class: String,
-    pub has_error_detail: bool,
-    pub error_detail: String,
-    pub key: &'static str,
 }
 
 /// CSV 管理画面の取得カード
@@ -102,11 +96,7 @@ pub(super) struct KindFlag {
 
 impl KindFlag {
     pub(super) fn get(self) -> bool {
-        self.slot.get() == Some(self.kind)
-    }
-
-    pub(super) fn get_untracked(self) -> bool {
-        self.slot.try_get_untracked().flatten() == Some(self.kind)
+        self.slot.try_get().flatten() == Some(self.kind)
     }
 
     pub(super) fn set(self, open: bool) {
@@ -122,7 +112,7 @@ impl KindFlag {
     }
 }
 
-/// 種類ごとのテーブル行。⋯ のメニューから再取得・取り込み・削除を選ぶ
+/// 種類ごとのテーブル行
 #[component]
 fn CsvKindRow(
     row_data: CsvKindRowData,
@@ -133,159 +123,14 @@ fn CsvKindRow(
 ) -> impl IntoView {
     let kind = row_data.kind;
     let saved_count = row_data.saved_count();
-    let latest_imported_at = row_data.latest_imported_at;
-    let sync_status = row_data.sync_status;
-
-    let CsvRowStatus {
-        text: status_text,
-        class: status_class,
-        has_error_detail,
-        error_detail,
-        key: status_key,
-    } = compute_status(
-        kind,
-        sync_status.as_ref(),
-        latest_imported_at.as_deref(),
-        saved_count.is_some(),
-    );
-    let row_failed = status_key == "failed";
-    let is_stale = status_key == "stale";
-
-    let delete_disabled = Memo::new(move |_| {
-        saved_count == Some(0) || csv_sync.deleting(&[kind]) || csv_sync.importing(kind)
-    });
-    let import_disabled = Memo::new(move |_| csv_sync.import_blocked(&[kind]));
-    let file_import_disabled = Memo::new(move |_| csv_sync.file_import_blocked(kind));
-
-    let menu_open = KindFlag {
-        slot: menu_kind,
-        kind,
+    let status = CsvRowStatus::of(&row_data);
+    let row_class = if status.state == RowState::Failed {
+        "csv-kind-row csv-kind-row-failed border-t border-border-subtle"
+    } else {
+        "csv-kind-row border-t border-border-subtle"
     };
-    let detail_open = KindFlag {
-        slot: detail_kind,
-        kind,
-    };
-    let menu_container = NodeRef::<html::Div>::new();
-    let menu_trigger = NodeRef::<html::Button>::new();
-    let menu_list = NodeRef::<html::Div>::new();
-    let file_input = NodeRef::<html::Input>::new();
-    let input_id = format!("csv-file-input-{}", kind.key());
-
-    let focus_trigger = move || {
-        if let Some(trigger) = menu_trigger.get_untracked() {
-            let _ = trigger.focus();
-        }
-    };
-
-    // 開いたメニューの外側を押したら閉じる。別の行の⋯はその行の容器の内側なので、
-    // 先にこちらが閉じてから向こうの切り替え処理が開く(同時に2つ開かない)
-    let on_pointer_down = window_event_listener(ev::pointerdown, move |ev| {
-        if !menu_open.get_untracked() {
-            return;
-        }
-        let inside = menu_container
-            .get_untracked()
-            .zip(
-                ev.target()
-                    .and_then(|target| target.dyn_into::<web_sys::Node>().ok()),
-            )
-            .is_some_and(|(container, target)| container.contains(Some(&target)));
-        if !inside {
-            menu_open.set(false);
-        }
-    });
-
-    let on_key_down = window_event_listener(ev::keydown, move |ev| {
-        if !menu_open.get_untracked() {
-            return;
-        }
-        if ev.key() == "Escape" {
-            menu_open.set(false);
-            focus_trigger();
-        }
-    });
-
-    on_cleanup(move || {
-        on_pointer_down.remove();
-        on_key_down.remove();
-    });
-
-    // 開いたら最初の項目へフォーカスを移す。利用者が既に別の場所へ移した
-    // フォーカスは奪わない(別の行へ切り替えた直後など)
-    Effect::new(move |_| {
-        if menu_open.get() {
-            leptos::task::spawn_local(async move {
-                gloo_timers::future::TimeoutFuture::new(0).await;
-                if !menu_open.get_untracked() {
-                    return;
-                }
-                let Some(trigger) = menu_trigger.try_get_untracked().flatten() else {
-                    return;
-                };
-                let on_trigger = web_sys::window()
-                    .and_then(|window| window.document())
-                    .and_then(|document| document.active_element())
-                    .is_some_and(|active| active.is_same_node(Some(&trigger)));
-                if on_trigger
-                    && let Some(menu) = menu_list.get_untracked()
-                    && let Ok(Some(first)) = menu.query_selector("button")
-                    && let Ok(first) = first.dyn_into::<web_sys::HtmlElement>()
-                {
-                    let _ = first.focus();
-                }
-            });
-        }
-    });
-
-    let open_delete = move |_| {
-        if delete_disabled.get_untracked() {
-            return;
-        }
-        menu_open.set(false);
-        focus_trigger();
-        on_delete.run(kind);
-    };
-
-    let on_refetch = move |_| {
-        menu_open.set(false);
-        focus_trigger();
-        csv_sync.start_kind(kind);
-    };
-
-    let on_file_import = move |_| {
-        menu_open.set(false);
-        focus_trigger();
-        if let Some(input) = file_input.get_untracked() {
-            input.click();
-        }
-    };
-
-    let on_file_change = move |ev: web_sys::Event| {
-        let Some(input) = file_input.get_untracked() else {
-            return;
-        };
-        let file = ev
-            .target()
-            .and_then(|target| target.dyn_into::<web_sys::HtmlInputElement>().ok())
-            .and_then(|element| element.files())
-            .and_then(|files| files.get(0));
-        input.set_value("");
-        if let Some(file) = file {
-            csv_sync.import_file(kind, csv_sync::with_csv_extension(&file));
-        }
-    };
-
     view! {
-        <tr
-            class=move || {
-                if row_failed {
-                    "csv-kind-row csv-kind-row-failed border-t border-border-subtle"
-                } else {
-                    "csv-kind-row border-t border-border-subtle"
-                }
-            }
-            data-kind=kind.key()
-        >
+        <tr class=row_class data-kind=kind.key()>
             <td class="px-4 py-3 whitespace-nowrap max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-0">
                 <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
@@ -296,261 +141,65 @@ fn CsvKindRow(
                 {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}
             </td>
             <td class="px-4 py-3 whitespace-nowrap max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:whitespace-normal max-sm:pt-0 max-sm:text-cell">
-                <div class="csv-status-line">
-                    <span class="inline-flex items-center gap-1.5">
-                        {status_dot_class(status_key)
-                            .map(|dot| {
-                                view! { <span class=dot aria-hidden="true"></span> }
-                            })}
-                        <span class=status_class data-status=status_key>
-                            {status_text}
-                            {is_stale.then(|| {
-                                view! {
-                                    <span class="sr-only">{labels::CSV_MANAGE_STATUS_STALE_SR}</span>
-                                }
-                            })}
-                        </span>
-                    </span>
-                    {has_error_detail.then(|| {
-                        view! {
-                            <button
-                                type="button"
-                                class="more-link"
-                                data-testid="status-detail"
-                                on:click=move |_| detail_open.toggle()
-                            >
-                                {labels::CSV_MANAGE_FAILED_DETAIL_LABEL}
-                                <span aria-hidden="true">" ›"</span>
-                            </button>
-                        }
-                    })}
-                </div>
-                {move || {
-                    (has_error_detail && detail_open.get())
-                        .then(|| {
-                            view! {
-                                <div
-                                    class="csv-detail-reason"
-                                    data-testid="status-detail-content"
-                                    title=error_detail.clone()
-                                >
-                                    {error_detail.clone()}
-                                </div>
-                            }
-                        })
-                }}
+                <CsvStatusCell status detail_open=KindFlag { slot: detail_kind, kind } />
             </td>
             <td class="px-4 py-3 whitespace-nowrap text-right max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1">
-                <div class="relative inline-block" node_ref=menu_container>
-                    <Button
-                        variant=ButtonVariant::Secondary(ButtonSize::Xs)
-                        class="inline-flex h-8 hit-area-44-x items-center justify-center rounded-md hover:bg-surface-sunken px-2 text-text-muted"
-                        aria_label=labels::csv_manage_menu_button_label(kind.page_label())
-                        aria_expanded=move || menu_open.get()
-                        on_click=move |_| menu_open.toggle()
-                        node_ref=menu_trigger
-                        attr:id=format!("csv-menu-{}", kind.key())
-                    >
-                        <span class="text-cell font-bold">{labels::CSV_MANAGE_COL_MENU}</span>
-                    </Button>
-                    {move || menu_open.get().then(|| {
-                        view! {
-                            <div
-                                node_ref=menu_list
-                                class="absolute right-0 z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg"
-                            >
-                                <Button
-                                    variant=ButtonVariant::MenuItem
-                                    class="min-h-11 flex items-center gap-2 rounded text-text-deep"
-                                    disabled=move || import_disabled.get()
-                                    on_click=on_refetch
-                                >
-                                    <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                                    {labels::CSV_MANAGE_MENU_REFETCH}
-                                </Button>
-                                <Button
-                                    variant=ButtonVariant::MenuItem
-                                    class="min-h-11 flex items-center gap-2 rounded text-text-deep"
-                                    disabled=file_import_disabled
-                                    on_click=on_file_import
-                                >
-                                    <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M12 12v6m0-6l-2.5 2.5M12 12l2.5 2.5"/></svg>
-                                    {labels::CSV_MANAGE_MENU_FILE_IMPORT}
-                                </Button>
-                                <hr class="border-border my-1" />
-                                <Button
-                                    variant=ButtonVariant::MenuItemDanger
-                                    class="min-h-11 flex items-center gap-2 rounded"
-                                    disabled=move || delete_disabled.get()
-                                    on_click=open_delete
-                                >
-                                    <svg class="shrink-0 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                    {labels::CSV_MANAGE_MENU_DELETE}
-                                </Button>
-                            </div>
-                        }
-                    })}
-                </div>
-                <input
-                    type="file"
-                    accept=".csv"
-                    hidden
-                    id=input_id.clone()
-                    data-testid="csv-file-input"
-                    disabled=file_import_disabled
-                    aria-label=labels::CSV_FILE_SELECT
-                    node_ref=file_input
-                    on:change=on_file_change
+                <row_menu::CsvRowMenu
+                    kind
+                    saved_count
+                    csv_sync
+                    menu_open=KindFlag { slot: menu_kind, kind }
+                    on_delete
                 />
             </td>
         </tr>
     }
 }
 
-/// 状態テキストとクラスを計算する。件数が未取得の間は状態を出さない。
-/// 5つ目の戻り値は `data-status` に出す意味的な状態(緑か黄かの分岐を確かめる用)
-fn compute_status(
-    kind: CsvKind,
-    sync_status: Option<&KindStatus>,
-    latest_imported_at: Option<&str>,
-    count_ready: bool,
-) -> CsvRowStatus {
-    // 取得中・取り込み中の状態を最優先
-    if let Some(status) = sync_status {
-        match status {
-            KindStatus::Fetching => {
-                return CsvRowStatus {
-                    text: labels::CSV_MANAGE_FETCH_RUNNING.to_string(),
-                    class: "text-accent-vivid".to_string(),
-                    has_error_detail: false,
-                    error_detail: String::new(),
-                    key: "fetching",
-                };
-            }
-            KindStatus::Importing | KindStatus::Saving => {
-                return CsvRowStatus {
-                    text: labels::CSV_STATUS_IMPORTING.to_string(),
-                    class: "text-accent-vivid".to_string(),
-                    has_error_detail: false,
-                    error_detail: String::new(),
-                    key: "importing",
-                };
-            }
-            KindStatus::Confirming => {
-                return CsvRowStatus {
-                    text: labels::CSV_STATUS_CONFIRMING.to_string(),
-                    class: "text-accent-vivid".to_string(),
-                    has_error_detail: false,
-                    error_detail: String::new(),
-                    key: "confirming",
-                };
-            }
-            KindStatus::PartialFailure { errors } => {
-                return CsvRowStatus {
-                    text: labels::csv_manage_status_partial_failure(errors.len()),
-                    class: "text-negative-vivid".to_string(),
-                    has_error_detail: true,
-                    error_detail: errors
-                        .iter()
-                        .map(|error| labels::csv_row_error(error.row, &error.message))
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                    key: "failed",
-                };
-            }
-            KindStatus::Failed { reason } => {
-                return CsvRowStatus {
-                    text: labels::CSV_MANAGE_STATUS_FAILED.to_string(),
-                    class: "text-negative-vivid".to_string(),
-                    has_error_detail: true,
-                    error_detail: reason.clone(),
-                    key: "failed",
-                };
-            }
-            KindStatus::Skipped { reason } => {
-                return CsvRowStatus {
-                    text: labels::csv_manage_status_skipped(reason.label()),
-                    class: "text-text-muted".to_string(),
-                    has_error_detail: false,
-                    error_detail: String::new(),
-                    key: "skipped",
-                };
-            }
-            // 成功時は最終取込日時で判断する
-            KindStatus::Done { .. } | KindStatus::Waiting => {}
-        }
-    }
-
-    if !count_ready && latest_imported_at.is_none() {
-        return CsvRowStatus {
-            text: labels::MISSING.to_string(),
-            class: "text-text-muted".to_string(),
-            has_error_detail: false,
-            error_detail: String::new(),
-            key: "unknown",
-        };
-    }
-
-    // 最終取込日時から状態を判定する。日時は日本時間の YYYY/MM/DD HH:MM で出す
-    if let Some(ts) = latest_imported_at
-        && let Some(days_ago) = format::days_since_jst_date(ts)
-    {
-        return dated_status(
-            kind,
-            days_ago,
-            &format::format_full_jst_date(ts),
-            &format::format_jst_time(ts),
-        );
-    }
-
-    CsvRowStatus {
-        text: labels::CSV_MANAGE_STATUS_NEVER.to_string(),
-        class: "text-text-muted".to_string(),
-        has_error_detail: false,
-        error_detail: String::new(),
-        key: "never",
-    }
-}
-
-/// 取込日からの経過日数による状態。残高は当日だけ緑、明細は7日以内が緑
-fn dated_status(kind: CsvKind, days_ago: i64, date: &str, time: &str) -> CsvRowStatus {
-    if days_ago <= 0 {
-        CsvRowStatus {
-            text: labels::csv_manage_status_updated_today(date, time),
-            class: "text-positive-vivid".to_string(),
-            has_error_detail: false,
-            error_detail: String::new(),
-            key: "fresh",
-        }
-    } else if kind.is_fresh(days_ago) {
-        CsvRowStatus {
-            text: labels::csv_manage_status_updated_days_ago(days_ago, date, time),
-            class: "text-positive-vivid".to_string(),
-            has_error_detail: false,
-            error_detail: String::new(),
-            key: "fresh",
-        }
-    } else {
-        CsvRowStatus {
-            text: labels::csv_manage_status_updated_days_ago(days_ago, date, time),
-            class: "text-warn-ink".to_string(),
-            has_error_detail: false,
-            error_detail: String::new(),
-            key: "stale",
-        }
-    }
-}
-
-/// 状態の塗り丸の色。未取得・件数未取得は点を出さない
-fn status_dot_class(status_key: &str) -> Option<&'static str> {
-    match status_key {
-        "fresh" => Some("inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-positive-vivid"),
-        "stale" => Some("inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-warn-ink"),
-        "failed" => Some("inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-negative-vivid"),
-        "fetching" | "importing" | "confirming" => {
-            Some("inline-block h-2.5 w-2.5 shrink-0 rounded-full bg-accent-vivid")
-        }
-        _ => None,
+#[component]
+fn CsvStatusCell(status: CsvRowStatus, detail_open: KindFlag) -> impl IntoView {
+    let state = status.state;
+    let has_detail = status.error_detail.is_some();
+    view! {
+        <div class="csv-status-line">
+            <span class="inline-flex items-center gap-1.5">
+                {state.dot_class().map(|dot| view! { <span class=dot aria-hidden="true"></span> })}
+                <span class=state.text_class() data-status=state.key()>
+                    {status.text}
+                    {(state == RowState::Stale)
+                        .then(|| view! {
+                            <span class="sr-only">{labels::CSV_MANAGE_STATUS_STALE_SR}</span>
+                        })}
+                </span>
+            </span>
+            {has_detail
+                .then(|| view! {
+                    <button
+                        type="button"
+                        class="more-link"
+                        data-testid="status-detail"
+                        on:click=move |_| detail_open.toggle()
+                    >
+                        {labels::CSV_MANAGE_FAILED_DETAIL_LABEL}
+                        <span aria-hidden="true">" ›"</span>
+                    </button>
+                })}
+        </div>
+        {move || {
+            status
+                .error_detail
+                .clone()
+                .filter(|_| detail_open.get())
+                .map(|detail| view! {
+                    <div
+                        class="csv-detail-reason"
+                        data-testid="status-detail-content"
+                        title=detail
+                    >
+                        {detail.clone()}
+                    </div>
+                })
+        }}
     }
 }
 
@@ -619,9 +268,6 @@ pub(crate) fn CsvKindTable(
         </div>
     }
 }
-
-mod delete_flow;
-pub(crate) use delete_flow::CsvDeleteConfirm;
 
 #[cfg(test)]
 mod tests;

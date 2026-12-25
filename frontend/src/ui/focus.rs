@@ -34,7 +34,7 @@ pub(crate) fn keep_across_rerender() {
     .forget();
 }
 
-fn active_element() -> Option<web_sys::HtmlElement> {
+pub(crate) fn active_element() -> Option<web_sys::HtmlElement> {
     web_sys::window()?
         .document()?
         .active_element()?
@@ -58,9 +58,19 @@ pub(crate) fn focus_without_scroll(element: &web_sys::HtmlElement) {
     let _ = element.focus_with_options(&options);
 }
 
-fn same_element(a: &web_sys::HtmlElement, b: &web_sys::HtmlElement) -> bool {
+pub(crate) fn same_element(a: &web_sys::HtmlElement, b: &web_sys::HtmlElement) -> bool {
     a.unchecked_ref::<web_sys::Node>()
         .is_same_node(Some(b.unchecked_ref()))
+}
+
+pub(crate) fn focusables_in(container: &web_sys::Element) -> Vec<web_sys::HtmlElement> {
+    let Ok(nodes) = container.query_selector_all(FOCUSABLE_SELECTOR) else {
+        return Vec::new();
+    };
+    (0..nodes.length())
+        .filter_map(|index| nodes.item(index))
+        .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+        .collect()
 }
 
 /// 開いた面の外へ Tab・Shift+Tab でフォーカスが出ないようにする。
@@ -72,13 +82,7 @@ pub(crate) fn trap_focus(event: &web_sys::KeyboardEvent) {
     else {
         return;
     };
-    let Ok(nodes) = container.query_selector_all(FOCUSABLE_SELECTOR) else {
-        return;
-    };
-    let focusables: Vec<web_sys::HtmlElement> = (0..nodes.length())
-        .filter_map(|index| nodes.item(index))
-        .filter_map(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
-        .collect();
+    let focusables = self::focusables_in(&container);
     if focusables.is_empty() {
         return;
     }
