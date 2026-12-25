@@ -323,12 +323,9 @@ mod tests {
         let (left, right) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
         assert!(left[0].value.contains("11,000") || left[0].value.contains("11000"));
         assert!(right[2].value.contains("110,000") || right[2].value.contains("110000"));
-        assert!(
-            right[2]
-                .sub
-                .as_ref()
-                .is_some_and(|sub| sub.amount.0.contains("10,000"))
-        );
+        let sub = right[2].sub.as_ref().expect("評価額の内訳");
+        assert!(sub.amount.0.contains("10,000"));
+        assert_eq!(sub.rate, Some(("+10.0%".to_string(), SummaryTone::Gain)));
     }
 
     #[test]

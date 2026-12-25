@@ -3,12 +3,12 @@ use crate::features::asset_balance::HoldingView;
 
 use super::SearchRequest;
 
-/// 検索欄の下に出すもの
 #[derive(Clone)]
 pub(crate) enum SearchBody {
     Loading,
     Candidates {
         candidates: StockCandidates,
+        held: Vec<HoldingView>,
         balance_error: Option<String>,
     },
     SearchFailed(String),
@@ -22,7 +22,6 @@ pub(crate) enum SearchBody {
     Empty,
 }
 
-/// 検索と保有一覧の、別々に届く結果
 #[derive(Clone, Default)]
 pub(crate) struct SearchResults {
     pub(crate) candidates: Option<StockCandidates>,
@@ -45,6 +44,7 @@ impl SearchResults {
             if !candidates.items.is_empty() {
                 return SearchBody::Candidates {
                     candidates,
+                    held: self.held,
                     balance_error: self.balance_error,
                 };
             }

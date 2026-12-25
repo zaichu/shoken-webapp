@@ -349,7 +349,6 @@ fn SearchPageBody(
                     candidates,
                 )
             });
-            let held = portfolio_views.get().unwrap_or_default();
             let body = SearchResults {
                 candidates,
                 opens_single_candidate,
@@ -358,14 +357,14 @@ fn SearchPageBody(
                 stock: stock_search.stock_data(),
                 not_found: stock_search.is_not_found(),
                 loading: stock_search.pending.get(),
-                held: held.clone(),
+                held: portfolio_views.get().unwrap_or_default(),
             }
             .into_body();
             match body {
                 SearchBody::Loading => {
                     view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
                 }
-                SearchBody::Candidates { candidates, balance_error } => view! {
+                SearchBody::Candidates { candidates, held, balance_error } => view! {
                     {balance_error.map(|message| view! {
                         <stock_search::BalanceError message=message on_retry=on_retry_balances />
                     })}

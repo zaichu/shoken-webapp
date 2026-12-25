@@ -72,6 +72,7 @@ fn body_shows_candidates_together_with_the_balance_error() {
     let SearchBody::Candidates {
         candidates,
         balance_error,
+        ..
     } = results.into_body()
     else {
         panic!("候補を出す");

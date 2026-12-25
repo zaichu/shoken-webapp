@@ -7,7 +7,6 @@ use crate::ui::security_link::{CopyableInstrumentName, SecurityCodeLink, Securit
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
-/// 詳細の1行
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailCell {
     pub label: &'static str,
@@ -18,7 +17,6 @@ pub struct DetailCell {
     pub sub: Option<DetailSub>,
 }
 
-/// 主値の下に添える増減額と、その率
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailSub {
     pub amount: ToneText,
