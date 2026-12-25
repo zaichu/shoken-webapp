@@ -1,3 +1,5 @@
+mod donut;
+
 use crate::features::asset_balance;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
@@ -8,7 +10,7 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{
-    CompositionBasis, CompositionGroup, CompositionRow, DonutGeometry,
+    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow,
 };
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::DividendMaps;
@@ -158,6 +160,15 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     }
 }
 
+/// 割合の表示。出せない区分は理由を出す
+fn rate_text(row: &CompositionRow) -> String {
+    if row.computable {
+        format::format_fixed_percent(row.display_percentage, 1)
+    } else {
+        self::missing_secondary_text(row.missing, row.display_percentage)
+    }
+}
+
 /// 構成比。国内株式と投資信託の両方を区分に入れる
 #[component]
 fn CompositionContent(
@@ -165,22 +176,9 @@ fn CompositionContent(
     funds: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let url = crate::app::current_location();
-    let group_value = urls::tab_query_value(&url, "group");
-    let group = RwSignal::new(
-        CompositionGroup::ALL
-            .into_iter()
-            .find(|item| Some(item.value()) == group_value.as_deref())
-            .unwrap_or(CompositionGroup::Holding),
-    );
-    let dividend = CompositionBasis::Dividend;
-    let basis = RwSignal::new(
-        if urls::tab_query_value(&url, "basis").as_deref() == Some(dividend.value()) {
-            dividend
-        } else {
-            CompositionBasis::MarketValue
-        },
-    );
+    let (initial_group, initial_basis) = self::selection_in_url(&crate::app::current_location());
+    let group = RwSignal::new(initial_group);
+    let basis = RwSignal::new(initial_basis);
     Effect::watch(
         move || (group.get().value(), basis.get().value()),
         |(group, basis), _, _| {
@@ -190,13 +188,79 @@ fn CompositionContent(
         },
         false,
     );
-    let basis_value = Signal::derive(move || basis.get().value().to_string());
     let sources = portfolio::composition_sources(&views, &funds);
     view! {
         <CompositionFrame>
-            <div
-                class="comp-tab-row"
-            >
+            <GroupTabs group />
+            <div class="comp-basis-row">
+                <Segmented
+                    options=BASIS_OPTIONS
+                    value=Signal::derive(move || basis.get().value().to_string())
+                    on_change=move |value| basis.set(self::basis_of(&value))
+                    aria_label=labels::COMPOSITION_BASIS_LABEL
+                    testid="comp-basis"
+                />
+            </div>
+            {move || {
+                let group = group.get();
+                let basis = basis.get();
+                let (values, causes): (Vec<_>, Vec<_>) = dividends
+                    .with(|maps| self::basis_cells(&views, &funds, basis, maps))
+                    .into_iter()
+                    .unzip();
+                let entries = portfolio::composition_entries_with_causes(
+                    &sources,
+                    group,
+                    &values,
+                    &causes,
+                );
+                view! { <CompositionResult entries group basis /> }
+            }}
+        </CompositionFrame>
+    }
+}
+
+fn basis_of(value: &str) -> CompositionBasis {
+    if value == CompositionBasis::Dividend.value() {
+        CompositionBasis::Dividend
+    } else {
+        CompositionBasis::MarketValue
+    }
+}
+
+fn selection_in_url(url: &str) -> (CompositionGroup, CompositionBasis) {
+    let group = urls::tab_query_value(url, "group");
+    let group = CompositionGroup::ALL
+        .into_iter()
+        .find(|item| Some(item.value()) == group.as_deref())
+        .unwrap_or(CompositionGroup::Holding);
+    let basis = urls::tab_query_value(url, "basis").unwrap_or_default();
+    (group, self::basis_of(&basis))
+}
+
+fn group_tab_id(group: CompositionGroup) -> String {
+    format!("comp-tab-{}", group.value())
+}
+
+#[component]
+fn GroupTabs(group: RwSignal<CompositionGroup>) -> impl IntoView {
+    let on_keydown = move |event: web_sys::KeyboardEvent| {
+        let selected = group.get_untracked();
+        let current = CompositionGroup::ALL
+            .iter()
+            .position(|item| *item == selected)
+            .unwrap_or(0);
+        if let Some(next) =
+            underline_tabs::next_tab_index(CompositionGroup::ALL.len(), current, &event.key())
+        {
+            event.prevent_default();
+            let next = CompositionGroup::ALL[next];
+            group.set(next);
+            underline_tabs::focus_tab_by_id(&self::group_tab_id(next));
+        }
+    };
+    view! {
+        <div class="comp-tab-row">
             <div
                 class="page-tab-list"
                 role="tablist"
@@ -206,35 +270,13 @@ fn CompositionContent(
                 {CompositionGroup::ALL
                     .into_iter()
                     .map(|item| {
-                        let selected = move || group.get() == item;
                         view! {
                             <TabButton
-                                id=format!("comp-tab-{}", item.value())
-                                selected=selected
-                                testid=format!("comp-tab-{}", item.value())
+                                id=self::group_tab_id(item)
+                                selected=move || group.get() == item
+                                testid=self::group_tab_id(item)
                                 on_click=move |_| group.set(item)
-                                on_keydown=move |event| {
-                                    let current = CompositionGroup::ALL
-                                        .iter()
-                                        .position(|candidate| {
-                                            *candidate == group.get_untracked()
-                                        })
-                                        .unwrap_or(0);
-                                    if let Some(next) = underline_tabs::next_tab_index(
-                                        CompositionGroup::ALL.len(),
-                                        current,
-                                        &event.key(),
-                                    ) {
-                                        event.prevent_default();
-                                        group.set(CompositionGroup::ALL[next]);
-                                        underline_tabs::focus_tab_by_id(
-                                            &format!(
-                                                "comp-tab-{}",
-                                                CompositionGroup::ALL[next].value()
-                                            ),
-                                        );
-                                    }
-                                }
+                                on_keydown=on_keydown
                             >
                                 {item.label()}
                             </TabButton>
@@ -242,288 +284,79 @@ fn CompositionContent(
                     })
                     .collect_view()}
             </div>
-            </div>
-            <div class="comp-basis-row">
-                <Segmented
-                    options=BASIS_OPTIONS
-                    value=basis_value
-                    on_change=move |value| {
-                        if value == "dividend" {
-                            basis.set(CompositionBasis::Dividend);
-                        } else {
-                            basis.set(CompositionBasis::MarketValue);
-                        }
-                    }
-                    aria_label=labels::COMPOSITION_BASIS_LABEL
-                    testid="comp-basis"
-                />
-            </div>
-            {move || {
-                let current_basis = basis.get();
-                let current_group = group.get();
-                let cells = dividends.with(|maps| basis_cells(&views, &funds, current_basis, maps));
-                let values: Vec<Option<f64>> =
-                    cells.iter().map(|(value, _)| *value).collect();
-                let cell_causes: Vec<Option<labels::UnavailableKind>> =
-                    cells.iter().map(|(_, cause)| *cause).collect();
-                let entries = portfolio::composition_entries_with_causes(
-                    &sources,
-                    current_group,
-                    &values,
-                    &cell_causes,
-                );
-                let raw: Vec<Option<f64>> = entries
-                    .iter()
-                    .map(|entry| entry.value)
-                    .collect();
-                let (total, percentages) = portfolio::composition_percentages(&raw);
-                let rows = portfolio::composition_rows(current_group, &entries, &percentages);
-                let raw_abs: Vec<f64> =
-                    raw.iter().map(|value| value.unwrap_or(0.0)).collect();
-                let display_percents = model::largest_remainder_percents(&raw_abs, 1);
-                let center = match current_group {
-                    CompositionGroup::Holding => labels::composition_total(entries.len()),
-                    CompositionGroup::Product => labels::composition_kinds(entries.len()),
-                    CompositionGroup::Account => labels::composition_accounts(entries.len()),
-                };
-                view! {
-                    <SkeletonNote note=labels::composition_basis_note(current_basis.label())>
-                        <Amount text=balance_format::format_valuation_amount(format::f64_to_decimal(total)) />
-                    </SkeletonNote>
-                    {if total <= 0.0 {
-                        view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }
-                            .into_any()
-                    } else {
-                        view! {
-                            <div class="comp-body">
-                            <CompositionDonut rows=rows.clone() center=center />
-                            <ul
-                                class="asset-compact-list comp-list"
-                                data-testid="asset-composition-list"
-                            >
-                                {rows
-                                    .into_iter()
-                                    .enumerate()
-                                    .map(|(index, row)| {
-                                        let fill = portfolio::composition_fill_class(row.color);
-                                        let static_computable = row.computable;
-                                        let static_percentage = display_percents
-                                            .get(index)
-                                            .copied()
-                                            .unwrap_or(row.percentage);
-                                        let row_value = row.value;
-                                        let missing_primary =
-                                            missing_primary_text(row.missing);
-                                        let missing_secondary = missing_secondary_text(
-                                            row.missing,
-                                            static_percentage,
-                                        );
-                                        let bar_width = if row.computable {
-                                            format!("{}%", row.percentage.min(100.0))
-                                        } else {
-                                            "0%".to_string()
-                                        };
-                                        let name = row.name.clone();
-                                        let sub = row.sub.clone();
-                                        let row_body = view! {
-                                            <ListRow
-                                                name=move || name.clone()
-                                                primary=move || row_value.map_or_else(
-                                                    || view! { {missing_primary.clone()} }.into_any(),
-                                                    |value| view! {
-                                                        <Amount
-                                                            text=balance_format::format_row_valuation_amount(format::f64_to_decimal(value))
-                                                        />
-                                                    }.into_any(),
-                                                )
-                                                meta=move || sub.clone()
-                                                secondary=move || view! {
-                                                    {if static_computable {
-                                                        view! {
-                                                            <Amount
-                                                                text=format::format_fixed_percent(static_percentage, 1)
-                                                            />
-                                                        }.into_any()
-                                                    } else {
-                                                        view! { {missing_secondary.clone()} }.into_any()
-                                                    }}
-                                                }
-                                            />
-                                            <div class="comp-bar" aria-hidden="true">
-                                                <span
-                                                    class=format!("comp-bar-fill {fill}")
-                                                    style:width=bar_width
-                                                />
-                                            </div>
-                                        };
-                                        let href = row.href.clone();
-                                        view! {
-                                            <li class="list-row-item" data-testid="comp-row">
-                                                {if let Some(href) = href {
-                                                    view! { <a href=href class="list-row-action">{row_body}</a> }.into_any()
-                                                } else {
-                                                    view! { <div class="list-row-action-static">{row_body}</div> }.into_any()
-                                                }}
-                                            </li>
-                                        }
-                                    })
-                                    .collect_view()}
-                            </ul>
-                            </div>
-                        }
-                            .into_any()
-                    }}
-                }
-            }}
-        </CompositionFrame>
+        </div>
     }
 }
 
-/// ドーナツと横の凡例。切れは全部の区分を1切れずつ出し、
-/// 凡例は比率の大きい順に上位5件、6件目以降は「ほか N 件」にまとめる。
-/// 切れの間のすき間は地の色の線で空け、同じ色が隣り合っても区別できるようにする
 #[component]
-fn CompositionDonut(rows: Vec<CompositionRow>, center: String) -> impl IntoView {
-    let geometry = DonutGeometry::SQUARE;
-    let mut cursor = 0.0;
-    let slices: Vec<(CompositionRow, f64)> = rows
-        .clone()
-        .into_iter()
-        .map(|row| {
-            let start = cursor;
-            cursor += row.percentage;
-            (row, start)
-        })
-        .collect();
-    let amounts: Vec<f64> = rows.iter().map(|row| row.value.unwrap_or(0.0)).collect();
-    let display = crate::features::asset_balance::model::largest_remainder_percents(&amounts, 1);
-    let center_x = geometry.center_x;
-    let center_y = geometry.center_y;
-    let radius = geometry.radius;
-    let inner = geometry.inner();
-    let outer = geometry.outer();
-    let (visible, others) = portfolio::composition_legend_split(rows.len());
+fn CompositionResult(
+    entries: Vec<CompositionEntry>,
+    group: CompositionGroup,
+    basis: CompositionBasis,
+) -> impl IntoView {
+    let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
+    let (total, percentages) = portfolio::composition_percentages(&values);
+    let rows = portfolio::composition_rows(group, &entries, &percentages);
+    let center = match group {
+        CompositionGroup::Holding => labels::composition_total(rows.len()),
+        CompositionGroup::Product => labels::composition_kinds(rows.len()),
+        CompositionGroup::Account => labels::composition_accounts(rows.len()),
+    };
     view! {
-        <div class="comp-donut-row">
-            <div class="comp-donut-wrap">
-                <svg
-                    class="comp-donut"
-                    viewBox=format!("0 0 {} {}", geometry.width, geometry.height)
-                    role="img"
-                    aria-label=labels::COMPOSITION
-                    data-testid="asset-composition-donut"
-                >
-                    <circle
-                        cx=center_x.to_string()
-                        cy=center_y.to_string()
-                        r=radius.to_string()
-                        class="comp-donut-track"
-                    />
-                    {slices
-                        .iter()
-                        .filter(|(row, _)| row.percentage > 0.0)
-                        .map(|(row, start)| {
-                            let slice_class = portfolio::composition_slice_class(row.color);
-                            view! {
-                                <g data-testid="comp-slice">
-                                    <circle
-                                        cx=center_x.to_string()
-                                        cy=center_y.to_string()
-                                        r=radius.to_string()
-                                        pathLength="100"
-                                        stroke-dasharray=format!(
-                                            "{} {}",
-                                            row.percentage,
-                                            100.0 - row.percentage,
-                                        )
-                                        stroke-dashoffset=format!("{}", -start)
-                                        transform=format!(
-                                            "rotate(-90 {center_x} {center_y})",
-                                        )
-                                        class=slice_class
-                                    />
-                                </g>
-                            }
-                        })
-                        .collect_view()}
-                    {slices
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, (row, start))| {
-                            let previous = &slices[(index + slices.len() - 1) % slices.len()].0;
-                            if row.percentage < 1.0 || previous.percentage < 1.0 {
-                                return None;
-                            }
-                            let angle = (start / 100.0 * 360.0 - 90.0).to_radians();
-                            let (sine, cosine) = angle.sin_cos();
-                            Some((
-                                center_x + inner * cosine,
-                                center_y + inner * sine,
-                                center_x + outer * cosine,
-                                center_y + outer * sine,
-                            ))
-                        })
-                        .map(|(x1, y1, x2, y2)| {
-                            view! {
-                                <line
-                                    x1=x1.to_string()
-                                    y1=y1.to_string()
-                                    x2=x2.to_string()
-                                    y2=y2.to_string()
-                                    class="comp-slice-gap"
-                                />
-                            }
-                        })
-                        .collect_view()}
-                </svg>
-                <div class="comp-donut-center" aria-hidden="true">
-                    {center.clone()}
+        <SkeletonNote note=labels::composition_basis_note(basis.label())>
+            <Amount text=balance_format::format_valuation_amount(format::f64_to_decimal(total)) />
+        </SkeletonNote>
+        {if total <= 0.0 {
+            view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
+        } else {
+            view! {
+                <div class="comp-body">
+                    <donut::CompositionDonut rows=rows.clone() center />
+                    <ul class="asset-compact-list comp-list" data-testid="asset-composition-list">
+                        {rows
+                            .into_iter()
+                            .map(|row| view! { <CompositionListItem row /> })
+                            .collect_view()}
+                    </ul>
                 </div>
-            </div>
-            <ul class="comp-legend" data-testid="asset-composition-legend">
-                {rows
-                    .into_iter()
-                    .take(visible)
-                    .enumerate()
-                    .map(|(index, row)| {
-                        let fill = portfolio::composition_fill_class(row.color);
-                        let display_percent =
-                            display.get(index).copied().unwrap_or(row.percentage);
-                        let rate = if row.computable {
-                            format::format_fixed_percent(display_percent, 1)
-                        } else {
-                            missing_secondary_text(row.missing, display_percent)
-                        };
-                        let name = row.name.clone();
-                        view! {
-                            <li class="comp-legend-item" data-testid="comp-legend-item">
-                                <span
-                                    class=format!("comp-legend-dot {fill}")
-                                    aria-hidden="true"
-                                />
-                                <span class="comp-legend-name lg:whitespace-normal">{name}</span>
-                                <span class="comp-legend-rate">
-                                    <Amount text=rate />
-                                </span>
-                            </li>
-                        }
-                    })
-                    .collect_view()}
-                {if others > 0 {
-                    view! {
-                        <li
-                            class="comp-legend-others"
-                            data-testid="comp-legend-others"
-                        >
-                            {labels::composition_others(others)}
-                        </li>
-                    }
-                        .into_any()
-                } else {
-                    ().into_any()
-                }}
-            </ul>
+            }
+                .into_any()
+        }}
+    }
+}
+
+#[component]
+fn CompositionListItem(row: CompositionRow) -> impl IntoView {
+    let amount = row.value.map_or_else(
+        || self::missing_primary_text(row.missing).into_any(),
+        |value| {
+            let text = balance_format::format_row_valuation_amount(format::f64_to_decimal(value));
+            view! { <Amount text /> }.into_any()
+        },
+    );
+    let rate = self::rate_text(&row);
+    let rate = if row.computable {
+        view! { <Amount text=rate /> }.into_any()
+    } else {
+        rate.into_any()
+    };
+    let fill = portfolio::composition_fill_class(row.color);
+    let body = view! {
+        <ListRow name=row.name primary=amount meta=row.sub secondary=rate />
+        <div class="comp-bar" aria-hidden="true">
+            <span
+                class=format!("comp-bar-fill {fill}")
+                style:width=format!("{}%", row.percentage.min(100.0))
+            />
         </div>
+    };
+    view! {
+        <li class="list-row-item" data-testid="comp-row">
+            {match row.href {
+                Some(href) => view! { <a href=href class="list-row-action">{body}</a> }.into_any(),
+                None => view! { <div class="list-row-action-static">{body}</div> }.into_any(),
+            }}
+        </li>
     }
 }
 

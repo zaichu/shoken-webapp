@@ -1,8 +1,8 @@
 use super::{
-    CompositionBasis, CompositionGroup, CompositionProduct, CompositionSource, SortInput, SortKey,
-    SortOrder, combine_missing_causes, composition_color, composition_entries,
+    CompositionBasis, CompositionGroup, CompositionProduct, CompositionRow, CompositionSource,
+    SortInput, SortKey, SortOrder, combine_missing_causes, composition_color, composition_entries,
     composition_entries_with_causes, composition_fill_class, composition_legend_split,
-    composition_percentages, composition_rows, composition_slice_class, composition_sources,
+    composition_percentages, composition_rows, composition_slice_class, composition_sources, donut,
     sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
@@ -837,4 +837,49 @@ fn entries_with_causes_combine_account_members() {
             .and_then(|entry| entry.missing),
         Some(OutOfScope)
     );
+}
+
+fn donut_row(percentage: f64) -> CompositionRow {
+    CompositionRow {
+        name: "架空銘柄".to_string(),
+        sub: String::new(),
+        value: (percentage > 0.0).then_some(percentage),
+        missing: None,
+        percentage,
+        display_percentage: percentage,
+        computable: percentage > 0.0,
+        color: 0,
+        holdings: 1,
+        href: None,
+    }
+}
+
+#[test]
+fn donut_slices_follow_each_other_and_skip_rows_without_a_share() {
+    let slices = donut::donut_slices(&[donut_row(60.0), donut_row(0.0), donut_row(40.0)]);
+    let ranges: Vec<_> = slices
+        .iter()
+        .map(|slice| (slice.start, slice.percentage))
+        .collect();
+    assert_eq!(ranges, [(0.0, 60.0), (60.0, 40.0)]);
+}
+
+#[test]
+fn donut_gaps_separate_wide_slices_only() {
+    let gaps = |percentages: &[f64]| {
+        let rows: Vec<_> = percentages.iter().copied().map(donut_row).collect();
+        donut::donut_gaps(&donut::donut_slices(&rows)).len()
+    };
+    assert_eq!(gaps(&[60.0, 40.0]), 2);
+    assert_eq!(gaps(&[60.0, 40.0, 0.0]), 2);
+    assert_eq!(gaps(&[60.0, 39.5, 0.5]), 1);
+    assert_eq!(gaps(&[]), 0);
+}
+
+#[test]
+fn donut_starts_at_the_top() {
+    let slices = donut::donut_slices(&[donut_row(50.0), donut_row(50.0)]);
+    let top = donut::donut_gaps(&slices)[0];
+    assert!((top.inner.0 - donut::CENTER).abs() < 1e-9);
+    assert!(top.outer.1 < top.inner.1 && top.inner.1 < donut::CENTER);
 }
