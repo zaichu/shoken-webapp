@@ -14,6 +14,27 @@ function fulfillSession(user: object | null) {
   };
 }
 
+test('Wasm の受信中はログイン状態を見せず、起動すると読み込み表示を外す', async ({ page }) => {
+  const wasm = Promise.withResolvers<void>();
+  await page.route(/\.wasm$/, async (route) => {
+    await wasm.promise;
+    await route.continue();
+  });
+  await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(fulfillSession(ALICE)));
+
+  await page.goto('/', { waitUntil: 'commit' });
+  const startup = page.locator('#startup');
+  await expect(startup.getByRole('status')).toBeVisible();
+  await expect(page.getByText(ALICE.name)).toHaveCount(0);
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await expect(loggedOutHomeIndicator(page)).toHaveCount(0);
+
+  wasm.resolve();
+  await expect(page.getByText(ALICE.name)).toBeVisible();
+  await expect(startup).toHaveCount(0);
+});
+
 test('プローブが出したセッション確認を Wasm 側は撃ち直さない', async ({
   page,
 }) => {
