@@ -11,15 +11,51 @@
   }
 
   .comp-basis-row {
-    @apply mt-3 flex justify-center;
+    @apply my-3 flex;
   }
 
   .comp-donut-row {
-    @apply mx-auto mt-3 flex w-full max-w-2xl items-center gap-4;
+    @apply flex w-full items-center gap-4;
+  }
+
+  /* PC は左にグラフと凡例、右に一覧。一覧を送ってもグラフを見比べられる */
+  @media (width >= 64rem) {
+    .comp-body {
+      @apply grid items-start gap-8;
+      grid-template-columns: 22rem minmax(0, 1fr);
+    }
+
+    .comp-donut-row {
+      @apply sticky top-18 flex-col;
+    }
+
+    .comp-legend {
+      @apply w-full;
+    }
+  }
+
+  /* 本文の余白の内側にあるので、注記の左右の余白は要らない */
+  .comp-basis-row ~ .page-skeleton-note {
+    @apply px-0;
+  }
+
+  .comp-list .list-row-item {
+    @apply border-b-border;
+  }
+
+  .comp-list .list-row-action,
+  .comp-list .list-row-action-static {
+    @apply px-0;
   }
 
   .comp-donut-wrap {
     @apply relative w-2/5 max-w-56 shrink-0;
+  }
+
+  @media (width >= 64rem) {
+    .comp-donut-wrap {
+      @apply w-56;
+    }
   }
 
   .comp-donut {
@@ -57,6 +93,14 @@
 
   .comp-slice-5 {
     stroke: var(--color-chart-6);
+  }
+
+  .comp-slice-rest {
+    stroke: var(--color-chart-rest);
+  }
+
+  .comp-slice-rest-alt {
+    stroke: var(--color-chart-rest-alt);
   }
 
   .comp-slice-gap {
@@ -99,8 +143,7 @@
   }
 
   .comp-legend-item:nth-child(n + 5) .comp-legend-dot {
-    border-radius: 9999px;
-    width: 1rem;
+    @apply -mx-0.75 w-4 rounded-full;
   }
 
   .comp-legend-name {

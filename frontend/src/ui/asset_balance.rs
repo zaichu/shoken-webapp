@@ -120,7 +120,7 @@ pub fn AssetMarker(
 #[component]
 pub fn CompositionFrame(children: Children) -> impl IntoView {
     view! {
-        <div class="mx-auto w-full max-w-2xl" data-testid="asset-composition">
+        <div class="w-full" data-testid="asset-composition">
             {children()}
         </div>
     }

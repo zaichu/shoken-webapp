@@ -437,7 +437,10 @@ pub fn composition_percentages(values: &[Option<f64>]) -> (f64, Vec<Option<f64>>
 /// 残りは「ほか N 件」にまとめる
 pub const COMPOSITION_LEGEND_MAX: usize = 5;
 
-/// 並べ替えで色が変わらないよう識別子に固定する
+const COMPOSITION_REST_COLOR: usize = 6;
+const COMPOSITION_REST_ALT_COLOR: usize = 7;
+
+/// 商品と口座の色。ホームと同じ色になるよう名前に固定する
 const FALLBACK_CHART_COLORS: [usize; 5] = [0, 1, 2, 4, 5];
 pub fn composition_color(key: &str) -> usize {
     match key {
@@ -464,7 +467,8 @@ pub const fn composition_fill_class(color: usize) -> &'static str {
         2 => "bg-chart-3",
         3 => "bg-chart-4",
         4 => "bg-chart-5",
-        _ => "bg-chart-6",
+        5 => "bg-chart-6",
+        _ => "bg-chart-rest",
     }
 }
 
@@ -475,7 +479,9 @@ pub const fn composition_slice_class(color: usize) -> &'static str {
         2 => "comp-slice-2",
         3 => "comp-slice-3",
         4 => "comp-slice-4",
-        _ => "comp-slice-5",
+        5 => "comp-slice-5",
+        COMPOSITION_REST_COLOR => "comp-slice-rest",
+        _ => "comp-slice-rest-alt",
     }
 }
 
@@ -494,23 +500,33 @@ pub struct CompositionRow {
 }
 
 /// 区分をドーナツと一覧に出す行に分ける。全区分を1行ずつ出し、
-/// 「その他」にはまとめない。並びは entries のまま(比率の降順)で、
-/// 色もその順に割り当てる
+/// 「その他」にはまとめない。並びは entries のまま(比率の降順)。
+/// 銘柄は色の数より多いため、凡例に出す上位だけに順に色を付け、残りは灰色にする。
+/// 1%未満の切れには区切り線が無いので、隣どうしが分かるよう濃淡を交互にする
 pub fn composition_rows(
+    group: CompositionGroup,
     entries: &[CompositionEntry],
     percentages: &[Option<f64>],
 ) -> Vec<CompositionRow> {
     entries
         .iter()
         .zip(percentages.iter().copied())
-        .map(|(entry, percentage)| CompositionRow {
+        .enumerate()
+        .map(|(index, (entry, percentage))| CompositionRow {
             name: entry.name.clone(),
             sub: entry.sub.clone(),
             value: entry.value,
             missing: entry.missing,
             percentage: percentage.unwrap_or(0.0),
             computable: percentage.is_some(),
-            color: composition_color(&entry.color_key),
+            color: match group {
+                CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
+                CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
+                CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
+                CompositionGroup::Product | CompositionGroup::Account => {
+                    composition_color(&entry.color_key)
+                }
+            },
             holdings: entry.holdings,
             href: entry.href.clone(),
         })

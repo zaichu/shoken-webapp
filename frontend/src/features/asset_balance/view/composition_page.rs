@@ -20,7 +20,7 @@ use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
-use crate::ui::list_row::{ListRow, ListRowStatic};
+use crate::ui::list_row::ListRow;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonNote;
 use crate::ui::segmented::Segmented;
@@ -158,8 +158,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     }
 }
 
-/// 構成比(PCもスマホも同じ形。上にタブ・基準切り替え・ドーナツ、下に一覧)。
-/// 国内株式と投資信託の両方を区分に入れる
+/// 構成比。国内株式と投資信託の両方を区分に入れる
 #[component]
 fn CompositionContent(
     views: Vec<HoldingView>,
@@ -278,7 +277,7 @@ fn CompositionContent(
                     .map(|entry| entry.value)
                     .collect();
                 let (total, percentages) = portfolio::composition_percentages(&raw);
-                let rows = portfolio::composition_rows(&entries, &percentages);
+                let rows = portfolio::composition_rows(current_group, &entries, &percentages);
                 let raw_abs: Vec<f64> =
                     raw.iter().map(|value| value.unwrap_or(0.0)).collect();
                 let display_percents = model::largest_remainder_percents(&raw_abs, 1);
@@ -296,9 +295,10 @@ fn CompositionContent(
                             .into_any()
                     } else {
                         view! {
+                            <div class="comp-body">
                             <CompositionDonut rows=rows.clone() center=center />
                             <ul
-                                class="asset-compact-list"
+                                class="asset-compact-list comp-list"
                                 data-testid="asset-composition-list"
                             >
                                 {rows
@@ -357,61 +357,19 @@ fn CompositionContent(
                                             </div>
                                         };
                                         let href = row.href.clone();
-                                        let static_name = row.name.clone();
-                                        let static_sub = row.sub.clone();
-                                        let static_value = row_value;
-                                        let static_primary_missing = missing_primary_text(row.missing);
-                                        let static_secondary_missing = missing_secondary_text(
-                                            row.missing,
-                                            static_percentage,
-                                        );
-                                        let static_fill = portfolio::composition_fill_class(row.color);
-                                        let static_bar_width = if static_computable {
-                                            format!("{}%", static_percentage.min(100.0))
-                                        } else {
-                                            "0%".to_string()
-                                        };
                                         view! {
-                                            <li
-                                                class="list-row-item"
-                                                data-testid="comp-row"
-                                            >
-                                                {href.map_or_else(|| view! {
-                                                        <ListRowStatic
-                                                            name=move || static_name.clone()
-                                                            primary=move || static_value.map_or_else(
-                                                                || view! { {static_primary_missing.clone()} }.into_any(),
-                                                                |value| view! {
-                                                                    <Amount
-                                                                        text=balance_format::format_row_valuation_amount(format::f64_to_decimal(value))
-                                                                    />
-                                                                }.into_any(),
-                                                            )
-                                                            meta=move || static_sub.clone()
-                                                            secondary=move || if static_computable { view! {
-                                                                <Amount
-                                                                    text=format::format_fixed_percent(static_percentage, 1)
-                                                                />
-                                                            }.into_any() } else { view! { {static_secondary_missing.clone()} }.into_any() }
-                                                        />
-                                                        <div class="comp-bar" aria-hidden="true">
-                                                            <span
-                                                                class=format!("comp-bar-fill {static_fill}")
-                                                                style:width=static_bar_width
-                                                            />
-                                                        </div>
-                                                    }
-                                                        .into_any(), |href| view! {
-                                                        <a href=href class="list-row-action">
-                                                            {row_body}
-                                                        </a>
-                                                    }
-                                                        .into_any())}
+                                            <li class="list-row-item" data-testid="comp-row">
+                                                {if let Some(href) = href {
+                                                    view! { <a href=href class="list-row-action">{row_body}</a> }.into_any()
+                                                } else {
+                                                    view! { <div class="list-row-action-static">{row_body}</div> }.into_any()
+                                                }}
                                             </li>
                                         }
                                     })
                                     .collect_view()}
                             </ul>
+                            </div>
                         }
                             .into_any()
                     }}
