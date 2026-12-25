@@ -329,6 +329,7 @@ fn summary_valuation_computes_totals_from_api_summary() {
         priced_market_value: rust_decimal_macros::dec!(1184900),
         priced_purchase_amount: rust_decimal_macros::dec!(500000),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
     assert_eq!(valuation.market_value, Some(dec!(1_184_900)));
@@ -353,6 +354,7 @@ fn summary_valuation_excludes_unpriced_purchase() {
         priced_market_value: rust_decimal_macros::dec!(1000),
         priced_purchase_amount: rust_decimal_macros::dec!(500),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
     assert_eq!(valuation.market_value, Some(dec!(1000)));
@@ -371,6 +373,7 @@ fn summary_valuation_zero_market_is_unavailable() {
         priced_market_value: rust_decimal_macros::dec!(0),
         priced_purchase_amount: rust_decimal_macros::dec!(0),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
     assert_eq!(valuation.market_value, None);
@@ -388,6 +391,7 @@ fn summary_valuation_zero_purchase_has_amount_but_no_rate() {
         priced_market_value: rust_decimal_macros::dec!(100000),
         priced_purchase_amount: rust_decimal_macros::dec!(0),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
     assert_eq!(valuation.profit_loss.amount, Some(dec!(100_000)));
@@ -715,6 +719,26 @@ fn totals_stay_missing_when_no_holding_has_a_price() {
         assert_eq!(with_fund.market, Some(dec!(300)));
         assert_eq!(with_fund.profit, Some(dec!(-5)));
     }
+}
+
+#[test]
+fn stock_summary_uses_daily_change_availability_across_all_pages() {
+    let summary = AssetBalanceSummary {
+        has_missing_daily_change: true,
+        daily_change_count: Some(0),
+        total_market_value: dec!(60000),
+        priced_market_value: dec!(60000),
+        ..Default::default()
+    };
+    assert_eq!(super::stock_summary(&[], Some(&summary)).daily_change, None);
+    let partial = AssetBalanceSummary {
+        daily_change_count: Some(1),
+        ..summary
+    };
+    assert_eq!(
+        super::stock_summary(&[], Some(&partial)).daily_change,
+        Some(dec!(0))
+    );
 }
 
 #[test]

@@ -54,6 +54,7 @@ impl crate::db::FromRow for AssetBalanceSummary {
                 .try_get::<_, crate::db::Numeric>("priced_purchase_amount")?
                 .0,
             has_missing_daily_change: row.try_get("has_missing_daily_change")?,
+            daily_change_count: row.try_get("daily_change_count")?,
         })
     }
 }

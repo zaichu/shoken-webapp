@@ -208,6 +208,20 @@ test('配当の取得中に先頭に追加されたら集計を要求せずに�
   expect(summaries).toEqual([]);
 });
 
+test('未受取の配当予想が取得待ちなら受取済みの金額だけを示し、進捗バーを塗らない', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 6, 1));
+  await setupHomeMocks(page);
+  await page.route('**/api/v1/dividend-per-share-estimates**', (route) =>
+    route.fulfill(json({ items: [{ security_code: '9904', status: 'pending' }, ESTIMATES.items[1]] })),
+  );
+  await page.goto('/');
+  await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'false');
+  const card = page.getByTestId('home-dividend-card');
+  await expect(card).toContainText('¥20,000');
+  await expect(card).toContainText(/受取予想[^¥]*—.*進捗率\s*—/);
+  await expect(card.locator('.home-progress > div')).toBeHidden();
+});
+
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {
   await setupHomeMocks(page);
 

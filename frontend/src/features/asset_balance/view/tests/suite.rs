@@ -492,6 +492,7 @@ fn stock_pending_and_as_of_use_priced_rows_and_api_totals() {
                 priced_market_value: rust_decimal_macros::dec!(260000),
                 priced_purchase_amount: rust_decimal_macros::dec!(60),
                 has_missing_daily_change: false,
+                daily_change_count: None,
             }),
         };
         // 行外の価格なし銘柄も更新待ちとして扱う

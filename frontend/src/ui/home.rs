@@ -125,7 +125,7 @@ pub fn HomeCompositionRows(children: Children) -> impl IntoView {
 pub fn HomeDividendHead(
     #[prop(into)] received_text: String,
     received_tone: SummaryTone,
-    forecast_text: Option<String>,
+    forecast_text: String,
     #[prop(into)] progress_text: String,
 ) -> impl IntoView {
     view! {
@@ -143,16 +143,8 @@ pub fn HomeDividendHead(
             </span>
             // PC は配当金の横に「/ 予想」を置く(1行に収まるため今の並びのまま)
             <span class="text-label text-text-muted max-sm:hidden">
-                {forecast_text.clone().map_or_else(
-                    || view! { {labels::HOME_FORECAST_LOADING} }.into_any(),
-                    |forecast| {
-                        view! {
-                            {labels::home_forecast("")}
-                            <Amount text=forecast />
-                        }
-                            .into_any()
-                    },
-                )}
+                {labels::home_forecast("")}
+                <Amount text=forecast_text.clone() />
             </span>
             <span class="ml-auto text-label font-bold max-sm:hidden">
                 {labels::HOME_PROGRESS_LABEL}
@@ -162,25 +154,13 @@ pub fn HomeDividendHead(
             // スマホは配当金の下の1行に「今年の受取予想(税引後) ¥… ・ 進捗率 …」とまとめる。
             // 行頭の「/」は付けない。超えの状態はバーの下の補足に出す
             <span class="hidden text-label text-text-muted max-sm:inline">
-                {forecast_text.map_or_else(
-                    || view! {
-                        {labels::HOME_FORECAST_NAME}
-                        {labels::HOME_FORECAST_LOADING_SUFFIX}
-                    }
-                        .into_any(),
-                    |forecast| {
-                        view! {
-                            {labels::HOME_FORECAST_NAME}
-                            {" "}
-                            <Amount text=forecast />
-                            {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}
-                            {labels::HOME_PROGRESS_LABEL}
-                            {" "}
-                            <Amount text=progress_text />
-                        }
-                            .into_any()
-                    },
-                )}
+                {labels::HOME_FORECAST_NAME}
+                {" "}
+                <Amount text=forecast_text />
+                {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}
+                {labels::HOME_PROGRESS_LABEL}
+                {" "}
+                <Amount text=progress_text />
             </span>
         </div>
     }

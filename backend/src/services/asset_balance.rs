@@ -99,6 +99,7 @@ impl CsvImport for AssetBalanceDomain {
 const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(shares * current_price), 0) AS total_market_value, \
      COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount, \
      COALESCE(SUM(daily_change * shares), 0) AS total_daily_change, \
+     COUNT(*) FILTER (WHERE price_as_of IS NULL OR prev_close IS NOT NULL) AS daily_change_count, \
      COALESCE(SUM(CASE WHEN current_price > 0 THEN current_price * shares ELSE 0 END), 0) \
      AS priced_market_value, \
      COALESCE(SUM(CASE WHEN current_price > 0 THEN total_purchase_amount ELSE 0 END), 0) \

@@ -956,12 +956,8 @@ pub const HOME_LOSS_GROUP: &str = "含み損";
 pub const HOME_ACCOUNT_FUND_LABEL: &str = "口座別(投資信託)";
 /// ホーム: 予想の取得待ち(帯の内訳)
 pub const HOME_ESTIMATE_PENDING: &str = "予想を取得中です";
-/// ホーム: 予想の取得待ち(配当カードの予想欄。PC は区切りの「/ 」付き)
-pub const HOME_FORECAST_LOADING: &str = "/ 今年の受取予想(税引後)を取得中";
-/// ホーム: 今年の受取予想(税引後)の名前(スマホのまとめ行・取得待ちの組み立て用)
+/// ホーム: 今年の受取予想(税引後)の名前(スマホのまとめ行)
 pub const HOME_FORECAST_NAME: &str = "今年の受取予想(税引後)";
-/// ホーム: 予想の取得待ちの末尾(スマホのまとめ行用)
-pub const HOME_FORECAST_LOADING_SUFFIX: &str = "を取得中";
 /// ホーム: 累計グラフのまとめ行
 pub const CUMULATIVE_THIS_YEAR: &str = "今年";
 pub fn cumulative_previous_label(through_month: u32) -> String {

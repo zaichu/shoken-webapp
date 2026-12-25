@@ -35,18 +35,21 @@ pub(crate) fn merged_asset_summary(
         priced_market_value: pick(&|s| s.priced_market_value) + fund_market,
         priced_purchase_amount: pick(&|s| s.priced_purchase_amount) + fund_purchase,
         has_missing_daily_change: stock.is_some_and(|s| s.has_missing_daily_change),
+        daily_change_count: stock.and_then(|s| s.daily_change_count),
     })
 }
 
 /// 集計が欠けたときの行からの合成。価格なし行は評価額に算入しない(API の集計と同じ扱い)
 pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSummary {
     let mut summary = AssetBalanceSummary::default();
+    let mut daily_change_count = 0;
     for row in rows {
         let price = row.current_price;
         let shares = row.shares;
         summary.total_purchase_amount += row.total_purchase_amount;
-        if row.prev_close.is_some() || row.price_as_of.is_none() {
-            summary.total_daily_change += row.daily_change * shares;
+        if let Some(change) = asset_balance::day_change(row) {
+            summary.total_daily_change += change * shares;
+            daily_change_count += 1;
         } else {
             summary.has_missing_daily_change = true;
         }
@@ -56,6 +59,7 @@ pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSumm
             summary.priced_purchase_amount += row.total_purchase_amount;
         }
     }
+    summary.daily_change_count = Some(daily_change_count);
     summary
 }
 
@@ -71,15 +75,14 @@ pub(crate) fn fund_summary_from_rows(rows: &[FundBalance]) -> FundBalanceSummary
 /// ホーム帯の前日比。株式0件の正常応答(COALESCEのゼロ集計)も欠測として扱い、
 /// 投信側は基準価額の取得件数が0のとき欠測にする。
 /// 株式・投信のどちらも算出できないときは全体も欠測にする(0と断定しない)。
-/// 株式側は資産管理の国内株式タブと同じく API 集計の値をそのまま使う
 pub(crate) fn merged_daily_change(
     stock: Option<&AssetBalanceSummary>,
     has_stocks: bool,
     fund: Option<&FundBalanceSummary>,
 ) -> Option<Decimal> {
-    let stock_daily = has_stocks
-        .then(|| stock.map(|summary| summary.total_daily_change))
-        .flatten();
+    let stock_daily = stock
+        .filter(|_| has_stocks)
+        .and_then(asset_balance::stock_daily_change);
     let fund_daily = fund
         .and_then(|summary| (summary.latest_nav_count > 0).then_some(summary.total_daily_change));
     match (stock_daily, fund_daily) {
@@ -185,24 +188,27 @@ pub(crate) fn build_dividend_card(
     maps: Option<&DividendMaps>,
     current_month: u32,
 ) -> DividendCardModel {
-    let previous_rows = previous_rows.unwrap_or(&[]);
     let received: Decimal = current_rows.iter().map(|row| row.net_amount_received).sum();
-    let rate = effective_tax_rate(current_rows, previous_rows).unwrap_or(TAX_RATE);
-    let forecast_net = maps.map(|maps| {
-        let stock_remaining =
-            stock_remaining_gross(stock_rows, current_rows, previous_rows, maps, current_month);
+    let received_f64 = asset_balance::dec_to_f64(&received);
+    let forecast_net = maps.zip(previous_rows).and_then(|(maps, previous_rows)| {
+        let stock_remaining = self::stock_remaining_gross(
+            stock_rows,
+            current_rows,
+            previous_rows,
+            maps,
+            current_month,
+        )?;
         let fund_remaining =
-            fund_remaining_gross(fund_rows, current_rows, previous_rows, current_month);
+            self::fund_remaining_gross(fund_rows, current_rows, previous_rows, current_month);
+        let rate = self::effective_tax_rate(current_rows, previous_rows).unwrap_or(TAX_RATE);
         let remaining_gross = stock_remaining + fund_remaining.to_f64().unwrap_or_default();
         let remaining_net = remaining_gross * (1.0 - asset_balance::dec_to_f64(&rate));
-        let received_f64 = asset_balance::dec_to_f64(&received);
-        received_f64 + remaining_net
+        Some(received_f64 + remaining_net)
     });
-    let received_f64 = asset_balance::dec_to_f64(&received);
     let progress = forecast_net
         .filter(|forecast| *forecast > 0.0)
         .map(|forecast| received_f64 / forecast);
-    let previous_totals = monthly_net_totals(previous_rows);
+    let previous_totals = self::monthly_net_totals(previous_rows.unwrap_or_default());
     let current_totals = monthly_net_totals(current_rows);
     let monthly = (1..=12u32)
         .map(|month| MonthlyDividends {
@@ -235,7 +241,7 @@ fn stock_remaining_gross(
     previous_rows: &[Dividend],
     maps: &DividendMaps,
     current_month: u32,
-) -> f64 {
+) -> Option<f64> {
     let mut shares_by_code: HashMap<&str, f64> = HashMap::new();
     for row in stock_rows {
         let shares = asset_balance::dec_to_f64(&row.shares);
@@ -250,7 +256,7 @@ fn stock_remaining_gross(
         let prior: Vec<u32> = settlement_months_for_code(previous_rows, code, false)
             .into_iter()
             .collect();
-        if prior.is_empty() {
+        if prior.is_empty() || maps.status.get(code).is_some_and(|status| status == "zero") {
             continue;
         }
         let current = settlement_months_for_code(current_rows, code, false);
@@ -274,17 +280,14 @@ fn stock_remaining_gross(
                 Some(false) => maps.interim_per_share.get(code).copied(),
                 None => None,
             };
-            let per_share = split
-                .or_else(|| {
-                    annual.map(|value| {
-                        value / f64::from(u32::try_from(prior.len()).unwrap_or(u32::MAX))
-                    })
-                })
-                .unwrap_or_default();
+            let per_share = split.or_else(|| {
+                annual
+                    .map(|value| value / f64::from(u32::try_from(prior.len()).unwrap_or(u32::MAX)))
+            })?;
             total += per_share * shares;
         }
     }
-    total
+    Some(total)
 }
 
 fn fund_remaining_gross(

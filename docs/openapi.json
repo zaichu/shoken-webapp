@@ -3293,6 +3293,14 @@
           "total_daily_change"
         ],
         "properties": {
+          "daily_change_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "前日比の合計に含めた行数。旧 API では未設定"
+          },
           "has_missing_daily_change": {
             "type": "boolean",
             "description": "前日終値がない(上場直後・取得失敗)保有銘柄があるか。\n前日比の合計から除いた行があるとき注記の表示に使う"
@@ -4554,6 +4562,14 @@
               "total_daily_change"
             ],
             "properties": {
+              "daily_change_count": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "description": "前日比の合計に含めた行数。旧 API では未設定"
+              },
               "has_missing_daily_change": {
                 "type": "boolean",
                 "description": "前日終値がない(上場直後・取得失敗)保有銘柄があるか。\n前日比の合計から除いた行があるとき注記の表示に使う"
