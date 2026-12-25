@@ -873,13 +873,18 @@ fn donut_gaps_separate_wide_slices_only() {
     assert_eq!(gaps(&[60.0, 40.0]), 2);
     assert_eq!(gaps(&[60.0, 40.0, 0.0]), 2);
     assert_eq!(gaps(&[60.0, 39.5, 0.5]), 1);
+    assert_eq!(gaps(&[100.0]), 0);
+    assert_eq!(gaps(&[100.0, 0.0]), 0);
     assert_eq!(gaps(&[]), 0);
 }
 
 #[test]
-fn donut_starts_at_the_top() {
-    let slices = donut::donut_slices(&[donut_row(50.0), donut_row(50.0)]);
-    let top = donut::donut_gaps(&slices)[0];
+fn donut_runs_clockwise_from_the_top() {
+    let slices = donut::donut_slices(&[donut_row(25.0), donut_row(75.0)]);
+    let gaps = donut::donut_gaps(&slices);
+    let (top, right) = (gaps[0], gaps[1]);
     assert!((top.inner.0 - donut::CENTER).abs() < 1e-9);
     assert!(top.outer.1 < top.inner.1 && top.inner.1 < donut::CENTER);
+    assert!((right.inner.1 - donut::CENTER).abs() < 1e-9);
+    assert!(right.outer.0 > right.inner.0 && right.inner.0 > donut::CENTER);
 }

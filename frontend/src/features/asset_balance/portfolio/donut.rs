@@ -40,7 +40,10 @@ pub fn donut_slices(rows: &[CompositionRow]) -> Vec<DonutSlice> {
 }
 
 pub fn donut_gaps(slices: &[DonutSlice]) -> Vec<DonutGap> {
-    let previous = slices.iter().cycle().skip(slices.len().saturating_sub(1));
+    if slices.len() < 2 {
+        return Vec::new();
+    }
+    let previous = slices.iter().cycle().skip(slices.len() - 1);
     slices
         .iter()
         .zip(previous)

@@ -160,7 +160,6 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
     }
 }
 
-/// 割合の表示。出せない区分は理由を出す
 fn rate_text(row: &CompositionRow) -> String {
     if row.computable {
         format::format_fixed_percent(row.display_percentage, 1)
