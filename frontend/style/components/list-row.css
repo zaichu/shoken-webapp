@@ -112,6 +112,17 @@
     @apply outline-2 -outline-offset-2 outline-ink;
   }
 
+  /* 設定のカードの中では、ほかの設定の行と線・左右の端をそろえる */
+  .operation-log-list .list-row-item,
+  .login-history-compact .list-row-item {
+    @apply border-b-ink/10;
+  }
+
+  .operation-log-list .list-row-action-static,
+  .login-history-compact .list-row-action-static {
+    @apply px-0;
+  }
+
   /* 一覧のグループ見出しの正本。月の見出しなどは `ListGroupHeader` と
      このクラスに寄せ、アクセントの左線・`bg-row-group` をここで持つ。
      表のグループ行(`receipts-table-group-label`)も同じトークンを使う */

@@ -153,15 +153,13 @@ pub fn StockInfoCard(
                                     </span>
                                 })}
                             </dt>
-                            <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">
-                                <amount::Amount text=current_price />
-                                <span class="mt-1 block">
-                                    <amount::Amount
-                                        kind=amount::AmountKind::Delta
-                                        text=day_change
-                                        tone=day_tone
-                                    />
-                                </span>
+                            <dd class="mt-1 flex flex-wrap items-baseline gap-x-2 font-bold tabular-nums text-text-deep">
+                                <amount::Amount text=current_price class="text-summary-secondary" />
+                                <amount::Amount
+                                    kind=amount::AmountKind::Delta
+                                    text=day_change
+                                    tone=day_tone
+                                />
                             </dd>
                         </div>
                     </dl>
