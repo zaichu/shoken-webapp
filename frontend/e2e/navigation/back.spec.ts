@@ -20,10 +20,10 @@ test.beforeEach(async ({ page }) => {
     route.fulfill(json(paginated(STOCKS))));
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: [] })));
-  await page.route(/\/api\/v1\/stocks\/\d+/, (route) => {
-    const code = new URL(route.request().url()).pathname.split('/').at(-1);
+  await page.route(/\/api\/v1\/stocks(?:\?.*)?$/, (route) => {
+    const code = new URL(route.request().url()).searchParams.get('query');
     const row = STOCKS.find((stock) => stock.security_code === code);
-    return route.fulfill(json({ code, name: row?.security_name }));
+    return route.fulfill(json({ code, name: row?.security_name, date: '2026-01-01', market_category: 'プライム' }));
   });
 });
 
@@ -155,4 +155,29 @@ test('検索をやめて保有一覧から開いた銘柄は、保有一覧に�
   await back(page).click();
   await expect(page).toHaveURL('/search');
   await expect(page.getByRole('searchbox')).toHaveValue('');
+});
+
+test('銘柄の検索欄を消して保有一覧から開いた銘柄は、保有一覧に戻る', async ({ page }) => {
+  await page.goto('/search?code=9905');
+  await expect(page.getByRole('searchbox')).toHaveValue('9905');
+  await page.getByRole('searchbox').fill('');
+  await page.getByText('架空銘柄30', { exact: true }).locator('visible=true').click();
+  await expect(page).toHaveURL('/search?code=9931');
+  await back(page).click();
+  await expect(page).toHaveURL('/search');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await expect(page.getByText('架空銘柄30', { exact: true }).locator('visible=true')).toBeVisible();
+});
+
+test('銘柄の検索欄を1文字ずつ打ち替えて検索しても、ブラウザで元の銘柄に戻れる', async ({ page }) => {
+  await page.goto('/search?code=9905');
+  const input = page.getByRole('searchbox');
+  await expect(input).toHaveValue('9905');
+  await expect(page.getByTestId('stock-search-result-heading')).toBeFocused();
+  await input.selectText();
+  await input.pressSequentially('9906');
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search?code=9906');
+  await page.goBack();
+  await expect(page).toHaveURL('/search?code=9905');
 });
