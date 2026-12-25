@@ -20,10 +20,10 @@ test.beforeEach(async ({ page }) => {
     route.fulfill(json(paginated(STOCKS))));
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: [] })));
-  await page.route(/\/api\/v1\/stocks\/\d+/, (route) => {
-    const code = new URL(route.request().url()).pathname.split('/').at(-1);
+  await page.route(/\/api\/v1\/stocks(?:\?.*)?$/, (route) => {
+    const code = new URL(route.request().url()).searchParams.get('query');
     const row = STOCKS.find((stock) => stock.security_code === code);
-    return route.fulfill(json({ code, name: row?.security_name }));
+    return route.fulfill(json({ code, name: row?.security_name, date: '2026-01-01', market_category: 'プライム' }));
   });
 });
 
