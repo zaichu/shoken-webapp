@@ -5,7 +5,6 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry, RetryPad};
 use crate::ui::summary::SummaryTone;
-use leptos::prelude;
 use leptos::prelude::*;
 
 #[component]
@@ -16,23 +15,6 @@ pub fn HomePartialError(#[prop(into)] message: String) -> impl IntoView {
 #[component]
 pub fn HomeSummarySection(children: Children) -> impl IntoView {
     view! { <div class="content-gutter lg:mt-3">{children()}</div> }
-}
-
-pub fn use_recent_below_dividend() -> ReadSignal<bool> {
-    let media = prelude::window()
-        .match_media("(64rem <= width < 120rem)")
-        .ok()
-        .flatten();
-    let matches = move || media.as_ref().is_some_and(web_sys::MediaQueryList::matches);
-    let (below, set_below) = prelude::signal(matches());
-    let resize = prelude::window_event_listener(leptos::ev::resize, move |_| {
-        let next = matches();
-        if next != below.get_untracked() {
-            set_below.set(next);
-        }
-    });
-    prelude::on_cleanup(move || resize.remove());
-    below
 }
 
 #[component]

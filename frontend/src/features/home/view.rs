@@ -78,14 +78,6 @@ pub fn HomePage() -> impl IntoView {
 #[component]
 fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
-    let recent_below = crate::ui::home::use_recent_below_dividend();
-    let middle_card = move |left: bool| {
-        if recent_below.get() == left {
-            view! { <RecentDividendsCard data=data /> }.into_any()
-        } else {
-            view! { <CompositionCard data=data /> }.into_any()
-        }
-    };
     view! {
         <Show
             when=move || session.user.get().is_some()
@@ -130,10 +122,10 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
                 <div class="home-card-grid">
                     <div class="home-card-col">
                         <DividendCard data=data />
-                        {move || middle_card(true)}
+                        <CompositionCard data=data />
                     </div>
                     <div class="home-card-col">
-                        {move || middle_card(false)}
+                        <RecentDividendsCard data=data />
                         <PnlRankingCard data=data />
                     </div>
                 </div>

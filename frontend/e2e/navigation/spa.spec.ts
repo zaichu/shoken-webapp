@@ -317,7 +317,8 @@ test('スキップリンクは同一ページ内の移動のまま余計な API 
   // スキップリンクはフォーカスで初めて表示されるためキーボードで起動する
   await page.locator('.skip-link').focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/#main-content$/);
+  await expect(page.locator('#main-content')).toBeFocused();
+  await expect(page).toHaveURL('/');
   await expect(page.getByTestId('home-overview')).toBeVisible();
   await page.waitForTimeout(300);
   expect(counts.session + counts.dividends + counts.assetBalances).toBe(apisBefore);

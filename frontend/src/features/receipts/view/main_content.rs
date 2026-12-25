@@ -277,7 +277,7 @@ fn ReceiptsList(
                 <EmptyState title=labels::NO_DATA icon=EmptyStateIcon::Tray>
                     <LinkButton
                         variant=ButtonVariant::Primary(ButtonSize::Md)
-                        href=crate::urls::csv_href_from_receipts()
+                        href="/csv"
                     >
                         {labels::CSV_IMPORT}
                     </LinkButton>

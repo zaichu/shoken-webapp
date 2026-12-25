@@ -86,7 +86,7 @@ fn number_and_currency_formatters_match_intl_cases() {
     assert_eq!(format_currency(f64::NAN), "—");
     assert_eq!(
         format_currency("0.123456789012345678".parse::<f64>().unwrap()),
-        "¥0.123456789012346"
+        "¥0.123457"
     );
     assert_eq!(format_fixed_percent(f64::NAN, 1), "—");
     assert_eq!(
@@ -355,4 +355,25 @@ proptest::proptest! {
             proptest::prop_assert_eq!(format_iso_date(&input), "—");
         }
     }
+}
+
+#[test]
+fn currency_drops_float_noise_and_keeps_real_fractions() {
+    assert_eq!(super::format_currency(20.1 * 11_000.0), "¥221,100");
+    assert_eq!(super::format_currency(32.2 * 11_000.0), "¥354,200");
+    assert_eq!(super::format_currency(0.1 + 0.2), "¥0.3");
+    assert_eq!(super::format_currency(-1234.56), "-¥1,234.56");
+    assert_eq!(
+        super::format_currency(123_456_789_012.25),
+        "¥123,456,789,012.25"
+    );
+    assert_eq!(super::f64_to_decimal(f64::NAN), None);
+}
+
+#[test]
+fn percent_is_rounded_only_once() {
+    assert_eq!(
+        super::format_percentage_value(409.0 / 10_447.0 * 100.0),
+        "3.91%"
+    );
 }

@@ -179,7 +179,7 @@ test('分割取り込みの後続が400でも保存件数を伝え、一覧へ�
       : json({ error: { message } }, 400));
   });
   await page.goto('/receipts');
-  await page.locator('a[href="/csv?from=receipts"]').first().click();
+  await page.locator('a[href="/csv"]').first().click();
   await openCsvMenu(page, 'dividend');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
