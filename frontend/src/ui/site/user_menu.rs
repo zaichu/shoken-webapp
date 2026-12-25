@@ -23,6 +23,8 @@ pub(super) fn UserMenu(
 ) -> impl IntoView {
     let menu_open = RwSignal::new(false);
     let menu = PopupMenu::new();
+    // 項目でない所を押してフォーカスが外れても、矢印キーは直前の項目から続ける
+    let last_index = StoredValue::new(0);
     let close = move || {
         menu_open.set(false);
         menu.focus_trigger();
@@ -31,7 +33,7 @@ pub(super) fn UserMenu(
     menu.focus_first_item_on_open(menu_open.into());
     let on_key_down = window_event_listener(ev::keydown, move |ev| {
         if menu_open.get_untracked() {
-            self::move_focus_by_key(&menu.items(), &ev);
+            self::move_focus_by_key(&menu.items(), last_index, &ev);
         }
     });
     on_cleanup(move || on_key_down.remove());
@@ -61,7 +63,10 @@ pub(super) fn UserMenu(
                     aria-controls="user-menu"
                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright/50 focus-visible:ring-offset-2 max-sm:h-11 max-sm:w-auto max-sm:gap-2 max-sm:pr-3"
                     node_ref=menu.trigger
-                    on:click=move |_| menu_open.update(bool::toggle)
+                    on:click=move |_| {
+                        last_index.set_value(0);
+                        menu_open.update(bool::toggle);
+                    }
                 >
                     <span aria-hidden="true" class="contents">
                         {self::avatar_of(&user.get_value(), String::new())}
@@ -109,16 +114,26 @@ pub(super) fn UserMenu(
     }
 }
 
-/// 上下キーは端で止まり、Tab は端で反対側へ回る。起点は今フォーカスのある項目
-fn move_focus_by_key(items: &[web_sys::HtmlElement], event: &web_sys::KeyboardEvent) {
-    let current = focus::active_element().and_then(|active| {
+/// 上下キーは端で止まり、Tab は端で反対側へ回る
+fn move_focus_by_key(
+    items: &[web_sys::HtmlElement],
+    last_index: StoredValue<usize>,
+    event: &web_sys::KeyboardEvent,
+) {
+    let focused = focus::active_element().and_then(|active| {
         items
             .iter()
             .position(|item| focus::same_element(item, &active))
     });
-    if let Some(next) = self::next_menu_index(&event.key(), event.shift_key(), current, items.len())
-    {
+    if let Some(next) = self::next_menu_index(
+        &event.key(),
+        event.shift_key(),
+        focused,
+        last_index.get_value(),
+        items.len(),
+    ) {
         event.prevent_default();
+        last_index.set_value(next);
         let _ = items[next].focus();
     }
 }
@@ -127,16 +142,17 @@ fn move_focus_by_key(items: &[web_sys::HtmlElement], event: &web_sys::KeyboardEv
 pub(super) fn next_menu_index(
     key: &str,
     shift: bool,
-    current: Option<usize>,
+    focused: Option<usize>,
+    last_index: usize,
     len: usize,
 ) -> Option<usize> {
-    let last = len.checked_sub(1)?;
-    match (key, current) {
-        ("ArrowDown", None) => Some(0),
-        ("ArrowDown", Some(current)) => Some((current + 1).min(last)),
-        ("ArrowUp", current) => Some(current.unwrap_or(0).saturating_sub(1)),
-        ("Tab", Some(0)) if shift => Some(last),
-        ("Tab", Some(current)) if !shift && current == last => Some(0),
+    let end = len.checked_sub(1)?;
+    let current = focused.unwrap_or(last_index);
+    match key {
+        "ArrowDown" => Some((current + 1).min(end)),
+        "ArrowUp" => Some(current.saturating_sub(1)),
+        "Tab" if shift && focused == Some(0) => Some(end),
+        "Tab" if !shift && focused == Some(end) => Some(0),
         _ => None,
     }
 }

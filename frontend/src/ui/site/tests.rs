@@ -41,18 +41,23 @@ fn nav_active_covers_sub_paths() {
 
 #[test]
 fn menu_arrow_keys_stop_at_both_ends() {
-    let next = |key, current| user_menu::next_menu_index(key, false, current, 4);
-    assert_eq!(next("ArrowDown", None), Some(0));
+    let next = |key, focused| user_menu::next_menu_index(key, false, focused, 0, 4);
     assert_eq!(next("ArrowDown", Some(2)), Some(3));
     assert_eq!(next("ArrowDown", Some(3)), Some(3));
     assert_eq!(next("ArrowUp", Some(3)), Some(2));
     assert_eq!(next("ArrowUp", Some(0)), Some(0));
-    assert_eq!(next("ArrowUp", None), Some(0));
+}
+
+#[test]
+fn menu_arrow_keys_continue_from_the_last_item_when_focus_is_elsewhere() {
+    let next = |key, last_index| user_menu::next_menu_index(key, false, None, last_index, 4);
+    assert_eq!(next("ArrowDown", 1), Some(2));
+    assert_eq!(next("ArrowUp", 2), Some(1));
 }
 
 #[test]
 fn menu_tab_wraps_only_at_the_ends() {
-    let next = |shift, current| user_menu::next_menu_index("Tab", shift, current, 4);
+    let next = |shift, focused| user_menu::next_menu_index("Tab", shift, focused, 3, 4);
     assert_eq!(next(false, Some(3)), Some(0));
     assert_eq!(next(true, Some(0)), Some(3));
     assert_eq!(next(false, Some(1)), None);
@@ -63,7 +68,7 @@ fn menu_tab_wraps_only_at_the_ends() {
 #[test]
 fn menu_keys_do_nothing_without_items() {
     for key in ["ArrowDown", "ArrowUp", "Tab"] {
-        assert_eq!(user_menu::next_menu_index(key, false, None, 0), None);
+        assert_eq!(user_menu::next_menu_index(key, false, None, 0, 0), None);
     }
 }
 

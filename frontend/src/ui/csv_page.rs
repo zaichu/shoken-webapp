@@ -112,7 +112,6 @@ impl KindFlag {
     }
 }
 
-/// 種類ごとのテーブル行
 #[component]
 fn CsvKindRow(
     row_data: CsvKindRowData,
