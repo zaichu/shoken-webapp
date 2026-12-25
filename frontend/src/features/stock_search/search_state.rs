@@ -1,66 +1,76 @@
-use crate::api::dto::StockCandidates;
+use crate::api::dto::{Stock, StockCandidates};
+use crate::features::asset_balance::HoldingView;
 
 use super::SearchRequest;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SearchBodyKind {
-    SingleCandidateJump,
-    Candidates,
-    SearchFailed,
-    BalanceFailed,
-    Found,
-    NotFound,
-    InitialWithHoldings,
-    InitialEmpty,
+#[derive(Clone)]
+pub(crate) enum SearchBody {
     Loading,
+    Candidates {
+        candidates: StockCandidates,
+        held: Vec<HoldingView>,
+        balance_error: Option<String>,
+    },
+    SearchFailed(String),
+    BalanceFailed {
+        message: String,
+        stock: Option<Stock>,
+    },
+    Found(Stock),
+    NotFound,
+    HeldList(Vec<HoldingView>),
+    Empty,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent flags from separate fetches, checked in priority order; grouping them into enums would move that order into the caller"
-)]
-pub(crate) struct SearchBodyInput {
-    pub has_candidates: bool,
-    pub candidates_empty: bool,
-    pub is_single_candidate_jump: bool,
-    pub has_search_error: bool,
-    pub has_balance_error: bool,
-    pub has_stock_data: bool,
-    pub is_not_found: bool,
-    pub is_loading: bool,
-    pub has_held_views: bool,
+#[derive(Clone, Default)]
+pub(crate) struct SearchResults {
+    pub(crate) candidates: Option<StockCandidates>,
+    /// 候補が1件だけで、その銘柄の画面へ移る途中
+    pub(crate) opens_single_candidate: bool,
+    pub(crate) search_error: Option<String>,
+    pub(crate) balance_error: Option<String>,
+    pub(crate) stock: Option<Stock>,
+    pub(crate) not_found: bool,
+    pub(crate) loading: bool,
+    pub(crate) held: Vec<HoldingView>,
 }
 
-pub(crate) const fn resolve_search_body_kind(input: SearchBodyInput) -> SearchBodyKind {
-    if input.has_candidates {
-        if input.is_single_candidate_jump {
-            return SearchBodyKind::SingleCandidateJump;
+impl SearchResults {
+    pub(crate) fn into_body(self) -> SearchBody {
+        if let Some(candidates) = self.candidates {
+            if self.opens_single_candidate {
+                return SearchBody::Loading;
+            }
+            if !candidates.items.is_empty() {
+                return SearchBody::Candidates {
+                    candidates,
+                    held: self.held,
+                    balance_error: self.balance_error,
+                };
+            }
+            if self.balance_error.is_none() {
+                // ?code= 直開きでマスタ未収録の保有銘柄を出せるよう、候補0件でも NotFound 扱いにする
+                return SearchBody::NotFound;
+            }
         }
-        if !input.candidates_empty {
-            return SearchBodyKind::Candidates;
-        }
-        if !input.has_balance_error {
-            // ?code= 直開きでマスタ未収録の保有銘柄を出せるよう、候補0件でも NotFound 扱いにする
-            return SearchBodyKind::NotFound;
-        }
-    }
-    if input.has_search_error {
-        SearchBodyKind::SearchFailed
-    } else if input.has_balance_error {
-        SearchBodyKind::BalanceFailed
-    } else if input.has_stock_data {
-        SearchBodyKind::Found
-    } else if input.is_not_found {
-        SearchBodyKind::NotFound
-    } else if !input.is_loading {
-        if input.has_held_views {
-            SearchBodyKind::InitialWithHoldings
+        if let Some(message) = self.search_error {
+            SearchBody::SearchFailed(message)
+        } else if let Some(message) = self.balance_error {
+            SearchBody::BalanceFailed {
+                message,
+                stock: self.stock,
+            }
+        } else if let Some(stock) = self.stock {
+            SearchBody::Found(stock)
+        } else if self.not_found {
+            SearchBody::NotFound
+        } else if self.loading {
+            SearchBody::Loading
+        } else if self.held.is_empty() {
+            SearchBody::Empty
         } else {
-            SearchBodyKind::InitialEmpty
+            SearchBody::HeldList(self.held)
         }
-    } else {
-        SearchBodyKind::Loading
     }
 }
 

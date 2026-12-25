@@ -5,7 +5,7 @@ use crate::features::receipts;
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::AccountBadge;
-use crate::ui::detail_dialog::{DetailCell, DetailDialog};
+use crate::ui::detail_dialog::{self, DetailCell, DetailDialog, ToneText};
 use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
 use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
@@ -18,51 +18,16 @@ pub(super) fn home_dividend_dialog_cells(
     full_date: &str,
     shares: String,
     per_share: String,
-    gross: (String, SummaryTone),
-    tax: (String, SummaryTone),
-    net: (String, SummaryTone),
+    gross: ToneText,
+    tax: ToneText,
+    net: ToneText,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let left = vec![
-        DetailCell::plain(
-            labels::PAYMENT_DATE.to_string(),
-            format::format_iso_date(full_date),
-        ),
-        DetailCell::plain(labels::QUANTITY.to_string(), shares),
-        DetailCell::plain(labels::PER_SHARE_DIVIDEND.to_string(), per_share),
+        DetailCell::plain(labels::PAYMENT_DATE, format::format_iso_date(full_date)),
+        DetailCell::plain(labels::QUANTITY, shares),
+        DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share),
     ];
-    let right = vec![
-        DetailCell {
-            label: labels::BEFORE_TAX.to_string(),
-            value: gross.0,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: gross.1,
-            bold: false,
-            kind: AmountKind::Delta,
-        },
-        DetailCell {
-            label: labels::TAX.to_string(),
-            value: tax.0,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: tax.1,
-            bold: false,
-            kind: if tax.1 == SummaryTone::Neutral {
-                AmountKind::Plain
-            } else {
-                AmountKind::Delta
-            },
-        },
-        DetailCell::strong(
-            labels::AFTER_TAX.to_string(),
-            net.0,
-            net.1,
-            AmountKind::Delta,
-        ),
-    ];
-    (left, right)
+    (left, detail_dialog::tax_breakdown_cells(gross, tax, net))
 }
 
 pub(super) fn signed_gross_text(value: f64, text: &str) -> String {
