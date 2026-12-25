@@ -71,7 +71,6 @@ impl ConditionKind {
     }
 }
 
-/// 画面に出す条件の種類と、その選択肢
 #[derive(Clone, Copy)]
 struct Conditions {
     kinds: &'static [ConditionKind],
@@ -88,7 +87,6 @@ impl Conditions {
     }
 }
 
-/// 一覧の並べ替え。選べる対象と、今の対象・順序
 #[derive(Clone, Copy)]
 pub(super) struct ListSort<K: SortTarget> {
     pub options: &'static [K],

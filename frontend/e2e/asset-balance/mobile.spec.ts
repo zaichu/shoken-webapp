@@ -144,6 +144,29 @@ test('390px では検索入力とCSV管理へのリンクにそのまま届く',
   await expect(main).toBeVisible();
 });
 
+test('並べ替えの対象と順序は、検索を押すと一覧に反映される', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoAssetBalance(page);
+  const names = page.getByTestId('asset-compact-row').locator('.list-row-name');
+  const before = await names.allTextContents();
+
+  const entry = page.getByTestId('asset-search-sheet-entry');
+  await entry.click();
+  const sheet = page.getByTestId('asset-search-sheet');
+  await sheet.getByTestId('asset-dialog-sort-target').selectOption('profit_loss');
+  await sheet.getByTestId('asset-dialog-sort-order').selectOption('asc');
+  expect(await names.allTextContents()).toEqual(before);
+  await sheet.getByTestId('search-dialog-search').click();
+  await expect(sheet).toBeHidden();
+
+  await expect(entry).toContainText('評価損益の低い順');
+  await expect(names.first()).toContainText('架空電信電話');
+
+  await entry.click();
+  await expect(sheet.getByTestId('asset-dialog-sort-target')).toHaveValue('profit_loss');
+  await expect(sheet.getByTestId('asset-dialog-sort-order')).toHaveValue('asc');
+});
+
 test('保有行を押すと中央ダイアログで詳細が出る', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoAssetBalance(page);
