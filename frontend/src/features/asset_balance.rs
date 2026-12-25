@@ -28,7 +28,9 @@ pub(crate) use model::{
     holding_valuation, normalize_display_name, profit_rate, summary_valuation,
     valuation_has_pending,
 };
-pub(crate) use portfolio::{SortKey, SortOrder, composition_color, composition_fill_class};
+pub(crate) use portfolio::{
+    SortKey, SortOrder, SortTarget, composition_color, composition_fill_class,
+};
 pub(crate) use store::{
     BalanceKind, BalancePage, Holdings, LoadedAssetBalances, LoadedFundBalances,
     all_portfolio_views, list_error, resolve_asset_balance,

@@ -1,6 +1,6 @@
 use super::asset_table::AssetHoldingsTable;
 use super::holdings_list::HoldingsList;
-use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
@@ -138,12 +138,7 @@ pub(super) fn StockContent(
                 conditions=&[ConditionKind::Account]
                 account_options=account_options
                 course_options=course_options
-                sort_options=&SortKey::ALL
-                key_label=SortKey::label
-                key_value=SortKey::value
-                key_from_value=SortKey::from_value
-                sort_key=sort_key
-                sort_order=sort_order
+                sort=ListSort { options: &SortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
     }

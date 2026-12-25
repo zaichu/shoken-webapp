@@ -78,6 +78,10 @@ impl ListQuery {
         self.page = 1;
     }
 
+    const fn order_value(&self) -> &'static str {
+        if self.descending { "desc" } else { "asc" }
+    }
+
     fn pairs(&self) -> Vec<(&'static str, String)> {
         vec![
             ("page", self.page.to_string()),
@@ -86,10 +90,7 @@ impl ListQuery {
             ("email", self.email.clone()),
             ("place", self.place.clone()),
             ("sort_by", self.sort_by.into()),
-            (
-                "sort_order",
-                if self.descending { "desc" } else { "asc" }.into(),
-            ),
+            ("sort_order", self.order_value().into()),
         ]
     }
 }
@@ -108,22 +109,14 @@ fn sort_label(sort_by: &str) -> &'static str {
         .map_or(labels::LOGIN_HISTORY_COL_DATETIME, |(_, label)| *label)
 }
 
-/// 並べ替え対象ごとの順序の言葉(降順・昇順の順)。日時は新しい順・古い順、
+/// 並べ替え対象ごとの順序の言葉。日時は新しい順・古い順、
 /// 文字の列はあいうえお順・逆順にし、ほかの画面と同じ考え方にそろえる
-fn order_labels(sort_by: &str) -> (&'static str, &'static str) {
-    if sort_by == "occurred_at" {
-        (labels::SORT_NEWEST_FIRST, labels::SORT_OLDEST_FIRST)
-    } else {
-        (labels::SORT_ALPHA_LAST, labels::SORT_ALPHA_FIRST)
-    }
-}
-
 fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
-    let (descending_label, ascending_label) = order_labels(sort_by);
-    if descending {
-        descending_label
-    } else {
-        ascending_label
+    match (sort_by == "occurred_at", descending) {
+        (true, true) => labels::SORT_NEWEST_FIRST,
+        (true, false) => labels::SORT_OLDEST_FIRST,
+        (false, true) => labels::SORT_ALPHA_LAST,
+        (false, false) => labels::SORT_ALPHA_FIRST,
     }
 }
 
@@ -138,75 +131,41 @@ fn AdminDialogFields(
     let search_callback = Callback::new(move |()| on_search());
     let draft_text = move || draft.with(|query| query.q.clone());
     let set_draft_text = move |value: String| draft.update(|query| query.q = value);
+    let target = SortSelect {
+        testid: "admin-login-dialog-sort-target",
+        value: Signal::derive(move || draft.with(|query| query.sort_by.to_string())),
+        options: SORT_COLUMNS
+            .map(|(column, label)| (column, label.into()))
+            .into(),
+        on_change: Callback::new(move |next: String| {
+            if let Some((column, _)) = SORT_COLUMNS.iter().find(|(column, _)| *column == next) {
+                draft.update(|query| query.sort_by = column);
+            }
+        }),
+    };
+    let order_label = move |descending| {
+        Signal::derive(move || {
+            draft.with(|query| self::sort_order_label(query.sort_by, descending))
+        })
+    };
+    let order = SortSelect {
+        testid: "admin-login-dialog-sort-order",
+        value: Signal::derive(move || draft.with(|query| query.order_value().to_string())),
+        options: vec![("desc", order_label(true)), ("asc", order_label(false))],
+        on_change: Callback::new(move |next: String| {
+            draft.update(|query| query.descending = next != "asc");
+        }),
+    };
     view! {
         <DialogStack>
-            <section aria-label=labels::SEARCH>
-                <p class="search-dialog-section-title">{labels::SEARCH}</p>
-                <div class="search-dialog-field">
-                    <SearchBox>
-                        <SearchTextInput
-                            placeholder=labels::search_placeholder(labels::ADMIN_LOGIN_SEARCH)
-                            testid="admin-login-search-input"
-                            value=draft_text
-                            on_input=set_draft_text
-                            on_enter=search_callback
-                        />
-                    </SearchBox>
-                    <p class="search-dialog-hint">{labels::search_placeholder(labels::ADMIN_LOGIN_SEARCH)}</p>
-                </div>
-            </section>
-            <section aria-label=labels::SORT_BY.to_string()>
-                <p class="search-dialog-section-title">{labels::SORT_BY}</p>
-                <div class="search-dialog-sort-row">
-                    <div>
-                        <DialogField label=labels::SORT_TARGET>
-                            <Select
-                                value=Signal::derive(move || draft.with(|query| query.sort_by.to_string()))
-                                aria_label=labels::SORT_TARGET.to_string()
-                                testid="admin-login-dialog-sort-target"
-                                class="search-dialog-select".to_string()
-                                on_change=move |next: String| {
-                                    let next: &'static str = SORT_COLUMNS
-                                        .iter()
-                                        .find(|(column, _)| *column == next)
-                                        .map_or("occurred_at", |(column, _)| *column);
-                                    draft.update(|query| query.sort_by = next);
-                                }
-                            >
-                                {SORT_COLUMNS
-                                    .iter()
-                                    .map(|(column, label)| {
-                                        view! { <option value=*column>{*label}</option> }
-                                    })
-                                    .collect_view()}
-                            </Select>
-                        </DialogField>
-                    </div>
-                    <div>
-                        <DialogField label=labels::SORT_ORDER_LABEL>
-                            <Select
-                                value=Signal::derive(move || if draft.with(|query| query.descending) { "desc".to_string() } else { "asc".to_string() })
-                                aria_label=labels::SORT_ORDER_LABEL.to_string()
-                                testid="admin-login-dialog-sort-order"
-                                class="search-dialog-select".to_string()
-                                on_change=move |next: String| {
-                                    draft.update(|query| query.descending = next != "asc");
-                                }
-                            >
-                                // option 自体は固定し文言だけ追随させる。要素を作り直すと
-                                // ブラウザが先頭を選び直す一方 prop:value は当て直されず、
-                                // 表示と draft.descending が食い違う
-                                <option value="desc">
-                                    {move || order_labels(draft.with(|query| query.sort_by)).0}
-                                </option>
-                                <option value="asc">
-                                    {move || order_labels(draft.with(|query| query.sort_by)).1}
-                                </option>
-                            </Select>
-                        </DialogField>
-                    </div>
-                </div>
-            </section>
+            <SearchDialogQuerySection
+                placeholder=labels::search_placeholder(labels::ADMIN_LOGIN_SEARCH)
+                testid="admin-login-search-input"
+                value=draft_text
+                on_input=set_draft_text
+                on_enter=search_callback
+            />
+            <SearchDialogSortSection target=target order=order />
         </DialogStack>
     }
 }
@@ -679,7 +638,7 @@ use crate::session::{self, SessionStore};
 use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::dialog::{DialogField, DialogStack};
+use crate::ui::dialog::DialogStack;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowStatic;
@@ -688,9 +647,10 @@ use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionPanel, ConditionRowEnd, SearchBox,
     SearchClearButton, SearchCount, SearchTag, SearchTextInput, SortColumnButton,
 };
-use crate::ui::search_dialog::SearchDialog;
+use crate::ui::search_dialog::{
+    SearchDialog, SearchDialogQuerySection, SearchDialogSortSection, SortSelect,
+};
 use crate::ui::search_entry::{MobileSearchEntryShell, ShowMoreButton};
-use crate::ui::select::Select;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use leptos::prelude::*;
 use serde::Deserialize;

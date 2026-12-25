@@ -4,12 +4,14 @@ use super::search_row::{ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
-use crate::ui::dialog::{DialogField, DialogFieldGroup, DialogStack};
+use crate::ui::dialog::{DialogFieldGroup, DialogStack};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
-use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
+use crate::ui::search_dialog::{
+    SearchDialog, SearchDialogQuerySection, SearchDialogSelectField, SearchDialogSortSection,
+    SortSelect,
+};
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchMetaRow};
-use crate::ui::select::Select;
 use leptos::prelude::*;
 
 pub(crate) fn apply_receipt_sheet_draft(search: RwSignal<ReceiptSearch>, draft: &ReceiptSearch) {
@@ -94,52 +96,6 @@ fn DialogConditionSection(
 }
 
 #[component]
-fn DialogSortSection(
-    draft_order: RwSignal<ReceiptSortOrder>,
-    #[prop(into)] tab: Signal<ReceiptsTab>,
-) -> impl IntoView {
-    let date_label = move || receipt_date_label(tab.get());
-    view! {
-        <section aria-label=labels::SORT_BY.to_string()>
-            <p class="search-dialog-section-title">{labels::SORT_BY}</p>
-            <div class="search-dialog-sort-row">
-                <div>
-                    <DialogField label=labels::SORT_TARGET>
-                        <Select
-                            value=Signal::derive(move || "date".to_string())
-                            aria_label=labels::SORT_TARGET.to_string()
-                            testid="receipts-dialog-sort-target"
-                            class="search-dialog-select".to_string()
-                            on_change=move |_| {}
-                        >
-                            <option value="date">{date_label}</option>
-                        </Select>
-                    </DialogField>
-                </div>
-                <div>
-                    <DialogField label=labels::SORT_ORDER_LABEL>
-                        <Select
-                            value=Signal::derive(move || draft_order.get().value().to_string())
-                            aria_label=labels::SORT_ORDER_LABEL.to_string()
-                            testid="receipts-dialog-sort-order"
-                            class="search-dialog-select".to_string()
-                            on_change=move |next: String| {
-                                if let Some(order) = ReceiptSortOrder::from_value(&next) {
-                                    draft_order.set(order);
-                                }
-                            }
-                        >
-                            <option value="newest">{labels::SORT_NEWEST_FIRST}</option>
-                            <option value="oldest">{labels::SORT_OLDEST_FIRST}</option>
-                        </Select>
-                    </DialogField>
-                </div>
-            </div>
-        </section>
-    }
-}
-
-#[component]
 fn ReceiptDialogFields(
     draft: RwSignal<ReceiptSearch>,
     draft_order: RwSignal<ReceiptSortOrder>,
@@ -153,6 +109,27 @@ fn ReceiptDialogFields(
     let draft_text = move || draft.with(|s| s.selected_queries.securities.clone());
     let set_draft_text = move |value: String| draft.update(|s| s.set_securities_query(value));
     let search_callback = Callback::new(move |()| on_search());
+    let target = SortSelect {
+        testid: "receipts-dialog-sort-target",
+        value: "date".into(),
+        options: vec![(
+            "date",
+            Signal::derive(move || receipt_date_label(tab.get())),
+        )],
+        on_change: Callback::new(|_| {}),
+    };
+    let order = SortSelect {
+        testid: "receipts-dialog-sort-order",
+        value: Signal::derive(move || draft_order.get().value().to_string()),
+        options: [ReceiptSortOrder::Newest, ReceiptSortOrder::Oldest]
+            .map(|order| (order.value(), order.label().into()))
+            .into(),
+        on_change: Callback::new(move |next: String| {
+            if let Some(order) = ReceiptSortOrder::from_value(&next) {
+                draft_order.set(order);
+            }
+        }),
+    };
     view! {
         <DialogStack>
             <SearchDialogQuerySection
@@ -169,7 +146,7 @@ fn ReceiptDialogFields(
                 accounts=accounts
                 has_years=has_years
             />
-            <DialogSortSection draft_order=draft_order tab=tab />
+            <SearchDialogSortSection target=target order=order />
         </DialogStack>
     }
 }
