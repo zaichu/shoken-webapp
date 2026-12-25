@@ -103,6 +103,13 @@ pub fn next_selected(current: Option<u32>, month: u32, hover: bool) -> Option<u3
     }
 }
 
+/// 横になぞり始めたとみなす指の移動量。押したときの小さな揺れと縦のスクロールは含めない
+const SCRUB_START_PX: f64 = 8.0;
+
+fn starts_scrub(dx: f64, dy: f64) -> bool {
+    dx.abs() >= SCRUB_START_PX && dx.abs() > dy.abs()
+}
+
 /// スライダーのキー操作で月を1つ動かす。範囲外は端に寄せる
 pub fn step_month(month: u32, delta: i32, current_month: u32) -> u32 {
     let max = current_month.clamp(1, 12);
@@ -361,6 +368,8 @@ fn ChartSlider(
     children: Children,
 ) -> impl IntoView {
     let plot_ref = NodeRef::<leptos::html::Div>::new();
+    let press_start = StoredValue::new(None::<(i32, i32)>);
+    let scrubbing = StoredValue::new(false);
     let shown_month = move || selected.get().unwrap_or(current_month);
     let month_at = move |event: &web_sys::MouseEvent| {
         plot_ref.get_untracked().map(|plot| {
@@ -389,15 +398,32 @@ fn ChartSlider(
                     .unwrap_or_default()
             }
             aria-orientation="horizontal"
+            on:pointerdown=move |event| {
+                press_start.set_value(Some((event.client_x(), event.client_y())));
+                scrubbing.set_value(false);
+            }
             on:click=move |event| {
+                // なぞった直後に click が届いても、選んだ月を閉じない
+                if scrubbing.get_value() {
+                    return;
+                }
                 if let Some(month) = month_at(&event) {
                     let hover = hover_capable();
                     selected.update(|state| *state = next_selected(*state, month, hover));
                 }
             }
             on:pointermove=move |event| {
-                if !hover_capable() {
-                    return;
+                if !hover_capable() && !scrubbing.get_value() {
+                    let moved = press_start.get_value().is_some_and(|(x, y)| {
+                        starts_scrub(
+                            f64::from(event.client_x() - x),
+                            f64::from(event.client_y() - y),
+                        )
+                    });
+                    if !moved {
+                        return;
+                    }
+                    scrubbing.set_value(true);
                 }
                 if let Some(month) = month_at(&event) {
                     selected.set(Some(month));

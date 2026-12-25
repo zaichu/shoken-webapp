@@ -905,6 +905,7 @@ pub const HOME_THIS_YEAR_DIVIDEND: &str = "今年の配当金(税引後)";
 pub const HOME_RECEIPTS_VIEW_LINK: &str = "取引明細で見る";
 /// ホーム: 最近の配当カードの見出し
 pub const HOME_RECENT_DIVIDENDS: &str = "最近の配当入金";
+pub const HOME_RECENT_DIVIDENDS_NET: &str = "最近の配当入金(税引後)";
 /// ホーム: カードの右に出すすべてへのリンク名
 pub const HOME_SEE_ALL: &str = "すべて見る";
 /// ホーム: 損益ランキングの見出し

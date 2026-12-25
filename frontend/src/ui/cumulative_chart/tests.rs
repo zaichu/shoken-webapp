@@ -74,6 +74,14 @@ fn click_keeps_hovered_month_but_toggles_on_touch() {
     assert_eq!(next_selected(Some(2), 3, false), Some(3));
 }
 
+#[test]
+fn scrub_starts_only_with_a_clear_horizontal_move() {
+    assert!(starts_scrub(12.0, 3.0));
+    assert!(starts_scrub(-12.0, 3.0));
+    assert!(!starts_scrub(4.0, 0.0));
+    assert!(!starts_scrub(12.0, 30.0));
+}
+
 fn texts(yen: Option<&Yen>) -> Option<&str> {
     yen.map(|yen| yen.text.as_str())
 }

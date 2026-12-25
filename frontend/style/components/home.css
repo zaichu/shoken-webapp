@@ -50,7 +50,8 @@
   }
 
   .home-chart-plot {
-    @apply relative mt-1 h-55 max-sm:h-28;
+    /* 横の動きは月の選択に使い、縦のスクロールはブラウザに任せる */
+    @apply relative mt-1 h-55 touch-pan-y max-sm:h-28;
   }
 
   .home-chart-grid {
