@@ -1,5 +1,7 @@
 //! 資産管理の構成比一覧と並べ替えの純粋ロジック。
 
+pub mod donut;
+
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
@@ -493,6 +495,8 @@ pub struct CompositionRow {
     pub value: Option<f64>,
     pub missing: Option<UnavailableKind>,
     pub percentage: f64,
+    /// 小数1桁に丸め、全行の合計が 100% になるようにした割合
+    pub display_percentage: f64,
     pub computable: bool,
     pub color: usize,
     pub holdings: usize,
@@ -508,28 +512,37 @@ pub fn composition_rows(
     entries: &[CompositionEntry],
     percentages: &[Option<f64>],
 ) -> Vec<CompositionRow> {
+    let values: Vec<f64> = entries
+        .iter()
+        .map(|entry| entry.value.unwrap_or(0.0))
+        .collect();
+    let display_percentages = model::largest_remainder_percents(&values, 1);
     entries
         .iter()
         .zip(percentages.iter().copied())
+        .zip(display_percentages)
         .enumerate()
-        .map(|(index, (entry, percentage))| CompositionRow {
-            name: entry.name.clone(),
-            sub: entry.sub.clone(),
-            value: entry.value,
-            missing: entry.missing,
-            percentage: percentage.unwrap_or(0.0),
-            computable: percentage.is_some(),
-            color: match group {
-                CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
-                CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
-                CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
-                CompositionGroup::Product | CompositionGroup::Account => {
-                    composition_color(&entry.color_key)
-                }
+        .map(
+            |(index, ((entry, percentage), display_percentage))| CompositionRow {
+                name: entry.name.clone(),
+                sub: entry.sub.clone(),
+                value: entry.value,
+                missing: entry.missing,
+                percentage: percentage.unwrap_or(0.0),
+                display_percentage,
+                computable: percentage.is_some(),
+                color: match group {
+                    CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
+                    CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
+                    CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
+                    CompositionGroup::Product | CompositionGroup::Account => {
+                        composition_color(&entry.color_key)
+                    }
+                },
+                holdings: entry.holdings,
+                href: entry.href.clone(),
             },
-            holdings: entry.holdings,
-            href: entry.href.clone(),
-        })
+        )
         .collect()
 }
 
@@ -538,36 +551,4 @@ pub fn composition_rows(
 pub fn composition_legend_split(total_rows: usize) -> (usize, usize) {
     let visible = total_rows.min(COMPOSITION_LEGEND_MAX);
     (visible, total_rows.saturating_sub(visible))
-}
-
-/// ドーナツの外形。正方形で凡例と横に並べる
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DonutGeometry {
-    pub width: f64,
-    pub height: f64,
-    pub center_x: f64,
-    pub center_y: f64,
-    pub radius: f64,
-    pub stroke: f64,
-}
-
-impl DonutGeometry {
-    pub const SQUARE: Self = Self {
-        width: 220.0,
-        height: 220.0,
-        center_x: 110.0,
-        center_y: 110.0,
-        radius: 70.0,
-        stroke: 30.0,
-    };
-
-    /// 切れの外縁の半径
-    pub fn outer(&self) -> f64 {
-        self.radius + self.stroke / 2.0
-    }
-
-    /// 切れの内縁の半径
-    pub fn inner(&self) -> f64 {
-        self.radius - self.stroke / 2.0
-    }
 }
