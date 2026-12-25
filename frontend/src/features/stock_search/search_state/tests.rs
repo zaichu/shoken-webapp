@@ -1,7 +1,6 @@
 use super::super::SearchRequest;
 use super::*;
-use crate::api::dto::Stock;
-use crate::api::dto::StockCandidates;
+use crate::features::asset_balance;
 
 fn stock(code: &str) -> Stock {
     Stock {
@@ -26,156 +25,124 @@ fn candidates(codes: &[&str]) -> StockCandidates {
     }
 }
 
-fn base_input() -> SearchBodyInput {
-    SearchBodyInput {
-        has_candidates: false,
-        candidates_empty: false,
-        is_single_candidate_jump: false,
-        has_search_error: false,
-        has_balance_error: false,
-        has_stock_data: false,
-        is_not_found: false,
-        is_loading: false,
-        has_held_views: false,
+/// すべてが同時に届いた状態。ここから1つずつ外して、優先順を確かめる
+fn everything(codes: &[&str]) -> SearchResults {
+    SearchResults {
+        candidates: Some(candidates(codes)),
+        opens_single_candidate: true,
+        search_error: Some("検索の失敗".to_string()),
+        balance_error: Some("保有の失敗".to_string()),
+        stock: Some(stock("9905")),
+        not_found: true,
+        loading: true,
+        held: vec![holding()],
     }
 }
 
-#[test]
-fn body_kind_prefers_single_candidate_jump() {
-    let kind = resolve_search_body_kind(SearchBodyInput {
-        has_candidates: true,
-        candidates_empty: false,
-        is_single_candidate_jump: true,
-        has_search_error: true,
-        has_balance_error: true,
-        has_stock_data: true,
-        is_not_found: true,
-        is_loading: true,
-        has_held_views: true,
-    });
-    assert_eq!(kind, SearchBodyKind::SingleCandidateJump);
+fn holding() -> HoldingView {
+    asset_balance::all_portfolio_views(&[serde_json::from_value(serde_json::json!({
+        "id": "00000000-0000-0000-0000-000000000001",
+        "user_id": "00000000-0000-0000-0000-000000000002",
+        "security_code": "9905",
+        "security_name": "架空銘柄",
+        "account": "特定",
+        "shares": "1",
+        "average_purchase_price": "1",
+        "total_purchase_amount": "1",
+        "current_price": "1",
+        "daily_change": "0",
+        "created_at": "2026-01-01T00:00:00Z"
+    }))
+    .expect("asset balance")])
+    .remove(0)
 }
 
 #[test]
-fn body_kind_shows_candidates_when_not_jump_and_not_empty() {
-    let kind = resolve_search_body_kind(SearchBodyInput {
-        has_candidates: true,
-        candidates_empty: false,
-        is_single_candidate_jump: false,
-        has_search_error: false,
-        has_balance_error: false,
-        has_stock_data: false,
-        is_not_found: false,
-        is_loading: false,
-        has_held_views: false,
-    });
-    assert_eq!(kind, SearchBodyKind::Candidates);
+fn body_waits_while_opening_the_single_candidate() {
+    let body = everything(&["9905"]).into_body();
+    assert!(matches!(body, SearchBody::Loading));
 }
 
 #[test]
-fn body_kind_empty_candidates_becomes_not_found_when_balance_ok() {
-    let kind = resolve_search_body_kind(SearchBodyInput {
-        has_candidates: true,
-        candidates_empty: true,
-        is_single_candidate_jump: false,
-        has_search_error: false,
-        has_balance_error: false,
-        has_stock_data: false,
-        is_not_found: false,
-        is_loading: false,
-        has_held_views: true,
-    });
-    assert_eq!(kind, SearchBodyKind::NotFound);
+fn body_shows_candidates_together_with_the_balance_error() {
+    let results = SearchResults {
+        opens_single_candidate: false,
+        ..everything(&["9905", "9906"])
+    };
+    let SearchBody::Candidates {
+        candidates,
+        balance_error,
+    } = results.into_body()
+    else {
+        panic!("候補を出す");
+    };
+    assert_eq!(candidates.items.len(), 2);
+    assert_eq!(balance_error.as_deref(), Some("保有の失敗"));
 }
 
 #[test]
-fn body_kind_empty_candidates_falls_through_to_balance_error() {
-    let kind = resolve_search_body_kind(SearchBodyInput {
-        has_candidates: true,
-        candidates_empty: true,
-        is_single_candidate_jump: false,
-        has_search_error: false,
-        has_balance_error: true,
-        has_stock_data: false,
-        is_not_found: false,
-        is_loading: false,
-        has_held_views: false,
-    });
-    assert_eq!(kind, SearchBodyKind::BalanceFailed);
+fn body_without_candidates_is_not_found_unless_the_balance_failed() {
+    let results = SearchResults {
+        opens_single_candidate: false,
+        search_error: None,
+        ..everything(&[])
+    };
+    assert!(matches!(
+        results.clone().into_body(),
+        SearchBody::BalanceFailed { stock: Some(_), .. }
+    ));
+    let results = SearchResults {
+        balance_error: None,
+        ..results
+    };
+    assert!(matches!(results.into_body(), SearchBody::NotFound));
 }
 
 #[test]
-fn body_kind_orders_search_error_balance_found_not_found_initial_loading() {
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_search_error: true,
-            has_balance_error: true,
-            has_stock_data: true,
-            is_not_found: true,
-            is_loading: true,
-            ..base_input()
-        }),
-        SearchBodyKind::SearchFailed
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_search_error: true,
-            ..base_input()
-        }),
-        SearchBodyKind::SearchFailed
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_balance_error: true,
-            has_stock_data: true,
-            is_not_found: false,
-            ..base_input()
-        }),
-        SearchBodyKind::BalanceFailed
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_balance_error: true,
-            is_not_found: true,
-            ..base_input()
-        }),
-        SearchBodyKind::BalanceFailed
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_stock_data: true,
-            is_not_found: true,
-            is_loading: true,
-            ..base_input()
-        }),
-        SearchBodyKind::Found
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            is_not_found: true,
-            is_loading: true,
-            ..base_input()
-        }),
-        SearchBodyKind::NotFound
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            has_held_views: true,
-            ..base_input()
-        }),
-        SearchBodyKind::InitialWithHoldings
-    );
-    assert_eq!(
-        resolve_search_body_kind(base_input()),
-        SearchBodyKind::InitialEmpty
-    );
-    assert_eq!(
-        resolve_search_body_kind(SearchBodyInput {
-            is_loading: true,
-            ..base_input()
-        }),
-        SearchBodyKind::Loading
-    );
+fn body_prefers_errors_then_the_stock_then_the_held_list() {
+    let results = SearchResults {
+        candidates: None,
+        ..everything(&[])
+    };
+    assert!(matches!(
+        results.clone().into_body(),
+        SearchBody::SearchFailed(message) if message == "検索の失敗"
+    ));
+    let results = SearchResults {
+        search_error: None,
+        ..results
+    };
+    assert!(matches!(
+        results.clone().into_body(),
+        SearchBody::BalanceFailed { message, .. } if message == "保有の失敗"
+    ));
+    let results = SearchResults {
+        balance_error: None,
+        ..results
+    };
+    assert!(matches!(results.clone().into_body(), SearchBody::Found(_)));
+    let results = SearchResults {
+        stock: None,
+        ..results
+    };
+    assert!(matches!(results.clone().into_body(), SearchBody::NotFound));
+    let results = SearchResults {
+        not_found: false,
+        ..results
+    };
+    assert!(matches!(results.clone().into_body(), SearchBody::Loading));
+    let results = SearchResults {
+        loading: false,
+        ..results
+    };
+    assert!(matches!(
+        results.into_body(),
+        SearchBody::HeldList(held) if held.len() == 1
+    ));
+    assert!(matches!(
+        SearchResults::default().into_body(),
+        SearchBody::Empty
+    ));
 }
 
 #[test]

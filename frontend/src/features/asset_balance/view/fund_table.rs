@@ -294,7 +294,7 @@ mod tests {
     fn fund_dialog_preserves_order() {
         let (left, right) =
             asset_columns::fund_detail_cells(&sample_fund(), &DividendMaps::default());
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
+        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
             [
@@ -304,7 +304,7 @@ mod tests {
                 labels::DISTRIBUTION_COURSE
             ]
         );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
+        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
         assert_eq!(
             right_labels,
             [
@@ -326,8 +326,8 @@ mod tests {
         assert!(
             right[2]
                 .sub
-                .as_deref()
-                .is_some_and(|sub| sub.contains("10,000"))
+                .as_ref()
+                .is_some_and(|sub| sub.amount.0.contains("10,000"))
         );
     }
 

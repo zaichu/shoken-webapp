@@ -145,7 +145,7 @@ mod tests {
     fn holding_dialog_preserves_order() {
         let (left, right) =
             asset_columns::holding_detail_cells(&row(sample_view(), &DividendMaps::default()));
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
+        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
             [
@@ -155,7 +155,7 @@ mod tests {
                 labels::PER_SHARE_DIVIDEND
             ]
         );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
+        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
         assert_eq!(
             right_labels,
             [
@@ -189,12 +189,18 @@ mod tests {
         let (left, right) =
             asset_columns::holding_detail_cells(&row(view.clone(), &DividendMaps::default()));
         assert_eq!(left[0].value, "¥2,345.6");
-        assert_eq!(left[0].sub.as_deref(), Some("¥0"));
+        assert_eq!(
+            left[0].sub.as_ref().map(|sub| sub.amount.0.as_str()),
+            Some("¥0")
+        );
         assert_eq!(left[1].value, "¥2,500");
         assert_eq!(right[0].value, labels::stock_shares_label("1.5"));
         assert_eq!(right[1].value, "¥3,750");
         assert_eq!(right[2].value, "¥3,518");
-        assert_eq!(right[2].sub.as_deref(), Some("-¥232"));
+        assert_eq!(
+            right[2].sub.as_ref().map(|sub| sub.amount.0.as_str()),
+            Some("-¥232")
+        );
 
         view.current_price = dec!(0.00);
         let (_, right) =
@@ -226,17 +232,20 @@ mod tests {
         let price = &left[0];
         assert_eq!(price.kind, AmountKind::Plain);
         assert!(!price.bold);
-        assert_eq!(price.sub.as_deref(), Some("-¥30"));
-        assert_eq!(price.tone, SummaryTone::Loss);
+        assert_eq!(
+            price.sub.as_ref().map(|sub| sub.amount.0.as_str()),
+            Some("-¥30")
+        );
+        assert_eq!(price.tone, SummaryTone::Neutral);
+        assert_eq!(
+            price.sub.as_ref().map(|sub| sub.amount.1),
+            Some(SummaryTone::Loss)
+        );
         let market = &right[2];
         assert_eq!(market.kind, AmountKind::Plain);
         assert!(market.bold);
-        assert!(
-            market
-                .sub
-                .as_deref()
-                .is_some_and(|sub| sub.contains("-¥50,000"))
-        );
-        assert_eq!(market.tone, SummaryTone::Loss);
+        assert!(market.sub.as_ref().is_some_and(
+            |sub| sub.amount.0.contains("-¥50,000") && sub.amount.1 == SummaryTone::Loss
+        ));
     }
 }

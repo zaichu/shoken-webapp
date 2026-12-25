@@ -1079,8 +1079,8 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
             rows[0].summary_amounts(),
         );
         let (left, right) = receipt_detail_cells(tab, &card);
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
+        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
+        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
         match tab {
             ReceiptsTab::Dividend => {
                 assert_eq!(
@@ -2015,14 +2015,11 @@ fn receipt_detail_cells_dividend() {
         left,
         vec![
             crate::ui::detail_dialog::DetailCell::plain(
-                labels::PAYMENT_DATE.to_string(),
+                labels::PAYMENT_DATE,
                 crate::ui::format::format_iso_date("2024-06-21"),
             ),
-            crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY.to_string(), qty),
-            crate::ui::detail_dialog::DetailCell::plain(
-                labels::PER_SHARE_DIVIDEND.to_string(),
-                per_share,
-            ),
+            crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY, qty),
+            crate::ui::detail_dialog::DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share,),
         ]
     );
     assert_eq!(right.len(), 3);
@@ -2054,15 +2051,15 @@ fn receipt_detail_cells_domestic_stock() {
     assert_eq!(left[0].label, labels::TRADE_DATE);
     assert_eq!(
         left[1],
-        crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY.to_string(), qty)
+        crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY, qty)
     );
     assert_eq!(
         left[2],
-        crate::ui::detail_dialog::DetailCell::plain(labels::SELLING_AMOUNT.to_string(), amount)
+        crate::ui::detail_dialog::DetailCell::plain(labels::SELLING_AMOUNT, amount)
     );
     assert_eq!(
         left[3],
-        crate::ui::detail_dialog::DetailCell::plain(labels::ACQUISITION_PRICE.to_string(), cost)
+        crate::ui::detail_dialog::DetailCell::plain(labels::ACQUISITION_PRICE, cost)
     );
 
     assert_eq!(right[0].label, labels::BEFORE_TAX);
