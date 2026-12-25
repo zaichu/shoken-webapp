@@ -98,6 +98,12 @@ test('キーボード操作でメニュー項目を移動できる', async ({ pa
   await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: '設定' })).toBeFocused();
 
+  // 名前の部分を押してフォーカスが外れても、直前の項目から続ける
+  await page.keyboard.press('ArrowDown');
+  await menu.getByText('test@example.com').click();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitem', { name: 'データをエクスポート' })).toBeFocused();
+
   // Escape で閉じてトリガーにフォーカスが戻る
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
