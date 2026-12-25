@@ -144,10 +144,7 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
     let row_name = texts.name.clone();
     let account = texts.account.clone();
     let account_for_meta = texts.account.clone();
-    // 行だけでは税区分が分からないため受取額に添える(ダイアログは項目名で分かる)。
-    // 接尾辞は Amount の外に出す(金額の文字列に混ぜると正負の色が出ないため)
     let net_for_row = texts.net_signed.clone();
-    let net_tax_suffix = format!("({})", labels::AFTER_TAX);
     let net_tone = texts.net_tone;
     let code_for_meta = code.clone();
     let date_for_meta = date.clone();
@@ -179,7 +176,7 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
                         kind=AmountKind::Delta
                         text=net_for_row.clone()
                         tone=net_tone
-                    /><span class="text-cell text-text-muted">{net_tax_suffix.clone()}</span>
+                    />
                 }
                 meta=move || view! {
                     {date_for_meta.clone()}
@@ -214,7 +211,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
     view! {
         <HomeListCard testid="home-recent-card">
             <HomeCardHead
-                title=labels::HOME_RECENT_DIVIDENDS
+                title=labels::HOME_RECENT_DIVIDENDS_NET
                 href="/receipts?tab=dividend"
                 link_label=labels::HOME_SEE_ALL
                 on_open=receipts::reset_search()

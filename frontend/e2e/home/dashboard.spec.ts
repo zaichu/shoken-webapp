@@ -578,6 +578,63 @@ test.describe('タッチ操作', () => {
   });
 });
 
+test.describe('グラフを指でなぞる', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('横になぞると指の位置の月へ切り替わり、離しても残る。縦に払うと切り替わらずスクロールする', async ({ page }) => {
+    await mockDecember(page);
+    await setupHomeMocks(page);
+    await page.goto('/');
+
+    const plot = page.getByTestId('home-dividend-card').locator('.home-chart-plot');
+    await expect(plot).toHaveAttribute('aria-valuenow', '12');
+    const selected = page.getByTestId('home-dividend-card').locator('.home-cum-col[data-selected="true"]');
+    const box = (await plot.boundingBox())!;
+    const at = (month: number, dy = 0) => ({
+      x: box.x + (box.width * (month - 0.5)) / 12,
+      y: box.y + box.height / 2 + dy,
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', point?: { x: number; y: number }) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] });
+
+    await touch('touchStart', at(10));
+    for (const month of [9, 8, 7, 6, 5, 4]) {
+      await touch('touchMove', at(month));
+    }
+    await expect(plot).toHaveAttribute('aria-valuenow', '4');
+    await touch('touchMove', at(5));
+    await expect(plot).toHaveAttribute('aria-valuenow', '5');
+    await touch('touchEnd');
+    await expect(selected).toHaveCount(1);
+    await expect(plot).toHaveAttribute('aria-valuenow', '5');
+
+    const head = (await page.getByTestId('home-dividend-card').locator('h2').boundingBox())!;
+    await page.touchscreen.tap(head.x + 5, head.y + 5);
+    await expect(selected).toHaveCount(0);
+
+    // スクロールすると選択は解除されるため、途中で一度でも選ばれたかを記録する
+    await plot.evaluate((element) => {
+      element.dataset.selectedCount = '0';
+      new MutationObserver((records) => {
+        const count = records.filter(
+          (record) => (record.target as HTMLElement).dataset.selected === 'true',
+        ).length;
+        element.dataset.selectedCount = String(Number(element.dataset.selectedCount) + count);
+      }).observe(element, { attributes: true, attributeFilter: ['data-selected'], subtree: true });
+    });
+    await touch('touchStart', at(8));
+    for (const dy of [-20, -60, -100, -140]) {
+      await touch('touchMove', at(8, dy));
+    }
+    await touch('touchEnd');
+    await expect
+      .poll(() => page.locator('#main-content').evaluate((main) => main.scrollTop))
+      .toBeGreaterThan(0);
+    await expect(plot).toHaveAttribute('data-selected-count', '0');
+  });
+});
+
 test.describe('タッチ操作 360', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
 
