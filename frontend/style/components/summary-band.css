@@ -81,7 +81,7 @@
     }
 
     .summary-band .summary-item {
-      @apply row-span-2 grid whitespace-nowrap border-l border-border;
+      @apply row-span-2 grid min-w-min whitespace-nowrap border-l border-border;
       grid-template-rows: subgrid;
       padding-inline: var(--space-summary);
     }

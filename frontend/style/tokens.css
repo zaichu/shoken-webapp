@@ -163,9 +163,11 @@
   --text-page-title: 1.375rem;
 
   /* 集計帯の金額の段。主は1つだけ、従はすべて同じ大きさにする。
-     PC は主 32px・従 24px、スマホは主 30px・従 16px */
+     PC は主 32px・従 24px、狭い PC は主 28px・従 20px、スマホは 16px */
   --text-summary-primary: 2rem;
   --text-summary-secondary: 1.5rem;
+  --text-summary-primary-narrow: 1.75rem;
+  --text-summary-secondary-narrow: 1.25rem;
   --text-summary-primary-compact: 1rem;
   --text-summary-secondary-compact: 1rem;
 
