@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::features::asset_balance::{SortKey, SortOrder};
+use crate::features::asset_balance::{SortKey, SortOrder, SortTarget};
 use crate::features::receipts::ReceiptsTab;
 use crate::ui::labels;
 use leptos::ev;
@@ -93,11 +93,7 @@ impl AssetSort {
     ];
 
     pub(crate) fn label(self) -> String {
-        let order = match self.order {
-            SortOrder::Desc => labels::SORT_HIGH_TO_LOW,
-            SortOrder::Asc => labels::SORT_LOW_TO_HIGH,
-        };
-        format!("{}({})", self.key.label(), order)
+        format!("{}({})", self.key.label(), self.order.label())
     }
 
     pub(crate) fn value(self) -> String {

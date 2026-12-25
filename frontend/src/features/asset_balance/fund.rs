@@ -3,7 +3,7 @@
 
 use super::model;
 use super::portfolio;
-use super::portfolio::SortOrder;
+use super::portfolio::{SortOrder, SortTarget};
 use crate::api::dto::{FundBalance, FundPriceSource};
 use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
@@ -280,8 +280,10 @@ impl FundSortKey {
 
     /// 「すべて」タブでは両種別に共通する指標だけを出す
     pub(crate) const MERGED: [Self; 2] = [Self::MarketValue, Self::ProfitLoss];
+}
 
-    pub(crate) const fn label(self) -> &'static str {
+impl SortTarget for FundSortKey {
+    fn label(self) -> &'static str {
         match self {
             Self::MarketValue => labels::MARKET_VALUE,
             Self::ProfitLoss => labels::VALUATION_PROFIT_LOSS,
@@ -290,22 +292,12 @@ impl FundSortKey {
         }
     }
 
-    pub(crate) const fn value(self) -> &'static str {
+    fn value(self) -> &'static str {
         match self {
             Self::MarketValue => "market_value",
             Self::ProfitLoss => "profit_loss",
             Self::Shares => "shares",
             Self::BasePrice => "base_price",
-        }
-    }
-
-    pub(crate) fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "market_value" => Some(Self::MarketValue),
-            "profit_loss" => Some(Self::ProfitLoss),
-            "shares" => Some(Self::Shares),
-            "base_price" => Some(Self::BasePrice),
-            _ => None,
         }
     }
 }

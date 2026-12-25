@@ -1,5 +1,5 @@
 use super::fund_table::{FundHoldingsList, FundHoldingsTable};
-use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
 use crate::features::asset_balance;
@@ -113,12 +113,7 @@ pub(super) fn FundContent(
                 conditions=&[ConditionKind::Account, ConditionKind::Course]
                 account_options=account_options
                 course_options=course_options
-                sort_options=&FundSortKey::ALL
-                key_label=FundSortKey::label
-                key_value=FundSortKey::value
-                key_from_value=FundSortKey::from_value
-                sort_key=sort_key
-                sort_order=sort_order
+                sort=ListSort { options: &FundSortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
     }

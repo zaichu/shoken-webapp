@@ -10,6 +10,7 @@ use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, ValuationTotals};
+use crate::features::asset_balance::portfolio::SortTarget;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store::{self, *};

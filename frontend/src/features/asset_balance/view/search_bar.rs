@@ -2,21 +2,23 @@
 //! 部品は ui::search_controls を共有する
 
 use crate::features::asset_balance::fund::AssetSearch;
-use crate::features::asset_balance::portfolio::SortOrder;
+use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
 use crate::support::list_search::SearchOption;
 use crate::ui::asset_balance::AssetSearchLinks;
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::dialog::{DialogField, DialogStack};
+use crate::ui::dialog::DialogStack;
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, SearchBox,
     SearchCount, SearchTag, SearchTextInput,
 };
-use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection, SearchDialogSelectField};
+use crate::ui::search_dialog::{
+    SearchDialog, SearchDialogQuerySection, SearchDialogSelectField, SearchDialogSortSection,
+    SortSelect,
+};
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
-use crate::ui::select::Select;
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,50 @@ impl ConditionKind {
             Self::Course => "asset-condition-course",
         }
     }
+
+    const fn dialog_testid(self) -> &'static str {
+        match self {
+            Self::Account => "asset-dialog-account",
+            Self::Course => "asset-dialog-course",
+        }
+    }
+
+    const fn selected(self, search: &AssetSearch) -> &Vec<String> {
+        match self {
+            Self::Account => &search.accounts,
+            Self::Course => &search.courses,
+        }
+    }
+
+    const fn selected_mut(self, search: &mut AssetSearch) -> &mut Vec<String> {
+        match self {
+            Self::Account => &mut search.accounts,
+            Self::Course => &mut search.courses,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Conditions {
+    kinds: &'static [ConditionKind],
+    accounts: Memo<Vec<SearchOption>>,
+    courses: Memo<Vec<SearchOption>>,
+}
+
+impl Conditions {
+    const fn options(self, kind: ConditionKind) -> Memo<Vec<SearchOption>> {
+        match kind {
+            ConditionKind::Account => self.accounts,
+            ConditionKind::Course => self.courses,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct ListSort<K: SortTarget> {
+    pub options: &'static [K],
+    pub key: RwSignal<K>,
+    pub order: RwSignal<SortOrder>,
 }
 
 /// 小窓の開閉状態と、閉じた後にフォーカスを戻すトリガーのボタン
@@ -95,18 +141,10 @@ fn AssetConditionPopover(
     options: Memo<Vec<SearchOption>>,
     on_close: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let selected = Memo::new(move |_| {
-        search.with(|s| match kind {
-            ConditionKind::Account => s.accounts.clone(),
-            ConditionKind::Course => s.courses.clone(),
-        })
-    });
+    let selected = Memo::new(move |_| search.with(|s| kind.selected(s).clone()));
     let toggle = move |value: String| {
         search.update(|s| {
-            let list = match kind {
-                ConditionKind::Account => &mut s.accounts,
-                ConditionKind::Course => &mut s.courses,
-            };
+            let list = kind.selected_mut(s);
             if let Some(index) = list.iter().position(|item| *item == value) {
                 list.remove(index);
             } else {
@@ -175,42 +213,26 @@ fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
 
 /// PC とスマホの検索欄。3つのタブで使う
 #[component]
-pub(super) fn AssetSearchControls<K: Copy + PartialEq + Send + Sync + 'static>(
+pub(super) fn AssetSearchControls<K: SortTarget>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: &'static [ConditionKind],
     account_options: Memo<Vec<String>>,
     course_options: Memo<Vec<String>>,
-    sort_options: &'static [K],
-    key_label: fn(K) -> &'static str,
-    key_value: fn(K) -> &'static str,
-    key_from_value: fn(&str) -> Option<K>,
-    sort_key: RwSignal<K>,
-    sort_order: RwSignal<SortOrder>,
+    sort: ListSort<K>,
 ) -> impl IntoView {
-    let placeholder = labels::search_placeholder(labels::ASSET_SEARCH_TARGET);
+    let conditions = Conditions {
+        kinds: conditions,
+        accounts: search_options(account_options, badge::account_display_name),
+        courses: search_options(course_options, |value| value),
+    };
     view! {
-        <AssetSearchBar
-            search=search
-            search_count=search_count
-            placeholder=placeholder.clone()
-            conditions=conditions
-            account_options=account_options
-            course_options=course_options
-        />
+        <AssetSearchBar search=search search_count=search_count conditions=conditions />
         <AssetMobileSearchEntry
             search=search
             search_count=search_count
-            placeholder=placeholder
             conditions=conditions
-            account_options=account_options
-            course_options=course_options
-            sort_options=sort_options
-            key_label=key_label
-            key_value=key_value
-            key_from_value=key_from_value
-            sort_key=sort_key
-            sort_order=sort_order
+            sort=sort
         />
     }
 }
@@ -221,19 +243,13 @@ pub(super) fn AssetSearchControls<K: Copy + PartialEq + Send + Sync + 'static>(
 fn AssetSearchBar(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
-    #[prop(into)] placeholder: String,
-    conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<String>>,
-    course_options: Memo<Vec<String>>,
+    conditions: Conditions,
 ) -> impl IntoView {
     let controls = ConditionControls::new();
     let has_anything = Signal::derive(move || search.with(|s| !s.is_empty()));
     let on_clear_all = move || search.update(|s| *s = AssetSearch::default());
     let input_value = move || search.with(|s| s.text.clone());
     let on_input = move |value: String| search.update(|s| s.text = value);
-    let account_options = search_options(account_options, badge::account_display_name);
-    let course_options = search_options(course_options, |value| value);
-    let placeholder_pc = placeholder;
 
     let condition_button = move |kind: ConditionKind, node_ref: NodeRef<leptos::html::Button>| {
         view! {
@@ -253,15 +269,15 @@ fn AssetSearchBar(
             <SearchBox class="hidden lg:flex">
                 <ConditionTags search=search />
                 <SearchTextInput
-                    placeholder=placeholder_pc
+                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
                     testid="asset-search-input-pc"
                     value=input_value
                     on_input=on_input
                 />
             </SearchBox>
             <div class="hidden lg:block">
-                <AddConditionRow show_label=!conditions.is_empty()>
-                    {conditions.iter().map(|kind| {
+                <AddConditionRow show_label=!conditions.kinds.is_empty()>
+                    {conditions.kinds.iter().map(|kind| {
                         let node_ref = match kind {
                             ConditionKind::Account => controls.account_ref,
                             ConditionKind::Course => controls.course_ref,
@@ -270,15 +286,11 @@ fn AssetSearchBar(
                     }).collect_view()}
                     {move || {
                         controls.open.get().map(|kind| {
-                            let options = match kind {
-                                ConditionKind::Account => account_options,
-                                ConditionKind::Course => course_options,
-                            };
                             view! {
                                 <AssetConditionPopover
                                     kind=kind
                                     search=search
-                                    options=options
+                                    options=conditions.options(kind)
                                     on_close=move || controls.finish(kind)
                                 />
                             }
@@ -327,36 +339,21 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
 
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
 #[component]
-fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
+fn AssetMobileSearchEntry<K: SortTarget>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
-    #[prop(into)] placeholder: String,
-    conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<String>>,
-    course_options: Memo<Vec<String>>,
-    sort_options: &'static [K],
-    key_label: fn(K) -> &'static str,
-    key_value: fn(K) -> &'static str,
-    key_from_value: fn(&str) -> Option<K>,
-    sort_key: RwSignal<K>,
-    sort_order: RwSignal<SortOrder>,
+    conditions: Conditions,
+    sort: ListSort<K>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
-    let sort_summary = move || {
-        let order = match sort_order.get() {
-            SortOrder::Desc => labels::SORT_HIGH_TO_LOW,
-            SortOrder::Asc => labels::SORT_LOW_TO_HIGH,
-        };
-        labels::sort_summary(key_label(sort_key.get()), order)
-    };
-    let sort_summary = Signal::derive(sort_summary);
-    let account_search_options = search_options(account_options, badge::account_display_name);
-    let course_search_options = search_options(course_options, |value| value);
+    let sort_summary = Signal::derive(move || {
+        labels::sort_summary(sort.key.get().label(), sort.order.get().label())
+    });
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
             search_label=labels::ASSET_SEARCH_REGION.to_string()
-            placeholder=placeholder.clone()
+            placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"
@@ -385,23 +382,14 @@ fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {
-            let sheet_placeholder = placeholder.clone();
             open.get()
                 .then(|| {
                     view! {
                         <AssetSearchDialog
                             search=search
                             open=open
-                            placeholder=sheet_placeholder
                             conditions=conditions
-                            account_options=account_search_options
-                            course_options=course_search_options
-                            sort_options=sort_options
-                            key_label=key_label
-                            key_value=key_value
-                            key_from_value=key_from_value
-                            sort_key=sort_key
-                            sort_order=sort_order
+                            sort=sort
                         />
                     }
                 })
@@ -409,179 +397,102 @@ fn AssetMobileSearchEntry<K: Copy + PartialEq + Send + Sync + 'static>(
     }
 }
 
-/// スマホの検索・並べ替えのダイアログ。開くたびに今の条件から下書きを作り直す
+/// スマホの検索・並べ替えのダイアログ。開くたびに今の条件から下書きを作り直し、
+/// 下書きの上で編集して検索で反映する
 #[component]
-fn AssetSearchDialog<K: Copy + PartialEq + Send + Sync + 'static>(
+fn AssetSearchDialog<K: SortTarget>(
     search: RwSignal<AssetSearch>,
     open: RwSignal<bool>,
-    placeholder: String,
-    conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<SearchOption>>,
-    course_options: Memo<Vec<SearchOption>>,
-    sort_options: &'static [K],
-    key_label: fn(K) -> &'static str,
-    key_value: fn(K) -> &'static str,
-    key_from_value: fn(&str) -> Option<K>,
-    sort_key: RwSignal<K>,
-    sort_order: RwSignal<SortOrder>,
+    conditions: Conditions,
+    sort: ListSort<K>,
 ) -> impl IntoView {
     let draft = RwSignal::new(search.get_untracked());
-    let draft_key = RwSignal::new(sort_key.get_untracked());
-    let draft_order = RwSignal::new(sort_order.get_untracked());
+    let draft_sort = ListSort {
+        options: sort.options,
+        key: RwSignal::new(sort.key.get_untracked()),
+        order: RwSignal::new(sort.order.get_untracked()),
+    };
     let do_search = move || {
         apply_asset_sheet_draft(search, &draft.get_untracked());
-        sort_key.set(draft_key.get_untracked());
-        sort_order.set(draft_order.get_untracked());
+        sort.key.set(draft_sort.key.get_untracked());
+        sort.order.set(draft_sort.order.get_untracked());
         open.set(false);
     };
-    let do_clear = move || clear_asset_dialog_draft(draft);
     view! {
         <SearchDialog
             title=labels::SEARCH_AND_SORT.to_string()
             on_close=move || open.set(false)
             on_search=do_search
-            on_clear=do_clear
+            on_clear=move || clear_asset_dialog_draft(draft)
             testid="asset-search-sheet"
         >
-            <AssetDialogFields
-                draft=draft
-                draft_key=draft_key
-                draft_order=draft_order
-                sort_options=sort_options
-                key_label=key_label
-                key_value=key_value
-                key_from_value=key_from_value
-                conditions=conditions
-                account_options=account_options
-                course_options=course_options
-                placeholder=placeholder.clone()
-                on_search=do_search
-            />
+            <DialogStack>
+                <SearchDialogQuerySection
+                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
+                    testid="asset-search-input"
+                    value=move || draft.with(|s| s.text.clone())
+                    on_input=move |value| draft.update(|s| s.text = value)
+                    on_enter=Callback::new(move |()| do_search())
+                />
+                <DialogConditionSection draft=draft conditions=conditions />
+                <DialogSortSection sort=draft_sort />
+            </DialogStack>
         </SearchDialog>
     }
 }
 
-/// ダイアログの中身。開くたびに作り直され、下書きの上で編集して検索で反映する
 #[component]
-fn AssetDialogFields<K: Copy + PartialEq + Send + Sync + 'static>(
-    draft: RwSignal<AssetSearch>,
-    draft_key: RwSignal<K>,
-    draft_order: RwSignal<SortOrder>,
-    sort_options: &'static [K],
-    key_label: fn(K) -> &'static str,
-    key_value: fn(K) -> &'static str,
-    key_from_value: fn(&str) -> Option<K>,
-    conditions: &'static [ConditionKind],
-    account_options: Memo<Vec<SearchOption>>,
-    course_options: Memo<Vec<SearchOption>>,
-    #[prop(into)] placeholder: String,
-    on_search: impl Fn() + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    let draft_text = move || draft.with(|s| s.text.clone());
-    let set_draft_text = move |value: String| draft.update(|s| s.text = value);
-    let search_callback = Callback::new(move |()| on_search());
-    view! {
-        <DialogStack>
-            <SearchDialogQuerySection
-                placeholder=placeholder.clone()
-                testid="asset-search-input"
-                value=draft_text
-                on_input=set_draft_text
-                on_enter=search_callback
+fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) -> impl IntoView {
+    let field = move |kind: ConditionKind| {
+        view! {
+            <SearchDialogSelectField
+                label=kind.label()
+                testid=kind.dialog_testid()
+                value=Memo::new(move |_| draft.with(|s| dialog_single_value(kind.selected(s))))
+                options=conditions.options(kind)
+                on_select=move |next| {
+                    draft.update(|s| set_dialog_single(kind.selected_mut(s), next));
+                }
             />
-            {(!conditions.is_empty())
-                .then(|| {
-                    view! {
-                        <section aria-label=labels::CONDITION>
-                            <p class="search-dialog-section-title">{labels::CONDITION}</p>
-                            {conditions
-                                .iter()
-                                .map(|kind| {
-                                    let kind = *kind;
-                                    let options = match kind {
-                                        ConditionKind::Account => account_options,
-                                        ConditionKind::Course => course_options,
-                                    };
-                                    let value = Memo::new(move |_| {
-                                        draft.with(|s| match kind {
-                                            ConditionKind::Account => dialog_single_value(&s.accounts),
-                                            ConditionKind::Course => dialog_single_value(&s.courses),
-                                        })
-                                    });
-                                    let testid = match kind {
-                                        ConditionKind::Account => "asset-dialog-account",
-                                        ConditionKind::Course => "asset-dialog-course",
-                                    };
-                                    view! {
-                                        <SearchDialogSelectField
-                                            label=kind.label()
-                                            testid=testid
-                                            value=value
-                                            options=options
-                                            on_select=move |next: String| {
-                                                draft.update(|s| match kind {
-                                                    ConditionKind::Account => {
-                                                        set_dialog_single(&mut s.accounts, next);
-                                                    }
-                                                    ConditionKind::Course => {
-                                                        set_dialog_single(&mut s.courses, next);
-                                                    }
-                                                });
-                                            }
-                                        />
-                                    }
-                                })
-                                .collect_view()}
-                        </section>
-                    }
-                })}
-            <section aria-label=labels::SORT_BY.to_string()>
-                <p class="search-dialog-section-title">{labels::SORT_BY}</p>
-                <div class="search-dialog-sort-row">
-                    <div>
-                        <DialogField label=labels::SORT_TARGET>
-                            <Select
-                                value=Signal::derive(move || key_value(draft_key.get()).to_string())
-                                aria_label=labels::SORT_TARGET.to_string()
-                                testid="asset-dialog-sort-target"
-                                class="search-dialog-select".to_string()
-                                on_change=move |next: String| {
-                                    if let Some(key) = key_from_value(&next) {
-                                        draft_key.set(key);
-                                    }
-                                }
-                            >
-                                {sort_options
-                                    .iter()
-                                    .map(|key| {
-                                        let value = key_value(*key).to_string();
-                                        let label = key_label(*key);
-                                        view! { <option value=value>{label}</option> }
-                                    })
-                                    .collect_view()}
-                            </Select>
-                        </DialogField>
-                    </div>
-                    <div>
-                        <DialogField label=labels::SORT_ORDER_LABEL>
-                            <Select
-                                value=Signal::derive(move || draft_order.get().value().to_string())
-                                aria_label=labels::SORT_ORDER_LABEL.to_string()
-                                testid="asset-dialog-sort-order"
-                                class="search-dialog-select".to_string()
-                                on_change=move |next: String| {
-                                    if let Some(order) = SortOrder::from_value(&next) {
-                                        draft_order.set(order);
-                                    }
-                                }
-                            >
-                                <option value="desc">{labels::SORT_HIGH_TO_LOW}</option>
-                                <option value="asc">{labels::SORT_LOW_TO_HIGH}</option>
-                            </Select>
-                        </DialogField>
-                    </div>
-                </div>
+        }
+    };
+    (!conditions.kinds.is_empty()).then(|| {
+        view! {
+            <section aria-label=labels::CONDITION>
+                <p class="search-dialog-section-title">{labels::CONDITION}</p>
+                {conditions.kinds.iter().copied().map(field).collect_view()}
             </section>
-        </DialogStack>
-    }
+        }
+    })
+}
+
+#[component]
+fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
+    let target = SortSelect {
+        testid: "asset-dialog-sort-target",
+        value: Signal::derive(move || sort.key.get().value().to_string()),
+        options: sort
+            .options
+            .iter()
+            .map(|key| (key.value(), key.label().into()))
+            .collect(),
+        on_change: Callback::new(move |next: String| {
+            if let Some(key) = sort.options.iter().find(|key| key.value() == next) {
+                sort.key.set(*key);
+            }
+        }),
+    };
+    let order = SortSelect {
+        testid: "asset-dialog-sort-order",
+        value: Signal::derive(move || sort.order.get().value().to_string()),
+        options: [SortOrder::Desc, SortOrder::Asc]
+            .map(|order| (order.value(), order.label().into()))
+            .into(),
+        on_change: Callback::new(move |next: String| {
+            if let Some(order) = SortOrder::from_value(&next) {
+                sort.order.set(order);
+            }
+        }),
+    };
+    view! { <SearchDialogSortSection target=target order=order /> }
 }

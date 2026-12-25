@@ -116,3 +116,54 @@ pub fn SearchDialogSelectField(
         </div>
     }
 }
+
+/// 並べ替えの欄の中の1つの選択。`options` は値と表示名の組
+pub struct SortSelect {
+    pub testid: &'static str,
+    pub value: Signal<String>,
+    pub options: Vec<(&'static str, Signal<&'static str>)>,
+    pub on_change: Callback<String>,
+}
+
+/// ダイアログの中の並べ替えの段。対象と順序を選ぶ。一覧のある画面で同じ段にする
+#[component]
+pub fn SearchDialogSortSection(target: SortSelect, order: SortSelect) -> impl IntoView {
+    view! {
+        <section aria-label=labels::SORT_BY>
+            <p class="search-dialog-section-title">{labels::SORT_BY}</p>
+            <div class="search-dialog-sort-row">
+                <SortSelectField label=labels::SORT_TARGET select=target />
+                <SortSelectField label=labels::SORT_ORDER_LABEL select=order />
+            </div>
+        </section>
+    }
+}
+
+#[component]
+fn SortSelectField(label: &'static str, select: SortSelect) -> impl IntoView {
+    let on_change = select.on_change;
+    view! {
+        <div>
+            <DialogField label=label>
+                <Select
+                    value=select.value
+                    aria_label=label.to_string()
+                    testid=select.testid
+                    class="search-dialog-select".to_string()
+                    on_change=move |next| on_change.run(next)
+                >
+                    // option 自体は固定し文言だけ追随させる。要素を作り直すと
+                    // ブラウザが先頭を選び直す一方 prop:value は当て直されず、
+                    // 表示と選んだ値が食い違う
+                    {select
+                        .options
+                        .into_iter()
+                        .map(|(value, label)| {
+                            view! { <option value=value>{move || label.get()}</option> }
+                        })
+                        .collect_view()}
+                </Select>
+            </DialogField>
+        </div>
+    }
+}

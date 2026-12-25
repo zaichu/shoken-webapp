@@ -15,6 +15,12 @@ use rust_decimal::Decimal;
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
+/// 一覧の並べ替え対象。`label` は画面の表示、`value` は選択欄と保存に使う
+pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
+    fn label(self) -> &'static str;
+    fn value(self) -> &'static str;
+}
+
 /// 並べ替えの指標。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortKey {
@@ -33,7 +39,13 @@ impl SortKey {
         Self::Yield,
     ];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn from_value(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|key| key.value() == value)
+    }
+}
+
+impl SortTarget for SortKey {
+    fn label(self) -> &'static str {
         match self {
             Self::MarketValue => labels::MARKET_VALUE,
             Self::ProfitLoss => labels::VALUATION_PROFIT_LOSS,
@@ -42,22 +54,12 @@ impl SortKey {
         }
     }
 
-    pub(crate) const fn value(self) -> &'static str {
+    fn value(self) -> &'static str {
         match self {
             Self::MarketValue => "market_value",
             Self::ProfitLoss => "profit_loss",
             Self::Dividend => "dividend",
             Self::Yield => "yield",
-        }
-    }
-
-    pub(crate) fn from_value(value: &str) -> Option<Self> {
-        match value {
-            "market_value" => Some(Self::MarketValue),
-            "profit_loss" => Some(Self::ProfitLoss),
-            "dividend" => Some(Self::Dividend),
-            "yield" => Some(Self::Yield),
-            _ => None,
         }
     }
 }
@@ -70,6 +72,13 @@ pub enum SortOrder {
 }
 
 impl SortOrder {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::Desc => labels::SORT_HIGH_TO_LOW,
+            Self::Asc => labels::SORT_LOW_TO_HIGH,
+        }
+    }
+
     /// localStorage への保存値
     pub(crate) const fn value(self) -> &'static str {
         match self {

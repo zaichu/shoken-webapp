@@ -1,6 +1,6 @@
 use super::all_list::{AssetMergedList, AssetMergedTable};
 use super::asset_columns::{self, UnifiedRow};
-use super::search_bar::{AssetSearchControls, ConditionKind};
+use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
 use super::summary::{self, SummaryTag};
 use super::tab_frame::AssetTabFrame;
 use crate::api::dto::AssetBalanceSummary;
@@ -198,12 +198,7 @@ pub(super) fn AllContent(
                 conditions=&[ConditionKind::Account]
                 account_options=account_options
                 course_options=course_options
-                sort_options=&FundSortKey::MERGED
-                key_label=FundSortKey::label
-                key_value=FundSortKey::value
-                key_from_value=|value| FundSortKey::MERGED.into_iter().find(|key| key.value() == value)
-                sort_key=sort_key
-                sort_order=sort_order
+                sort=ListSort { options: &FundSortKey::MERGED, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
     }
