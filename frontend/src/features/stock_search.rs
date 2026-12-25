@@ -237,10 +237,12 @@ impl StockSearch {
         });
     }
 
-    /// 検索をやめたら検索語とコードを履歴から外し、詳細から戻ったときに保有一覧を出す
-    fn forget_search_in_history() {
+    /// 検索をやめたら検索語を履歴から外し、詳細から戻ったときに保有一覧を出す。
+    /// 銘柄コードは、打ち替えて検索したあと元の銘柄へ戻れるよう、欄が空のときだけ外す
+    fn forget_search_in_history(is_empty: bool) {
         if let Some(current) = use_context::<crate::app::CurrentPath>()
-            && (self::read_query_value("query").is_some() || !self::url_stock_code().is_empty())
+            && (self::read_query_value("query").is_some()
+                || (is_empty && !self::url_stock_code().is_empty()))
         {
             current.replace("/search".to_string());
         }

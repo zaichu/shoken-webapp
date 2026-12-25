@@ -168,3 +168,15 @@ test('銘柄の検索欄を消して保有一覧から開いた銘柄は、保�
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByText('架空銘柄30', { exact: true }).locator('visible=true')).toBeVisible();
 });
+
+test('銘柄の検索欄を1文字ずつ打ち替えて検索しても、ブラウザで元の銘柄に戻れる', async ({ page }) => {
+  await page.goto('/search?code=9905');
+  const input = page.getByRole('searchbox');
+  await expect(input).toHaveValue('9905');
+  await input.selectText();
+  await input.pressSequentially('9906');
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search?code=9906');
+  await page.goBack();
+  await expect(page).toHaveURL('/search?code=9905');
+});
