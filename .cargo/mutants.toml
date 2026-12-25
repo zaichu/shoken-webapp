@@ -138,4 +138,9 @@ exclude_re = [
     # 等価 mutant。CsvImport::ensure_importable の既定実装は無条件に Ok を返すため、
     # 本体を Ok(()) に置き換えても振る舞いは変わらない
     "replace CsvImport::ensure_importable -> Result<\\(\\), ApiError> with Ok\\(\\(\\)\\)",
+    # DB への1往復と接続の取り出し。DB 境界で --lib 評価では観測不可。
+    # Docker 統合テスト(tests/db_*.rs)はすべてここを通る。Worker 側の client は wasm のみで有効
+    "backend/src/db/session\\.rs.*replace Session<'_>::(query_rows|execute|batch_execute) -> ",
+    "backend/src/db/pool\\.rs.*replace Db::client -> ",
+    "backend/src/db/transaction\\.rs.*replace TxConn::batch_execute -> ",
 ]
