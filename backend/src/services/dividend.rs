@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, Executor, FromRow, Tx};
+use crate::db::{Db, Executor, FromRow, Tx};
 use crate::errors::ApiError;
 use crate::models::common::{BulkCreateResponse, FacetOption, SearchFacets};
 use crate::models::csv_import::CsvRowError;
@@ -10,7 +10,7 @@ use crate::services::csv::pipeline::{CsvImport, CsvParserConfig, CsvTable};
 use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
-use crate::services::domain::bulk::RowLimit;
+use crate::services::domain::bulk::{BulkColumn, RowLimit};
 use crate::services::domain::facets::{FacetKind, FacetOrder, FacetSlot, FacetSpec, GroupField};
 use crate::services::domain::search::{AggregateResult, Search};
 use crate::services::domain::search_filters;
@@ -36,78 +36,20 @@ const DIVIDEND_HASH_PARTS: &[&str] = &[
     "taxes::text",
     "net_amount_received::text",
 ];
-fn bulk_entries(items: &[CreateDividendRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let settlement_dates: Vec<time::Date> = items.iter().map(|i| i.settlement_date).collect();
-    let products: Vec<String> = items.iter().map(|i| i.product.clone()).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
-    let security_codes: Vec<String> = items.iter().map(|i| i.security_code.clone()).collect();
-    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
-    let unit_prices: Vec<Decimal> = items.iter().map(|i| i.unit_price).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let dividends_before_taxes: Vec<Decimal> =
-        items.iter().map(|i| i.dividends_before_tax).collect();
-    let taxes: Vec<Decimal> = items.iter().map(|i| i.taxes).collect();
-    let net_amounts: Vec<Decimal> = items.iter().map(|i| i.net_amount_received).collect();
+
+fn bulk_columns(items: &[CreateDividendRequest], user_id: UserId) -> Vec<BulkColumn> {
     vec![
-        bulk::BulkBind {
-            name: "user_id",
-            sql_type: "uuid",
-            bind: Bind::from(user_ids),
-        },
-        bulk::BulkBind {
-            name: "settlement_date",
-            sql_type: "date",
-            bind: Bind::from(settlement_dates),
-        },
-        bulk::BulkBind {
-            name: "product",
-            sql_type: "text",
-            bind: Bind::from(products),
-        },
-        bulk::BulkBind {
-            name: "account",
-            sql_type: "text",
-            bind: Bind::from(accounts),
-        },
-        bulk::BulkBind {
-            name: "security_code",
-            sql_type: "text",
-            bind: Bind::from(security_codes),
-        },
-        bulk::BulkBind {
-            name: "security_name",
-            sql_type: "text",
-            bind: Bind::from(security_names),
-        },
-        bulk::BulkBind {
-            name: "unit_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(unit_prices),
-        },
-        bulk::BulkBind {
-            name: "shares",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(shares),
-        },
-        bulk::BulkBind {
-            name: "dividends_before_tax",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(dividends_before_taxes),
-        },
-        bulk::BulkBind {
-            name: "taxes",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(taxes),
-        },
-        bulk::BulkBind {
-            name: "net_amount_received",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(net_amounts),
-        },
+        BulkColumn::user_id(user_id, items.len()),
+        BulkColumn::date("settlement_date", items, |i| i.settlement_date),
+        BulkColumn::text("product", items, |i| i.product.as_str()),
+        BulkColumn::text("account", items, |i| i.account.as_str()),
+        BulkColumn::text("security_code", items, |i| i.security_code.as_str()),
+        BulkColumn::text("security_name", items, |i| i.security_name.as_str()),
+        BulkColumn::numeric("unit_price", items, |i| i.unit_price),
+        BulkColumn::numeric("shares", items, |i| i.shares),
+        BulkColumn::numeric("dividends_before_tax", items, |i| i.dividends_before_tax),
+        BulkColumn::numeric("taxes", items, |i| i.taxes),
+        BulkColumn::numeric("net_amount_received", items, |i| i.net_amount_received),
     ]
 }
 
@@ -405,40 +347,19 @@ impl Search for DividendDomain {
     }
 }
 
-/// 配当金を一括追加（全件挿入）
-/// 同一内容の行が複数ある場合も全件保存する。
-///
-/// 再アップロード防止:
-///   content_hash + グローバル occurrence_index（user_id + content_hash 単位の通し番号）により
-///   DB に既存の行と同一内容・同一順序の行はスキップされる。
 pub async fn bulk_create(
     pool: &Db,
     user_id: UserId,
     items: &[CreateDividendRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let entries = bulk_entries(items, user_id);
-    let columns_sql = bulk::bulk_columns_sql(&entries);
-    let unnest_sql = bulk::unnest_params_sql(&entries);
-    let user_param = bulk::scalar_user_param_sql(entries.len());
-    let mut binds = bulk::bulk_binds(entries);
-    binds.push(Bind::from(user_id));
-
-    bulk::bulk_insert::<DividendDomain, _>(
+    bulk::append::<DividendDomain, _>(
         pool,
         user_id,
         items,
         limit,
-        crate::db::query(
-            bulk::dedup_insert_sql(
-                "dividends",
-                &columns_sql,
-                &bulk::content_hash_expr(DIVIDEND_HASH_PARTS),
-                &unnest_sql,
-                &user_param,
-            ),
-            binds,
-        ),
+        self::bulk_columns(items, user_id),
+        DIVIDEND_HASH_PARTS,
     )
     .await
 }
@@ -529,7 +450,7 @@ mod tests {
     const HEADER: &str = csv_columns::DIVIDEND_HEADER;
 
     #[test]
-    fn test_bulk_entries_match_columns() {
+    fn test_bulk_columns_match_table() {
         let item = CreateDividendRequest {
             settlement_date: time::Date::from_calendar_date(2025, time::Month::December, 9)
                 .unwrap(),
@@ -543,9 +464,9 @@ mod tests {
             taxes: rust_decimal_macros::dec!(3656),
             net_amount_received: rust_decimal_macros::dec!(14344),
         };
-        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
-        bulk::assert_entries_match_names_and_types(
-            &entries,
+        let columns = bulk_columns(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_column_names(
+            &columns,
             &[
                 "user_id",
                 "settlement_date",
@@ -560,7 +481,7 @@ mod tests {
                 "net_amount_received",
             ],
         );
-        assert_eq!(DIVIDEND_HASH_PARTS.len(), entries.len() - 1);
+        assert_eq!(DIVIDEND_HASH_PARTS.len(), columns.len() - 1);
     }
 
     #[test]
