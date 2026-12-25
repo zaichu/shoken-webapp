@@ -173,6 +173,7 @@ test('銘柄の検索欄を1文字ずつ打ち替えて検索しても、ブラ�
   await page.goto('/search?code=9905');
   const input = page.getByRole('searchbox');
   await expect(input).toHaveValue('9905');
+  await expect(page.getByTestId('stock-search-result-heading')).toBeFocused();
   await input.selectText();
   await input.pressSequentially('9906');
   await input.press('Enter');
