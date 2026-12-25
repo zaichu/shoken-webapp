@@ -156,3 +156,15 @@ test('検索をやめて保有一覧から開いた銘柄は、保有一覧に�
   await expect(page).toHaveURL('/search');
   await expect(page.getByRole('searchbox')).toHaveValue('');
 });
+
+test('銘柄の検索欄を消して保有一覧から開いた銘柄は、保有一覧に戻る', async ({ page }) => {
+  await page.goto('/search?code=9905');
+  await expect(page.getByRole('searchbox')).toHaveValue('9905');
+  await page.getByRole('searchbox').fill('');
+  await page.getByText('架空銘柄30', { exact: true }).locator('visible=true').click();
+  await expect(page).toHaveURL('/search?code=9931');
+  await back(page).click();
+  await expect(page).toHaveURL('/search');
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await expect(page.getByText('架空銘柄30', { exact: true }).locator('visible=true')).toBeVisible();
+});

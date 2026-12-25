@@ -65,7 +65,7 @@ fn watch_live_search(
         if !super::search_state::should_schedule_live_search(composing, &trimmed) {
             if trimmed.is_empty() || (!composing && !stock_search.matches_last_request(&trimmed)) {
                 stock_search.clear_search();
-                super::StockSearch::forget_query_in_history();
+                super::StockSearch::forget_search_in_history();
             }
             return;
         }
