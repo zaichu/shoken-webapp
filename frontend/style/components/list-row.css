@@ -115,7 +115,7 @@
   /* 設定のカードの中では、ほかの設定の行と線・左右の端をそろえる */
   .operation-log-list .list-row-item,
   .login-history-compact .list-row-item {
-    @apply border-b-border;
+    @apply border-b-ink/10;
   }
 
   .operation-log-list .list-row-action-static,
