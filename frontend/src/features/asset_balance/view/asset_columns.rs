@@ -11,7 +11,7 @@ use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::DayChangeNote;
-use crate::ui::detail_dialog::DetailCell;
+use crate::ui::detail_dialog::{DetailCell, ToneText};
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
@@ -294,10 +294,6 @@ pub(crate) fn holding_detail_cells(
     HoldingRow { view, dividend }: &HoldingRow,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let valuation = model::holding_valuation(&ValuationInput::from(view));
-    let market_text = balance_format::format_row_valuation_amount(valuation.market_value);
-    let pnl_text = balance_format::format_signed_row_valuation_amount(valuation.profit_loss.amount);
-    let pnl_rate = balance_format::format_signed_valuation_rate(valuation.profit_loss.rate, 1);
-    let pnl_tone = balance_format::valuation_tone(valuation.profit_loss.amount);
     let (day_text, day_tone) = (
         balance_format::format_signed_row_valuation_amount(view.day_change),
         balance_format::valuation_tone(view.day_change),
@@ -314,51 +310,30 @@ pub(crate) fn holding_detail_cells(
     let yield_text = holdings::format_dividend_yield(dividend);
     let as_of = labels::stock_price_point_value(view.price_as_of.as_deref());
     let left = vec![
-        DetailCell::with_sub(
-            labels::CURRENT_PRICE.to_string(),
-            current_text,
-            day_text,
-            day_tone,
+        DetailCell::plain(labels::CURRENT_PRICE, current_text).with_sub((day_text, day_tone), None),
+        DetailCell::plain(labels::AVERAGE_PRICE, average_text),
+        DetailCell::delta(
+            labels::ACQUISITION_YIELD,
+            (yield_text, balance_format::rate_tone(dividend.yield_value)),
         ),
-        DetailCell::plain(labels::AVERAGE_PRICE.to_string(), average_text),
-        DetailCell {
-            label: labels::ACQUISITION_YIELD.to_string(),
-            value: yield_text,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(dividend.yield_value),
-            bold: false,
-            kind: AmountKind::Delta,
-        },
-        DetailCell {
-            label: labels::PER_SHARE_DIVIDEND.to_string(),
-            value: per_share,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(dividend.per_share),
-            bold: false,
-            kind: AmountKind::Delta,
-        },
+        DetailCell::delta(
+            labels::PER_SHARE_DIVIDEND,
+            (per_share, balance_format::rate_tone(dividend.per_share)),
+        ),
     ];
-    let mut market_cell = match valuation.profit_loss.amount {
-        Some(_) => DetailCell::strong_sub(
-            labels::MARKET_VALUE.to_string(),
-            market_text,
-            pnl_text,
-            pnl_tone,
-        ),
-        None => DetailCell::plain(labels::MARKET_VALUE.to_string(), market_text),
-    };
-    market_cell.sub_rate = valuation.profit_loss.rate.map(|_| pnl_rate);
-    market_cell.sub_rate_tone = balance_format::rate_tone(valuation.profit_loss.rate);
     let right = vec![
-        DetailCell::plain(labels::QUANTITY.to_string(), shares_text),
-        DetailCell::plain(labels::TOTAL_ACQUISITION.to_string(), purchase_text),
-        market_cell,
-        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND.to_string(), annual),
-        DetailCell::plain(labels::STOCK_PRICE.to_string(), as_of),
+        DetailCell::plain(labels::QUANTITY, shares_text),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text),
+        self::market_cell(
+            valuation.market_value,
+            valuation.profit_loss.amount,
+            valuation
+                .profit_loss
+                .rate
+                .map(|_| self::signed_rate(valuation.profit_loss.rate)),
+        ),
+        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual),
+        DetailCell::plain(labels::STOCK_PRICE, as_of),
     ];
     (left, right)
 }
@@ -397,49 +372,26 @@ pub(crate) fn fund_detail_cells(
         .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
     let purchase_text = shared::format::format_currency(view.purchase);
-    let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
-    let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
-    let pnl_rate = balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-    let pnl_rate_tone = balance_format::rate_tone(view.profit_loss_rate);
-    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
     let as_of = view.price_as_of.clone().map_or_else(
         || labels::FETCH_UNAVAILABLE.to_string(),
         |date| format::format_iso_date(&date),
     );
     let left = vec![
-        DetailCell::with_sub(
-            labels::BASE_PRICE.to_string(),
-            base_text,
-            day_text,
-            day_tone,
-        ),
-        DetailCell {
-            label: labels::BASE_PRICE_MONTH_CHANGE.to_string(),
-            value: month_text,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: month_tone,
-            bold: false,
-            kind: AmountKind::Delta,
-        },
-        DetailCell::plain(labels::AVERAGE_PRICE_PER_10K.to_string(), average_text),
-        DetailCell::plain(labels::DISTRIBUTION_COURSE.to_string(), course_text),
+        DetailCell::plain(labels::BASE_PRICE, base_text).with_sub((day_text, day_tone), None),
+        DetailCell::delta(labels::BASE_PRICE_MONTH_CHANGE, (month_text, month_tone)),
+        DetailCell::plain(labels::AVERAGE_PRICE_PER_10K, average_text),
+        DetailCell::plain(labels::DISTRIBUTION_COURSE, course_text),
     ];
-    let mut pnl_cell = DetailCell::strong_sub(
-        labels::MARKET_VALUE.to_string(),
-        market_text,
-        pnl_text,
-        pnl_tone,
-    );
-    pnl_cell.sub_rate = Some(pnl_rate);
-    pnl_cell.sub_rate_tone = pnl_rate_tone;
     let right = vec![
-        DetailCell::plain(labels::FUND_SHARES.to_string(), shares_text),
-        DetailCell::plain(labels::TOTAL_ACQUISITION.to_string(), purchase_text),
-        pnl_cell,
-        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND.to_string(), annual_text),
-        DetailCell::plain(labels::BASE_PRICE_AS_OF.to_string(), as_of),
+        DetailCell::plain(labels::FUND_SHARES, shares_text),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text),
+        self::market_cell(
+            Some(view.market_value),
+            Some(view.profit_loss),
+            Some(self::signed_rate(view.profit_loss_rate)),
+        ),
+        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text),
+        DetailCell::plain(labels::BASE_PRICE_AS_OF, as_of),
     ];
     (left, right)
 }
@@ -460,48 +412,43 @@ fn unified_stock_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailC
     let left = vec![
         unified_price_cell(labels::CURRENT_PRICE, row),
         DetailCell::plain(
-            labels::AVERAGE_PRICE.to_string(),
+            labels::AVERAGE_PRICE,
             currency_or_missing(row.average_price),
         ),
-        DetailCell {
-            label: labels::ACQUISITION_YIELD.to_string(),
-            value: dividend_text(holdings::format_dividend_yield),
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(dividend.and_then(|dividend| dividend.yield_value)),
-            bold: false,
-            kind: AmountKind::Delta,
-        },
-        DetailCell {
-            label: labels::PER_SHARE_DIVIDEND.to_string(),
-            value: dividend_text(|dividend| {
-                holdings::format_dividend_per_share(
-                    dividend,
-                    format::unit_price_decimals(dividend.per_share.into_iter()),
-                )
-            }),
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: balance_format::rate_tone(dividend.and_then(|dividend| dividend.per_share)),
-            bold: false,
-            kind: AmountKind::Delta,
-        },
+        DetailCell::delta(
+            labels::ACQUISITION_YIELD,
+            (
+                dividend_text(holdings::format_dividend_yield),
+                balance_format::rate_tone(dividend.and_then(|dividend| dividend.yield_value)),
+            ),
+        ),
+        DetailCell::delta(
+            labels::PER_SHARE_DIVIDEND,
+            (
+                dividend_text(|dividend| {
+                    holdings::format_dividend_per_share(
+                        dividend,
+                        format::unit_price_decimals(dividend.per_share.into_iter()),
+                    )
+                }),
+                balance_format::rate_tone(dividend.and_then(|dividend| dividend.per_share)),
+            ),
+        ),
     ];
     let right = vec![
-        DetailCell::plain(labels::QUANTITY.to_string(), row.quantity.clone()),
-        DetailCell::plain(
-            labels::TOTAL_ACQUISITION.to_string(),
-            currency_or_missing(row.purchase),
+        DetailCell::plain(labels::QUANTITY, row.quantity.clone()),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, currency_or_missing(row.purchase)),
+        self::market_cell(
+            row.market,
+            row.profit,
+            row.rate.map(|_| self::signed_rate(row.rate)),
         ),
-        unified_market_cell(row),
         DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            labels::ANNUAL_EXPECTED_DIVIDEND,
             dividend_text(holdings::format_dividend_annual),
         ),
         DetailCell::plain(
-            labels::STOCK_PRICE.to_string(),
+            labels::STOCK_PRICE,
             labels::stock_price_point_value(row.price_as_of.as_deref()),
         ),
     ];
@@ -520,24 +467,25 @@ fn unified_fund_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCe
     let left = vec![
         unified_price_cell(labels::BASE_PRICE, row),
         DetailCell::plain(
-            labels::AVERAGE_PRICE_PER_10K.to_string(),
+            labels::AVERAGE_PRICE_PER_10K,
             currency_or_missing(row.average_price),
         ),
-        DetailCell::plain(labels::DISTRIBUTION_COURSE.to_string(), course_text),
+        DetailCell::plain(labels::DISTRIBUTION_COURSE, course_text),
     ];
     let right = vec![
-        DetailCell::plain(labels::FUND_SHARES.to_string(), row.quantity.clone()),
-        DetailCell::plain(
-            labels::TOTAL_ACQUISITION.to_string(),
-            currency_or_missing(row.purchase),
+        DetailCell::plain(labels::FUND_SHARES, row.quantity.clone()),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, currency_or_missing(row.purchase)),
+        self::market_cell(
+            row.market,
+            row.profit,
+            row.rate.map(|_| self::signed_rate(row.rate)),
         ),
-        unified_market_cell(row),
         DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+            labels::ANNUAL_EXPECTED_DIVIDEND,
             row.fund_annual
                 .map_or_else(|| labels::MISSING.to_string(), format::format_currency),
         ),
-        DetailCell::plain(labels::BASE_PRICE_AS_OF.to_string(), as_of),
+        DetailCell::plain(labels::BASE_PRICE_AS_OF, as_of),
     ];
     (left, right)
 }
@@ -549,39 +497,40 @@ fn currency_or_missing(value: Option<Decimal>) -> String {
     )
 }
 
-fn unified_price_cell(label: &str, row: &UnifiedRow) -> DetailCell {
-    let (day_text, day_tone) = if row.nav_pending {
-        (labels::PENDING_UPDATE.to_string(), SummaryTone::Neutral)
-    } else {
-        let rate = unified_day_change_rate(row);
-        (
-            balance_format::format_signed_valuation_rate(rate, 1),
-            balance_format::rate_tone(rate),
-        )
-    };
-    DetailCell::with_sub(
-        label.to_string(),
-        currency_or_missing(row.current_price),
-        day_text,
-        day_tone,
+fn signed_rate(rate: Option<f64>) -> ToneText {
+    (
+        balance_format::format_signed_valuation_rate(rate, 1),
+        balance_format::rate_tone(rate),
     )
 }
 
-fn unified_market_cell(row: &UnifiedRow) -> DetailCell {
-    let label = labels::MARKET_VALUE.to_string();
-    let market_text = balance_format::format_row_valuation_amount(row.market);
-    let mut cell = match row.profit {
-        Some(_) => DetailCell::strong_sub(
-            label,
-            market_text,
-            balance_format::format_signed_row_valuation_amount(row.profit),
-            balance_format::valuation_tone(row.profit),
-        ),
-        None => DetailCell::plain(label, market_text),
+fn unified_price_cell(label: &'static str, row: &UnifiedRow) -> DetailCell {
+    let day_change = if row.nav_pending {
+        (labels::PENDING_UPDATE.to_string(), SummaryTone::Neutral)
+    } else {
+        self::signed_rate(unified_day_change_rate(row))
     };
-    cell.sub_rate = row
-        .rate
-        .map(|_| balance_format::format_signed_valuation_rate(row.rate, 1));
-    cell.sub_rate_tone = balance_format::rate_tone(row.rate);
-    cell
+    DetailCell::plain(label, currency_or_missing(row.current_price)).with_sub(day_change, None)
+}
+
+/// 評価額。損益が出せないときは損益も率も添えない
+fn market_cell(
+    market: Option<Decimal>,
+    profit: Option<Decimal>,
+    rate: Option<ToneText>,
+) -> DetailCell {
+    let cell = DetailCell::plain(
+        labels::MARKET_VALUE,
+        balance_format::format_row_valuation_amount(market),
+    );
+    if profit.is_none() {
+        return cell;
+    }
+    cell.strong().with_sub(
+        (
+            balance_format::format_signed_row_valuation_amount(profit),
+            balance_format::valuation_tone(profit),
+        ),
+        rate,
+    )
 }

@@ -9,118 +9,81 @@ use leptos::prelude::*;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailCell {
-    pub label: String,
+    pub label: &'static str,
     pub value: String,
-    pub sub: Option<String>,
-    pub sub_rate: Option<String>,
-    pub sub_rate_tone: SummaryTone,
     pub tone: SummaryTone,
     pub bold: bool,
     pub kind: AmountKind,
+    pub sub: Option<DetailSub>,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct DetailSub {
+    pub amount: ToneText,
+    pub rate: Option<ToneText>,
+}
+
+pub type ToneText = (String, SummaryTone);
+
 impl DetailCell {
-    pub const fn plain(label: String, value: String) -> Self {
+    pub const fn plain(label: &'static str, value: String) -> Self {
         Self {
             label,
             value,
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
             tone: SummaryTone::Neutral,
             bold: false,
             kind: AmountKind::Plain,
-        }
-    }
-
-    pub const fn with_sub(label: String, value: String, sub: String, tone: SummaryTone) -> Self {
-        Self {
-            label,
-            value,
-            sub: Some(sub),
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone,
-            bold: false,
-            kind: AmountKind::Plain,
-        }
-    }
-
-    pub const fn strong_sub(label: String, value: String, sub: String, tone: SummaryTone) -> Self {
-        Self {
-            label,
-            value,
-            sub: Some(sub),
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone,
-            bold: true,
-            kind: AmountKind::Plain,
-        }
-    }
-
-    pub const fn strong(label: String, value: String, tone: SummaryTone, kind: AmountKind) -> Self {
-        Self {
-            label,
-            value,
             sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
+        }
+    }
+
+    pub fn delta(label: &'static str, (value, tone): ToneText) -> Self {
+        Self {
             tone,
-            bold: true,
-            kind,
+            kind: AmountKind::Delta,
+            ..Self::plain(label, value)
+        }
+    }
+
+    pub fn strong(self) -> Self {
+        Self { bold: true, ..self }
+    }
+
+    pub fn with_sub(self, amount: ToneText, rate: Option<ToneText>) -> Self {
+        Self {
+            sub: Some(DetailSub { amount, rate }),
+            ..self
         }
     }
 }
 
-/// 主値の明示の正負。内訳(sub)付きの行の正負は内訳の符号なので主値には渡さない。
-/// 主値は表示文字列の符号だけで色を決める(負は赤・正の Plain は無色)
-const fn detail_main_tone(cell: &DetailCell) -> SummaryTone {
-    if cell.sub.is_none() {
-        cell.tone
-    } else {
-        SummaryTone::Neutral
-    }
+/// 税引前・税金・税引後の3行。税金が0のときは増減として見せない
+pub fn tax_breakdown_cells(gross: ToneText, tax: ToneText, net: ToneText) -> Vec<DetailCell> {
+    vec![
+        DetailCell::delta(labels::BEFORE_TAX, gross),
+        if tax.1 == SummaryTone::Neutral {
+            DetailCell::plain(labels::TAX, tax.0)
+        } else {
+            DetailCell::delta(labels::TAX, tax)
+        },
+        DetailCell::delta(labels::AFTER_TAX, net).strong(),
+    ]
 }
 
-fn detail_value(cell: &DetailCell) -> AnyView {
-    let kind = cell.kind;
-    let class = if cell.bold { "font-bold" } else { "" };
-    let tone = detail_main_tone(cell);
+fn detail_sub(DetailSub { amount, rate }: DetailSub) -> impl IntoView {
     view! {
-        <Amount
-            kind=kind
-            text=cell.value.clone()
-            tone=tone
-            class=class.to_string()
-        />
-    }
-    .into_any()
-}
-
-fn detail_sub(cell: &DetailCell) -> Option<AnyView> {
-    cell.sub.clone().map(|sub| {
-        let sub_rate = cell.sub_rate.clone();
-        let sub_rate_tone = cell.sub_rate_tone;
-        view! {
-            <span class="detail-dialog-sub pnl-pair flex-wrap">
+        <span class="detail-dialog-sub pnl-pair flex-wrap">
+            <Amount kind=AmountKind::Delta text=amount.0 tone=amount.1 />
+            {rate.map(|(text, tone)| view! {
                 <Amount
                     kind=AmountKind::Delta
-                    text=sub
-                    tone=cell.tone
+                    text=text
+                    tone=tone
+                    class="pnl-rate".to_string()
                 />
-                {sub_rate.map(|rate| view! {
-                    <Amount
-                        kind=AmountKind::Delta
-                        text=rate
-                        tone=sub_rate_tone
-                        class="pnl-rate".to_string()
-                    />
-                })}
-            </span>
-        }
-        .into_any()
-    })
+            })}
+        </span>
+    }
 }
 
 fn detail_column(cells: Vec<DetailCell>) -> AnyView {
@@ -128,19 +91,19 @@ fn detail_column(cells: Vec<DetailCell>) -> AnyView {
         <dl class="detail-dialog-col">
             {cells
                 .into_iter()
-                .map(|cell| {
-                    let label = cell.label.clone();
-                    let value = detail_value(&cell);
-                    let sub = detail_sub(&cell);
-                    view! {
-                        <div class="detail-dialog-row">
-                            <dt class="detail-dialog-label">{label}</dt>
-                            <dd class="detail-dialog-value">
-                                {value}
-                                {sub}
-                            </dd>
-                        </div>
-                    }
+                .map(|cell| view! {
+                    <div class="detail-dialog-row">
+                        <dt class="detail-dialog-label">{cell.label}</dt>
+                        <dd class="detail-dialog-value">
+                            <Amount
+                                kind=cell.kind
+                                text=cell.value
+                                tone=cell.tone
+                                class=if cell.bold { "font-bold" } else { "" }.to_string()
+                            />
+                            {cell.sub.map(self::detail_sub)}
+                        </dd>
+                    </div>
                 })
                 .collect_view()}
         </dl>
@@ -228,80 +191,43 @@ pub fn DetailDialog(
 
 #[cfg(test)]
 mod tests {
-    use super::DetailCell;
-    use crate::ui::amount::AmountKind;
-    use crate::ui::summary::SummaryTone;
+    use super::*;
 
-    #[test]
-    fn plain_cell_has_no_delta_or_bold() {
-        let cell = DetailCell::plain("口座".to_string(), "特定".to_string());
-        assert_eq!(cell.kind, AmountKind::Plain);
-        assert!(!cell.bold);
-        assert!(cell.sub.is_none());
+    fn text(value: &str, tone: SummaryTone) -> ToneText {
+        (value.to_string(), tone)
     }
 
     #[test]
-    fn sub_flags_do_not_leak_to_main_value() {
-        let cell = DetailCell::with_sub(
-            "現在値".to_string(),
-            "¥1,000".to_string(),
-            "-¥10".to_string(),
-            SummaryTone::Loss,
+    fn sub_tone_does_not_color_the_main_value() {
+        let cell = DetailCell::plain(labels::MARKET_VALUE, "¥200,000".to_string())
+            .strong()
+            .with_sub(text("-¥50,000", SummaryTone::Loss), None);
+        assert!(cell.bold);
+        assert_eq!(
+            (cell.kind, cell.tone),
+            (AmountKind::Plain, SummaryTone::Neutral)
         );
-        assert_eq!(super::detail_main_tone(&cell), SummaryTone::Neutral);
+        assert_eq!(cell.sub.map(|sub| sub.amount.1), Some(SummaryTone::Loss));
     }
 
     #[test]
-    fn plain_cell_without_sub_keeps_its_flags() {
-        let cell = DetailCell {
-            label: "取得利回り".to_string(),
-            value: "5.0%".to_string(),
-            sub: None,
-            sub_rate: None,
-            sub_rate_tone: SummaryTone::Neutral,
-            tone: SummaryTone::Gain,
-            bold: false,
-            kind: AmountKind::Plain,
+    fn tax_breakdown_shows_zero_tax_as_a_plain_amount() {
+        let kinds = |tax| {
+            tax_breakdown_cells(
+                text("+¥500", SummaryTone::Gain),
+                tax,
+                text("+¥400", SummaryTone::Gain),
+            )
+            .iter()
+            .map(|cell| (cell.kind, cell.bold))
+            .collect::<Vec<_>>()
         };
-        assert_eq!(super::detail_main_tone(&cell), SummaryTone::Gain);
-    }
-
-    #[test]
-    fn sub_cell_keeps_plain_value_and_colored_sub() {
-        let cell = DetailCell::with_sub(
-            "評価額".to_string(),
-            "¥260,000".to_string(),
-            "+¥10,000".to_string(),
-            SummaryTone::Gain,
+        let delta = (AmountKind::Delta, false);
+        let net = (AmountKind::Delta, true);
+        assert_eq!(kinds(text("-¥100", SummaryTone::Loss)), [delta, delta, net]);
+        assert_eq!(
+            kinds(text("¥0", SummaryTone::Neutral)),
+            [delta, (AmountKind::Plain, false), net]
         );
-        assert_eq!(cell.kind, AmountKind::Plain);
-        assert!(!cell.bold);
-        assert_eq!(cell.sub.as_deref(), Some("+¥10,000"));
-        assert_eq!(cell.tone, SummaryTone::Gain);
-    }
-
-    #[test]
-    fn strong_cell_keeps_bold() {
-        let cell = DetailCell::strong(
-            "税引後".to_string(),
-            "¥1,594".to_string(),
-            SummaryTone::Neutral,
-            AmountKind::Plain,
-        );
-        assert!(cell.bold);
-        assert_eq!(cell.kind, AmountKind::Plain);
-    }
-
-    #[test]
-    fn strong_sub_keeps_bold_value_and_colored_sub() {
-        let cell = DetailCell::strong_sub(
-            "評価額".to_string(),
-            "¥200,000".to_string(),
-            "-¥50,000 -20.0%".to_string(),
-            SummaryTone::Loss,
-        );
-        assert!(cell.bold);
-        assert_eq!(cell.kind, AmountKind::Plain);
-        assert_eq!(cell.tone, SummaryTone::Loss);
     }
 }

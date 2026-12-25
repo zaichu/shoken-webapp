@@ -27,13 +27,25 @@ description: |
 
 1回のクエリで全件挿入。ループより圧倒的に高速。
 ユーザー行ロック・行数上限チェック・空配列ガード・計測ログは
-`services/domain/bulk.rs` の `bulk_insert`（追記型）/ `bulk_replace`（置換型）が持つため、
-ドメイン側はカラム配列の組み立てと UNNEST の INSERT クエリだけを書く。
+`services/domain/bulk.rs` の `append`（追記型）/ `bulk_replace`（置換型）が持つ。
+ドメイン側は `BulkColumn` で列を並べ、置換型だけ INSERT クエリも書く。
+SQL の配列の型は `BulkColumn` の値から決まる。
 
 ```rust
 // services/your_domain.rs（実例: services/dividend.rs）
-use crate::db::{Bind, Db};
-use crate::services::domain::bulk::{bulk_insert, user_ids_for_bulk_insert, RowLimit};
+use crate::db::Db;
+use crate::services::domain::bulk::{self, BulkColumn, RowLimit};
+
+/// 順番を変えると保存済みの行と一致しなくなる
+const YOUR_HASH_PARTS: &[&str] = &["field1", "field2::text"];
+
+fn bulk_columns(items: &[CreateRequest], user_id: UserId) -> Vec<BulkColumn> {
+    vec![
+        BulkColumn::user_id(user_id, items.len()),
+        BulkColumn::text("field1", items, |i| i.field1.as_str()),
+        BulkColumn::numeric("field2", items, |i| i.field2),
+    ]
+}
 
 pub async fn bulk_create(
     pool: &Db,
@@ -41,27 +53,13 @@ pub async fn bulk_create(
     items: &[CreateRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let user_ids = user_ids_for_bulk_insert(user_id, items.len());
-    let field1s: Vec<String> = items.iter().map(|i| i.field1.clone()).collect();
-    let field2s: Vec<Decimal> = items.iter().map(|i| i.field2).collect();
-
-    bulk_insert::<YourDomain, _>(
+    bulk::append::<YourDomain, _>(
         pool,
         user_id,
         items,
         limit,
-        crate::db::query(
-            r#"
-            INSERT INTO your_table (user_id, field1, field2)
-            SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::numeric[])
-            ON CONFLICT (user_id, field1) DO NOTHING
-            "#,
-            vec![
-                Bind::from(user_ids),
-                Bind::from(field1s),
-                Bind::decimal_vec(field2s),
-            ],
-        ),
+        self::bulk_columns(items, user_id),
+        YOUR_HASH_PARTS,
     )
     .await
 }
@@ -172,7 +170,7 @@ crate::db::query("INSERT INTO ... SELECT * FROM UNNEST($1::uuid[])", vec![...])
     .execute(pool)
     .await?;
 
-// OK: bulk_insert のガード（BulkTimer::new_with_guard）が空なら DB に触れず即時応答する
+// OK: bulk::append のガード（BulkTimer::new_with_guard）が空なら DB に触れず即時応答する
 ```
 
 ## パフォーマンス目安
@@ -202,7 +200,7 @@ pub struct BulkCreateResponse {
 
 ## 参考ファイル
 
-- `backend/src/services/domain/bulk.rs` - `bulk_insert` / `bulk_replace` の共通骨格
+- `backend/src/services/domain/bulk.rs` - `BulkColumn` と `append` / `bulk_replace` の共通骨格
 - `backend/src/services/dividend.rs` - 追記型（ON CONFLICT DO NOTHING）実例
 - `backend/src/services/asset_balance.rs` - 置換型実例
 - `backend/src/services/auth.rs` - UPSERT（ON CONFLICT DO UPDATE）実例

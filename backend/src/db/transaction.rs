@@ -1,41 +1,30 @@
 use super::bind::Bind;
 use super::error::{self, DbError, DbFuture, Executor};
-use super::pool::{Db, DbInner};
+use super::pool::Db;
+#[cfg(target_arch = "wasm32")]
+use super::pool::DbInner;
 use super::query;
-use super::rtt::{DbRttConfig, DbRttContext, DbTimer};
-use super::tag;
+use super::rtt::{DbRttConfig, DbRttContext};
+use super::session::Session;
 
 impl Db {
     /// トランザクションを開始する。`BEGIN` は batch_execute で送り、
     /// commit/rollback は `Tx` が担う
     pub async fn begin(&self) -> Result<Tx, DbError> {
-        match &*self.inner {
-            #[cfg(not(target_arch = "wasm32"))]
-            DbInner::Pool(pool) => {
-                let obj = pool
-                    .get()
-                    .await
-                    .map_err(|e| DbError::Other(format!("pool からの接続取得に失敗: {e}")))?;
-                let guard = TxGuard::new(TxConn::Native(obj), TxConn::rollback_and_release);
-                guard.batch_execute("BEGIN").await?;
-                Ok(Tx {
-                    conn: Some(TxGuard::dismiss(guard)),
-                    rtt: self.rtt,
-                    rtt_context: self.rtt_context,
-                })
-            }
-            #[cfg(target_arch = "wasm32")]
-            DbInner::Worker(db) => {
-                let client = db.fresh_client().await?;
-                let guard = TxGuard::new(TxConn::Wasm(client), TxConn::rollback_and_release);
-                guard.batch_execute("BEGIN").await?;
-                Ok(Tx {
-                    conn: Some(TxGuard::dismiss(guard)),
-                    rtt: self.rtt,
-                    rtt_context: self.rtt_context,
-                })
-            }
-        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let conn = TxConn::Native(self.client().await?);
+        #[cfg(target_arch = "wasm32")]
+        let conn = {
+            let DbInner::Worker(db) = &*self.inner;
+            TxConn::Wasm(db.fresh_client().await?)
+        };
+        let guard = TxGuard::new(conn, TxConn::rollback_and_release);
+        guard.batch_execute("BEGIN").await?;
+        Ok(Tx {
+            conn: Some(TxGuard::dismiss(guard)),
+            rtt: self.rtt,
+            rtt_context: self.rtt_context,
+        })
     }
 
     /// 認証済み利用者のトランザクションを開始し、制限ロールへの切り替えと
@@ -85,19 +74,27 @@ enum TxConn {
 }
 
 impl TxConn {
-    async fn batch_execute(&self, sql: &str) -> Result<(), DbError> {
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(
+            clippy::missing_const_for_fn,
+            reason = "ホストではプールの Deref を通すため const にできない"
+        )
+    )]
+    fn client(&self) -> &tokio_postgres::Client {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
-            Self::Native(obj) => obj
-                .batch_execute(sql)
-                .await
-                .map_err(|e| error::db_err("batch", sql, e)),
+            Self::Native(client) => client,
             #[cfg(target_arch = "wasm32")]
-            Self::Wasm(client) => client
-                .batch_execute(sql)
-                .await
-                .map_err(|e| error::db_err("batch", sql, e)),
+            Self::Wasm(client) => client,
         }
+    }
+
+    async fn batch_execute(&self, sql: &str) -> Result<(), DbError> {
+        self.client()
+            .batch_execute(sql)
+            .await
+            .map_err(|e| error::db_err("batch", sql, e))
     }
 
     /// 開いたかもしれないトランザクションを ROLLBACK で確実に閉じてから
@@ -138,6 +135,15 @@ impl TxConn {
 type TxGuard = core::mem::DropGuard<TxConn, fn(TxConn)>;
 
 impl Tx {
+    fn session(&self) -> Result<Session<'_>, DbError> {
+        let conn = self.conn.as_ref().ok_or(DbError::TransactionUnavailable)?;
+        Ok(Session {
+            client: conn.client(),
+            rtt: self.rtt,
+            rtt_context: self.rtt_context,
+        })
+    }
+
     /// 制限ロールへの切り替えと行分離の利用者 ID をこのトランザクション内に設定する。
     /// `app_enter` は `SET LOCAL` と同じくトランザクション終了で消えるため、
     /// プールの使い回しで他の利用者に残らない
@@ -207,28 +213,7 @@ macro_rules! impl_executor_for_tx {
                 sql: &'a str,
                 params: &'a [Bind],
             ) -> DbFuture<'a, Result<Vec<tokio_postgres::Row>, DbError>> {
-                error::db_future(async move {
-                    let timer = DbTimer::start();
-                    let sample_every = self.rtt.sample_every;
-                    let rtt_context = (**self).rtt_context;
-                    let Some(conn) = self.conn.as_ref() else {
-                        return Err(DbError::TransactionUnavailable);
-                    };
-                    let out = match conn {
-                        #[cfg(not(target_arch = "wasm32"))]
-                        TxConn::Native(obj) => obj
-                            .query_typed(sql, &error::typed_params(params))
-                            .await
-                            .map_err(|e| error::db_err("query", sql, e)),
-                        #[cfg(target_arch = "wasm32")]
-                        TxConn::Wasm(client) => client
-                            .query_typed(sql, &error::typed_params(params))
-                            .await
-                            .map_err(|e| error::db_err("query", sql, e)),
-                    };
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                })
+                error::db_future(async move { self.session()?.query_rows(sql, params).await })
             }
 
             fn execute<'a>(
@@ -236,42 +221,11 @@ macro_rules! impl_executor_for_tx {
                 sql: &'a str,
                 params: &'a [Bind],
             ) -> DbFuture<'a, Result<u64, DbError>> {
-                error::db_future(async move {
-                    let timer = DbTimer::start();
-                    let sample_every = self.rtt.sample_every;
-                    let rtt_context = (**self).rtt_context;
-                    let Some(conn) = self.conn.as_ref() else {
-                        return Err(DbError::TransactionUnavailable);
-                    };
-                    let out = match conn {
-                        #[cfg(not(target_arch = "wasm32"))]
-                        TxConn::Native(obj) => obj
-                            .execute_typed(sql, &error::typed_params(params))
-                            .await
-                            .map_err(|e| error::db_err("execute", sql, e)),
-                        #[cfg(target_arch = "wasm32")]
-                        TxConn::Wasm(client) => client
-                            .execute_typed(sql, &error::typed_params(params))
-                            .await
-                            .map_err(|e| error::db_err("execute", sql, e)),
-                    };
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                })
+                error::db_future(async move { self.session()?.execute(sql, params).await })
             }
 
             fn batch_execute<'a>(&'a self, sql: &'a str) -> DbFuture<'a, Result<(), DbError>> {
-                error::db_future(async move {
-                    let timer = DbTimer::start();
-                    let sample_every = self.rtt.sample_every;
-                    let rtt_context = (**self).rtt_context;
-                    let Some(conn) = self.conn.as_ref() else {
-                        return Err(DbError::TransactionUnavailable);
-                    };
-                    let out = conn.batch_execute(sql).await;
-                    timer.finish(tag::query_tag(sql), sample_every, rtt_context);
-                    out
-                })
+                error::db_future(async move { self.session()?.batch_execute(sql).await })
             }
         }
     };

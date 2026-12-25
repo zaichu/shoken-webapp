@@ -10,6 +10,7 @@ pub mod numeric;
 mod pool;
 mod query;
 mod rtt;
+mod session;
 mod tag;
 #[cfg(not(target_arch = "wasm32"))]
 mod tls;

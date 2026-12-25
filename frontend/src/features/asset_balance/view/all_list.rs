@@ -339,12 +339,12 @@ mod tests {
     fn merged_dialog_uses_row_basis_and_order() {
         let stock = asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default());
         let (left, right) = asset_columns::unified_detail_cells(&stock);
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
+        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
             ["現在値", "取得単価", "取得額利回り", "1株配当"]
         );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
+        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
         assert_eq!(
             right_labels,
             ["数量", "取得総額", "評価額", "年間予想配当(税引前)", "株価"]
@@ -353,7 +353,7 @@ mod tests {
 
         let fund = asset_columns::unified_from_fund(&sample_fund(), &DividendMaps::default());
         let (left, right) = asset_columns::unified_detail_cells(&fund);
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label.as_str()).collect();
+        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
             [
@@ -362,7 +362,7 @@ mod tests {
                 "分配金コース"
             ]
         );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label.as_str()).collect();
+        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
         assert_eq!(
             right_labels,
             [

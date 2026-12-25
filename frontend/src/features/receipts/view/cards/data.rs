@@ -1,7 +1,6 @@
 use crate::features::receipts::kind::{CardFields, CardRole};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
-use crate::ui::amount::AmountKind;
-use crate::ui::detail_dialog::DetailCell;
+use crate::ui::detail_dialog::{self, DetailCell};
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::list_row::GroupSummary;
@@ -88,105 +87,44 @@ pub(crate) fn receipt_detail_cells(
     tab: ReceiptsTab,
     card: &CardRowData,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let date_text = format::format_iso_date(&card.date.replace('/', "-"));
-    let date_label = tab.date_label();
-    if tab == ReceiptsTab::Dividend {
-        let (qty, _) = compact_value(&card.details, labels::QUANTITY);
-        let (per_share, _) = compact_value(&card.details, labels::PER_SHARE_DIVIDEND);
-        let (gross, gross_tone) = compact_value(&card.details, labels::DIVIDEND_AMOUNT);
-        let (tax, tax_tone) = compact_value(&card.details, labels::TAX);
-        let (net, net_tone) = compact_value(&card.details, labels::AFTER_TAX);
-        let left = vec![
-            DetailCell::plain(date_label.to_string(), date_text),
-            DetailCell::plain(labels::QUANTITY.to_string(), qty),
-            DetailCell::plain(labels::PER_SHARE_DIVIDEND.to_string(), per_share),
-        ];
-        let right = vec![
-            DetailCell {
-                label: labels::BEFORE_TAX.to_string(),
-                value: gross,
-                sub: None,
-                sub_rate: None,
-                sub_rate_tone: SummaryTone::Neutral,
-                tone: gross_tone,
-                bold: false,
-                kind: AmountKind::Delta,
-            },
-            DetailCell {
-                label: labels::TAX.to_string(),
-                value: tax,
-                sub: None,
-                sub_rate: None,
-                sub_rate_tone: SummaryTone::Neutral,
-                tone: tax_tone,
-                bold: false,
-                kind: if tax_tone == SummaryTone::Neutral {
-                    AmountKind::Plain
-                } else {
-                    AmountKind::Delta
-                },
-            },
-            DetailCell::strong(
-                labels::AFTER_TAX.to_string(),
-                net,
-                net_tone,
-                AmountKind::Delta,
-            ),
-        ];
-        (left, right)
-    } else {
-        let amount_label = tab.amount_label().unwrap_or(labels::REDEMPTION_AMOUNT);
-        let cost_label = if tab == ReceiptsTab::MutualFund {
-            labels::AVERAGE_PRICE_PER_10K
-        } else {
-            labels::ACQUISITION_PRICE
-        };
-        let (qty, _) = compact_value(&card.details, labels::QUANTITY);
-        let (amount, _) = compact_value(&card.details, amount_label);
-        let (cost, _) = compact_value(&card.details, cost_label);
-        let (pnl, pnl_tone) = compact_value(&card.details, labels::REALIZED_PROFIT_LOSS);
-        let (tax, tax_tone) = compact_value(&card.details, labels::TAX);
-        let (net, net_tone) = compact_value(&card.details, labels::AFTER_TAX);
-        let left = vec![
-            DetailCell::plain(date_label.to_string(), date_text),
-            DetailCell::plain(labels::QUANTITY.to_string(), qty),
-            DetailCell::plain(amount_label.to_string(), amount),
-            DetailCell::plain(cost_label.to_string(), cost),
-        ];
-        let right = vec![
-            DetailCell {
-                label: labels::BEFORE_TAX.to_string(),
-                value: pnl,
-                sub: None,
-                sub_rate: None,
-                sub_rate_tone: SummaryTone::Neutral,
-                tone: pnl_tone,
-                bold: false,
-                kind: AmountKind::Delta,
-            },
-            DetailCell {
-                label: labels::TAX.to_string(),
-                value: tax,
-                sub: None,
-                sub_rate: None,
-                sub_rate_tone: SummaryTone::Neutral,
-                tone: tax_tone,
-                bold: false,
-                kind: if tax_tone == SummaryTone::Neutral {
-                    AmountKind::Plain
-                } else {
-                    AmountKind::Delta
-                },
-            },
-            DetailCell::strong(
-                labels::AFTER_TAX.to_string(),
-                net,
-                net_tone,
-                AmountKind::Delta,
-            ),
-        ];
-        (left, right)
-    }
+    let value = |label| self::compact_value(&card.details, label);
+    let plain = |label| DetailCell::plain(label, value(label).0);
+    let date = DetailCell::plain(
+        tab.date_label(),
+        format::format_iso_date(&card.date.replace('/', "-")),
+    );
+    let (left, gross_label) = match tab {
+        ReceiptsTab::Dividend => (
+            vec![
+                date,
+                plain(labels::QUANTITY),
+                plain(labels::PER_SHARE_DIVIDEND),
+            ],
+            labels::DIVIDEND_AMOUNT,
+        ),
+        ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => {
+            let cost_label = if tab == ReceiptsTab::MutualFund {
+                labels::AVERAGE_PRICE_PER_10K
+            } else {
+                labels::ACQUISITION_PRICE
+            };
+            (
+                vec![
+                    date,
+                    plain(labels::QUANTITY),
+                    plain(tab.amount_label().unwrap_or(labels::REDEMPTION_AMOUNT)),
+                    plain(cost_label),
+                ],
+                labels::REALIZED_PROFIT_LOSS,
+            )
+        }
+    };
+    let right = detail_dialog::tax_breakdown_cells(
+        value(gross_label),
+        value(labels::TAX),
+        value(labels::AFTER_TAX),
+    );
+    (left, right)
 }
 
 /// 月・日見出しの右に出す合計。行の主役・帯と同じ税引後の合計を使う

@@ -1,4 +1,4 @@
-use crate::db::{Bind, Db, QueryBuilder, Tx};
+use crate::db::{Db, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::asset_balance::{
     AssetBalance, AssetBalanceSearchQueryParams, AssetBalanceSummary, CreateAssetBalanceRequest,
@@ -10,12 +10,11 @@ use crate::services::csv::pipeline::{self, CsvImport, CsvParserConfig, CsvTable}
 use crate::services::csv::util;
 use crate::services::csv::util::{CsvRowView, RowNumber};
 use crate::services::domain::bulk;
-use crate::services::domain::bulk::RowLimit;
+use crate::services::domain::bulk::{BulkColumn, RowLimit};
 use crate::services::domain::facets::{FacetSlot, FacetSpec};
 use crate::services::domain::search::Search;
 use crate::services::domain::search_filters::{self, FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
-use rust_decimal::Decimal;
 use shared::csv_columns;
 use shared::value::{Account, SecurityCode, UserId};
 
@@ -44,70 +43,19 @@ impl Domain for AssetBalanceDomain {
     const WRITE_MODE: WriteMode = WriteMode::Replace;
 }
 
-fn bulk_entries(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<bulk::BulkBind> {
-    let user_ids = bulk::user_ids_for_bulk_insert(user_id, items.len());
-    let security_codes: Vec<String> = items
-        .iter()
-        .map(|i| i.security_code.as_str().to_owned())
-        .collect();
-    let security_names: Vec<String> = items.iter().map(|i| i.security_name.clone()).collect();
-    let shares: Vec<Decimal> = items.iter().map(|i| i.shares).collect();
-    let average_purchase_prices: Vec<Decimal> =
-        items.iter().map(|i| i.average_purchase_price).collect();
-    let total_purchase_amounts: Vec<Decimal> =
-        items.iter().map(|i| i.total_purchase_amount).collect();
-    let current_prices: Vec<Decimal> = items.iter().map(|i| i.current_price).collect();
-    let daily_changes: Vec<Decimal> = items.iter().map(|i| i.daily_change).collect();
-    let accounts: Vec<String> = items
-        .iter()
-        .map(|i| i.account.as_str().to_owned())
-        .collect();
+fn bulk_columns(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<BulkColumn> {
     vec![
-        bulk::BulkBind {
-            name: "user_id",
-            sql_type: "uuid",
-            bind: Bind::from(user_ids),
-        },
-        bulk::BulkBind {
-            name: "security_code",
-            sql_type: "text",
-            bind: Bind::from(security_codes),
-        },
-        bulk::BulkBind {
-            name: "security_name",
-            sql_type: "text",
-            bind: Bind::from(security_names),
-        },
-        bulk::BulkBind {
-            name: "shares",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(shares),
-        },
-        bulk::BulkBind {
-            name: "average_purchase_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(average_purchase_prices),
-        },
-        bulk::BulkBind {
-            name: "total_purchase_amount",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(total_purchase_amounts),
-        },
-        bulk::BulkBind {
-            name: "csv_current_price",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(current_prices),
-        },
-        bulk::BulkBind {
-            name: "csv_daily_change",
-            sql_type: "numeric",
-            bind: Bind::decimal_vec(daily_changes),
-        },
-        bulk::BulkBind {
-            name: "account",
-            sql_type: "text",
-            bind: Bind::from(accounts),
-        },
+        BulkColumn::user_id(user_id, items.len()),
+        BulkColumn::text("security_code", items, |i| i.security_code.as_str()),
+        BulkColumn::text("security_name", items, |i| i.security_name.as_str()),
+        BulkColumn::numeric("shares", items, |i| i.shares),
+        BulkColumn::numeric("average_purchase_price", items, |i| {
+            i.average_purchase_price
+        }),
+        BulkColumn::numeric("total_purchase_amount", items, |i| i.total_purchase_amount),
+        BulkColumn::numeric("csv_current_price", items, |i| i.current_price),
+        BulkColumn::numeric("csv_daily_change", items, |i| i.daily_change),
+        BulkColumn::text("account", items, |i| i.account.as_str()),
     ]
 }
 
@@ -239,10 +187,10 @@ pub async fn bulk_create(
 ) -> Result<BulkCreateResponse, ApiError> {
     // 個人 CSV の現在値・前日比は csv_* 列へ保存する。共有 security_prices 側の確定値は
     // ビューで優先採用されるため、CSV 再取込では共有行に触れない
-    let entries = bulk_entries(items, user_id);
-    let columns_sql = bulk::bulk_columns_sql(&entries);
-    let unnest_sql = bulk::unnest_params_sql(&entries);
-    let binds = bulk::bulk_binds(entries);
+    let columns = self::bulk_columns(items, user_id);
+    let columns_sql = bulk::columns_sql(&columns);
+    let unnest_sql = bulk::unnest_params_sql(&columns);
+    let binds = bulk::binds(columns);
 
     bulk::bulk_replace::<AssetBalanceDomain>(
         pool,
@@ -335,6 +283,7 @@ mod tests {
     use super::*;
     use crate::services::csv::account_blocks::{self, RowKind};
     use crate::services::csv::pipeline::CsvImport;
+    use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
 
     type ExpectedRow<'a> = (&'a str, Decimal, Decimal, Decimal, Decimal, Decimal);
@@ -356,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn test_bulk_entries_match_columns() {
+    fn test_bulk_columns_match_table() {
         let item = CreateAssetBalanceRequest {
             security_code: "9931".parse().unwrap(),
             security_name: "テスト株式会社".to_string(),
@@ -369,9 +318,9 @@ mod tests {
             market_value: rust_decimal_macros::dec!(1100),
             profit_loss_rate: rust_decimal_macros::dec!(10),
         };
-        let entries = bulk_entries(std::slice::from_ref(&item), UserId::default());
-        bulk::assert_entries_match_names_and_types(
-            &entries,
+        let columns = bulk_columns(std::slice::from_ref(&item), UserId::default());
+        bulk::assert_column_names(
+            &columns,
             &[
                 "user_id",
                 "security_code",
