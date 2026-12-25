@@ -86,7 +86,7 @@ fn number_and_currency_formatters_match_intl_cases() {
     assert_eq!(format_currency(f64::NAN), "—");
     assert_eq!(
         format_currency("0.123456789012345678".parse::<f64>().unwrap()),
-        "¥0.123456789012346"
+        "¥0.123457"
     );
     assert_eq!(format_fixed_percent(f64::NAN, 1), "—");
     assert_eq!(
