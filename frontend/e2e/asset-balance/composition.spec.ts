@@ -370,7 +370,7 @@ test.describe('スマホの構成比', () => {
     await expect(page).toHaveURL('/assetbalance/composition');
     await expect(page.getByRole('link', { name: '資産管理に戻る' })).toBeVisible();
     await page.getByRole('link', { name: '資産管理に戻る' }).click();
-    await expect(page).toHaveURL('/assetbalance');
+    await expect(page).toHaveURL('/assetbalance?tab=stock');
   });
 });
 

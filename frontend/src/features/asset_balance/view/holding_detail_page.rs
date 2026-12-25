@@ -31,11 +31,7 @@ pub(crate) fn AssetBalanceHoldingPage(
         }
     };
     view! {
-        <PageFrame
-            title=labels::ASSET_HOLDING_DETAIL_TITLE
-            back_href="/assetbalance"
-            back_label=labels::ASSET_BALANCE_BACK
-        >
+        <PageFrame title=labels::ASSET_HOLDING_DETAIL_TITLE back=true>
             <div class="flex flex-1 flex-col">
                 {move || {
                     state.refresh_error()
