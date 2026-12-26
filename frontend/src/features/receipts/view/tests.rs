@@ -164,18 +164,9 @@ fn receipt_sort_order_round_trips() {
 
 #[test]
 fn receipt_sheet_date_label_matches_tab() {
-    assert_eq!(
-        super::action_bar::dialog::receipt_date_label(ReceiptsTab::Dividend),
-        labels::PAYMENT_DATE
-    );
-    assert_eq!(
-        super::action_bar::dialog::receipt_date_label(ReceiptsTab::DomesticStock),
-        labels::TRADE_DATE
-    );
-    assert_eq!(
-        super::action_bar::dialog::receipt_date_label(ReceiptsTab::MutualFund),
-        labels::TRADE_DATE
-    );
+    assert_eq!(ReceiptsTab::Dividend.date_label(), labels::PAYMENT_DATE);
+    assert_eq!(ReceiptsTab::DomesticStock.date_label(), labels::TRADE_DATE);
+    assert_eq!(ReceiptsTab::MutualFund.date_label(), labels::TRADE_DATE);
 }
 
 #[test]

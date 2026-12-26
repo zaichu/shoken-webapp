@@ -26,9 +26,10 @@
     @apply h-12 min-h-12 px-3 py-0;
   }
 
-  /* 実値は末尾の層の外の指定。variant の utilities が components 層に勝つため */
   .mobile-sort-entry {
-    @apply min-h-11 w-full justify-start gap-1 rounded-lg border border-border-strong bg-surface px-3 text-left text-text hover:bg-surface-raised lg:hidden;
+    @apply inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-left text-base font-bold text-text hover:bg-surface-sunken;
+    @apply transition-[background-color,border-color,color,box-shadow,transform] focus:outline-none focus:ring-2 focus:ring-accent-bright/50 focus:ring-offset-2;
+    margin-top: var(--space-search-mobile);
   }
 
   .mobile-sort-entry-value {
@@ -40,6 +41,15 @@
   }
 
   @media (width < 22rem) {
+    .mobile-sort-entry {
+      @apply grid gap-y-0;
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .mobile-sort-entry-chevron {
+      @apply col-start-2 row-span-2 row-start-1;
+    }
+
     .mobile-sort-entry-value {
       @apply whitespace-normal;
     }
