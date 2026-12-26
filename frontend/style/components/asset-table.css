@@ -92,6 +92,7 @@
     }
 
     #assetbalance-stock-list th:nth-child(4),
+    #assetbalance-stock-list th:nth-child(10),
     #assetbalance-all-list th:nth-child(6) {
       @apply min-w-16;
     }

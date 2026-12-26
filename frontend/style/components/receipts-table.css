@@ -75,52 +75,39 @@
     @apply pr-4;
   }
 
-  /* PC の compact 表: 銘柄列が数値列に押しつぶされないように最低幅を確保し、
-     名前列・口座列は内容に応じた幅(上限 30em/7rem)に抑える。両列の上限で
-     余った幅が数値列へ回る(table-auto の配分に任せる)。
-     名前が長いときは nowrap は使えず、層の外の line-clamp-2(2行で末尾省略)に任せる。
-     見出しは nowrap にして「銘柄コード」などの語が行内で切れないようにする
-     (列が内容最小まで詰まっても見出しの語幅だけは残る)。印刷は従来どおり折り返す */
+  /* 日付・口座・数値列は希望幅にとどめ、長い金額があれば銘柄名の残り幅を使う */
   @media screen {
     .receipts-table th {
       @apply whitespace-nowrap;
     }
 
-    .receipts-table th.col-num {
-      @apply min-w-28;
-    }
-
+    .receipts-table th.col-num,
     .receipts-table th:first-child {
       @apply w-28;
     }
 
+    .receipts-table th:nth-child(2):not(.receipt-instrument-col) {
+      @apply w-20;
+    }
+
     .receipts-table th.receipt-account-col + th {
-      @apply w-26 min-w-26;
+      @apply w-26;
     }
 
     .receipts-table td.receipt-instrument-cell {
       min-width: 10em;
     }
 
-    /* 名前列・口座列に上限を付け、余った幅は数値列へ配分する */
     .receipts-table th.receipt-instrument-col,
     .receipts-table td.receipt-instrument-cell {
-      width: 30em;
-      max-width: 30em;
+      max-width: 0;
       overflow: hidden;
     }
 
     .receipts-table th.receipt-account-col,
     .receipts-table td.receipt-account-col {
-      @apply w-28 min-w-28 max-w-28;
+      @apply w-28 max-w-28;
       overflow: hidden;
-    }
-
-    @media (min-width: 1024px) and (max-width: 1279px) {
-      .receipts-table th.receipt-instrument-col,
-      .receipts-table td.receipt-instrument-cell {
-        max-width: 0;
-      }
     }
   }
 
