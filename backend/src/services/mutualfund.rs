@@ -94,6 +94,11 @@ impl CsvImport for MutualfundDomain {
     }
 }
 
+impl search::TaxedTrade for MutualfundDomain {
+    const SAME_DAY_ORDER: &'static str = "fund_name, realized_profit_and_loss, dividends, shares, \
+        exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, average_acquisition_price_yen";
+}
+
 impl Search for MutualfundDomain {
     type Data = Mutualfund;
     type Params = MutualfundSearchQueryParams;
