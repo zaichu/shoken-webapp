@@ -16,8 +16,8 @@ use crate::services::domain::search::Search;
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
-use shared::normalize;
 use shared::value::{Account, UserId};
+use shared::{csv_columns, normalize};
 
 /// 投資信託残高（保有ファンド）ドメイン
 pub struct FundBalanceDomain;
@@ -55,8 +55,8 @@ impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         // 見出し行「投資信託種別,...」を表紙行と認識して前後の説明行を読み飛ばす
-        exclude_row_fn: Some(is_fund_summary_row),
-        header_marker: Some("投資信託種別"),
+        exclude_row_fn: Some(self::is_fund_summary_or_header),
+        header_marker: Some(csv_columns::FUND_KIND),
         restore_pre_header_heading: false,
     };
 
@@ -142,7 +142,10 @@ pub async fn bulk_create(
     .await
 }
 
-fn is_fund_summary_row(row: &CsvRowView<'_>) -> bool {
+fn is_fund_summary_or_header(row: &CsvRowView<'_>) -> bool {
+    if row.cell(csv_columns::FUND_KIND) == csv_columns::FUND_KIND {
+        return row.matches_header();
+    }
     let has_value = |column| !matches!(row.cell(column), "" | "-");
     if [
         "ファンド",
@@ -193,6 +196,9 @@ fn transform_fund_balance_row(
     row: &CsvRowView<'_>,
     row_num: RowNumber,
 ) -> Result<CreateFundBalanceRequest, CsvRowError> {
+    if row.cell(csv_columns::FUND_KIND) == csv_columns::FUND_KIND {
+        return Err(util::header_mismatch_error(row_num));
+    }
     let fund_name = util::check_max_chars(
         normalize::normalize_security_name(&util::parse_optional_dash_string(row, "ファンド")),
         "ファンド",
@@ -308,6 +314,21 @@ mod tests {
         )
         .unwrap();
         FundBalanceDomain::transform_rows(&table)
+    }
+
+    #[test]
+    fn repeated_headers_must_match_the_first_header() {
+        let same = FUND_CSV_HEADER.replace("保有数量[口]", " 保有数量［口］ ");
+        let (items, errors) = self::transform(&[ROW_A, &same, ROW_B]);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1].shares, dec!(412345));
+
+        let renamed = FUND_CSV_HEADER.replace("通貨単位", "通貨");
+        let (items, errors) = self::transform(&[ROW_A, &renamed, ROW_B]);
+        assert_eq!(errors.len(), 1);
+        assert_eq!(errors[0].row, 2);
+        assert!(FundBalanceDomain::ensure_importable(&items, &errors).is_err());
     }
 
     #[test]

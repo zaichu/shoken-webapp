@@ -50,6 +50,13 @@ const fn cell_error(row_num: RowNumber, message: String) -> CsvRowError {
     }
 }
 
+pub(crate) fn header_mismatch_error(row_num: RowNumber) -> CsvRowError {
+    self::cell_error(
+        row_num,
+        "列名または列の順序が最初の見出しと異なります".to_string(),
+    )
+}
+
 /// UTF-8 デコードを試み、失敗時は Shift-JIS にフォールバック
 ///
 /// 正常な UTF-8 入力は借用のまま返し、アロケーションしない
@@ -102,7 +109,7 @@ pub fn parse_date(s: &str) -> Result<Date, CellError> {
 #[derive(Debug, Default)]
 pub struct HeaderIndex {
     map: HashMap<String, usize>,
-    width: usize,
+    names: Vec<String>,
 }
 
 fn normalize_header(header: &str) -> String {
@@ -113,8 +120,9 @@ impl HeaderIndex {
     pub fn new<'a>(headers: impl IntoIterator<Item = &'a str>) -> Self {
         let mut index = Self::default();
         for header in headers {
-            index.map.insert(normalize_header(header), index.width);
-            index.width += 1;
+            let name = self::normalize_header(header);
+            index.map.insert(name.clone(), index.names.len());
+            index.names.push(name);
         }
         index
     }
@@ -142,7 +150,14 @@ impl<'a> CsvRowView<'a> {
     }
 
     pub(super) fn has_extra_values(&self) -> bool {
-        self.values().skip(self.index.width).any(|s| !s.is_empty())
+        self.values()
+            .skip(self.index.names.len())
+            .any(|s| !s.is_empty())
+    }
+
+    pub(crate) fn matches_header(&self) -> bool {
+        let names = self.index.names.iter().map(String::as_str);
+        self.record.iter().map(self::normalize_header).eq(names)
     }
 
     pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
@@ -418,6 +433,26 @@ mod tests {
     fn make_index(cols: &[&str]) -> HeaderIndex {
         HeaderIndex::new(cols.iter().copied())
     }
+
+    #[test]
+    fn repeated_header_compares_all_normalized_columns_in_order() {
+        let index = HeaderIndex::new([" 銘柄コード ", "保有数量［株］", "備考", "備考"]);
+        let matches = |columns: &[&str]| {
+            let record = csv::StringRecord::from_iter(columns);
+            CsvRowView::new(&record, &index).matches_header()
+        };
+        assert!(matches(&["銘柄コード", " 保有数量[株] ", "備考", "備考"]));
+        assert!(!matches(&["銘柄コード", "保有数量[株]", "摘要", "備考"]));
+        assert!(!matches(&["銘柄コード", "保有数量[株]", "備考"]));
+        assert!(!matches(&[
+            "銘柄コード",
+            "保有数量[株]",
+            "備考",
+            "備考",
+            "追加"
+        ]));
+    }
+
     #[test]
     fn test_cell_error_display() {
         for (error, expected) in [

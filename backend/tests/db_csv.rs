@@ -40,6 +40,56 @@ const BAD_PRICE_ROW: &str = "\"9901\",\"架空資源開発\",\"200\",\"0\",\"200
 
 const SUMMARY_ONLY_ROW: &str = ",,,,,,特定口座合計,\"5,400,000\",,,\"7,600,000\",\"40.74\"";
 
+const FIRST_ACCOUNT: &str = concat!(
+    "■特定口座\n",
+    "銘柄コード,銘柄名,保有数量［株］,平均取得価額［円］,取得総額［円］,現在値［円］,時価評価額［円］\n",
+    "9931,架空水産,100,500,50000,600,60000\n",
+    "■一般口座\n",
+);
+const SWAPPED_COLUMNS: &str = concat!(
+    "銘柄コード,銘柄名,平均取得価額［円］,保有数量［株］,取得総額［円］,現在値［円］,時価評価額［円］\n",
+    "9901,架空資源開発,400,200,80000,450,90000",
+);
+
+#[test]
+fn asset_balance_preview_reports_swapped_repeated_header() {
+    let csv = format!("{FIRST_ACCOUNT}{SWAPPED_COLUMNS}");
+    let preview = asset_balance_svc::AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+    assert_eq!(preview.errors.len(), 1);
+    assert_eq!(preview.errors[0].row, 4);
+    assert_eq!(preview.valid_rows, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn asset_balance_repeated_header_mismatch_preserves_shares() {
+    use backend::services::asset_balance::AssetBalanceDomain;
+
+    let (pool, _node) = common::start_test_pool().await;
+    let user_id = common::create_test_user(&pool).await;
+    let valid = format!(
+        "{FIRST_ACCOUNT} 銘柄コード ,銘柄名, 保有数量[株] ,平均取得価額[円],取得総額[円],現在値[円],時価評価額[円]\n\
+         9901,架空資源開発,200,400,80000,450,90000"
+    );
+    let limit = RowLimit::new(i64::MAX);
+    AssetBalanceDomain::upload_csv(&pool, user_id, valid.as_bytes(), limit)
+        .await
+        .unwrap();
+    let before = common::asset_balance_rows(&pool, user_id).await;
+    assert_eq!(
+        before,
+        [("9901".into(), "200".into()), ("9931".into(), "100".into())]
+    );
+
+    let swapped = format!("{FIRST_ACCOUNT}{SWAPPED_COLUMNS}");
+    let result = AssetBalanceDomain::upload_csv(&pool, user_id, swapped.as_bytes(), limit).await;
+    assert_eq!(common::asset_balance_rows(&pool, user_id).await, before);
+    assert!(matches!(
+        result,
+        Err(backend::errors::ApiError::Validation(_))
+    ));
+}
+
 /// 確定値が入った銘柄は CSV 再取込で上書きされない。
 /// 未確認(price_as_of NULL)の共有行だけが CSV の値に更新される
 #[tokio::test]

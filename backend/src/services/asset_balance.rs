@@ -215,10 +215,15 @@ fn convert_holding_rows(
     let mut items = Vec::new();
     let mut errors = Vec::new();
     for (index, (row, account)) in rows.iter().zip(accounts).enumerate() {
-        if account_blocks::classify_row(row) != RowKind::Holding {
-            continue;
-        }
         let row_num = RowNumber::new(index + 1);
+        match account_blocks::classify_row(row) {
+            RowKind::Structural if !row.matches_header() => {
+                errors.push(util::header_mismatch_error(row_num));
+                break;
+            }
+            RowKind::Holding => {}
+            _ => continue,
+        }
         let Some(account) = account.clone() else {
             errors.push(CsvRowError {
                 row: row_num.get(),
@@ -289,6 +294,17 @@ mod tests {
     type ExpectedRow<'a> = (&'a str, Decimal, Decimal, Decimal, Decimal, Decimal);
 
     const HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
+
+    #[test]
+    fn renamed_repeated_header_stops_preview_before_the_next_holding() {
+        let renamed = HEADER.replace("執行中", "注文中");
+        let csv = self::make_asset_balance_csv(&[TEST_ROW_1, "■一般口座", &renamed, TEST_ROW_2]);
+        let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+        assert_eq!(preview.errors.len(), 1);
+        assert_eq!(preview.errors[0].row, 4);
+        assert_eq!(preview.valid_rows, 1);
+        assert_eq!(preview.rows[0].security_code.as_str(), "9931");
+    }
 
     #[test]
     fn extra_values_block_replacement_only_on_holdings() {
