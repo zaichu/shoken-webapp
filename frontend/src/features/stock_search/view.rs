@@ -35,20 +35,40 @@ fn search_status_message(
     None
 }
 
-fn focus_search_result_heading() {
+fn focus_search_result(selected: Option<&str>) {
     let Some(window) = web_sys::window() else {
         return;
     };
     let Some(document) = window.document() else {
         return;
     };
+    let options = web_sys::FocusOptions::new();
+    options.set_prevent_scroll(true);
+    if let Some(href) = selected
+        && let Ok(links) = document.query_selector_all("[data-testid=stock-candidate-row] a")
+    {
+        if document
+            .active_element()
+            .is_some_and(|active| !matches!(active.tag_name().as_str(), "MAIN" | "BODY"))
+        {
+            return;
+        }
+        for index in 0..links.length() {
+            if let Some(link) = links
+                .item(index)
+                .and_then(|node| node.dyn_into::<web_sys::HtmlElement>().ok())
+                && link.get_attribute("href").as_deref() == Some(href)
+                && link.offset_width() > 0
+            {
+                let _ = link.focus_with_options(&options);
+                return;
+            }
+        }
+    }
     let selector = "[data-testid=\"stock-search-result-heading\"], [data-testid=\"stock-candidates-count\"], [data-testid=\"list-load-error\"]";
     if let Ok(Some(element)) = document.query_selector(selector)
         && let Ok(heading) = element.dyn_into::<web_sys::HtmlElement>()
     {
-        // 戻ったときに復元した位置を動かさない
-        let options = web_sys::FocusOptions::new();
-        options.set_prevent_scroll(true);
         let _ = heading.focus_with_options(&options);
     }
 }
@@ -118,6 +138,9 @@ fn watch_returnable_candidates(stock_search: super::StockSearch) {
 }
 
 fn open_code(stock_search: super::StockSearch, code: String) {
+    if untrack(|| stock_search.candidates().is_some()) {
+        crate::app::save_list_state(super::search_path(&code));
+    }
     if !super::navigate_to_search(&code, Some(crate::app::current_location())) {
         stock_search.search_by_code(code);
     }
@@ -268,9 +291,21 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
 }
 
 /// 確定した検索の結果が出たら、読み上げが結果から始まるようにフォーカスを移す
-fn watch_result_focus(stock_search: super::StockSearch, status_message: Memo<Option<String>>) {
+fn watch_result_focus(
+    stock_search: super::StockSearch,
+    status_message: Memo<Option<String>>,
+    body: Memo<SearchBody>,
+) {
     Effect::new(move |_| {
         let last_request = stock_search.last_request.get();
+        if matches!(last_request, Some(super::SearchRequest::Query(_, _)))
+            && let Some(href) = crate::app::list_state()
+            && body.with(|body| matches!(body, SearchBody::Candidates { .. }))
+        {
+            gloo_timers::callback::Timeout::new(0, move || focus_search_result(Some(&href)))
+                .forget();
+            return;
+        }
         let candidates = stock_search.candidates();
         let is_single_candidate_jump = candidates.as_ref().is_some_and(|candidates| {
             super::search_state::is_single_candidate_jump(last_request.as_ref(), candidates)
@@ -286,7 +321,7 @@ fn watch_result_focus(stock_search: super::StockSearch, status_message: Memo<Opt
             },
         );
         if should_focus {
-            gloo_timers::callback::Timeout::new(0, focus_search_result_heading).forget();
+            gloo_timers::callback::Timeout::new(0, || focus_search_result(None)).forget();
         }
     });
 }
@@ -317,7 +352,27 @@ fn SearchPageBody(
             stock_search.is_not_found(),
         )
     });
-    self::watch_result_focus(stock_search, status_message);
+    let body = Memo::new(move |_| {
+        let candidates = stock_search.candidates();
+        let opens_single_candidate = candidates.as_ref().is_some_and(|candidates| {
+            super::search_state::is_single_candidate_jump(
+                stock_search.last_request.get().as_ref(),
+                candidates,
+            )
+        });
+        SearchResults {
+            candidates,
+            opens_single_candidate,
+            search_error: stock_search.error_message(),
+            balance_error: balance_error.get(),
+            stock: stock_search.stock_data(),
+            not_found: stock_search.is_not_found(),
+            loading: stock_search.pending.get(),
+            held: portfolio_views.get().unwrap_or_default(),
+        }
+        .into_body()
+    });
+    self::watch_result_focus(stock_search, status_message, body);
     view! {
         <stock_search::SearchBar
             stock_code=stock_search.stock_code
@@ -342,25 +397,7 @@ fn SearchPageBody(
                 })
         }}
         {move || {
-            let candidates = stock_search.candidates();
-            let opens_single_candidate = candidates.as_ref().is_some_and(|candidates| {
-                super::search_state::is_single_candidate_jump(
-                    stock_search.last_request.get().as_ref(),
-                    candidates,
-                )
-            });
-            let body = SearchResults {
-                candidates,
-                opens_single_candidate,
-                search_error: stock_search.error_message(),
-                balance_error: balance_error.get(),
-                stock: stock_search.stock_data(),
-                not_found: stock_search.is_not_found(),
-                loading: stock_search.pending.get(),
-                held: portfolio_views.get().unwrap_or_default(),
-            }
-            .into_body();
-            match body {
+            match body.get() {
                 SearchBody::Loading => {
                     view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
                 }
@@ -450,13 +487,14 @@ fn CandidatesBody(
         <div
             class="contents"
             on:click=move |event| {
-                let on_link = event
+                let href = event
                     .target()
                     .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
                     .and_then(|element| element.closest("a[href]").ok().flatten())
-                    .is_some();
-                if on_link {
+                    .and_then(|link| link.get_attribute("href"));
+                if let Some(href) = href {
                     stock_search.keep_query_in_history();
+                    crate::app::save_list_state(href);
                 }
             }
         >
