@@ -26,6 +26,100 @@ use uuid::Uuid;
 
 mod common;
 
+async fn import_fund(pool: &db::Db, user: UserId, date: &str) {
+    use backend::services::{csv::pipeline::CsvImport, fund_balance::FundBalanceDomain};
+    let csv = format!(
+        "投資信託種別,口座区分,ファンド,保有数量[口],平均取得価額[円],取得総額[円],基準価額[円],時価評価額[円],評価損益[円],基準価額基準日\n\
+         投資信託,特定,架空投信,1000000,9500,950000,9500,950000,0,{date}"
+    );
+    FundBalanceDomain::upload_csv(pool, user, csv.as_bytes(), RowLimit::new(10))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_return_of_capital_is_not_profit_held_or_sold() {
+    let (pool, _node) = common::start_test_pool().await;
+    let mut totals = vec![];
+    for sold in [false, true] {
+        let user = common::create_test_user(&pool).await;
+        let mut receipt = common::make_dividend_item("");
+        receipt.product = "投資信託".into();
+        receipt.security_name = "架空投信".into();
+        receipt.dividends_before_tax = dec!(50000);
+        receipt.taxes = dec!(0);
+        receipt.net_amount_received = dec!(50000);
+        dividend::bulk_create(&pool, user, &[receipt], RowLimit::new(10))
+            .await
+            .unwrap();
+        if sold {
+            let mut sale = common::make_mutualfund_item("架空投信");
+            sale.trade_date = macros::date!(2024 - 04 - 02);
+            sale.settlement_date = macros::date!(2024 - 04 - 05);
+            sale.cancellation_amount_yen = dec!(950000);
+            sale.realized_profit_and_loss = dec!(0);
+            mutualfund::bulk_create(&pool, user, &[sale], RowLimit::new(10))
+                .await
+                .unwrap();
+        } else {
+            import_fund(&pool, user, "").await;
+        }
+        let data = security_performance::list(&pool, user).await.unwrap();
+        totals.push(data.securities[0].pnl().total());
+    }
+    assert_eq!(totals, [Some(dec!(0)); 2]);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_sale_after_balance_invalidates_only_that_holding() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut asset = common::make_asset_item("9901");
+    asset.current_price = dec!(1200);
+    asset_balance::bulk_create(
+        &pool,
+        user,
+        &[asset, common::make_asset_item("9902")],
+        limit,
+    )
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE asset_balances SET created_at = '2024-03-19 19:00+09' WHERE user_id = $1",
+        vec![Bind::from(user)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut sale = common::make_domestic_stock_item("9901");
+    sale.proceeds = dec!(120000);
+    sale.realized_profit_and_loss = dec!(20000);
+    domestic_stock::bulk_create(&pool, user, &[sale], limit)
+        .await
+        .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    let stale = data.securities[0].pnl();
+    assert_eq!((stale.market, stale.total()), (None, None));
+    assert_eq!(data.securities[1].pnl().total(), Some(dec!(10000)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_csv_price_date_is_never_inferred_from_upload() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let mut dates = vec![];
+    for date in ["2024/03/18", ""] {
+        import_fund(&pool, user, date).await;
+        let data = security_performance::list(&pool, user).await.unwrap();
+        dates.push(data.securities[0].holdings[0].price_as_of.clone());
+    }
+    assert_eq!(dates, [Some("2024-03-18".into()), None]);
+}
+
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn netting_follows_settlement_across_tabs_before_search() {
