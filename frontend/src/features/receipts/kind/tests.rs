@@ -156,7 +156,6 @@ fn tab_definitions_cover_display_labels() {
     for tab in ReceiptsTab::ALL {
         slugs.push(tab.slug());
         assert!(!tab.date_label().is_empty(), "{tab:?}");
-        assert!(!tab.headline_label().is_empty(), "{tab:?}");
         assert!(!tab.summary_primary_label().is_empty(), "{tab:?}");
         for header in tab.compact_headers() {
             assert!(

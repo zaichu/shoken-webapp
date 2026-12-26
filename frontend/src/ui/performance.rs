@@ -84,11 +84,11 @@ pub(crate) fn totals(
                     primary_tone=asset_balance::valuation_tone(total) testid_band="performance-summary">
                     <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period.clone()
                         value=asset_balance::format_row_valuation_amount(pnl.purchase) />
-                    <SummaryItem label=labels::SALES mobile_label=labels::RECEIVED_SALES
+                    <SummaryItem label=labels::RECEIVED_SALES
                         value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
-                    <SummaryItem label=labels::DIVIDENDS mobile_label=labels::RECEIVED_DIVIDEND_AFTER_TAX
+                    <SummaryItem label=labels::RECEIVED_DIVIDEND_AFTER_TAX
                         value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
-                    <SummaryItem label=labels::MARKET_VALUE mobile_label=labels::HELD_VALUE label_note=date.clone()
+                    <SummaryItem label=labels::MARKET_VALUE label_note=date.clone()
                         value=asset_balance::format_row_valuation_amount(pnl.market) />
                 </SummaryBand>
             </section>
@@ -176,7 +176,7 @@ fn SortDialog<K: SortTarget>(
         open.set(false);
     };
     view! {
-        <SearchDialog title=labels::SEARCH_AND_SORT on_close=move || open.set(false)
+        <SearchDialog title=labels::SORT_BY on_close=move || open.set(false)
             on_search=apply on_clear=move || draft.set(String::new())>
             <DialogStack>
                 <SearchDialogQuerySection placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)

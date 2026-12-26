@@ -48,6 +48,10 @@
       grid-template-columns: minmax(0, 1fr) auto;
     }
 
+    .summary-band .summary-item {
+      @apply min-h-7;
+    }
+
     .summary-band-rows .summary-item:last-child {
       @apply border-b-0;
     }
@@ -65,11 +69,11 @@
     }
 
     .summary-compact .summary-item {
-      @apply min-h-7 border-0;
+      @apply border-0;
     }
 
     .summary-compact .summary-item:last-child {
-      @apply mt-1 min-h-9 border-t border-border-strong;
+      @apply mt-1 border-t border-border-strong;
     }
 
     .summary-compact .summary-value-primary {
@@ -81,9 +85,26 @@
     }
   }
 
+  /* 絞り込む前の桁数で期間の折り返しを決め、0件で期間が消えても高さを保つ */
+  @media (width < 26rem) {
+    .summary-period.summary-long-amount .summary-item:first-child .summary-label {
+      @apply flex-col;
+      min-height: 2lh;
+    }
+  }
+
   @media (width < 22rem) {
     .summary-band-rows .summary-item {
       @apply flex flex-wrap;
+    }
+
+    .summary-period .summary-item {
+      @apply flex-col items-stretch;
+    }
+
+    .summary-period .summary-item:first-child .summary-label {
+      @apply flex-col;
+      min-height: 2lh;
     }
   }
 

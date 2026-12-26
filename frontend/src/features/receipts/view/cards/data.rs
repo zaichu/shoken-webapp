@@ -168,7 +168,7 @@ pub(crate) fn group_headline_summary(
         .or_else(|| values.last().copied())
         .map(amounts::round_for_summary_display);
     let (text, tone, kind) = amounts::amount_display(tab, labels::AFTER_TAX, raw, amount);
-    let label = tab.headline_label();
+    let label = tab.summary_primary_label();
     Some(GroupSummary {
         label: label.to_string(),
         value: text,

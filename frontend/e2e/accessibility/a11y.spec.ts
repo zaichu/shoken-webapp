@@ -376,7 +376,7 @@ test('取引明細の検索と条件を足す小窓に moderate 以上の WCAG �
       });
     } else {
       await page.getByTestId('receipts-search-sheet-entry').click();
-      await expect(page.getByRole('dialog', { name: '検索・並べ替え' })).toBeVisible({
+      await expect(page.getByRole('dialog', { name: '条件・並べ替え' })).toBeVisible({
         timeout: 10000,
       });
     }

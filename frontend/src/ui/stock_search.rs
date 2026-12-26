@@ -5,6 +5,7 @@ use crate::ui::card::{self, CardVariant};
 use crate::ui::disclosure::{ChevronIcon, DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
+use crate::ui::list_row::ListRow;
 use crate::ui::search_controls;
 use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
 use crate::ui::summary::SummaryTone;
@@ -374,9 +375,12 @@ fn HighlightedText(parts: Vec<(String, bool)>) -> impl IntoView {
 #[component]
 pub fn CandidatesCount(total: u64) -> impl IntoView {
     view! {
-        <p class="receipts-search-count" data-testid="stock-candidates-count" tabindex="-1">
-            <b>{labels::count(usize::try_from(total).unwrap_or(usize::MAX))}</b>
-        </p>
+        <div class="flex flex-wrap items-end justify-between lg:contents">
+            <p class="receipts-search-count" data-testid="stock-candidates-count" tabindex="-1">
+                <b>{labels::count(usize::try_from(total).unwrap_or(usize::MAX))}</b>
+            </p>
+            <span class="receipts-search-count lg:hidden">{labels::PRICE_AND_DAY_CHANGE}</span>
+        </div>
     }
 }
 
@@ -504,39 +508,22 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
     view! {
         <li class="list-row-item" data-testid="stock-candidate-row">
             <a class="list-row-action" href=candidate_href(&row.code)>
-                <span class="flex min-w-0 items-center gap-2">
-                    <span class="min-w-0 flex-1">
-                        <span class="list-row">
-                            <span class="list-row-main">
-                                <span class="list-row-name">
-                                    <HighlightedText parts=name_parts />
-                                </span>
-                                <span class="list-row-primary">
-                                    <Amount text=row.price_text />
-                                </span>
-                            </span>
-                            <span class="list-row-sub">
-                                <span class="list-row-meta">
-                                    <HighlightedText parts=code_parts />
-                                    {" · "}
-                                    {text_or_missing(row.market)}
-                                    {row.held.then(|| view! {
-                                        {" · "}
-                                        <HeldBadge />
-                                    })}
-                                </span>
-                                <span class="list-row-secondary">
-                                    <Amount
-                                        kind=AmountKind::Delta
-                                        text=row.day_change_text
-                                        tone=row.day_change_tone
-                                    />
-                                </span>
-                            </span>
-                        </span>
-                    </span>
+                <div class="list-row-tappable">
+                    <ListRow
+                        name=view! { <HighlightedText parts=name_parts /> }
+                        primary=view! { <Amount text=row.price_text /> }
+                        meta=view! {
+                            <HighlightedText parts=code_parts />
+                            {" · "}
+                            {text_or_missing(row.market)}
+                            {row.held.then(|| view! { {" · "} <HeldBadge /> })}
+                        }
+                        secondary=view! {
+                            <Amount kind=AmountKind::Delta text=row.day_change_text tone=row.day_change_tone />
+                        }
+                    />
                     <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
-                </span>
+                </div>
             </a>
         </li>
     }

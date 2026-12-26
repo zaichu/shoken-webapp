@@ -1566,7 +1566,7 @@ fn group_headline_amount_uses_delta_kind() {
     let dividend_values = vec![dec!(500), dec!(100), dec!(400)];
     let item = group_headline_summary(ReceiptsTab::Dividend, &dividend, &dividend_values)
         .expect("見出しがある");
-    assert_eq!(item.label, "配当金");
+    assert_eq!(item.label, ReceiptsTab::Dividend.summary_primary_label());
     assert_eq!(item.value, "+¥400");
     assert_eq!(item.kind, AmountKind::Delta);
     assert_eq!(item.tone, SummaryTone::Gain);
@@ -1578,7 +1578,10 @@ fn group_headline_amount_uses_delta_kind() {
     let stock_values = vec![dec!(1000), dec!(203), dec!(797)];
     let item = group_headline_summary(ReceiptsTab::DomesticStock, &stock, &stock_values)
         .expect("見出しがある");
-    assert_eq!(item.label, "実現損益");
+    assert_eq!(
+        item.label,
+        ReceiptsTab::DomesticStock.summary_primary_label()
+    );
     assert_eq!(item.value, "+¥797");
     assert_eq!(item.kind, AmountKind::Delta);
     assert_eq!(item.tone, SummaryTone::Gain);
@@ -2104,7 +2107,10 @@ fn group_headline_helpers() {
 
     let values = vec![dec!(500), dec!(100), dec!(400)];
     let headline = group_headline_summary(ReceiptsTab::Dividend, &summary, &values).unwrap();
-    assert_eq!(headline.label, labels::DIVIDEND_AMOUNT);
+    assert_eq!(
+        headline.label,
+        ReceiptsTab::Dividend.summary_primary_label()
+    );
     assert_eq!(headline.value, "+¥400");
     assert_eq!(headline.kind, AmountKind::Delta);
     assert_eq!(headline.tone, SummaryTone::Gain);

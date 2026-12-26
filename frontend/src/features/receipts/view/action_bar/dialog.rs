@@ -173,7 +173,7 @@ fn ReceiptSearchDialog(
     let do_clear = move || clear_receipt_dialog_draft(draft, years_flag);
     view! {
         <SearchDialog
-            title=labels::SEARCH_AND_SORT.to_string()
+            title=labels::CONDITIONS_AND_SORT.to_string()
             on_close=on_close
             on_search=do_search
             on_clear=do_clear
@@ -223,6 +223,7 @@ pub fn ReceiptsMobileSearchEntry(
     view! {
         <MobileSearchEntryShell
             entry_testid="receipts-search-sheet-entry"
+            entry_label=labels::CONDITIONS_AND_SORT
             search_label=labels::SEARCH.to_string()
             placeholder=sheet_placeholder.clone()
             value=Signal::derive(move || search.with(|s| s.selected_queries.securities.clone()))

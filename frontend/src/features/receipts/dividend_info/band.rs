@@ -45,6 +45,7 @@ fn rate_parts(rate: f64) -> (String, SummaryTone) {
     }
 }
 
+#[derive(Clone, PartialEq)]
 pub(crate) struct FilteredBand {
     pub primary_label: String,
     pub primary_value: String,
@@ -53,6 +54,7 @@ pub(crate) struct FilteredBand {
     pub primary_note_tone: SummaryTone,
     pub pc_items: Vec<SummarySubItem>,
     pub breakdown: Vec<SummaryBreakdownEntry>,
+    pub details: Vec<SummaryBreakdownEntry>,
 }
 
 pub(crate) fn filtered_band_values(
@@ -120,20 +122,34 @@ pub(crate) fn filtered_band_values(
     ];
     let breakdown = vec![
         SummaryBreakdownEntry {
-            label: receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT).to_string(),
-            value: gross_text,
             tone: gross_tone,
-            rate: gross_rate,
-            rate_tone: gross_rate_tone,
+            ..plain_breakdown(labels::DIVIDEND_BEFORE_TAX, gross_text)
         },
         SummaryBreakdownEntry {
             tone: tax_tone,
             ..plain_breakdown(receipt_summary::breakdown_label(labels::TAX), tax_text)
         },
+    ];
+    let mut details = vec![
         plain_breakdown(labels::AVERAGE_PRICE, average_price_text),
         plain_breakdown(labels::QUANTITY, shares_text),
         plain_breakdown(labels::PER_SHARE_DIVIDEND, per_share_text),
     ];
+    for (label, value, tone) in [
+        (labels::NET_ACQUISITION_YIELD, &net_rate, net_rate_tone),
+        (
+            labels::GROSS_ACQUISITION_YIELD,
+            &gross_rate,
+            gross_rate_tone,
+        ),
+    ] {
+        if !value.is_empty() {
+            details.push(SummaryBreakdownEntry {
+                tone,
+                ..plain_breakdown(label, value.clone())
+            });
+        }
+    }
     FilteredBand {
         primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX.to_string(),
         primary_value: format_primary_signed(totals.total_net_amount_received),
@@ -142,5 +158,6 @@ pub(crate) fn filtered_band_values(
         primary_note_tone: net_rate_tone,
         pc_items,
         breakdown,
+        details,
     }
 }

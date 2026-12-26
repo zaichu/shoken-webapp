@@ -5,9 +5,6 @@ use crate::ui::search_controls::{
 };
 use leptos::prelude::*;
 
-/// 資産管理・取引明細のスマホ検索欄と並べ替えの入口。
-/// 検索の入力欄を常に出し、その下に「並べ替え: …」の1行を出す。
-/// 検索欄の指定が無い呼び出し(管理者のログイン履歴)は今の本番のボタンのままにする
 #[component]
 pub fn MobileSearchEntryShell(
     #[prop(into)] entry_testid: &'static str,
@@ -17,6 +14,7 @@ pub fn MobileSearchEntryShell(
     #[prop(optional)] on_input: Option<Callback<String>>,
     #[prop(optional)] search_input_testid: Option<&'static str>,
     #[prop(optional)] search_hidden_on_mobile: bool,
+    #[prop(optional)] entry_label: Option<&'static str>,
     sort_summary: Signal<String>,
     open: RwSignal<bool>,
     #[prop(optional)] children: Option<Children>,
@@ -41,7 +39,7 @@ pub fn MobileSearchEntryShell(
                         testid=entry_testid
                         on_click=move |_| open.set(true)
                     >
-                        <span>{labels::SORT_BY}</span>
+                        <span>{entry_label.unwrap_or(labels::SORT_BY)}</span>
                         <span class="mobile-sort-entry-value">{move || sort_summary.get()}</span>
                         <svg aria-hidden="true" class="mobile-sort-entry-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
                             <path d="m5 7 5 5 5-5"></path>

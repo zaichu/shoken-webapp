@@ -71,7 +71,8 @@ pub(crate) fn breakdown_label(label: &'static str) -> &'static str {
 
 #[component]
 pub fn SummaryStrip(
-    #[prop(optional)] max_digits: usize,
+    max_digits: usize,
+    mobile_empty: bool,
     tab: ReceiptsTab,
     items: Vec<(&'static str, Decimal, StatTone)>,
     #[prop(optional, into)] period: String,
@@ -127,7 +128,7 @@ pub fn SummaryStrip(
             aria-label=labels::SUMMARY
             class="summary-band"
         >
-            <SummaryBand max_digits=max_digits
+            <SummaryBand max_digits=max_digits mobile_empty=mobile_empty
                 primary_label=primary_label
                 primary_value=primary_value
                 primary_tone=primary_tone

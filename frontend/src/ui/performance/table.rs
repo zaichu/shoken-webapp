@@ -93,7 +93,7 @@ fn detail(row: Row, open: RwSignal<bool>) -> impl IntoView {
         ),
         DetailCell {
             note: row.price_date().map(|date| labels::price_as_of(Some(date))),
-            ..item(labels::ADD_PREFIX, labels::HELD_VALUE, pnl.market)
+            ..item(labels::ADD_PREFIX, labels::MARKET_VALUE, pnl.market)
         },
     ];
     let right = vec![
