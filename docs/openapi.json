@@ -4240,6 +4240,9 @@
           "account": {
             "type": "string"
           },
+          "is_stale": {
+            "type": "boolean"
+          },
           "market_value": {
             "type": [
               "number",

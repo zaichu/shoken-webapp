@@ -119,10 +119,10 @@ async fn sale_uses_the_account_and_balance_day_even_when_imports_are_out_of_orde
     domestic_stock::bulk_create(&pool, user, &[sale], limit)
         .await
         .unwrap();
-    for (day, shares, value) in [
-        ("2024/03/19", 100, None),
-        ("2024/03/20", 50, Some(dec!(60000))),
-        ("2024/03/21", 100, Some(dec!(120000))),
+    for (day, shares, value, purchase) in [
+        ("2024/03/19", 100, None, None),
+        ("2024/03/20", 50, Some(dec!(60000)), Some(dec!(110000))),
+        ("2024/03/21", 100, Some(dec!(120000)), Some(dec!(160000))),
     ] {
         let csv = format!(
             "■特定口座\n銘柄コード,銘柄名,保有数量[株],平均取得価額[円],取得総額[円],現在値[円],時価評価額[円],保有基準日\n\
@@ -146,6 +146,7 @@ async fn sale_uses_the_account_and_balance_day_even_when_imports_are_out_of_orde
             assert_eq!(holding.market_value, expected, "{day}");
         }
         assert_eq!(stock.pnl().market, value.map(|v| v + dec!(12000)));
+        assert_eq!(stock.pnl().purchase, purchase, "{day}");
     }
 }
 
@@ -325,6 +326,7 @@ async fn netting_dividend_refund_cannot_exceed_domestic_withholding() {
         account: "特定".parse().unwrap(),
         shares: dec!(100),
         purchase_amount: dec!(100000),
+        is_stale: false,
         market_value: Some(dec!(80000)),
         price_as_of: None,
     };

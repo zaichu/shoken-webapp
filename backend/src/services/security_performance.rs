@@ -77,16 +77,17 @@ const AGGREGATES: &str = "
         SELECT kind, key, MAX(security_name) AS security_name, account, SUM(shares) AS shares,
                SUM(total_purchase_amount) AS purchase_amount,
                CASE WHEN COUNT(price_as_of) = COUNT(*) THEN MIN(price_as_of) END AS price_as_of,
-               CASE WHEN COUNT(market_value) = COUNT(*)
-                         AND BOOL_AND(sold_on IS NULL OR sold_on <= COALESCE(balance_as_of, (created_at AT TIME ZONE 'Asia/Tokyo')::date))
-                    THEN SUM(market_value) END AS market_value
+               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value,
+               BOOL_OR(sold_on IS NOT NULL AND sold_on >
+                       COALESCE(balance_as_of, (created_at AT TIME ZONE 'Asia/Tokyo')::date)) AS is_stale
         FROM (SELECT *, regexp_replace(account, '口座$', '') AS account_key FROM balances) b
         LEFT JOIN latest_sales USING (kind, key, account_key)
         GROUP BY kind, key, account
     ), positions AS (
         SELECT kind, key, MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
-                         'purchase_amount', purchase_amount, 'market_value', market_value,
+                         'purchase_amount', purchase_amount, 'is_stale', is_stale,
+                         'market_value', CASE WHEN NOT is_stale THEN market_value END,
                          'price_as_of', price_as_of) ORDER BY account) AS holdings
         FROM per_account GROUP BY kind, key
     ), history AS (

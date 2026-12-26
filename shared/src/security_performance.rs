@@ -23,6 +23,8 @@ pub struct Holding {
     pub market_value: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub purchase_amount: Decimal,
+    #[serde(default)]
+    pub is_stale: bool,
     #[cfg_attr(feature = "utoipa", schema(format = Date))]
     pub price_as_of: Option<String>,
 }
@@ -104,13 +106,13 @@ fn yen(value: Decimal) -> Decimal {
 impl SecurityPerformance {
     pub fn pnl(&self) -> Pnl {
         let gross = self.gross_sales.unwrap_or_default();
-        let unknown_purchase = self.kind == SecurityKind::MutualFund
+        let unknown_return = self.kind == SecurityKind::MutualFund
             && !self.net_dividends.is_zero()
             && self.return_of_capital.is_none();
+        let unknown_purchase = unknown_return || self.holdings.iter().any(|h| h.is_stale);
         let returned = self.return_of_capital.unwrap_or_default();
-        let purchase = (!unknown_purchase
-            && (self.gross_sales.is_some() || !self.holdings.is_empty()))
-        .then(|| {
+        let receipts_only = self.gross_sales.is_none() && self.holdings.is_empty();
+        let purchase = (!unknown_purchase && !receipts_only).then(|| {
             let held_cost: Decimal = self.holdings.iter().map(|h| h.purchase_amount).sum();
             yen(gross - self.realized_pnl + held_cost + returned)
         });
@@ -120,7 +122,7 @@ impl SecurityPerformance {
             purchase,
             unknown_purchase,
             sales: yen(gross - self.sale_taxes),
-            dividends: yen(if purchase.is_none() {
+            dividends: yen(if receipts_only {
                 self.net_dividends - returned
             } else {
                 self.net_dividends
@@ -229,6 +231,7 @@ mod tests {
             shares: dec!(100),
             market_value: pnl.map(|value| dec!(100000) + value),
             purchase_amount: dec!(100000),
+            is_stale: false,
             price_as_of: None,
         }
     }
@@ -343,11 +346,34 @@ mod tests {
         let pnl = fund.pnl();
         assert_eq!(pnl.purchase, Some(dec!(250000)));
         assert_eq!(pnl.total(), Some(dec!(19734)));
+        let mut stale = fund.clone();
+        stale.holdings[0].is_stale = true;
+        stale.holdings[0].market_value = None;
+        assert_eq!(stale.pnl().dividends, dec!(50797));
         fund.return_of_capital = None;
         let total = Pnl::sum([fund.pnl(), security().pnl()].into_iter());
         assert_eq!((total.purchase, total.total()), (None, None));
         assert_eq!(total.dividends, dec!(51597));
         assert_eq!(total.market, Some(dec!(103000)));
+    }
+
+    #[test]
+    fn stale_balance_after_sale_hides_purchase_in_row_and_summary() {
+        let holdings = serde_json::from_value(serde_json::json!([
+            {"account": "特定", "shares": 100, "purchase_amount": 100_000, "market_value": null, "is_stale": true},
+            {"account": "NISA", "shares": 10, "purchase_amount": 10000, "market_value": 12000}
+        ]))
+        .unwrap();
+        let row = SecurityPerformance {
+            gross_sales: Some(dec!(60000)),
+            realized_pnl: dec!(10000),
+            holdings,
+            ..security()
+        }
+        .pnl();
+        assert_eq!(row.purchase, None);
+        let summary = Pnl::sum([row, security().pnl()].into_iter());
+        assert_eq!(summary.purchase, None);
     }
 
     #[test]
