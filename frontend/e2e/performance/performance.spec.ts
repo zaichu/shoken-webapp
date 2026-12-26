@@ -21,7 +21,7 @@ const report = {
     {
       kind: 'mutual_fund', security_name: '架空投信', security_code: null,
       net_dividends: 0, gross_sales: null, realized_pnl: 0, sale_taxes: 0,
-      holdings: [{ account: '特定', shares: 10000, market_value: null, purchase_amount: 45000, price_as_of: null }],
+      holdings: [{ account: '特定', shares: 10000, market_value: null, purchase_amount: 1_234_567_890, price_as_of: null }],
     },
   ],
 };
@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const width of [1024, 1280, 390]) {
-  test(`検索や売却の選択で集計項目が動かない（${width}px）`, async ({ page }) => {
+  test(`検索・並べ替え・売却の選択で集計項目や列が動かない（${width}px）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const query = page.getByRole('searchbox');
     const geometry = async (id: string) => {
@@ -47,9 +47,18 @@ for (const width of [1024, 1280, 390]) {
       }));
     };
 
+    await page.getByTestId('performance-rows').waitFor();
     await page.evaluate(() => document.fonts.ready);
+    const headers = page.getByTestId('performance-rows').getByRole('columnheader');
+    const columns = () => headers.evaluateAll((nodes) => nodes.map((node) => {
+      const { x, width } = node.getBoundingClientRect();
+      return { x, width };
+    }));
     const beforeSearch = await geometry('performance-summary');
+    const beforeColumns = await columns();
     if (width >= 1024) {
+      await headers.getByRole('button', { name: '株価の日付' }).click();
+      expect(await columns()).toEqual(beforeColumns);
       const [purchase, sales, dividends, market, total] = beforeSearch;
       for (const amount of [purchase, sales, market, total]) {
         expect(amount.width).toBeGreaterThan(dividends.width);
@@ -58,6 +67,7 @@ for (const width of [1024, 1280, 390]) {
     await query.fill('9901');
     await expect(page.getByTestId('performance-summary')).toContainText('1,200');
     expect(await geometry('performance-summary')).toEqual(beforeSearch);
+    expect(await columns()).toEqual(beforeColumns);
     await query.clear();
 
     await page.getByRole('tab', { name: /もし売ったら/ }).click();

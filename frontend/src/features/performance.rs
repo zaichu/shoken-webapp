@@ -97,14 +97,17 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
         .total()
         .unwrap_or_default(),
     ]);
+    let all = StoredValue::new(all);
     let rows = Memo::new(move |_| {
-        model::rows(
-            &all,
-            &query.get(),
-            &status.get(),
-            sort.key.get(),
-            sort.order.get(),
-        )
+        all.with_value(|all| {
+            model::rows(
+                all,
+                &query.get(),
+                &status.get(),
+                sort.key.get(),
+                sort.order.get(),
+            )
+        })
     });
     let totals = Memo::new(move |_| rows.with(|rows| Pnl::sum(rows.iter().map(|r| r.pnl))));
     let price_as_of = Memo::new(move |_| {
@@ -122,7 +125,7 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
     view! {
         {move || performance::totals(totals.get(), max_digits, start, price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
-        <PerformanceTable rows=rows price_as_of=price_as_of sort=sort clear=clear />
+        <PerformanceTable all=all rows=rows price_as_of=price_as_of sort=sort clear=clear />
     }
 }
 

@@ -24,13 +24,41 @@ pub(super) fn price_date_cell(date: Option<&str>) -> impl IntoView + use<> {
     view! { <td class="col-num">{text}</td> }
 }
 
+// 全件の各列で最長の値を表の自動レイアウトに含め、絞り込み後も列幅を保つ。
+fn sizing_row(rows: &[Row]) -> impl IntoView + use<> {
+    let code = rows
+        .iter()
+        .filter_map(|r| r.code.as_deref())
+        .max_by_key(|s| s.len())
+        .map(str::to_owned);
+    let date = rows
+        .iter()
+        .filter_map(Row::price_date)
+        .map(shared::format::format_price_date)
+        .max_by_key(String::len);
+    let widest =
+        |value: fn(&Row) -> Option<Decimal>| rows.iter().filter_map(value).max_by_key(Decimal::abs);
+    view! {
+        <tr class="collapse" aria-hidden="true">
+            <td class="col-text">{code}</td>
+            <td></td>
+            <td class="col-num">{amount(widest(|r| r.pnl.purchase))}</td>
+            <td class="col-num">{amount(widest(|r| Some(r.pnl.sales)))}</td>
+            <td class="col-num">{amount(widest(|r| Some(r.pnl.dividends)))}</td>
+            <td class="col-num">{date}</td>
+            <td class="col-num">{amount(widest(|r| r.pnl.market))}</td>
+            <td class="col-num font-bold">{delta(widest(|r| r.pnl.total()))}</td>
+        </tr>
+    }
+}
+
 fn desktop(row: Row) -> impl IntoView {
     let date = price_date_cell(row.price_date());
     let link = row.href.is_some();
     view! {
         <tr class:relative=link class:performance-link=link>
             <td class="col-text">{row.code.unwrap_or_else(|| labels::MISSING.to_string())}</td>
-            <td class="col-text asset-name-cell asset-name-cell-narrow" title=row.name.clone()>
+            <td class="col-text asset-name-cell" title=row.name.clone()>
                 <TableNameLink href=row.href name=row.name.clone() />
             </td>
             <td class="col-num">{amount(row.pnl.purchase)}</td>
@@ -85,6 +113,7 @@ fn mobile(row: Row, as_of: Option<&str>) -> impl IntoView + use<> {
 
 #[component]
 pub(crate) fn PerformanceTable(
+    all: StoredValue<Vec<Row>>,
     rows: Memo<Vec<Row>>,
     price_as_of: Memo<Option<String>>,
     sort: ListSort<Column>,
@@ -104,6 +133,7 @@ pub(crate) fn PerformanceTable(
                         }).collect_view()}
                     </tr></thead>
                     <tbody>{move || rows.get().into_iter().map(desktop).collect_view()}</tbody>
+                    <tfoot>{all.with_value(|rows| sizing_row(rows))}</tfoot>
                 </table>
                 <ul class="lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref())).collect_view())}</ul>
             </div>

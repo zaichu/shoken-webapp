@@ -305,6 +305,7 @@ function expectDividersAligned(items: DividerItem[]) {
   }
   for (const row of rows.values()) {
     row.sort((a, b) => a.boxLeft - b.boxLeft);
+    expect(row[0].contentLeft).toBe(row[0].boxLeft);
     for (const item of row) {
       // 中身のない項目は出さない
       expect(item.label.length).toBeGreaterThan(0);

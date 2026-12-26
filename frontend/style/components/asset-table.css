@@ -60,22 +60,16 @@
 
   /* 絞り込んでも見出しと数値の位置を保つ。銘柄名には残り幅を使う */
   @media screen and (width >= 64rem) {
-    #panel-securities .asset-table,
+    #panel-securities th:not(:nth-child(2)) {
+      width: 1%;
+    }
+
+    #panel-securities .asset-table td.asset-name-cell {
+      @apply w-auto min-w-0 max-w-0;
+    }
+
     #panel-sale .asset-table {
       @apply table-fixed;
-    }
-
-    #panel-securities th:first-child,
-    #panel-securities th:nth-last-child(3) {
-      width: 10.5%;
-    }
-
-    #panel-securities th:nth-child(2) {
-      width: 12%;
-    }
-
-    #panel-securities th:last-child {
-      width: 15%;
     }
 
     #panel-sale th:first-child {

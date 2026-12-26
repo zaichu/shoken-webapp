@@ -148,9 +148,7 @@
     }
 
     .summary-band .summary-item:first-child {
-      @apply border-l-0;
-      --inset: calc(var(--space-summary) + 1px);
-      padding-left: var(--inset);
+      @apply border-l-0 pl-0;
     }
   }
 
