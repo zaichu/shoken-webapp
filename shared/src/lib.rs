@@ -8,6 +8,7 @@ pub mod error;
 pub mod format;
 pub mod login_display;
 pub mod normalize;
+pub mod security_performance;
 pub mod summary;
 pub mod tax;
 pub mod value;

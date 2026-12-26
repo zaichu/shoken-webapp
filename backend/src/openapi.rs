@@ -31,12 +31,16 @@ use crate::{
 };
 use shared::csv_kind_stats::{CsvKindStat, CsvKindStatsResponse};
 use shared::domain::FundNavStatus;
+use shared::security_performance::{
+    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+};
 
 #[derive(OpenApi)]
 #[openapi(
     paths(
         handlers::v1::auth::get_session,
         handlers::v1::admin_logins::list,
+        handlers::v1::security_performance::list,
         handlers::v1::auth::delete_session,
         handlers::v1::auth::delete_account,
         handlers::v1::auth::create_account_deletion_confirmation,
@@ -86,6 +90,10 @@ use shared::domain::FundNavStatus;
             FundBalance,
             FundBalanceSummary,
             FundNavStatus,
+            Holding,
+            SecurityKind,
+            SecurityPerformance,
+            SecurityPerformanceResponse,
             BulkCreateAssetBalanceRequest,
             Stock,
             UserResponse,

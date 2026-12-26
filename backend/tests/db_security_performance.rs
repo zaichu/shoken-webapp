@@ -1,0 +1,241 @@
+use axum::{
+    body::{self, Body},
+    http::{Request, StatusCode},
+};
+use backend::{
+    db::{self, Bind},
+    services::{
+        asset_balance, dividend, domain::bulk::RowLimit, domestic_stock, mutualfund,
+        security_performance,
+    },
+};
+use rust_decimal_macros::dec;
+use shared::security_performance::{
+    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+};
+use time::{Date, Month, OffsetDateTime, macros};
+use tower::ServiceExt;
+
+mod common;
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    let other = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let year = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .year();
+    let previous = Date::from_calendar_date(year - 1, Month::December, 29).unwrap();
+    let january = Date::from_calendar_date(year, Month::January, 5).unwrap();
+
+    let mut gain = common::make_domestic_stock_item("9901");
+    gain.trade_date = previous;
+    gain.settlement_date = january;
+    gain.realized_profit_and_loss = dec!(100000);
+    let mut loss = common::make_domestic_stock_item("9902");
+    loss.trade_date = january;
+    loss.settlement_date = january + time::Duration::days(2);
+    loss.realized_profit_and_loss = dec!(-90000);
+    let mut nisa = loss.clone();
+    nisa.account = "NISA".parse().unwrap();
+    nisa.realized_profit_and_loss = dec!(1000);
+    domestic_stock::bulk_create(&pool, other, &[gain.clone()], limit)
+        .await
+        .unwrap();
+    domestic_stock::bulk_create(&pool, user, &[gain, loss, nisa], limit)
+        .await
+        .unwrap();
+
+    let mut fund = common::make_mutualfund_item("架空 投信Ａ");
+    fund.trade_date = previous;
+    fund.settlement_date = january;
+    fund.realized_profit_and_loss = dec!(10000);
+    let mut old = fund.clone();
+    old.fund_name = "架空投信A（愛称）".into();
+    old.settlement_date = previous;
+    old.realized_profit_and_loss = dec!(-50000);
+    mutualfund::bulk_create(&pool, user, &[fund, old], limit)
+        .await
+        .unwrap();
+
+    let mut stock = common::make_dividend_item("9901");
+    stock.settlement_date = january;
+    let mut exempt = stock.clone();
+    exempt.account = "NISA".parse().unwrap();
+    exempt.taxes = dec!(0);
+    exempt.net_amount_received = dec!(1000);
+    let mut distribution = common::make_dividend_item("");
+    distribution.product = "投資信託".into();
+    distribution.security_name = "架空投信a".into();
+    distribution.settlement_date = january;
+    let mut older = stock.clone();
+    older.settlement_date = previous - time::Duration::days(10);
+    let first_dividend = older.settlement_date;
+    dividend::bulk_create(&pool, other, &[stock.clone()], limit)
+        .await
+        .unwrap();
+    dividend::bulk_create(&pool, user, &[stock, exempt, distribution, older], limit)
+        .await
+        .unwrap();
+
+    let response = app
+        .oneshot(
+            Request::get("/api/v1/security-performance")
+                .header("cookie", format!("__Host-session_token={session}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = body::to_bytes(response.into_body(), 100_000).await.unwrap();
+    let data: SecurityPerformanceResponse = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
+    assert_eq!(data.current_year_taxable_dividends, dec!(2000));
+    assert_eq!(data.first_trade_date, Some(previous.to_string()));
+    assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
+    assert_eq!(data.securities.len(), 4);
+    let by_code = |code: &str| {
+        data.securities
+            .iter()
+            .find(|s| s.security_code.as_deref() == Some(code))
+            .unwrap()
+    };
+    assert_eq!(by_code("9901").kind, SecurityKind::DomesticStock);
+    assert_eq!(by_code("9901").net_dividends, dec!(2594));
+    assert_eq!(by_code("9901").realized_pnl_after_tax, dec!(79685));
+    let sold = by_code("9902");
+    assert_eq!(sold.holdings, [] as [Holding; 0]);
+    assert_eq!(sold.net_dividends, dec!(0));
+    assert_eq!(sold.realized_pnl_after_tax, dec!(-70716));
+    let fund = data
+        .securities
+        .iter()
+        .find(|s| s.kind == SecurityKind::MutualFund && s.net_dividends > dec!(0))
+        .unwrap();
+    assert_eq!(fund.security_code, None);
+    assert_eq!(fund.net_dividends, dec!(797));
+    assert_eq!(fund.realized_pnl_after_tax, dec!(7969));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let other = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let asset = common::make_asset_item("9901");
+    asset_balance::bulk_create(
+        &pool,
+        other,
+        &[asset.clone(), common::make_asset_item("9903")],
+        limit,
+    )
+    .await
+    .unwrap();
+    let empty = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(empty.securities, [] as [SecurityPerformance; 0]);
+    assert_eq!(empty.first_dividend_date, None);
+    assert_eq!(empty.first_trade_date, None);
+    assert_eq!(empty.current_year_tax(), dec!(0));
+
+    let mut missing = asset.clone();
+    missing.account = "NISA".parse().unwrap();
+    missing.current_price = dec!(0);
+    asset_balance::bulk_create(
+        &pool,
+        user,
+        &[asset, missing, common::make_asset_item("9902")],
+        limit,
+    )
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE asset_balances SET created_at = '2025-01-01' WHERE user_id = $1",
+        vec![Bind::from(user)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    db::query(
+        "INSERT INTO security_prices (security_code, current_price, price_as_of,
+          split_date, split_numerator, split_denominator)
+         VALUES ('9902', 650.25, '2025-03-01', '2025-02-10', 2, 1)",
+        vec![],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.securities.len(), 2);
+    let mixed = &data.securities[0];
+    assert_eq!(mixed.holdings.len(), 2);
+    let by_account = |name: &str| {
+        mixed
+            .holdings
+            .iter()
+            .find(|h| h.account.as_str() == name)
+            .unwrap()
+    };
+    assert_eq!(by_account("特定").unrealized_pnl, Some(dec!(10000)));
+    assert_eq!(by_account("NISA").unrealized_pnl, None);
+    assert_eq!(mixed.sale_pnl_after_tax(), None);
+    let split = &data.securities[1];
+    assert_eq!(split.holdings[0].shares, dec!(200));
+    assert_eq!(split.holdings[0].unrealized_pnl, Some(dec!(30050)));
+    assert_eq!(split.realized_pnl_after_tax, dec!(0));
+    assert_eq!(split.net_dividends, dec!(0));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let mut receipt = common::make_dividend_item("");
+    receipt.product = "投資信託".into();
+    receipt.security_name = "架空投信a".into();
+    dividend::bulk_create(&pool, user, &[receipt], RowLimit::new(10))
+        .await
+        .unwrap();
+    for name in ["架空　投信Ａ", "架空投信A"] {
+        common::insert_fund_row(
+            &pool,
+            user,
+            name,
+            dec!(10000),
+            dec!(10000),
+            dec!(12000),
+            None,
+            dec!(12000),
+            dec!(2000),
+            macros::date!(2025 - 03 - 01),
+            OffsetDateTime::now_utc(),
+        )
+        .await;
+    }
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.securities.len(), 1);
+    let fund = &data.securities[0];
+    assert_eq!(fund.holdings.len(), 1);
+    assert_eq!(fund.net_dividends, dec!(797));
+    assert_eq!(fund.holdings[0].shares, dec!(20000));
+    assert_eq!(fund.holdings[0].unrealized_pnl, Some(dec!(4000)));
+    assert_eq!(fund.total_pnl_after_tax(), Some(dec!(3985)));
+
+    db::query(
+        "UPDATE fund_balances SET base_price = 0 WHERE user_id = $1 AND fund_name = '架空投信A'",
+        vec![Bind::from(user)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.securities[0].holdings[0].unrealized_pnl, None);
+    assert_eq!(data.securities[0].sale_pnl_after_tax(), None);
+}

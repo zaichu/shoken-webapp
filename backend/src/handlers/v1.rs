@@ -15,6 +15,7 @@ pub mod domestic_stocks;
 pub mod fund_balances;
 pub mod login_history;
 pub mod mutual_funds;
+pub mod security_performance;
 pub mod stocks;
 
 /// 認証系 v1 ルート（auth_limiter 対象）
@@ -63,6 +64,10 @@ pub fn auth_routes() -> Router<AppState> {
 pub fn data_routes() -> Router<AppState> {
     Router::new()
         .route("/api/v1/admin/logins", get(admin_logins::list))
+        .route(
+            "/api/v1/security-performance",
+            get(security_performance::list),
+        )
         .route(
             "/api/v1/dividends",
             get(dividends::list).delete(dividends::delete_all),
@@ -168,6 +173,15 @@ mod tests {
             google_oauth: None,
             jquants_client: None,
         }
+    }
+
+    #[tokio::test]
+    async fn security_performance_rejects_anonymous() {
+        let router = data_routes().with_state(make_test_state());
+        assert_eq!(
+            check_status(router, Method::GET, "/api/v1/security-performance").await,
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[tokio::test]

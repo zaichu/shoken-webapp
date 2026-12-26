@@ -153,10 +153,10 @@ pub trait Search: Domain {
 }
 
 // 同日の明細は約定日とIDで順序を固定し、各行の差額を足すと日次の税額になるようにする。
-fn trade_query<D: Search>(user_id: UserId, filter: &SearchFilter, select: &str) -> QueryBuilder {
+pub(crate) fn push_taxed_trades<D: Search>(qb: &mut QueryBuilder, user_id: UserId, select: &str) {
     let columns = D::COLUMNS;
     let table = D::TABLE;
-    let mut qb = QueryBuilder::new(format!(
+    qb.push(format!(
         "WITH trades AS (
             SELECT {columns}, COALESCE(settlement_date, trade_date) AS tax_date,
                    CASE WHEN POSITION("
@@ -187,6 +187,11 @@ fn trade_query<D: Search>(user_id: UserId, filter: &SearchFilter, select: &str) 
         )
         SELECT {select} FROM taxed"
         ));
+}
+
+fn trade_query<D: Search>(user_id: UserId, filter: &SearchFilter, select: &str) -> QueryBuilder {
+    let mut qb = QueryBuilder::new("");
+    self::push_taxed_trades::<D>(&mut qb, user_id, select);
     D::push_filters(&mut qb, user_id, filter);
     qb
 }
@@ -322,4 +327,30 @@ pub async fn search<D: Search>(
         summary,
         facets,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Bind;
+    use crate::services::{domestic_stock::DomesticStockDomain, mutualfund::MutualfundDomain};
+
+    #[test]
+    fn combined_trade_queries_bind_the_owner_and_tax_rate_for_both_domains() {
+        let user = UserId::from(uuid::Uuid::new_v4());
+        let mut qb = QueryBuilder::new("(");
+        push_taxed_trades::<DomesticStockDomain>(&mut qb, user, "taxes");
+        qb.push(") UNION ALL (");
+        push_taxed_trades::<MutualfundDomain>(&mut qb, user, "taxes");
+        qb.push(")");
+
+        let query = qb.build();
+        assert_eq!(query.params.len(), 8);
+        for [account, owner, after, before] in query.params.as_chunks::<4>().0 {
+            assert!(matches!(account, Bind::Str(s) if s == tax::SPECIFIC_ACCOUNT_KEYWORD));
+            assert!(matches!(owner, Bind::Uuid(id) if *id == user.get()));
+            assert!(matches!(after, Bind::Decimal(rate) if *rate == tax::TAX_RATE));
+            assert!(matches!(before, Bind::Decimal(rate) if *rate == tax::TAX_RATE));
+        }
+    }
 }
