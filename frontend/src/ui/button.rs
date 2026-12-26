@@ -97,7 +97,7 @@ impl ButtonVariant {
                 format!("{} whitespace-nowrap", Self::Secondary(size).classes())
             }
             Self::SecondaryDanger(size) => format!(
-                "{} shrink-0 whitespace-nowrap text-negative border-negative-border hover:bg-negative/10",
+                "{} max-w-full shrink-0 text-negative border-negative-border hover:bg-negative/10",
                 Self::Secondary(size).classes()
             ),
             Self::DangerSolid(size) => sized(

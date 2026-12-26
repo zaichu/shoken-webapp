@@ -116,7 +116,7 @@ pub fn PageFrame(
             >
                 <div class="page-gutter flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
                     <Show when=move || !guest_header_hidden()>
-                        <h1 class="page-frame-title order-1 shrink-0">{title.clone()}</h1>
+                        <h1 class="page-frame-title order-1 min-w-0 break-words">{title.clone()}</h1>
                     </Show>
                     <div class="order-2 ml-auto flex shrink-0 items-center gap-3 lg:order-3">
                         {links.map(|links| links())}

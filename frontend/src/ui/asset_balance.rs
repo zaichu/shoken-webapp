@@ -157,5 +157,5 @@ pub fn FundDetailBody(children: Children) -> impl IntoView {
 /// スマホの件数の横の入口の並び
 #[component]
 pub fn AssetSearchLinks(children: Children) -> impl IntoView {
-    view! { <span class="flex items-center gap-4">{children()}</span> }
+    view! { <span class="ml-auto flex flex-wrap items-center gap-x-4">{children()}</span> }
 }

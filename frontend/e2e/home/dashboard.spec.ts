@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
+import { expectAmountFits } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 const LAST_YEAR = THIS_YEAR - 1;
@@ -131,6 +132,21 @@ async function setupHomeMocks(page: Page) {
     route.fulfill(json(ESTIMATES)),
   );
 }
+
+test('文字拡大時も今年と前年の配当の凡例がグラフに収まる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  await page.goto('/');
+  await expectAmountFits(page.locator('.home-cum-summary-current'));
+  await expectAmountFits(page.locator('.home-cum-summary-previous'));
+  const slider = page.getByRole('slider');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
 
 test('保有銘柄の追加後は遅れて届いた旧銘柄分だけの予想配当を採用しない', async ({ page }) => {
   await setupHomeMocks(page);

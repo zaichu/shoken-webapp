@@ -98,7 +98,7 @@ pub fn SearchCountAndClear(
 #[component]
 pub fn SearchMetaRow(children: Children) -> impl IntoView {
     view! {
-        <div class="flex w-full items-center justify-between gap-2">
+        <div class="flex w-full flex-wrap items-center justify-between gap-2">
             {children()}
         </div>
     }

@@ -282,13 +282,9 @@ pub fn CumulativeChart(
                 </div>
             </div>
         </div>
-        <ChartTable
-            caption=aria_label
-            months
-            has_previous
-            current_year
-            previous_year
-        />
+        <div class="sr-only">
+            <ChartTable caption=aria_label months has_previous current_year previous_year />
+        </div>
     }
 }
 
@@ -298,12 +294,17 @@ fn ChartSummary(month: ChartMonth) -> impl IntoView {
     view! {
         <div class="home-cum-summary">
             <span class="home-cum-summary-current">
-                <span class="home-cum-summary-current-dot" aria-hidden="true">{"●"}</span>{" "}{labels::CUMULATIVE_THIS_YEAR}{" "}
+                <span class="inline-block">
+                    <span class="home-cum-summary-current-dot" aria-hidden="true">{"●"}</span>{" "}{labels::CUMULATIVE_THIS_YEAR}
+                </span>{" "}
                 {month.cumulative.map(|yen| view! { <Amount text=yen.text /> })}
             </span>
             {month.previous_cumulative.map(|yen| view! {
                 <span class="home-cum-summary-previous">
-                    <span aria-hidden="true">{"○"}</span>{" "}{labels::cumulative_previous_label(month.month)}{" "}<Amount text=yen.text />
+                    <span class="inline-block">
+                        <span aria-hidden="true">{"○"}</span>{" "}{labels::cumulative_previous_label(month.month)}
+                    </span>{" "}
+                    <Amount text=yen.text />
                 </span>
             })}
         </div>
@@ -623,7 +624,7 @@ fn ChartTable(
     let text_or_missing =
         |yen: Option<Yen>| yen.map_or_else(|| labels::MISSING.to_string(), |yen| yen.text);
     view! {
-        <table class="home-cum-table sr-only">
+        <table class="home-cum-table">
             <caption>{caption}</caption>
             <thead>
                 <tr>

@@ -43,6 +43,20 @@
   }
 
   @media (width < 16rem) {
+    :is(.login-history-compact, .admin-login-list) .list-row {
+      .list-row-main,
+      .list-row-sub {
+        @apply flex-col items-stretch gap-0;
+      }
+
+      .list-row-name,
+      .list-row-meta,
+      .list-row-primary,
+      .list-row-secondary {
+        @apply whitespace-normal wrap-anywhere;
+      }
+    }
+
     :is(.receipt-compact-list, .asset-compact-list) .list-row-tappable {
       @apply gap-y-0.5;
 
