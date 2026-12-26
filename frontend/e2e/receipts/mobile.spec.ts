@@ -307,7 +307,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
     await input.press('9');
     await expect(cards).toHaveCount(0);
     await expect(details).toHaveCount(0);
-    await expect(summary.locator('dd:visible')).toHaveText(['—', '—', '—']);
+    await expect(summary.locator('dd')).toHaveText(['—', '—', '—'], { useInnerText: true });
     expect(await top()).toBe(initial);
 
     await input.clear();

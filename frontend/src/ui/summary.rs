@@ -89,10 +89,6 @@ pub(crate) fn amount_digits(values: impl IntoIterator<Item = Decimal>) -> usize 
 /// 集計帯の1項目。ラベルと数字の組。
 /// 全項目でラベルの上端と数字の基準線をそろえるために、帯の中で同じ作りを使う
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn SummaryItem(
     #[prop(into)] label: String,
     #[prop(into)] value: String,
@@ -104,16 +100,13 @@ pub fn SummaryItem(
     /// 補足の幅を固定する追加クラス。評価損益の率には `pnl-rate` を付けて縦にそろえる
     #[prop(optional, into)]
     note_class: String,
-    /// 数字の横に小さく出す補足(読み込み中など)
-    #[prop(optional)]
-    status: String,
+    #[prop(optional)] note_visibility: NoteVisibility,
+    #[prop(optional)] mobile_empty: bool,
+    #[prop(optional)] desktop_only: bool,
     /// ラベルの横に小さく出す補足(基準日・更新待ちなど)。空なら出さない
     #[prop(optional, into)]
     label_note: String,
     #[prop(optional)] tone: SummaryTone,
-    /// 項目ごとに付けたいクラス
-    #[prop(optional, into)]
-    extra_class: String,
 ) -> impl IntoView {
     let kind = tone_kind(tone);
     let wide = size == SummarySize::Primary
@@ -130,116 +123,77 @@ pub fn SummaryItem(
         SummarySize::Secondary => "summary-value-secondary",
     };
     view! {
-        <div class=format!("summary-item {extra_class}") class:summary-wide=wide>
+        <div class="summary-item" class:summary-desktop=desktop_only class:summary-wide=wide>
             <dt class="summary-label">
                 <span class="summary-label-text">{label}</span>
                 {(!label_note.is_empty())
                     .then(|| view! {
-                        <span class="summary-label-note">{label_note.clone()}</span>
+                        <span class="summary-label-note">{label_note}</span>
                     })}
             </dt>
             <dd class=format!("summary-value {size_class}")>
-                <Amount text=value kind=kind tone=tone />
+                <Amount text=value kind=kind tone=tone class=if mobile_empty { "max-lg:hidden" } else { "" } />
+                {mobile_empty.then(|| view! { <Amount text=labels::MISSING class="lg:hidden" /> })}
                 {(!note.is_empty())
                     .then(|| view! {
-                        <span class="summary-note">
+                        <span class="summary-note"
+                            class=("lg:hidden", note_visibility == NoteVisibility::Mobile)
+                            class=("max-lg:hidden", note_visibility == NoteVisibility::Desktop)>
                             <Amount
-                                text=note.clone()
+                                text=note
                                 tone=note_tone
-                                class=note_class.clone()
+                                class=note_class
                             />
                         </span>
                     })}
-                {(!status.is_empty())
-                    .then(|| view! { <span class="summary-status">{status.clone()}</span> })}
             </dd>
         </div>
     }
 }
 
-/// PCの帯に残す従項目
-#[derive(Clone, Debug, PartialEq)]
-pub struct SummarySubItem {
-    pub label: String,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NoteVisibility {
+    #[default]
+    Both,
+    Desktop,
+    Mobile,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MetricRow {
+    pub label: &'static str,
     pub value: String,
+    pub tone: SummaryTone,
     pub note: String,
-    pub tone: SummaryTone,
     pub note_tone: SummaryTone,
-    pub extra_class: String,
+    pub note_visibility: NoteVisibility,
 }
 
-/// スマホの行に出す従項目
-#[derive(Clone, Debug, PartialEq)]
-pub struct SummaryBreakdownEntry {
-    pub label: String,
-    pub value: String,
-    pub tone: SummaryTone,
-    pub rate: String,
-    pub rate_tone: SummaryTone,
-}
+impl MetricRow {
+    pub fn new(label: &'static str, value: String) -> Self {
+        Self {
+            label,
+            value,
+            ..Self::default()
+        }
+    }
 
-fn breakdown_item(entry: SummaryBreakdownEntry) -> impl IntoView {
-    view! {
-        <SummaryItem
-            label=entry.label
-            value=entry.value
-            note=entry.rate
-            note_tone=entry.rate_tone
-            tone=entry.tone
-        />
+    fn item(self, mobile_empty: bool, desktop_only: bool) -> impl IntoView {
+        view! {
+            <SummaryItem label=self.label value=self.value tone=self.tone
+                note=self.note note_tone=self.note_tone note_visibility=self.note_visibility
+                mobile_empty=mobile_empty desktop_only=desktop_only />
+        }
     }
 }
 
 #[component]
-pub(crate) fn MobileSummaryDetails(items: Vec<SummaryBreakdownEntry>) -> impl IntoView {
+pub(crate) fn MobileSummaryDetails(items: Vec<MetricRow>) -> impl IntoView {
     view! {
         <dl class="summary-band summary-band-rows lg:hidden">
-            {items.into_iter().map(breakdown_item).collect_view()}
+            {items.into_iter().map(|row| row.item(false, false)).collect_view()}
         </dl>
     }
-}
-
-/// 前日比・指標・取得総額の1行分
-#[derive(Clone, Debug, PartialEq)]
-pub struct MetricRow {
-    pub label: String,
-    pub value: String,
-    pub tone: SummaryTone,
-    pub pc_note: String,
-    pub mobile_rate: String,
-    pub rate_tone: SummaryTone,
-}
-
-/// 前日比の行と続く指標行を、PC/スマホ2表現に組み立てる
-pub fn build_metric_rows(
-    daily: MetricRow,
-    tails: Vec<MetricRow>,
-) -> (Vec<SummarySubItem>, Vec<SummaryBreakdownEntry>) {
-    let mut rows = Vec::with_capacity(1 + tails.len());
-    rows.push(daily);
-    rows.extend(tails);
-    let pc_items = rows
-        .iter()
-        .map(|row| SummarySubItem {
-            label: row.label.clone(),
-            value: row.value.clone(),
-            note: row.pc_note.clone(),
-            tone: row.tone,
-            note_tone: row.rate_tone,
-            extra_class: String::new(),
-        })
-        .collect();
-    let breakdown = rows
-        .into_iter()
-        .map(|row| SummaryBreakdownEntry {
-            label: row.label,
-            value: row.value,
-            tone: row.tone,
-            rate: row.mobile_rate,
-            rate_tone: row.rate_tone,
-        })
-        .collect();
-    (pc_items, breakdown)
 }
 
 /// 補助1行(ホーム・資産管理の評価損益と率。取引明細はなし)。
@@ -291,7 +245,7 @@ pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
 pub fn SummaryBand(
     /// 計算結果を主値として最後に置くときの内訳
     #[prop(optional)]
-    children: Option<ChildrenFn>,
+    children: Option<Children>,
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
     #[prop(optional)] primary_tone: SummaryTone,
@@ -305,12 +259,10 @@ pub fn SummaryBand(
     /// 補助1行(ホーム・資産管理の評価損益と率。取引明細は空のまま)
     #[prop(optional, into)]
     aux: AuxLine,
-    /// PCの横並びに出す従項目(スマホでは breakdown を出す)
-    #[prop(optional, into)]
-    pc_items: Vec<SummarySubItem>,
-    /// スマホの行に出す従項目
-    #[prop(optional, into)]
-    breakdown: Vec<SummaryBreakdownEntry>,
+    #[prop(optional)] items: Vec<MetricRow>,
+    /// スマホでは検索欄の下に移る保有情報
+    #[prop(optional)]
+    desktop_details: Vec<MetricRow>,
     /// 基準日と更新待ちの注記
     #[prop(optional, into)]
     date_note: DateNote,
@@ -322,64 +274,25 @@ pub fn SummaryBand(
 ) -> impl IntoView {
     let has_aux = aux_visible(&aux);
     let has_period = !primary_sub.is_empty() || mobile_empty;
-    let mut breakdown = breakdown;
-    if mobile_empty {
-        for item in &mut breakdown {
-            item.value = labels::MISSING.to_string();
-        }
-    }
     let pending_note = date_note_text(&date_note);
     let label_note = primary_label_note(&primary_sub, &pending_note);
     view! {
         <div class="summary-band-grid" data-testid=testid_band>
-            <div class="summary-band-pc max-lg:hidden">
-                <dl class="summary-band-items" data-digits=max_digits.clamp(7, 12)>
-                    {children.as_ref().map(|items| items())}
-                    <SummaryItem
-                        label=primary_label.clone()
-                        value=primary_value.clone()
-                        size=SummarySize::Primary
-                        label_note=label_note.clone()
-                        note=primary_note
-                        note_tone=primary_note_tone
-                        note_class="pnl-rate"
-                        tone=primary_tone
-                    />
-                    {has_aux.then(|| view! {
-                        <SummaryItem
-                            label=aux.label.clone()
-                            value=aux.value.clone()
-                            note=aux.rate.clone()
-                            note_tone=aux.rate_tone
-                            note_class="pnl-rate"
-                            tone=aux.tone
-                        />
-                    })}
-                    {pc_items
-                        .into_iter()
-                        .map(|item| view! {
-                            <SummaryItem
-                                label=item.label
-                                value=item.value
-                                size=SummarySize::Secondary
-                                note=item.note
-                                note_tone=item.note_tone
-                                tone=item.tone
-                                extra_class=item.extra_class
-                            />
-                        })
-                        .collect_view()}
-                </dl>
-            </div>
-            <dl class="summary-band-rows lg:hidden" class:summary-period=has_period
-                class:summary-long-amount=(max_digits >= 7)>
+            <dl class="summary-band-items summary-band-rows" class:summary-period=has_period
+                class:summary-long-amount=(max_digits >= 7)
+                style:--digits=max_digits.clamp(7, 12).to_string()>
                 {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
-                    value=if mobile_empty { labels::MISSING.to_string() } else { primary_value }
+                    value=primary_value
                     size=SummarySize::Primary
                     label_note=label_note
+                    note=primary_note
+                    note_tone=primary_note_tone
+                    note_visibility=NoteVisibility::Desktop
+                    note_class="pnl-rate"
                     tone=primary_tone
+                    mobile_empty=mobile_empty
                 />
                 {has_aux.then(|| view! {
                     <SummaryItem
@@ -391,7 +304,8 @@ pub fn SummaryBand(
                         tone=aux.tone
                     />
                 })}
-                {breakdown.into_iter().map(breakdown_item).collect_view()}
+                {items.into_iter().map(|row| row.item(mobile_empty, false)).collect_view()}
+                {desktop_details.into_iter().map(|row| row.item(false, true)).collect_view()}
             </dl>
         </div>
     }

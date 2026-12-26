@@ -162,9 +162,7 @@ test.describe('資産管理のタブ', () => {
 
       // 帯の主要3項目の見出し(評価額・損益・前日比(合計))が2タブで同じ。
       // 見出しが1つも取れない空比較は通さない
-      const headings = band.locator(
-        '.summary-band-pc .summary-item dt .summary-label-text',
-      );
+      const headings = band.locator('dt .summary-label-text');
       await expect(headings).not.toHaveCount(0);
       bandLabels.push((await headings.allTextContents()).slice(0, 3));
 

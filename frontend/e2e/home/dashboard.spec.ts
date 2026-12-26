@@ -140,17 +140,151 @@ test('文字拡大時も今年と前年の配当の凡例がグラフに収ま�
   await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
   await setupHomeMocks(page);
   await page.goto('/');
-  await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'false');
   await expectAmountFits(page.locator('.home-cum-summary-current'));
   await expectAmountFits(page.locator('.home-cum-summary-previous'));
   const slider = page.getByRole('slider');
-  // スクロールで月選択が閉じるため、フォーカス時の移動をキー操作より先に済ませる。
-  await slider.scrollIntoViewIfNeeded();
-  await slider.focus();
-  await expect(slider).toBeInViewport();
   await slider.press('ArrowLeft');
   await expect(slider).toHaveAttribute('aria-valuenow', '11');
   expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('フォーカスによる自動スクロールは直後の月選択を消さず、次のスクロールで閉じる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  await page.goto('/');
+  await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'false');
+  const slider = page.getByRole('slider');
+  await slider.evaluate((element: HTMLElement) => {
+    const scrolled = new Promise<void>((resolve) => {
+      document.addEventListener('scroll', () => resolve(), { capture: true, once: true });
+    });
+    element.focus();
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+    return scrolled;
+  });
+  expect(await slider.getAttribute('aria-valuenow')).toBe('11');
+  const card = page.getByTestId('home-dividend-card');
+  await expectTipVisible(card, true);
+  await page.locator('#main-content').evaluate((main) => { main.scrollTop = 0; });
+  await expectTipVisible(card, false);
+});
+
+async function holdEstimates(page: Page) {
+  const estimates = Promise.withResolvers<void>();
+  await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+    await estimates.promise;
+    await route.fulfill(json(ESTIMATES));
+  });
+  return estimates.resolve;
+}
+
+test('配当予想が後から届いても選択中の月と吹き出しを保つ', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  const releaseEstimates = await holdEstimates(page);
+  await page.goto('/');
+  const card = page.getByTestId('home-dividend-card');
+  const slider = card.getByRole('slider');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  await expectTipVisible(card, true);
+  const plot = await slider.elementHandle();
+  releaseEstimates();
+  await expect(page.getByTestId('home-overview')).toContainText('¥5,000');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  await expectTipVisible(card, true);
+  await expect(slider).toBeFocused();
+  expect(await slider.evaluate((element, original) => element === original, plot)).toBe(true);
+});
+
+test('配当予想の取得中に年が変わったら前年の選択を消す', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 31, 23, 59));
+  await setupHomeMocks(page);
+  const releaseEstimates = await holdEstimates(page);
+  await page.goto('/');
+  const slider = page.getByRole('slider');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  await page.clock.setFixedTime(new Date(THIS_YEAR + 1, 0, 1, 0, 1));
+  releaseEstimates();
+  await expect(slider).toHaveAttribute('aria-valuemax', '1');
+  await expect(slider).toHaveAttribute('aria-valuenow', '1');
+  await expectTipVisible(page.getByTestId('home-dividend-card'), false);
+});
+
+test('別の利用者に切り替わったら配当の選択を消す', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const slider = page.getByRole('slider');
+  await slider.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  const id = '00000000-0000-0000-0000-000000000003';
+  await mockSession(page, { id, name: '別の利用者', email: 'other@example.com' });
+  await page.evaluate((id) => new BroadcastChannel('shoken_session').postMessage(`login:${id}`), id);
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+  await expect(slider).toHaveAttribute('aria-valuenow', '12');
+  await expectTipVisible(page.getByTestId('home-dividend-card'), false);
+});
+
+test('ホーム再訪時の配当再取得で選択中の月の金額だけが更新される', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const card = page.getByTestId('home-dividend-card');
+  await expect(card).toContainText('¥20,000');
+  await card.getByRole('link').click();
+  await expect(page).toHaveURL(/\/receipts/);
+  const refresh = Promise.withResolvers<void>();
+  await page.route('**/api/v1/dividends?**', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('year') !== String(THIS_YEAR)) {
+      return route.fallback();
+    }
+    await refresh.promise;
+    const extra = dividend('div-c3', `${THIS_YEAR}-11-10`, 3000, '架空自動車');
+    await route.fulfill(json(paginated([...CURRENT_DIVIDENDS, extra])));
+  });
+  await page.goBack();
+  const slider = card.getByRole('slider');
+  await slider.press('ArrowLeft');
+  const tip = card.locator('.home-cum-tip');
+  await expect(tip).toContainText('¥20,000');
+  refresh.resolve();
+  await expect(card).toContainText('¥23,000');
+  await expect(slider).toHaveAttribute('aria-valuenow', '11');
+  await expect(slider).toHaveAttribute('aria-valuetext', /3,000.*23,000/);
+  await expectTipVisible(card, true);
+  await expect(tip).toContainText('¥3,000');
+  await expect(tip).toContainText('¥23,000');
+  await expect(slider).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(slider).toHaveAttribute('aria-valuenow', '10');
+});
+
+test('最近の配当の再取得で行が移っても開いた入金の詳細を保つ', async ({ page }) => {
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const list = page.getByTestId('home-recent-list');
+  await expect(list).toBeVisible();
+  await page.getByTestId('home-recent-card').getByRole('link').click();
+  await expect(page).toHaveURL(/\/receipts/);
+  const refresh = Promise.withResolvers<void>();
+  await page.route('**/api/v1/dividends?**', async (route) => {
+    if (new URL(route.request().url()).searchParams.get('per_page') !== '5') return route.fallback();
+    await refresh.promise;
+    const extra = dividend('div-new', `${THIS_YEAR}-06-21`, 7000, '架空工業');
+    await route.fulfill(json(paginated([extra, ...RECENT_DIVIDENDS.slice(0, 4)])));
+  });
+  await page.goBack();
+  await list.getByTestId('home-dividend-button').first().click();
+  const dialog = page.getByTestId('home-dividend-dialog');
+  await expect(dialog).toContainText('架空銘柄0');
+  refresh.resolve();
+  await expect(list).toContainText('架空工業');
+  await expect(dialog).toContainText('架空銘柄0');
 });
 
 test('保有銘柄の追加後は遅れて届いた旧銘柄分だけの予想配当を採用しない', async ({ page }) => {

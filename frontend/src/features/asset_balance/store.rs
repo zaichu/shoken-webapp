@@ -14,7 +14,7 @@ use rust_decimal::prelude::ToPrimitive;
 use shared::value::RecordId;
 use std::collections::{HashMap, HashSet};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LoadedRows<T, S> {
     pub(crate) rows: Vec<T>,
     // API の total。実際に取得できた行数(rows.len)とは一致しないことがある
@@ -96,6 +96,17 @@ async fn fetch_loaded<E: ListEndpoint>() -> Result<LoadedRows<E::Row, E::Summary
 pub(crate) type FundSlot = Option<(Generation, Result<LoadedFundBalances, String>)>;
 
 pub(crate) type LoadedSlotValue<T, S> = Option<(Generation, Result<LoadedRows<T, S>, String>)>;
+
+fn set_balance<T: PartialEq + Send + Sync + 'static, S: PartialEq + Send + Sync + 'static>(
+    slot: RwSignal<LoadedSlotValue<T, S>>,
+    generation: Generation,
+    loaded: LoadedRows<T, S>,
+) {
+    let next = Some((generation, Ok(loaded)));
+    if slot.with_untracked(|current| *current != next) {
+        slot.set(next);
+    }
+}
 
 pub(crate) fn truncated_list_warning() -> String {
     labels::asset_truncated_warning(&format::format_number_value(
@@ -358,7 +369,7 @@ impl Holdings {
                     if let Some(loaded) =
                         self.finish(session, generation, kind, rev, self.funds, result)
                     {
-                        self.funds.set(Some((generation, Ok(loaded))));
+                        set_balance(self.funds, generation, loaded);
                     }
                 }
             }
@@ -384,7 +395,7 @@ impl Holdings {
             self.data_ops.update(DataOps::next_poll_rev);
             self.dividends.set(DividendMaps::default());
         }
-        self.balances.set(Some((generation, Ok(loaded))));
+        set_balance(self.balances, generation, loaded);
         codes
     }
 

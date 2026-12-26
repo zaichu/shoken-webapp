@@ -129,7 +129,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             </div>
         </SkeletonSearch>
         {move || dividend_band.with(|band| band.as_ref().map(|band| {
-            let items = band.details.clone();
+            let items = band.holdings.iter().chain(&band.yields).cloned().collect();
             view! { <MobileSummaryDetails items=items /> }
         }))}
         <ReceiptsList
