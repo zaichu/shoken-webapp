@@ -1,4 +1,4 @@
-use super::amounts;
+use super::amounts::{self, AmountDisplay};
 use super::cards::{self, CompactReceiptGroup};
 use crate::features::receipts::filter::{self, ReceiptSortOrder};
 use crate::features::receipts::kind::CardRole;
@@ -50,10 +50,6 @@ fn compact_tiers(
 }
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn ReceiptTable(
     tab: ReceiptsTab,
     rows: Vec<ReceiptRow>,
@@ -63,37 +59,10 @@ pub fn ReceiptTable(
     on_sort: Callback<()>,
 ) -> impl IntoView {
     let columns = tab.columns();
-    let groups = tab.table_groups(&rows, &all_rows, &query, sort_order);
     let order = filter::column_order(tab, &rows, &query);
     let promoted = filter::promoted_column(tab, &rows, &query);
     let fields = tab.card_fields();
     let labels = tab.summary_labels();
-    let card_groups = groups
-        .iter()
-        .map(|group| {
-            let summary = labels
-                .into_iter()
-                .zip(group.summary.iter().cloned())
-                .collect();
-            let cards = group
-                .rows
-                .iter()
-                .zip(group.row_amounts.iter().copied())
-                .map(|(cells, amounts)| cards::card_row_data(tab, cells, &order, fields, amounts))
-                .collect();
-            view! {
-                <CompactReceiptGroup
-                    tab=tab
-                    label=group.label.clone()
-                    count=group.rows.len()
-                    summary=summary
-                    summary_values=group.summary_values.clone()
-                    cards=cards
-                />
-            }
-        })
-        .collect_view();
-
     let desktop_order: Vec<usize> = columns
         .iter()
         .enumerate()
@@ -110,49 +79,63 @@ pub fn ReceiptTable(
         .map(|(&i, tier)| format!("{}{}", columns[i].align.class(), tier.class()))
         .collect();
     let span_masks = [
-        (" receipt-span-sm", ColumnTier::Core),
-        (" receipt-span-mid", ColumnTier::Core),
         (" receipt-span-lg", ColumnTier::Core),
-        (" receipt-span-xl", ColumnTier::Wide),
-        (" receipt-span-all", ColumnTier::Wide),
+        (" receipt-tier-wide", ColumnTier::Wide),
     ];
     let group_label_spans = span_masks.map(|(class, max)| {
         let visible = tiers.iter().filter(|tier| **tier <= max).count();
         (class, visible.saturating_sub(labels.len()))
     });
 
-    // 印刷は幅に関係なく表を出し、行リストは出さない
-    view! {
-        <div class="receipt-list-surface" data-testid="receipt-table-card">
-            <ReceiptTableBody>
-                <div class="hidden lg:block print:block">
-                    <div class="">
-                        <table class="receipts-table">
-                            <thead>{header_row(columns, &desktop_order, &tiers, sort_order, on_sort)}</thead>
-                            <tbody>
-                                {groups.iter().map(|group| {
-                                    view! {
-                                        {group_header_row(tab, group, &group_label_spans)}
-                                        {group.rows.iter().zip(&group.row_amounts).map(|(cells, &amounts)| {
-                                            view! {
-                                                <tr>
-                                                    {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
-                                                        receipt_cell(tab, cells[i].clone(), columns[i].header, class, amounts)
-                                                    }).collect_view()}
-                                                </tr>
-                                            }
-                                        }).collect_view()}
-                                    }
+    move || {
+        let groups = tab.table_groups(&rows, &all_rows, &query, sort_order);
+        let (table_groups, card_groups): (Vec<_>, Vec<_>) = groups
+            .iter()
+            .map(|group| {
+                let summary = amounts::subtotal_display(tab, group.summary_values);
+                let header = group_header_row(group, &group_label_spans, &summary);
+                let (rows, cards): (Vec<_>, Vec<_>) = group
+                    .rows
+                    .iter()
+                    .zip(&group.row_amounts)
+                    .map(|(cells, &amounts)| {
+                        let row = view! {
+                            <tr>
+                                {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
+                                    receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
                                 }).collect_view()}
-                            </tbody>
-                        </table>
+                            </tr>
+                        };
+                        let card = cards::card_row_data(tab, cells, &order, fields, amounts);
+                        (row, card)
+                    })
+                    .unzip();
+                let [_, _, net] = summary;
+                let label = labels::group_count(&group.label, cards.len());
+                let card_group = view! {
+                    <CompactReceiptGroup tab=tab label=label net=net cards=cards />
+                };
+                ((header, rows), card_group)
+            })
+            .unzip();
+        let header = header_row(columns, &desktop_order, &tiers, sort_order, on_sort);
+        view! {
+            <div class="receipt-list-surface" data-testid="receipt-table-card">
+                <ReceiptTableBody>
+                    <div class="hidden lg:block print:block">
+                        <div class="">
+                            <table class="receipts-table">
+                                <thead>{header}</thead>
+                                <tbody>{table_groups}</tbody>
+                            </table>
+                        </div>
                     </div>
-                </div>
-                <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
-                    <div>{card_groups}</div>
-                </div>
-            </ReceiptTableBody>
-        </div>
+                    <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
+                        <div>{card_groups}</div>
+                    </div>
+                </ReceiptTableBody>
+            </div>
+        }
     }
 }
 
@@ -205,22 +188,16 @@ fn header_row(
 }
 
 fn group_header_row(
-    tab: ReceiptsTab,
     group: &TableGroup,
     spans: &[(&str, usize)],
+    summary: &[AmountDisplay; 3],
 ) -> impl IntoView + use<> {
-    let labels = tab.summary_labels();
-    let extra = if group.summary.is_empty() {
-        labels.len()
-    } else {
-        0
-    };
     view! {
         <tr>
             {spans.iter().map(|(class, span)| {
                 view! {
                     <td
-                        colspan=*span + extra
+                        colspan=*span
                         class=format!("col-text receipts-table-group{class} receipts-table-group-label")
                     >
                         <span class="font-bold">{group.label.clone()}</span>
@@ -228,19 +205,15 @@ fn group_header_row(
                     </td>
                 }
             }).collect_view()}
-            {group.summary.iter().zip(labels).zip(&group.summary_values).map(|((value, label), &amount)| {
-                let (text, tone, kind) = amounts::amount_display(
-                    tab, label, value, Some(amounts::round_for_summary_display(amount)),
-                );
-                let title = text.clone();
-                let bold = if label == labels::AFTER_TAX { " font-bold" } else { "" };
+            {summary.iter().enumerate().map(|(i, (text, tone, kind))| {
+                let bold = if i == 2 { " font-bold" } else { "" };
                 view! {
                     <td
                         class=format!("col-num whitespace-nowrap receipts-table-group{bold}")
-                        title=title
-                        data-negative=(tone == SummaryTone::Loss).then_some("true")
+                        title=text.clone()
+                        data-negative=(*tone == SummaryTone::Loss).then_some("true")
                     >
-                        <Amount kind=kind text=text tone=tone />
+                        <Amount kind=*kind text=text.clone() tone=*tone />
                     </td>
                 }
             }).collect_view()}
@@ -249,7 +222,6 @@ fn group_header_row(
 }
 
 fn receipt_cell(
-    tab: ReceiptsTab,
     cell: ReceiptCell,
     header: &str,
     align: &str,
@@ -276,12 +248,7 @@ fn receipt_cell(
             .into_any()
         }
         ReceiptCell::Text(value) => {
-            let (text, tone, kind) = amounts::amount_display(
-                tab,
-                header,
-                &value,
-                amounts::amount_for_label(header, amounts),
-            );
+            let (text, tone, kind) = amounts::row_amount_display(header, &value, amounts);
             let extra_class = match header {
                 labels::AFTER_TAX => " font-bold",
                 labels::PAYMENT_DATE | labels::TRADE_DATE | labels::QUANTITY => " text-text-soft",

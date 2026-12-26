@@ -3,7 +3,6 @@ use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::detail_dialog::{self, DetailCell};
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::list_row::GroupSummary;
 use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
 
@@ -60,12 +59,7 @@ pub(crate) fn card_row_data(
             .filter(|&&i| columns[i].card_role == CardRole::None)
             .map(|&i| {
                 let label = columns[i].header;
-                let (text, tone, _) = amounts::amount_display(
-                    tab,
-                    label,
-                    &text(i),
-                    amounts::amount_for_label(label, amounts),
-                );
+                let (text, tone, _) = amounts::row_amount_display(label, &text(i), amounts);
                 CardDetail {
                     label: label.to_string(),
                     text,
@@ -125,54 +119,4 @@ pub(crate) fn receipt_detail_cells(
         value(labels::AFTER_TAX),
     );
     (left, right)
-}
-
-/// 月・日見出しの右に出す合計。行の主役・帯と同じ税引後の合計を使う
-pub(crate) fn group_headline_value<'a>(summary: &'a [(&'static str, String)]) -> &'a str {
-    summary
-        .iter()
-        .find(|(label, _)| *label == labels::AFTER_TAX)
-        .map(|(_, value)| value.as_str())
-        .or_else(|| summary.last().map(|(_, value)| value.as_str()))
-        .unwrap_or("")
-}
-
-/// 月見出しの合計。集計が無い単発の日はその行の税引後を使う
-pub(crate) fn single_row_headline(cards: &[CardRowData]) -> Vec<(&'static str, String)> {
-    let [card] = cards else {
-        return Vec::new();
-    };
-    let (text, _) = compact_value(&card.details, labels::AFTER_TAX);
-    if text.is_empty() {
-        Vec::new()
-    } else {
-        vec![(labels::AFTER_TAX, text)]
-    }
-}
-
-/// 月見出しの右に出す小計の表示。金額は符号付きにし、配当金・実現損益は
-/// Delta の種別で出す(行の主役・帯と同じ税引後の合計を使う)
-pub(crate) fn group_headline_summary(
-    tab: ReceiptsTab,
-    summary: &[(&'static str, String)],
-    values: &[Decimal],
-) -> Option<GroupSummary> {
-    let raw = group_headline_value(summary);
-    if raw.is_empty() {
-        return None;
-    }
-    let amount = summary
-        .iter()
-        .position(|(label, _)| *label == labels::AFTER_TAX)
-        .and_then(|index| values.get(index).copied())
-        .or_else(|| values.last().copied())
-        .map(amounts::round_for_summary_display);
-    let (text, tone, kind) = amounts::amount_display(tab, labels::AFTER_TAX, raw, amount);
-    let label = tab.summary_primary_label();
-    Some(GroupSummary {
-        label: label.to_string(),
-        value: text,
-        kind,
-        tone,
-    })
 }

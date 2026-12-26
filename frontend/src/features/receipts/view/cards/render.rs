@@ -4,11 +4,10 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::list_row::{ListGroupHeader, ListRowButtonWithoutSecondary};
+use crate::ui::list_row::{GroupSummary, ListGroupHeader, ListRowButtonWithoutSecondary};
 use leptos::prelude::*;
-use rust_decimal::Decimal;
 
-use super::super::amounts;
+use super::super::amounts::AmountDisplay;
 use super::data::{self, CardRowData};
 
 #[component]
@@ -22,12 +21,6 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
         ..
     } = card;
     let (hero_value, hero_tone) = data::compact_value(&details, labels::AFTER_TAX);
-    let hero_is_profit = amounts::is_profit_label(tab, labels::AFTER_TAX);
-    let hero_kind = if hero_is_profit {
-        AmountKind::Delta
-    } else {
-        AmountKind::Plain
-    };
     let row_name = name.clone();
     let short_date = format::format_short_date(&date.replace('/', "-"));
     let sheet_open = RwSignal::new(false);
@@ -51,7 +44,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                 primary=move || view! {
                     <span class="receipt-compact-value">
                         <Amount
-                            kind=hero_kind
+                            kind=AmountKind::Delta
                             text=hero_value.clone()
                             tone=hero_tone
                         />
@@ -93,29 +86,22 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
 }
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub(crate) fn CompactReceiptGroup(
     tab: ReceiptsTab,
     label: String,
-    count: usize,
-    summary: Vec<(&'static str, String)>,
-    summary_values: Vec<Decimal>,
+    net: AmountDisplay,
     cards: Vec<CardRowData>,
 ) -> impl IntoView {
-    let single = summary.is_empty();
-    let values: Vec<Decimal> = if single { Vec::new() } else { summary_values };
-    let summary: Vec<(&'static str, String)> = if single {
-        data::single_row_headline(&cards)
-    } else {
-        summary
+    let (value, tone, kind) = net;
+    let summary = GroupSummary {
+        label: tab.summary_primary_label().to_string(),
+        value,
+        tone,
+        kind,
     };
-    let headline = data::group_headline_summary(tab, &summary, &values);
     view! {
         <section data-testid="receipt-card-group">
-            <ListGroupHeader label=labels::group_count(&label, count) summary=headline />
+            <ListGroupHeader label=label summary=Some(summary) />
             <ul class="receipt-compact-list">
                 {cards
                     .into_iter()
