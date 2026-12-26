@@ -89,7 +89,8 @@ const AGGREGATES: &str = "
             UNION ALL
             SELECT kind, key, security_name, settlement_date, net_amount_received, NULL, 0, 0 FROM receipts
             WHERE kind IS NOT NULL
-        ) records GROUP BY kind, key
+        ) records
+        GROUP BY kind, key, CASE WHEN kind = 'domestic_stock' AND key = '' THEN security_name END
     ), securities AS (
         SELECT kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
                COALESCE(p.security_name, h.security_name) AS security_name,
