@@ -44,6 +44,7 @@ pub async fn list(
 ```
 
 `#[utoipa::path]` から生成する `docs/openapi.json` が API 契約の正本。変更時は `bash scripts/check-openapi.sh` で同期を確認する。
+API 応答項目は古い画面を開いたままの利用者も読み手に含め、[2リリースに分ける手順](../../../backend/migrations/README.md#破壊的変更列の削除改名は2リリースに分ける)に従って参照がなくなってから削除する。
 
 ## DB アクセス（services 層）
 

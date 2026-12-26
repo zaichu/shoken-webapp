@@ -55,7 +55,8 @@ ON table_name(user_id, some_column);
 
 ## マイグレーション実行
 
-本番（Cloudflare Workers）では `deploy-cloudflare-worker.yml` がデプロイ時に `cargo run --bin migrate` で Neon へ直接適用する。ローカルでは：
+本番の Supabase への適用と管理用接続の優先順は[ランブック](../../../docs/runbook.md#データベースマイグレーション)を参照。ローカルでは次を実行する。
+
 ```bash
 cd backend && make migrate-local
 ```
@@ -63,5 +64,6 @@ cd backend && make migrate-local
 ## 注意事項
 
 - 本番DBに影響する変更は慎重に
+- DB 列の削除・改名は、古い画面を開いたままの利用者が使う API も含めて参照を先に外し、[2リリースに分ける](../../../backend/migrations/README.md#破壊的変更列の削除改名は2リリースに分ける)。
 - DROP TABLE は避け、必要なら別マイグレーションで
 - 外部キー制約で `ON DELETE CASCADE` を適切に使用

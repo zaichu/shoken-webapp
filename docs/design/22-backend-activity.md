@@ -23,9 +23,9 @@ flowchart TD
 
 根拠:
 
-- `backend/src/handlers/v1/csv_import.rs:12`・`backend/src/handlers/v1/csv_import.rs:34`・`backend/src/handlers/v1/csv_import.rs:52`（ファイル・プレビュー・確定）。
-- `backend/src/services/csv/pipeline.rs:31`、`backend/src/services/csv/import.rs:62`（パースと保存前検証）。
-- `backend/src/services/asset_balance.rs:44`・`backend/src/services/asset_balance.rs:76`（口座と行の判定・拒否）、`backend/src/services/asset_balance.rs:156`（個人のCSV価格列へ保存）。
+- `backend/src/handlers/v1/csv_import.rs` の `read_csv_file_bytes`・`handle_preview_csv`・`handle_import_csv`。
+- `backend/src/services/csv/pipeline.rs` の `parse_csv_with_config`・`validate_csv_rows`・`ensure_full_replace_importable`（パース・変換・全置換前の検証）。
+- `backend/src/services/asset_balance.rs` の `transform_rows`・`ensure_importable`・`bulk_create`（口座と行の判定・拒否・保存）。
 
 ファイルはmultipartの `file` 項目で、ファイル名が `.csv` で終わることを確認する。プレビューでも認証時のDB読取はあるが、CSVの保存はない。
 
@@ -45,19 +45,18 @@ flowchart TD
 
 根拠:
 
-- `backend/src/services/asset_balance.rs:156`（置換処理の呼出し）。
-- `backend/src/services/domain/bulk.rs:117`・`backend/src/services/domain/bulk.rs:151`・`backend/src/services/domain/bulk.rs:162`・`backend/src/services/domain/bulk.rs:195`、`backend/src/services/domain.rs:18`（上限・ロック・本人の行の置換）。
-- `backend/src/db.rs:755`・`backend/src/db.rs:779`（確定・未確定時の取り消し）、`backend/src/services/csv.rs:11`（別操作の履歴更新）。
-- `backend/src/handlers/v1/csv_import.rs:59`（取込の後で履歴更新）。
+- `backend/src/services/domain/bulk.rs` の `begin_bulk_write`・`bulk_replace`（ロック・上限・置換）。
+- `backend/src/db/transaction.rs` の `Tx::commit`・`rollback`・`drop`（確定と取消）。
+- `backend/src/handlers/v1/csv_import.rs` の `handle_import_csv` は取込後に `backend/src/services/csv.rs` の `record_import_success` を呼ぶ。
 
 矢印は主要な分岐を示す。BEGIN・ロック等のDBエラーも処理を中断する。CSV取込は共有の `security_prices` を更新しない。
-投資信託保有CSVもエラー行・有効行0件を拒否して全置換する（`backend/src/services/fund_balance.rs:29`・`backend/src/services/fund_balance.rs:60`）。配当・国内株式取引・投資信託取引は追記型で、有効行の保存と重複スキップを行う（`backend/src/services/dividend.rs:27`・`backend/src/services/dividend.rs:154`、`backend/src/services/domestic_stock.rs:27`・`backend/src/services/domestic_stock.rs:239`、`backend/src/services/mutualfund.rs:26`・`backend/src/services/mutualfund.rs:164`）。
+投資信託保有CSVも行エラーや有効行0件を拒否して全置換する（`backend/src/services/fund_balance.rs` の `ensure_importable`・`bulk_create`）。配当・国内株式取引・投資信託取引は有効行を追記し重複をスキップする（`backend/src/services/domain/bulk.rs` の `append`）。
 
 ## 定期処理の入口
 
 cron は定期実行の時刻指定。scheduled は Worker が定期実行イベントを受け取る入口。
 
-この図で分かること: 毎分届く同じ入口で4処理を順番に評価すること。各処理のエラーを記録しても後続の処理へ進む。
+毎分のイベントで各処理を順に評価する。個別の処理が失敗してもエラーを記録し、後続の処理へ進む。
 
 ```mermaid
 flowchart TD
@@ -71,13 +70,16 @@ flowchart TD
     fund -->|はい| fundrun["投信基準価額更新"]
     fund -->|いいえ| master
     fundrun --> master["マスタ更新を評価"]
-    master --> log["結果を記録して終了"]
+    master --> login["古いログイン履歴を削除"]
+    login --> dormant["対象時刻なら休眠ユーザーへの予告・削除を処理"]
+    dormant --> notify["古い通知トークン・閲覧記録を削除"]
+    notify --> operations["古い操作記録を削除"]
 ```
 
 根拠:
 
-- `backend/wrangler.toml:45`（毎分の設定）、`backend/src/worker_entry.rs:199`（順序とエラー処理）、`backend/src/worker_entry.rs:285`・`backend/src/worker_entry.rs:294`（クライアントなしなら省略）。
-- `backend/src/services/stock_price.rs:340`、`backend/src/services/fund_price.rs:437`（時刻条件）。
+- `backend/wrangler.toml` の `crons`、`backend/src/worker_entry.rs` の `scheduled`・`run_cron_step`・`log_cron_outcome`（順序とエラー処理）。
+- `backend/src/services/` の `stock_price.rs`（`should_refresh_at`）、`fund_price.rs`（`should_fund_refresh_at`）、`dormant_user.rs`（`scheduled_run`）で時刻を判定する。
 
 株価は予定時刻の分が5の倍数、投信は日本時間20時・23時の0分が対象回。配当とマスタはJ-Quantsクライアントがなければ省略する。全処理で対象がなくエラーもなければ、何もしなかったことを `noop` のログで示す。
 

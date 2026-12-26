@@ -74,12 +74,12 @@ flowchart TB
 
 根拠:
 
-- [.github/workflows/backend.yml:3](../../.github/workflows/backend.yml#L3)、[同:37](../../.github/workflows/backend.yml#L37)、[同:73](../../.github/workflows/backend.yml#L73)、[同:107](../../.github/workflows/backend.yml#L107): PR・手動起動、対象変更の検出、検証とmigration guard。
-- [.github/workflows/deploy-cloudflare-worker.yml:5](../../.github/workflows/deploy-cloudflare-worker.yml#L5)、[同:28](../../.github/workflows/deploy-cloudflare-worker.yml#L28)、[同:60](../../.github/workflows/deploy-cloudflare-worker.yml#L60)、[同:110](../../.github/workflows/deploy-cloudflare-worker.yml#L110): 起動条件、secrets、verify、mainへの制限。
-- [.github/workflows/deploy-cloudflare-worker.yml:163](../../.github/workflows/deploy-cloudflare-worker.yml#L163)、[同:189](../../.github/workflows/deploy-cloudflare-worker.yml#L189)、[同:193](../../.github/workflows/deploy-cloudflare-worker.yml#L193)、[同:228](../../.github/workflows/deploy-cloudflare-worker.yml#L228)、[同:248](../../.github/workflows/deploy-cloudflare-worker.yml#L248): 接続設定・DB更新・配置・疎通確認の順序。
-- [backend/src/bin/migrate.rs](../../backend/src/bin/migrate.rs)、[backend/src/db/migrate.rs:15](../../backend/src/db/migrate.rs#L15): ホスト側で動くDB更新プログラムと適用ファイルの登録。
+- [backend.yml](../../.github/workflows/backend.yml) の `test-and-build`・`migration-guard` が変更検出と検証を行う。
+- [deploy-cloudflare-worker.yml](../../.github/workflows/deploy-cloudflare-worker.yml) の `deploy` は `cloudflare-secrets`・`verify` の後に main で実行する。
+- `Run database migrations` は配信前に管理用の `MIGRATION_DATABASE_URL` を優先し、未登録なら `DATABASE_URL` を使う（[運用手順](../runbook.md#データベースマイグレーション)）。
+- [migrate.rs](../../backend/src/bin/migrate.rs) の `main` が [db/migrate.rs](../../backend/src/db/migrate.rs) の `run_migrations` を呼ぶ。
 
-初回にWorkerの配信先が未作成なら、配信先確定用の `wrangler deploy` も行う（[deploy-cloudflare-worker.yml:216](../../.github/workflows/deploy-cloudflare-worker.yml#L216)）。
+初回に Worker の配信先が未作成なら `Bootstrap workers.dev subdomain` で配信先確定用の `wrangler deploy` も行う。
 DB更新中は旧Workerが稼働しうる。列の削除・改名を、その列の使用をやめるWorkerと同時に配信しないという運用は [backend/migrations/README.md](../../backend/migrations/README.md) を参照。
 図のDB更新はGitHubのランナーから行い、Workerのリクエスト処理中に実行しない。ランナーはActionsのジョブを実行するマシンを指す。
 
@@ -113,7 +113,7 @@ flowchart TB
 - [.github/dependabot.yml:1](../../.github/dependabot.yml#L1): npm・backend Cargo・frontend Cargo・GitHub Actionsの更新周期。
 - [.github/workflows/dependabot-auto-merge.yml:16](../../.github/workflows/dependabot-auto-merge.yml#L16)、[同:28](../../.github/workflows/dependabot-auto-merge.yml#L28)、[同:40](../../.github/workflows/dependabot-auto-merge.yml#L40): 対象更新だけ自動マージを有効化し、マージ確認後にFrontend CIを起動する条件。
 - [frontend/src/features/csv_sync/port.rs:113](../../frontend/src/features/csv_sync/port.rs#L113)、[同:173](../../frontend/src/features/csv_sync/port.rs#L173)、[同:230](../../frontend/src/features/csv_sync/port.rs#L230): 拡張機能への取得依頼と結果の受信。
-- [.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190)、[.github/workflows/deploy-cloudflare-worker.yml:228](../../.github/workflows/deploy-cloudflare-worker.yml#L228): 本リポジトリの配置先はPagesとWorker。
+- [Pages](../../.github/workflows/deploy-cloudflare-pages.yml) と [Worker](../../.github/workflows/deploy-cloudflare-worker.yml) の各 `deploy` ジョブが配信を担う。
 
 majorとGitHub Actionsの更新は自動マージ対象外で、対象外へ変わったPRでは自動マージ設定を解除する。
 自動マージの有効化は即時マージ完了を意味しない。後続の起動処理はPRがマージ済みになったかを確認する。
@@ -124,7 +124,7 @@ majorとGitHub Actionsの更新は自動マージ対象外で、対象外へ変�
 
 scheduledはWorkerに届く定期イベント。キャッシュは外部から得た値を再利用するための保存領域。
 
-この図で分かること: 定期イベントの1回の処理で、配当・株価・投資信託価格・銘柄マスタを順に処理すること。
+図は定期処理のうち、配当・株価・投資信託価格・銘柄マスタの取得部分だけを示す。
 株価・基準価額・マスタは処理時刻の条件を満たす場合だけ取得する。J-Quantsの設定がなければ配当とマスタの処理は省略される。
 
 ```mermaid
@@ -138,12 +138,11 @@ flowchart LR
 
 根拠:
 
-- [backend/src/worker_entry.rs:199](../../backend/src/worker_entry.rs#L199)、[同:210](../../backend/src/worker_entry.rs#L210)、[同:220](../../backend/src/worker_entry.rs#L220)、[同:235](../../backend/src/worker_entry.rs#L235)、[同:250](../../backend/src/worker_entry.rs#L250): 実行順序と時刻判定。
-- [backend/src/worker_entry.rs:285](../../backend/src/worker_entry.rs#L285)、[同:294](../../backend/src/worker_entry.rs#L294): J-Quantsクライアントがない場合は処理しない。
-- [backend/wrangler.toml:44](../../backend/wrangler.toml#L44): 定期イベントは毎分。各処理の実行要否はコード側でも判定する。
+- [worker_entry.rs](../../backend/src/worker_entry.rs) の `scheduled`・`drain_dividend_cache`・`refresh_stock_master`（実行順序と取得条件）。
+- [wrangler.toml](../../backend/wrangler.toml) の `crons`（毎分）。
 
 途中の取得失敗は記録し、後続の種類の処理も続ける。最初の設定構築で失敗した場合はその回を終了する。
-詳細な取得条件・再試行の設計は担当Cの範囲とし、ここではイベント内のつながりまでを扱う。
+取得後の履歴整理・休眠ユーザー処理を含む流れは[定期処理の入口](22-backend-activity.md#定期処理の入口)を参照。
 
 ## 未確認
 
@@ -153,6 +152,5 @@ flowchart LR
 
 ## 文書との食い違い
 
-- [backend/migrations/README.md:47](../../backend/migrations/README.md#L47) とWorker Deploy内のコメントには旧接続先のNeonが残る。実処理はGitHubの `DATABASE_URL` から接続するため、本資料では提供会社をコードから断定せずPostgreSQLと表記した。
 - [Pages移行記録](cloudflare-pages.md) のプレビュー案には本番APIを使う移行時の想定が残る。現行の [frontend/README.md:196](../../frontend/README.md#L196) は見た目確認専用と明記しているため、その制限に従った。
 - [Pages移行記録](cloudflare-pages.md) には `LEPTOS_PRODUCTION_ENABLED` の分岐があるが、現行の配信先判定はmainかどうかで行う（[deploy-cloudflare-pages.yml:150](../../.github/workflows/deploy-cloudflare-pages.yml#L150)）。

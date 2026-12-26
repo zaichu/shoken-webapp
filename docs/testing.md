@@ -54,4 +54,4 @@ DB を使う ignored test は Docker が必要です。外部 API を呼ぶ igno
 
 Markdown 文書だけの変更では、アプリのビルド・E2E・配信を省略します。PR の必須チェック名は維持し、Frontend CI の集約チェックは変更判定の成功を確認します。手動実行は変更の有無によらず検証します。`shared/Cargo.toml` の変更は既存の Rust audit の対象です。
 
-`backend-db-integration.yml` は定期・手動実行のみで、Docker 必須の ignored DB 統合テストを実行します。
+[Backend DB Integration](../.github/workflows/backend-db-integration.yml) は定期・手動実行と、`changes` が対象の変更（`backend/`、`shared/`、OpenAPI など。Markdown は除外）を検出した main 向け PR で、Docker を使う DB 統合テストとマイグレーションの新旧比較を実行します。`DB integration gate` は変更判定と必要なジョブの成功を確認します。

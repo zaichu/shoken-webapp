@@ -1,7 +1,5 @@
 # フロントエンドの状態とデータの流れ
 
-対象: Issue #1601（担当B）。調査基準: `f3a08731` のソースコード。
-
 | 用語 | 意味 |
 | --- | --- |
 | Signal | Signal（信号）は、値を読み書きし、その変更を画面や処理に伝えるLeptosの仕組み。 |
@@ -175,20 +173,15 @@ flowchart TB
 
 根拠:
 
-- [`frontend/src/app.rs:172`](../../frontend/src/app.rs#L172)・[`frontend/src/app.rs:200`](../../frontend/src/app.rs#L200): ページ状態の寿命と遅延生成。
-- [`frontend/src/features/receipts/store.rs:279`](../../frontend/src/features/receipts/store.rs#L279): コンテキストのスロットにストアを保持する。
-- [`frontend/src/features/receipts/store.rs:307`](../../frontend/src/features/receipts/store.rs#L307)・[`frontend/src/features/receipts/store.rs:361`](../../frontend/src/features/receipts/store.rs#L361): `Action`・`Effect`・結果反映。
-- [`frontend/src/features/receipts/view/action_bar.rs:105`](../../frontend/src/features/receipts/view/action_bar.rs#L105): 検索操作からストアへの接続。
-- [`frontend/src/features/receipts/view/main_content.rs:43`](../../frontend/src/features/receipts/view/main_content.rs#L43)・[`frontend/src/features/receipts/view/main_content.rs:256`](../../frontend/src/features/receipts/view/main_content.rs#L256): 信号から検索結果・集計・表を導出する。
+- [app.rs](../../frontend/src/app.rs) の `PageStates`・`page_state` でページ状態を必要時に生成する。
+- [store.rs](../../frontend/src/features/receipts/store.rs) の `use_receipts_data`・`build_receipts_store` がストアの保持と結果の反映を担う。
+- [popover.rs](../../frontend/src/features/receipts/view/action_bar/popover.rs) の `ReceiptsSearchBar` が `store.search` に検索操作を反映する。
+- [main_content.rs](../../frontend/src/features/receipts/view/main_content.rs) の `ReceiptsMainContent`・`ReceiptsList` が検索結果・集計・表を導出する。
 
 CSV本文は `SyncState` に載せず、取り込みタスクと確認待ち `pending` に渡す。
-CSV同期の実行番号 `epoch` とセッション世代の両方を確認し、無効になった実行の取り込みの後続送信と処理結果の反映を止める（`frontend/src/features/csv_sync.rs:288`・408行、`frontend/src/support/csv_flow.rs:337`）。
+[csv_sync.rs](../../frontend/src/features/csv_sync.rs) の `alive` は実行番号 `epoch` とセッション世代を照合する。無効になった実行の後続送信と結果反映を止める。
 `RwSignal::new_local` の `LocalStorage` はLeptosの格納方式を指す型で、ブラウザの `localStorage` に保存するという意味ではない。
 
 ## 未確認
 
 - 複数ブラウザ・タブを実際に動かした競合、通信切断の再現結果は未確認。図はコード上のガードと遷移を表す。
-
-## 文書との食い違い
-
-- 担当範囲について既存の全体構成・DB設計・ADRと矛盾する記述は見つからなかった。

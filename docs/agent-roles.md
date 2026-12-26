@@ -26,17 +26,15 @@
 
 | 役割 | 担当 |
 |---|---|
-| 実装エージェント | 基本は OpenCode、Devin、Claude Code（共通規則のとおり。モデル選択は共通 `agent-delegation` skill の該当節を参照） |
+| 実装エージェント | 共通規則と `agent-delegation` の選択表に従う |
 | 設計エージェント | Claude Code |
 
 統合エージェントの担い手、実装の委譲、実装者の自己承認禁止と実装者以外のレビューは共通規則に従い、
 ここには複製しない。このプロジェクトでは加えて、着手宣言と専用 worktree を省略しない。
 
-OpenCode が停止した場合は、共通 skill の「止まったときの代替」の順に切り替える。
-
 ## 実装エージェントのモデル選択
 
-モデル選択の全プロジェクト共通の正本は `agent-delegation` skill の「OpenCodeの無料モデル選択」と「Codexのモデル選択」です。無料モデルのレート制限はアカウント単位で全プロジェクト共通であり、正本の管理元は `zaichu/agent-config` なので、ここには表や選択肢を複製しません。
+実装・レビュー担当と代替候補は、agent-config の `common/AGENTS.md` と `skills/agent-delegation/SKILL.md` の「モデルの優先順」で選ぶ。
 
 このプロジェクトでは、委譲する作業を FAST / DEFAULT / DEEP に分類し、Jev の判定と並べて着手宣言に書いてください。実行者が停止して担当を切り替えるときは、元の worker を close し、Issue に切替を記録してから投げます。
 

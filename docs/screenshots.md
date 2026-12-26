@@ -4,7 +4,7 @@
 
 - `latest/` … 全画面の最新(390・1280・1920 × ライト・ダーク、表・一覧は PC のスクロール後つき)。
   画面ごとのフォルダに分ける(例: `latest/資産管理/国内株式/PC-ダーク.png`)。
-  フォルダを開くと README に画像が並び、`latest/README.md` が画面の一覧になる。Muse に見せて横断レビューをもらうときの正本。
+  フォルダの README に画像が並び、`latest/README.md` が横断レビュー用の画面一覧になる。
 - `pr<番号>/before・after` … PR の確認用。PR が開いている間だけ置き、マージや close で消す。
 
 データはすべて架空のモック(`frontend/scripts/ui-shots/data.mjs`)。本番の接続情報・実保有データには触らない。
@@ -59,17 +59,16 @@ frontend/scripts/ui-shots.sh i< Issue番号> latest
 frontend/scripts/ui-shots.sh --cleanup-pr <マージしたPR番号>
 ```
 
-## Muse へのデザインレビュー依頼
+## 全画面のデザインレビュー依頼
 
-`latest/` が新しくなったら Muse(OpenCode の `muse-spark`)に全画面の
-デザインレビューを頼み、指摘を Issue にまとめる。
+`latest/` の更新後、agent-config の `common/AGENTS.md` と `skills/agent-delegation/SKILL.md` の「モデルの優先順」に従い、画像を確認できるレビュー担当を選ぶ。
 観点は `frontend-design` と `web-design-guidelines` で、画面をまたいだ不ぞろいを中心に見る
 (1画面の作り込みではなく、用語・注記の型・部品・小数桁・見出しの太さと位置の揺れ)。
 
 手順:
 
 1. `latest/` を作り直す(上の後片付け)。
-2. OpenCode で `muse-spark` モデルを使い、下のひな形で依頼する。
+2. 下のひな形で依頼する。
    読ませる画像は `latest/` の現物(フォルダ名が画面、ファイル名が幅とテーマ)と
    `latest/README.md`(画面の一覧)。
 3. 返ってきた指摘を Issue にまとめる。1画面だけの好みの指摘は採用しない。

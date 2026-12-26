@@ -10,16 +10,16 @@ Mermaidには専用記法がないため `flowchart` を使う。番号は各図
 
 ## handler → service → db
 
-この図で分かること: 認証後の配当一覧が共通検索処理へ本人のIDを渡し、DB結果をレスポンスへまとめて返す関係。件数・一覧・任意の集計は並行するため、DBとのやりとりは一つにまとめる。
+認証後の配当検索では、同一トランザクション内で一覧を読み、続いて件数と指定された集計・候補を取得する。図の4〜7は各問い合わせで繰り返す。
 
 ```mermaid
 flowchart TD
     h["handlers/v1/dividends::list"] -->|"1 本人ID・検索条件"| common["handlers/common::handle_search"]
     common -->|"2 search（DividendDomain）"| service["services/domain/search"]
     service -->|"3 列・固定順序・条件・集計定義を使う"| domain["services/dividend::DividendDomain"]
-    service -->|"4 条件と値を分離したクエリ実行"| db["db.rs / tokio-postgres"]
+    service -->|"4 条件と値を分けて順次問い合わせ"| db["db / tokio-postgres"]
     db -->|"5 SQLとパラメータ"| pg["PostgreSQL（Hyperdrive経由）"]
-    pg -->|"6 行と件数"| db
+    pg -->|"6 問い合わせ結果"| db
     db -->|"7 検索結果"| service
     service -->|"8 ページ付き応答型"| common
     common -->|"9 200 JSON"| h
@@ -27,9 +27,9 @@ flowchart TD
 
 根拠:
 
-- `backend/src/handlers/v1/dividends.rs:47`、`backend/src/handlers/common.rs:17`（本人IDと検索条件の受渡し）。
-- `backend/src/services/domain/search.rs:19`・`backend/src/services/domain/search.rs:157`、`backend/src/services/dividend.rs:61`（ドメイン定義を使う共通検索）。
-- `backend/src/db.rs:154`・`backend/src/db.rs:211`・`backend/src/db.rs:454`・`backend/src/db.rs:472`（クエリからDBまで）、`backend/src/services/domain/search.rs:185`（結果の合流）。
+- `backend/src/handlers/v1/dividends.rs` の `list`、`backend/src/handlers/common.rs` の `handle_search`（本人IDと検索条件）。
+- `backend/src/services/domain/search.rs` の `search`、`backend/src/services/dividend.rs` の `DividendDomain::fetch_aggregates`（取得順序）。
+- `backend/src/db/query.rs` の `Query::fetch_all`、`backend/src/db/pool.rs` の `WorkerDb::fresh_client`・`worker_db::connect`（クエリと接続）。
 
 SQLパラメータは検索値をSQLの構造と分けて渡す値。図の「定義を使う」は別サービスへの通信ではなく、同じRustプログラム内の型・関数の利用である。
 
