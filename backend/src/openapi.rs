@@ -32,7 +32,7 @@ use crate::{
 use shared::csv_kind_stats::{CsvKindStat, CsvKindStatsResponse};
 use shared::domain::FundNavStatus;
 use shared::security_performance::{
-    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    AccountPerformance, Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
 };
 
 #[derive(OpenApi)]
@@ -92,6 +92,7 @@ use shared::security_performance::{
             FundNavStatus,
             Holding,
             SecurityKind,
+            AccountPerformance,
             SecurityPerformance,
             SecurityPerformanceResponse,
             BulkCreateAssetBalanceRequest,

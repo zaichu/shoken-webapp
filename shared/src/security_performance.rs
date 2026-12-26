@@ -56,8 +56,24 @@ pub struct SecurityPerformance {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct AccountPerformance {
+    /// どの口座か決められない配当は None
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<String>))]
+    #[serde(
+        default,
+        deserialize_with = "crate::value::unchecked::optional_account"
+    )]
+    pub account: Option<Account>,
+    #[serde(flatten)]
+    pub performance: SecurityPerformance,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SecurityPerformanceResponse {
     pub securities: Vec<SecurityPerformance>,
+    #[serde(default)]
+    pub account_rows: Vec<AccountPerformance>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub current_year_taxable_realized_pnl: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -395,6 +411,7 @@ mod tests {
     fn yearly_tax_offsets_dividends_and_never_refunds_more_than_the_tax() {
         let response = SecurityPerformanceResponse {
             securities: vec![],
+            account_rows: vec![],
             current_year_taxable_realized_pnl: dec!(-1000),
             current_year_taxable_dividends: dec!(2000),
             next_year_taxable_realized_pnl: Some(dec!(0)),

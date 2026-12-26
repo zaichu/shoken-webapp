@@ -26,6 +26,46 @@ use uuid::Uuid;
 
 mod common;
 
+fn assert_accounts_add_up(data: &SecurityPerformanceResponse) {
+    for security in &data.securities {
+        let accounts: Vec<_> = data
+            .account_rows
+            .iter()
+            .map(|row| &row.performance)
+            .filter(|p| {
+                (p.kind, &p.security_code, &p.security_name)
+                    == (
+                        security.kind,
+                        &security.security_code,
+                        &security.security_name,
+                    )
+            })
+            .collect();
+        let sum = |value: fn(&SecurityPerformance) -> Decimal| -> Decimal {
+            accounts.iter().map(|p| value(p)).sum()
+        };
+        assert_eq!(sum(|p| p.net_dividends), security.net_dividends);
+        assert_eq!(sum(|p| p.realized_pnl), security.realized_pnl);
+        assert_eq!(sum(|p| p.sale_taxes), security.sale_taxes);
+        assert_eq!(
+            sum(|p| p.gross_sales.unwrap_or_default()),
+            security.gross_sales.unwrap_or_default()
+        );
+        assert_eq!(
+            sum(|p| p.return_of_capital.unwrap_or_default()),
+            security.return_of_capital.unwrap_or_default()
+        );
+        assert_eq!(
+            accounts.iter().map(|p| p.holdings.len()).sum::<usize>(),
+            security.holdings.len()
+        );
+        assert_eq!(
+            Pnl::sum(accounts.iter().map(|p| p.pnl())).total(),
+            security.pnl().total()
+        );
+    }
+}
+
 async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiError> {
     use backend::services::{csv::pipeline::CsvImport, fund_balance::FundBalanceDomain};
     let csv = format!(
@@ -552,6 +592,7 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     let data: SecurityPerformanceResponse = serde_json::from_slice(&bytes).unwrap();
     assert_tax_and_dates(&data, previous, first_dividend);
     assert_eq!(data.securities.len(), 4);
+    assert_accounts_add_up(&data);
     let by_code = |code: &str| {
         data.securities
             .iter()
@@ -580,6 +621,131 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(fund.pnl().purchase, Some(dec!(11990000)));
     assert_eq!(fund.pnl().sales, dec!(11997969));
     assert_eq!(fund.pnl().total(), Some(dec!(8766)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn combined_dividends_join_the_only_taxable_account_or_stay_unassigned() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(20);
+    let asset = |code: &str, account: &str| {
+        let mut item = common::make_asset_item(code);
+        item.account = account.parse().unwrap();
+        item
+    };
+    asset_balance::bulk_create(
+        &pool,
+        user,
+        &[
+            asset("9901", "特定"),
+            asset("9901", "NISA成長投資枠"),
+            asset("9902", "一般"),
+            asset("9903", "特定"),
+            asset("9904", "旧NISA"),
+        ],
+        limit,
+    )
+    .await
+    .unwrap();
+    let sales =
+        [("9901", "特定口座"), ("9903", "一般"), ("9905", "特定")].map(|(code, account)| {
+            let mut sale = common::make_domestic_stock_item(code);
+            sale.account = account.parse().unwrap();
+            sale
+        });
+    domestic_stock::bulk_create(&pool, user, &sales, limit)
+        .await
+        .unwrap();
+    let mut receipts = ["9901", "9902", "9903", "9904", "9905", "9906"].map(|code| {
+        let mut item = common::make_dividend_item(code);
+        item.account = "特定・一般".parse().unwrap();
+        item
+    });
+    receipts[5].security_name = "架空商事".into();
+    let mut exempt = common::make_dividend_item("9901");
+    exempt.account = "NISA成長投資枠".parse().unwrap();
+    exempt.taxes = dec!(0);
+    exempt.net_amount_received = dec!(1000);
+    dividend::bulk_create(
+        &pool,
+        user,
+        &[receipts.as_slice(), &[exempt]].concat(),
+        limit,
+    )
+    .await
+    .unwrap();
+
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_accounts_add_up(&data);
+    let rows: Vec<_> = data
+        .account_rows
+        .iter()
+        .map(|row| {
+            (
+                row.performance.security_code.as_deref().unwrap(),
+                row.account.as_ref().map(shared::value::Account::as_str),
+                row.performance.net_dividends,
+                row.performance.holdings.len(),
+            )
+        })
+        .collect();
+    let mut expected = vec![
+        ("9901", Some("NISA成長投資枠"), dec!(1000), 1),
+        ("9901", Some("特定"), dec!(797), 1),
+        ("9902", Some("一般"), dec!(797), 1),
+        ("9903", Some("一般"), dec!(0), 0),
+        ("9903", Some("特定"), dec!(0), 1),
+        ("9903", None, dec!(797), 0),
+        ("9904", Some("旧NISA"), dec!(0), 1),
+        ("9904", None, dec!(797), 0),
+        ("9905", Some("特定"), dec!(797), 0),
+        ("9906", None, dec!(797), 0),
+    ];
+    assert_eq!(rows.len(), expected.len());
+    expected.retain(|row| !rows.contains(row));
+    assert_eq!(expected, []);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn return_of_capital_stays_in_the_account_that_received_it() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    import_fund(&pool, user, "").await.unwrap();
+    let receipt = |account: &str, taxes| {
+        let mut item = common::make_dividend_item("");
+        item.product = "投資信託".into();
+        item.security_name = "架空投信".into();
+        item.account = account.parse().unwrap();
+        item.dividends_before_tax = dec!(10000);
+        item.taxes = taxes;
+        item.net_amount_received = dec!(10000) - taxes;
+        item
+    };
+    dividend::bulk_create(
+        &pool,
+        user,
+        &[receipt("特定", dec!(0)), receipt("NISA成長投資枠", dec!(0))],
+        RowLimit::new(10),
+    )
+    .await
+    .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    let returned = |account: &str| {
+        let row = data
+            .account_rows
+            .iter()
+            .find(|row| row.account.as_ref().is_some_and(|a| a.as_str() == account))
+            .unwrap();
+        (
+            row.performance.return_of_capital,
+            row.performance.pnl().total(),
+        )
+    };
+    assert_eq!(returned("特定"), (Some(dec!(10000)), Some(dec!(0))));
+    assert_eq!(returned("NISA成長投資枠"), (None, None));
+    assert_eq!(data.securities[0].pnl().total(), None);
 }
 
 #[tokio::test]
