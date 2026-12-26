@@ -13,6 +13,7 @@ use crate::ui::labels;
 use crate::ui::list_row::ListRowButtonWithoutSecondary;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
+use shared::value::RecordId;
 
 pub(super) fn home_dividend_dialog_cells(
     full_date: &str,
@@ -100,7 +101,7 @@ pub(super) fn home_dividend_row_texts(row: &Dividend) -> HomeDividendRowTexts {
 }
 
 #[component]
-fn HomeDividendRow(row: Dividend) -> impl IntoView {
+fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl IntoView {
     let texts = home_dividend_row_texts(&row);
     let code = texts.code.clone();
     let date = texts.date.clone();
@@ -113,8 +114,8 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
     let net_tone = texts.net_tone;
     let code_for_meta = code.clone();
     let date_for_meta = date.clone();
-    let sheet_open = RwSignal::new(false);
-    let dialog_open = sheet_open;
+    let id = row.id;
+    let dialog_id = id.clone();
     let dialog_name = sheet_title.clone();
     let dialog_code = if code == labels::MISSING {
         String::new()
@@ -134,7 +135,7 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
         <li class="list-row-item" data-testid="home-dividend-row">
             <ListRowButtonWithoutSecondary
                 testid="home-dividend-button"
-                on_click=move |_| sheet_open.set(true)
+                on_click=move |_| selected.set(Some(id.clone()))
                 name=move || row_name.clone()
                 primary=move || view! {
                     <Amount
@@ -151,14 +152,14 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
                     <AccountBadge label=account_for_meta.clone() />
                 }
             />
-            <Show when=move || dialog_open.get()>
+            <Show when=move || selected.with(|id| id.as_ref() == Some(&dialog_id))>
                 <DetailDialog
                     name=dialog_name.clone()
                     code=dialog_code.clone()
                     account=dialog_account.clone()
                     left=dialog_left.clone()
                     right=dialog_right.clone()
-                    on_close=move || dialog_open.set(false)
+                    on_close=move || selected.set(None)
                     testid="home-dividend-dialog"
                 />
             </Show>
@@ -169,10 +170,16 @@ fn HomeDividendRow(row: Dividend) -> impl IntoView {
 #[component]
 pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
-    let card = move || {
+    let selected = RwSignal::new(None);
+    let card = Memo::new(move |_| {
         let generation = session.generation.get();
         store::current_summary(data.recent, generation)
-    };
+    });
+    Effect::watch(
+        move || session.generation.get(),
+        move |_, _, _| selected.set(None),
+        false,
+    );
     view! {
         <HomeListCard testid="home-recent-card">
             <HomeCardHead
@@ -181,7 +188,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
                 link_label=labels::HOME_SEE_ALL
                 on_open=receipts::reset_search()
             />
-            {move || match card() {
+            {move || match card.get() {
                 None => view! { <HomeCardSkeleton /> }.into_any(),
                 Some(Fetched::Failed) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
                 Some(Fetched::Loaded(rows)) if rows.is_empty() => {
@@ -193,7 +200,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
                         {rows
                             .iter()
                             .cloned()
-                            .map(|row| view! { <HomeDividendRow row=row /> })
+                            .map(|row| view! { <HomeDividendRow row=row selected /> })
                             .collect_view()}
                     </ul>
                 }

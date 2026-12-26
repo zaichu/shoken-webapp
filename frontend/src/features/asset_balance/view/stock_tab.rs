@@ -1,3 +1,4 @@
+use super::asset_columns;
 use super::asset_table::AssetHoldingsTable;
 use super::holdings_list::HoldingsList;
 use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
@@ -14,6 +15,7 @@ use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{SortInput, SortKey, SortOrder};
 use crate::features::asset_balance::search;
 use crate::features::dividend_per_share::DividendMaps;
+use crate::ui::detail_dialog::DetailDialog;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -108,6 +110,7 @@ pub(super) fn StockContent(
             dividends.with(|maps| sorted_rows(views, maps, sort_key.get(), sort_order.get()))
         })
     });
+    let selected = RwSignal::new(None::<HoldingView>);
     view! {
         <AssetTabFrame full=full
             section_id="assetbalance-stock-list"
@@ -120,6 +123,7 @@ pub(super) fn StockContent(
                 view! {
                     <AssetHoldingsTable
                         rows=rows
+                        selected
                         price_date_rep=date_rep.clone()
                         sort_key=sort_key
                         sort_order=sort_order
@@ -128,7 +132,7 @@ pub(super) fn StockContent(
             }
             list=move || {
                 let rows = sorted.get();
-                view! { <HoldingsList rows=rows /> }
+                view! { <HoldingsList rows=rows selected /> }
             }
             search=search
             no_match=Signal::derive(move || filtered_views.with(std::vec::Vec::is_empty))
@@ -142,6 +146,33 @@ pub(super) fn StockContent(
                 sort=ListSort { options: &SortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
+        <HoldingDialog selected dividends />
+    }
+}
+
+#[component]
+fn HoldingDialog(
+    selected: RwSignal<Option<HoldingView>>,
+    dividends: RwSignal<DividendMaps>,
+) -> impl IntoView {
+    move || {
+        selected.get().map(|view| {
+            let dividend = dividends.with(|maps| holdings::view_dividend(&view, maps));
+            let row = HoldingRow { view, dividend };
+            let (left, right) = asset_columns::holding_detail_cells(&row);
+            view! {
+                <DetailDialog
+                    name=row.view.name
+                    code=row.view.code.clone()
+                    account=row.view.account.unwrap_or_default()
+                    left=left
+                    right=right
+                    on_close=move || selected.set(None)
+                    testid="asset-holding-dialog"
+                    link_code=row.view.code
+                />
+            }
+        })
     }
 }
 

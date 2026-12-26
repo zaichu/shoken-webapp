@@ -1,17 +1,18 @@
-use super::asset_columns;
 use crate::features::asset_balance::format as balance_format;
-use crate::features::asset_balance::holdings::HoldingRow;
+use crate::features::asset_balance::holdings::{HoldingRow, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::badge::AccountBadge;
-use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowButton;
 use leptos::prelude::*;
 
 #[component]
-pub fn HoldingsList(rows: Vec<HoldingRow>) -> impl IntoView {
+pub fn HoldingsList(
+    rows: Vec<HoldingRow>,
+    selected: RwSignal<Option<HoldingView>>,
+) -> impl IntoView {
     let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| {
         model::holding_valuation(&ValuationInput::from(&row.view))
             .profit_loss
@@ -41,12 +42,12 @@ pub fn HoldingsList(rows: Vec<HoldingRow>) -> impl IntoView {
                     let code = view.code.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
-                    let open = RwSignal::new(false);
+                    let open_row = row.view;
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
                                 testid="asset-row-button"
-                                on_click=move |_| open.set(true)
+                                on_click=move |_| selected.set(Some(open_row.clone()))
                                 name=move || name.clone()
                                 primary=move || view! {
                                     <Amount
@@ -84,23 +85,6 @@ pub fn HoldingsList(rows: Vec<HoldingRow>) -> impl IntoView {
                                     }}
                                 }
                             />
-                            <Show when=move || open.get()>
-                                {
-                                    let (left, right) = asset_columns::holding_detail_cells(&row);
-                                    view! {
-                                        <DetailDialog
-                                            name=row.view.name.clone()
-                                            code=row.view.code.clone()
-                                            account=row.view.account.clone().unwrap_or_default()
-                                            left=left
-                                            right=right
-                                            on_close=move || open.set(false)
-                                            testid="asset-holding-dialog"
-                                            link_code=row.view.code.clone()
-                                        />
-                                    }
-                                }
-                            </Show>
                         </li>
                     }
                 })

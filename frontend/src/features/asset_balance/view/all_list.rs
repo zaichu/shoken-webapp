@@ -194,7 +194,10 @@ fn AssetMergedRow(
 }
 
 #[component]
-pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
+pub fn AssetMergedList(
+    rows: Vec<UnifiedRow>,
+    selected: RwSignal<Option<(&'static str, Option<String>)>>,
+) -> impl IntoView {
     let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| row.rate));
     view! {
         <>
@@ -213,12 +216,13 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                     let account = row.account.clone();
                     let quantity = row.quantity.clone();
                     let dialog_row = row.clone();
-                    let open = RwSignal::new(false);
+                    let key = (row.kind, row.id);
+                    let dialog_key = key.clone();
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
                                 testid="asset-row-button"
-                                on_click=move |_| open.set(true)
+                                on_click=move |_| selected.set(Some(key.clone()))
                                 name=move || name.clone()
                                 primary=move || view! {
                                     <Amount kind=AmountKind::Plain text=market_text.clone() />
@@ -259,7 +263,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                     }}
                                 }
                             />
-                            <Show when=move || open.get()>
+                            <Show when=move || selected.with(|key| key.as_ref() == Some(&dialog_key))>
                                 {
                                     let (left, right) =
                                         asset_columns::unified_detail_cells(&dialog_row);
@@ -271,7 +275,7 @@ pub fn AssetMergedList(rows: Vec<UnifiedRow>) -> impl IntoView {
                                             account=dialog_row.account.clone().unwrap_or_default()
                                             left=left
                                             right=right
-                                            on_close=move || open.set(false)
+                                            on_close=move || selected.set(None)
                                             testid="asset-merged-dialog"
                                             link_code=code
                                         />

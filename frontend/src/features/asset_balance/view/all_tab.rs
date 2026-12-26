@@ -183,6 +183,7 @@ pub(super) fn AllContent(
             matched.with(|matched| self::matched_summary_tags(matched, maps, purchase))
         })
     });
+    let selected = RwSignal::new(None);
     view! {
         <AssetTabFrame full=full
             section_id="assetbalance-all-list"
@@ -195,7 +196,7 @@ pub(super) fn AllContent(
             }
             list=move || {
                 let rows = sorted.get();
-                view! { <AssetMergedList rows=rows /> }
+                view! { <AssetMergedList rows=rows selected /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
