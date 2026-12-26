@@ -246,6 +246,57 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const [width, standard] of [[768, 16], [390, 32]]) {
+  test(`種類・件数・最終取り込みが操作に重ならない (${width}px、標準フォント${standard}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const session = await page.context().newCDPSession(page);
+    await session.send('Page.setFontSizes', { fontSizes: { standard } });
+    await mockLists(page);
+    await mockCsvKindStats(page, {
+      counts: () => ({ assetbalance: 12, fundbalance: 12345 }),
+      latest: () => ({ assetbalance: jstNoonIso(359), fundbalance: jstNoonIso(0) }),
+    });
+    await page.goto('/csv');
+    await expect(rowStatus(page, 'assetbalance')).toContainText(jstDateLabel(359));
+    await expect(rowStatus(page, 'assetbalance')).toContainText('359');
+    await expect(savedCount(page, 'assetbalance')).toContainText('12');
+    const rows = page.locator('tr[data-kind]');
+    await expect(rows).toHaveCount(5);
+    for (const row of await rows.all()) {
+      const readable = await row.evaluate((tr) => {
+        const bounds = tr.getBoundingClientRect();
+        const rects = [tr.querySelector('button')!.getBoundingClientRect()];
+        for (const cell of Array.from(tr.querySelectorAll('td')).slice(0, 3)) {
+          // セルの枠や読み上げ専用の追記を除き、表示する本文を行ごとに測る。
+          const text = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT).nextNode();
+          if (!text) return false;
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          const lines = Array.from(range.getClientRects());
+          if (!lines.length) return false;
+          for (const line of lines) {
+            if (line.left < bounds.left || line.right > bounds.right) return false;
+            const overlaps = rects.some(r =>
+              line.left < r.right && r.left < line.right && line.top < r.bottom && r.top < line.bottom,
+            );
+            if (overlaps) return false;
+          }
+          rects.push(...lines);
+        }
+        return true;
+      });
+      expect(readable, await row.getAttribute('data-kind') ?? '').toBe(true);
+    }
+    const row = csvRow(page, 'assetbalance');
+    await row.getByRole('button', { name: 'メニュー' }).click();
+    const remove = row.getByRole('button', { name: '削除', exact: true });
+    await expect(remove).toBeEnabled();
+    await remove.click({ trial: true });
+    const main = page.getByRole('main');
+    expect(await main.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  });
+}
+
 test.describe('390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
