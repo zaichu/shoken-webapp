@@ -54,6 +54,7 @@ async fn stock_summary_counts_available_daily_changes_before_pagination() {
                 close: dec!(600),
                 prev_close: None,
                 as_of: Date::from_calendar_date(2026, time::Month::July, 1).unwrap(),
+                split: None,
             },
         )
         .await
@@ -69,6 +70,142 @@ async fn stock_summary_counts_available_daily_changes_before_pagination() {
         assert_eq!(result.data.len(), 1);
         assert_eq!(result.summary.unwrap().daily_change_count, Some(expected));
     }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn stock_split_adjusts_valuation_without_rewriting_imported_holdings() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user_id = common::create_test_user(&pool).await;
+    db::query(
+        "INSERT INTO asset_balances (user_id, security_code, security_name, account, shares,
+            average_purchase_price, total_purchase_amount, csv_current_price, created_at)
+         VALUES ($1, '9932', '架空分割銘柄', '特定', 100, 4000, 400000, 5000, '2026-12-28 23:59+09')",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let price = stock_price::parse_chart_close(
+        r#"{"chart":{"result":[{
+            "timestamp":[1798502400],
+            "indicators":{"quote":[{"close":[1010]}]},
+            "events":{"splits":{"1798502400":{"date":1798502400,"numerator":5,"denominator":1}}}
+        }]}}"#,
+        Date::MAX,
+    )
+    .unwrap();
+    stock_price::apply_close_price(&pool, &"9932".parse().unwrap(), &price)
+        .await
+        .unwrap();
+
+    let mut params = common::default_asset_balance_search_params();
+    params.search.include_summary = Some(true);
+    let result =
+        backend::services::domain::search::search::<asset_balance_svc::AssetBalanceDomain>(
+            &pool, user_id, params,
+        )
+        .await
+        .unwrap();
+    let row = &result.data[0];
+    let market_value = row.shares * row.current_price;
+    assert_eq!(market_value - row.total_purchase_amount, dec!(105000));
+    assert_eq!(market_value, dec!(505000));
+    assert_eq!(row.shares, dec!(500));
+    assert_eq!(row.average_purchase_price, dec!(800));
+    assert_eq!(row.total_purchase_amount, dec!(400000));
+    let summary = result.summary.unwrap();
+    assert_eq!(summary.total_market_value, market_value);
+    assert_eq!(
+        summary.priced_market_value - summary.priced_purchase_amount,
+        dec!(105000)
+    );
+    let (shares, average): (db::Numeric, db::Numeric) = db::query(
+        "SELECT shares, average_purchase_price FROM asset_balances WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((shares.0, average.0), (dec!(100), dec!(4000)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn stock_split_requires_pre_split_import_and_post_split_price() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user_id = common::create_test_user(&pool).await;
+    db::query(
+        "INSERT INTO asset_balances (user_id, security_code, security_name, account, shares,
+            average_purchase_price, total_purchase_amount, created_at) VALUES
+         ($1, '9933', '架空併合銘柄', '特定', 300, 1000, 300000, '2026-12-28 14:59Z'),
+         ($1, '9933', '架空併合銘柄', '一般', 100, 3000, 300000, '2026-12-28 15:00Z'),
+         ($1, '9933', '架空併合銘柄', 'NISA', 100, 3000, 300000, '2026-12-30 00:00Z')",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let code = "9933".parse().unwrap();
+    let split = stock_price::StockSplit {
+        date: time::macros::date!(2026 - 12 - 29),
+        numerator: dec!(1),
+        denominator: dec!(3),
+    };
+    let mut price = ClosePrice {
+        close: dec!(1100),
+        as_of: time::macros::date!(2026 - 12 - 28),
+        prev_close: None,
+        split: Some(split),
+    };
+    stock_price::apply_close_price(&pool, &code, &price)
+        .await
+        .unwrap();
+    let rows = async || {
+        db::query(
+            "SELECT * FROM asset_balances_view
+             WHERE user_id = $1 ORDER BY created_at",
+            vec![Bind::from(user_id)],
+        )
+        .fetch_all_with_user::<shared::domain::AssetBalance>(&pool, user_id)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.shares, row.average_purchase_price, row.current_price))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(rows().await[0], (dec!(300), dec!(1000), dec!(1100)));
+
+    price.close = dec!(3300);
+    price.as_of = split.date;
+    price.split = None;
+    stock_price::apply_close_price(&pool, &code, &price)
+        .await
+        .unwrap();
+    assert_eq!(rows().await, [(dec!(100), dec!(3000), dec!(3300)); 3]);
+
+    price.close = dec!(3400);
+    price.as_of = time::macros::date!(2026 - 12 - 30);
+    price.split = Some(stock_price::StockSplit {
+        date: time::macros::date!(2026 - 12 - 27),
+        numerator: dec!(5),
+        ..split
+    });
+    stock_price::apply_close_price(&pool, &code, &price)
+        .await
+        .unwrap();
+    assert_eq!(rows().await, [(dec!(100), dec!(3000), dec!(3400)); 3]);
+
+    db::query(
+        "SELECT public.scheduled_stock_price_apply_v2('9933', 3500, 3400, '2026-12-31')",
+        vec![],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(rows().await, [(dec!(100), dec!(3000), dec!(3500)); 3]);
 }
 
 #[tokio::test]
@@ -92,6 +229,7 @@ async fn stock_price_apply_close_price_keeps_newer_row() {
         close: dec!(900),
         as_of: Date::from_calendar_date(2020, time::Month::try_from(1).unwrap(), 1).unwrap(),
         prev_close: Some(dec!(890)),
+        split: None,
     };
     let updated = stock_price::apply_close_price(&pool, &code, &first)
         .await
@@ -103,6 +241,7 @@ async fn stock_price_apply_close_price_keeps_newer_row() {
         close: dec!(800),
         as_of: Date::from_calendar_date(2000, time::Month::try_from(1).unwrap(), 1).unwrap(),
         prev_close: Some(dec!(790)),
+        split: None,
     };
     let updated = stock_price::apply_close_price(&pool, &code, &stale)
         .await
@@ -114,6 +253,7 @@ async fn stock_price_apply_close_price_keeps_newer_row() {
         close: dec!(2500.5),
         as_of: Date::from_calendar_date(2020, time::Month::try_from(1).unwrap(), 2).unwrap(),
         prev_close: Some(dec!(2400)),
+        split: None,
     };
     let updated = stock_price::apply_close_price(&pool, &code, &fresh)
         .await
@@ -185,6 +325,7 @@ async fn stock_price_applies_once_to_shared_row_and_visible_to_all_holders() {
         close: dec!(2700),
         as_of: Date::from_calendar_date(2026, time::Month::try_from(10).unwrap(), 14).unwrap(),
         prev_close: Some(dec!(2650)),
+        split: None,
     };
     let updated = stock_price::apply_close_price(&pool, &code, &price)
         .await
@@ -741,6 +882,7 @@ async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
             close: dec!(100),
             as_of: as_of(14),
             prev_close: Some(dec!(90)),
+            split: None,
         },
     )
     .await
@@ -754,6 +896,7 @@ async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
             close: dec!(120),
             as_of: as_of(15),
             prev_close: None,
+            split: None,
         },
     )
     .await
@@ -773,6 +916,7 @@ async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
             close: dec!(120),
             as_of: as_of(15),
             prev_close: Some(dec!(110)),
+            split: None,
         },
     )
     .await
@@ -789,6 +933,7 @@ async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
             close: dec!(130),
             as_of: as_of(15),
             prev_close: None,
+            split: None,
         },
     )
     .await
@@ -821,6 +966,7 @@ async fn stock_price_new_as_of_without_prev_close_drops_daily_change() {
             close: dec!(999),
             as_of: as_of(14),
             prev_close: Some(dec!(900)),
+            split: None,
         },
     )
     .await

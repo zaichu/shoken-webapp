@@ -13,6 +13,9 @@
 | price_as_of | date |  | true |  |  | 値として確定した基準日 |
 | updated_at | timestamp with time zone | now() | false |  |  |  |
 | prev_close | numeric |  | true |  |  | 前日終値 |
+| split_date | date |  | true |  |  | 直近の分割・併合の権利落ち日(日本時間) |
+| split_numerator | numeric |  | true |  |  | 分割・併合比率の分子(変更後の株数) |
+| split_denominator | numeric |  | true |  |  | 分割・併合比率の分母(変更前の株数) |
 
 ## Constraints
 
@@ -38,6 +41,9 @@ erDiagram
   date price_as_of
   timestamp_with_time_zone updated_at
   numeric prev_close
+  date split_date
+  numeric split_numerator
+  numeric split_denominator
 }
 ```
 

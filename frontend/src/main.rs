@@ -14,5 +14,8 @@ use app::App;
 
 fn main() {
     console_error_panic_hook::set_once();
+    if let Some(startup) = leptos::prelude::document().get_element_by_id("startup") {
+        startup.remove();
+    }
     leptos::mount::mount_to_body(|| leptos::prelude::view! { <App /> });
 }

@@ -24,4 +24,5 @@
 @import "./table-columns.css";
 @import "./print-and-overrides.css";
 
+@source "../index.html";
 @source "../src/**/*.rs";

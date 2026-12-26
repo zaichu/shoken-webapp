@@ -9,27 +9,53 @@
 
 ```sql
 CREATE VIEW asset_balances_view AS (
- SELECT ab.id,
-    ab.user_id,
-    ab.security_code,
-    ab.security_name,
-    ab.shares,
-    ab.average_purchase_price,
-    ab.total_purchase_amount,
+ WITH decided AS (
+         SELECT ab.id,
+            ab.user_id,
+            ab.security_code,
+            ab.security_name,
+            ab.shares,
+            ab.average_purchase_price,
+            ab.total_purchase_amount,
+            ab.csv_current_price,
+            ab.csv_daily_change,
+            ab.created_at,
+            ab.account,
+            sp.current_price,
+            sp.price_as_of,
+            sp.prev_close,
+            sp.split_numerator,
+            sp.split_denominator,
+            ((((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date < sp.split_date) AND (sp.price_as_of >= sp.split_date) AND (sp.split_numerator > (0)::numeric) AND (sp.split_denominator > (0)::numeric)) AS apply_split
+           FROM (asset_balances ab
+             LEFT JOIN security_prices sp ON (((sp.security_code)::text = (ab.security_code)::text)))
+        )
+ SELECT id,
+    user_id,
+    security_code,
+    security_name,
         CASE
-            WHEN (sp.price_as_of IS NOT NULL) THEN sp.current_price
-            ELSE ab.csv_current_price
+            WHEN apply_split THEN ((shares * split_numerator) / split_denominator)
+            ELSE shares
+        END AS shares,
+        CASE
+            WHEN apply_split THEN ((average_purchase_price * split_denominator) / split_numerator)
+            ELSE average_purchase_price
+        END AS average_purchase_price,
+    total_purchase_amount,
+        CASE
+            WHEN (price_as_of IS NOT NULL) THEN current_price
+            ELSE csv_current_price
         END AS current_price,
         CASE
-            WHEN (sp.price_as_of IS NOT NULL) THEN COALESCE((sp.current_price - sp.prev_close), (0)::numeric)
-            ELSE ab.csv_daily_change
+            WHEN (price_as_of IS NOT NULL) THEN COALESCE((current_price - prev_close), (0)::numeric)
+            ELSE csv_daily_change
         END AS daily_change,
-    sp.price_as_of,
-    ab.created_at,
-    sp.prev_close,
-    ab.account
-   FROM (asset_balances ab
-     LEFT JOIN security_prices sp ON (((sp.security_code)::text = (ab.security_code)::text)))
+    price_as_of,
+    created_at,
+    prev_close,
+    account
+   FROM decided
 )
 ```
 
@@ -58,7 +84,7 @@ CREATE VIEW asset_balances_view AS (
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
 | [public.asset_balances](public.asset_balances.md) | 11 | 国内株式の保有残高(現在値) | BASE TABLE |
-| [public.security_prices](public.security_prices.md) | 5 | 銘柄ごとの共有株価 | BASE TABLE |
+| [public.security_prices](public.security_prices.md) | 8 | 銘柄ごとの共有株価 | BASE TABLE |
 
 ## Relations
 
