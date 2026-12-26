@@ -488,6 +488,21 @@ mod tests {
     }
 
     #[test]
+    fn estimated_tax_offsets_losses_against_dividends() {
+        let tax = |realized_pnl, dividends| {
+            SettlementTax {
+                year: 2026,
+                realized_pnl,
+                dividends,
+            }
+            .amount()
+        };
+        assert_eq!(tax(dec!(300000), dec!(100000)), dec!(81260));
+        assert_eq!(tax(dec!(-300000), dec!(400000)), dec!(20315));
+        assert_eq!(tax(dec!(-300000), dec!(100000)), dec!(0));
+    }
+
+    #[test]
     fn sunday_before_the_last_two_business_days_settles_next_year() {
         let stock = |day, closed| settlement_year(day, closed, SecurityKind::DomesticStock);
         assert_eq!(stock("2025-12-28", false), Some(2026));
