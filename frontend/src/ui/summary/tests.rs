@@ -4,6 +4,13 @@ use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 
 #[test]
+fn amount_digits_counts_the_largest_rounded_magnitude() {
+    assert_eq!(super::amount_digits([dec!(12.34), dec!(-999.9)]), 4);
+    assert_eq!(super::amount_digits([dec!(1000000000), Decimal::ZERO]), 10);
+    assert_eq!(super::amount_digits([]), 1);
+}
+
+#[test]
 fn band_tone_uses_rounded_display_value() {
     assert_eq!(super::band_tone(Decimal::ZERO), SummaryTone::Neutral);
     assert_eq!(super::band_tone(dec!(1200)), SummaryTone::Gain);

@@ -100,24 +100,29 @@ export function securityPerformance() {
     security_code: String(9901 + index),
     security_name,
     net_dividends: index % 5 === 0 ? 0 : 1000 * (index + 1),
-    realized_pnl_after_tax: index % 3 === 0 ? 0 : 2000 * (index - 8),
+    gross_sales: index % 3 === 0 ? null : 200000,
+    realized_pnl: index % 3 === 0 ? 0 : 2000 * (index - 8),
+    sale_taxes: 0,
     holdings: index % 7 === 5 ? [] : [{
       account: ACCOUNTS[index % ACCOUNTS.length],
       shares: 100 * (index + 1),
       market_value: index === 3 ? null : 100000 * (index + 1),
-      unrealized_pnl: index === 3 ? null : 3000 * (index - 8),
+      purchase_amount: 100000 * (index + 1) - 3000 * (index - 8),
+      price_as_of: index === 3 ? null : index === 35 ? '2026-11-30' : '2026-12-09',
     }],
   }));
   securities[0].holdings.push({
-    account: 'NISA成長投資枠', shares: 200, market_value: 200000, unrealized_pnl: -48000,
+    account: 'NISA成長投資枠', shares: 200, market_value: 200000, purchase_amount: 248000, price_as_of: '2026-12-08',
   });
   securities.push({
     kind: 'mutual_fund',
     security_code: null,
     security_name: FUND_NAMES[0],
     net_dividends: 130000,
-    realized_pnl_after_tax: 170000,
-    holdings: [{ account: '特定', shares: 1000000000, market_value: 1234500000, unrealized_pnl: -60000 }],
+    gross_sales: 500000,
+    realized_pnl: 200000,
+    sale_taxes: 30000,
+    holdings: [{ account: '特定', shares: 1000000000, market_value: 1234500000, purchase_amount: 1234560000, price_as_of: '2026-12-08' }],
   });
   return {
     securities,

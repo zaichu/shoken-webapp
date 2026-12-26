@@ -1,7 +1,7 @@
 @layer components {
   /* 集計の帯(資産管理・取引明細・ホームで同じ枠を使う):
      地の色の上に置く。主値は紺の文字、損益は緑/赤の文字、ラベルは灰。
-     スマホは主値の段と内訳の段の2段、PC は1行に横並びで縦の細い線で区切る */
+     スマホは縦並び、PC は項目の種類で幅を決めて縦線で区切る */
   .summary-band {
     @apply bg-transparent text-text-deep;
   }
@@ -10,7 +10,6 @@
     @apply flex flex-col gap-y-0.5;
   }
 
-  /* スマホは2段グリッド(下のメディアクエリ)。全項目を常時表示する */
   .summary-band-rows {
     @apply flex flex-col;
   }
@@ -44,11 +43,9 @@
       @apply px-4 py-3;
     }
 
-    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
-       収まらない値は次の行に落として右寄せにし、ラベルと重ねない。
-       数字自体は1つのかたまりのまま(Amount の nowrap を保つ) */
     .summary-band-rows .summary-item {
-      @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+      @apply grid min-h-11 items-center gap-x-3 border-b border-border py-0.5;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .summary-band-rows .summary-item:last-child {
@@ -64,6 +61,12 @@
     }
   }
 
+  @media (width < 22rem) {
+    .summary-band-rows .summary-item {
+      @apply flex flex-wrap;
+    }
+  }
+
   @media (width < 12rem) {
     .summary-band {
       @apply px-2;
@@ -72,24 +75,52 @@
 
   @media (width >= 64rem) {
     .summary-band-grid {
-      @apply flex-row items-stretch;
-      padding-block: var(--space-card);
+      @apply block;
+      --note-space: calc(var(--space-card) + var(--space-summary));
+      padding-block: var(--space-card) var(--note-space);
     }
 
     .summary-band-pc {
       display: contents;
     }
 
-    /* ラベル段と数字段を全項目で共有し、ラベル上端と数字の基準線をそろえる */
     .summary-band-items {
-      @apply grid grid-flow-col justify-start;
-      grid-template-rows: auto auto;
+      @apply flex;
+      min-height: calc(1.5 * var(--text-label) + var(--primary-size));
+      --digits: 7;
+    }
+
+    .summary-band-items[data-digits="8"] {
+      --digits: 8;
+    }
+
+    .summary-band-items[data-digits="9"] {
+      --digits: 9;
+    }
+
+    .summary-band-items[data-digits="10"] {
+      --digits: 10;
+    }
+
+    .summary-band-items[data-digits="11"] {
+      --digits: 11;
+    }
+
+    .summary-band-items[data-digits="12"] {
+      --digits: 12;
     }
 
     .summary-band .summary-item {
-      @apply row-span-2 grid min-w-min whitespace-nowrap border-l border-border;
-      grid-template-rows: subgrid;
+      @apply grid min-w-0 whitespace-nowrap border-l border-border;
+      --weight: 5;
+      flex: var(--weight) 1 0;
+      container-type: inline-size;
+      grid-template-rows: auto 1fr;
       padding-inline: var(--space-summary);
+    }
+
+    .summary-band .summary-wide {
+      --weight: 6;
     }
 
     .summary-band .summary-label {
@@ -97,11 +128,69 @@
     }
 
     .summary-band .summary-value {
-      @apply mt-0 self-baseline;
+      @apply relative mt-0 flex-nowrap self-end;
+      /* 全件の桁数に符号・円記号・桁区切りを加え、狭い列を基準に帯全体を縮める */
+      --fit: calc(100cqi * 5 / var(--weight) / (1.5 + var(--digits) * 0.75));
+    }
+
+    .summary-band .summary-value-primary {
+      --fitted-primary: min(var(--primary-size), round(down, var(--fit) * 1.2, 1px));
+      font-size: var(--fitted-primary);
+    }
+
+    .summary-band .summary-value-secondary {
+      --fitted-secondary: min(var(--secondary-size), round(down, var(--fit), 1px));
+      font-size: var(--fitted-secondary);
+    }
+
+    .summary-band .summary-note {
+      @apply absolute top-full left-0 leading-tight;
     }
 
     .summary-band .summary-item:first-child {
       @apply border-l-0 pl-0;
+    }
+  }
+
+  .page-skeleton-summary-sticky {
+    @apply sticky top-0 z-20 bg-page lg:top-14;
+  }
+
+  @media (width < 64rem) {
+    .page-frame-head:not(.is-scrolled-away) ~ * .page-skeleton-summary-sticky {
+      @apply top-11;
+    }
+
+    .page-skeleton-summary-sticky .summary-band-rows {
+      @apply grid auto-rows-fr grid-cols-2 gap-2;
+    }
+
+    .page-skeleton-summary-sticky .summary-item {
+      @apply flex min-h-0 flex-col items-stretch border-0 py-0;
+    }
+
+    .page-skeleton-summary-sticky .summary-value {
+      @apply ml-0 justify-start;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .summary-band-grid,
+    .page-skeleton-summary-sticky ~ .asset-list-surface {
+      --primary-size: var(--text-summary-primary);
+      --secondary-size: var(--text-summary-secondary);
+    }
+
+    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+      top: calc(var(--space-row) + 2 * var(--space-card) + var(--space-summary) + 1.5 * var(--text-label) + var(--primary-size));
+    }
+  }
+
+  @media (64rem <= width < 80rem) {
+    .summary-band-grid,
+    .page-skeleton-summary-sticky ~ .asset-list-surface {
+      --primary-size: var(--text-summary-primary-narrow);
+      --secondary-size: var(--text-summary-secondary-narrow);
     }
   }
 }

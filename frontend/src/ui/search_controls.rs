@@ -210,7 +210,9 @@ pub fn SearchCount(
 ) -> impl IntoView {
     view! {
         <span class="receipts-search-count" data-testid=move || testid.unwrap_or("")>
-            <b>{move || labels::count(filtered())}</b>
+            <b data-total=move || labels::count(total())>
+                <span>{move || labels::count(filtered())}</span>
+            </b>
             {move || format!(" / {}", labels::count(total()))}
             {(!note.is_empty()).then(|| view! {
                 {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}

@@ -33,6 +33,10 @@
     @apply min-w-0 flex-1 break-words text-text-muted;
   }
 
+  .list-row-secondary:empty {
+    @apply hidden;
+  }
+
   .list-row-secondary {
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }

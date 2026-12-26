@@ -24,6 +24,20 @@
     @apply shrink-0 whitespace-nowrap px-1 text-label tabular-nums text-text-soft;
   }
 
+  .receipts-search-count b {
+    @apply inline-grid text-right;
+  }
+
+  .receipts-search-count b::before,
+  .receipts-search-count b span {
+    grid-area: 1 / 1;
+  }
+
+  .receipts-search-count b::before {
+    @apply invisible;
+    content: attr(data-total);
+  }
+
   .receipts-search-clear {
     @apply inline-flex min-h-11 shrink-0 items-center px-1.5 text-label font-bold text-info hover:text-info-deep disabled:text-text-soft lg:min-h-8;
   }

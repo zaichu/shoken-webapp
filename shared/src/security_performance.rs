@@ -1,6 +1,6 @@
 use crate::value::Account;
 use crate::{format, tax};
-use rust_decimal::Decimal;
+use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,8 +21,16 @@ pub struct Holding {
     pub shares: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
     pub market_value: Option<Decimal>,
-    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
-    pub unrealized_pnl: Option<Decimal>,
+    #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
+    pub purchase_amount: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(format = Date))]
+    pub price_as_of: Option<String>,
+}
+
+impl Holding {
+    pub fn unrealized_pnl(&self) -> Option<Decimal> {
+        Some(self.market_value? - self.purchase_amount)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -33,8 +41,12 @@ pub struct SecurityPerformance {
     pub security_name: String,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub net_dividends: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub gross_sales: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
-    pub realized_pnl_after_tax: Decimal,
+    pub realized_pnl: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
+    pub sale_taxes: Decimal,
     pub holdings: Vec<Holding>,
 }
 
@@ -52,19 +64,48 @@ pub struct SecurityPerformanceResponse {
     pub first_trade_date: Option<String>,
 }
 
-impl SecurityPerformance {
-    pub fn sale_pnl_after_tax(&self) -> Option<Decimal> {
-        self.holdings
-            .iter()
-            .map(|holding| {
-                let pnl = holding.unrealized_pnl?;
-                Some(tax::compute_taxes(&holding.account, pnl).realized_profit_and_loss_after_tax)
-            })
-            .sum()
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pnl {
+    pub purchase: Option<Decimal>,
+    pub sales: Decimal,
+    pub dividends: Decimal,
+    pub market: Option<Decimal>,
+}
+
+impl Pnl {
+    pub fn total(self) -> Option<Decimal> {
+        Some(self.sales + self.dividends + self.market? - self.purchase.unwrap_or_default())
     }
 
-    pub fn total_pnl_after_tax(&self) -> Option<Decimal> {
-        Some(self.net_dividends + self.realized_pnl_after_tax + self.sale_pnl_after_tax()?)
+    pub fn sum(rows: impl Iterator<Item = Self> + Clone) -> Self {
+        Self {
+            purchase: Some(rows.clone().filter_map(|p| p.purchase).sum()),
+            sales: rows.clone().map(|p| p.sales).sum(),
+            dividends: rows.clone().map(|p| p.dividends).sum(),
+            market: rows.map(|p| p.market).sum(),
+        }
+    }
+}
+
+fn yen(value: Decimal) -> Decimal {
+    value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
+}
+
+impl SecurityPerformance {
+    pub fn pnl(&self) -> Pnl {
+        let gross = self.gross_sales.unwrap_or_default();
+        let purchase = (self.gross_sales.is_some() || !self.holdings.is_empty()).then(|| {
+            let held_cost: Decimal = self.holdings.iter().map(|h| h.purchase_amount).sum();
+            yen(gross - self.realized_pnl + held_cost)
+        });
+        let market: Option<Decimal> = self.holdings.iter().map(|h| h.market_value).sum();
+        // 行ごとに表示額を確定し、集計でも丸め差が出ないようにする。
+        Pnl {
+            purchase,
+            sales: yen(gross - self.sale_taxes),
+            dividends: yen(self.net_dividends),
+            market: market.map(yen),
+        }
     }
 }
 
@@ -109,7 +150,7 @@ impl SecurityPerformanceResponse {
         let additional_pnl = selected
             .into_iter()
             .filter(|holding| holding.account.is_specific())
-            .map(|holding| holding.unrealized_pnl)
+            .map(Holding::unrealized_pnl)
             .sum::<Option<Decimal>>()?;
         let taxable = base.realized_pnl + base.dividends;
         Some(tax::tax_amount(taxable + additional_pnl) - tax::tax_amount(taxable))
@@ -144,31 +185,121 @@ mod tests {
             account: account.parse().unwrap(),
             shares: dec!(100),
             market_value: pnl.map(|value| dec!(100000) + value),
-            unrealized_pnl: pnl,
+            purchase_amount: dec!(100000),
+            price_as_of: None,
         }
     }
 
-    #[test]
-    fn sale_tax_is_rounded_for_each_account_and_missing_prices_propagate() {
-        let mut security = SecurityPerformance {
+    fn security() -> SecurityPerformance {
+        SecurityPerformance {
             kind: SecurityKind::DomesticStock,
             security_code: Some("9901".into()),
             security_name: "架空工業".into(),
             net_dividends: dec!(800),
-            realized_pnl_after_tax: dec!(-300),
+            gross_sales: Some(dec!(120000)),
+            realized_pnl: dec!(20000),
+            sale_taxes: dec!(4063),
             holdings: vec![],
-        };
-        assert_eq!(security.total_pnl_after_tax(), Some(dec!(500)));
-        security.holdings = vec![
-            holding("特定", Some(dec!(10000))),
-            holding("特定口座", Some(dec!(-500))),
-            holding("NISA", Some(dec!(1000))),
+        }
+    }
+
+    fn assert_amounts(
+        pnl: Pnl,
+        purchase: Option<Decimal>,
+        sales: Decimal,
+        dividends: Decimal,
+        market: Decimal,
+        total: Decimal,
+    ) {
+        assert_eq!(pnl.purchase, purchase);
+        assert_eq!(pnl.sales, sales);
+        assert_eq!(pnl.dividends, dividends);
+        assert_eq!(pnl.market, Some(market));
+        assert_eq!(pnl.total(), Some(total));
+        assert_eq!(
+            sales + dividends + market - purchase.unwrap_or_default(),
+            total
+        );
+    }
+
+    #[test]
+    fn rows_and_summary_balance_to_the_yen_without_taxing_holdings() {
+        let sold = security().pnl();
+        assert_amounts(
+            sold,
+            Some(dec!(100000)),
+            dec!(115937),
+            dec!(800),
+            dec!(0),
+            dec!(16737),
+        );
+        let mut partial = security();
+        partial.holdings = vec![
+            holding("特定", Some(dec!(10000.25))),
+            holding("NISA", Some(dec!(-500.75))),
         ];
-        assert_eq!(security.sale_pnl_after_tax(), Some(dec!(8469)));
-        assert_eq!(security.total_pnl_after_tax(), Some(dec!(8969)));
-        security.holdings[2].unrealized_pnl = None;
-        assert_eq!(security.sale_pnl_after_tax(), None);
-        assert_eq!(security.total_pnl_after_tax(), None);
+        let partial = partial.pnl();
+        assert_amounts(
+            partial,
+            Some(dec!(300000)),
+            dec!(115937),
+            dec!(800),
+            dec!(209500),
+            dec!(26237),
+        );
+        let fund = SecurityPerformance {
+            kind: SecurityKind::MutualFund,
+            security_code: None,
+            gross_sales: Some(dec!(90000)),
+            realized_pnl: dec!(-10000),
+            sale_taxes: dec!(-2031),
+            net_dividends: dec!(0),
+            holdings: vec![holding("特定", Some(dec!(-100.5)))],
+            ..security()
+        }
+        .pnl();
+        assert_amounts(
+            fund,
+            Some(dec!(200000)),
+            dec!(92031),
+            dec!(0),
+            dec!(99900),
+            dec!(-8069),
+        );
+        let receipt = SecurityPerformance {
+            gross_sales: None,
+            realized_pnl: dec!(0),
+            sale_taxes: dec!(0),
+            ..security()
+        }
+        .pnl();
+        assert_amounts(receipt, None, dec!(0), dec!(800), dec!(0), dec!(800));
+        let rows = [sold, partial, fund, receipt];
+        let band = Pnl::sum(rows.into_iter());
+        assert_amounts(
+            band,
+            Some(dec!(600000)),
+            dec!(323905),
+            dec!(2400),
+            dec!(309400),
+            dec!(35705),
+        );
+        assert_eq!(band.total(), rows.iter().map(|p| p.total()).sum());
+    }
+
+    #[test]
+    fn missing_price_keeps_cost_and_cash_but_hides_market_and_total() {
+        let mut mixed = security();
+        mixed.holdings = vec![holding("特定", Some(dec!(1000))), holding("NISA", None)];
+        let row = mixed.pnl();
+        assert_eq!(row.purchase, Some(dec!(300000)));
+        assert_eq!(row.sales, dec!(115937));
+        let summary = Pnl::sum([row, security().pnl()].into_iter());
+        assert_eq!(summary.purchase, Some(dec!(400000)));
+        for amounts in [row, summary] {
+            assert_eq!(amounts.market, None);
+            assert_eq!(amounts.total(), None);
+        }
     }
 
     #[test]

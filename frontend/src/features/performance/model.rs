@@ -3,7 +3,7 @@ use crate::support::list_search::{self, FilterConfig};
 use crate::ui::labels;
 use rust_decimal::Decimal;
 use shared::security_performance::{
-    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    Holding, Pnl, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
 };
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -12,19 +12,23 @@ use std::collections::HashSet;
 pub enum Column {
     Code,
     Name,
-    Dividends,
+    Purchase,
     Sales,
-    SaleNow,
+    Dividends,
+    PriceDate,
+    Market,
     Total,
 }
 
 impl Column {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::Code,
         Self::Name,
-        Self::Dividends,
+        Self::Purchase,
         Self::Sales,
-        Self::SaleNow,
+        Self::Dividends,
+        Self::PriceDate,
+        Self::Market,
         Self::Total,
     ];
 }
@@ -34,9 +38,11 @@ impl SortTarget for Column {
         match self {
             Self::Code => labels::SECURITY_CODE,
             Self::Name => labels::SECURITY_NAME,
-            Self::Dividends => labels::DIVIDENDS,
+            Self::Purchase => labels::PURCHASE_AMOUNT,
             Self::Sales => labels::SALES,
-            Self::SaleNow => labels::SALE_NOW,
+            Self::Dividends => labels::DIVIDENDS,
+            Self::PriceDate => labels::STOCK_PRICE_DATE,
+            Self::Market => labels::MARKET_VALUE,
             Self::Total => labels::PERFORMANCE_TOTAL,
         }
     }
@@ -45,9 +51,11 @@ impl SortTarget for Column {
         match self {
             Self::Code => "code",
             Self::Name => "name",
-            Self::Dividends => "dividends",
+            Self::Purchase => "purchase",
             Self::Sales => "sales",
-            Self::SaleNow => "sale_now",
+            Self::Dividends => "dividends",
+            Self::PriceDate => "price_date",
+            Self::Market => "market",
             Self::Total => "total",
         }
     }
@@ -60,25 +68,20 @@ pub struct Row {
     pub href: Option<String>,
     pub held: bool,
     pub pnl: Pnl,
+    pub price_as_of: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pnl {
-    pub dividends: Decimal,
-    pub sales: Decimal,
-    pub sale_now: Option<Decimal>,
-    pub total: Option<Decimal>,
-}
-
-impl Pnl {
-    pub fn sum(rows: &[Row]) -> Self {
-        Self {
-            dividends: rows.iter().map(|r| r.pnl.dividends).sum(),
-            sales: rows.iter().map(|r| r.pnl.sales).sum(),
-            sale_now: rows.iter().filter(|r| r.held).map(|r| r.pnl.sale_now).sum(),
-            total: rows.iter().map(|r| r.pnl.total).sum(),
-        }
+impl Row {
+    pub fn price_date(&self) -> Option<&str> {
+        self.pnl.market.and(self.price_as_of.as_deref())
     }
+}
+
+fn oldest_price<'a>(holdings: impl Iterator<Item = &'a Holding>) -> Option<String> {
+    holdings
+        .filter_map(|h| h.price_as_of.as_ref())
+        .min()
+        .cloned()
 }
 
 impl From<&SecurityPerformance> for Row {
@@ -95,12 +98,8 @@ impl From<&SecurityPerformance> for Row {
             name: shared::normalize::normalize_display_name(&s.security_name),
             href,
             held,
-            pnl: Pnl {
-                dividends: s.net_dividends,
-                sales: s.realized_pnl_after_tax,
-                sale_now: if held { s.sale_pnl_after_tax() } else { None },
-                total: s.total_pnl_after_tax(),
-            },
+            pnl: s.pnl(),
+            price_as_of: oldest_price(s.holdings.iter()),
         }
     }
 }
@@ -139,7 +138,7 @@ pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrd
     .into_iter()
     .filter(|r| match status {
         "held" => r.held,
-        "sold" => !r.held,
+        "sold" => !r.held && r.pnl.purchase.is_some(),
         _ => true,
     })
     .cloned()
@@ -147,10 +146,12 @@ pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrd
     rows.sort_by(|a, b| match key {
         Column::Code => compare(a.code.as_ref(), b.code.as_ref(), order),
         Column::Name => compare(Some(&a.name), Some(&b.name), order),
+        Column::Purchase => compare(a.pnl.purchase, b.pnl.purchase, order),
         Column::Dividends => compare(Some(a.pnl.dividends), Some(b.pnl.dividends), order),
         Column::Sales => compare(Some(a.pnl.sales), Some(b.pnl.sales), order),
-        Column::SaleNow => compare(a.pnl.sale_now, b.pnl.sale_now, order),
-        Column::Total => compare(a.pnl.total, b.pnl.total, order),
+        Column::PriceDate => compare(a.price_date(), b.price_date(), order),
+        Column::Market => compare(a.pnl.market, b.pnl.market, order),
+        Column::Total => compare(a.pnl.total(), b.pnl.total(), order),
     });
     rows
 }
@@ -167,6 +168,47 @@ pub fn first_month(data: &SecurityPerformanceResponse) -> Option<(i32, u32)> {
     .map(|(year, month, _)| (year, month))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SaleColumn {
+    Name,
+    Account,
+    PriceDate,
+    Market,
+    Pnl,
+}
+
+impl SaleColumn {
+    pub const ALL: [Self; 5] = [
+        Self::Name,
+        Self::Account,
+        Self::PriceDate,
+        Self::Market,
+        Self::Pnl,
+    ];
+}
+
+impl SortTarget for SaleColumn {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => labels::SECURITY_NAME,
+            Self::Account => labels::ACCOUNT,
+            Self::PriceDate => labels::STOCK_PRICE_DATE,
+            Self::Market => labels::MARKET_VALUE,
+            Self::Pnl => labels::PNL_BEFORE_TAX,
+        }
+    }
+
+    fn value(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Account => "account",
+            Self::PriceDate => "price_date",
+            Self::Market => "market",
+            Self::Pnl => "pnl",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Position {
     code: Option<String>,
@@ -175,14 +217,19 @@ pub struct Position {
 }
 
 impl Position {
+    pub fn price_date(&self) -> Option<&str> {
+        self.holding
+            .market_value
+            .and(self.holding.price_as_of.as_deref())
+    }
+
     pub const fn selectable(&self) -> bool {
-        self.holding.market_value.is_some() && self.holding.unrealized_pnl.is_some()
+        self.holding.market_value.is_some()
     }
 }
 
 pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
-    let mut result: Vec<_> = data
-        .securities
+    data.securities
         .iter()
         .flat_map(|s| {
             s.holdings.iter().map(|holding| Position {
@@ -191,28 +238,38 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
                 holding: holding.clone(),
             })
         })
-        .collect();
-    result.sort_by(|a, b| {
-        compare(
-            a.holding.unrealized_pnl,
-            b.holding.unrealized_pnl,
-            SortOrder::Asc,
-        )
-    });
-    result
+        .collect()
 }
 
-pub fn visible_positions(positions: &[Position], query: &str) -> Vec<usize> {
+pub fn visible_positions(
+    positions: &[Position],
+    query: &str,
+    key: SaleColumn,
+    order: SortOrder,
+) -> Vec<usize> {
     let indexed: Vec<_> = positions.iter().enumerate().collect();
-    filter_securities(
+    let mut visible = filter_securities(
         &indexed,
         query,
         |(_, p)| &p.name,
         |(_, p)| p.code.as_deref().unwrap_or_default(),
-    )
-    .into_iter()
-    .map(|(index, _)| *index)
-    .collect()
+    );
+    visible.sort_by(|(_, a), (_, b)| match key {
+        SaleColumn::Name => compare(Some(&a.name), Some(&b.name), order),
+        SaleColumn::Account => compare(
+            Some(a.holding.account.as_str()),
+            Some(b.holding.account.as_str()),
+            order,
+        ),
+        SaleColumn::PriceDate => compare(a.price_date(), b.price_date(), order),
+        SaleColumn::Market => compare(a.holding.market_value, b.holding.market_value, order),
+        SaleColumn::Pnl => compare(
+            a.holding.unrealized_pnl(),
+            b.holding.unrealized_pnl(),
+            order,
+        ),
+    });
+    visible.into_iter().map(|(index, _)| *index).collect()
 }
 
 pub fn losses(positions: &[Position]) -> HashSet<usize> {
@@ -223,16 +280,17 @@ pub fn losses(positions: &[Position]) -> HashSet<usize> {
             p.selectable()
                 && p.holding.account.is_specific()
                 && p.holding
-                    .unrealized_pnl
+                    .unrealized_pnl()
                     .is_some_and(|pnl| pnl < Decimal::ZERO)
         })
         .map(|(i, _)| i)
         .collect()
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Sale {
     pub value: Decimal,
+    pub price_as_of: Option<String>,
     pub pnl: Decimal,
     pub tax: Decimal,
     pub proceeds: Decimal,
@@ -250,10 +308,16 @@ pub fn sale(
         .filter(|p| p.selectable())
         .map(|p| &p.holding);
     let value = holdings.clone().filter_map(|h| h.market_value).sum();
-    let pnl = holdings.clone().filter_map(|h| h.unrealized_pnl).sum();
+    let pnl = holdings.clone().filter_map(Holding::unrealized_pnl).sum();
+    let price_as_of = if selected.is_empty() {
+        oldest_price(positions.iter().map(|p| &p.holding))
+    } else {
+        oldest_price(holdings.clone())
+    };
     let tax = data.current_year_tax_change(sale_date, holdings)?;
     Some(Sale {
         value,
+        price_as_of,
         pnl,
         tax,
         proceeds: value - tax,

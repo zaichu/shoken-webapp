@@ -29,26 +29,6 @@
     content: "";
   }
 
-  .sale-table tbody {
-    @apply border border-border bg-surface;
-  }
-
-  .sale-table thead th {
-    @apply static border-y border-border;
-  }
-
-  .sale-table td.sale-header:last-child {
-    @apply whitespace-normal p-0;
-  }
-
-  .sale-mobile-header {
-    @apply sticky top-0 z-10;
-  }
-
-  .page-frame-head:not(.is-scrolled-away) ~ * .sale-mobile-header {
-    @apply top-11;
-  }
-
   .asset-table td {
     @apply whitespace-nowrap py-2.5 text-text;
   }
@@ -76,6 +56,65 @@
   .asset-table td.asset-name-cell-narrow {
     width: 16.5em;
     max-width: 16.5em;
+  }
+
+  /* 絞り込んでも見出しと数値の位置を保つ。銘柄名には残り幅を使う */
+  @media screen and (width >= 64rem) {
+    #panel-securities th:not(:nth-child(2)) {
+      width: 1%;
+    }
+
+    #panel-securities .asset-table td.asset-name-cell {
+      @apply w-auto min-w-0 max-w-0;
+    }
+
+    #panel-sale .asset-table {
+      @apply table-fixed;
+    }
+
+    #panel-sale th:first-child {
+      @apply w-12;
+    }
+
+    #panel-sale th:nth-child(2) {
+      width: 34%;
+    }
+
+    #assetbalance-stock-list th:nth-child(3),
+    #assetbalance-all-list th:nth-child(4) {
+      @apply min-w-24;
+    }
+
+    #assetbalance-stock-list th:nth-child(4),
+    #assetbalance-stock-list th:nth-child(10),
+    #assetbalance-all-list th:nth-child(6) {
+      @apply min-w-16;
+    }
+
+    #assetbalance-all-list th:nth-last-child(2),
+    #assetbalance-stock-list th:nth-child(8) {
+      @apply min-w-28;
+    }
+
+    #assetbalance-fund-list th:nth-child(2) {
+      @apply min-w-23;
+    }
+
+    #assetbalance-fund-list th:nth-child(7) {
+      @apply min-w-23.5;
+    }
+
+    #assetbalance-fund-list th:nth-child(4) {
+      @apply min-w-25;
+    }
+
+    #assetbalance-fund-list th:nth-child(8) {
+      @apply min-w-33;
+    }
+
+    #assetbalance-all-list th:last-child {
+      @apply min-w-40;
+    }
   }
 
   /* ログイン履歴の表。asset-table を土台に、長いブラウザ名は折り返して
@@ -127,8 +166,8 @@
       min-width: 8.5em;
       max-width: 0;
     }
-    /* 投資信託の表は年間予想分配金の列がある分、名前列をさらに詰める。
-       国内株式の表には触らない(別タブの id で絞る) */
+
+    #assetbalance-stock-list .asset-table td.asset-name-cell-narrow,
     #assetbalance-fund-list .asset-table td.asset-name-cell-narrow {
       min-width: 7em;
     }

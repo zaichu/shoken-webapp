@@ -75,6 +75,17 @@ const fn tone_kind(tone: SummaryTone) -> AmountKind {
     }
 }
 
+pub(crate) fn amount_digits(values: impl IntoIterator<Item = Decimal>) -> usize {
+    values
+        .into_iter()
+        .map(|value| value.abs())
+        .max()
+        .unwrap_or_default()
+        .round()
+        .to_string()
+        .len()
+}
+
 /// 集計帯の1項目。ラベルと数字の組。
 /// 全項目でラベルの上端と数字の基準線をそろえるために、帯の中で同じ作りを使う
 #[component]
@@ -105,12 +116,21 @@ pub fn SummaryItem(
     extra_class: String,
 ) -> impl IntoView {
     let kind = tone_kind(tone);
+    let wide = size == SummarySize::Primary
+        || matches!(
+            label.as_str(),
+            labels::PURCHASE_AMOUNT
+                | labels::SALES
+                | labels::SALE_VALUE
+                | labels::MARKET_VALUE
+                | labels::TOTAL_ACQUISITION
+        );
     let size_class = match size {
         SummarySize::Primary => "summary-value-primary",
         SummarySize::Secondary => "summary-value-secondary",
     };
     view! {
-        <div class=format!("summary-item {extra_class}")>
+        <div class=format!("summary-item {extra_class}") class:summary-wide=wide>
             <dt class="summary-label">
                 <span class="summary-label-text">{label}</span>
                 {(!label_note.is_empty())
@@ -248,6 +268,9 @@ pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
     reason = "Leptos component props are owned by the view"
 )]
 pub fn SummaryBand(
+    /// 計算結果を主値として最後に置くときの内訳
+    #[prop(optional)]
+    children: Option<ChildrenFn>,
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
     #[prop(optional)] primary_tone: SummaryTone,
@@ -270,6 +293,9 @@ pub fn SummaryBand(
     /// 基準日と更新待ちの注記
     #[prop(optional, into)]
     date_note: DateNote,
+    /// 選択や絞り込みを行う前の金額の最大桁数
+    #[prop(optional)]
+    max_digits: usize,
     #[prop(optional)] testid_band: Option<&'static str>,
 ) -> impl IntoView {
     let has_aux = aux_visible(&aux);
@@ -278,7 +304,8 @@ pub fn SummaryBand(
     view! {
         <div class="summary-band-grid" data-testid=testid_band>
             <div class="summary-band-pc max-lg:hidden">
-                <dl class="summary-band-items">
+                <dl class="summary-band-items" data-digits=max_digits.clamp(7, 12)>
+                    {children.as_ref().map(|items| items())}
                     <SummaryItem
                         label=primary_label.clone()
                         value=primary_value.clone()
@@ -316,6 +343,7 @@ pub fn SummaryBand(
                 </dl>
             </div>
             <dl class="summary-band-rows lg:hidden">
+                {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
                     value=primary_value

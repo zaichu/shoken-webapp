@@ -3,13 +3,13 @@ use super::*;
 fn data() -> SecurityPerformanceResponse {
     serde_json::from_str(r#"{
         "securities": [
-            {"security_code":"9901","security_name":"架空工業","kind":"domestic_stock","net_dividends":100,"realized_pnl_after_tax":400,"holdings":[]},
-            {"security_code":"9902","security_name":"架空商事","kind":"domestic_stock","net_dividends":500,"realized_pnl_after_tax":100,"holdings":[
-                {"account":"特定","shares":100,"market_value":20000,"unrealized_pnl":-1000},
-                {"account":"NISA","shares":100,"market_value":30000,"unrealized_pnl":-2000}
+            {"security_code":"9901","security_name":"架空工業","kind":"domestic_stock","net_dividends":100,"gross_sales":1200,"realized_pnl":500,"sale_taxes":100,"holdings":[]},
+            {"security_code":"9902","security_name":"架空商事","kind":"domestic_stock","net_dividends":500,"gross_sales":1100,"realized_pnl":100,"sale_taxes":0,"holdings":[
+                {"account":"特定","shares":100,"market_value":20000,"purchase_amount":21000,"price_as_of":"2026-06-09"},
+                {"account":"NISA","shares":100,"market_value":30000,"purchase_amount":32000,"price_as_of":"2026-06-08"}
             ]},
-            {"security_code":null,"security_name":"架空投信","kind":"mutual_fund","net_dividends":0,"realized_pnl_after_tax":0,"holdings":[
-                {"account":"特定","shares":10000,"market_value":null,"unrealized_pnl":null}
+            {"security_code":null,"security_name":"架空投信","kind":"mutual_fund","net_dividends":0,"gross_sales":null,"realized_pnl":0,"sale_taxes":0,"holdings":[
+                {"account":"特定","shares":10000,"market_value":null,"purchase_amount":39500,"price_as_of":null}
             ]}
         ],
         "current_year_taxable_realized_pnl":10000,"current_year_taxable_dividends":0,
@@ -23,14 +23,17 @@ fn sold_positions_have_totals_but_missing_prices_propagate() {
     assert_eq!(first_month(&response), Some((2020, 12)));
     let all: Vec<_> = response.securities.iter().map(Row::from).collect();
     let sorted = rows(&all, "", "", Column::Total, SortOrder::Desc);
-    assert_eq!(sorted[0].pnl.sale_now, None);
-    assert_eq!(sorted[0].pnl.total, Some(500.into()));
+    assert_eq!(sorted[0].pnl.market, Some(Decimal::ZERO));
+    assert_eq!(sorted[0].pnl.total(), Some(500.into()));
     assert!(sorted[0].href.is_none());
     assert!(sorted[1].href.is_some());
-    assert_eq!(sorted[2].pnl.total, None);
-    assert_eq!(Pnl::sum(&sorted).sale_now, None);
-    assert_eq!(Pnl::sum(&sorted).total, None);
-    assert_eq!(Pnl::sum(&sorted[..2]).total, Some((-1900).into()));
+    assert_eq!(sorted[2].pnl.total(), None);
+    assert_eq!(Pnl::sum(sorted.iter().map(|r| r.pnl)).market, None);
+    assert_eq!(Pnl::sum(sorted.iter().map(|r| r.pnl)).total(), None);
+    assert_eq!(
+        Pnl::sum(sorted[..2].iter().map(|r| r.pnl)).total(),
+        Some((-1900).into())
+    );
     let held = rows(&all, "架空", "held", Column::Total, SortOrder::Asc);
     assert_eq!(held, sorted[1..]);
     assert_eq!(
@@ -48,19 +51,74 @@ fn sold_positions_have_totals_but_missing_prices_propagate() {
 }
 
 #[test]
+fn price_date_sort_uses_oldest_date_per_security_and_each_accounts_own_date() {
+    let mut data = data();
+    let mut previous = data.securities[1].clone();
+    previous.holdings.truncate(1);
+    previous.holdings[0].price_as_of = Some("2025-12-25".into());
+    data.securities.push(previous);
+    data.securities[2].holdings[0].price_as_of = Some("2025-01-01".into());
+
+    let all: Vec<_> = data.securities.iter().map(Row::from).collect();
+    let sorted = rows(&all, "", "", Column::PriceDate, SortOrder::Asc);
+    assert_eq!(
+        sorted.iter().map(Row::price_date).collect::<Vec<_>>(),
+        [Some("2025-12-25"), Some("2026-06-08"), None, None]
+    );
+    let list = positions(&data);
+    let sort = |order| visible_positions(&list, "", SaleColumn::PriceDate, order);
+    assert_eq!(sort(SortOrder::Asc), [3, 1, 0, 2]);
+    assert_eq!(sort(SortOrder::Desc), [0, 1, 3, 2]);
+
+    data.securities[3].holdings[0].price_as_of = None;
+    assert_eq!(Row::from(&data.securities[3]).price_date(), None);
+    assert_eq!(positions(&data)[3].price_date(), None);
+}
+
+#[test]
+fn each_sort_option_can_be_identified_by_its_value_and_label() {
+    let options = Column::ALL;
+    assert_eq!(
+        options
+            .map(Column::value)
+            .into_iter()
+            .collect::<HashSet<_>>()
+            .len(),
+        options.len()
+    );
+    assert_eq!(
+        options
+            .map(Column::label)
+            .into_iter()
+            .collect::<HashSet<_>>()
+            .len(),
+        options.len()
+    );
+}
+
+#[test]
+fn no_taxable_loss_leaves_the_sale_selection_empty() {
+    let mut data = data();
+    data.securities[1].holdings[0].market_value = Some(22000.into());
+    assert!(losses(&positions(&data)).is_empty());
+}
+
+#[test]
 fn loss_selection_excludes_nisa_and_missing_prices_but_manual_sale_includes_nisa_cash() {
     let data = data();
     let list = positions(&data);
     assert_eq!(list.len(), 3);
     assert!(!list[2].selectable());
-    assert_eq!(losses(&list), HashSet::from([1]));
+    assert_eq!(losses(&list), HashSet::from([0]));
     let sell = |ids| sale(&data, "2026-06-10", &list, &ids).unwrap();
     assert_eq!(sell(HashSet::new()).proceeds, Decimal::ZERO);
     let selected = sell(losses(&list));
+    assert_eq!(selected.price_as_of.as_deref(), Some("2026-06-09"));
     assert_eq!(selected.pnl, (-1000).into());
     assert_eq!(selected.tax, (-203).into());
     assert_eq!(selected.proceeds, 20203.into());
     let all = sell(HashSet::from([0, 1, 2]));
+    assert_eq!(all.price_as_of.as_deref(), Some("2026-06-08"));
     assert_eq!(all.pnl, (-3000).into());
     assert_eq!(all.proceeds, 50203.into());
 }
@@ -70,20 +128,65 @@ fn sale_search_keeps_hidden_selections_in_totals() {
     let mut data = data();
     let fund = &mut data.securities[2].holdings[0];
     fund.market_value = Some(40000.into());
-    fund.unrealized_pnl = Some(500.into());
+    fund.price_as_of = Some("2026-06-01".into());
     let list = positions(&data);
     let mut selected = losses(&list);
     let sell = |ids: &HashSet<usize>| sale(&data, "2026-06-10", &list, ids).unwrap();
+    assert_eq!(
+        sell(&HashSet::new()).price_as_of.as_deref(),
+        Some("2026-06-01")
+    );
     let before = sell(&selected);
+    let sorted = visible_positions(&list, "", SaleColumn::Pnl, SortOrder::Asc);
+    assert_eq!(sorted, [1, 0, 2]);
+    assert!(selected.contains(&sorted[1]));
 
-    let visible = visible_positions(&list, "投信");
+    let visible = visible_positions(&list, "投信", SaleColumn::Market, SortOrder::Asc);
     assert_eq!(visible, [2]);
     assert_eq!(sell(&selected), before);
     selected.insert(visible[0]);
+    assert_eq!(sell(&selected).price_as_of.as_deref(), Some("2026-06-01"));
     assert_eq!(sell(&selected).value, 60000.into());
     assert_eq!(sell(&selected).pnl, (-500).into());
-    assert_eq!(visible_positions(&list, "9901"), [] as [usize; 0]);
-    assert_eq!(visible_positions(&list, "９９０２ 商事"), [0, 1]);
-    assert_eq!(selected, HashSet::from([1, 2]));
-    assert_eq!(visible_positions(&list, ""), [0, 1, 2]);
+    assert_eq!(
+        visible_positions(&list, "9901", SaleColumn::Market, SortOrder::Asc),
+        [] as [usize; 0]
+    );
+    assert_eq!(
+        visible_positions(&list, "９９０２ 商事", SaleColumn::Market, SortOrder::Asc),
+        [0, 1]
+    );
+    assert_eq!(selected, HashSet::from([0, 2]));
+    assert_eq!(
+        visible_positions(&list, "", SaleColumn::Market, SortOrder::Asc),
+        [0, 1, 2]
+    );
+}
+
+#[test]
+fn purchase_and_market_sort_keep_missing_values_last() {
+    let data = data();
+    let mut list: Vec<_> = data.securities.iter().map(Row::from).collect();
+    let mut dividend = data.securities[0].clone();
+    dividend.gross_sales = None;
+    dividend.realized_pnl = Decimal::ZERO;
+    dividend.sale_taxes = Decimal::ZERO;
+    list.push(Row::from(&dividend));
+    let by_cost = rows(&list, "", "", Column::Purchase, SortOrder::Desc);
+    assert_eq!(
+        by_cost,
+        [
+            list[1].clone(),
+            list[2].clone(),
+            list[0].clone(),
+            list[3].clone()
+        ]
+    );
+    assert_eq!(by_cost[0].price_as_of.as_deref(), Some("2026-06-08"));
+    let by_value = rows(&list, "", "", Column::Market, SortOrder::Asc);
+    assert_eq!(by_value.last(), Some(&list[2]));
+    assert_eq!(
+        rows(&list, "", "sold", Column::Sales, SortOrder::Desc),
+        list[..1]
+    );
 }

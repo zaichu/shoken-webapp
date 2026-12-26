@@ -41,6 +41,7 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     let mut gain = common::make_domestic_stock_item("9901");
     gain.trade_date = previous;
     gain.settlement_date = january;
+    gain.proceeds = dec!(300000);
     gain.realized_profit_and_loss = dec!(100000);
     let mut loss = common::make_domestic_stock_item("9902");
     loss.trade_date = january;
@@ -100,10 +101,7 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = body::to_bytes(response.into_body(), 100_000).await.unwrap();
     let data: SecurityPerformanceResponse = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
-    assert_eq!(data.current_year_taxable_dividends, dec!(2000));
-    assert_eq!(data.first_trade_date, Some(previous.to_string()));
-    assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
+    assert_tax_and_dates(&data, previous, first_dividend);
     assert_eq!(data.securities.len(), 4);
     let by_code = |code: &str| {
         data.securities
@@ -113,11 +111,16 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     };
     assert_eq!(by_code("9901").kind, SecurityKind::DomesticStock);
     assert_eq!(by_code("9901").net_dividends, dec!(2594));
-    assert_eq!(by_code("9901").realized_pnl_after_tax, dec!(79685));
+    let gain = by_code("9901").pnl();
+    assert_eq!(gain.purchase, Some(dec!(200000)));
+    assert_eq!(gain.sales, dec!(279685));
+    assert_eq!(gain.total(), Some(dec!(82279)));
     let sold = by_code("9902");
     assert_eq!(sold.holdings, [] as [Holding; 0]);
     assert_eq!(sold.net_dividends, dec!(0));
-    assert_eq!(sold.realized_pnl_after_tax, dec!(-70716));
+    assert_eq!(sold.pnl().purchase, Some(dec!(289000)));
+    assert_eq!(sold.pnl().sales, dec!(218284));
+    assert_eq!(sold.pnl().total(), Some(dec!(-70716)));
     let fund = data
         .securities
         .iter()
@@ -125,7 +128,9 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
         .unwrap();
     assert_eq!(fund.security_code, None);
     assert_eq!(fund.net_dividends, dec!(797));
-    assert_eq!(fund.realized_pnl_after_tax, dec!(7969));
+    assert_eq!(fund.pnl().purchase, Some(dec!(11990000)));
+    assert_eq!(fund.pnl().sales, dec!(11997969));
+    assert_eq!(fund.pnl().total(), Some(dec!(8766)));
 }
 
 async fn users_with_reversed_trade_ids(
@@ -229,8 +234,8 @@ async fn same_day_sales_keep_their_net_pnl_when_ids_are_reversed() {
             assert_eq!(fund_rows.total, 1);
             assert_eq!(
                 [
-                    stock.realized_pnl_after_tax,
-                    fund.realized_pnl_after_tax,
+                    stock.pnl().total().unwrap(),
+                    fund.pnl().total().unwrap(),
                     stock_rows.data[0].realized_profit_and_loss_after_tax,
                     fund_rows.data[0].realized_profit_and_loss_after_tax,
                 ],
@@ -334,16 +339,20 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
             .find(|h| h.account.as_str() == name)
             .unwrap()
     };
-    assert_eq!(by_account("特定").unrealized_pnl, Some(dec!(10000)));
+    assert_eq!(by_account("特定").unrealized_pnl(), Some(dec!(10000)));
     assert_eq!(by_account("特定").market_value, Some(dec!(110000)));
     assert_eq!(by_account("NISA").market_value, None);
-    assert_eq!(by_account("NISA").unrealized_pnl, None);
-    assert_eq!(mixed.sale_pnl_after_tax(), None);
+    assert_eq!(by_account("NISA").unrealized_pnl(), None);
+    assert_eq!(by_account("特定").price_as_of, None);
+    assert_eq!(mixed.pnl().purchase, Some(dec!(200000)));
+    assert_eq!(mixed.pnl().total(), None);
     let split = &data.securities[1];
     assert_eq!(split.holdings[0].shares, dec!(200));
     assert_eq!(split.holdings[0].market_value, Some(dec!(130050)));
-    assert_eq!(split.holdings[0].unrealized_pnl, Some(dec!(30050)));
-    assert_eq!(split.realized_pnl_after_tax, dec!(0));
+    assert_eq!(split.holdings[0].unrealized_pnl(), Some(dec!(30050)));
+    assert_eq!(split.holdings[0].price_as_of.as_deref(), Some("2025-03-01"));
+    assert_eq!(split.pnl().sales, dec!(0));
+    assert_eq!(split.pnl().total(), Some(dec!(30050)));
     assert_eq!(split.net_dividends, dec!(0));
 }
 
@@ -381,8 +390,10 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     assert_eq!(fund.net_dividends, dec!(797));
     assert_eq!(fund.holdings[0].shares, dec!(20000));
     assert_eq!(fund.holdings[0].market_value, Some(dec!(24000)));
-    assert_eq!(fund.holdings[0].unrealized_pnl, Some(dec!(4000)));
-    assert_eq!(fund.total_pnl_after_tax(), Some(dec!(3985)));
+    assert_eq!(fund.holdings[0].unrealized_pnl(), Some(dec!(4000)));
+    assert_eq!(fund.holdings[0].price_as_of.as_deref(), Some("2025-03-01"));
+    assert_eq!(fund.pnl().purchase, Some(dec!(20000)));
+    assert_eq!(fund.pnl().total(), Some(dec!(4797)));
 
     db::query(
         "UPDATE fund_balances SET base_price = 0 WHERE user_id = $1 AND fund_name = '架空投信A'",
@@ -392,9 +403,10 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     .await
     .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(data.securities[0].holdings[0].unrealized_pnl, None);
+    assert_eq!(data.securities[0].holdings[0].unrealized_pnl(), None);
     assert_eq!(data.securities[0].holdings[0].market_value, None);
-    assert_eq!(data.securities[0].sale_pnl_after_tax(), None);
+    assert_eq!(data.securities[0].pnl().purchase, Some(dec!(20000)));
+    assert_eq!(data.securities[0].pnl().total(), None);
 }
 
 #[tokio::test]
@@ -431,6 +443,45 @@ async fn fund_market_value_and_pnl_follow_the_same_updated_price() {
 
     let data = security_performance::list(&pool, user).await.unwrap();
     let holding = &data.securities[0].holdings[0];
+    assert_eq!(holding.price_as_of, Some(today.to_string()));
     assert_eq!(holding.market_value, Some(dec!(16501)));
-    assert_eq!(holding.unrealized_pnl, Some(dec!(1501)));
+    assert_eq!(holding.unrealized_pnl(), Some(dec!(1501)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn partial_sale_and_dividend_only_keep_distinct_purchase_amounts() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut sale = common::make_domestic_stock_item("9901");
+    sale.account = "NISA".parse().unwrap();
+    sale.proceeds = dec!(55000);
+    sale.realized_profit_and_loss = dec!(5000);
+    domestic_stock::bulk_create(&pool, user, &[sale], limit)
+        .await
+        .unwrap();
+    asset_balance::bulk_create(&pool, user, &[common::make_asset_item("9901")], limit)
+        .await
+        .unwrap();
+    dividend::bulk_create(&pool, user, &[common::make_dividend_item("9902")], limit)
+        .await
+        .unwrap();
+
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.securities.len(), 2);
+    let partial = data.securities[0].pnl();
+    assert_eq!(partial.purchase, Some(dec!(150000)));
+    assert_eq!(partial.sales, dec!(55000));
+    assert_eq!(partial.total(), Some(dec!(15000)));
+    let receipt = data.securities[1].pnl();
+    assert_eq!(receipt.purchase, None);
+    assert_eq!(receipt.total(), Some(dec!(797)));
+}
+
+fn assert_tax_and_dates(data: &SecurityPerformanceResponse, previous: Date, first_dividend: Date) {
+    assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
+    assert_eq!(data.current_year_taxable_dividends, dec!(2000));
+    assert_eq!(data.first_trade_date, Some(previous.to_string()));
+    assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
 }

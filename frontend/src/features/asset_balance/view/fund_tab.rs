@@ -23,6 +23,10 @@ pub(super) fn FundContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
+    let full = asset_balance::model::fund_summary(
+        &resolved.rows.iter().collect::<Vec<_>>(),
+        resolved.fallback_totals.as_ref(),
+    );
     let total_count = resolved.rows.len();
     let account_rows = resolved.rows.clone();
     let account_options = Memo::new(move |_| fund::fund_accounts(&account_rows));
@@ -83,7 +87,7 @@ pub(super) fn FundContent(
         summary::fund_summary_tags(distributions, purchase)
     });
     view! {
-        <AssetTabFrame
+        <AssetTabFrame full=full
             section_id="assetbalance-fund-list"
             empty=empty
             summary=summary

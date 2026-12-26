@@ -14,7 +14,7 @@ use shared::security_performance::SecurityPerformanceResponse;
     tag = "銘柄別損益",
     security(("cookieAuth" = [])),
     responses(
-        (status = 200, description = "銘柄別の税引後損益と保有口座、今年の受渡分の課税対象額と記録開始日", body = SecurityPerformanceResponse),
+        (status = 200, description = "銘柄別の売却・配当実績と口座別保有額・価格基準日、今年の受渡分の課税対象額と記録開始日", body = SecurityPerformanceResponse),
         (status = 401, description = "ログインが必要です", body = ErrorResponse),
         (status = 429, description = "レート制限を超過", body = ErrorResponse),
     )

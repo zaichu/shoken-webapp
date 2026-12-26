@@ -111,6 +111,14 @@ pub(super) fn AllContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
+    let full = model::stock_summary(
+        &stock_rows.iter().collect::<Vec<_>>(),
+        stock_fallback.as_ref(),
+    )
+    .combine(model::fund_summary(
+        &fund_resolved.rows.iter().collect::<Vec<_>>(),
+        fund_resolved.fallback_totals.as_ref(),
+    ));
     let total_count = stock_rows.len() + fund_resolved.rows.len();
     let empty = total_count == 0;
     // 株の見出しと同じ代表を行の日付出し分けに使う(絞り込み前の全行)。
@@ -176,7 +184,7 @@ pub(super) fn AllContent(
         })
     });
     view! {
-        <AssetTabFrame
+        <AssetTabFrame full=full
             section_id="assetbalance-all-list"
             empty=empty
             summary=summary

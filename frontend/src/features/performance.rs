@@ -9,8 +9,8 @@ use crate::ui::performance::{self, PerformanceTable, PerformanceTabs, SalePanel,
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeMotion};
 use leptos::prelude::*;
-pub(crate) use model::{Column, Pnl, Position, Row, Sale};
-use shared::security_performance::SecurityPerformanceResponse;
+pub(crate) use model::{Column, Position, Row, Sale, SaleColumn};
+use shared::security_performance::{Pnl, SecurityPerformanceResponse};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -20,6 +20,15 @@ pub(crate) const TABS: [&str; 2] = ["securities", "sale"];
 pub fn PerformancePage() -> impl IntoView {
     let (state, retry) = store::load();
     let current = RwSignal::new(underline_tabs::url_tab_index(&TABS).unwrap_or_default());
+    let counts = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(data, _) => Some([
+                data.securities.len(),
+                data.securities.iter().map(|s| s.holdings.len()).sum(),
+            ]),
+            _ => None,
+        })
+    });
     let motion = SwipeMotion::new();
     let pick = Callback::new(move |index: usize| {
         current.set(index);
@@ -27,14 +36,14 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let tabs: Children = Box::new(move || {
         view! {
-            <PerformanceTabs current=current pick=pick motion=motion suffix="-mobile" />
+            <PerformanceTabs counts=counts current=current pick=pick motion=motion suffix="-mobile" />
         }
         .into_any()
     });
     view! {
-        <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true>
+        <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true links=Box::new(|| performance::csv_link().into_any())>
             <div class="content-gutter max-lg:hidden">
-                <PerformanceTabs current=current pick=pick motion=motion suffix="" />
+                <PerformanceTabs counts=counts current=current pick=pick motion=motion suffix="" />
             </div>
             <SwipeArea testid="performance-workspace" count=TABS.len() current=current
                 on_select=pick motion=motion tabs=tabs page_scroll=true>
@@ -74,24 +83,49 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
     let start = model::first_month(&data);
     let all: Vec<_> = data.securities.iter().map(Row::from).collect();
     let count = all.len();
+    let full = Pnl::sum(all.iter().map(|r| r.pnl));
+    let market = all.iter().filter_map(|r| r.pnl.market).sum();
+    let max_digits = crate::ui::summary::amount_digits([
+        full.purchase.unwrap_or_default(),
+        full.sales,
+        full.dividends,
+        market,
+        Pnl {
+            market: Some(market),
+            ..full
+        }
+        .total()
+        .unwrap_or_default(),
+    ]);
+    let all = StoredValue::new(all);
     let rows = Memo::new(move |_| {
-        model::rows(
-            &all,
-            &query.get(),
-            &status.get(),
-            sort.key.get(),
-            sort.order.get(),
-        )
+        all.with_value(|all| {
+            model::rows(
+                all,
+                &query.get(),
+                &status.get(),
+                sort.key.get(),
+                sort.order.get(),
+            )
+        })
     });
-    let totals = Memo::new(move |_| rows.with(|rows| Pnl::sum(rows)));
+    let totals = Memo::new(move |_| rows.with(|rows| Pnl::sum(rows.iter().map(|r| r.pnl))));
+    let price_as_of = Memo::new(move |_| {
+        rows.with(|rows| {
+            rows.iter()
+                .filter_map(|r| r.price_as_of.as_ref())
+                .min()
+                .cloned()
+        })
+    });
     let clear = Callback::new(move |()| {
         query.set(String::new());
         status.set(String::new());
     });
     view! {
-        {move || performance::totals(totals.get(), start)}
+        {move || performance::totals(totals.get(), max_digits, start, price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
-        <PerformanceTable rows=rows sort=sort clear=clear />
+        <PerformanceTable all=all rows=rows price_as_of=price_as_of sort=sort clear=clear />
     }
 }
 
@@ -101,18 +135,28 @@ fn Simulation(data: Arc<SecurityPerformanceResponse>, sale_date: String) -> impl
     let Some(tax) = data.settlement_tax(&sale_date) else {
         return ().into_any();
     };
+    if positions.is_empty() {
+        return view! { <AssetEmptyPanel /> }.into_any();
+    }
+    let sort = ListSort {
+        options: &SaleColumn::ALL,
+        key: RwSignal::new(SaleColumn::Pnl),
+        order: RwSignal::new(SortOrder::Asc),
+    };
     let losses = StoredValue::new(model::losses(&positions));
     let selected = RwSignal::new(HashSet::new());
     let positions = StoredValue::new(positions);
     let query = RwSignal::new(String::new());
     let visible = Memo::new(move |_| {
-        positions.with_value(|rows| query.with(|q| model::visible_positions(rows, q)))
+        positions.with_value(|rows| {
+            query.with(|q| model::visible_positions(rows, q, sort.key.get(), sort.order.get()))
+        })
     });
     let sale = Memo::new(move |_| {
         positions.with_value(|rows| selected.with(|ids| model::sale(&data, &sale_date, rows, ids)))
     });
     view! {
-        <SalePanel positions=positions visible=visible query=query selected=selected
+        <SalePanel sort=sort positions=positions visible=visible query=query selected=selected
             losses=losses sale=sale tax=tax />
     }
     .into_any()

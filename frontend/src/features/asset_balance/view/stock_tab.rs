@@ -53,6 +53,7 @@ pub(super) fn StockContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
+    let full = model::stock_summary(&rows.iter().collect::<Vec<_>>(), fallback_totals.as_ref());
     let total_count = rows.len();
     let empty = rows.is_empty();
     let option_rows = rows.clone();
@@ -108,7 +109,7 @@ pub(super) fn StockContent(
         })
     });
     view! {
-        <AssetTabFrame
+        <AssetTabFrame full=full
             section_id="assetbalance-stock-list"
             empty=empty
             summary=summary
