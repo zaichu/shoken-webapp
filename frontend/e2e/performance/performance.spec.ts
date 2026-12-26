@@ -176,6 +176,52 @@ const securities = [
   })),
 ];
 
+async function openYearEndSale(page: Page, time: string) {
+  await page.clock.install({ time: new Date(time) });
+  await mockSession(page);
+  await page.route('**/api/v1/security-performance', route => route.fulfill(json({
+    ...report, securities,
+    next_year_taxable_realized_pnl: 300,
+    next_year_taxable_dividends: 200,
+  })));
+  await page.goto('/performance?tab=sale');
+  await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
+  return page.getByTestId('sale-summary').filter({ visible: true });
+}
+
+test('大引けをまたぐと選択した株の受渡年が切り替わる', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
+  await expect(summary).toContainText('20,203');
+  const base = page.getByTestId('page-skeleton-note-text').filter({ visible: true });
+  await expect(base).toContainText('2026');
+  await page.clock.fastForward(60_000);
+  await expect(summary).toContainText('20,101');
+  await expect(base).toContainText('2027');
+});
+
+test('年末に特定口座の投信を加えると税額と手取りだけが未確定になる', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-24T12:00:00+09:00');
+  await expect(summary).toContainText('20,203');
+  await page.getByRole('checkbox', { name: /世界革新/ }).check();
+  await expect(summary).toContainText('1,234,520,001');
+  await expect(summary.locator('dd:visible').filter({ hasText: '—' })).toHaveCount(2);
+});
+
+test('翌年受渡の損失は翌年の確定益と配当分まで還付される', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-29T12:00:00+09:00');
+  await expect(summary).toContainText('20,101');
+});
+
+test('年が変わると新しい年の集計を取り直す', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-31T23:59:00+09:00');
+  await expect(summary).toContainText('20,101');
+  const refresh = page.waitForResponse('**/api/v1/security-performance');
+  await page.clock.fastForward(60_000);
+  await refresh;
+  await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
+  await expect(summary).toContainText('20,203');
+});
+
 const bounds = (item: Locator) => item.evaluate(node => {
   const { top, bottom, height } = node.getBoundingClientRect();
   return { top, bottom, height };

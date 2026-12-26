@@ -79,20 +79,19 @@ fn mobile(index: usize, position: &Position, selected: Selection) -> impl IntoVi
 
 fn sale_summary(sale: &Sale, max_digits: usize, mobile: bool) -> impl IntoView + use<> {
     let date = labels::price_as_of(sale.price_as_of.as_deref());
-    let tax_label = if mobile && sale.tax.is_zero() {
-        labels::TAX
-    } else if sale.tax.is_sign_negative() {
-        labels::TAX_DECREASE
-    } else {
-        labels::TAX_INCREASE
+    let tax_label = match sale.tax {
+        None => labels::TAX,
+        Some(tax) if mobile && tax.is_zero() => labels::TAX,
+        Some(tax) if tax.is_sign_negative() => labels::TAX_DECREASE,
+        Some(_) => labels::TAX_INCREASE,
     };
     let pnl = Some(sale.pnl);
-    let tax = Some(-sale.tax);
+    let tax = sale.tax.map(|tax| -tax);
     let value = Some(sale.value);
     let pnl_text = asset_balance::format_signed_valuation_amount(pnl);
     let sale_text = asset_balance::format_valuation_amount(value);
     let tax_text = asset_balance::format_signed_valuation_amount(tax);
-    let proceeds = asset_balance::format_valuation_amount(Some(sale.proceeds));
+    let proceeds = asset_balance::format_valuation_amount(sale.proceeds);
     view! {
         {mobile.then(|| view! {
             <div class="flex min-h-7 flex-wrap items-center justify-between gap-x-2 border-b border-border text-label text-text-soft">
@@ -127,8 +126,8 @@ pub(crate) fn SalePanel(
     query: RwSignal<String>,
     selected: Selection,
     losses: StoredValue<HashSet<usize>>,
-    sale: Memo<Option<Sale>>,
-    tax: SettlementTax,
+    sale: Memo<Sale>,
+    tax: Memo<Option<SettlementTax>>,
     active: Signal<bool>,
 ) -> impl IntoView {
     let count = positions.with_value(Vec::len);
@@ -147,12 +146,12 @@ pub(crate) fn SalePanel(
         view! {
             <section class="summary-band summary-compact border-t border-border-strong bg-surface"
                 hidden=move || !active.get() aria-live="polite" aria-atomic="true" aria-label=labels::SUMMARY>
-                {move || sale.with(|value| value.as_ref().map(|s| sale_summary(s, max_digits, true)))}
+                {move || sale.with(|value| sale_summary(value, max_digits, true))}
             </section>
         }
     };
     let tax_note = move || {
-        view! {
+        tax.get().map(|tax| view! {
             <SkeletonNote>
                 <span class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                     <strong>{labels::settlement_tax_title(tax.year)}</strong>
@@ -160,13 +159,13 @@ pub(crate) fn SalePanel(
                     <span>{labels::TAXED_DIVIDENDS}" "<Amount text=asset_balance::format_row_valuation_amount(Some(tax.dividends)) /></span>
                 </span>
             </SkeletonNote>
-        }
+    })
     };
     view! {
         <Show when=move || layout.get() == Layout::Desktop>
             <SkeletonSummary sticky=true>
                 <section class="summary-band" aria-live="polite" aria-label=labels::SUMMARY>
-                    {move || sale.with(|value| value.as_ref().map(|s| sale_summary(s, max_digits, false)))}
+                    {move || sale.with(|value| sale_summary(value, max_digits, false))}
                 </section>
             </SkeletonSummary>
             {tax_note}

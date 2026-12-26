@@ -19,7 +19,7 @@ pub(crate) const TABS: [&str; 2] = ["securities", "sale"];
 
 #[component]
 pub fn PerformancePage() -> impl IntoView {
-    let (state, retry) = store::load();
+    let (state, retry, after_close) = store::load();
     let current = RwSignal::new(underline_tabs::url_tab_index(&TABS).unwrap_or_default());
     let counts = Memo::new(move |_| {
         state.with(|state| match state {
@@ -61,7 +61,7 @@ pub fn PerformancePage() -> impl IntoView {
                                 store::State::Ready(data, sale_date) => if i == 0 {
                                     view! { <Securities data=data /> }.into_any()
                                 } else {
-                                    view! { <Simulation data=data sale_date=sale_date active=Signal::derive(move || current.get() == i) /> }.into_any()
+                                    view! { <Simulation data=data sale_date=sale_date after_close=after_close active=Signal::derive(move || current.get() == i) /> }.into_any()
                                 }
                             }}
                         </section>
@@ -154,12 +154,10 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
 fn Simulation(
     data: Arc<SecurityPerformanceResponse>,
     sale_date: String,
+    after_close: ReadSignal<bool>,
     active: Signal<bool>,
 ) -> impl IntoView {
     let positions = model::positions(&data);
-    let Some(tax) = data.settlement_tax(&sale_date) else {
-        return ().into_any();
-    };
     if positions.is_empty() {
         return view! { <AssetEmptyPanel /> }.into_any();
     }
@@ -177,8 +175,15 @@ fn Simulation(
             query.with(|q| model::visible_positions(rows, q, sort.key.get(), sort.order.get()))
         })
     });
+    let tax = {
+        let data = Arc::clone(&data);
+        let date = sale_date.clone();
+        Memo::new(move |_| data.settlement_tax(&date, after_close.get()))
+    };
     let sale = Memo::new(move |_| {
-        positions.with_value(|rows| selected.with(|ids| model::sale(&data, &sale_date, rows, ids)))
+        positions.with_value(|rows| {
+            selected.with(|ids| model::sale(&data, &sale_date, after_close.get(), rows, ids))
+        })
     });
     view! {
         <SalePanel sort=sort positions=positions visible=visible query=query selected=selected

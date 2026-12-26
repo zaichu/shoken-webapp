@@ -28,6 +28,43 @@ mod common;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn next_year_totals_include_only_taxable_sales_and_receipts_settled_next_year() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let year = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .year();
+    let december = Date::from_calendar_date(year, Month::December, 29).unwrap();
+    let january = Date::from_calendar_date(year + 1, Month::January, 5).unwrap();
+    let mut sale = common::make_domestic_stock_item("9901");
+    sale.trade_date = december;
+    sale.settlement_date = january;
+    sale.realized_profit_and_loss = dec!(300);
+    let mut exempt = sale.clone();
+    exempt.account = "NISA".parse().unwrap();
+    domestic_stock::bulk_create(&pool, user, &[sale, exempt], limit)
+        .await
+        .unwrap();
+    let mut receipt = common::make_dividend_item("9901");
+    receipt.settlement_date = january;
+    let mut untaxed = receipt.clone();
+    untaxed.account = "NISA".parse().unwrap();
+    untaxed.taxes = dec!(0);
+    untaxed.net_amount_received = untaxed.dividends_before_tax;
+    dividend::bulk_create(&pool, user, &[receipt, untaxed], limit)
+        .await
+        .unwrap();
+
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.current_year_taxable_realized_pnl, dec!(0));
+    assert_eq!(data.current_year_taxable_dividends, dec!(0));
+    assert_eq!(data.next_year_taxable_realized_pnl, Some(dec!(300)));
+    assert_eq!(data.next_year_taxable_dividends, Some(dec!(1000)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     let (pool, _node) = common::start_test_pool().await;
     let (app, user, session) = common::csv_test_app(&pool).await;

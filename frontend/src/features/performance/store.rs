@@ -12,11 +12,15 @@ pub enum State {
     Ready(Arc<SecurityPerformanceResponse>, String),
 }
 
-fn today() -> String {
-    format::today_jst().map_or_else(String::new, |(y, m, d)| format!("{y:04}-{m:02}-{d:02}"))
+fn sale_time() -> (String, bool) {
+    let now = js_sys::Date::new_0();
+    let date = format::jst_date(&String::from(now.to_iso_string()))
+        .map_or_else(String::new, |(y, m, d)| format!("{y:04}-{m:02}-{d:02}"));
+    let time = ((now.get_utc_hours() + 9) % 24, now.get_utc_minutes());
+    (date, time >= (15, 30))
 }
 
-pub fn load() -> (Memo<State>, Trigger) {
+pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
     let session = session::use_session();
     let retry = Trigger::new();
     let response = RwSignal::new(None::<(Generation, State)>);
@@ -26,9 +30,14 @@ pub fn load() -> (Memo<State>, Trigger) {
             .with(Option::is_some)
             .then(|| session.generation.get())
     });
-    let date = RwSignal::new(today());
-    let timer = gloo_timers::callback::Interval::new(60_000, move || {
-        let next = today();
+    let (day, closed) = sale_time();
+    let date = RwSignal::new(day);
+    let (after_close, set_after_close) = signal(closed);
+    let timer = gloo_timers::callback::Interval::new(1_000, move || {
+        let (next, closed) = sale_time();
+        if closed != after_close.get_untracked() {
+            set_after_close.set(closed);
+        }
         if next != date.get_untracked() {
             date.set(next);
         }
@@ -64,7 +73,7 @@ pub fn load() -> (Memo<State>, Trigger) {
         let current = generation.get();
         response.with(|result| current_state(current, result.as_ref()))
     });
-    (state, retry)
+    (state, retry, after_close)
 }
 
 fn current_state(current: Option<Generation>, result: Option<&(Generation, State)>) -> State {
