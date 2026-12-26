@@ -45,8 +45,8 @@
 | Cloudflare Pages | ビルドした静的な画面の配信先 | [.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190) |
 | Cloudflare Workers・Worker | APIと定期処理の実行環境と、配置するプログラム | [backend/src/worker_entry.rs:167](../../backend/src/worker_entry.rs#L167)、[同:199](../../backend/src/worker_entry.rs#L199) |
 | Axum | Worker内でAPIの入口や前後処理を組み立てるRustの仕組み | [backend/src/worker_entry.rs:49](../../backend/src/worker_entry.rs#L49) |
-| Hyperdrive | WorkerからPostgreSQLへの接続を仲介する仕組み | [backend/src/worker_entry.rs:127](../../backend/src/worker_entry.rs#L127)、[backend/src/db.rs:454](../../backend/src/db.rs#L454) |
-| PostgreSQL・Supabase | PostgreSQLはDB、Supabaseはその提供サービス。本番配置先の記録は構成文書にあり、接続コードは提供会社を固定しない | [backend/src/db.rs:472](../../backend/src/db.rs#L472)、[docs/architecture.md:36](../architecture.md#L36) |
+| Hyperdrive | WorkerからPostgreSQLへの接続を仲介する仕組み | [worker_entry.rs](../../backend/src/worker_entry.rs) の `build_state`、[db/pool.rs](../../backend/src/db/pool.rs) の `Db::from_hyperdrive` |
+| PostgreSQL・Supabase | PostgreSQLはDB、Supabaseはその提供サービス。接続コードは提供会社を固定しない | [db/pool.rs](../../backend/src/db/pool.rs) の `worker_db::connect`、[本番構成](../architecture.md) |
 | J-Quants | 決算サマリーと上場銘柄一覧を取得する外部API | [backend/src/services/jquants.rs:13](../../backend/src/services/jquants.rs#L13) |
 | Cron Triggers・scheduled | 定期時刻の設定と、Workerに届く定期イベント | [backend/wrangler.toml:44](../../backend/wrangler.toml#L44)、[backend/src/worker_entry.rs:199](../../backend/src/worker_entry.rs#L199) |
 | CI・CD・E2E | 自動検証・配信・ブラウザを通じた動作検証 | [.github/workflows/frontend.yml:50](../../.github/workflows/frontend.yml#L50)、[同:150](../../.github/workflows/frontend.yml#L150)、[同:281](../../.github/workflows/frontend.yml#L281) |

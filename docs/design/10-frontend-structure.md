@@ -1,7 +1,5 @@
 # フロントエンドの構造と画面遷移
 
-対象: Issue #1601（担当B）。調査基準: `f3a08731` のソースコード。
-
 | 用語 | 意味 |
 | --- | --- |
 | Leptos・CSR | Leptos は Rust で画面と状態の連動を書くライブラリで、このアプリではブラウザ内で画面を作る CSR（クライアント側描画）を使う。 |
@@ -119,35 +117,29 @@ flowchart TB
     Menu["アカウントメニュー"] --> Settings["設定 /settings"]
     Menu -->|"データをエクスポート"| Data["設定のデータ欄 /settings#data"]
     Home --> Csv["CSV管理 /csv"]
+    Menu --> Csv
     Receipts --> Csv
-    Assets -->|"空のときCSV取り込み"| Csv
-    Csv -->|"パンくず"| Assets
+    Assets --> Csv
+    Csv -->|"戻る"| Previous["遷移元（不明なら原則資産管理）"]
     Assets --> Composition["構成比 /assetbalance/composition"]
-    Assets --> Holding["保有銘柄詳細 /assetbalance/holdings/:id"]
+    Assets -->|"国内株式の銘柄コードを指定"| Search
     Assets --> Fund["保有ファンド詳細 /assetbalance/funds/:id"]
-    Composition --> Assets
-    Holding --> Assets
-    Fund --> Assets
+    Composition --> Previous
+    Fund --> Previous
 ```
 
 根拠:
 
-- [`frontend/src/ui/site.rs:11`](../../frontend/src/ui/site.rs#L11)・[`frontend/src/ui/site.rs:426`](../../frontend/src/ui/site.rs#L426): ナビゲーションと設定・エクスポートのリンク。
-- [`frontend/src/features/home/view.rs:104`](../../frontend/src/features/home/view.rs#L104)・[`frontend/src/features/receipts/view.rs:37`](../../frontend/src/features/receipts/view.rs#L37): CSV管理へのリンク。
-- [`frontend/src/features/asset_balance/view/main_content.rs:84`](../../frontend/src/features/asset_balance/view/main_content.rs#L84)・[`frontend/src/features/csv_page.rs:174`](../../frontend/src/features/csv_page.rs#L174): 空表示の取り込みリンクとパンくず。
-- [`frontend/src/features/asset_balance/view/summary.rs:394`](../../frontend/src/features/asset_balance/view/summary.rs#L394)・[`frontend/src/features/asset_balance/view/all_list.rs:68`](../../frontend/src/features/asset_balance/view/all_list.rs#L68): 構成比と2種類の詳細へのリンク。
-- [`frontend/src/features/asset_balance/view/composition_page.rs:69`](../../frontend/src/features/asset_balance/view/composition_page.rs#L69)・[`frontend/src/features/asset_balance/view/holding_detail_page.rs:70`](../../frontend/src/features/asset_balance/view/holding_detail_page.rs#L70)・[`frontend/src/features/asset_balance/view/fund_detail_page.rs:65`](../../frontend/src/features/asset_balance/view/fund_detail_page.rs#L65): 資産管理へ戻るリンク。
-- [`frontend/src/app.rs:216`](../../frontend/src/app.rs#L216)・[`frontend/src/app.rs:256`](../../frontend/src/app.rs#L256): 通常クリックをブラウザ履歴と現在パスの更新に変換する。
+- [site.rs](../../frontend/src/ui/site.rs) の `BottomNav` と [user_menu.rs](../../frontend/src/ui/site/user_menu.rs) の `UserMenu` が共通ナビゲーションと設定・CSV管理・エクスポートへのリンクを表示する。
+- [composition_card.rs](../../frontend/src/features/home/view/composition_card.rs) の `CompositionCard` と [取引明細](../../frontend/src/features/receipts/view.rs) の `ReceiptsPage` からCSV管理に移動する。
+- [search_bar.rs](../../frontend/src/features/asset_balance/view/search_bar.rs) の `AssetMobileSearchEntry` は構成比・CSV管理に、[all_list.rs](../../frontend/src/features/asset_balance/view/all_list.rs) の `AssetMergedRow` は銘柄検索・保有ファンド詳細にリンクする。
+- 国内株式のリンクは [holdings.rs](../../frontend/src/features/asset_balance/holdings.rs) の `holding_stock_href` が作る。旧詳細URLも [holding_detail_page.rs](../../frontend/src/features/asset_balance/view/holding_detail_page.rs) の `AssetBalanceHoldingPage` が保有行を特定できれば銘柄検索に移す。
+- [page_frame.rs](../../frontend/src/ui/page_frame.rs) の `BackLink` は遷移元を優先し、不明なら `default_back` で戻り先を決める。
 
 通常の同一サイト内のルート相対リンクは `App` が受け取り、履歴・表示・スクロール・フォーカスを更新する。
 修飾キー付きクリック、ダウンロード、新しいタブ向けリンクなどはブラウザに任せる。
-戻る・進むは `popstate`（ブラウザ履歴の移動通知）で現在パスを更新する（`frontend/src/app.rs:292`）。
+[app.rs](../../frontend/src/app.rs) の `intercept_link_clicks` が通常クリックを処理し、`follow_browser_history` が戻る・進むの `popstate` で現在パスを更新する。
 
 ## 未確認
 
 - 本番ブラウザでの遷移・表示結果は確認していない。図はコード上の分岐とリンクを表す。
-
-## 文書との食い違い
-
-- この担当範囲では、`docs/architecture.md`・`docs/db-design.md`・`docs/adr/` との矛盾は見つからなかった。
-- 既存のCloudflare設計メモは冒頭で移行時の記録と明示されている。旧環境を現在の依存として図に含めていない。

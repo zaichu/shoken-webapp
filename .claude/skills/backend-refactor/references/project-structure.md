@@ -54,19 +54,9 @@ Refactor 時に「どこに何を置くか」を迷わないための、backend 
 - `backend/src/models.rs`
 - `backend/src/extractors.rs`
 
-## Current Routes (Reference)
+## Routes
 
-`backend/src/worker_entry.rs` で定義されている主な公開パス。旧 API ルートは削除済みで、外部 API は原則 `/api/v1` 配下に集約する。
-
-- `/health`, `/ready`
-- `/api/v1/session`
-- `/api/v1/account-deletion-confirmations`, `/api/v1/account`
-- `/api/v1/oauth/google/authorize`, `/api/v1/oauth/google/callback`
-- `/api/v1/stocks`
-- `/api/v1/dividends`, `/api/v1/dividend-import-validations`, `/api/v1/dividend-imports`, `/api/v1/dividend-per-share-estimates`
-- `/api/v1/domestic-stock-transactions`, `/api/v1/domestic-stock-import-validations`, `/api/v1/domestic-stock-imports`
-- `/api/v1/mutual-fund-transactions`, `/api/v1/mutual-fund-import-validations`, `/api/v1/mutual-fund-imports`
-- `/api/v1/asset-balances`, `/api/v1/asset-balance-import-validations`, `/api/v1/asset-balance-imports`
+v1 の経路一覧と契約は [OpenAPI](../../../../docs/openapi.json)、分類とレート制限は[ルートの振り分け](../../../../docs/design/20-backend-structure.md#ルートの振り分け)を参照。
 
 ## Invariants To Preserve (Unless Requested)
 

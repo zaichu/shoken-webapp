@@ -54,14 +54,14 @@ cargo test
 worker-build --release
 ```
 
-詳細は [Leptos の README](frontend/README.md) と [テストガイド](docs/testing.md) を参照してください。
+詳細は [Leptos の README](frontend/README.md) と [テストガイド](docs/testing.md) を参照してください。DB 統合テストの実行条件は [CI](docs/testing.md#ci) にあります。
 
 ## ドキュメント
 
-- [アーキテクチャ概要](docs/architecture.md)
+- [アーキテクチャ概要](docs/architecture.md)・[設計資料の目次](docs/design/README.md)
 - [DB スキーマ（テーブル一覧と ER 図）](docs/db/README.md)
 - [運用ランブック](docs/runbook.md)
-- [API ドキュメント](docs/api/v1-rest-design.md)
+- [API 設計方針](docs/api/v1-rest-design.md)・[v1 経路一覧と契約](docs/openapi.json)
 - [技術者倫理ガイドライン](docs/ethics.md)
 
 ## セキュリティ

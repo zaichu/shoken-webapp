@@ -45,12 +45,12 @@ flowchart LR
 - [frontend/src/features/csv_sync/port.rs:113](../../frontend/src/features/csv_sync/port.rs#L113)、[同:173](../../frontend/src/features/csv_sync/port.rs#L173)、[同:230](../../frontend/src/features/csv_sync/port.rs#L230): 拡張機能への接続、取得依頼、応答の読み取り。
 - [frontend/src/features/csv_sync/import.rs:183](../../frontend/src/features/csv_sync/import.rs#L183): 受け取ったCSVも検証APIから取込APIへ渡す。
 - [backend/src/handlers/v1/auth/oauth.rs:99](../../backend/src/handlers/v1/auth/oauth.rs#L99)、[同:140](../../backend/src/handlers/v1/auth/oauth.rs#L140)、[backend/src/services/auth/google_worker.rs:82](../../backend/src/services/auth/google_worker.rs#L82): 認可画面への転送、callback、Googleへの交換・検証処理。
-- [backend/src/worker_entry.rs:123](../../backend/src/worker_entry.rs#L123)、[backend/src/db.rs:454](../../backend/src/db.rs#L454)、[同:472](../../backend/src/db.rs#L472): Hyperdriveから接続を作り、PostgreSQLの通信を行う。
+- [worker_entry.rs](../../backend/src/worker_entry.rs) の `build_state` が [db/pool.rs](../../backend/src/db/pool.rs) の `Db::from_hyperdrive` で接続情報を取得する。
 - [backend/src/services/jquants.rs:13](../../backend/src/services/jquants.rs#L13)、[backend/src/services/jquants/client_worker.rs:9](../../backend/src/services/jquants/client_worker.rs#L9)、[同:36](../../backend/src/services/jquants/client_worker.rs#L36): 決算・銘柄一覧の取得。
 - [backend/src/services/stock_price.rs:144](../../backend/src/services/stock_price.rs#L144)、[backend/src/services/fund_price.rs:159](../../backend/src/services/fund_price.rs#L159): 株価・基準価額のHTTP取得。
 - [.github/workflows/frontend.yml:141](../../.github/workflows/frontend.yml#L141)、[.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190): 画面のビルドとPagesへの配置。
 
-図のDB名をPostgreSQLまでに留めたのは、接続コードが提供会社を固定していないため。本番の配置先がSupabaseであるという記録は [docs/architecture.md:36](../architecture.md#L36) と [.github/workflows/db-backup.yml:3](../../.github/workflows/db-backup.yml#L3) にあるが、接続先の実値は調査・転載していない。
+接続コードは提供会社を固定しないため、図には PostgreSQL と記した。本番 DB の構成は [architecture.md](../architecture.md)、管理用接続は[ランブック](../runbook.md#データベースマイグレーション)を参照。
 拡張機能から証券サイトへCSVを取りに行く内部処理はこのリポジトリにないため、図は受け渡しの境界までとする。
 
 ## どこで何が動くか
@@ -96,9 +96,8 @@ flowchart TB
 - [frontend/Cargo.toml:12](../../frontend/Cargo.toml#L12)、[frontend/src/main.rs:13](../../frontend/src/main.rs#L13): CSRと画面の起動。
 - [.github/workflows/deploy-cloudflare-pages.yml:190](../../.github/workflows/deploy-cloudflare-pages.yml#L190): 静的成果物のPagesへの配信。
 - [frontend/src/features/csv_sync/port.rs:146](../../frontend/src/features/csv_sync/port.rs#L146): 別の拡張機能への接続。
-- [backend/src/worker_entry.rs:167](../../backend/src/worker_entry.rs#L167)、[同:199](../../backend/src/worker_entry.rs#L199)、[同:123](../../backend/src/worker_entry.rs#L123): fetchとscheduledが共通のDB接続を構築する。
-- [backend/wrangler.toml:12](../../backend/wrangler.toml#L12)、[同:44](../../backend/wrangler.toml#L44): Hyperdriveと定期イベントの設定。
-- [backend/src/db.rs:472](../../backend/src/db.rs#L472)、[backend/migrations/0104_holdings.sql:39](../../backend/migrations/0104_holdings.sql#L39): PostgreSQL接続とDB側のビュー定義。
+- [worker_entry.rs](../../backend/src/worker_entry.rs) の `fetch` と `scheduled` が `build_state` を使う。Hyperdriveと定期イベントの設定は [wrangler.toml](../../backend/wrangler.toml) を参照。
+- PostgreSQLへの接続は [db/pool.rs](../../backend/src/db/pool.rs) の `worker_db::connect`、残高ビューは [0104_holdings.sql](../../backend/migrations/0104_holdings.sql) の `asset_balances_view`・`fund_balances_view` を参照。
 
 定期処理と配信手順は [配信と自動化](03-delivery.md)、保存するものは [データモデル](02-data-model.md) を参照。
 

@@ -1,7 +1,5 @@
 # フロントエンドの処理のシーケンス
 
-対象: Issue #1601（担当B）。調査基準: `f3a08731` のソースコード。
-
 | 用語 | 意味 |
 | --- | --- |
 | シーケンス図 | シーケンス図は、登場する画面・処理の間で、上から順に何が渡るかを示す図。 |
@@ -159,11 +157,9 @@ sequenceDiagram
 
 根拠:
 
-- [`frontend/src/features/receipts/store.rs:130`](../../frontend/src/features/receipts/store.rs#L130)・[`frontend/src/features/receipts/store.rs:279`](../../frontend/src/features/receipts/store.rs#L279): 未取得の初期化とストアの再利用。
-- [`frontend/src/features/receipts/store.rs:307`](../../frontend/src/features/receipts/store.rs#L307): 取得と応答の採用条件。
-- [`frontend/src/features/receipts/kind.rs:919`](../../frontend/src/features/receipts/kind.rs#L919): 種類別取得と `ReceiptTabData` への変換。
-- [`frontend/src/support/pagination.rs:8`](../../frontend/src/support/pagination.rs#L8)・[`frontend/src/support/pagination.rs:49`](../../frontend/src/support/pagination.rs#L49)・[`frontend/src/support/pagination.rs:85`](../../frontend/src/support/pagination.rs#L85): 上限・クエリ・ページ結合と終了条件。
-- [`frontend/src/features/receipts/view/main_content.rs:54`](../../frontend/src/features/receipts/view/main_content.rs#L54): 取得結果を使う画面の導出値。
+- [store.rs](../../frontend/src/features/receipts/store.rs) の `ensure`・`use_receipts_data`・`is_current_fetch` が初期化、再利用、応答の採用を制御する。
+- [kind.rs](../../frontend/src/features/receipts/kind.rs) の `fetch_list`・`load_tab` が種類別に取得して `ReceiptTabData` に変換する。
+- [pagination.rs](../../frontend/src/support/pagination.rs) の `fetch_all_pages`・`collect_list_pages` がページを結合し、[main_content.rs](../../frontend/src/features/receipts/view/main_content.rs) の `ReceiptsMainContent` が表示に使う。
 
 取得途中のAPI失敗は結合済みの一部を成功結果として返さず、エラーで終わる。
 APIの `total` は非負の値だけを採用し、それまで有効な値がなければ不明として扱う。上限到達時も続きを見込む場合に `truncated=true` を返す。
@@ -252,8 +248,9 @@ sequenceDiagram
     Flow->>Api: POST 検証API（multipart）
     Api-->>Import: 有効行数・行エラー
     opt 置換対象・未確認
-        Import->>Api: GET 一覧のtotal（per_page=1）
-        Api-->>Import: 保存済み件数
+        Import->>Api: GET /api/v1/csv-kinds/stats
+        Api-->>Import: 種類別統計
+        Import->>Import: 対象の種類のcountを保存済み件数に使う
     end
     opt 件数が半分未満
         Import->>Store: hold_confirm（本文を保持）
@@ -262,7 +259,7 @@ sequenceDiagram
         Store->>Import: はいは再検証へ・いいえは見送り
     end
     Note over Import,Api: 安全条件を通った場合だけ以下へ進む
-    Import->>Flow: upload_csv_while（世代・実行の継続条件）
+    Import->>Flow: upload_csv_while_with_progress（世代・実行の継続条件）
     Flow->>Api: POST 取り込みAPI（種類により分割）
     Api-->>Import: 挿入・スキップ・行エラー
     Import->>Store: 結果更新・成功した一覧を再取得
@@ -271,12 +268,9 @@ sequenceDiagram
 
 根拠:
 
-- [`frontend/src/ui/csv_page.rs:382`](../../frontend/src/ui/csv_page.rs#L382): ファイル選択・種類に対応した `import_file` 呼び出し。
-- [`frontend/src/features/csv_sync.rs:336`](../../frontend/src/features/csv_sync.rs#L336): 実行中判定・手動取り込みの起動。
-- [`frontend/src/features/csv_sync/import.rs:183`](../../frontend/src/features/csv_sync/import.rs#L183)・[`frontend/src/features/csv_sync/import.rs:284`](../../frontend/src/features/csv_sync/import.rs#L284): 共通安全装置と手動取り込み本体。
-- [`frontend/src/features/csv_sync/import.rs:339`](../../frontend/src/features/csv_sync/import.rs#L339)・[`frontend/src/support/csv_flow.rs:168`](../../frontend/src/support/csv_flow.rs#L168): ファイル読み込みと文字コード判定。
-- [`frontend/src/features/csv_sync.rs:414`](../../frontend/src/features/csv_sync.rs#L414)・[`frontend/src/features/csv_sync.rs:433`](../../frontend/src/features/csv_sync.rs#L433): 確認待ちと回答後の再処理。
-- [`frontend/src/support/csv_flow.rs:302`](../../frontend/src/support/csv_flow.rs#L302)・[`frontend/src/support/csv_flow.rs:337`](../../frontend/src/support/csv_flow.rs#L337): 検証・取り込み送信と継続条件。
+- [row_menu.rs](../../frontend/src/ui/csv_page/row_menu.rs) の `CsvRowMenu`・`take_file` が選択ファイルを [csv_sync.rs](../../frontend/src/features/csv_sync.rs) の `import_file` に渡す。確認待ちと回答は `hold_confirm`・`answer_confirm` が扱う。
+- [import.rs](../../frontend/src/features/csv_sync/import.rs) の `import_single_file` は `read_file_text` で読み、共通の `import_with_file` に渡す。`saved_total` は [api.rs](../../frontend/src/api.rs) の `fetch_csv_kind_stats` から対象の件数を得る。
+- [csv_flow.rs](../../frontend/src/support/csv_flow.rs) の `decode_csv_bytes`・`preview_csv`・`upload_csv_while_with_progress` が文字コード判定・検証・取り込みを担う。
 
 途中の停止・失敗・古い応答の扱いは [安全装置の図](13-frontend-activity.md) を参照。
 明細の分割送信では、後続が失敗しても先に送信した分まで自動で元に戻す処理はない。
@@ -285,7 +279,3 @@ sequenceDiagram
 
 - 実際のGoogle認証画面とChrome拡張機能内部の動作は未確認。図はWebアプリ側の呼び出し・受信契約とバックエンドの境界処理を表す。
 - 本番での通信時間・同時実行・ブラウザ間の差は測定していない。
-
-## 文書との食い違い
-
-- `docs/architecture.md` の「認証フロー」と「CSVインポート設計」に矛盾する処理は見つからなかった。ここでは先行確認・手動/拡張機能入力・分割送信を補足した。

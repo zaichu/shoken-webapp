@@ -6,7 +6,7 @@
 - **Axum**: 0.8.x (Webフレームワーク。Cloudflare Workers 上で `worker` クレート経由で動作)
 - **tokio-postgres**: DB アクセス（本番は Hyperdrive 経由）
 - **Cloudflare Workers**: 唯一のデプロイ・実行プラットフォーム
-- **Neon**: PostgreSQL データベース
+- **PostgreSQL**: 本番は Supabase（[マイグレーション手順](../../../docs/runbook.md#データベースマイグレーション)）
 - **OAuth2**: Google認証
 
 ## ディレクトリ構成
