@@ -324,6 +324,20 @@ pub fn parse_optional_number(
     parse_number(row.cell(col)).map_err(|e| cell_error(row_num, format!("{col}: {e}")))
 }
 
+pub const BALANCE_DATES: &[&str] = &["保有基準日", "残高基準日"];
+
+pub fn optional_date(
+    row: &CsvRowView<'_>,
+    names: &[&str],
+    row_num: RowNumber,
+) -> Result<Option<Date>, CsvRowError> {
+    let col = row.resolve_col(names);
+    match row.cell(col) {
+        "" | "-" => Ok(None),
+        _ => parse_required_date(row, col, row_num).map(Some),
+    }
+}
+
 /// 必須日付フィールドを取得（パース失敗でエラー）
 pub fn parse_required_date(
     row: &CsvRowView<'_>,

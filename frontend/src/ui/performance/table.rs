@@ -126,7 +126,7 @@ fn mobile(
 ) -> impl IntoView + use<> {
     let note = if row.held {
         labels::price_as_of(row.price_date().filter(|&date| Some(date) != as_of))
-    } else if row.pnl.purchase.is_some() {
+    } else if row.sold {
         labels::SOLD.to_string()
     } else {
         labels::DIVIDENDS_ONLY.to_string()

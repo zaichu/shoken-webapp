@@ -163,7 +163,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         profit_loss: row.profit_loss,
         profit_loss_rate: model::profit_rate(row.profit_loss, row.total_purchase_amount),
         total_return: row.total_return.filter(|_| from_csv),
-        price_as_of: Some(row.price_as_of.clone()),
+        price_as_of: row.price_date().cloned(),
         price_source: row.price_source,
         is_nav_latest: row.nav_is_latest,
         expected_nav_date: row.expected_nav_date.clone(),

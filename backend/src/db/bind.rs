@@ -157,6 +157,12 @@ impl From<Vec<Date>> for Bind {
     }
 }
 
+impl From<Vec<Option<Date>>> for Bind {
+    fn from(v: Vec<Option<Date>>) -> Self {
+        Self::custom(Type::DATE_ARRAY, v)
+    }
+}
+
 impl From<Vec<String>> for Bind {
     fn from(v: Vec<String>) -> Self {
         Self::custom(Type::TEXT_ARRAY, v)

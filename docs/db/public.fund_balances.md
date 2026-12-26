@@ -23,9 +23,11 @@
 | profit_loss | numeric |  | false |  |  |  |  |
 | profit_loss_rate | numeric |  | true |  |  |  |  |
 | total_return | numeric |  | true |  |  |  |  |
-| price_as_of | date |  | false |  |  |  | CSV の基準価額の基準日 |
+| price_as_of | date |  | false |  |  |  | 旧版互換の基準日。CSV に日付がない場合は推定日 |
 | created_at | timestamp with time zone | now() | false |  |  |  |  |
 | normalized_fund_name | text |  | true | GENERATED ALWAYS AS fund_name_normalize((fund_name)::text) STORED |  |  | 照合用に正規化したファンド名 |
+| balance_as_of | date |  | true |  |  |  | CSV に明記された保有基準日 |
+| csv_price_as_of | date |  | true |  |  |  | CSV に明記された基準価額の日付 |
 
 ## Constraints
 
@@ -68,6 +70,8 @@ erDiagram
   date price_as_of
   timestamp_with_time_zone created_at
   text normalized_fund_name
+  date balance_as_of
+  date csv_price_as_of
 }
 "public.users" {
   uuid id

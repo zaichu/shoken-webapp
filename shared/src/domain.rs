@@ -11,17 +11,13 @@ pub type Uuid = String;
 pub type NaiveDate = String;
 
 #[cfg(any(feature = "typed", test))]
-mod date_serde {
+pub mod date_serde {
     use serde::{Deserialize, Deserializer, Serializer};
     use time::Date;
 
     const ISO_DATE: &[time::format_description::FormatItem<'static>] =
         time::macros::format_description!("[year]-[month padding:none]-[day padding:none]");
 
-    #[expect(
-        clippy::trivially_copy_pass_by_ref,
-        reason = "serde の with が &T を受け取る形を求める"
-    )]
     pub fn serialize<S>(date: &Date, serializer: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
@@ -40,11 +36,6 @@ mod date_serde {
     pub mod option {
         use super::{Date, Deserialize, Deserializer, ISO_DATE, Serializer};
 
-        #[expect(
-            clippy::ref_option,
-            clippy::trivially_copy_pass_by_ref,
-            reason = "serde の with が &Option<T> を受け取る形を求める"
-        )]
         pub fn serialize<S>(date: &Option<Date>, serializer: S) -> Result<S::Ok, S::Error>
         where
             S: Serializer,
@@ -362,10 +353,14 @@ pub struct FundBalance {
     pub profit_loss_rate: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_return: Option<Decimal>,
-    /// 出どころ側の日付。Api は共有値の基準日、Csv は取込時点の基準価額の想定日
+    /// 旧版互換。CSV の日付が不明な場合は推定日を含む
     #[cfg_attr(feature = "utoipa", schema(value_type = String, format = "date"))]
     #[cfg_attr(feature = "typed", serde(with = "date_serde"))]
     pub price_as_of: NaiveDate,
+    #[serde(default)]
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<String>, format = "date"))]
+    #[cfg_attr(feature = "typed", serde(with = "date_serde::option"))]
+    pub confirmed_price_as_of: Option<NaiveDate>,
     /// 基準価額まわりの値の出どころ
     #[serde(default)]
     pub price_source: FundPriceSource,
@@ -383,6 +378,15 @@ pub struct FundBalance {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
+}
+
+impl FundBalance {
+    pub const fn price_date(&self) -> Option<&NaiveDate> {
+        match self.price_source {
+            FundPriceSource::Api => Some(&self.price_as_of),
+            FundPriceSource::Csv => self.confirmed_price_as_of.as_ref(),
+        }
+    }
 }
 
 /// 基準価額の自動更新(共有値の取得)の状態。

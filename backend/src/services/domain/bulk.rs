@@ -117,6 +117,17 @@ impl BulkColumn {
         }
     }
 
+    pub fn optional_date<T>(
+        name: &'static str,
+        rows: &[T],
+        value: impl Fn(&T) -> Option<time::Date>,
+    ) -> Self {
+        Self {
+            name,
+            values: Bind::from(rows.iter().map(value).collect::<Vec<_>>()),
+        }
+    }
+
     pub fn text<T>(name: &'static str, rows: &[T], value: impl Fn(&T) -> &str) -> Self {
         let values: Vec<String> = rows.iter().map(|row| value(row).to_owned()).collect();
         Self {
@@ -464,6 +475,7 @@ mod integration_tests {
             daily_change: dec!(1),
             market_value: dec!(1100),
             profit_loss_rate: dec!(10),
+            balance_as_of: None,
         };
         asset_balance::bulk_create(&pool, user_id, &[item()], RowLimit::new(i64::MAX))
             .await

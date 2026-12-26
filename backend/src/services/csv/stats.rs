@@ -11,7 +11,7 @@ const STATS_SQL: &str = "SELECT agg.kind, agg.count, agg.max_created_at, agg.dat
                MIN(price_as_of) AS date_from, MAX(price_as_of) AS date_to \
         FROM asset_balances_view WHERE user_id = $1 \
         UNION ALL \
-        SELECT 'fundbalance', 1, COUNT(*), MAX(created_at), MIN(price_as_of), MAX(price_as_of) \
+        SELECT 'fundbalance', 1, COUNT(*), MAX(created_at), MIN(confirmed_price_as_of), MAX(confirmed_price_as_of) \
         FROM fund_balances_view WHERE user_id = $1 \
         UNION ALL \
         SELECT 'dividend', 2, COUNT(*), MAX(created_at), MIN(settlement_date), MAX(settlement_date) \

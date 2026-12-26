@@ -1065,7 +1065,7 @@ async fn fund_nav_view_uses_shared_values_within_three_days() {
 
 /// 新しい CSV があるのに古い共有値が残っているとき(共有値の基準日 < E だが
 /// CSV 基準日の3日前以降)、従来ルールだと共有値が選ばれてしまう。
-/// CSV の取込時刻が E の23:00以降なら CSV を優先する
+/// CSV の基準価額が E のものなら CSV を優先する
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn fund_nav_view_prefers_fresh_csv_over_stale_shared() {
@@ -1080,8 +1080,6 @@ async fn fund_nav_view_prefers_fresh_csv_over_stale_shared() {
     .execute(&pool)
     .await
     .expect("fund_codes の seed に失敗");
-    // E の23:00を過ぎてから取り込んだ CSV(中身は E の基準価額)。
-    // 従来ルールでは E-1 の共有値が「CSV 基準日の3日前以降」に入ってしまう
     insert_fund_row(
         &pool,
         user_id,
@@ -1146,7 +1144,7 @@ async fn fund_nav_view_falls_back_to_legacy_rule_when_both_are_stale() {
         Some(dec!(5)),
         dec!(100000),
         dec!(0),
-        e,
+        e - time::Duration::DAY,
         far_past_ts,
     )
     .await;
@@ -1155,7 +1153,7 @@ async fn fund_nav_view_falls_back_to_legacy_rule_when_both_are_stale() {
         "90000002",
         "11000",
         "100",
-        e - time::Duration::days(4),
+        e - time::Duration::days(5),
     )
     .await;
 
@@ -1166,7 +1164,7 @@ async fn fund_nav_view_falls_back_to_legacy_rule_when_both_are_stale() {
     assert_eq!(row.base_price_day_change, Some(dec!(5)));
     assert_eq!(row.market_value, dec!(100000));
     assert_eq!(row.profit_loss, dec!(0));
-    assert_eq!(row.price_as_of, e);
+    assert_eq!(row.price_as_of, e - time::Duration::DAY);
 
     // ちょうど3日前の共有値は採用する(境界値)が、更新待ちのまま
     put_fund_price(
@@ -1174,7 +1172,7 @@ async fn fund_nav_view_falls_back_to_legacy_rule_when_both_are_stale() {
         "90000002",
         "11000",
         "100",
-        e - time::Duration::days(3),
+        e - time::Duration::days(4),
     )
     .await;
     let row = view_fund_row(&pool, user_id).await;
@@ -1211,8 +1209,6 @@ async fn fund_nav_view_keeps_csv_for_unmapped_fund() {
     assert_eq!(row.base_price, dec!(10000));
 }
 
-/// 「更新待ち」の判定: 共有値は基準日が E 未満、CSV 値は取込時刻が E の
-/// 23:00 より前なら nav_is_latest = false。実行時刻に依らず時刻を固定して確かめる
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
@@ -1257,7 +1253,6 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
         .await;
         put_fund_price(&pool, cd, "11000", "100", as_of).await;
     }
-    // CSV 値: 取込時刻が E の23:00以降なら最新、それより前なら更新待ち
     insert_fund_row(
         &pool,
         user_id,
@@ -1268,8 +1263,8 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
         Some(dec!(5)),
         dec!(100000),
         dec!(0),
-        Date::from_calendar_date(2026, time::Month::try_from(1).unwrap(), 1).unwrap(),
-        OffsetDateTime::now_utc() + time::Duration::days(1),
+        e,
+        far_past_ts,
     )
     .await;
     insert_fund_row(
@@ -1282,8 +1277,8 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
         Some(dec!(5)),
         dec!(100000),
         dec!(0),
-        Date::from_calendar_date(2026, time::Month::try_from(1).unwrap(), 1).unwrap(),
-        far_past_ts,
+        e - time::Duration::DAY,
+        OffsetDateTime::now_utc(),
     )
     .await;
 
@@ -1350,7 +1345,7 @@ async fn fund_summary_sums_only_latest_rows() {
         Some(dec!(99)),
         dec!(100000),
         dec!(0),
-        today,
+        far_past_ts.date(),
         far_past_ts,
     )
     .await;
@@ -1858,7 +1853,7 @@ async fn fund_expected_nav_date_matches_rust_mirror() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn fund_balance_import_uses_expected_nav_date() {
+async fn undated_fund_keeps_only_the_legacy_estimate() {
     let (pool, _node) = start_test_pool().await;
     for (ts, expected) in [
         ("2026-11-21T10:00:00+09:00", "2026-11-20"),
@@ -1902,6 +1897,8 @@ async fn fund_balance_import_uses_expected_nav_date() {
             profit_loss: dec!(5000),
             profit_loss_rate: None,
             total_return: None,
+            csv_price_as_of: None,
+            balance_as_of: None,
         }],
         RowLimit::new(i64::MAX),
     )
@@ -1916,6 +1913,8 @@ async fn fund_balance_import_uses_expected_nav_date() {
     .expect("price_as_of");
     assert!(matches);
     let row = common::view_fund_row(&pool, user_id).await;
+    assert_eq!(row.confirmed_price_as_of, None);
+    assert!(!row.nav_is_latest);
     assert_eq!(row.total_purchase_amount, dec!(100000));
     assert_eq!(row.market_value, dec!(105000));
     assert_eq!(row.profit_loss, dec!(5000));

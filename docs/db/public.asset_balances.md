@@ -19,6 +19,7 @@
 | csv_daily_change | numeric | 0 | false |  |  | CSV 由来の前日比 |
 | created_at | timestamp with time zone | now() | false |  |  |  |
 | account | varchar(100) |  | false |  |  |  |
+| balance_as_of | date |  | true |  |  | CSV に明記された保有基準日 |
 
 ## Constraints
 
@@ -55,6 +56,7 @@ erDiagram
   numeric csv_daily_change
   timestamp_with_time_zone created_at
   varchar_100_ account
+  date balance_as_of
 }
 "public.users" {
   uuid id

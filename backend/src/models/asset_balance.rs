@@ -81,6 +81,8 @@ pub struct CreateAssetBalanceRequest {
     pub market_value: Decimal,
     #[schema(value_type = f64)]
     pub profit_loss_rate: Decimal,
+    #[serde(default, with = "shared::domain::date_serde::option")]
+    pub balance_as_of: Option<time::Date>,
 }
 
 impl Validate for CreateAssetBalanceRequest {
@@ -190,6 +192,7 @@ mod tests {
             daily_change: dec!(10),
             market_value: dec!(160000),
             profit_loss_rate: dec!(6.67),
+            balance_as_of: None,
         }
     }
 

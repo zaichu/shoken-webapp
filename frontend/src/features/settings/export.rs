@@ -278,7 +278,7 @@ fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String 
             String::new(),
             self::num(row.total_purchase_amount),
             String::new(),
-            row.price_as_of.clone(),
+            row.price_date().cloned().unwrap_or_default(),
             self::num(row.market_value),
             self::num(row.profit_loss),
             labels::MUTUAL_FUND.to_string(),

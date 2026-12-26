@@ -41,6 +41,7 @@ impl crate::db::FromRow for FundBalance {
                 .try_get::<_, Option<crate::db::Numeric>>("total_return")?
                 .map(|n| n.0),
             price_as_of: row.try_get("price_as_of")?,
+            confirmed_price_as_of: row.try_get("confirmed_price_as_of")?,
             price_source: match row.try_get::<_, String>("price_source")?.as_str() {
                 "api" => FundPriceSource::Api,
                 _ => FundPriceSource::Csv,
@@ -88,6 +89,10 @@ pub struct CreateFundBalanceRequest {
     pub profit_loss: Decimal,
     pub profit_loss_rate: Option<Decimal>,
     pub total_return: Option<Decimal>,
+    #[serde(default, with = "shared::domain::date_serde::option")]
+    pub csv_price_as_of: Option<time::Date>,
+    #[serde(default, with = "shared::domain::date_serde::option")]
+    pub balance_as_of: Option<time::Date>,
 }
 
 impl Validate for CreateFundBalanceRequest {
@@ -155,6 +160,8 @@ mod tests {
             profit_loss: dec!(10000),
             profit_loss_rate: None,
             total_return: None,
+            csv_price_as_of: None,
+            balance_as_of: None,
         }
     }
 
@@ -227,6 +234,7 @@ mod tests {
             total_return: None,
             price_as_of: time::Date::from_calendar_date(2024, time::Month::January, 15)
                 .expect("有効な日付"),
+            confirmed_price_as_of: None,
             price_source,
             nav_is_latest: true,
             expected_nav_date: None,
