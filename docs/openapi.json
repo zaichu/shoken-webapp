@@ -2969,7 +2969,7 @@
         ],
         "responses": {
           "200": {
-            "description": "銘柄別の売却・配当実績と口座別保有額・価格基準日、今年の受渡分の課税対象額と記録開始日",
+            "description": "銘柄別と銘柄・口座別の売却・配当実績と保有額・価格基準日、今年の受渡分の課税対象額と記録開始日",
             "content": {
               "application/json": {
                 "schema": {
@@ -3270,6 +3270,25 @@
             "format": "uuid"
           }
         }
+      },
+      "AccountPerformance": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SecurityPerformance"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "account": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "どの口座か決められない配当は None"
+              }
+            }
+          }
+        ]
       },
       "AssetBalance": {
         "type": "object",
@@ -5439,6 +5458,12 @@
           "current_year_taxable_dividends"
         ],
         "properties": {
+          "account_rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountPerformance"
+            }
+          },
           "current_year_taxable_dividends": {
             "type": "number",
             "format": "double"

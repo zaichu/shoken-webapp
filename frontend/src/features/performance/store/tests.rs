@@ -3,6 +3,7 @@ use super::*;
 fn report() -> Arc<SecurityPerformanceResponse> {
     Arc::new(SecurityPerformanceResponse {
         securities: vec![],
+        account_rows: vec![],
         current_year_taxable_realized_pnl: 1000.into(),
         current_year_taxable_dividends: 200.into(),
         next_year_taxable_realized_pnl: Some(300.into()),
