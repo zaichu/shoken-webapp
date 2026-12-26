@@ -244,6 +244,7 @@ pub type PositionKey = (SecurityKey, shared::value::Account);
 #[derive(Clone)]
 pub struct Position {
     pub key: PositionKey,
+    kind: SecurityKind,
     code: Option<String>,
     pub name: String,
     pub holding: Holding,
@@ -267,6 +268,7 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
         .flat_map(|s| {
             s.holdings.iter().map(move |holding| Position {
                 key: (SecurityKey::from(s), holding.account.clone()),
+                kind: s.kind,
                 code: s.security_code.clone(),
                 name: shared::normalize::normalize_display_name(&s.security_name),
                 holding: holding.clone(),
@@ -341,37 +343,39 @@ pub struct Sale {
     pub value: Decimal,
     pub price_as_of: Option<String>,
     pub pnl: Decimal,
-    pub tax: Decimal,
-    pub proceeds: Decimal,
+    pub tax: Option<Decimal>,
+    pub proceeds: Option<Decimal>,
 }
 
 pub fn sale(
     data: &SecurityPerformanceResponse,
     sale_date: &str,
+    after_close: bool,
     positions: &[Position],
     selected: &HashSet<usize>,
-) -> Option<Sale> {
-    let holdings = selected
+) -> Sale {
+    let chosen = selected
         .iter()
         .filter_map(|&i| positions.get(i))
-        .filter(|p| p.selectable())
-        .map(|p| &p.holding);
+        .filter(|p| p.selectable());
+    let holdings = chosen.clone().map(|p| &p.holding);
     let value = holdings.clone().filter_map(|h| h.market_value).sum();
     let pnl = holdings.clone().filter_map(Holding::unrealized_pnl).sum();
     let price_as_of = if selected.is_empty() {
         oldest_price(positions.iter().map(|p| &p.holding))
     } else {
-        oldest_price(holdings.clone())
+        oldest_price(holdings)
     };
-    let tax = data.current_year_tax_change(sale_date, holdings)?;
-    Some(Sale {
+    let tax =
+        data.current_year_tax_change(sale_date, after_close, chosen.map(|p| (p.kind, &p.holding)));
+    Sale {
         count: selected.len(),
         value,
         price_as_of,
         pnl,
         tax,
-        proceeds: value - tax,
-    })
+        proceeds: tax.map(|tax| value - tax),
+    }
 }
 
 #[cfg(test)]

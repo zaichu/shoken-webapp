@@ -58,6 +58,8 @@ pub struct SecurityPerformanceResponse {
     pub current_year_taxable_realized_pnl: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub current_year_taxable_dividends: Decimal,
+    pub next_year_taxable_realized_pnl: Option<Decimal>,
+    pub next_year_taxable_dividends: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(format = Date))]
     pub first_dividend_date: Option<String>,
     #[cfg_attr(feature = "utoipa", schema(format = Date))]
@@ -123,41 +125,53 @@ impl SecurityPerformanceResponse {
         )
     }
 
-    pub fn settlement_tax(&self, sale_date: &str) -> Option<SettlementTax> {
-        let year = settlement_year(sale_date)?;
-        let same_year = year == format::date_parts(sale_date)?.0;
+    pub fn settlement_tax(&self, sale_date: &str, after_close: bool) -> Option<SettlementTax> {
+        let year = settlement_year(sale_date, after_close, SecurityKind::DomesticStock)?;
+        let (realized_pnl, dividends) = if year == format::date_parts(sale_date)?.0 {
+            (
+                self.current_year_taxable_realized_pnl,
+                self.current_year_taxable_dividends,
+            )
+        } else {
+            (
+                self.next_year_taxable_realized_pnl?,
+                self.next_year_taxable_dividends?,
+            )
+        };
         Some(SettlementTax {
             year,
-            realized_pnl: if same_year {
-                self.current_year_taxable_realized_pnl
-            } else {
-                Decimal::ZERO
-            },
-            dividends: if same_year {
-                self.current_year_taxable_dividends
-            } else {
-                Decimal::ZERO
-            },
+            realized_pnl,
+            dividends,
         })
     }
 
     pub fn current_year_tax_change<'a>(
         &self,
         sale_date: &str,
-        selected: impl IntoIterator<Item = &'a Holding>,
+        after_close: bool,
+        selected: impl IntoIterator<Item = (SecurityKind, &'a Holding)>,
     ) -> Option<Decimal> {
-        let base = self.settlement_tax(sale_date)?;
-        let additional_pnl = selected
-            .into_iter()
-            .filter(|holding| holding.account.is_specific())
-            .map(Holding::unrealized_pnl)
-            .sum::<Option<Decimal>>()?;
+        let mut additional_pnl = Decimal::ZERO;
+        let mut has_fund = false;
+        for (kind, holding) in selected {
+            if holding.account.is_specific() {
+                has_fund |= kind == SecurityKind::MutualFund;
+                additional_pnl += holding.unrealized_pnl()?;
+            }
+        }
+        if additional_pnl.is_zero() && !has_fund {
+            return Some(Decimal::ZERO);
+        }
+        if has_fund {
+            settlement_year(sale_date, after_close, SecurityKind::MutualFund)?;
+        }
+        let base = self.settlement_tax(sale_date, after_close)?;
         let taxable = base.realized_pnl + base.dividends;
         Some(tax::tax_amount(taxable + additional_pnl) - tax::tax_amount(taxable))
     }
 }
 
-pub fn settlement_year(sale_date: &str) -> Option<i32> {
+pub fn settlement_year(sale_date: &str, after_close: bool, kind: SecurityKind) -> Option<i32> {
     if !format::is_valid_iso_date(sale_date) {
         return None;
     }
@@ -165,13 +179,17 @@ pub fn settlement_year(sale_date: &str) -> Option<i32> {
     if month != 12 {
         return Some(year);
     }
-    // 12/31〜1/3 は休業なので、年内の残り営業日を 12/30 まで数えれば受渡年が決まる。
-    // 1年1月1日を月曜とし、平年の余り1日と閏日を足すと、7で割った余りが日曜始まりの曜日になる。
+    // 12/31〜1/3 は休業。約定できる最初の営業日を含め、年内に残る営業日を数える。
     let dec31_weekday = (year + year / 4 - year / 100 + year / 400).rem_euclid(7);
-    let business_days = (i32::try_from(day).ok()? + 1..=30)
+    let start = i32::try_from(day).ok()? + i32::from(after_close);
+    let business_days = (start..=30)
         .filter(|&d| matches!((dec31_weekday - (31 - d)).rem_euclid(7), 1..=5))
         .count();
-    Some(year + i32::from(business_days < 2))
+    // 投信はファンド別の受渡日がないため、申込日を含めて3〜9営業日と申込不可日1日を見込む。
+    if kind == SecurityKind::MutualFund && (3..10).contains(&business_days) {
+        return None;
+    }
+    Some(year + i32::from(business_days < 3))
 }
 
 #[cfg(test)]
@@ -308,6 +326,8 @@ mod tests {
             securities: vec![],
             current_year_taxable_realized_pnl: dec!(-1000),
             current_year_taxable_dividends: dec!(2000),
+            next_year_taxable_realized_pnl: Some(dec!(0)),
+            next_year_taxable_dividends: Some(dec!(0)),
             first_dividend_date: None,
             first_trade_date: None,
         };
@@ -315,7 +335,11 @@ mod tests {
         let sale = |pnl| {
             response.current_year_tax_change(
                 "2026-06-10",
-                &[holding("特定", pnl), holding("NISA", Some(dec!(5000)))],
+                false,
+                [
+                    (SecurityKind::DomesticStock, &holding("特定", pnl)),
+                    (SecurityKind::MutualFund, &holding("NISA", Some(dec!(5000)))),
+                ],
             )
         };
         assert_eq!(sale(Some(dec!(10000))), Some(dec!(2031)));
@@ -323,19 +347,25 @@ mod tests {
         assert_eq!(sale(Some(dec!(-3000))), Some(dec!(-203)));
         assert_eq!(sale(None), None);
         let selected = [
-            holding("特定", Some(dec!(10000))),
-            holding("特定口座", Some(dec!(-2000))),
+            (
+                SecurityKind::DomesticStock,
+                &holding("特定", Some(dec!(10000))),
+            ),
+            (
+                SecurityKind::DomesticStock,
+                &holding("特定口座", Some(dec!(-2000))),
+            ),
         ];
         assert_eq!(
-            response.current_year_tax_change("2026-12-28", &selected),
+            response.current_year_tax_change("2026-12-28", false, selected),
             Some(dec!(1625))
         );
         assert_eq!(
-            response.current_year_tax_change("2026-12-29", &selected),
+            response.current_year_tax_change("2026-12-29", false, selected),
             Some(dec!(1625))
         );
         assert_eq!(
-            response.settlement_tax("2026-12-29"),
+            response.settlement_tax("2026-12-29", false),
             Some(SettlementTax {
                 year: 2027,
                 realized_pnl: dec!(0),
@@ -343,9 +373,18 @@ mod tests {
             })
         );
         assert_eq!(
-            response.current_year_tax_change("2026-12-29", &selected[1..]),
+            response.current_year_tax_change("2026-12-29", false, selected[1..].iter().copied()),
             Some(dec!(0))
         );
+    }
+
+    #[test]
+    fn sunday_before_the_last_two_business_days_settles_next_year() {
+        let stock = |day, closed| settlement_year(day, closed, SecurityKind::DomesticStock);
+        assert_eq!(stock("2025-12-28", false), Some(2026));
+        assert_eq!(stock("2026-12-26", false), Some(2026));
+        assert_eq!(stock("2026-12-28", false), Some(2026));
+        assert_eq!(stock("2026-12-28", true), Some(2027));
     }
 
     #[test]
@@ -354,7 +393,12 @@ mod tests {
             for day in 24..=31 {
                 let sale = Date::from_calendar_date(year, Month::December, day).unwrap();
                 let mut date = sale;
-                let mut remaining = 2;
+                let mut remaining =
+                    if matches!(sale.weekday(), Weekday::Saturday | Weekday::Sunday) || day == 31 {
+                        3
+                    } else {
+                        2
+                    };
                 while remaining > 0 {
                     date = date.next_day().unwrap();
                     if !matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday)
@@ -367,13 +411,19 @@ mod tests {
                     }
                 }
                 assert_eq!(
-                    settlement_year(&sale.to_string()),
+                    settlement_year(&sale.to_string(), false, SecurityKind::DomesticStock),
                     Some(date.year()),
                     "{sale}"
                 );
             }
         }
-        assert_eq!(settlement_year("2026-01-03"), Some(2026));
-        assert_eq!(settlement_year("2026-02-29"), None);
+        assert_eq!(
+            settlement_year("2026-01-03", false, SecurityKind::DomesticStock),
+            Some(2026)
+        );
+        assert_eq!(
+            settlement_year("2026-02-29", false, SecurityKind::DomesticStock),
+            None
+        );
     }
 }

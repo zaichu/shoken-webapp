@@ -16,6 +16,10 @@ impl FromRow for SecurityPerformanceResponse {
                 .0,
             current_year_taxable_realized_pnl: row.try_get::<_, Numeric>("taxable_pnl")?.0,
             current_year_taxable_dividends: row.try_get::<_, Numeric>("taxable_dividends")?.0,
+            next_year_taxable_realized_pnl: Some(row.try_get::<_, Numeric>("next_taxable_pnl")?.0),
+            next_year_taxable_dividends: Some(
+                row.try_get::<_, Numeric>("next_taxable_dividends")?.0,
+            ),
             first_dividend_date: row
                 .try_get::<_, Option<Date>>("first_dividend_date")?
                 .map(|d| d.to_string()),
@@ -101,11 +105,18 @@ const AGGREGATES: &str = "
         FROM history h FULL JOIN positions p USING (kind, key)
     ), this_year AS (
         SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year
+    ), yearly_sales AS (
+        SELECT EXTRACT(YEAR FROM tax_date) AS tax_year, SUM(taxable) AS pnl
+        FROM sales GROUP BY tax_year
+    ), yearly_dividends AS (
+        SELECT EXTRACT(YEAR FROM settlement_date) AS tax_year, SUM(dividends_before_tax) AS amount
+        FROM receipts WHERE taxes > 0 GROUP BY tax_year
     )
     SELECT COALESCE((SELECT json_agg(s ORDER BY kind, security_code, security_name) FROM securities s), '[]') AS securities,
-           (SELECT COALESCE(SUM(taxable), 0) FROM sales WHERE EXTRACT(YEAR FROM tax_date) = year) AS taxable_pnl,
-           (SELECT COALESCE(SUM(dividends_before_tax), 0) FROM receipts
-            WHERE taxes > 0 AND EXTRACT(YEAR FROM settlement_date) = year) AS taxable_dividends,
+           COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year), 0) AS taxable_pnl,
+           COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year), 0) AS taxable_dividends,
+           COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year + 1), 0) AS next_taxable_pnl,
+           COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year + 1), 0) AS next_taxable_dividends,
            (SELECT MIN(settlement_date) FROM receipts) AS first_dividend_date,
            (SELECT MIN(trade_date) FROM sales) AS first_trade_date
     FROM this_year";

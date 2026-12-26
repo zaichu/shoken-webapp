@@ -19,7 +19,7 @@ pub(crate) const TABS: [&str; 2] = ["securities", "sale"];
 
 #[component]
 pub fn PerformancePage() -> impl IntoView {
-    let (state, retry) = store::load();
+    let (state, retry, after_close) = store::load();
     let current = RwSignal::new(underline_tabs::url_tab_index(&TABS).unwrap_or_default());
     let counts = Memo::new(move |_| {
         state.with(|state| match state {
@@ -63,7 +63,7 @@ pub fn PerformancePage() -> impl IntoView {
                                 {if i == 0 {
                                     view! { <Securities state=state /> }.into_any()
                                 } else {
-                                    view! { <Simulation state=state active=Signal::derive(move || current.get() == i) /> }.into_any()
+                                    view! { <Simulation state=state after_close=after_close active=Signal::derive(move || current.get() == i) /> }.into_any()
                                 }}
                             </Show>
                         </section>
@@ -162,7 +162,11 @@ fn Securities(state: Memo<store::State>) -> impl IntoView {
 }
 
 #[component]
-fn Simulation(state: Memo<store::State>, active: Signal<bool>) -> impl IntoView {
+fn Simulation(
+    state: Memo<store::State>,
+    after_close: ReadSignal<bool>,
+    active: Signal<bool>,
+) -> impl IntoView {
     let sort = ListSort {
         options: &SaleColumn::ALL,
         key: RwSignal::new(SaleColumn::Pnl),
@@ -173,9 +177,6 @@ fn Simulation(state: Memo<store::State>, active: Signal<bool>) -> impl IntoView 
     let query = RwSignal::new(String::new());
     move || {
         let store::State::Ready(data, sale_date) = state.get() else {
-            return ().into_any();
-        };
-        let Some(tax) = data.settlement_tax(&sale_date) else {
             return ().into_any();
         };
         let positions = model::positions(&data);
@@ -194,9 +195,15 @@ fn Simulation(state: Memo<store::State>, active: Signal<bool>) -> impl IntoView 
                 query.with(|q| model::visible_positions(rows, q, sort.key.get(), sort.order.get()))
             })
         });
+        let tax = {
+            let data = data.clone();
+            let date = sale_date.clone();
+            Memo::new(move |_| data.settlement_tax(&date, after_close.get()))
+        };
         let sale = Memo::new(move |_| {
-            positions
-                .with_value(|rows| selected.with(|ids| model::sale(&data, &sale_date, rows, ids)))
+            positions.with_value(|rows| {
+                selected.with(|ids| model::sale(&data, &sale_date, after_close.get(), rows, ids))
+            })
         });
         view! {
             <SalePanel sort=sort positions=positions visible=visible query=query selected=selected

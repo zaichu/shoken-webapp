@@ -110,17 +110,57 @@ fn loss_selection_excludes_nisa_and_missing_prices_but_manual_sale_includes_nisa
     assert_eq!(list.len(), 3);
     assert!(!list[2].selectable());
     assert_eq!(losses(&list), HashSet::from([0]));
-    let sell = |ids| sale(&data, "2026-06-10", &list, &ids).unwrap();
-    assert_eq!(sell(HashSet::new()).proceeds, Decimal::ZERO);
+    let sell = |ids| sale(&data, "2026-06-10", false, &list, &ids);
+    assert_eq!(sell(HashSet::new()).proceeds, Some(Decimal::ZERO));
     let selected = sell(losses(&list));
     assert_eq!(selected.price_as_of.as_deref(), Some("2026-06-09"));
     assert_eq!(selected.pnl, (-1000).into());
-    assert_eq!(selected.tax, (-203).into());
-    assert_eq!(selected.proceeds, 20203.into());
+    assert_eq!(selected.tax, Some((-203).into()));
+    assert_eq!(selected.proceeds, Some(20203.into()));
     let all = sell(HashSet::from([0, 1, 2]));
     assert_eq!(all.price_as_of.as_deref(), Some("2026-06-08"));
     assert_eq!(all.pnl, (-3000).into());
-    assert_eq!(all.proceeds, 50203.into());
+    assert_eq!(all.proceeds, Some(50203.into()));
+}
+
+#[test]
+fn missing_next_year_totals_hide_tax_and_proceeds_only_for_taxable_sales() {
+    let data = data();
+    let list = positions(&data);
+    let sell = |id| sale(&data, "2026-12-28", true, &list, &HashSet::from([id]));
+    let stock = sell(0);
+    assert_eq!((stock.value, stock.pnl), (20000.into(), (-1000).into()));
+    assert_eq!((stock.tax, stock.proceeds), (None, None));
+    assert_eq!(sell(1).proceeds, Some(30000.into()));
+}
+
+#[test]
+fn only_selected_taxable_funds_make_the_year_uncertain() {
+    let mut data = data();
+    data.next_year_taxable_realized_pnl = Some(300.into());
+    data.next_year_taxable_dividends = Some(200.into());
+    data.securities[2].holdings[0].market_value = Some(38500.into());
+    let mut list = positions(&data);
+    let both = HashSet::from([0, 2]);
+    let sell = |date, closed, ids: &HashSet<usize>| sale(&data, date, closed, &list, ids);
+    assert_eq!(
+        sell("2026-12-17", false, &both).proceeds,
+        Some(58906.into())
+    );
+    assert_eq!(sell("2026-12-17", true, &both).proceeds, None);
+    assert_eq!(
+        sell("2026-12-28", false, &HashSet::from([0])).tax,
+        Some((-203).into())
+    );
+    let mixed = sell("2026-12-28", false, &both);
+    assert_eq!((mixed.value, mixed.pnl), (58500.into(), (-2000).into()));
+    assert_eq!((mixed.tax, mixed.proceeds), (None, None));
+    assert_eq!(sell("2026-12-28", true, &both).proceeds, Some(58601.into()));
+    list[2].holding.account = "NISA".parse().unwrap();
+    assert_eq!(
+        sale(&data, "2026-12-28", false, &list, &both).proceeds,
+        Some(58703.into())
+    );
 }
 
 #[test]
@@ -131,7 +171,7 @@ fn sale_search_keeps_hidden_selections_in_totals() {
     fund.price_as_of = Some("2026-06-01".into());
     let list = positions(&data);
     let mut selected = losses(&list);
-    let sell = |ids: &HashSet<usize>| sale(&data, "2026-06-10", &list, ids).unwrap();
+    let sell = |ids: &HashSet<usize>| sale(&data, "2026-06-10", false, &list, ids);
     assert_eq!(
         sell(&HashSet::new()).price_as_of.as_deref(),
         Some("2026-06-01")

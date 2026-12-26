@@ -367,6 +367,99 @@ test('初回失敗から再試行でき、日付変更時の再取得が失敗�
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
+const yearEndReport = {
+  ...report, securities,
+  next_year_taxable_realized_pnl: 300,
+  next_year_taxable_dividends: 200,
+};
+
+async function openYearEndSale(page: Page, time: string) {
+  await page.clock.install({ time: new Date(time) });
+  await mockSession(page);
+  await page.route(endpoint, route => route.fulfill(json(yearEndReport)));
+  await page.goto('/performance?tab=sale');
+  await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
+  return page.getByTestId('sale-summary').filter({ visible: true });
+}
+
+for (const time of ['2026-12-28T15:30:00', '2026-12-29T09:00:00', '2027-01-01T09:00:00']) {
+  test(`${time}に戻った直後から再取得を待たず翌年分の課税額を使う`, async ({ page }) => {
+    const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
+    await expect(summary).toContainText('20,203');
+    await navigate(page, 'assetbalance');
+    await page.clock.setSystemTime(new Date(`${time}+09:00`));
+    const stale = await page.evaluateHandle(() => {
+      const notes: string[] = [];
+      new MutationObserver(() => {
+        const note = document.querySelector('#panel-sale [data-testid="page-skeleton-note-text"]');
+        if (note?.textContent && /2026|10,000/.test(note.textContent)) notes.push(note.textContent);
+      }).observe(document.body, { childList: true, characterData: true, subtree: true });
+      return notes;
+    });
+    const release = await holdRefresh(page, yearEndReport);
+    await page.getByRole('tab', { name: /もし売ったら/ }).click();
+    await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
+    await expect(summary).toContainText('20,101');
+    await expect(page.getByTestId('page-skeleton-note-text').filter({ visible: true })).toContainText('2027');
+    expect(await stale.jsonValue()).toEqual([]);
+    release();
+  });
+}
+
+test('再取得を待つ間も大引けと年明けをまたいで選択を保ち、日付変更時に取り直す', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
+  await navigate(page, 'assetbalance');
+  const release = await holdRefresh(page, yearEndReport);
+  await page.getByRole('tab', { name: /もし売ったら/ }).click();
+  const selected = page.getByRole('checkbox', { name: /架空商事 特定/ });
+  await selected.check();
+  await expect(summary).toContainText('20,203');
+  await page.clock.setSystemTime(new Date('2026-12-28T15:30:00+09:00'));
+  await page.clock.runFor(1_100);
+  await expect(summary).toContainText('20,101');
+  await expect(selected).toBeChecked();
+  const refresh = page.waitForResponse(endpoint);
+  await page.clock.setSystemTime(new Date('2027-01-01T00:00:00+09:00'));
+  await page.clock.runFor(1_100);
+  await refresh;
+  await expect(summary).toContainText('20,203');
+  await expect(selected).toBeChecked();
+  release();
+});
+
+test('大引けをまたぐと選択した株の受渡年が切り替わる', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
+  await expect(summary).toContainText('20,203');
+  const base = page.getByTestId('page-skeleton-note-text').filter({ visible: true });
+  await expect(base).toContainText('2026');
+  await page.clock.fastForward(60_000);
+  await expect(summary).toContainText('20,101');
+  await expect(base).toContainText('2027');
+});
+
+test('年末に特定口座の投信を加えると税額と手取りだけが未確定になる', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-24T12:00:00+09:00');
+  await expect(summary).toContainText('20,203');
+  await page.getByRole('checkbox', { name: /世界革新/ }).check();
+  await expect(summary).toContainText('1,234,520,001');
+  await expect(summary.locator('dd:visible').filter({ hasText: '—' })).toHaveCount(2);
+});
+
+test('翌年受渡の損失は翌年の確定益と配当分まで還付される', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-29T12:00:00+09:00');
+  await expect(summary).toContainText('20,101');
+});
+
+test('年が変わると新しい年の集計を取り直す', async ({ page }) => {
+  const summary = await openYearEndSale(page, '2026-12-31T23:59:00+09:00');
+  await expect(summary).toContainText('20,101');
+  const refresh = page.waitForResponse('**/api/v1/security-performance');
+  await page.clock.fastForward(60_000);
+  await refresh;
+  await expect(summary).toContainText('20,203');
+  await expect(page.getByRole('checkbox', { name: /架空商事 特定/ })).toBeChecked();
+});
+
 const bounds = (item: Locator) => item.evaluate(node => {
   const { top, bottom, height } = node.getBoundingClientRect();
   return { top, bottom, height };

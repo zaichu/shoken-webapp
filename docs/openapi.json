@@ -5430,6 +5430,20 @@
             ],
             "format": "date"
           },
+          "next_year_taxable_dividends": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "next_year_taxable_realized_pnl": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "securities": {
             "type": "array",
             "items": {
