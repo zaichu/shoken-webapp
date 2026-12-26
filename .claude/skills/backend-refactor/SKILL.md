@@ -77,7 +77,7 @@ description: |
 
 ### Auth / Cookies
 
-- Cookie 名は `session_token`（`backend/src/services/auth.rs`）
+- セッション Cookie は `__Host-session_token`、端末識別用は `device_id`（`backend/src/services/auth.rs` の `SESSION_COOKIE_NAME` と `DEVICE_COOKIE_NAME`）
 - クロスオリジン運用では `SameSite=None` + `Secure` が必要になり得る（`services/auth.rs` / `handlers/v1/auth/oauth.rs`）
 - 認証済みチェックは `AuthenticatedUser` エクストラクターに寄せる（`backend/src/extractors/auth.rs`）
 
