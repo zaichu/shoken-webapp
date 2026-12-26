@@ -164,6 +164,7 @@ pub(crate) fn merged_table_head(
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnifiedRow {
+    pub id: Option<String>,
     pub name: String,
     pub kind: &'static str,
     pub sub: String,
@@ -191,6 +192,7 @@ pub(crate) struct UnifiedRow {
 pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -> UnifiedRow {
     let valuation = model::holding_valuation(&ValuationInput::from(view));
     UnifiedRow {
+        id: view.id.clone(),
         name: view.name.clone(),
         kind: labels::DOMESTIC_STOCK,
         sub: view.code.clone(),
@@ -220,6 +222,7 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
     let fund_annual =
         crate::features::dividend_per_share::fund_distribution_for(&view.name, &view.account, maps);
     UnifiedRow {
+        id: view.id.clone(),
         name: view.name.clone(),
         kind: labels::MUTUAL_FUND,
         sub: view.course.clone().unwrap_or_default(),

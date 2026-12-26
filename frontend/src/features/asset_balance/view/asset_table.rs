@@ -3,14 +3,13 @@ use super::day_change::day_change_cell;
 use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
-use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow};
+use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow, HoldingView};
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
-use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
@@ -20,6 +19,7 @@ use leptos::prelude::*;
 #[component]
 pub fn AssetHoldingsTable(
     rows: Vec<HoldingRow>,
+    selected: RwSignal<Option<HoldingView>>,
     /// 見出しに出している代表の基準日("YYYY-MM-DD")。違う行だけ日付を出す
     #[expect(
         clippy::needless_pass_by_value,
@@ -38,7 +38,6 @@ pub fn AssetHoldingsTable(
             .profit_loss
             .rate
     }));
-    let selected = RwSignal::new(None::<HoldingRow>);
     view! {
         <div data-testid="asset-holdings-table">
             <table class="asset-table">
@@ -65,29 +64,6 @@ pub fn AssetHoldingsTable(
                         .collect_view()}
                 </tbody>
             </table>
-            {move || {
-                selected.get().map(|row| {
-                    let (left, right) =
-                        asset_columns::holding_detail_cells(&row);
-                    let dialog = row.view;
-                    let name = dialog.name.clone();
-                    let code = dialog.code.clone();
-                    let account = dialog.account.clone().unwrap_or_default();
-                    let link_code = dialog.code.clone();
-                    view! {
-                        <DetailDialog
-                            name=name
-                            code=code
-                            account=account
-                            left=left
-                            right=right
-                            on_close=move || selected.set(None)
-                            testid="asset-holding-dialog"
-                            link_code=link_code
-                        />
-                    }
-                })
-            }}
         </div>
     }
 }
@@ -100,9 +76,9 @@ fn AssetHoldingRow(
     current_price_decimals: u32,
     dividend_decimals: u32,
     rate_sizer: String,
-    selected: RwSignal<Option<HoldingRow>>,
+    selected: RwSignal<Option<HoldingView>>,
 ) -> impl IntoView {
-    let open_row = row.clone();
+    let open_row = row.view.clone();
     let HoldingRow { view, dividend } = row;
     let valuation = model::holding_valuation(&ValuationInput::from(&view));
     let market_text = balance_format::format_row_valuation_amount(valuation.market_value);

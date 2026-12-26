@@ -194,6 +194,32 @@ test('「すべて」タブの株式行にも1株配当が出る', async ({ page
   await expect(row.getByRole('cell').nth(index)).toHaveText('¥90');
 });
 
+for (const [tab, width] of [['stock', 1280], ['stock', 390], ['all', 390]] as const) {
+  test(`配当予想が後から届いても開いた銘柄の詳細に反映される (${tab} ${width})`, async ({ page }) => {
+    await setupMocks(page);
+    await page.setViewportSize({ width, height: 844 });
+    const estimates = Promise.withResolvers<void>();
+    await page.route('**/api/v1/dividend-per-share-estimates**', async (route) => {
+      await estimates.promise;
+      await route.fulfill(json({ items: DIVIDEND_ITEMS }));
+    });
+    await page.goto(`/assetbalance?tab=${tab}`);
+    if (width === 390) {
+      await page.getByTestId('asset-compact-row').filter({ hasText: '架空自動車' })
+        .getByTestId('asset-row-button').click();
+    } else {
+      await page.getByRole('row', { name: /架空自動車/ }).press('Enter');
+    }
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('架空自動車');
+    estimates.resolve();
+    await expect(dialog).toContainText('¥9,000');
+    await expect(dialog).toContainText('架空自動車');
+    await dialog.getByTestId('detail-dialog-close').click();
+    await expect(dialog).toBeHidden();
+  });
+}
+
 test('推定の初回レスポンス後に配当値が表示される(PC)', async ({ page }) => {
   await mockSession(page);
   await page.setViewportSize({ width: 1680, height: 900 });

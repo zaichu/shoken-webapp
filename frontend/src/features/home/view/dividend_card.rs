@@ -16,15 +16,38 @@ use leptos::prelude::*;
 #[component]
 pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
-    let card = move || {
+    let card = Memo::new(move |_| {
         let generation = session.generation.get();
-        let current = store::current_summary(data.dividends_current, generation);
-        let previous = store::current_summary(data.dividends_previous, generation);
+        let current = store::current_summary(data.dividends_current, generation)?;
+        let previous = store::current_summary(data.dividends_previous, generation)?;
+        let Some(current_rows) = current.into_loaded() else {
+            return Some(Fetched::Failed);
+        };
         let assets = data.assets(generation);
         let funds = data.funds(generation);
         let estimates = data.estimates(assets.as_ref());
-        (current, previous, assets, funds, estimates)
-    };
+        let now = js_sys::Date::new_0();
+        let month = now.get_month() + 1;
+        let model = model::build_dividend_card(
+            &current_rows,
+            previous.loaded().map(Vec::as_slice),
+            stocks_of(assets.as_ref()).unwrap_or_default(),
+            funds_of(funds.as_ref()).unwrap_or_default(),
+            estimates.as_ref().and_then(Fetched::loaded),
+            month,
+        );
+        Some(Fetched::Loaded((now.get_full_year(), month, model)))
+    });
+    let chart = Memo::new(move |_| {
+        card.with(|card| {
+            let (year, month, model) = card.as_ref()?.loaded()?;
+            Some((*year, *month, model.current_monthly, model.previous_monthly))
+        })
+    });
+    let period = Memo::new(move |_| {
+        let generation = session.generation.get();
+        chart.with(|chart| chart.as_ref().map(|(year, ..)| (generation, *year)))
+    });
     view! {
         <HomeDetailCard testid="home-dividend-card">
             <HomeCardHead
@@ -33,51 +56,44 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 link_label=labels::HOME_RECEIPTS_VIEW_LINK
                 on_open=receipts::reset_search()
             />
-            {move || {
-                let (current, previous, assets, funds, estimates) = card();
-                if current.is_none() || previous.is_none() {
-                    return view! { <HomeCardSkeleton /> }.into_any();
-                }
-                if matches!(current, Some(Fetched::Failed)) {
-                    return view! { <HomeCardError message=labels::HOME_DIVIDEND_FETCH_FAILED.to_string() /> }
-                        .into_any();
-                }
-                let current_rows = current.and_then(Fetched::into_loaded).unwrap_or_default();
-                let previous_rows = previous.and_then(Fetched::into_loaded);
-                let maps = estimates.as_ref().and_then(Fetched::loaded);
-                let stocks = stocks_of(assets.as_ref()).unwrap_or(&[]);
-                let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
-                let now = js_sys::Date::new_0();
-                let year = now.get_full_year();
-                let current_month = now.get_month() + 1;
-                let model = model::build_dividend_card(
-                    &current_rows,
-                    previous_rows.as_deref(),
-                    stocks,
-                    fund_rows,
-                    maps,
-                    current_month,
-                );
-                view! { <DividendCardBody model year current_month /> }.into_any()
+            {move || match card.get() {
+                None => view! { <HomeCardSkeleton /> }.into_any(),
+                Some(Fetched::Failed) => view! {
+                    <HomeCardError message=labels::HOME_DIVIDEND_FETCH_FAILED.to_string() />
+                }.into_any(),
+                Some(Fetched::Loaded((_, _, model))) => dividend_progress(&model).into_any(),
             }}
+            {move || period.get().map(|(_, year)| {
+                let selected = RwSignal::new(None);
+                let previous_year = year - 1;
+                let chart_label = labels::home_cumulative_aria(year, previous_year);
+                let to_f64 = |amount| asset_balance::dec_to_f64(&amount);
+                view! {
+                    <HomeChartSection label=chart_label.clone()>
+                        {move || chart.get().map(|(_, current_month, current, previous)| view! {
+                            <CumulativeChart
+                                selected
+                                current=current.map(to_f64)
+                                previous=previous.map(|months| months.map(to_f64))
+                                current_year=year
+                                previous_year
+                                aria_label=chart_label.clone()
+                                current_month
+                            />
+                        })}
+                    </HomeChartSection>
+                }
+            })}
         </HomeDetailCard>
     }
 }
 
-#[component]
-fn DividendCardBody(
-    model: model::DividendCardModel,
-    year: u32,
-    current_month: u32,
-) -> impl IntoView {
+fn dividend_progress(model: &model::DividendCardModel) -> impl IntoView {
     let received_value = Some(model.received);
     let received = asset_balance::format_signed_valuation_amount(received_value);
     let forecast =
         asset_balance::format_valuation_amount(model.forecast_net.and_then(format::f64_to_decimal));
     let progress = model::progress_display(model.progress);
-    let previous_year = year - 1;
-    let chart_label = labels::home_cumulative_aria(year, previous_year);
-    let to_f64 = |amount| asset_balance::dec_to_f64(&amount);
     view! {
         <HomeDividendHead
             received_text=received
@@ -91,15 +107,5 @@ fn DividendCardBody(
                 style:width=format!("{}%", progress.bar_pct)
             />
         </div>
-        <HomeChartSection label=chart_label.clone()>
-            <CumulativeChart
-                current=model.current_monthly.map(to_f64)
-                previous=model.previous_monthly.map(|months| months.map(to_f64))
-                current_year=year
-                previous_year
-                aria_label=chart_label
-                current_month
-            />
-        </HomeChartSection>
     }
 }

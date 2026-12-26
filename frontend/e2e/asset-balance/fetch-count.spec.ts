@@ -132,6 +132,24 @@ for (const { path, loaded } of SCREENS) {
   });
 }
 
+test('ホームと同じ残高を再取得しても開いた投信の詳細を保つ', async ({ page }) => {
+  const { hold } = await setup(page);
+  await page.goto('/');
+  await expect(page.getByTestId('home-overview')).toContainText('370,000');
+  const stocks = hold('stock');
+  const funds = hold('fund');
+  await openLink(page, '/assetbalance?tab=fund');
+  await page.getByRole('row', { name: /架空バランスファンド/ }).press('Enter');
+  const dialog = page.getByTestId('asset-fund-dialog');
+  await expect(dialog).toBeVisible();
+  const workspace = page.getByTestId('assetbalance-workspace');
+  await expect(workspace).toHaveAttribute('aria-busy', 'true');
+  stocks();
+  funds();
+  await expect(workspace).toHaveAttribute('aria-busy', 'false');
+  await expect(dialog).toBeVisible();
+});
+
 test('ホームを直接開くと一覧の取得は1回ずつ', async ({ page }) => {
   const { counts } = await setup(page);
   await page.goto('/');

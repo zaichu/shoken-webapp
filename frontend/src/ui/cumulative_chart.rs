@@ -192,8 +192,15 @@ fn dismiss_on_outside_press_or_scroll(
             on_outside.as_ref().unchecked_ref(),
             true,
         );
-        // scroll はバブルしないため document のキャプチャ段で拾う
-        let on_scroll = Closure::wrap(Box::new(move || dismiss(selected)) as Box<dyn FnMut()>);
+        // フォーカスで既に移動した分の scroll 通知が、キー操作より遅れて届くことがある。
+        let main = document.get_element_by_id("main-content");
+        let scroll_top = move || main.as_ref().map(web_sys::Element::scroll_top);
+        let opened_at = scroll_top();
+        let on_scroll = Closure::wrap(Box::new(move || {
+            if scroll_top() != opened_at {
+                dismiss(selected);
+            }
+        }) as Box<dyn FnMut()>);
         let _ = document.add_event_listener_with_callback_and_bool(
             "scroll",
             on_scroll.as_ref().unchecked_ref(),
@@ -218,6 +225,7 @@ fn dismiss_on_outside_press_or_scroll(
 
 #[component]
 pub fn CumulativeChart(
+    selected: RwSignal<Option<u32>>,
     /// 今年12か月分の入金(月別)。1月から順に12件
     current: [f64; 12],
     /// 前年12か月分の入金(月別)。取得失敗のとき None で線と差を出さない
@@ -234,7 +242,6 @@ pub fn CumulativeChart(
     let previous_values = values_of(&months, |month| month.previous_cumulative.as_ref());
     let ticks = geometry::axis_ticks(geometry::max_value(&current_values, &previous_values));
     let top = ticks.last().copied().unwrap_or(0.0);
-    let selected = RwSignal::new(None::<u32>);
     let chart_ref = NodeRef::<leptos::html::Div>::new();
     dismiss_on_outside_press_or_scroll(selected, chart_ref);
     let has_previous = previous.is_some();
