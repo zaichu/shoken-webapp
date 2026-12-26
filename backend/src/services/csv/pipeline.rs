@@ -16,6 +16,19 @@ pub struct CsvTable {
 }
 
 impl CsvTable {
+    pub(crate) fn duplicate_header_error<'a>(
+        &self,
+        columns: impl IntoIterator<Item = &'a str>,
+    ) -> Option<CsvRowError> {
+        columns
+            .into_iter()
+            .find(|name| self.index.is_duplicate(name))
+            .map(|name| CsvRowError {
+                row: 1,
+                message: format!("最初の見出しで「{name}」の列が重複しています"),
+            })
+    }
+
     /// 共有索引付きの行ビューを先頭から順に返す
     pub fn rows(&self) -> impl Iterator<Item = CsvRowView<'_>> + '_ {
         self.records

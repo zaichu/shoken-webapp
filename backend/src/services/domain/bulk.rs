@@ -288,8 +288,7 @@ fn exceeds_user_row_limit(
     }
 }
 
-/// 書き込み前に、利用者ごとの保存行数が上限を超えないことを確認する。
-/// 追記型は既存行数との合算、置換型は追加分のみで上限を判定する。
+/// 追記型は現在の行数と未挿入分の合算、置換型は置換後の行数で上限を判定する。
 /// `executor` には `&Db` または `&mut Tx`(同一 tx 内で直列化する場合)を渡す。
 /// 上限値は引数で渡す(プロセス全体の環境変数に依存させない)
 pub async fn ensure_user_row_limit_with<D, E>(
@@ -336,16 +335,9 @@ pub async fn lock_user_domain<D: Domain>(tx: &mut Tx, user_id: UserId) -> Result
     Ok(())
 }
 
-/// 一括登録用のトランザクションを開始し、利用者ロックと行数上限チェックまで済ませて返す
-async fn begin_bulk_write<D: Domain>(
-    pool: &Db,
-    user_id: UserId,
-    additional: usize,
-    limit: RowLimit,
-) -> Result<Tx, ApiError> {
+async fn begin_bulk_write<D: Domain>(pool: &Db, user_id: UserId) -> Result<Tx, ApiError> {
     let mut tx = pool.begin_with_user(user_id).await?;
     lock_user_domain::<D>(&mut tx, user_id).await?;
-    ensure_user_row_limit_with::<D, _>(&mut tx, user_id, additional, limit).await?;
     Ok(tx)
 }
 
@@ -374,8 +366,9 @@ pub async fn append<D: Domain, T: Sync>(
     );
     let mut params = binds(columns);
     params.push(Bind::from(user_id));
-    let mut tx = begin_bulk_write::<D>(pool, user_id, items.len(), limit).await?;
+    let mut tx = begin_bulk_write::<D>(pool, user_id).await?;
     let affected = crate::db::query(sql, params).execute(&mut tx).await?;
+    ensure_user_row_limit_with::<D, _>(&mut tx, user_id, 0, limit).await?;
     tx.commit().await?;
     timer.finish_from_affected(affected)
 }
@@ -390,7 +383,8 @@ pub async fn bulk_replace<D: Domain>(
     insert: Query,
 ) -> Result<BulkCreateResponse, ApiError> {
     let timer = BulkTimer::new(D::NAME, total);
-    let mut tx = begin_bulk_write::<D>(pool, user_id, total, limit).await?;
+    let mut tx = begin_bulk_write::<D>(pool, user_id).await?;
+    ensure_user_row_limit_with::<D, _>(&mut tx, user_id, total, limit).await?;
     super::delete_rows_query::<D>(user_id)
         .execute(&mut tx)
         .await?;

@@ -5,7 +5,7 @@ use shared::normalize::normalize_security_name;
 use shared::tax::{TaxBreakdown, compute_taxes};
 use shared::value::{Account, SecurityCode};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 use thiserror::Error;
@@ -110,6 +110,7 @@ pub fn parse_date(s: &str) -> Result<Date, CellError> {
 pub struct HeaderIndex {
     map: HashMap<String, usize>,
     names: Vec<String>,
+    duplicates: HashSet<String>,
 }
 
 fn normalize_header(header: &str) -> String {
@@ -121,10 +122,16 @@ impl HeaderIndex {
         let mut index = Self::default();
         for header in headers {
             let name = self::normalize_header(header);
-            index.map.insert(name.clone(), index.names.len());
+            if index.map.insert(name.clone(), index.names.len()).is_some() && !name.is_empty() {
+                index.duplicates.insert(name.clone());
+            }
             index.names.push(name);
         }
         index
+    }
+
+    pub(super) fn is_duplicate(&self, name: &str) -> bool {
+        !self.duplicates.is_empty() && self.duplicates.contains(&normalize_header(name))
     }
 
     fn get(&self, name: &str) -> Option<usize> {

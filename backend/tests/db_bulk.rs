@@ -565,13 +565,13 @@ async fn dividend_bulk_create_skips_duplicates() {
     let user_id = create_test_user(&pool).await;
     let items = vec![make_dividend_item("9934")];
 
-    let first = dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let first = dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("first dividend bulk_create failed");
     assert_eq!(first.inserted, 1);
     assert_eq!(first.skipped, 0);
 
-    let second = dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let second = dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("second dividend bulk_create failed");
     assert_eq!(second.inserted, 0);
@@ -670,13 +670,13 @@ async fn domestic_stock_bulk_create_skips_duplicates() {
     let user_id = create_test_user(&pool).await;
     let items = vec![make_domestic_stock_item("9938")];
 
-    let first = domestic_stock_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let first = domestic_stock_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("first domestic_stock bulk_create failed");
     assert_eq!(first.inserted, 1);
     assert_eq!(first.skipped, 0);
 
-    let second = domestic_stock_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let second = domestic_stock_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("second domestic_stock bulk_create failed");
     assert_eq!(second.inserted, 0);
@@ -690,13 +690,13 @@ async fn mutualfund_bulk_create_skips_duplicates() {
     let user_id = create_test_user(&pool).await;
     let items = vec![make_mutualfund_item("テスト投信C")];
 
-    let first = mutualfund_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let first = mutualfund_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("first mutualfund bulk_create failed");
     assert_eq!(first.inserted, 1);
     assert_eq!(first.skipped, 0);
 
-    let second = mutualfund_svc::bulk_create(&pool, user_id, &items, RowLimit::new(i64::MAX))
+    let second = mutualfund_svc::bulk_create(&pool, user_id, &items, RowLimit::new(1))
         .await
         .expect("second mutualfund bulk_create failed");
     assert_eq!(second.inserted, 0);
@@ -1257,6 +1257,78 @@ async fn bulk_create_respects_user_row_limit() {
     dividend_svc::bulk_create(&pool, user_id, &items, RowLimit::new(100))
         .await
         .expect("上限内なら成功");
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn user_row_limit_counts_only_new_dividends() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let other = create_test_user(&pool).await;
+    let limit = RowLimit::new(2);
+    let mut items = vec![make_dividend_item("9931"), make_dividend_item("9932")];
+    items[1].net_amount_received = dec!(1594);
+    let amounts = async |id| {
+        db::query(
+            "SELECT security_code, net_amount_received::bigint FROM dividends WHERE user_id = $1 ORDER BY security_code",
+            vec![Bind::from(id)],
+        )
+        .fetch_all::<(String, i64), _>(&pool)
+        .await
+        .unwrap()
+    };
+
+    let all = dividend_svc::bulk_create(&pool, other, &items, limit)
+        .await
+        .unwrap();
+    assert_eq!((all.inserted, all.skipped), (2, 0));
+    let expected = amounts(other).await;
+    assert_eq!(expected, [("9931".into(), 797), ("9932".into(), 1594)]);
+
+    dividend_svc::bulk_create(&pool, user_id, &items[..1], limit)
+        .await
+        .unwrap();
+    for counts in [(1, 1), (0, 2)] {
+        let result = dividend_svc::bulk_create(&pool, user_id, &items, limit)
+            .await
+            .unwrap();
+        assert_eq!((result.inserted, result.skipped), counts);
+        assert_eq!(amounts(user_id).await, expected);
+    }
+    items.push(make_dividend_item("9933"));
+    let result = dividend_svc::bulk_create(&pool, user_id, &items, limit).await;
+    assert!(matches!(
+        result,
+        Err(backend::errors::ApiError::Validation(_))
+    ));
+    assert_eq!(amounts(user_id).await, expected);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn concurrent_dividend_imports_share_the_user_row_limit() {
+    let (pool, _node) = start_test_pool().await;
+    let user_id = create_test_user(&pool).await;
+    let limit = RowLimit::new(1);
+    let a = [make_dividend_item("9931")];
+    let b = [make_dividend_item("9932")];
+    let results = tokio::join!(
+        dividend_svc::bulk_create(&pool, user_id, &a, limit),
+        dividend_svc::bulk_create(&pool, user_id, &b, limit),
+    );
+    assert!(matches!(
+        results,
+        (Ok(_), Err(backend::errors::ApiError::Validation(_)))
+            | (Err(backend::errors::ApiError::Validation(_)), Ok(_))
+    ));
+    let count = db::query_scalar::<i64>(
+        "SELECT COUNT(*) FROM dividends WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
 }
 
 ///  `|` を含む異なる配当明細を別の取込として保存する。
