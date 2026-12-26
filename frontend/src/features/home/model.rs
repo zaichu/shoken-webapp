@@ -13,7 +13,7 @@ use crate::urls;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use shared::tax::TAX_RATE;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 株式・ファンドの集計を合算した保有全体の集計。
 /// ファンド側に priced_* の区別がないため、価格あり集計にはファンドは全件含める
@@ -225,14 +225,17 @@ pub(crate) fn build_dividend_card(
     }
 }
 
-fn settlement_months_for_code(rows: &[Dividend], code: &str, funds: bool) -> BTreeSet<u32> {
-    rows.iter()
-        .filter(|row| {
-            let is_fund = row.product.trim() == labels::MUTUAL_FUND;
-            is_fund == funds && row.security_code == code
-        })
-        .filter_map(|row| month_of(&row.settlement_date))
-        .collect()
+fn monthly_stock_gross(rows: &[Dividend], code: &str) -> BTreeMap<u32, Decimal> {
+    let mut totals = BTreeMap::new();
+    for row in rows {
+        if row.security_code == code
+            && row.product.trim() != labels::MUTUAL_FUND
+            && let Some(month) = self::month_of(&row.settlement_date)
+        {
+            *totals.entry(month).or_default() += row.dividends_before_tax;
+        }
+    }
+    totals
 }
 
 fn stock_remaining_gross(
@@ -253,29 +256,24 @@ fn stock_remaining_gross(
     }
     let mut total = 0.0;
     for (code, shares) in shares_by_code {
-        let prior: Vec<u32> = settlement_months_for_code(previous_rows, code, false)
-            .into_iter()
-            .collect();
-        if prior.is_empty() || maps.status.get(code).is_some_and(|status| status == "zero") {
+        let prior = self::monthly_stock_gross(previous_rows, code);
+        let status = maps.status.get(code).map(String::as_str);
+        if prior.is_empty() || status == Some("zero") {
             continue;
         }
-        let current = settlement_months_for_code(current_rows, code, false);
+        let current = self::monthly_stock_gross(current_rows, code);
         let annual = maps.per_share.get(code).copied();
-        // 入金月だけでは決算期が分からないため3月決算を既定にする。3月決算は
-        // 6月入金が期末・12月入金が中間で、12月決算(3月が期末・9月が中間)も同じ並びになる
-        let rounds: Vec<(u32, Option<bool>)> = if prior.len() == 2 {
-            vec![(prior[0], Some(true)), (prior[1], Some(false))]
-        } else if prior.len() == 1 {
-            let is_final = (5..=9).contains(&prior[0]);
-            vec![(prior[0], Some(is_final))]
-        } else {
-            prior.iter().map(|month| (*month, None)).collect()
-        };
-        for (month, round) in rounds {
-            if month < current_month || current.contains(&month) {
+        for (index, (&month, prior_gross)) in prior.iter().enumerate() {
+            if month < current_month || current.contains_key(&month) {
                 continue;
             }
-            let split = match round {
+            // 3月決算も12月決算も年2回なら早い月が期末。年1回は3月決算を既定にする
+            let is_final = match prior.len() {
+                1 => Some((5..=9).contains(&month)),
+                2 => Some(index == 0),
+                _ => None,
+            };
+            let split = match is_final {
                 Some(true) => maps.final_per_share.get(code).copied(),
                 Some(false) => maps.interim_per_share.get(code).copied(),
                 None => None,
@@ -283,8 +281,12 @@ fn stock_remaining_gross(
             let per_share = split.or_else(|| {
                 annual
                     .map(|value| value / f64::from(u32::try_from(prior.len()).unwrap_or(u32::MAX)))
-            })?;
-            total += per_share * shares;
+            });
+            total += match (per_share, status) {
+                (Some(value), _) => value * shares,
+                (None, Some("error")) => asset_balance::dec_to_f64(prior_gross),
+                (None, _) => return None,
+            };
         }
     }
     Some(total)

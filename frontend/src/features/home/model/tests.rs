@@ -334,7 +334,7 @@ fn calendar_forecast_distinguishes_missing_estimates_from_zero_and_cached_values
         ("ok", Some(60.0), (Some(4800.0), Some(0.5))),
         ("zero", None, (Some(2400.0), Some(1.0))),
         ("pending", None, (None, None)),
-        ("error", None, (None, None)),
+        ("error", None, (Some(4800.0), Some(0.5))),
         ("error", Some(60.0), (Some(4800.0), Some(0.5))),
         ("error", Some(0.0), (Some(2400.0), Some(1.0))),
     ] {
@@ -352,6 +352,45 @@ fn calendar_forecast_distinguishes_missing_estimates_from_zero_and_cached_values
             "{status} {annual:?}"
         );
     }
+}
+
+#[test]
+fn calendar_forecast_combines_prior_etf_payments_with_stock_estimates() {
+    let stocks = [
+        self::stock("9901", "架空ETF", 50, 600, 30_000),
+        self::stock("9902", "新規ETF", 20, 600, 12_000),
+        self::stock("9999", "架空工業", 100, 600, 60_000),
+    ];
+    let etf = |date, gross| {
+        self::dividend_for(
+            "9901",
+            "国内株式",
+            "架空ETF",
+            date,
+            gross * 4 / 5,
+            gross,
+            gross / 5,
+        )
+    };
+    let current = [etf("2026-07-01", 3000)];
+    let previous = [
+        etf("2025-06-01", 1000),
+        etf("2025-07-01", 2000),
+        etf("2025-12-01", 500),
+        etf("2025-12-15", 1000),
+        self::dividend("2025-07-10", 4000),
+    ];
+    let mut maps = self::maps_with("9999", 15.0, None, None);
+    maps.status.insert("9902".into(), "error".into());
+    let waiting =
+        super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!((waiting.forecast_net, waiting.progress), (None, None));
+
+    maps.status.insert("9901".into(), "error".into());
+    let card = super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!(card.received, dec!(2400));
+    assert_eq!(card.forecast_net, Some(4800.0));
+    assert_eq!(card.progress, Some(0.5));
 }
 
 #[test]
