@@ -156,7 +156,7 @@
   }
 
   .bottom-nav-label {
-    @apply text-xs font-normal leading-tight;
+    @apply whitespace-nowrap text-xs font-normal leading-tight;
   }
 
   .bottom-nav-link[aria-current] .bottom-nav-label {

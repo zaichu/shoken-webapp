@@ -4225,6 +4225,13 @@
           "account": {
             "type": "string"
           },
+          "market_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "shares": {
             "type": "number",
             "format": "double"

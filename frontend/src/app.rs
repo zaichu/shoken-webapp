@@ -7,6 +7,7 @@ use crate::features::csv_page::CsvPage;
 use crate::features::home::{HomeOverviewData, HomePage};
 use crate::features::login::LoginPage;
 use crate::features::not_found::NotFoundPage;
+use crate::features::performance::PerformancePage;
 use crate::features::receipts::{ReceiptsPage, ReceiptsStore};
 use crate::features::settings::SettingsPage;
 use crate::features::stock_search::StockSearchPage;
@@ -73,6 +74,7 @@ enum Route {
     Home,
     Search,
     Receipts,
+    Performance,
     AssetBalance,
     AssetBalanceComposition,
     AssetBalanceHolding,
@@ -90,6 +92,7 @@ impl Route {
             Self::Home => labels::HOME_TITLE,
             Self::Search => labels::STOCK_SEARCH_TITLE,
             Self::Receipts => labels::RECEIPTS_TITLE,
+            Self::Performance => labels::PERFORMANCE_TITLE,
             Self::Csv => labels::CSV_MANAGE_TITLE,
             Self::AssetBalance => labels::ASSET_BALANCE_TITLE,
             Self::AssetBalanceComposition => labels::COMPOSITION,
@@ -120,6 +123,7 @@ const ROUTE_TABLE: &[(&str, Route)] = &[
     ("/", Route::Home),
     ("/search", Route::Search),
     ("/receipts", Route::Receipts),
+    ("/performance", Route::Performance),
     // 旧検索条件ページの URL は取引明細を開く(ブックマーク・履歴からの到達を 404 にしない)
     ("/receipts/conditions", Route::Receipts),
     // CSV管理は統合ページ。旧2ルートと旧削除ページも一覧だけの同じ画面を開く
@@ -608,6 +612,7 @@ fn CurrentPage(path: CurrentPath, route: Memo<Route>, session: SessionStore) -> 
                 .into_any()
             }
             Route::Receipts => view! { <ReceiptsPage /> }.into_any(),
+            Route::Performance => view! { <PerformancePage /> }.into_any(),
             Route::Csv => view! { <CsvPage /> }.into_any(),
             Route::AssetBalance => view! { <AssetBalancePage /> }.into_any(),
             Route::AssetBalanceComposition => view! { <AssetBalanceCompositionPage /> }.into_any(),

@@ -25,6 +25,8 @@ mod tests;
 pub use composition_page::AssetBalanceCompositionPage;
 pub use fund_detail_page::AssetFundHoldingPage;
 pub(crate) use holding_detail_page::AssetBalanceHoldingPage;
+pub(crate) use search_bar::{DialogSortSection, ListSort};
+pub(crate) use sort_header::column_header;
 
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};

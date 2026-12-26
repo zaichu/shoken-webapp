@@ -551,6 +551,34 @@ pub const RECEIVED_DIVIDEND_AFTER_TAX: &str = "配当金(税引後)";
 pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
+pub const PERFORMANCE_TITLE: &str = "損益";
+pub const BY_SECURITY: &str = "銘柄ごと";
+pub const SIMULATE_SALE: &str = "もし売ったら";
+pub const TOTAL_AFTER_TAX: &str = "トータル(税引後)";
+pub const PERFORMANCE_TOTAL: &str = "トータル";
+pub const DIVIDENDS: &str = "配当";
+pub const SALES: &str = "売却";
+pub const SALE_NOW: &str = "いま売ったら";
+pub const HOLDING_STATUS: &str = "保有状況";
+pub const HELD: &str = "保有中";
+pub const SOLD: &str = "売却済み";
+pub const SALE_VALUE: &str = "売却額";
+pub const PNL_BEFORE_TAX: &str = "損益(税引前)";
+pub const TAX_INCREASE: &str = "増える税金";
+pub const TAX_DECREASE: &str = "戻る税金";
+pub const NET_PROCEEDS: &str = "手元に残る";
+pub const TAXED_DIVIDENDS: &str = "課税された配当";
+pub const SELECT_LOSSES: &str = "損の出ているものを選ぶ";
+pub const CLEAR_SELECTION: &str = "選択を外す";
+pub const SELECT_HOLDING: &str = "選択";
+
+pub fn settlement_tax_title(year: i32) -> String {
+    format!("{year}年の税金")
+}
+
+pub fn performance_period(year: i32, month: u32) -> String {
+    format!("{year}/{month:02} 〜")
+}
 /// CSV管理の画面名
 pub const CSV_MANAGE_TITLE: &str = "CSV管理";
 /// すべて(期間なし・選択なしの状態)

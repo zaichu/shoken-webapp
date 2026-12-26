@@ -1,5 +1,4 @@
 // 撮影する画面の一覧と、画面のモック設定。
-// 集合はホーム・資産管理3タブ・取引明細3タブ・銘柄検索・設定・CSV管理・ログイン。
 //
 // API は全て架空の応答を返す。本番の backend には繋がない。
 
@@ -12,6 +11,7 @@ import {
   dividendEstimates,
   fundBalances,
   mutualFundTransactions,
+  securityPerformance,
   stock,
 } from './data.mjs';
 
@@ -94,6 +94,27 @@ const RECEIPT_TAB = {
 };
 
 export const SCREENS = [
+  {
+    key: 'performance',
+    label: '損益・銘柄ごと',
+    path: '/performance',
+    ready: ['[data-testid="performance-rows"] tbody tr'],
+    scroll: true,
+  },
+  ...[false, true].map((losses) => ({
+    key: losses ? 'performance-losses' : 'performance-sale',
+    label: losses ? '損益・もし売ったら・損失選択' : '損益・もし売ったら・未選択',
+    path: '/performance?tab=sale',
+    fixedTime: '2026-12-10T03:00:00Z',
+    ready: ['[data-testid="sale-rows"] tbody tr'],
+    prepare: async (page) => {
+      if (losses) {
+        await page.getByRole('button', { name: '損の出ているものを選ぶ' }).click();
+        await page.getByText('戻る税金', { exact: true }).filter({ visible: true }).waitFor();
+      }
+    },
+    scroll: true,
+  })),
   {
     key: 'home',
     label: 'ホーム',
@@ -340,6 +361,10 @@ async function installMocks(context, { anonymous, admin }) {
   const previousDividends = dividends(PREVIOUS_YEAR);
   const domesticStocks = domesticStockTransactions();
   const mutualFunds = mutualFundTransactions();
+
+  await context.route('**/api/v1/security-performance', (route) =>
+    route.fulfill(json(securityPerformance())),
+  );
 
   await context.route(/\/api\/v1\/session$/, (route) =>
     route.fulfill(anonymous ? json({ message: 'unauthorized' }, 401) : json({ ...MOCK_USER, is_admin: Boolean(admin) })),

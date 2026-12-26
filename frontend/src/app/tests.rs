@@ -6,6 +6,7 @@ fn route_for_known_and_unknown_paths() {
     assert_eq!(route_for_path("/"), Route::Home);
     assert_eq!(route_for_path("/search"), Route::Search);
     assert_eq!(route_for_path("/receipts"), Route::Receipts);
+    assert_eq!(route_for_path("/performance"), Route::Performance);
     assert_eq!(route_for_path("/assetbalance"), Route::AssetBalance);
     assert_eq!(route_for_path("/admin/logins"), Route::AdminLogins);
     assert_eq!(route_for_path("/login"), Route::Login);
@@ -100,6 +101,7 @@ fn designed_routes_have_titles() {
 fn protected_path_covers_feature_sub_paths() {
     assert!(protected_path("/admin/logins"));
     assert!(protected_path("/receipts"));
+    assert!(protected_path("/performance?tab=sale"));
     assert!(protected_path("/receipts?kind=stock"));
     assert!(protected_path("/receipts/csv"));
     assert!(protected_path("/csv"));
@@ -191,6 +193,7 @@ fn bottom_nav_shows_on_logged_in_pages_only() {
         Route::Home,
         Route::Search,
         Route::Receipts,
+        Route::Performance,
         Route::Csv,
         Route::AssetBalance,
         Route::AssetBalanceComposition,

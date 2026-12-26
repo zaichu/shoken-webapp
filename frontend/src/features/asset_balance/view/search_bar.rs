@@ -88,7 +88,7 @@ impl Conditions {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct ListSort<K: SortTarget> {
+pub(crate) struct ListSort<K: SortTarget> {
     pub options: &'static [K],
     pub key: RwSignal<K>,
     pub order: RwSignal<SortOrder>,
@@ -467,7 +467,7 @@ fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) 
 }
 
 #[component]
-fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
+pub(crate) fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
     let target = SortSelect {
         testid: "asset-dialog-sort-target",
         value: Signal::derive(move || sort.key.get().value().to_string()),
