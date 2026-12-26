@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expectTableFit } from '../support/layout';
+import { expectTableFit, listTotal } from '../support/layout';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import {
   domesticStocksFixture,
@@ -41,7 +41,7 @@ const DOMESTIC_STOCKS = domesticStocksFixture(MOCK_USER.id);
 const MUTUAL_FUNDS = mutualFundsFixture(MOCK_USER.id);
 
 const RECEIPT_TABS = [
-  { label: '配当金', slug: 'dividend', count: DIVIDENDS.length },
+  { label: '配当・分配金', slug: 'dividend', count: DIVIDENDS.length },
   { label: '国内株式', slug: 'domesticstock', count: DOMESTIC_STOCKS.length },
   { label: '投資信託', slug: 'mutualfund', count: MUTUAL_FUNDS.length },
 ] as const;
@@ -119,7 +119,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await expectTableFit(page);
     const search = page.getByRole('search', { name: '取引明細の検索' });
     const input = search.getByPlaceholder('銘柄名・コード');
-    const summary = page.getByTestId('receipt-summary-strip');
+    const summary = listTotal(page);
     const layout = async () => ({
       summary: await summary.boundingBox(),
       search: await search.boundingBox(),
@@ -127,7 +127,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
     });
     const before = await layout();
     await input.fill('9904');
-    await expect(summary).toContainText('1株配当');
+    await expect(page.getByTestId('list-total-details').filter({ visible: true })).toContainText('1株配当');
     expect(await layout()).toEqual(before);
     const fits = await summary.locator('dt:visible, dd:visible').evaluateAll((cells) =>
       cells.every((cell) => {
@@ -139,7 +139,6 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await input.fill('該当なし');
     await expect(page.getByRole('table')).toBeHidden();
     expect(await search.boundingBox()).toEqual(before.search);
-    expect(await summary.boundingBox()).toEqual(before.summary);
     await input.fill('');
     await search.getByRole('button', { name: '＋ 期間' }).click();
     const dialog = page.getByRole('dialog');
@@ -160,7 +159,7 @@ for (const width of [1024, 1280, 1440]) {
     await gotoReceipts(page);
 
     await expect(page.getByRole('search', { name: '取引明細の検索' })).toBeVisible();
-    await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     // 下部ナビとスマホの検索入口は PC では出さない
     await expect(page.getByTestId('receipts-search-sheet-entry')).toBeHidden();
     await expect(page.locator('.app-bottom-nav')).toBeHidden();

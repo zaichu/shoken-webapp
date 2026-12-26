@@ -1,5 +1,5 @@
 @layer components {
-  /* 集計の帯(資産管理・取引明細・ホームで同じ枠を使う):
+  /* 集計の帯(ホーム・損益で同じ枠を使う):
      地の色の上に置く。主値は紺の文字、損益は緑/赤の文字、ラベルは灰。
      スマホは縦並び、PC は項目の種類で幅を決めて縦線で区切る */
   .summary-band {
@@ -52,11 +52,7 @@
       @apply min-h-7;
     }
 
-    .summary-band-rows .summary-item.summary-desktop {
-      @apply hidden;
-    }
-
-    .summary-band-rows .summary-item:nth-last-child(1 of :not(.summary-desktop)) {
+    .summary-band-rows .summary-item:last-child {
       @apply border-b-0;
     }
 
@@ -89,26 +85,9 @@
     }
   }
 
-  /* 絞り込む前の桁数で期間の折り返しを決め、0件で期間が消えても高さを保つ */
-  @media (width < 26rem) {
-    .summary-period.summary-long-amount .summary-item:first-child .summary-label {
-      @apply flex-col;
-      min-height: 2lh;
-    }
-  }
-
   @media (width < 22rem) {
     .summary-band-rows .summary-item {
       @apply flex flex-wrap;
-    }
-
-    .summary-period .summary-item {
-      @apply flex-col items-stretch;
-    }
-
-    .summary-period .summary-item:first-child .summary-label {
-      @apply flex-col;
-      min-height: 2lh;
     }
   }
 
@@ -162,7 +141,7 @@
     .summary-band .summary-value {
       @apply relative mt-0 flex-nowrap self-end;
       /* 全件の桁数に符号・円記号・桁区切りを加え、狭い列を基準に帯全体を縮める */
-      --fit: calc(100cqi * 5 / var(--weight) / (1.5 + var(--digits) * 0.75 + var(--fraction-width, 0)));
+      --fit: calc(100cqi * 5 / var(--weight) / (1.5 + var(--digits) * 0.75));
     }
 
     .summary-band .summary-value-primary {
@@ -181,20 +160,6 @@
 
     .summary-band .summary-item:first-child {
       @apply border-l-0 pl-0;
-    }
-  }
-
-  /* 取引明細には整数部の桁数に含まれない小数点と小数2桁がある */
-  #receipts-summary .summary-band-items {
-    --fraction-width: 1.75;
-  }
-
-  /* 銘柄を絞って6項目になると、期間の2行目が要る。上下の余白から1行分を取る */
-  @media (64rem <= width < 84rem) {
-    #receipts-summary .summary-band-items:has(> :nth-child(6)) {
-      --period-margin: calc(var(--label-line) / -2);
-      min-height: calc(2 * var(--label-line) + var(--primary-size));
-      margin-block: var(--period-margin);
     }
   }
 

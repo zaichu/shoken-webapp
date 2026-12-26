@@ -2,7 +2,6 @@ use crate::features::receipts::ReceiptsTab;
 use crate::settings;
 use crate::ui::amount::AmountKind;
 use crate::ui::labels;
-use crate::ui::summary;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::Get;
 use rust_decimal::Decimal;
@@ -10,10 +9,6 @@ use rust_decimal::RoundingStrategy;
 
 pub(crate) fn is_tax_label(label: &str) -> bool {
     label == labels::TAX
-}
-
-pub(crate) fn is_band_profit_label(label: &str) -> bool {
-    label == labels::DIVIDEND_AMOUNT || label == labels::REALIZED_PROFIT_LOSS
 }
 
 pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
@@ -81,38 +76,4 @@ pub(super) fn amount_display(label: &str, raw: &str, amount: Decimal) -> AmountD
         raw.to_string()
     };
     (text, tone, AmountKind::Delta)
-}
-
-pub(crate) fn signed_yen_text(value: Decimal) -> String {
-    let signed = settings::format_amount(value);
-    let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
-    match summary::band_tone(value) {
-        SummaryTone::Loss => format!("-{body}"),
-        SummaryTone::Gain => format!("+{body}"),
-        SummaryTone::Neutral => body,
-    }
-}
-
-pub(crate) fn band_value(label: &'static str, value: Decimal) -> (String, SummaryTone) {
-    let oriented = if is_tax_label(label) { -value } else { value };
-    let tone = summary::band_tone(oriented);
-    let signed = settings::format_amount(oriented);
-    let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
-    if is_tax_label(label) && value < Decimal::ZERO {
-        let text = if tone == SummaryTone::Gain {
-            format!("+{body} {}", labels::TAX_REFUND)
-        } else {
-            format!("{body} {}", labels::TAX_REFUND)
-        };
-        return (text, SummaryTone::Neutral);
-    }
-    if !(is_tax_label(label) || is_band_profit_label(label)) {
-        return (body, SummaryTone::Neutral);
-    }
-    let text = match tone {
-        SummaryTone::Loss => format!("-{body}"),
-        SummaryTone::Gain => format!("+{body}"),
-        SummaryTone::Neutral => body,
-    };
-    (text, tone)
 }

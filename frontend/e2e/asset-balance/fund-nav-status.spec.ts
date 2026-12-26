@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -88,7 +89,7 @@ test('帯の下の注記は出さず、帯のラベル横に時点も出さな�
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   // 『計算基準を見る』は全ページから削除
   await expect(page.getByText('計算基準を見る')).toHaveCount(0);
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   await expect(band).not.toContainText('時点');
 });
 
@@ -117,7 +118,7 @@ test('更新待ちのファンドがあるときは帯に一部更新待ちを�
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   await expect(page.getByText('計算基準を見る')).toHaveCount(0);
   // 更新待ちだけ出す
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   await expect(band).not.toContainText('時点');
   await expect(band).toContainText('一部更新待ち');
 });

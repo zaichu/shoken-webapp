@@ -1,6 +1,11 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './test';
 
+// 合計は PC の表の行とスマホの一覧の先頭の両方に描かれるため、見えている側だけを返す
+export function listTotal(page: Page): Locator {
+  return page.getByTestId('list-total').filter({ visible: true });
+}
+
 export async function expectAmountFits(amount: Locator) {
   await expect(amount).toBeVisible();
   const overflow = await amount.evaluate((el) => {

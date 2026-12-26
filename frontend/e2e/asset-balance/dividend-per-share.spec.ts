@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 // 1株配当が取得できる銘柄
 const WITH_DIVIDEND = {
@@ -153,7 +154,7 @@ test('国内株式の表に1株配当の列があり、1株配当と年間予想
   await expect(missing.getByRole('cell').nth(perShareIndex)).toHaveText('取得できません');
 
   // 合計は取得できた銘柄だけ(90×100 + 70×50)
-  const kpi = page.getByTestId('portfolio-kpi-grid');
+  const kpi = listTotal(page);
   await expect(kpi).toContainText('¥12,500');
 });
 
@@ -251,8 +252,8 @@ test('推定の初回レスポンス後に配当値が表示される(PC)', asyn
   releaseEstimate();
   await expect(row.getByRole('cell').nth(perShareIndex)).toHaveText('¥90');
   await expect(row.getByRole('cell').nth(annualIndex)).toHaveText('¥9,000');
-  await expect(page.getByTestId('portfolio-kpi-grid')).toContainText('¥9,000');
-  await expect(page.getByTestId('portfolio-kpi-grid')).toContainText('3.60%');
+  await expect(listTotal(page)).toContainText('¥9,000');
+  await expect(listTotal(page)).toContainText('3.60%');
 });
 
 test('推定の初回レスポンス後に配当値が表示される(スマホ)', async ({ page }) => {

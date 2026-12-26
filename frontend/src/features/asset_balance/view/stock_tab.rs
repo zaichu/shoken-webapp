@@ -4,6 +4,7 @@ use super::holdings_list::HoldingsList;
 use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
+use super::total;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
@@ -55,7 +56,6 @@ pub(super) fn StockContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let full = model::stock_summary(&rows.iter().collect::<Vec<_>>(), fallback_totals.as_ref());
     let total_count = rows.len();
     let empty = rows.is_empty();
     let option_rows = rows.clone();
@@ -86,8 +86,8 @@ pub(super) fn StockContent(
             .filter(|_| search.with(AssetSearch::is_empty));
         matched.with(|rows| model::stock_summary(&rows.iter().collect::<Vec<_>>(), fallback))
     });
-    let tags = Memo::new(move |_| {
-        filtered_views.with(|views| dividends.with(|maps| summary::stock_summary_tags(views, maps)))
+    let forecast = Memo::new(move |_| {
+        filtered_views.with(|views| dividends.with(|maps| summary::stock_forecast(views, maps)))
     });
     let pending = Memo::new(move |_| {
         let filtering = !search.with(AssetSearch::is_empty);
@@ -111,18 +111,23 @@ pub(super) fn StockContent(
         })
     });
     let selected = RwSignal::new(None::<HoldingView>);
+    let total = total::filtered_total(
+        move || filtered_views.with(Vec::len),
+        summary,
+        forecast,
+        pending,
+    );
     view! {
-        <AssetTabFrame full=full
+        <AssetTabFrame
             section_id="assetbalance-stock-list"
             empty=empty
-            summary=summary
-            tags=tags
-            pending=pending
+            total=total
             table=move || {
                 let rows = sorted.get();
                 view! {
                     <AssetHoldingsTable
                         rows=rows
+                        total=total
                         selected
                         price_date_rep=date_rep.clone()
                         sort_key=sort_key

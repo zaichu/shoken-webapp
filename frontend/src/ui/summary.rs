@@ -101,8 +101,6 @@ pub fn SummaryItem(
     #[prop(optional, into)]
     note_class: String,
     #[prop(optional)] note_visibility: NoteVisibility,
-    #[prop(optional)] mobile_empty: bool,
-    #[prop(optional)] desktop_only: bool,
     /// ラベルの横に小さく出す補足(基準日・更新待ちなど)。空なら出さない
     #[prop(optional, into)]
     label_note: String,
@@ -123,7 +121,7 @@ pub fn SummaryItem(
         SummarySize::Secondary => "summary-value-secondary",
     };
     view! {
-        <div class="summary-item" class:summary-desktop=desktop_only class:summary-wide=wide>
+        <div class="summary-item" class:summary-wide=wide>
             <dt class="summary-label">
                 <span class="summary-label-text">{label}</span>
                 {(!label_note.is_empty())
@@ -132,13 +130,11 @@ pub fn SummaryItem(
                     })}
             </dt>
             <dd class=format!("summary-value {size_class}")>
-                <Amount text=value kind=kind tone=tone class=if mobile_empty { "max-lg:hidden" } else { "" } />
-                {mobile_empty.then(|| view! { <Amount text=labels::MISSING class="lg:hidden" /> })}
+                <Amount text=value kind=kind tone=tone />
                 {(!note.is_empty())
                     .then(|| view! {
                         <span class="summary-note"
-                            class=("lg:hidden", note_visibility == NoteVisibility::Mobile)
-                            class=("max-lg:hidden", note_visibility == NoteVisibility::Desktop)>
+                            class=("lg:hidden", note_visibility == NoteVisibility::Mobile)>
                             <Amount
                                 text=note
                                 tone=note_tone
@@ -155,7 +151,6 @@ pub fn SummaryItem(
 pub enum NoteVisibility {
     #[default]
     Both,
-    Desktop,
     Mobile,
 }
 
@@ -178,25 +173,15 @@ impl MetricRow {
         }
     }
 
-    fn item(self, mobile_empty: bool, desktop_only: bool) -> impl IntoView {
+    fn item(self) -> impl IntoView {
         view! {
             <SummaryItem label=self.label value=self.value tone=self.tone
-                note=self.note note_tone=self.note_tone note_visibility=self.note_visibility
-                mobile_empty=mobile_empty desktop_only=desktop_only />
+                note=self.note note_tone=self.note_tone note_visibility=self.note_visibility />
         }
     }
 }
 
-#[component]
-pub(crate) fn MobileSummaryDetails(items: Vec<MetricRow>) -> impl IntoView {
-    view! {
-        <dl class="summary-band summary-band-rows lg:hidden">
-            {items.into_iter().map(|row| row.item(false, false)).collect_view()}
-        </dl>
-    }
-}
-
-/// 補助1行(ホーム・資産管理の評価損益と率。取引明細はなし)。
+/// 補助1行(評価損益と率)。
 /// 空のラベルは行なし扱いにする。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AuxLine {
@@ -225,16 +210,6 @@ pub fn date_note_text(note: &DateNote) -> String {
     }
 }
 
-pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
-    if !primary_sub.is_empty() && !date_note.is_empty() {
-        format!("{}{}{}", primary_sub, labels::TAG_SEPARATOR, date_note)
-    } else if !primary_sub.is_empty() {
-        primary_sub.to_string()
-    } else {
-        date_note.to_string()
-    }
-}
-
 /// 集計帯の共通形。主役1つ・補助1行・従項目。
 /// PCは縦線区切りの横並び、スマホはラベル左・数字右端の行を全項目常時表示する。
 #[component]
@@ -249,37 +224,23 @@ pub fn SummaryBand(
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
     #[prop(optional)] primary_tone: SummaryTone,
-    /// 主ラベルの下に小さく出す期間(取引明細の帯用。空なら出さない)
-    #[prop(optional, into)]
-    primary_sub: String,
-    /// PCで主値の右に小さく出す補足(率など)。空なら出さない
-    #[prop(optional, into)]
-    primary_note: String,
-    #[prop(optional)] primary_note_tone: SummaryTone,
-    /// 補助1行(ホーム・資産管理の評価損益と率。取引明細は空のまま)
+    /// 補助1行(評価損益と率)
     #[prop(optional, into)]
     aux: AuxLine,
     #[prop(optional)] items: Vec<MetricRow>,
-    /// スマホでは検索欄の下に移る保有情報
-    #[prop(optional)]
-    desktop_details: Vec<MetricRow>,
     /// 基準日と更新待ちの注記
     #[prop(optional, into)]
     date_note: DateNote,
     /// 選択や絞り込みを行う前の金額の最大桁数
     #[prop(optional)]
     max_digits: usize,
-    #[prop(optional)] mobile_empty: bool,
     #[prop(optional)] testid_band: Option<&'static str>,
 ) -> impl IntoView {
     let has_aux = aux_visible(&aux);
-    let has_period = !primary_sub.is_empty() || mobile_empty;
-    let pending_note = date_note_text(&date_note);
-    let label_note = primary_label_note(&primary_sub, &pending_note);
+    let label_note = date_note_text(&date_note);
     view! {
         <div class="summary-band-grid" data-testid=testid_band>
-            <dl class="summary-band-items summary-band-rows" class:summary-period=has_period
-                class:summary-long-amount=(max_digits >= 7)
+            <dl class="summary-band-items summary-band-rows"
                 style:--digits=max_digits.clamp(7, 12).to_string()>
                 {children.map(|items| items())}
                 <SummaryItem
@@ -287,12 +248,7 @@ pub fn SummaryBand(
                     value=primary_value
                     size=SummarySize::Primary
                     label_note=label_note
-                    note=primary_note
-                    note_tone=primary_note_tone
-                    note_visibility=NoteVisibility::Desktop
-                    note_class="pnl-rate"
                     tone=primary_tone
-                    mobile_empty=mobile_empty
                 />
                 {has_aux.then(|| view! {
                     <SummaryItem
@@ -304,8 +260,7 @@ pub fn SummaryBand(
                         tone=aux.tone
                     />
                 })}
-                {items.into_iter().map(|row| row.item(mobile_empty, false)).collect_view()}
-                {desktop_details.into_iter().map(|row| row.item(false, true)).collect_view()}
+                {items.into_iter().map(MetricRow::item).collect_view()}
             </dl>
         </div>
     }

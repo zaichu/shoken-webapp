@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession, mockEmptyFundBalances } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -60,12 +61,12 @@ async function setupAssetBalanceMocks(page: Page) {
   );
 }
 
-test('絞り込み中はKPIが絞り込んだ行の集計になる', async ({ page }) => {
+test('絞り込み中は合計が絞り込んだ行の集計になる', async ({ page }) => {
   await setupAssetBalanceMocks(page);
 
   await page.goto('/assetbalance?tab=stock');
 
-  const kpi = page.getByTestId('portfolio-kpi-grid');
+  const kpi = listTotal(page);
 
   // 取得済みの行から評価額合計・含み損益を計算する(API summary は使わない)
   await expect(kpi).toContainText('¥420,000');
@@ -80,6 +81,7 @@ test('絞り込み中はKPIが絞り込んだ行の集計になる', async ({ pa
   await expect(kpi).toContainText('¥160,000');
   await expect(kpi).toContainText('+¥10,000');
   await expect(kpi).not.toContainText('¥420,000');
+  await expect(kpi).toContainText('1件の合計');
 
   await page.getByTestId('asset-search-clear').click();
 
@@ -142,22 +144,20 @@ test('「すべて」タブの帯は株と投信の絞り込んだ行の集計�
 
   await page.goto('/assetbalance');
 
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   const search = page.getByTestId('asset-search-input-pc');
   await expect(band).toContainText('¥530,000');
   await expect(band).toContainText('+¥30,000');
-  await expect(band).toContainText('¥650,000');
   await expect(band).toContainText('一部更新待ち');
 
   await search.fill('自動車');
   await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 4件');
   await expect(band).toContainText('¥370,000');
   await expect(band).toContainText('+¥20,000');
-  await expect(band).toContainText('¥350,000');
   await expect(band).not.toContainText('一部更新待ち');
 
   await search.fill('価格待ち');
-  await expect(band).toContainText('¥150,000');
+  await expect(band).toContainText('1件の合計');
   await expect(band).not.toContainText('¥370,000');
   await expect(band).toContainText('一部更新待ち');
 
@@ -193,7 +193,7 @@ test('評価額のそばに取り込み日も時点も出さない', async ({
   await page.goto('/assetbalance?tab=stock');
   await page.getByTestId('asset-kind-tab-stock').click();
 
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(band).not.toContainText('（');
@@ -231,7 +231,7 @@ test('取込の状態によらず帯に取込の行を出さない', async ({ pa
   await page.goto('/assetbalance?tab=stock');
   await page.getByTestId('asset-kind-tab-stock').click();
 
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');

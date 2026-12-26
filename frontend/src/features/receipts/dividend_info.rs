@@ -9,15 +9,13 @@ use crate::features::receipts::model::DividendTotals;
 use crate::session::{Generation, SessionStore};
 use crate::support::list_search;
 use crate::support::list_search::group_key;
-use crate::ui::labels;
-use crate::ui::summary::SummaryBand;
-pub(super) use band::FilteredBand;
+use crate::ui::summary::MetricRow;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::normalize;
 
 #[cfg(test)]
-pub(crate) use band::{dividend_rate, filtered_band_values, per_share_display};
+pub(crate) use band::{dividend_rate, holding_details, per_share_display};
 
 pub(crate) fn search_security_code(rows: &[ReceiptRow], query: &str) -> String {
     let code =
@@ -54,11 +52,11 @@ impl DividendInfoStore {
         }
     }
 
-    pub(super) fn summary(self, totals: &DividendTotals, accounts: &[String]) -> FilteredBand {
+    pub(super) fn details(self, totals: &DividendTotals, accounts: &[String]) -> Vec<MetricRow> {
         let holding = self
             .balances
             .with(|rows| holding_for_accounts(rows, accounts));
-        band::filtered_band_values(
+        band::holding_details(
             totals,
             holding.as_ref(),
             self.per_share.get(),
@@ -194,34 +192,6 @@ fn holding_for_accounts(rows: &[AssetBalance], accounts: &[String]) -> Option<Ho
         return None;
     }
     asset_balance::group_holdings_by_code(&views).pop()
-}
-
-#[component]
-pub(super) fn DividendSummarySection(
-    max_digits: usize,
-    band: FilteredBand,
-    period: String,
-) -> impl IntoView {
-    view! {
-        <section
-            data-testid="receipt-summary-strip"
-            role="region"
-            aria-label=labels::SUMMARY
-            class="summary-band"
-        >
-            <SummaryBand max_digits=max_digits
-                primary_label=band.primary_label
-                primary_value=band.primary_value
-                primary_tone=band.primary_tone
-                primary_sub=period
-                primary_note=band.primary_note
-                primary_note_tone=band.primary_note_tone
-                items=band.items
-                desktop_details=band.holdings
-                testid_band="kpi-grid"
-            />
-        </section>
-    }
 }
 
 #[cfg(test)]

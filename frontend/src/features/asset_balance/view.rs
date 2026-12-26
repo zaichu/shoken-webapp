@@ -17,6 +17,7 @@ mod sort_header;
 mod stock_tab;
 mod summary;
 mod tab_frame;
+mod total;
 
 #[cfg(test)]
 #[path = "view/tests/suite.rs"]

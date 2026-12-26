@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession, mockEmptyFundBalances } from '../support/test';
+import { listTotal } from '../support/layout';
 
 /** 検索欄と並べ替えを同高にする。16px は iOS の入力時拡大防止、44px は押せる高さ */
 
@@ -119,7 +120,7 @@ test.beforeEach(async ({ page }) => {
 test('資産管理: 390px で検索欄と並べ替えの高さの差が 1px 以内', async ({ page }) => {
   await mockAsset(page);
   await page.goto('/assetbalance');
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+  await expect(listTotal(page)).toBeVisible();
   await expectSearchSortAligned(page, '資産管理', 'asset-search-sheet-entry', 'asset-search-input-inline');
 });
 

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession, mockEmptyFundBalances } from '../support/test';
-import { expectAmountFits } from '../support/layout';
+import { expectAmountFits, listTotal } from '../support/layout';
 import { csvRow } from '../support/csv-page';
 
 const SYN_AUTO = {
@@ -65,7 +65,7 @@ async function setupAssetBalanceMocks(page: Page) {
 
 async function gotoAssetBalance(page: Page) {
   await page.goto('/assetbalance?tab=stock');
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+  await expect(listTotal(page)).toBeVisible();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -120,12 +120,11 @@ for (const standard of [16, 32]) {
       }]))),
     );
     await page.goto('/assetbalance?tab=fund');
-    const summary = page.locator('.summary-band-rows');
+    const summary = listTotal(page);
     const holding = page.getByTestId('asset-fund-list');
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await expectAmountFits(summary.getByText('−¥1,000,000,000', { exact: true }));
-      await expectAmountFits(summary.getByText('−33.3%', { exact: true }));
       await expectAmountFits(holding.getByText('−¥1,000,000,000', { exact: true }));
       await expectAmountFits(holding.getByText('−33.3%', { exact: true }).filter({ visible: true }));
     }
@@ -181,8 +180,8 @@ test('390px では検索入力とCSV管理へのリンクにそのまま届く',
   await expect(sheet).toBeHidden();
   await expect(entry).toBeFocused();
 
-  // main 内は集計情報 → 保有内訳
-  const summary = page.getByTestId('asset-portfolio-summary');
+  // main 内は合計 → 保有内訳
+  const summary = listTotal(page);
   const firstRow = page.getByTestId('asset-compact-row').first();
   const summaryBox = await summary.boundingBox();
   const rowBox = await firstRow.boundingBox();
@@ -191,7 +190,6 @@ test('390px では検索入力とCSV管理へのリンクにそのまま届く',
   expect(summaryBox!.y).toBeLessThan(rowBox!.y);
 
   await expect(summary).toBeVisible();
-  await expect(page.getByTestId('portfolio-kpi-grid')).toBeVisible();
   await expect(firstRow).toBeVisible();
   // モバイルはコンパクト行、PC 表は出さない
   await expect(page.getByTestId('asset-holdings-table')).toBeHidden();
@@ -338,15 +336,13 @@ test('1023px ではモバイル表示、1024px でPC表示に切り替わる', a
   await page.setViewportSize({ width: 1023, height: 844 });
   await gotoAssetBalance(page);
 
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-  await expect(page.getByTestId('portfolio-kpi-grid')).toBeVisible();
+  await expect(listTotal(page)).toBeVisible();
   await expect(page.getByTestId('asset-compact-row').first()).toBeVisible();
   await expect(page.getByTestId('asset-holdings-table')).toBeHidden();
 
   await page.setViewportSize({ width: 1024, height: 844 });
 
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-  await expect(page.getByTestId('portfolio-kpi-grid')).toBeVisible();
+  await expect(listTotal(page)).toBeVisible();
   await expect(page.getByTestId('asset-compact-row').first()).toBeHidden();
   await expect(page.getByTestId('asset-holdings-table')).toBeVisible();
 });

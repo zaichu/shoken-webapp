@@ -1,9 +1,8 @@
 use super::amounts::{
-    amount_display, band_value, round_for_summary_display, row_amount_display, subtotal_display,
+    amount_display, round_for_summary_display, row_amount_display, subtotal_display,
 };
 use super::cards::*;
 use super::main_content::{self, is_filtered_empty, show_dividend_section};
-use super::summary::*;
 use super::tabs::*;
 use crate::api::dto::{DividendSummary, DomesticStockSummary, MutualfundSummary};
 use crate::features::receipts::filter;
@@ -170,23 +169,6 @@ fn receipt_sheet_date_label_matches_tab() {
 }
 
 #[test]
-fn period_note_short_spans_filtered_rows() {
-    let filtered = filter::filter_receipts(ReceiptsTab::Dividend, &receipts::dividends(), "9910");
-    assert_eq!(filtered.len(), 2);
-    assert_eq!(
-        period_note_short(&filtered),
-        Some("2024/06 〜 2026/06".to_string())
-    );
-    let single =
-        filter::filter_receipts(ReceiptsTab::Dividend, &receipts::dividends(), "9904 2026");
-    assert_eq!(single.len(), 1);
-    assert_eq!(
-        period_note_short(&single),
-        Some("2026/06 〜 2026/06".to_string())
-    );
-}
-
-#[test]
 fn header_skips_row_addition_when_api_totals_are_available() {
     let mut rows = receipts::dividends();
     if let ReceiptItem::Dividend(row) = &mut rows[0] {
@@ -266,20 +248,6 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
             dec!(9999)
         );
     }
-}
-
-// 帯に出す小さな期間は絞り込み後の明細の最初と最後の年月を出す。行が無いときは出さない
-#[test]
-fn period_note_short_spans_first_to_last_year_month() {
-    assert_eq!(period_note_short(&[]), None);
-    assert_eq!(
-        period_note_short(&receipts::dividends()),
-        Some("2024/06 〜 2026/06".to_string())
-    );
-    assert_eq!(
-        period_note_short(&receipts::domestic()),
-        Some("2024/03 〜 2024/03".to_string())
-    );
 }
 
 #[test]
@@ -1140,94 +1108,11 @@ fn summary_band_keeps_primary_last_and_breakdown_order() {
 }
 
 #[test]
-fn summary_breakdown_labels_show_tax_basis() {
-    assert_eq!(
-        breakdown_label(labels::DIVIDEND_AMOUNT),
-        labels::DIVIDEND_BEFORE_TAX
-    );
-    assert_eq!(
-        breakdown_label(labels::REALIZED_PROFIT_LOSS),
-        labels::REALIZED_BEFORE_TAX
-    );
-    assert_eq!(breakdown_label(labels::TAX), labels::TAX);
-    assert_eq!(breakdown_label(labels::AFTER_TAX), labels::AFTER_TAX);
-}
-
-#[test]
-fn summary_band_pc_and_mobile_share_tax_basis_labels() {
-    for tab in ReceiptsTab::ALL {
-        let [gross, tax, _] = tab.summary_labels();
-        let pc = [gross, tax].map(breakdown_label);
-        match tab {
-            ReceiptsTab::Dividend => assert_eq!(pc, [labels::DIVIDEND_BEFORE_TAX, labels::TAX]),
-            ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => {
-                assert_eq!(pc, [labels::REALIZED_BEFORE_TAX, labels::TAX]);
-            }
-        }
-    }
-}
-
-#[test]
 fn primary_value_tone_follows_value_for_dividend_too() {
     use crate::ui::summary::SummaryTone;
     assert_eq!(summary::band_tone(dec!(-1200)), SummaryTone::Loss);
     assert_eq!(summary::band_tone(dec!(1200)), SummaryTone::Gain);
     assert_eq!(summary::band_tone(Decimal::ZERO), SummaryTone::Neutral);
-}
-
-#[test]
-fn band_breakdown_signs_match_detail_dialog() {
-    use crate::ui::summary::SummaryTone;
-    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(2000));
-    assert_eq!(text, "+¥2,000");
-    assert_eq!(tone, SummaryTone::Gain);
-    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
-    assert_eq!(text, "-¥500");
-    assert_eq!(tone, SummaryTone::Loss);
-    let (text, tone) = band_value(labels::TAX, dec!(406));
-    assert_eq!(text, "-¥406");
-    assert_eq!(tone, SummaryTone::Loss);
-    let (text, tone) = band_value(labels::TAX, dec!(-100));
-    assert_eq!(text, format!("+¥100 {}", labels::TAX_REFUND));
-    assert_eq!(tone, SummaryTone::Neutral);
-    let (text, tone) = band_value(labels::TAX, Decimal::ZERO);
-    assert_eq!(text, "¥0");
-    assert_eq!(tone, SummaryTone::Neutral);
-}
-
-#[test]
-fn band_breakdown_treats_dust_as_neutral() {
-    use crate::ui::summary::SummaryTone;
-    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(0.4));
-    assert_eq!(text, "¥0.4");
-    assert_eq!(tone, SummaryTone::Neutral);
-    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-0.4));
-    assert_eq!(text, "¥0.4");
-    assert_eq!(tone, SummaryTone::Neutral);
-    let (text, tone) = band_value(labels::TAX, dec!(0.4));
-    assert_eq!(text, "¥0.4");
-    assert_eq!(tone, SummaryTone::Neutral);
-    let (text, tone) = band_value(labels::TAX, dec!(-0.4));
-    assert_eq!(text, format!("¥0.4 {}", labels::TAX_REFUND));
-    assert_eq!(tone, SummaryTone::Neutral);
-    assert_eq!(summary::band_tone(dec!(0.4)), SummaryTone::Neutral);
-    assert_eq!(summary::band_tone(dec!(-0.4)), SummaryTone::Neutral);
-}
-
-#[test]
-fn band_value_keeps_man_decimal_for_dust_loss() {
-    use crate::settings;
-    use crate::settings::AmountUnit;
-    use leptos::prelude::Set;
-    let unit = settings::amount_unit_signal();
-    unit.set(AmountUnit::Man);
-    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(-99));
-    assert_eq!(text, "-0.0万円");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
-    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(99));
-    assert_eq!(text, "+0万円");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
-    unit.set(AmountUnit::Yen);
 }
 
 #[test]
@@ -1476,9 +1361,6 @@ fn tax_refund_shows_refund_word_and_stays_neutral() {
     assert!(text.contains(labels::TAX_REFUND));
     assert_eq!(tone, SummaryTone::Neutral);
     assert_eq!(kind, AmountKind::Plain);
-    let (band_text, band_tone) = band_value(labels::TAX, dec!(-100));
-    assert!(band_text.contains(labels::TAX_REFUND));
-    assert_eq!(band_tone, crate::ui::summary::SummaryTone::Neutral);
     let (paid_text, paid_tone, paid_kind) = amount_display(labels::TAX, "¥100", dec!(100));
     assert!(!paid_text.contains(labels::TAX_REFUND));
     assert_eq!(paid_tone, SummaryTone::Loss);
@@ -1560,29 +1442,6 @@ fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
     assert_eq!(round_for_summary_display(dec!(500)), dec!(500));
     assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
     unit.set(prev);
-}
-
-#[test]
-fn band_value_rules_match_receipt_signs() {
-    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(1000));
-    assert_eq!(text, "+¥1,000");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
-
-    let (text, tone) = band_value(labels::REALIZED_PROFIT_LOSS, dec!(-500));
-    assert_eq!(text, "-¥500");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
-
-    let (text, tone) = band_value(labels::TAX, dec!(100));
-    assert_eq!(text, "-¥100");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Loss);
-
-    let (text, tone) = band_value(labels::TAX, dec!(0));
-    assert_eq!(text, "¥0");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Neutral);
-
-    let (text, tone) = band_value(labels::DIVIDEND_AMOUNT, dec!(500));
-    assert_eq!(text, "+¥500");
-    assert_eq!(tone, crate::ui::summary::SummaryTone::Gain);
 }
 
 #[test]

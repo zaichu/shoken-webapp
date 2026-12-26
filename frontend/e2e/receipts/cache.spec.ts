@@ -191,7 +191,7 @@ test('タブ切替で再フェッチが走らずキャッシュが使われる',
   await page.getByRole('tab', { name: /投資信託/ }).click();
   await expect(page.getByRole('cell', { name: '架空インデックス 全世界株式' })).toBeVisible();
 
-  await page.getByRole('tab', { name: /配当金/ }).click();
+  await page.getByRole('tab', { name: /配当・分配金/ }).click();
   await expect(page.getByRole('cell', { name: '架空自動車' })).toBeVisible();
 
   expect(logs.dividends.count).toBe(1);
@@ -240,7 +240,7 @@ for (const failedTab of ['dividends', 'domestic', 'funds'] as const) {
     });
 
     await page.goto('/receipts');
-    const failedTabName = { dividends: '配当金', domestic: '国内株式', funds: '投資信託' }[failedTab];
+    const failedTabName = { dividends: '配当・分配金', domestic: '国内株式', funds: '投資信託' }[failedTab];
     await page.getByRole('tab', { name: failedTabName }).click();
     await expect(page.getByRole('alert').first()).toContainText('認証が必要です');
     // 全タブ分の発行直後に遅れて届く重複も拾えるよう、合計が500ms不変になるまで待つ

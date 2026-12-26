@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
-import { expectFooterBelowContent } from '../support/layout';
+import { expectFooterBelowContent, listTotal } from '../support/layout';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -170,15 +170,15 @@ test('銘柄検索: 最下端でも本文がフッターに重ならない', asy
   await expectFooterBelowContent(page);
 });
 
-test('集計帯はページと一緒に流れ、張り付かない', async ({ page }) => {
+test('合計の行はページと一緒に流れ、張り付かない', async ({ page }) => {
   await mockBase(page);
   await mockReceipts(page);
   await page.goto('/receipts');
-  const band = page.getByTestId('receipt-summary-strip');
+  const band = listTotal(page);
   await expect(band).toBeVisible();
 
   const sticky = await band.evaluate((element) => getComputedStyle(element).position);
-  expect(sticky, '帯は sticky で張り付かない').not.toBe('sticky');
+  expect(sticky, '合計は sticky で張り付かない').not.toBe('sticky');
 
   // 本文に内側スクロールは作らず、ページ全体(main)で流す
   const inner = await page.evaluate(() => {
@@ -196,5 +196,5 @@ test('集計帯はページと一緒に流れ、張り付かない', async ({ pa
     document.querySelector<HTMLElement>('#main-content')!.scrollTop = 10000;
   });
   const topAfter = await band.evaluate((element) => element.getBoundingClientRect().top);
-  expect(topAfter, '帯はスクロールで流れる').toBeLessThan(topBefore);
+  expect(topAfter, '合計はスクロールで流れる').toBeLessThan(topBefore);
 });

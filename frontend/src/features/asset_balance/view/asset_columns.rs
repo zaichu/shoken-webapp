@@ -72,7 +72,7 @@ pub(crate) fn stock_table_head(
             <th scope="col" class="col-text">{labels::ACCOUNT}</th>
             <th scope="col" class="col-num">{labels::QUANTITY}</th>
             <th scope="col" class="col-num asset-tier-wider">{labels::AVERAGE_PRICE}</th>
-            <th scope="col" class="col-num">{labels::CURRENT_PRICE}</th>
+            <th scope="col" class="col-num">{labels::STOCK_PRICE}</th>
             <th scope="col" class="col-num">
                 {labels::DAY_CHANGE}
                 <br />

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession, mockEmptyFundBalances } from '../support/test';
 import { mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
+import { listTotal } from '../support/layout';
 
 const ROUTES = {
   assetBalances: /\/api\/v1\/asset-balances(?:\?.*)?$/,
@@ -180,9 +181,8 @@ test('資産管理データが2件あるときサマリーと検索入力が表�
 
   await gotoAssetBalancePage(page);
 
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-  // スマホ用の帯にも同じ文言があるため、PC 帯の用語(dt)に絞る
-  await expect(page.getByTestId('asset-portfolio-summary').locator('dt', { hasText: '評価額' })).toBeVisible();
+  await expect(listTotal(page)).toBeVisible();
+  await expect(listTotal(page)).toContainText('2件の合計');
   // 全件削除は一覧には置かず CSV 管理ページへ誘導する
   await expect(page.getByRole('link', { name: 'CSV管理' })).toBeVisible();
   await expect(page.getByTestId('asset-search-input-pc')).toBeVisible();

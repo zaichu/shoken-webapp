@@ -124,7 +124,7 @@ test('取引明細の初期タブ設定が /receipts の最初のタブに反映
     'aria-selected',
     'true',
   );
-  await expect(page.getByRole('tab', { name: /配当金/ })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: /配当・分配金/ })).toHaveAttribute(
     'aria-selected',
     'false',
   );

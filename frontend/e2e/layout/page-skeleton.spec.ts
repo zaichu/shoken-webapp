@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const STOCKS = [
   {
@@ -164,7 +165,6 @@ async function measureSkeleton(page: Page, selectors: string[]): Promise<Skeleto
 
 const ASSET_SELECTORS = [
   '.page-skeleton-tabs',
-  '[data-testid="asset-portfolio-summary"]',
   '.search-field',
   '.add-condition-row',
   '.asset-table',
@@ -172,7 +172,6 @@ const ASSET_SELECTORS = [
 
 const RECEIPT_SELECTORS = [
   '.page-skeleton-tabs',
-  '[data-testid="receipt-summary-strip"]',
   '.search-field',
   '.add-condition-row',
   '.receipts-table',
@@ -186,11 +185,11 @@ test.describe('資産管理と取引明細のページの骨格', () => {
 
     await page.goto('/assetbalance');
     await page.getByTestId('asset-kind-tab-stock').click();
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const asset = await measureSkeleton(page, ASSET_SELECTORS);
 
     await page.goto('/receipts');
-    await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const receipt = await measureSkeleton(page, RECEIPT_SELECTORS);
 
     // 段の順番は上下に並ぶ(上の段が下の段より上にある)
@@ -257,8 +256,8 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     await setupMocks(page);
 
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-    // 資産管理の件数は条件の行の右だけに出す(帯の下には出さない)
+    await expect(listTotal(page)).toBeVisible();
+    // 資産管理の件数は条件の行の右だけに出す
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
     await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 2件');
 
@@ -271,8 +270,8 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 2件');
 
     await page.goto('/receipts');
-    await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-    // 取引明細の件数は条件の行の右だけに出す(帯の下には出さない)
+    await expect(listTotal(page)).toBeVisible();
+    // 取引明細の件数は条件の行の右だけに出す
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
     await expect(page.getByTestId('receipts-search-count')).toContainText(
       '30件 / 30件',
@@ -302,14 +301,14 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     await setupMocks(page);
 
     await page.goto('/assetbalance');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const assetInput = page.getByTestId('asset-search-input-pc');
     await assetInput.click();
     await page.keyboard.type('精密');
     await expect(assetInput).toHaveValue('精密');
 
     await page.goto('/receipts');
-    await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const receiptInput = page
       .getByRole('search', { name: '取引明細の検索' })
       .getByPlaceholder('銘柄名・コード');

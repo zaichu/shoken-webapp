@@ -1,5 +1,6 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const STOCKS = Array.from({ length: 30 }, (_, i) => ({
   id: `asset-balance-${i}`,
@@ -233,9 +234,7 @@ function expectBandAligned(items: BandItem[]) {
   }
 }
 
-const ASSET_BAND = '[data-testid="asset-portfolio-summary"]';
 const HOME_BAND = '[data-testid="home-overview"]';
-const RECEIPTS_BAND = '[data-testid="receipt-summary-strip"]';
 
 async function selectReceiptTab(page: Page, name: string) {
   const tab = page.getByRole('tab', { name });
@@ -339,16 +338,6 @@ for (const width of [1280, 1440, 1920]) {
   test.describe(`集計の縦線と並び 幅 ${width}`, () => {
     test.use({ viewport: { width, height: 800 } });
 
-    test('資産管理の3タブ', async ({ page, context }) => {
-      await mockApi(context);
-      await page.goto('/assetbalance');
-      for (const tab of ['国内株式', '投資信託', 'すべて']) {
-        await page.getByRole('tab', { name: tab }).click();
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-        expectDividersAligned(await dividerItems(page, ASSET_BAND));
-      }
-    });
-
     test('ホーム', async ({ page, context }) => {
       await mockApi(context);
       await page.goto('/');
@@ -356,15 +345,6 @@ for (const width of [1280, 1440, 1920]) {
       expectDividersAligned(await dividerItems(page, HOME_BAND));
     });
 
-    test('取引明細の3タブ', async ({ page, context }) => {
-      await mockApi(context);
-      await page.goto('/receipts');
-      for (const tab of ['配当金', '国内株式', '投資信託']) {
-        await selectReceiptTab(page, tab);
-        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-        expectDividersAligned(await dividerItems(page, RECEIPTS_BAND));
-      }
-    });
   });
 }
 
@@ -515,20 +495,6 @@ for (const width of [1280, 390]) {
   test.describe(`幅 ${width}`, () => {
     test.use({ viewport: { width, height: width === 390 ? 844 : 800 } });
 
-    test('資産管理の3タブの帯はラベル行と数字の基準線がそろう', async ({
-      page,
-      context,
-    }) => {
-      await mockApi(context);
-      await page.goto('/assetbalance');
-      for (const tab of ['国内株式', '投資信託', 'すべて']) {
-        await page.getByRole('tab', { name: tab }).click();
-        const band = page.getByTestId('asset-portfolio-summary');
-        await expect(band).toBeVisible();
-        expectBandAligned(await bandItems(page, ASSET_BAND));
-      }
-    });
-
     test('ホームの帯はラベル行と数字の基準線がそろう', async ({
       page,
       context,
@@ -537,19 +503,6 @@ for (const width of [1280, 390]) {
       await page.goto('/');
       await expect(page.getByTestId('home-overview')).toBeVisible();
       expectBandAligned(await bandItems(page, HOME_BAND));
-    });
-
-    test('取引明細の3タブの帯はラベル行と数字の基準線がそろう', async ({
-      page,
-      context,
-    }) => {
-      await mockApi(context);
-      await page.goto('/receipts');
-      for (const tab of ['配当金', '国内株式', '投資信託']) {
-        await selectReceiptTab(page, tab);
-        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-        expectBandAligned(await bandItems(page, RECEIPTS_BAND));
-      }
     });
 
     test('スマホの集計帯で隣の表示値と重ならない', async ({
@@ -565,18 +518,6 @@ for (const width of [1280, 390]) {
       await expect(homeBand).toBeVisible();
       await expect(homeBand).toHaveAttribute('aria-busy', 'false');
       expectValuesNotOverlapped(await bandValueBoxes(page, HOME_BAND));
-      await page.goto('/assetbalance');
-      for (const tab of ['国内株式', '投資信託', 'すべて']) {
-        await page.getByRole('tab', { name: tab }).click();
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-        expectValuesNotOverlapped(await bandValueBoxes(page, ASSET_BAND));
-      }
-      await page.goto('/receipts');
-      for (const tab of ['配当金', '国内株式', '投資信託']) {
-        await selectReceiptTab(page, tab);
-        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-        expectValuesNotOverlapped(await bandValueBoxes(page, RECEIPTS_BAND));
-      }
     });
 
     test('スマホの集計帯の値は途中で改行しない', async ({
@@ -602,38 +543,6 @@ for (const width of [1280, 390]) {
           expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
         }
       }
-      await page.goto('/assetbalance');
-      for (const tab of ['国内株式', '投資信託', 'すべて']) {
-        await page.getByRole('tab', { name: tab }).click();
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-        {
-          const rows = await bandValueLineCounts(page, ASSET_BAND);
-          expect(rows.length).toBeGreaterThan(0);
-          for (const row of rows) {
-            expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
-            expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
-            expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
-            expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
-            expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
-          }
-        }
-      }
-      await page.goto('/receipts');
-      for (const tab of ['配当金', '国内株式', '投資信託']) {
-        await selectReceiptTab(page, tab);
-        await expect(page.getByTestId('receipt-summary-strip')).toBeVisible();
-        {
-          const rows = await bandValueLineCounts(page, RECEIPTS_BAND);
-          expect(rows.length).toBeGreaterThan(0);
-          for (const row of rows) {
-            expect(row.lines, `「${row.label}」の値は1行`).toBe(1);
-            expect(row.fits, `「${row.label}」の値は帯に収まる`).toBe(true);
-            expect(row.clear, `「${row.label}」のラベルと値は重ならない`).toBe(true);
-            expect(row.numeralsInside, `「${row.label}」の数字は値の枠に収まる`).toBe(true);
-            expect(row.textInside, `「${row.label}」の文字は値の枠に収まる`).toBe(true);
-          }
-        }
-      }
     });
 
     test('スマホの帯は全行が最初から見え、数字が右端にそろい、はみ出さない', async ({
@@ -650,11 +559,6 @@ for (const width of [1280, 390]) {
           band: HOME_BAND,
           labels: ['評価額', '評価損益', '前日比(合計)', '年間予想配当(税引前)', '取得総額'],
         },
-        {
-          url: '/assetbalance?tab=stock',
-          band: ASSET_BAND,
-          labels: ['評価額', '評価損益', '前日比(合計)', '年間予想配当(税引前)', '取得額利回り', '取得総額'],
-        },
       ];
       for (const { url, band, labels } of cases) {
         await page.goto(url);
@@ -669,20 +573,56 @@ for (const width of [1280, 390]) {
         }
         await expectRowsRightAligned(root);
       }
-      await page.goto('/receipts');
-      for (const [tab, expected] of [
-        ['配当金', ['配当金(税引前)', '税額']],
-        ['国内株式', ['実現損益(税引前)', '税額']],
-        ['投資信託', ['実現損益(税引前)', '税額']],
-      ] as Array<[string, string[]]>) {
-        await selectReceiptTab(page, tab);
-        const root = page.locator(RECEIPTS_BAND);
-        await expect(root).toBeVisible();
-        await expect(root.locator('dt')).toHaveCount(3);
-        const texts = await root.getByRole('term').allTextContents();
-        expect(texts.map((text) => text.trim()).slice(-2)).toEqual(expected);
-        await expectRowsRightAligned(root);
-      }
     });
+  });
+}
+
+// 合計の行は大きな字で出すため、列や枠からはみ出さず見えている行と同じ右端にそろうことを確かめる
+async function expectTotalFits(page: Page) {
+  const total = listTotal(page);
+  await expect(total).toHaveCount(1);
+  await expect(total).toContainText('30件の合計');
+  const outside = await total.evaluate((element) => {
+    const cells = [...element.querySelectorAll('td, dd, .list-total-value')].filter(
+      (cell) => cell.getBoundingClientRect().width > 0,
+    );
+    const frame = element.getBoundingClientRect();
+    return cells
+      .filter((cell) => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const text = range.getBoundingClientRect();
+        const box = cell.getBoundingClientRect();
+        return (
+          text.width > 0 &&
+          (text.left < box.left - 1 ||
+            text.right > box.right + 1 ||
+            box.left < frame.left - 1 ||
+            box.right > frame.right + 1)
+        );
+      })
+      .map((cell) => cell.textContent);
+  });
+  expect(outside, '列や枠からはみ出した合計').toEqual([]);
+}
+
+for (const width of [360, 390, 1024, 1280, 1440, 1920]) {
+  test(`合計の行は枠と列に収まる（${width}px）`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mockApi(context);
+    await page.goto('/assetbalance');
+    for (const tab of ['国内株式', '投資信託']) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expectTotalFits(page);
+    }
+    await page.goto('/receipts');
+    for (const tab of ['配当・分配金', '国内株式', '投資信託']) {
+      await selectReceiptTab(page, tab);
+      await expectTotalFits(page);
+    }
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 }

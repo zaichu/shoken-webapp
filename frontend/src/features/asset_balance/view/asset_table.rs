@@ -1,6 +1,7 @@
 use super::asset_columns;
 use super::day_change::day_change_cell;
 use super::detail_row::{self, DetailRow};
+use super::total::AssetTotal;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow, HoldingView};
@@ -17,8 +18,9 @@ use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
-pub fn AssetHoldingsTable(
+pub(super) fn AssetHoldingsTable(
     rows: Vec<HoldingRow>,
+    total: Memo<Option<AssetTotal>>,
     selected: RwSignal<Option<HoldingView>>,
     /// 見出しに出している代表の基準日("YYYY-MM-DD")。違う行だけ日付を出す
     #[expect(
@@ -45,6 +47,7 @@ pub fn AssetHoldingsTable(
                     {asset_columns::stock_table_head(sort_key, sort_order)}
                 </thead>
                 <tbody>
+                    {move || total.with(|total| total.as_ref().map(AssetTotal::stock_row))}
                     {rows
                         .into_iter()
                         .zip(date_outliers)

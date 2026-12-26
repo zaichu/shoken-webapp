@@ -4,14 +4,11 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi, ValuationTotals};
+use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi};
 use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary;
-use crate::ui::summary::{AuxLine, DateNote, MetricRow, SummaryBand};
-use leptos::prelude::*;
 use rust_decimal::Decimal;
 
 /// 見出しの基準日と表の日付出し分けで共通に使う、価格あり行の基準日一覧
@@ -48,11 +45,33 @@ pub(crate) fn stock_pending_from_parts(
     )
 }
 
-/// 集計帯の補助項目(右側に並べる札)
+/// 合計に出す年間予想配当と取得額利回り
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SummaryTag {
-    pub label: &'static str,
-    pub value: String,
+pub(crate) struct DividendForecast {
+    pub annual: String,
+    pub yield_text: String,
+}
+
+impl DividendForecast {
+    fn new(total: Option<f64>, yield_value: Option<f64>) -> Self {
+        Self {
+            annual: total.and_then(format::f64_to_decimal).map_or_else(
+                || labels::MISSING.to_string(),
+                crate::settings::format_amount,
+            ),
+            yield_text: yield_value.map_or_else(
+                || labels::MISSING.to_string(),
+                format::format_percentage_value,
+            ),
+        }
+    }
+
+    fn no_dividend() -> Self {
+        Self {
+            annual: labels::NO_DIVIDEND.to_string(),
+            yield_text: labels::NO_DIVIDEND.to_string(),
+        }
+    }
 }
 
 pub(crate) fn stock_kpi(views: &[HoldingView], dividends: &DividendMaps) -> PortfolioKpi {
@@ -67,16 +86,12 @@ pub(crate) fn stock_kpi(views: &[HoldingView], dividends: &DividendMaps) -> Port
     model::calculate_portfolio_kpi(&kpi_holdings, &dividends.per_share)
 }
 
-/// 国内株式タブの補助の札(年間予想配当・利回り)
-pub(crate) fn stock_summary_tags(
-    views: &[HoldingView],
-    dividends: &DividendMaps,
-) -> Vec<SummaryTag> {
+pub(crate) fn stock_forecast(views: &[HoldingView], dividends: &DividendMaps) -> DividendForecast {
     let kpi = stock_kpi(views, dividends);
     if kpi.total_annual_dividends.is_none() && is_stock_views_no_dividend_only(views, dividends) {
-        no_dividend_tags()
+        DividendForecast::no_dividend()
     } else {
-        forecast_tags(kpi.total_annual_dividends, kpi.dividend_yield)
+        DividendForecast::new(kpi.total_annual_dividends, kpi.dividend_yield)
     }
 }
 
@@ -85,38 +100,6 @@ pub(crate) fn forecast_yield(total: Option<f64>, purchase: Decimal) -> Option<f6
     total
         .filter(|_| purchase > 0.0)
         .map(|amount| amount / purchase * 100.0)
-}
-
-pub(crate) fn forecast_tags(total: Option<f64>, yield_value: Option<f64>) -> Vec<SummaryTag> {
-    vec![
-        SummaryTag {
-            label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: total.and_then(format::f64_to_decimal).map_or_else(
-                || labels::MISSING.to_string(),
-                crate::settings::format_amount,
-            ),
-        },
-        SummaryTag {
-            label: labels::ACQUISITION_YIELD,
-            value: yield_value.map_or_else(
-                || labels::MISSING.to_string(),
-                format::format_percentage_value,
-            ),
-        },
-    ]
-}
-
-pub(crate) fn no_dividend_tags() -> Vec<SummaryTag> {
-    vec![
-        SummaryTag {
-            label: labels::ANNUAL_EXPECTED_DIVIDEND,
-            value: labels::NO_DIVIDEND.to_string(),
-        },
-        SummaryTag {
-            label: labels::ACQUISITION_YIELD,
-            value: labels::NO_DIVIDEND.to_string(),
-        },
-    ]
 }
 
 pub(crate) fn is_stock_views_no_dividend_only(
@@ -136,103 +119,21 @@ pub(crate) fn is_stock_views_no_dividend_only(
     })
 }
 
-pub(crate) fn fund_summary_tags(distributions: Decimal, purchase: Decimal) -> Vec<SummaryTag> {
-    let total = crate::features::dividend_per_share::combine_annual_forecast(None, distributions);
-    let mut tags = forecast_tags(total, forecast_yield(total, purchase));
-    tags.push(purchase_summary_tag(purchase));
-    tags
+pub(crate) fn fund_forecast(distributions: Decimal, purchase: Decimal) -> DividendForecast {
+    self::all_forecast(None, distributions, purchase, false)
 }
 
-pub(crate) fn all_summary_tags(
+pub(crate) fn all_forecast(
     stock_total: Option<f64>,
     distributions: Decimal,
     purchase: Decimal,
     is_no_dividend: bool,
-) -> Vec<SummaryTag> {
+) -> DividendForecast {
     let total =
         crate::features::dividend_per_share::combine_annual_forecast(stock_total, distributions);
-    let mut tags = if total.is_none() && is_no_dividend {
-        no_dividend_tags()
+    if total.is_none() && is_no_dividend {
+        DividendForecast::no_dividend()
     } else {
-        forecast_tags(total, forecast_yield(total, purchase))
-    };
-    tags.push(purchase_summary_tag(purchase));
-    tags
-}
-
-/// 投資信託・すべてのタブの補助の札(取得総額)
-pub(crate) fn purchase_summary_tag(purchase: Decimal) -> SummaryTag {
-    SummaryTag {
-        label: labels::TOTAL_ACQUISITION,
-        value: balance_format::format_valuation_amount(Some(purchase)),
-    }
-}
-
-/// 資産管理の集計帯。国内株式・投資信託・すべての3タブで同じ部品を使う
-#[component]
-pub(crate) fn AssetSummaryBand(
-    #[prop(optional)] max_digits: usize,
-    totals: ValuationTotals,
-    tags: Vec<SummaryTag>,
-    /// 更新待ちの行があるときの小さな表示
-    #[prop(optional)]
-    show_pending: bool,
-) -> impl IntoView {
-    let market_text = balance_format::format_valuation_amount(totals.market);
-    let profit_text = balance_format::format_signed_valuation_amount(totals.profit);
-    let profit_rate = totals.profit_rate();
-    let rate_text = profit_rate
-        .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
-    // 前日比は表・カードと同じく表示単位を適用せず必ず円マーク付きで出す
-    let daily_text = balance_format::format_signed_row_valuation_amount(totals.daily_change);
-    let daily_rate_value = summary::daily_rate(totals.market, totals.daily_change);
-    let daily_rate_text = daily_rate_value
-        .map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1));
-    let profit_tone = balance_format::valuation_tone(totals.profit);
-    let daily_tone = balance_format::valuation_tone(totals.daily_change);
-    let mut items = vec![MetricRow {
-        tone: daily_tone,
-        note: daily_rate_text,
-        note_tone: balance_format::rate_tone(daily_rate_value),
-        ..MetricRow::new(labels::DAY_CHANGE_TOTAL, daily_text)
-    }];
-    items.extend(
-        tags.into_iter()
-            .map(|tag| MetricRow::new(tag.label, tag.value)),
-    );
-    if !items
-        .iter()
-        .any(|row| row.label == labels::TOTAL_ACQUISITION)
-    {
-        items.push(MetricRow::new(
-            labels::TOTAL_ACQUISITION,
-            balance_format::format_valuation_amount(Some(totals.purchase)),
-        ));
-    }
-    view! {
-        <section
-            id="assetbalance-summary"
-            class="summary-band"
-            role="region"
-            aria-label=labels::SUMMARY
-            data-testid="asset-portfolio-summary"
-        >
-            <SummaryBand max_digits=max_digits
-                primary_label=labels::MARKET_VALUE
-                primary_value=market_text
-                date_note=DateNote {
-                    show_pending
-                }
-                aux=AuxLine {
-                    label: labels::VALUATION_PROFIT_LOSS.to_string(),
-                    value: profit_text,
-                    rate: rate_text,
-                    rate_tone: balance_format::rate_tone(profit_rate),
-                    tone: profit_tone,
-                }
-                items=items
-                testid_band="portfolio-kpi-grid"
-            />
-        </section>
+        DividendForecast::new(total, forecast_yield(total, purchase))
     }
 }

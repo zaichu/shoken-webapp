@@ -76,23 +76,3 @@ fn date_note_text_shows_pending_only() {
     );
     assert_eq!(super::date_note_text(&DateNote::default()), "");
 }
-
-#[test]
-fn primary_label_note_joins_period_and_date_note() {
-    assert_eq!(
-        super::primary_label_note("2026/01 〜 2026/12", "基準日 2026/01/01"),
-        format!(
-            "2026/01 〜 2026/12{}基準日 2026/01/01",
-            crate::ui::labels::TAG_SEPARATOR
-        )
-    );
-    assert_eq!(
-        super::primary_label_note("2026/01 〜 2026/12", ""),
-        "2026/01 〜 2026/12"
-    );
-    assert_eq!(
-        super::primary_label_note("", "基準日 2026/01/01"),
-        "基準日 2026/01/01"
-    );
-    assert_eq!(super::primary_label_note("", ""), "");
-}

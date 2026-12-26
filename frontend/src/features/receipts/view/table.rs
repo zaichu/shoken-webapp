@@ -12,7 +12,8 @@ use crate::ui::labels;
 use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
-use crate::ui::summary::SummaryTone;
+use crate::ui::summary::{MetricRow, SummaryTone};
+use crate::ui::total_row::{LabelSpans, ListTotal, TableTotalRow, TotalDetails};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -49,11 +50,59 @@ fn compact_tiers(
         .collect()
 }
 
+/// 一覧の先頭に出す合計。税引前・税額・税引後の順
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ReceiptTotal {
+    pub count: usize,
+    pub amounts: [Decimal; 3],
+}
+
+fn amount_cell((text, tone, kind): &AmountDisplay, class: &str) -> impl IntoView + use<> {
+    view! {
+        <td
+            class=format!("col-num whitespace-nowrap{class}")
+            title=text.clone()
+            data-negative=(*tone == SummaryTone::Loss).then_some("true")
+        >
+            <Amount kind=*kind text=text.clone() tone=*tone />
+        </td>
+    }
+}
+
+fn table_total(tab: ReceiptsTab, total: ReceiptTotal, spans: LabelSpans) -> impl IntoView {
+    const LONGEST_LARGE_AMOUNT: usize = 12;
+    let amounts = amounts::subtotal_display(tab, total.amounts);
+    let long_amounts = amounts
+        .iter()
+        .any(|(text, _, _)| text.chars().count() > LONGEST_LARGE_AMOUNT);
+    let cells = amounts
+        .each_ref()
+        .map(|amount| self::amount_cell(amount, ""))
+        .collect_view();
+    view! {
+        <TableTotalRow count=total.count spans=spans long_amounts=long_amounts>{cells}</TableTotalRow>
+    }
+}
+
+fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
+    let [gross, tax, net] = amounts::subtotal_display(tab, total.amounts);
+    let items = [(labels::BEFORE_TAX, gross), (labels::TAX, tax)]
+        .into_iter()
+        .map(|(label, (text, tone, _))| MetricRow {
+            tone,
+            ..MetricRow::new(label, text)
+        })
+        .collect();
+    view! { <ListTotal count=total.count value=net.0 tone=net.1 items=items /> }
+}
+
 #[component]
 pub fn ReceiptTable(
     tab: ReceiptsTab,
     rows: Vec<ReceiptRow>,
     all_rows: Vec<ReceiptRow>,
+    total: Memo<ReceiptTotal>,
+    details: Memo<Option<Vec<MetricRow>>>,
     query: String,
     sort_order: ReceiptSortOrder,
     on_sort: Callback<()>,
@@ -118,7 +167,7 @@ pub fn ReceiptTable(
                 ((header, rows), card_group)
             })
             .unzip();
-        let header = header_row(columns, &desktop_order, &tiers, sort_order, on_sort);
+        let header = header_row(tab, &desktop_order, &tiers, sort_order, on_sort);
         view! {
             <div class="receipt-list-surface" data-testid="receipt-table-card">
                 <ReceiptTableBody>
@@ -126,11 +175,17 @@ pub fn ReceiptTable(
                         <div class="">
                             <table class="receipts-table">
                                 <thead>{header}</thead>
-                                <tbody>{table_groups}</tbody>
+                                <tbody>
+                                    {move || self::table_total(tab, total.get(), group_label_spans.to_vec())}
+                                    {move || details.get().map(|items| self::details_row(&items, &group_label_spans))}
+                                    {table_groups}
+                                </tbody>
                             </table>
                         </div>
                     </div>
                     <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
+                        {move || self::list_total(tab, total.get())}
+                        {move || details.get().map(|items| view! { <TotalDetails items=items /> })}
                         <div>{card_groups}</div>
                     </div>
                 </ReceiptTableBody>
@@ -139,18 +194,37 @@ pub fn ReceiptTable(
     }
 }
 
+/// 合計の行のすぐ下に、表の幅いっぱいで出す
+fn details_row(items: &[MetricRow], spans: &[(&'static str, usize)]) -> impl IntoView + use<> {
+    let amount_columns = 3;
+    view! {
+        <tr>
+            {spans
+                .iter()
+                .map(|(class, span)| view! {
+                    <td colspan=span + amount_columns class=format!("col-text{class}")>
+                        <TotalDetails items=items.to_vec() />
+                    </td>
+                })
+                .collect_view()}
+        </tr>
+    }
+}
+
 fn header_row(
-    columns: &[ColumnSpec],
+    tab: ReceiptsTab,
     order: &[usize],
     tiers: &[ColumnTier],
     sort_order: ReceiptSortOrder,
     on_sort: Callback<()>,
 ) -> impl IntoView + use<> {
+    let columns = tab.columns();
     view! {
         <tr>
             {order.iter().zip(tiers).map(|(&index, tier)| {
                 let column = &columns[index];
                 let align = column.align.class();
+                let (text, tax_basis) = tab.header_lines(column.header);
                 let extra_class = match column.card_role {
                     CardRole::Name => " receipt-instrument-col",
                     CardRole::Account => " receipt-account-col",
@@ -161,7 +235,6 @@ fn header_row(
                     <th
                         class=format!("{align}{}{extra_class}", tier.class())
                         scope="col"
-                        title=column.header
                         aria-sort=sortable.then_some(match sort_order {
                             ReceiptSortOrder::Newest => "descending",
                             ReceiptSortOrder::Oldest => "ascending",
@@ -170,7 +243,7 @@ fn header_row(
                         {if sortable {
                             view! {
                                 <SortColumnButton
-                                    label=column.header
+                                    label=text
                                     active=true
                                     descending=sort_order == ReceiptSortOrder::Newest
                                     on_click=move || on_sort.run(())
@@ -178,7 +251,11 @@ fn header_row(
                             }
                                 .into_any()
                         } else {
-                            column.header.into_any()
+                            view! {
+                                {text}
+                                {(!tax_basis.is_empty()).then(|| view! { <br />{tax_basis} })}
+                            }
+                                .into_any()
                         }}
                     </th>
                 }
@@ -205,17 +282,9 @@ fn group_header_row(
                     </td>
                 }
             }).collect_view()}
-            {summary.iter().enumerate().map(|(i, (text, tone, kind))| {
+            {summary.iter().enumerate().map(|(i, amount)| {
                 let bold = if i == 2 { " font-bold" } else { "" };
-                view! {
-                    <td
-                        class=format!("col-num whitespace-nowrap receipts-table-group{bold}")
-                        title=text.clone()
-                        data-negative=(*tone == SummaryTone::Loss).then_some("true")
-                    >
-                        <Amount kind=*kind text=text.clone() tone=*tone />
-                    </td>
-                }
+                self::amount_cell(amount, &format!(" receipts-table-group{bold}"))
             }).collect_view()}
         </tr>
     }

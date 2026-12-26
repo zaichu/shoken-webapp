@@ -1,6 +1,7 @@
 use super::*;
 use crate::api::dto::Dividend;
 use crate::features::receipts::ReceiptItem;
+use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use rust_decimal_macros::dec;
 
@@ -199,20 +200,20 @@ fn holdings_use_the_displayed_accounts_and_weight_prices_by_shares() {
 }
 
 #[test]
-fn filtered_band_rounds_only_the_displayed_average_price() {
+fn details_round_only_the_displayed_average_price() {
     let rows = [
         self::balance("特定", dec!(1000), dec!(100)),
         self::balance("NISA成長投資枠", dec!(2000), dec!(50)),
     ];
     let group = super::holding_for_accounts(&rows, &["特定".into(), "NISA".into()]).unwrap();
-    let band = super::filtered_band_values(
+    let details = super::holding_details(
         &self::totals(dec!(6000), dec!(0), dec!(6000)),
         Some(&group),
         None,
         false,
     );
     let expected = crate::ui::format::format_price(group.average_price(), 2);
-    assert_eq!(band.holdings[0].value, expected);
+    assert_eq!(details[0].value, expected);
     assert_eq!(group.average_price(), dec!(200000) / dec!(150));
 }
 
@@ -300,117 +301,37 @@ fn totals(
 }
 
 #[test]
-fn filtered_band_uses_band_labels_and_order() {
-    let band = filtered_band_values(
+fn details_list_the_holding_then_the_yields() {
+    let details = holding_details(
         &totals(dec!(3000), dec!(609), dec!(2391)),
         Some(&asset(dec!(2500), dec!(100))),
         Some(50.0),
         false,
     );
-    assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
-    assert_eq!(band.items[0].label, labels::DIVIDEND_BEFORE_TAX);
-    assert_eq!(band.items[1].label, labels::TAX);
-    assert_eq!(band.holdings[0].label, labels::AVERAGE_PRICE);
-    assert_eq!(band.holdings[1].label, labels::QUANTITY);
-    assert_eq!(band.holdings[2].label, labels::PER_SHARE_DIVIDEND);
-    assert_eq!(band.yields[0].label, labels::NET_ACQUISITION_YIELD);
-    assert_eq!(band.yields[1].label, labels::GROSS_ACQUISITION_YIELD);
-    assert_eq!(band.yields[0].value, band.primary_note);
-    assert_eq!(band.yields[1].value, band.items[0].note);
+    let shown: Vec<_> = details
+        .iter()
+        .map(|item| (item.label, item.value.as_str(), item.tone))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (labels::AVERAGE_PRICE, "¥2,500", SummaryTone::Neutral),
+            (labels::QUANTITY, "100", SummaryTone::Neutral),
+            (labels::PER_SHARE_DIVIDEND, "¥50", SummaryTone::Neutral),
+            (labels::GROSS_ACQUISITION_YIELD, "1.20%", SummaryTone::Gain),
+            (labels::NET_ACQUISITION_YIELD, "0.96%", SummaryTone::Gain),
+        ]
+    );
 }
 
 #[test]
-fn filtered_band_rates_have_no_parentheses() {
-    let band = filtered_band_values(
-        &totals(dec!(3000), dec!(609), dec!(2391)),
-        Some(&asset(dec!(2500), dec!(100))),
-        Some(50.0),
-        false,
-    );
-    for rate in std::iter::once(band.primary_note.as_str()).chain(
-        band.items
-            .iter()
-            .map(|item| item.note.as_str())
-            .chain(band.yields.iter().map(|entry| entry.value.as_str())),
-    ) {
-        assert!(!rate.contains('('));
-        assert!(!rate.contains(')'));
-    }
-    assert_ne!(band.primary_note, "");
-    assert_ne!(band.items[0].note, "");
-    let empty = filtered_band_values(
+fn details_without_a_holding_show_placeholders_and_no_yield() {
+    let details = holding_details(
         &totals(dec!(3000), dec!(609), dec!(2391)),
         None,
         None,
         false,
     );
-    assert_eq!(empty.yields, []);
-    assert_eq!(empty.primary_note, "");
-    assert_eq!(empty.items[0].note, "");
-}
-
-#[test]
-fn filtered_band_tax_uses_band_signs() {
-    let band = filtered_band_values(
-        &totals(dec!(3000), dec!(609), dec!(2391)),
-        Some(&asset(dec!(2500), dec!(100))),
-        Some(50.0),
-        false,
-    );
-    assert_eq!(band.items[1].tone, SummaryTone::Loss);
-}
-
-#[test]
-fn filtered_band_missing_asset_shows_placeholder_without_rate() {
-    let band = filtered_band_values(
-        &totals(dec!(3000), dec!(609), dec!(2391)),
-        None,
-        None,
-        false,
-    );
-    assert_eq!(band.holdings[0].value, labels::MISSING);
-    assert_eq!(band.holdings[1].value, labels::MISSING);
-    assert_eq!(band.holdings[2].value, labels::MISSING);
-    assert_eq!(band.primary_note, "");
-}
-
-#[test]
-fn filtered_band_primary_signs_follow_value() {
-    let positive = filtered_band_values(
-        &totals(dec!(3000), dec!(609), dec!(2391)),
-        None,
-        None,
-        false,
-    );
-    assert_eq!(positive.primary_tone, SummaryTone::Gain);
-    let negative =
-        filtered_band_values(&totals(dec!(-100), dec!(0), dec!(-100)), None, None, false);
-    assert_eq!(negative.primary_tone, SummaryTone::Loss);
-}
-
-#[test]
-fn filtered_band_formats_values() {
-    let band = filtered_band_values(
-        &totals(dec!(3000), dec!(609), dec!(2391)),
-        Some(&asset(dec!(2500), dec!(100))),
-        Some(50.0),
-        false,
-    );
-    assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
-    assert_eq!(band.primary_value, "+¥2,391");
-    assert_eq!(band.primary_tone, SummaryTone::Gain);
-    assert_eq!(band.primary_note, "0.96%");
-    assert_eq!(band.primary_note_tone, SummaryTone::Gain);
-
-    assert_eq!(band.items[0].value, "+¥3,000");
-    assert_eq!(band.items[0].note, "1.20%");
-    assert_eq!(band.items[0].note_tone, SummaryTone::Gain);
-    assert_eq!(band.items[1].value, "-¥609");
-    assert_eq!(band.items[1].note, "");
-    assert_eq!(band.holdings[0].value, "¥2,500");
-    assert_eq!(band.holdings[1].value, "100");
-    assert_eq!(band.holdings[2].value, "¥50");
-
-    assert_eq!(band.items[0].tone, SummaryTone::Gain);
-    assert_eq!(band.items[1].tone, SummaryTone::Loss);
+    assert_eq!(details.len(), 3);
+    assert!(details.iter().all(|item| item.value == labels::MISSING));
 }

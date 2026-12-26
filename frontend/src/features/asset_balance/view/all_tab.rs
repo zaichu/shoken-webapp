@@ -1,8 +1,9 @@
 use super::all_list::{AssetMergedList, AssetMergedTable};
 use super::asset_columns::{self, UnifiedRow};
 use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
-use super::summary::{self, SummaryTag};
+use super::summary::{self, DividendForecast};
 use super::tab_frame::AssetTabFrame;
+use super::total;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
@@ -79,11 +80,11 @@ fn matched_has_pending(matched: &MatchedRows) -> bool {
     )
 }
 
-fn matched_summary_tags(
+fn matched_forecast(
     matched: &MatchedRows,
     dividends: &DividendMaps,
     purchase: Decimal,
-) -> Vec<SummaryTag> {
+) -> DividendForecast {
     let distributions = dividend_per_share::filtered_fund_distributions(
         matched
             .funds
@@ -97,7 +98,7 @@ fn matched_summary_tags(
         && distributions == Decimal::ZERO
         && matched.funds.is_empty()
         && summary::is_stock_views_no_dividend_only(&views, dividends);
-    summary::all_summary_tags(stock_total, distributions, purchase, no_dividend)
+    summary::all_forecast(stock_total, distributions, purchase, no_dividend)
 }
 
 #[component]
@@ -111,14 +112,6 @@ pub(super) fn AllContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let full = model::stock_summary(
-        &stock_rows.iter().collect::<Vec<_>>(),
-        stock_fallback.as_ref(),
-    )
-    .combine(model::fund_summary(
-        &fund_resolved.rows.iter().collect::<Vec<_>>(),
-        fund_resolved.fallback_totals.as_ref(),
-    ));
     let total_count = stock_rows.len() + fund_resolved.rows.len();
     let empty = total_count == 0;
     // 株の見出しと同じ代表を行の日付出し分けに使う(絞り込み前の全行)。
@@ -177,22 +170,20 @@ pub(super) fn AllContent(
             matched.with(matched_has_pending)
         }
     });
-    let tags = Memo::new(move |_| {
+    let forecast = Memo::new(move |_| {
         let purchase = summary.get().purchase;
-        dividends.with(|maps| {
-            matched.with(|matched| self::matched_summary_tags(matched, maps, purchase))
-        })
+        dividends
+            .with(|maps| matched.with(|matched| self::matched_forecast(matched, maps, purchase)))
     });
     let selected = RwSignal::new(None);
+    let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {
-        <AssetTabFrame full=full
+        <AssetTabFrame
             section_id="assetbalance-all-list"
             empty=empty
-            summary=summary
-            tags=tags
-            pending=pending
+            total=total
             table=move || {
-                view! { <AssetMergedTable rows=sorted sort_key=sort_key sort_order=sort_order /> }
+                view! { <AssetMergedTable rows=sorted total=total sort_key=sort_key sort_order=sort_order /> }
             }
             list=move || {
                 let rows = sorted.get();
