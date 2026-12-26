@@ -1,9 +1,10 @@
-use crate::features::asset_balance::{self, ListSort, SortTarget};
+use crate::features::asset_balance::{self, ListSort};
 use crate::features::performance::{Column, Row};
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::AssetFilteredEmpty;
+use crate::ui::detail_dialog::{DetailCell, DetailDialog};
 use crate::ui::labels;
-use crate::ui::list_row::ListRow;
+use crate::ui::list_row::ListRowButton;
 use crate::ui::security_link::TableNameLink;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -71,42 +72,79 @@ fn desktop(row: Row) -> impl IntoView {
     }
 }
 
-fn mobile(row: Row, as_of: Option<&str>) -> impl IntoView + use<> {
-    let date = row.price_date().filter(|&d| Some(d) != as_of);
-    let values = [
-        (labels::PURCHASE_SHORT, row.pnl.purchase, None),
-        (labels::SALES_SHORT, Some(row.pnl.sales), None),
-        (labels::DIVIDENDS, Some(row.pnl.dividends), None),
-        (labels::MARKET_VALUE, row.pnl.market, date),
+fn detail(row: Row, open: RwSignal<bool>) -> impl IntoView {
+    let pnl = row.pnl;
+    let value = asset_balance::format_row_valuation_amount;
+    let item = |prefix, label, amount| DetailCell {
+        prefix,
+        ..DetailCell::plain(label, value(amount))
+    };
+    let left = vec![
+        item(
+            labels::SUBTRACT_PREFIX,
+            labels::PURCHASE_AMOUNT,
+            pnl.purchase,
+        ),
+        item(labels::ADD_PREFIX, labels::RECEIVED_SALES, Some(pnl.sales)),
+        item(
+            labels::ADD_PREFIX,
+            labels::RECEIVED_DIVIDEND_AFTER_TAX,
+            Some(pnl.dividends),
+        ),
+        DetailCell {
+            note: row.price_date().map(|date| labels::price_as_of(Some(date))),
+            ..item(labels::ADD_PREFIX, labels::HELD_VALUE, pnl.market)
+        },
     ];
+    let right = vec![
+        DetailCell::delta(
+            labels::PERFORMANCE_TOTAL,
+            (
+                asset_balance::format_signed_row_valuation_amount(pnl.total()),
+                asset_balance::valuation_tone(pnl.total()),
+            ),
+        )
+        .strong(),
+    ];
+    let code = row.code.unwrap_or_default();
+    let link = if row.domestic {
+        code.clone()
+    } else {
+        String::new()
+    };
+    view! {
+        <DetailDialog name=row.name code=code link_code=link stacked=true
+            left=left right=right on_close=move || open.set(false) />
+    }
+}
+
+fn mobile(row: Row, as_of: Option<&str>, remember: Callback<()>) -> impl IntoView + use<> {
+    let open = RwSignal::new(false);
+    let note = if row.held {
+        labels::price_as_of(row.price_date().filter(|&date| Some(date) != as_of))
+    } else if row.pnl.purchase.is_some() {
+        labels::SOLD.to_string()
+    } else {
+        labels::DIVIDENDS_ONLY.to_string()
+    };
+    let primary = view! { <span class="text-cell font-normal text-text-muted">{note}</span> };
     let meta = view! {
-        <span class="grid grid-cols-2 gap-x-3 gap-y-0.5">
-            {values.map(|(label, value, date)| {
-                let note = labels::price_as_of(date);
-                view! {
-                    <span class="flex flex-wrap items-baseline gap-x-1">
-                        <span>{label}</span>
-                        <span class="ml-auto text-right text-text-soft">
-                            {amount(value)}
-                            {(!note.is_empty()).then(|| view! { <span class="block text-cell text-text-muted">{note}</span> })}
-                        </span>
-                    </span>
-                }
-            }).collect_view()}
+        <span class="text-body">{labels::PURCHASE_AMOUNT}" "
+            <span class="text-text-soft">{amount(row.pnl.purchase)}</span>
         </span>
     };
-    let primary = view! {
+    let secondary = view! {
         <span class="sr-only">{labels::PERFORMANCE_TOTAL}</span>
-        {delta(row.pnl.total())}
+        <span class="text-summary-primary-compact font-bold text-text-deep">{delta(row.pnl.total())}</span>
     };
-    let body = view! { <ListRow name=row.name primary=primary meta=meta secondary=() /> };
     view! {
         <li class="list-row-item">
-            {if let Some(href) = row.href {
-                view! { <a class="list-row-action py-2" href=href>{body}</a> }.into_any()
-            } else {
-                view! { <div class="list-row-action-static py-2">{body}</div> }.into_any()
-            }}
+            <ListRowButton name=row.name.clone() primary=primary meta=meta secondary=secondary
+                on_click=move |_| {
+                    remember.run(());
+                    open.set(true);
+                } />
+            {move || open.get().then(|| detail(row.clone(), open))}
         </li>
     }
 }
@@ -118,6 +156,7 @@ pub(crate) fn PerformanceTable(
     price_as_of: Memo<Option<String>>,
     sort: ListSort<Column>,
     clear: Callback<()>,
+    remember: Callback<()>,
 ) -> impl IntoView {
     let empty = Memo::new(move |_| rows.with(Vec::is_empty));
     view! {
@@ -129,13 +168,13 @@ pub(crate) fn PerformanceTable(
                     <thead><tr>
                         {Column::ALL.map(|key| {
                             let class = if matches!(key, Column::Code | Column::Name) { "col-text" } else { "col-num" };
-                            asset_balance::column_header(key.label(), None, None, key, sort.key, sort.order, class)
+                            asset_balance::column_header(key.table_label(), None, None, key, sort.key, sort.order, class)
                         }).collect_view()}
                     </tr></thead>
                     <tbody>{move || rows.get().into_iter().map(desktop).collect_view()}</tbody>
                     <tfoot>{all.with_value(|rows| sizing_row(rows))}</tfoot>
                 </table>
-                <ul class="lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref())).collect_view())}</ul>
+                <ul class="compact-list lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref(), remember)).collect_view())}</ul>
             </div>
         </Show>
     }

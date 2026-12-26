@@ -5,13 +5,16 @@ use crate::ui::amount::Amount;
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::badge::AccountBadge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::labels;
 use crate::ui::list_row::ListRow;
 use crate::ui::page_skeleton::{SkeletonNote, SkeletonSummary};
 use crate::ui::summary::{SummaryBand, SummaryItem};
+use crate::ui::{dialog, labels};
+use leptos::portal::Portal;
 use leptos::prelude::*;
+use send_wrapper::SendWrapper;
 use shared::security_performance::SettlementTax;
 use std::collections::HashSet;
+use wasm_bindgen::{JsCast, closure::Closure};
 
 type Selection = RwSignal<HashSet<usize>>;
 
@@ -47,42 +50,38 @@ fn desktop(index: usize, position: &Position, selected: Selection) -> impl IntoV
     }
 }
 
-fn mobile(
-    index: usize,
-    position: &Position,
-    selected: Selection,
-    sale: Memo<Option<Sale>>,
-) -> impl IntoView + use<> {
+fn mobile(index: usize, position: &Position, selected: Selection) -> impl IntoView + use<> {
     let holding = &position.holding;
-    let meta = view! { <AccountBadge label=holding.account.as_str().to_string() /> };
-    let date = position.price_date().map(str::to_owned);
-    let note = move || {
-        sale.with(|s| {
-            let band_date = s.as_ref().and_then(|s| s.price_as_of.as_deref());
-            date.as_deref().filter(|&d| Some(d) != band_date).map(|d| {
-                view! { <span class="mr-2 text-label text-text-muted">{labels::price_as_of(Some(d))}</span> }
-            })
-        })
+    let meta = view! {
+        <span class="flex flex-wrap items-center gap-x-2">
+            <AccountBadge label=holding.account.as_str().to_string() />
+            <span>{labels::price_as_of(position.price_date())}</span>
+        </span>
+    };
+    let primary = view! {
+        <span class="sr-only">{labels::SALE_VALUE}</span>
+        <Amount text=asset_balance::format_row_valuation_amount(holding.market_value) />
     };
     let secondary = view! {
-        {note}
-        <Amount text=asset_balance::format_row_valuation_amount(holding.market_value) />
+        {labels::PNL_BEFORE_TAX}" "{table::delta(holding.unrealized_pnl())}
     };
     view! {
         <li class="list-row-item">
-            <label class="flex items-center gap-3 px-4 py-2">
+            <label class="flex min-h-11 cursor-pointer items-center gap-3 px-4 py-2">
                 {checkbox(index, position, selected)}
                 <span class="min-w-0 flex-1">
-                    <ListRow name=position.name.clone() primary=table::delta(holding.unrealized_pnl()) meta=meta secondary=secondary />
+                    <ListRow name=position.name.clone() primary=primary meta=meta secondary=secondary />
                 </span>
             </label>
         </li>
     }
 }
 
-fn sale_summary(sale: &Sale, max_digits: usize) -> impl IntoView + use<> {
+fn sale_summary(sale: &Sale, max_digits: usize, mobile: bool) -> impl IntoView + use<> {
     let date = labels::price_as_of(sale.price_as_of.as_deref());
-    let tax_label = if sale.tax.is_sign_negative() {
+    let tax_label = if mobile && sale.tax.is_zero() {
+        labels::TAX
+    } else if sale.tax.is_sign_negative() {
         labels::TAX_DECREASE
     } else {
         labels::TAX_INCREASE
@@ -90,17 +89,31 @@ fn sale_summary(sale: &Sale, max_digits: usize) -> impl IntoView + use<> {
     let pnl = Some(sale.pnl);
     let tax = Some(-sale.tax);
     let value = Some(sale.value);
+    let pnl_text = asset_balance::format_signed_valuation_amount(pnl);
+    let sale_text = asset_balance::format_valuation_amount(value);
+    let tax_text = asset_balance::format_signed_valuation_amount(tax);
+    let proceeds = asset_balance::format_valuation_amount(Some(sale.proceeds));
     view! {
+        {mobile.then(|| view! {
+            <div class="flex min-h-7 flex-wrap items-center justify-between gap-x-2 border-b border-border text-label text-text-soft">
+                <strong>{labels::selected_count(sale.count)}</strong>
+                <span>{labels::PNL_BEFORE_TAX}" "
+                    <Amount text=pnl_text.clone() tone=asset_balance::valuation_tone(pnl) />
+                </span>
+            </div>
+        })}
         <SummaryBand max_digits=max_digits primary_label=labels::NET_PROCEEDS
-            primary_value=asset_balance::format_valuation_amount(Some(sale.proceeds))
+            primary_value=proceeds
             testid_band="sale-summary">
             <SummaryItem label=labels::SALE_VALUE label_note=date.clone()
-                value=asset_balance::format_valuation_amount(value) />
-            <SummaryItem label=labels::PERFORMANCE_TITLE
-                value=asset_balance::format_signed_valuation_amount(pnl)
-                tone=asset_balance::valuation_tone(pnl) />
+                value=sale_text.clone() />
+            {(!mobile).then(|| view! {
+                <SummaryItem label=labels::PERFORMANCE_TITLE
+                    value=pnl_text.clone()
+                    tone=asset_balance::valuation_tone(pnl) />
+            })}
             <SummaryItem label=tax_label
-                value=asset_balance::format_signed_valuation_amount(tax)
+                value=tax_text.clone()
                 tone=asset_balance::valuation_tone(tax) />
         </SummaryBand>
     }
@@ -116,6 +129,7 @@ pub(crate) fn SalePanel(
     losses: StoredValue<HashSet<usize>>,
     sale: Memo<Option<Sale>>,
     tax: SettlementTax,
+    active: Signal<bool>,
 ) -> impl IntoView {
     let count = positions.with_value(Vec::len);
     let max_digits = positions.with_value(|rows| {
@@ -128,30 +142,49 @@ pub(crate) fn SalePanel(
         ])
     });
     let clear = Callback::new(move |()| query.set(String::new()));
-    view! {
-        <SkeletonSummary sticky=true>
-            <section class="summary-band" aria-live="polite" aria-label=labels::SUMMARY>
-                {move || sale.get().as_ref().map(|value| sale_summary(value, max_digits))}
+    let layout = summary_layout();
+    let result = move || {
+        view! {
+            <section class="summary-band summary-compact border-t border-border-strong bg-surface"
+                hidden=move || !active.get() aria-live="polite" aria-atomic="true" aria-label=labels::SUMMARY>
+                {move || sale.with(|value| value.as_ref().map(|s| sale_summary(s, max_digits, true)))}
             </section>
-        </SkeletonSummary>
-        <SkeletonNote>
-            <span class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <strong>{labels::settlement_tax_title(tax.year)}</strong>
-                <span>{labels::REALIZED_PROFIT_LOSS}" "{table::delta(Some(tax.realized_pnl))}</span>
-                <span>{labels::TAXED_DIVIDENDS}" "<Amount text=asset_balance::format_row_valuation_amount(Some(tax.dividends)) /></span>
-            </span>
-        </SkeletonNote>
+        }
+    };
+    let tax_note = move || {
+        view! {
+            <SkeletonNote>
+                <span class="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                    <strong>{labels::settlement_tax_title(tax.year)}</strong>
+                    <span>{labels::REALIZED_PROFIT_LOSS}" "{table::delta(Some(tax.realized_pnl))}</span>
+                    <span>{labels::TAXED_DIVIDENDS}" "<Amount text=asset_balance::format_row_valuation_amount(Some(tax.dividends)) /></span>
+                </span>
+            </SkeletonNote>
+        }
+    };
+    view! {
+        <Show when=move || layout.get() == Layout::Desktop>
+            <SkeletonSummary sticky=true>
+                <section class="summary-band" aria-live="polite" aria-label=labels::SUMMARY>
+                    {move || sale.with(|value| value.as_ref().map(|s| sale_summary(s, max_digits, false)))}
+                </section>
+            </SkeletonSummary>
+            {tax_note}
+        </Show>
         <ListSearch query=query sort=sort count=count filtered=Signal::derive(move || visible.with(Vec::len))
             clear_disabled=Signal::derive(move || query.with(String::is_empty))
             clear=clear entry="sale-sort" input="sale-input">
             <Button variant=ButtonVariant::Secondary(ButtonSize::Sm)
                 disabled=Signal::stored(losses.with_value(HashSet::is_empty))
                 on_click=move |_| selected.set(losses.get_value())>
-                {labels::SELECT_LOSSES}
+                <span class="max-lg:hidden">{labels::SELECT_LOSSES}</span>
+                <span class="lg:hidden">{labels::PICK_LOSSES}</span>
             </Button>
-            <Button variant=ButtonVariant::Ghost disabled=Signal::derive(move || selected.with(HashSet::is_empty))
+            <Button variant=ButtonVariant::Ghost class="max-lg:min-h-11 max-lg:disabled:opacity-60".to_string()
+                disabled=Signal::derive(move || selected.with(HashSet::is_empty))
                 on_click=move |_| selected.set(HashSet::new())>
-                {labels::CLEAR_SELECTION}
+                <span class="max-lg:hidden">{labels::CLEAR_SELECTION}</span>
+                <span class="lg:hidden">{labels::UNSELECT}</span>
             </Button>
         </ListSearch>
         <Show when=move || !visible.with(Vec::is_empty) fallback=move || view! {
@@ -168,8 +201,57 @@ pub(crate) fn SalePanel(
                     </tr></thead>
                     <tbody>{move || positions.with_value(|rows| visible.get().into_iter().map(|i| desktop(i, &rows[i], selected)).collect_view())}</tbody>
                 </table>
-                <ul class="lg:hidden">{move || positions.with_value(|rows| visible.get().into_iter().map(|i| mobile(i, &rows[i], selected, sale)).collect_view())}</ul>
+                <ul class="compact-list lg:hidden">{move || positions.with_value(|rows| visible.get().into_iter().map(|i| mobile(i, &rows[i], selected)).collect_view())}</ul>
             </div>
         </Show>
+        <Show when=move || layout.get() != Layout::Desktop>
+            <div class="mt-3">{tax_note}</div>
+            <Show when=move || layout.get() == Layout::Docked fallback=result>
+                {move || document().get_element_by_id("mobile-summary").map(|mount| view! {
+                    <Portal mount=mount>{result}</Portal>
+                })}
+            </Show>
+        </Show>
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Desktop,
+    Docked,
+    Inline,
+}
+
+fn layout() -> Layout {
+    if dialog::is_pc_width() {
+        Layout::Desktop
+    } else if window()
+        .match_media("(width >= 20rem) and (height >= 30rem)")
+        .ok()
+        .flatten()
+        .is_some_and(|query| query.matches())
+    {
+        Layout::Docked
+    } else {
+        Layout::Inline
+    }
+}
+
+fn summary_layout() -> RwSignal<Layout> {
+    let current = RwSignal::new(layout());
+    // 文字だけを拡大したときは、画面幅が変わらず下部ナビの高さが変わる。
+    let callback = Closure::<dyn FnMut()>::new(move || {
+        let next = layout();
+        if current.get_untracked() != next {
+            current.set(next);
+        }
+    });
+    if let Some(main) = document().get_element_by_id("main-content")
+        && let Ok(observer) = web_sys::ResizeObserver::new(callback.as_ref().unchecked_ref())
+    {
+        observer.observe(&main);
+        let listener = SendWrapper::new((observer, callback));
+        on_cleanup(move || listener.0.disconnect());
+    }
+    current
 }

@@ -325,6 +325,7 @@ struct HistoryEntry {
     origin: Option<String>,
     /// 次の画面へ進んだときのスクロール位置
     scroll: i32,
+    list_state: Option<String>,
 }
 
 impl HistoryEntry {
@@ -337,6 +338,7 @@ impl HistoryEntry {
         };
         Self {
             origin: state.get(0).as_string(),
+            list_state: state.get(2).as_string(),
             scroll: state
                 .get(1)
                 .as_string()
@@ -346,10 +348,25 @@ impl HistoryEntry {
     }
 
     fn to_state(&self) -> js_sys::Array {
-        js_sys::Array::of2(
+        js_sys::Array::of3(
             &self.origin.as_deref().into(),
             &self.scroll.to_string().into(),
+            &self.list_state.as_deref().into(),
         )
+    }
+}
+
+pub(crate) fn list_state() -> Option<String> {
+    HistoryEntry::current().list_state
+}
+
+pub(crate) fn save_list_state(list_state: String) {
+    if let Some(history) = self::browser_history() {
+        let current = HistoryEntry {
+            list_state: Some(list_state),
+            ..HistoryEntry::current()
+        };
+        let _ = history.replace_state_with_url(&current.to_state(), "", None);
     }
 }
 
@@ -363,7 +380,10 @@ pub(crate) fn push_url(url: &str, origin: Option<String>) {
         ..HistoryEntry::current()
     };
     let _ = history.replace_state_with_url(&current.to_state(), "", None);
-    let next = HistoryEntry { origin, scroll: 0 };
+    let next = HistoryEntry {
+        origin,
+        ..HistoryEntry::default()
+    };
     let _ = history.push_state_with_url(&next.to_state(), "", Some(url));
 }
 
@@ -690,6 +710,7 @@ pub fn App() -> impl IntoView {
                 <CurrentPage path=path route=route session=session />
                 {move || (!public_screen()).then(|| view! { <SiteFooter /> })}
             </main>
+            <div id="mobile-summary" class="lg:hidden"></div>
             {move || show_bottom_nav().then(|| view! { <BottomNav class="lg:hidden" /> })}
             <AccountDeleteDialog />
         </div>

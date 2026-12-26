@@ -95,6 +95,7 @@ pub(crate) fn amount_digits(values: impl IntoIterator<Item = Decimal>) -> usize 
 )]
 pub fn SummaryItem(
     #[prop(into)] label: String,
+    #[prop(optional)] mobile_label: Option<&'static str>,
     #[prop(into)] value: String,
     #[prop(optional)] size: SummarySize,
     /// 数字の右に添える補足(率など)。値と同じ正負の色で出す
@@ -132,7 +133,8 @@ pub fn SummaryItem(
     view! {
         <div class=format!("summary-item {extra_class}") class:summary-wide=wide>
             <dt class="summary-label">
-                <span class="summary-label-text">{label}</span>
+                <span class=if mobile_label.is_some() { "summary-label-text max-lg:hidden" } else { "summary-label-text" }>{label}</span>
+                {mobile_label.map(|text| view! { <span class="summary-label-text lg:hidden">{text}</span> })}
                 {(!label_note.is_empty())
                     .then(|| view! {
                         <span class="summary-label-note">{label_note.clone()}</span>

@@ -21,6 +21,15 @@ pub enum Column {
 }
 
 impl Column {
+    pub fn table_label(self) -> &'static str {
+        match self {
+            Self::Sales => labels::SALES,
+            Self::Dividends => labels::DIVIDENDS,
+            Self::Market => labels::MARKET_VALUE,
+            _ => self.label(),
+        }
+    }
+
     pub const ALL: [Self; 8] = [
         Self::Code,
         Self::Name,
@@ -39,10 +48,10 @@ impl SortTarget for Column {
             Self::Code => labels::SECURITY_CODE,
             Self::Name => labels::SECURITY_NAME,
             Self::Purchase => labels::PURCHASE_AMOUNT,
-            Self::Sales => labels::SALES,
-            Self::Dividends => labels::DIVIDENDS,
+            Self::Sales => labels::RECEIVED_SALES,
+            Self::Dividends => labels::RECEIVED_DIVIDEND_AFTER_TAX,
             Self::PriceDate => labels::STOCK_PRICE_DATE,
-            Self::Market => labels::MARKET_VALUE,
+            Self::Market => labels::HELD_VALUE,
             Self::Total => labels::PERFORMANCE_TOTAL,
         }
     }
@@ -67,6 +76,7 @@ pub struct Row {
     pub name: String,
     pub href: Option<String>,
     pub held: bool,
+    pub domestic: bool,
     pub pnl: Pnl,
     pub price_as_of: Option<String>,
 }
@@ -98,6 +108,7 @@ impl From<&SecurityPerformance> for Row {
             name: shared::normalize::normalize_display_name(&s.security_name),
             href,
             held,
+            domestic: s.kind == SecurityKind::DomesticStock,
             pnl: s.pnl(),
             price_as_of: oldest_price(s.holdings.iter()),
         }
@@ -289,6 +300,7 @@ pub fn losses(positions: &[Position]) -> HashSet<usize> {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sale {
+    pub count: usize,
     pub value: Decimal,
     pub price_as_of: Option<String>,
     pub pnl: Decimal,
@@ -316,6 +328,7 @@ pub fn sale(
     };
     let tax = data.current_year_tax_change(sale_date, holdings)?;
     Some(Sale {
+        count: selected.len(),
         value,
         price_as_of,
         pnl,

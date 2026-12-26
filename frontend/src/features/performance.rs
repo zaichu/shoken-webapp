@@ -1,7 +1,8 @@
 mod model;
 mod store;
 
-use crate::features::asset_balance::{ListSort, SortOrder};
+use crate::app;
+use crate::features::asset_balance::{ListSort, SortOrder, SortTarget};
 use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
@@ -60,7 +61,7 @@ pub fn PerformancePage() -> impl IntoView {
                                 store::State::Ready(data, sale_date) => if i == 0 {
                                     view! { <Securities data=data /> }.into_any()
                                 } else {
-                                    view! { <Simulation data=data sale_date=sale_date /> }.into_any()
+                                    view! { <Simulation data=data sale_date=sale_date active=Signal::derive(move || current.get() == i) /> }.into_any()
                                 }
                             }}
                         </section>
@@ -73,13 +74,33 @@ pub fn PerformancePage() -> impl IntoView {
 
 #[component]
 fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
-    let query = RwSignal::new(String::new());
-    let status = RwSignal::new(String::new());
+    let [query, status, key, order] = app::list_state()
+        .filter(|_| !crate::ui::dialog::is_pc_width())
+        .and_then(|state| serde_json::from_str::<[String; 4]>(&state).ok())
+        .unwrap_or_default();
+    let query = RwSignal::new(query);
+    let status = RwSignal::new(status);
     let sort = ListSort {
         options: &Column::ALL,
-        key: RwSignal::new(Column::Total),
-        order: RwSignal::new(SortOrder::Desc),
+        key: RwSignal::new(
+            Column::ALL
+                .into_iter()
+                .find(|column| column.value() == key)
+                .unwrap_or(Column::Total),
+        ),
+        order: RwSignal::new(SortOrder::from_value(&order).unwrap_or(SortOrder::Desc)),
     };
+    let remember = Callback::new(move |()| {
+        let state = (
+            query.get_untracked(),
+            status.get_untracked(),
+            sort.key.get_untracked().value(),
+            sort.order.get_untracked().value(),
+        );
+        if let Ok(state) = serde_json::to_string(&state) {
+            app::save_list_state(state);
+        }
+    });
     let start = model::first_month(&data);
     let all: Vec<_> = data.securities.iter().map(Row::from).collect();
     let count = all.len();
@@ -125,12 +146,16 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
     view! {
         {move || performance::totals(totals.get(), max_digits, start, price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
-        <PerformanceTable all=all rows=rows price_as_of=price_as_of sort=sort clear=clear />
+        <PerformanceTable all=all rows=rows price_as_of=price_as_of sort=sort clear=clear remember=remember />
     }
 }
 
 #[component]
-fn Simulation(data: Arc<SecurityPerformanceResponse>, sale_date: String) -> impl IntoView {
+fn Simulation(
+    data: Arc<SecurityPerformanceResponse>,
+    sale_date: String,
+    active: Signal<bool>,
+) -> impl IntoView {
     let positions = model::positions(&data);
     let Some(tax) = data.settlement_tax(&sale_date) else {
         return ().into_any();
@@ -157,7 +182,7 @@ fn Simulation(data: Arc<SecurityPerformanceResponse>, sale_date: String) -> impl
     });
     view! {
         <SalePanel sort=sort positions=positions visible=visible query=query selected=selected
-            losses=losses sale=sale tax=tax />
+            losses=losses sale=sale tax=tax active=active />
     }
     .into_any()
 }

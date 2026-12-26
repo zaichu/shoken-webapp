@@ -52,6 +52,13 @@
     font-family: var(--font-numerals);
   }
 
+  @media (width < 20rem) {
+    :is(.compact-list, .summary-compact, .detail-dialog-stacked) .numerals {
+      --amount-size: min(1em, 10cqi);
+      font-size: var(--amount-size);
+    }
+  }
+
   .receipts-table tbody tr {
     @apply border-t border-border-faint;
   }
