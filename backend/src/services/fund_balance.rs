@@ -51,6 +51,8 @@ fn bulk_columns(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<Bulk
     ]
 }
 
+const FUND_CSV_HEADER: &str = "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],(内訳　通常数量[口]),(内訳　積立数量[口]),平均取得価額[円],取得総額[円],基準価額[円],基準価額(前日比)[円],基準価額(前月比)[円],時価評価額[円],評価損益[円],評価損益[％],トータルリターン[円],通貨単位,未収分配金,参考為替レート,時価評価額[外貨],合計額[円]";
+
 impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
@@ -61,6 +63,9 @@ impl CsvImport for FundBalanceDomain {
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
+        if let Some(error) = table.duplicate_header_error(FUND_CSV_HEADER.split(',')) {
+            return (Vec::new(), vec![error]);
+        }
         pipeline::validate_csv_rows(table, transform_fund_balance_row)
     }
 
@@ -259,7 +264,6 @@ mod tests {
     use crate::services::csv::pipeline::CsvImport;
     use rust_decimal_macros::dec;
 
-    const FUND_CSV_HEADER: &str = "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],(内訳　通常数量[口]),(内訳　積立数量[口]),平均取得価額[円],取得総額[円],基準価額[円],基準価額(前日比)[円],基準価額(前月比)[円],時価評価額[円],評価損益[円],評価損益[％],トータルリターン[円],通貨単位,未収分配金,参考為替レート,時価評価額[外貨],合計額[円]";
     const ROW_A: &str = "\"投資信託\",\"特定\",\"架空米国高配当ファンド(四半期決算型)\",\"受取型\",\"820,000\",\"-\",\"-\",\"10,487.80\",\"860,000\",\"11,050\",\"35\",\"210\",\"906,100\",\"46,100\",\"5.36\",\"58,300\",\"-\",\"-\",\"-\",\"-\",\"-\"";
     const ROW_B: &str = "\"投資信託\",\"NISAつみたて投資枠\",\"架空グローバル株式インデックス\",\"再投資型\",\"412,345\",\"0\",\"412,345\",\"20,808.62\",\"858,000\",\"27,160\",\"120\",\"-450\",\"1,119,929\",\"261,929\",\"30.53\",\"261,929\",\"-\",\"-\",\"-\",\"-\",\"-\"";
     const ROW_DASH: &str = "\"投資信託\",\"旧NISA\",\"架空バランスファンド\",\"-\",\"100,000\",\"-\",\"-\",\"10,000\",\"1,000,000\",\"10,500\",\"-\",\"-\",\"1,050,000\",\"50,000\",\"-\",\"-\",\"-\",\"-\",\"-\",\"-\",\"-\"";

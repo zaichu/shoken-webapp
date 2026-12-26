@@ -71,6 +71,19 @@ impl CsvImport for AssetBalanceDomain {
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
+        if let Some(error) = table.duplicate_header_error([
+            csv_columns::SECURITY_CODE,
+            csv_columns::SECURITY_NAME,
+            "保有数量［株］",
+            "平均取得価額［円］",
+            "取得総額［円］",
+            "現在値［円］",
+            "現在値（前日比）［円］",
+            "時価評価額［円］",
+            "評価損益［％］",
+        ]) {
+            return (Vec::new(), vec![error]);
+        }
         let rows: Vec<CsvRowView<'_>> = table.rows().collect();
         let accounts = account_blocks::assign_row_accounts(&rows);
         convert_holding_rows(&rows, &accounts)
@@ -295,6 +308,16 @@ mod tests {
     type ExpectedRow<'a> = (&'a str, Decimal, Decimal, Decimal, Decimal, Decimal);
 
     const HEADER: &str = csv_columns::ASSET_BALANCE_HEADER;
+
+    #[test]
+    fn only_duplicate_columns_used_for_holdings_block_preview() {
+        for (extra, valid) in [("執行中[株]", 1), ("現在値[円]", 0), ("銘柄名", 0)] {
+            let csv = format!("■特定口座\n{HEADER},{extra}\n{TEST_ROW_1},1");
+            let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+            assert_eq!(preview.valid_rows, valid, "{extra}");
+            assert_eq!(preview.errors.len(), 1 - valid, "{extra}");
+        }
+    }
 
     #[test]
     fn renamed_repeated_header_stops_preview_before_the_next_holding() {

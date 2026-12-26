@@ -2,7 +2,7 @@ use axum::{body::to_bytes, http::StatusCode};
 use backend::services::csv::pipeline::CsvImport;
 use backend::{
     db::{self, Bind},
-    models::csv_import::CsvUploadResponse,
+    models::csv_import::{CsvPreviewResponse, CsvUploadResponse},
     models::dividend::CreateDividendRequest,
     models::domestic_stock::CreateDomesticStockRequest,
     services::asset_balance as asset_balance_svc,
@@ -88,6 +88,58 @@ async fn asset_balance_repeated_header_mismatch_preserves_shares() {
         result,
         Err(backend::errors::ApiError::Validation(_))
     ));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn duplicate_quantity_headers_preserve_balances() {
+    let (pool, _node) = start_test_pool().await;
+    let (app, user_id, session) = csv_test_app(&pool).await;
+    for (kind, header, row, unit, shares, sql) in [
+        (
+            "asset",
+            "■特定口座\n銘柄コード,銘柄名,保有数量［株］,平均取得価額[円],取得総額[円],現在値[円],時価評価額[円]",
+            "9931,架空水産,100,10,1000,11,1100",
+            "株",
+            100,
+            "SELECT shares::bigint, (shares * current_price)::bigint FROM asset_balances_view WHERE user_id = $1",
+        ),
+        (
+            "fund",
+            "投資信託種別,口座区分,ファンド,保有数量［口］,平均取得価額[円],取得総額[円],基準価額[円],時価評価額[円],評価損益[円]",
+            "投資信託,特定,架空積立ファンド,10000,1000,1000,1100,1100,100",
+            "口",
+            10000,
+            "SELECT shares::bigint, market_value::bigint FROM fund_balances WHERE user_id = $1",
+        ),
+    ] {
+        let path = format!("/api/v1/{kind}-balance-imports");
+        let valid = format!("{header},,備考,,備考\n{row},,甲,,乙");
+        let seed = post_csv(&app, session, &path, &valid).await;
+        assert_eq!(seed.status(), StatusCode::CREATED, "{kind}");
+        let balances = || db::query(sql, vec![Bind::from(user_id)]);
+        let before = balances().fetch_all::<(i64, i64), _>(&pool).await.unwrap();
+        assert_eq!(before, [(shares, 1100)], "{kind}");
+
+        let duplicate = format!("{header},保有数量[{unit}]\n{row},1");
+        let preview_path = format!("/api/v1/{kind}-balance-import-validations");
+        let response = post_csv(&app, session, &preview_path, &duplicate).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        let preview: CsvPreviewResponse = serde_json::from_slice(&body).unwrap();
+        let saved = post_csv(&app, session, &path, &duplicate).await;
+        let after = balances().fetch_all::<(i64, i64), _>(&pool).await.unwrap();
+        assert_eq!(
+            (
+                preview.valid_rows,
+                preview.errors.len(),
+                saved.status(),
+                after
+            ),
+            (0, 1, StatusCode::BAD_REQUEST, before),
+            "{kind}"
+        );
+    }
 }
 
 /// 確定値が入った銘柄は CSV 再取込で上書きされない。
