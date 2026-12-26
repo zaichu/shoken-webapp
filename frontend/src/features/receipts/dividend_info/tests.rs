@@ -211,19 +211,8 @@ fn filtered_band_rounds_only_the_displayed_average_price() {
         None,
         false,
     );
-    let pc = band
-        .pc_items
-        .iter()
-        .find(|item| item.label == labels::AVERAGE_PRICE)
-        .unwrap();
-    let mobile = band
-        .details
-        .iter()
-        .find(|item| item.label == labels::AVERAGE_PRICE)
-        .unwrap();
     let expected = crate::ui::format::format_price(group.average_price(), 2);
-    assert_eq!(pc.value, expected);
-    assert_eq!(mobile.value, expected);
+    assert_eq!(band.holdings[0].value, expected);
     assert_eq!(group.average_price(), dec!(200000) / dec!(150));
 }
 
@@ -319,34 +308,15 @@ fn filtered_band_uses_band_labels_and_order() {
         false,
     );
     assert_eq!(band.primary_label, labels::RECEIVED_DIVIDEND_AFTER_TAX);
-    let labels: Vec<&str> = band
-        .pc_items
-        .iter()
-        .map(|item| item.label.as_str())
-        .collect();
-    assert_eq!(
-        labels,
-        vec![
-            labels::DIVIDEND_BEFORE_TAX,
-            labels::TAX,
-            labels::AVERAGE_PRICE,
-            labels::QUANTITY,
-            labels::PER_SHARE_DIVIDEND,
-        ]
-    );
-    let breakdown: Vec<&str> = band
-        .breakdown
-        .iter()
-        .map(|entry| entry.label.as_str())
-        .collect();
-    assert_eq!(breakdown, labels[..2]);
-    assert_eq!(band.details[0].label, labels::AVERAGE_PRICE);
-    assert_eq!(band.details[1].label, labels::QUANTITY);
-    assert_eq!(band.details[2].label, labels::PER_SHARE_DIVIDEND);
-    assert_eq!(band.details[3].label, labels::NET_ACQUISITION_YIELD);
-    assert_eq!(band.details[4].label, labels::GROSS_ACQUISITION_YIELD);
-    assert_eq!(band.details[3].value, band.primary_note);
-    assert_eq!(band.details[4].value, band.pc_items[0].note);
+    assert_eq!(band.items[0].label, labels::DIVIDEND_BEFORE_TAX);
+    assert_eq!(band.items[1].label, labels::TAX);
+    assert_eq!(band.holdings[0].label, labels::AVERAGE_PRICE);
+    assert_eq!(band.holdings[1].label, labels::QUANTITY);
+    assert_eq!(band.holdings[2].label, labels::PER_SHARE_DIVIDEND);
+    assert_eq!(band.yields[0].label, labels::NET_ACQUISITION_YIELD);
+    assert_eq!(band.yields[1].label, labels::GROSS_ACQUISITION_YIELD);
+    assert_eq!(band.yields[0].value, band.primary_note);
+    assert_eq!(band.yields[1].value, band.items[0].note);
 }
 
 #[test]
@@ -358,24 +328,25 @@ fn filtered_band_rates_have_no_parentheses() {
         false,
     );
     for rate in std::iter::once(band.primary_note.as_str()).chain(
-        band.pc_items
+        band.items
             .iter()
             .map(|item| item.note.as_str())
-            .chain(band.breakdown.iter().map(|entry| entry.rate.as_str())),
+            .chain(band.yields.iter().map(|entry| entry.value.as_str())),
     ) {
         assert!(!rate.contains('('));
         assert!(!rate.contains(')'));
     }
     assert_ne!(band.primary_note, "");
-    assert_ne!(band.pc_items[0].note, "");
+    assert_ne!(band.items[0].note, "");
     let empty = filtered_band_values(
         &totals(dec!(3000), dec!(609), dec!(2391)),
         None,
         None,
         false,
     );
+    assert_eq!(empty.yields, []);
     assert_eq!(empty.primary_note, "");
-    assert_eq!(empty.pc_items[0].note, "");
+    assert_eq!(empty.items[0].note, "");
 }
 
 #[test]
@@ -386,8 +357,7 @@ fn filtered_band_tax_uses_band_signs() {
         Some(50.0),
         false,
     );
-    assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
-    assert_eq!(band.pc_items[1].tone, SummaryTone::Loss);
+    assert_eq!(band.items[1].tone, SummaryTone::Loss);
 }
 
 #[test]
@@ -398,9 +368,9 @@ fn filtered_band_missing_asset_shows_placeholder_without_rate() {
         None,
         false,
     );
-    assert_eq!(band.pc_items[2].value, labels::MISSING);
-    assert_eq!(band.pc_items[3].value, labels::MISSING);
-    assert_eq!(band.pc_items[4].value, labels::MISSING);
+    assert_eq!(band.holdings[0].value, labels::MISSING);
+    assert_eq!(band.holdings[1].value, labels::MISSING);
+    assert_eq!(band.holdings[2].value, labels::MISSING);
     assert_eq!(band.primary_note, "");
 }
 
@@ -432,22 +402,15 @@ fn filtered_band_formats_values() {
     assert_eq!(band.primary_note, "0.96%");
     assert_eq!(band.primary_note_tone, SummaryTone::Gain);
 
-    assert_eq!(band.pc_items[0].value, "+¥3,000");
-    assert_eq!(band.pc_items[0].note, "1.20%");
-    assert_eq!(band.pc_items[0].note_tone, SummaryTone::Gain);
-    assert_eq!(band.pc_items[1].value, "-¥609");
-    assert_eq!(band.pc_items[1].note, "");
-    assert_eq!(band.pc_items[2].value, "¥2,500");
-    assert_eq!(band.pc_items[3].value, "100");
-    assert_eq!(band.pc_items[4].value, "¥50");
+    assert_eq!(band.items[0].value, "+¥3,000");
+    assert_eq!(band.items[0].note, "1.20%");
+    assert_eq!(band.items[0].note_tone, SummaryTone::Gain);
+    assert_eq!(band.items[1].value, "-¥609");
+    assert_eq!(band.items[1].note, "");
+    assert_eq!(band.holdings[0].value, "¥2,500");
+    assert_eq!(band.holdings[1].value, "100");
+    assert_eq!(band.holdings[2].value, "¥50");
 
-    assert_eq!(band.breakdown[0].value, "+¥3,000");
-    assert_eq!(band.breakdown[0].rate, "");
-    assert_eq!(band.breakdown[0].tone, SummaryTone::Gain);
-    assert_eq!(band.breakdown[1].value, "-¥609");
-    assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
-    assert_eq!(band.breakdown[1].rate, "");
-    assert_eq!(band.details[0].value, "¥2,500");
-    assert_eq!(band.details[1].value, "100");
-    assert_eq!(band.details[2].value, "¥50");
+    assert_eq!(band.items[0].tone, SummaryTone::Gain);
+    assert_eq!(band.items[1].tone, SummaryTone::Loss);
 }

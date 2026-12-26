@@ -40,11 +40,6 @@
     @apply font-normal text-cell;
   }
 
-  /* 状況の補足(読み込み中など)は数字より小さくする */
-  .summary-status {
-    @apply text-cell font-normal text-text-muted;
-  }
-
   @media (width < 64rem) {
     .summary-value-primary {
       @apply text-summary-primary-compact;

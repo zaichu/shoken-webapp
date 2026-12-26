@@ -43,8 +43,10 @@ for (const width of [1024, 1280, 390]) {
     await openReport(page);
     const query = page.getByRole('searchbox');
     const geometry = async (id: string) => {
-      const items = page.getByTestId(id).locator('.summary-item:visible');
+      const band = page.getByTestId(id);
+      const items = band.locator('.summary-item');
       await items.first().waitFor();
+      await expect(band.getByRole('term')).toHaveCount(await items.count());
       return items.evaluateAll((nodes) => nodes.map((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
         const { fontSize } = getComputedStyle(node.querySelector('dd')!);

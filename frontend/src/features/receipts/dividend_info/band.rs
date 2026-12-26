@@ -3,7 +3,7 @@ use crate::features::receipts::model::DividendTotals;
 use crate::features::receipts::view::summary as receipt_summary;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{SummaryBreakdownEntry, SummarySubItem, SummaryTone};
+use crate::ui::summary::{MetricRow, NoteVisibility, SummaryTone};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 use shared::format as shared_format;
@@ -52,9 +52,9 @@ pub(crate) struct FilteredBand {
     pub primary_tone: SummaryTone,
     pub primary_note: String,
     pub primary_note_tone: SummaryTone,
-    pub pc_items: Vec<SummarySubItem>,
-    pub breakdown: Vec<SummaryBreakdownEntry>,
-    pub details: Vec<SummaryBreakdownEntry>,
+    pub items: Vec<MetricRow>,
+    pub holdings: Vec<MetricRow>,
+    pub yields: Vec<MetricRow>,
 }
 
 pub(crate) fn filtered_band_values(
@@ -85,56 +85,25 @@ pub(crate) fn filtered_band_values(
         |a| shared_format::format_number(a.total_shares, 2),
     );
     let per_share_text = per_share_display(per_share, per_share_loading);
-    let plain_sub = |label: &str, value: String| SummarySubItem {
-        label: label.to_string(),
-        value,
-        note: String::new(),
-        tone: SummaryTone::Neutral,
-        note_tone: SummaryTone::Neutral,
-        extra_class: String::new(),
-    };
-    let plain_breakdown = |label: &str, value: String| SummaryBreakdownEntry {
-        label: label.to_string(),
-        value,
-        tone: SummaryTone::Neutral,
-        rate: String::new(),
-        rate_tone: SummaryTone::Neutral,
-    };
-    let pc_items = vec![
-        SummarySubItem {
-            label: receipt_summary::breakdown_label(labels::DIVIDEND_AMOUNT).to_string(),
-            value: gross_text.clone(),
+    let items = vec![
+        MetricRow {
+            tone: gross_tone,
             note: gross_rate.clone(),
-            tone: gross_tone,
             note_tone: gross_rate_tone,
-            extra_class: String::new(),
+            note_visibility: NoteVisibility::Desktop,
+            ..MetricRow::new(labels::DIVIDEND_BEFORE_TAX, gross_text)
         },
-        SummarySubItem {
+        MetricRow {
             tone: tax_tone,
-            ..plain_sub(
-                receipt_summary::breakdown_label(labels::TAX),
-                tax_text.clone(),
-            )
-        },
-        plain_sub(labels::AVERAGE_PRICE, average_price_text.clone()),
-        plain_sub(labels::QUANTITY, shares_text.clone()),
-        plain_sub(labels::PER_SHARE_DIVIDEND, per_share_text.clone()),
-    ];
-    let breakdown = vec![
-        SummaryBreakdownEntry {
-            tone: gross_tone,
-            ..plain_breakdown(labels::DIVIDEND_BEFORE_TAX, gross_text)
-        },
-        SummaryBreakdownEntry {
-            tone: tax_tone,
-            ..plain_breakdown(receipt_summary::breakdown_label(labels::TAX), tax_text)
+            ..MetricRow::new(labels::TAX, tax_text)
         },
     ];
-    let mut details = vec![
-        plain_breakdown(labels::AVERAGE_PRICE, average_price_text),
-        plain_breakdown(labels::QUANTITY, shares_text),
-        plain_breakdown(labels::PER_SHARE_DIVIDEND, per_share_text),
+    let holdings = vec![
+        MetricRow::new(labels::AVERAGE_PRICE, average_price_text),
+        MetricRow::new(labels::QUANTITY, shares_text),
+        MetricRow::new(labels::PER_SHARE_DIVIDEND, per_share_text),
     ];
+    let mut yields = Vec::new();
     for (label, value, tone) in [
         (labels::NET_ACQUISITION_YIELD, &net_rate, net_rate_tone),
         (
@@ -144,9 +113,9 @@ pub(crate) fn filtered_band_values(
         ),
     ] {
         if !value.is_empty() {
-            details.push(SummaryBreakdownEntry {
+            yields.push(MetricRow {
                 tone,
-                ..plain_breakdown(label, value.clone())
+                ..MetricRow::new(label, value.clone())
             });
         }
     }
@@ -156,8 +125,8 @@ pub(crate) fn filtered_band_values(
         primary_tone: receipt_summary::value_tone(totals.total_net_amount_received),
         primary_note: net_rate,
         primary_note_tone: net_rate_tone,
-        pc_items,
-        breakdown,
-        details,
+        items,
+        holdings,
+        yields,
     }
 }

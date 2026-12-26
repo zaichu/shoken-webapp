@@ -216,8 +216,8 @@ pub(super) fn DividendSummarySection(
                 primary_sub=period
                 primary_note=band.primary_note
                 primary_note_tone=band.primary_note_tone
-                pc_items=band.pc_items
-                breakdown=band.breakdown
+                items=band.items
+                desktop_details=band.holdings
                 testid_band="kpi-grid"
             />
         </section>
