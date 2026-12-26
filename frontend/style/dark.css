@@ -23,6 +23,9 @@
       --color-surface-raised: #202023;
       --color-segment: #252528;
       --color-row-group: #252528;
+      --color-total-row: #24395f;
+      --color-total-positive: #53d28a;
+      --color-total-negative: #f0857a;
 
       --color-ink: #e4e4e7;
       --color-ink-hover: #d4d4d8;

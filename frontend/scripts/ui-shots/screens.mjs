@@ -190,17 +190,17 @@ export const SCREENS = [
   },
   {
     key: 'receipts-dividend',
-    label: '取引明細・配当金',
+    label: '取引明細・配当・分配金',
     path: '/receipts',
     ready: ['[data-testid="receipt-table-card"] tbody tr'],
     scroll: true,
   },
   {
     key: 'receipts-dividend-filtered',
-    label: '取引明細・配当金・銘柄絞り込み',
+    label: '取引明細・配当・分配金・銘柄絞り込み',
     path: '/receipts',
     loaded: ['[data-testid="receipts-workspace"]'],
-    ready: ['[data-testid="receipt-summary-strip"]'],
+    ready: ['[data-testid="list-total-details"]'],
     prepare: async (page) => {
       const pcInput = page.getByPlaceholder('銘柄名・コード');
       if (await pcInput.first().isVisible()) {

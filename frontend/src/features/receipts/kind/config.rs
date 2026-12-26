@@ -48,7 +48,7 @@ const fn card_col(header: &'static str, align: ColumnAlign, card_role: CardRole)
 
 pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
     ReceiptKind {
-        label: labels::DIVIDEND_AMOUNT,
+        label: labels::DIVIDEND_AND_DISTRIBUTION,
         slug: "dividend",
         list_path: "/api/v1/dividends",
         preview_path: "/api/v1/dividend-import-validations",
@@ -68,7 +68,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         summary_labels: [labels::DIVIDEND_AMOUNT, labels::TAX, labels::AFTER_TAX],
         date_label: labels::PAYMENT_DATE,
         amount_label: None,
-        summary_primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX,
+        summary_primary_label: labels::DIVIDEND_AND_DISTRIBUTION_AFTER_TAX,
         compact_headers: &[
             labels::PAYMENT_DATE,
             labels::SECURITY_CODE,

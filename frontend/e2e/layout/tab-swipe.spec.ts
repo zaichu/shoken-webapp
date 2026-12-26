@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const STOCK_ROWS = [
   {
@@ -500,7 +501,7 @@ test.describe('下線タブの横スワイプ', () => {
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -551,7 +552,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('指を止めたままでは中身が追従し離すと切り替わる', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -591,7 +592,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('切り替わらない接触では追従しない', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const currentTransform = () =>
       page
         .locator(
@@ -652,7 +653,7 @@ test.describe('下線タブの横スワイプ', () => {
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -693,7 +694,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('右スワイプの確定時も外側へ一方向にだけ進む', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
 
     await swipe(page, 'assetbalance-main-stage', 300, 90);
     await expect(page.getByTestId('asset-kind-tab-fund-mobile')).toHaveAttribute(
@@ -737,7 +738,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('取り消し時は元へ戻り切り替わらない', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -763,7 +764,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('下線は指と同じ向きの隣のタブ側へ進む', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const before = await inkGeometry(page, 'assetbalance-main-stage');
     expect(before.inkVisible).toBe(false);
 
@@ -789,7 +790,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('スワイプ途中で下線は青の1本だけ出る(資産管理)', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await swipeUnderlineState(page, 'assetbalance-main-stage');
     expect(rest.inkCount).toBe(0);
     expect(rest.listAfterDisplay).not.toBe('none');
@@ -912,7 +913,7 @@ test.describe('下線タブの横スワイプ', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -933,7 +934,7 @@ test.describe('下線タブの横スワイプ', () => {
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -993,7 +994,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('引いている最中の2本目の指を無視する', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     await expect(page.getByTestId('asset-kind-tab-stock-mobile')).toHaveAttribute(
       'aria-selected',
       'true',
@@ -1020,7 +1021,7 @@ test.describe('下線タブの横スワイプ', () => {
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await mobileTabStrip(page, 'assetbalance-main-stage');
     expect(rest).not.toBeNull();
 
@@ -1089,7 +1090,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('タップ切替でもタブの帯は同じ位置に残る', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await mobileTabStrip(page, 'assetbalance-main-stage');
     expect(rest).not.toBeNull();
 
@@ -1106,13 +1107,13 @@ test.describe('下線タブの横スワイプ', () => {
     expect(Math.abs((after?.x ?? 0) - (rest?.x ?? 0))).toBeLessThanOrEqual(2);
   });
 
-  test('スワイプ中は帯より下が1枚で動き帯より上にはみ出さない(資産管理)', async ({
+  test('スワイプ中はタブより下が1枚で動きタブより上にはみ出さない(資産管理)', async ({
     page,
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
-    const summarySelector = '[data-testid="asset-portfolio-summary"]';
+    await expect(listTotal(page)).toBeVisible();
+    const summarySelector = '.list-total';
     const rest = await swipePanelGeometry(
       page,
       'assetbalance-main-stage',
@@ -1147,16 +1148,16 @@ test.describe('下線タブの横スワイプ', () => {
     );
   });
 
-  test('スワイプ中は帯より下が1枚で動き帯より上にはみ出さない(取引明細)', async ({
+  test('スワイプ中はタブより下が1枚で動きタブより上にはみ出さない(取引明細)', async ({
     page,
   }) => {
     await setupReceiptRichMocks(page);
     await page.goto('/receipts');
-    await expect(page.locator('#receipts-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await swipePanelGeometry(
       page,
       'receipts-workspace',
-      '#receipts-summary',
+      '.list-total',
       '#receipts-list',
     );
     expect(rest).not.toBeNull();
@@ -1167,7 +1168,7 @@ test.describe('下線タブの横スワイプ', () => {
     const mid = await swipePanelGeometry(
       page,
       'receipts-workspace',
-      '#receipts-summary',
+      '.list-total',
       '#receipts-list',
     );
     expect(mid).not.toBeNull();
@@ -1187,16 +1188,16 @@ test.describe('下線タブの横スワイプ', () => {
     );
   });
 
-  test('タップ切替でも帯は同じ位置に残り帯の下に集計が来る(資産管理)', async ({
+  test('タップ切替でもタブは同じ位置に残り下に合計が来る(資産管理)', async ({
     page,
   }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');
-    await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await swipePanelGeometry(
       page,
       'assetbalance-main-stage',
-      '[data-testid="asset-portfolio-summary"]',
+      '.list-total',
       '#assetbalance-stock-list',
     );
     expect(rest).not.toBeNull();
@@ -1209,7 +1210,7 @@ test.describe('下線タブの横スワイプ', () => {
     const after = await swipePanelGeometry(
       page,
       'assetbalance-main-stage',
-      '[data-testid="asset-portfolio-summary"]',
+      '.list-total',
       '#assetbalance-fund-list',
     );
     expect(after).not.toBeNull();
@@ -1217,16 +1218,16 @@ test.describe('下線タブの横スワイプ', () => {
     expect(after?.stripBottom ?? 0).toBeLessThanOrEqual((after?.summaryTop ?? 0) + 1);
   });
 
-  test('タップ切替でも帯は同じ位置に残り帯の下に集計が来る(取引明細)', async ({
+  test('タップ切替でもタブは同じ位置に残り下に合計が来る(取引明細)', async ({
     page,
   }) => {
     await setupReceiptRichMocks(page);
     await page.goto('/receipts');
-    await expect(page.locator('#receipts-summary')).toBeVisible();
+    await expect(listTotal(page)).toBeVisible();
     const rest = await swipePanelGeometry(
       page,
       'receipts-workspace',
-      '#receipts-summary',
+      '.list-total',
       '#receipts-list',
     );
     expect(rest).not.toBeNull();
@@ -1239,7 +1240,7 @@ test.describe('下線タブの横スワイプ', () => {
     const after = await swipePanelGeometry(
       page,
       'receipts-workspace',
-      '#receipts-summary',
+      '.list-total',
       '#receipts-list',
     );
     expect(after).not.toBeNull();

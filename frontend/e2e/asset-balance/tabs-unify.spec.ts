@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -134,7 +135,7 @@ async function columnDecimals(page: Page, columnName: string): Promise<number[]>
   );
   return table.evaluate(
     (element, columnIndex) =>
-      Array.from(element.querySelectorAll('tbody tr')).map((row) => {
+      Array.from(element.querySelectorAll('tbody tr:not([data-testid="list-total"])')).map((row) => {
         const cell = row.children[columnIndex];
         return cell?.textContent?.trim() ?? '';
       }),
@@ -152,19 +153,12 @@ test.describe('資産管理のタブ', () => {
     await page.goto('/assetbalance?tab=stock');
 
     const placeholders: string[] = [];
-    const bandLabels: string[][] = [];
 
     for (const tab of ['stock', 'fund'] as const) {
       await page.getByTestId(`asset-kind-tab-${tab}`).click();
-      const band = page.getByTestId('asset-portfolio-summary');
+      const band = listTotal(page);
       await expect(band).toBeVisible();
       await expect(band).toContainText('¥');
-
-      // 帯の主要3項目の見出し(評価額・損益・前日比(合計))が2タブで同じ。
-      // 見出しが1つも取れない空比較は通さない
-      const headings = band.locator('dt .summary-label-text');
-      await expect(headings).not.toHaveCount(0);
-      bandLabels.push((await headings.allTextContents()).slice(0, 3));
 
       // 検索欄の文言は同じ
       placeholders.push(
@@ -177,8 +171,6 @@ test.describe('資産管理のタブ', () => {
       await expect(band).not.toContainText('時点');
     }
 
-    // タブを跨いで帯の主要項目・検索欄の文言がそろう
-    expect(bandLabels[0]).toEqual(bandLabels[1]);
     expect(placeholders[0]).toBe(placeholders[1]);
   });
 
@@ -188,7 +180,7 @@ test.describe('資産管理のタブ', () => {
     await page.goto('/assetbalance?tab=stock');
 
     await page.getByTestId('asset-kind-tab-stock').click();
-    for (const column of ['取得単価', '現在値']) {
+    for (const column of ['取得単価', '株価']) {
       const values = await columnDecimals(page, column);
       expect(values.length).toBeGreaterThan(1);
       const decimals = values.map(decimalsOf);

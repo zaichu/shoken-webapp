@@ -82,7 +82,7 @@ test.describe('取引明細のタブと URL', () => {
     }
   });
 
-  test('知らない値・値なしは最初のタブ(配当金)', async ({ page }) => {
+  test('知らない値・値なしは最初のタブ(配当・分配金)', async ({ page }) => {
     await setupMocks(page);
     await page.goto('/receipts?tab=bogus');
     await expect(page.locator('#tab-dividend')).toHaveAttribute(

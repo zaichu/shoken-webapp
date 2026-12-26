@@ -1,6 +1,7 @@
 use super::asset_columns;
 use super::day_change::{day_change_cell, pending_day_change_cell};
 use super::detail_row::{self, DetailRow};
+use super::total::AssetTotal;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -17,8 +18,9 @@ use crate::urls;
 use leptos::prelude::*;
 
 #[component]
-pub fn FundHoldingsTable(
+pub(super) fn FundHoldingsTable(
     views: Vec<FundView>,
+    total: Memo<Option<AssetTotal>>,
     dividends: RwSignal<DividendMaps>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
@@ -35,6 +37,7 @@ pub fn FundHoldingsTable(
                     {asset_columns::fund_table_head(sort_key, sort_order)}
                 </thead>
                 <tbody>
+                    {move || total.with(|total| total.as_ref().map(AssetTotal::fund_row))}
                     {views
                         .into_iter()
                         .map(|view| {

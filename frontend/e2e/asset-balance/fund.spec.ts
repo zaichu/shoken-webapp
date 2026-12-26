@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession, paginated } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 
@@ -99,10 +100,10 @@ test('投信の初回取得失敗時は一覧の代わりに再試行を出し�
   await page.goto('/assetbalance');
   const error = page.getByTestId('list-load-error');
   await expect(error.getByRole('alert')).toBeVisible();
-  await expect(page.getByTestId('asset-portfolio-summary')).toBeHidden();
+  await expect(listTotal(page)).toBeHidden();
   failed = false;
   await error.getByRole('button').click();
-  await expect(page.getByTestId('asset-merged-table').locator('tbody tr')).toHaveCount(2);
+  await expect(page.getByTestId('asset-merged-table').getByRole('link')).toHaveCount(2);
   await expect(error).toBeHidden();
 });
 
@@ -132,15 +133,11 @@ test('同名投信の分配金を口座別に表示し、絞り込み後の合�
   const table = page.getByTestId('asset-fund-table');
   await expect(table.getByRole('row', { name: /特定/ })).toContainText('5,000');
   await expect(table.getByRole('row', { name: /NISA/ })).toContainText('2,000');
-  for (const tab of ['fund', 'all']) {
-    await page.getByTestId(`asset-kind-tab-${tab}`).click();
-    const summary = page.getByTestId('portfolio-kpi-grid');
-    await expect(summary).toContainText('7,000');
-    await page.getByTestId('asset-condition-account').click();
-    await page.getByRole('button', { name: 'NISA' }).click();
-    await expect(summary).toContainText('2,000');
-    await page.keyboard.press('Escape');
-  }
+  const summary = listTotal(page);
+  await expect(summary).toContainText('7,000');
+  await page.getByTestId('asset-condition-account').click();
+  await page.getByRole('button', { name: 'NISA' }).click();
+  await expect(summary).toContainText('2,000');
 });
 
 test('評価損益の設定を両タブに反映し、手動の並べ替えをタブごとに保持する', async ({ page }) => {
@@ -156,11 +153,11 @@ test('評価損益の設定を両タブに反映し、手動の並べ替えを�
     if (table === funds) await page.getByTestId('asset-kind-tab-fund').click();
     const column = table.getByRole('columnheader', { name: /評価損益/ });
     await expect(column).toHaveAttribute('aria-sort', 'ascending');
-    await expect(table.locator('tbody tr').first()).toContainText(FUND_ROWS[0].fund_name);
+    await expect(table.locator('tbody tr').nth(1)).toContainText(FUND_ROWS[0].fund_name);
   }
   const shares = funds.getByRole('columnheader', { name: /保有口数/ });
   await shares.getByRole('button').click();
-  await expect(funds.locator('tbody tr').first()).toContainText(FUND_ROWS[1].fund_name);
+  await expect(funds.locator('tbody tr').nth(1)).toContainText(FUND_ROWS[1].fund_name);
   await page.getByTestId('asset-kind-tab-all').click();
   await expect(all.getByRole('columnheader', { name: /評価損益/ })).toHaveAttribute('aria-sort', 'ascending');
   await page.getByTestId('asset-kind-tab-fund').click();
@@ -278,7 +275,7 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
 test('帯の更新待ちは絞り込んだファンドに合わせて変わる', async ({ page }) => {
   await setupMocks(page);
   await page.goto('/assetbalance?tab=fund');
-  const band = page.getByTestId('asset-portfolio-summary');
+  const band = listTotal(page);
   await expect(band).toContainText('一部更新待ち');
 
   await page.getByTestId('asset-search-input-pc').fill('架空バランスファンドA号');
@@ -325,10 +322,9 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   });
   await expect(header).toBeVisible();
 
-  // 合計の前日比は最新の行だけの合計(更新待ちの -60円は入らない)。
   // 注記行は出さず、更新待ちだけを帯のラベル横に出す
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
-  const bandText = page.getByTestId('asset-portfolio-summary');
+  const bandText = listTotal(page);
   await expect(bandText).not.toContainText('時点');
   await expect(bandText).toContainText('一部更新待ち');
 
@@ -348,7 +344,7 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   await expect(page.getByText(/更新待ち \d件/)).toHaveCount(0);
 
   // 「すべて」タブも、更新待ちを帯のラベル横に出す
-  const allBand = page.getByTestId('asset-portfolio-summary');
+  const allBand = listTotal(page);
   await expect(allBand).not.toContainText('時点');
   await expect(allBand).toContainText('一部更新待ち');
 

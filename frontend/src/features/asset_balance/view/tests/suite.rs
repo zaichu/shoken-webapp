@@ -1,7 +1,6 @@
 #[path = "integration.rs"]
 mod integration;
 
-use super::summary::{AssetSummaryBand, AssetSummaryBandProps};
 use crate::api::ApiError;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
@@ -9,7 +8,7 @@ use crate::features::asset_balance::format::*;
 use crate::features::asset_balance::fund::{AssetSearch, FundBalanceRow};
 use crate::features::asset_balance::holdings::*;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::{KpiHolding, ValuationTotals};
+use crate::features::asset_balance::model::KpiHolding;
 use crate::features::asset_balance::portfolio::SortTarget;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::asset_balance::search;
@@ -197,25 +196,6 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
             .collect();
         let decimal_total = model::total_purchase_amount(&decimal_holdings);
         assert_eq!(decimal_total, 3000.2);
-    });
-}
-
-#[test]
-fn summary_band_renders_without_values() {
-    let owner = Owner::new();
-    owner.with(|| {
-        let _ = AssetSummaryBand(
-            AssetSummaryBandProps::builder()
-                .totals(ValuationTotals {
-                    market: None,
-                    purchase: dec!(0),
-                    priced_purchase: dec!(0),
-                    profit: None,
-                    daily_change: None,
-                })
-                .tags(Vec::new())
-                .build(),
-        );
     });
 }
 

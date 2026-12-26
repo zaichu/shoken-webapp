@@ -585,6 +585,19 @@ impl ReceiptsTab {
         self.kind().summary_primary_label
     }
 
+    /// 表の見出し。金額の列は、税引前か税引後かを2行目に添える
+    pub(crate) fn header_lines(self, header: &'static str) -> (&'static str, &'static str) {
+        let gross = match self {
+            Self::Dividend => labels::DIVIDEND_AND_DISTRIBUTION,
+            Self::DomesticStock | Self::MutualFund => labels::REALIZED_PROFIT_LOSS,
+        };
+        match header {
+            labels::DIVIDEND_AMOUNT | labels::REALIZED_PROFIT_LOSS => (gross, labels::TAX_SUB),
+            labels::AFTER_TAX => (gross, labels::AFTER_TAX_SUB),
+            _ => (header, ""),
+        }
+    }
+
     pub(crate) const fn compact_headers(self) -> &'static [&'static str] {
         self.kind().compact_headers
     }

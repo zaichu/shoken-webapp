@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
 const LAST_YEAR = THIS_YEAR - 1;
@@ -81,11 +82,6 @@ test('国内株式テーブルに1株あたりの前日比が出て、前日終�
   const unpriced = table.getByRole('row', { name: /架空エレクトロニクス/ });
   await expect(unpriced).toContainText('—');
 
-  // 集計の前日比は前日終値あり銘柄だけの合計(50×100株=5,000)
-  const kpi = page.getByTestId('portfolio-kpi-grid');
-  await expect(kpi).toContainText('前日比');
-  await expect(kpi).toContainText('+¥5,000');
-
   // 件数は件数行に出す(タイトル横には出さない)。基準日は帯のラベル横に小さく出す
   await expect(page.getByTestId('page-title-count')).toHaveCount(0);
   await expect(page.getByTestId('asset-search-count')).toContainText(
@@ -93,7 +89,7 @@ test('国内株式テーブルに1株あたりの前日比が出て、前日終�
   );
   await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
   await expect(page.getByText('計算基準を見る')).toHaveCount(0);
-  const bandText = page.getByTestId('asset-portfolio-summary');
+  const bandText = listTotal(page);
   await expect(bandText).not.toContainText('時点');
 
   // 「すべて」タブも件数行に件数だけ
@@ -135,5 +131,5 @@ test('基準日が他の行と違う行だけ、前日比の横に日付を出�
 
   // 件数行は件数だけ。帯のラベル横に時点は出さない
   await expect(page.getByTestId('asset-search-count')).not.toContainText('価格基準日');
-  await expect(page.getByTestId('asset-portfolio-summary')).not.toContainText('時点');
+  await expect(listTotal(page)).not.toContainText('時点');
 });

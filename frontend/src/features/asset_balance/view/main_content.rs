@@ -137,19 +137,13 @@ mod tests {
                     .annual
                 })
                 .sum();
-            let tags = summary::stock_summary_tags(&views, &maps);
-            let band_total = tags
-                .iter()
-                .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
-                .expect("年間予想配当の札があるはず");
-            assert_eq!(band_total.value, "¥5,000");
+            let forecast = summary::stock_forecast(&views, &maps);
+            let band_total = forecast.annual;
+            assert_eq!(band_total, "¥5,000");
             assert_eq!(table_total, 5000.0);
-            let yield_tag = tags
-                .iter()
-                .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
-                .expect("利回りの札があるはず");
+            let yield_tag = forecast.yield_text;
             assert_eq!(
-                yield_tag.value,
+                yield_tag,
                 crate::ui::format::format_percentage_value(5000.0 / 50000.0 * 100.0)
             );
         });
@@ -169,10 +163,9 @@ mod tests {
             };
             maps.status.insert("9904".to_string(), "zero".to_string());
             maps.status.insert("9914".to_string(), "zero".to_string());
-            let tags = summary::stock_summary_tags(&views, &maps);
-            for tag in &tags {
-                assert_eq!(tag.value, crate::ui::labels::NO_DIVIDEND);
-            }
+            let forecast = summary::stock_forecast(&views, &maps);
+            assert_eq!(forecast.annual, crate::ui::labels::NO_DIVIDEND);
+            assert_eq!(forecast.yield_text, crate::ui::labels::NO_DIVIDEND);
             assert!(summary::is_stock_views_no_dividend_only(&views, &maps));
         });
     }
@@ -188,95 +181,61 @@ mod tests {
                 responded: true,
                 ..DividendMaps::default()
             };
-            let tags = summary::stock_summary_tags(&views, &maps);
-            assert!(
-                tags.iter()
-                    .any(|tag| tag.value == crate::ui::labels::MISSING)
-            );
+            let forecast = summary::stock_forecast(&views, &maps);
+            assert_eq!(forecast.annual, crate::ui::labels::MISSING);
             assert!(!summary::is_stock_views_no_dividend_only(&views, &maps));
         });
     }
 
     #[test]
     fn all_band_shows_no_dividend_only_for_stock_only_rows() {
-        let no_dividend = summary::all_summary_tags(
+        let no_dividend = summary::all_forecast(
             None,
             rust_decimal::Decimal::ZERO,
             rust_decimal_macros::dec!(50000),
             true,
         );
-        assert!(
-            no_dividend
-                .iter()
-                .filter(
-                    |tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND
-                        || tag.label == crate::ui::labels::ACQUISITION_YIELD
-                )
-                .all(|tag| tag.value == crate::ui::labels::NO_DIVIDEND)
-        );
-        let missing = summary::all_summary_tags(
+        assert_eq!(no_dividend.annual, crate::ui::labels::NO_DIVIDEND);
+        assert_eq!(no_dividend.yield_text, crate::ui::labels::NO_DIVIDEND);
+        let missing = summary::all_forecast(
             None,
             rust_decimal::Decimal::ZERO,
             rust_decimal_macros::dec!(50000),
             false,
         );
-        assert!(
-            missing
-                .iter()
-                .any(|tag| tag.value == crate::ui::labels::MISSING)
-        );
+        assert_eq!(missing.annual, crate::ui::labels::MISSING);
     }
 
     #[test]
     fn fund_and_all_bands_use_matching_ranges() {
         let fund_total = rust_decimal::Decimal::from(7000);
         let fund_purchase = rust_decimal_macros::dec!(20000);
-        let fund_tags = summary::fund_summary_tags(fund_total, fund_purchase);
-        let fund_annual = fund_tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
-            .expect("投信の年間予想があるはず");
-        assert_eq!(fund_annual.value, "¥7,000");
-        let fund_yield = fund_tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
-            .expect("投信の利回りがあるはず");
+        let fund = summary::fund_forecast(fund_total, fund_purchase);
+        let fund_annual = fund.annual;
+        assert_eq!(fund_annual, "¥7,000");
+        let fund_yield = fund.yield_text;
         assert_eq!(
-            fund_yield.value,
+            fund_yield,
             crate::ui::format::format_percentage_value(7000.0 / 20000.0 * 100.0)
         );
-        let all_tags = summary::all_summary_tags(
+        let all = summary::all_forecast(
             Some(5000.0),
             fund_total,
             rust_decimal_macros::dec!(70000),
             false,
         );
-        let all_annual = all_tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
-            .expect("すべての年間予想があるはず");
-        assert_eq!(all_annual.value, "¥12,000");
-        let all_yield = all_tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ACQUISITION_YIELD)
-            .expect("すべての利回りがあるはず");
+        let all_annual = all.annual;
+        assert_eq!(all_annual, "¥12,000");
+        let all_yield = all.yield_text;
         assert_eq!(
-            all_yield.value,
+            all_yield,
             crate::ui::format::format_percentage_value(12000.0 / 70000.0 * 100.0)
         );
-        let empty_fund = summary::fund_summary_tags(rust_decimal::Decimal::ZERO, fund_purchase);
-        assert!(
-            empty_fund
-                .iter()
-                .any(|tag| tag.value == crate::ui::labels::MISSING)
-        );
+        let empty_fund = summary::fund_forecast(rust_decimal::Decimal::ZERO, fund_purchase);
+        assert_eq!(empty_fund.annual, crate::ui::labels::MISSING);
         let empty_all =
-            summary::all_summary_tags(None, rust_decimal::Decimal::ZERO, fund_purchase, false);
-        assert!(
-            empty_all
-                .iter()
-                .any(|tag| tag.value == crate::ui::labels::MISSING)
-        );
+            summary::all_forecast(None, rust_decimal::Decimal::ZERO, fund_purchase, false);
+        assert_eq!(empty_all.annual, crate::ui::labels::MISSING);
     }
 
     fn fund_maps() -> DividendMaps {
@@ -317,19 +276,13 @@ mod tests {
             .sum();
         assert_eq!(table_total, 7000.0);
         let purchase: rust_decimal::Decimal = rows.iter().map(|view| view.purchase).sum();
-        let tags = summary::fund_summary_tags(maps.fund_distributions.total, purchase);
-        let band = tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
-            .expect("投信の年間予想があるはず");
-        assert_eq!(band.value, "¥7,000");
-        let all_tags =
-            summary::all_summary_tags(Some(5000.0), maps.fund_distributions.total, purchase, false);
-        let all_band = all_tags
-            .iter()
-            .find(|tag| tag.label == crate::ui::labels::ANNUAL_EXPECTED_DIVIDEND)
-            .expect("すべての年間予想があるはず");
-        assert_eq!(all_band.value, "¥12,000");
+        let forecast = summary::fund_forecast(maps.fund_distributions.total, purchase);
+        let band = forecast.annual;
+        assert_eq!(band, "¥7,000");
+        let all =
+            summary::all_forecast(Some(5000.0), maps.fund_distributions.total, purchase, false);
+        let all_band = all.annual;
+        assert_eq!(all_band, "¥12,000");
     }
 
     #[test]

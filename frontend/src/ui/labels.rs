@@ -28,12 +28,14 @@ pub const NET_ACQUISITION_YIELD: &str = "取得額利回り(税引後)";
 pub const GROSS_ACQUISITION_YIELD: &str = "取得額利回り(税引前)";
 /// 税区分の2行目(列見出しの下に添える)
 pub const TAX_SUB: &str = "(税引前)";
+pub const AFTER_TAX_SUB: &str = "(税引後)";
 /// 1株配当
 pub const PER_SHARE_DIVIDEND: &str = "1株配当";
 /// 配当金(取引明細の配当金タブ・列見出し)
 pub const DIVIDEND_AMOUNT: &str = "配当金";
-/// 配当金(税引前)(取引明細の帯の内訳用)
-pub const DIVIDEND_BEFORE_TAX: &str = "配当金(税引前)";
+/// 取引明細のタブ。株の配当と投信の分配金の両方が入る
+pub const DIVIDEND_AND_DISTRIBUTION: &str = "配当・分配金";
+pub const DIVIDEND_AND_DISTRIBUTION_AFTER_TAX: &str = "配当・分配金(税引後)";
 /// 入金日(配当の入金日)
 pub const PAYMENT_DATE: &str = "入金日";
 /// 約定日(売買・解約の成立日)
@@ -62,8 +64,6 @@ pub const TAX_REFUND: &str = "還付";
 pub const AFTER_TAX: &str = "税引後";
 /// 実現損益(売却・解約の損益)
 pub const REALIZED_PROFIT_LOSS: &str = "実現損益";
-/// 実現損益(税引前)(取引明細の帯の内訳用)
-pub const REALIZED_BEFORE_TAX: &str = "実現損益(税引前)";
 /// 銘柄名
 pub const SECURITY_NAME: &str = "銘柄名";
 /// 銘柄コード
@@ -344,6 +344,11 @@ pub fn count(count: usize) -> String {
     format!("{count}件")
 }
 
+/// 一覧の先頭の合計の行の見出し
+pub fn total_of(count: usize) -> String {
+    format!("{count}件の合計")
+}
+
 /// 検索欄の入力欄に出す文言。対象名だけを引数にして画面ごとに使い回す
 pub fn search_placeholder(target: &str) -> String {
     format!("{target}で検索")
@@ -549,9 +554,7 @@ pub const ADMIN_FILTER_APPLY: &str = "この条件で絞る";
 pub const SORT_BY: &str = "並べ替え";
 /// 税引前の金額の頭に付ける短い表記(行の補助の金額用)
 pub const BEFORE_TAX: &str = "税引前";
-/// 取引明細の帯の主役(配当金タブ)
 pub const RECEIVED_DIVIDEND_AFTER_TAX: &str = "配当金(税引後)";
-/// 取引明細の帯の主役(国内株式・投資信託タブ)
 pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
@@ -676,7 +679,7 @@ pub fn receipt_range_between(start: &str, end: &str) -> String {
     format!("{start}〜{end}")
 }
 
-/// 帯に出す期間の書き方(「2026/01 〜 2026/12」)
+/// 期間の書き方(「2026/01 〜 2026/12」)
 pub fn receipt_period_short(from: &str, to: &str) -> String {
     format!("{from} 〜 {to}")
 }

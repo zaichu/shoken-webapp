@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { expectTableFit } from '../support/layout';
+import { expectTableFit, listTotal } from '../support/layout';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import { csvRow } from '../support/csv-page';
 
@@ -100,7 +100,7 @@ const ASSET_BALANCES = Array.from({ length: 8 }, (_, i) => {
 });
 
 const TABS = [
-  { slug: 'dividend', name: '配当金', count: DIVIDENDS.length },
+  { slug: 'dividend', name: '配当・分配金', count: DIVIDENDS.length },
   { slug: 'domesticstock', name: '国内株式', count: DOMESTIC_STOCKS.length },
   { slug: 'mutualfund', name: '投資信託', count: MUTUALFUNDS.length },
 ] as const;
@@ -238,9 +238,8 @@ test('資産管理に評価額と評価損益を表示する', async ({ page }) 
   await page.goto('/assetbalance');
   await expectAssetDataLoaded(page);
   const main = page.getByTestId('assetbalance-main-stage');
-  const summary = main.getByTestId('asset-portfolio-summary');
+  const summary = listTotal(page);
   await expect(summary).toBeVisible();
-  await expect(summary).toContainText('評価額');
   await expect(summary).toContainText('評価損益');
   const row = page.getByTestId('asset-compact-row').first();
   await expect(row).toBeVisible();
@@ -257,7 +256,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByTestId('assetbalance-workspace')).toBeVisible();
     await expectAssetDataLoaded(page);
     await expectNoPageOverflow(page, width);
-    const summary = page.getByTestId('asset-portfolio-summary');
+    const summary = listTotal(page);
     await expect(summary).toBeVisible();
     await expect(summary).toContainText('¥14,568,000');
   });
@@ -431,7 +430,7 @@ test.describe('資産管理と取引明細の上部 parity', () => {
     { width: 1280, height: 800 },
     { width: 1920, height: 1080 },
   ]) {
-    test(`タブ・帯・検索の位置と高さが一致する(${width}px)`, async ({
+    test(`タブ・検索の位置と高さが一致する(${width}px)`, async ({
       page,
       context,
     }) => {
@@ -444,10 +443,9 @@ test.describe('資産管理と取引明細の上部 parity', () => {
         await page.goto('/assetbalance?tab=stock');
         await expectAssetDataLoaded(page);
         await other.goto('/receipts');
-        await other.getByTestId('receipt-summary-strip').first().waitFor();
+        await listTotal(other).waitFor();
         for (const selector of [
           '.page-skeleton-tabs',
-          '.page-skeleton-summary',
           '.page-skeleton-search',
         ]) {
           await expectTopsEqual(page, other, selector, selector);
@@ -458,11 +456,11 @@ test.describe('資産管理と取引明細の上部 parity', () => {
         // タブ切替でも上端が動かない
         const before = await skeletonBox(page, '.page-skeleton-tabs');
         await page.getByTestId('asset-kind-tab-fund').click();
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+        await expect(listTotal(page)).toBeVisible();
         const afterFund = await skeletonBox(page, '.page-skeleton-tabs');
         expect(Math.abs(afterFund.y - before.y), '資産管理のタブ切替').toBeLessThanOrEqual(1);
         await page.getByTestId('asset-kind-tab-all').click();
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible();
+        await expect(listTotal(page)).toBeVisible();
         const afterAll = await skeletonBox(page, '.page-skeleton-tabs');
         expect(Math.abs(afterAll.y - before.y), '資産管理のタブ切替(すべて)').toBeLessThanOrEqual(1);
         const receiptBefore = await skeletonBox(other, '.page-skeleton-tabs');
@@ -475,7 +473,7 @@ test.describe('資産管理と取引明細の上部 parity', () => {
     });
   }
 
-  test('スマホではタブと帯の間隔が一致する(390px)', async ({ page, context }) => {
+  test('スマホではタブと検索の間隔が一致する(390px)', async ({ page, context }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await setupParityMocks(page);
     const other = await context.newPage();
@@ -485,18 +483,17 @@ test.describe('資産管理と取引明細の上部 parity', () => {
       await page.goto('/assetbalance');
       await expectAssetDataLoaded(page);
       await other.goto('/receipts');
-      await other.getByTestId('receipt-summary-strip').first().waitFor();
+      await listTotal(other).waitFor();
       // 資産管理の上バーは構成比リンクを出すため取引明細より背が高く、
       // タブの絶対位置は一致しない。骨組みの間隔が同じなのを確かめる。
-      // タブは集計の上に置くため、タブの下端から集計の上端までを比べる
       const assetTabs = await skeletonBox(page, '.page-skeleton-tabs');
       const receiptTabs = await skeletonBox(other, '.page-skeleton-tabs');
       expect(Math.abs(assetTabs.height - receiptTabs.height), 'タブの高さ').toBeLessThanOrEqual(1);
-      const assetSummary = await skeletonBox(page, '.page-skeleton-summary');
-      const receiptSummary = await skeletonBox(other, '.page-skeleton-summary');
-      const assetGap = assetSummary.y - (assetTabs.y + assetTabs.height);
-      const receiptGap = receiptSummary.y - (receiptTabs.y + receiptTabs.height);
-      expect(Math.abs(assetGap - receiptGap), 'タブと帯の間隔').toBeLessThanOrEqual(2);
+      const assetSearch = await skeletonBox(page, '.page-skeleton-search');
+      const receiptSearch = await skeletonBox(other, '.page-skeleton-search');
+      const assetGap = assetSearch.y - (assetTabs.y + assetTabs.height);
+      const receiptGap = receiptSearch.y - (receiptTabs.y + receiptTabs.height);
+      expect(Math.abs(assetGap - receiptGap), 'タブと検索の間隔').toBeLessThanOrEqual(2);
       await expectNoPageOverflow(page, 390);
       await expectNoPageOverflow(other, 390);
     } finally {

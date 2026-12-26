@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { mockCsvKindStats, savedCount } from '../support/csv-page';
 import { expect, test, json, MOCK_USER, mockSession, paginated } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const STOCK = {
   date: '2026-01-01',
@@ -238,13 +239,13 @@ test('前回の株式配当と保有口座の分配金だけをホームと資�
   await page.goto('/');
   await expect(page.getByTestId('home-overview')).toContainText('7,000');
   await openLink(page, '/assetbalance');
-  const summary = page.getByTestId('portfolio-kpi-grid');
-  await expect(summary).toContainText('7,000');
+  const summary = listTotal(page);
   await page.getByTestId('asset-kind-tab-stock').click();
   await expect(summary).toContainText('5,000');
   await expect(page.getByTestId('asset-holdings-table').getByRole('row', { name: /架空ゲーム/ })).toContainText('5,000');
   await page.getByTestId('asset-kind-tab-fund').click();
   await expect(summary).toContainText('2,000');
+  await page.setViewportSize({ width: 390, height: 844 });
   await expect(summary).toContainText(/\b2(?:\.0+)?%/);
 });
 
@@ -271,10 +272,11 @@ test('株式がなくてもホームと資産管理の再訪時に投信の分�
     }])));
   });
   const home = page.getByTestId('home-overview');
-  const assets = page.getByTestId('portfolio-kpi-grid');
+  const assets = listTotal(page);
   await page.goto('/');
   await expect(home).toContainText('1,000');
   await openLink(page, '/assetbalance');
+  await page.getByTestId('asset-kind-tab-fund').click();
   await expect(assets).toContainText('1,000');
   await page.waitForLoadState('networkidle');
   amount = 2000;
@@ -282,6 +284,7 @@ test('株式がなくてもホームと資産管理の再訪時に投信の分�
   await expect(home).toContainText('2,000');
   amount = 3000;
   await openLink(page, '/assetbalance');
+  await page.getByTestId('asset-kind-tab-fund').click();
   await expect(assets).toContainText('3,000');
 });
 
@@ -377,8 +380,9 @@ for (const [from, to] of [['/', '/assetbalance'], ['/assetbalance', '/']] as con
       route.fulfill(json(paginated([{ ...HOLDING, shares: 200 }]))),
     );
     await openLink(page, to);
-    const summary = page.getByTestId(to === '/' ? 'home-overview' : 'portfolio-kpi-grid');
+    const summary = to === '/' ? page.getByTestId('home-overview') : listTotal(page);
     await expect(summary).toContainText('630,000');
+    if (to !== '/') await page.getByTestId('asset-kind-tab-stock').click();
     response.resolve();
     await expect(summary).toContainText('12,000');
     await page.waitForLoadState('networkidle');

@@ -7,6 +7,7 @@ import {
   savedCount,
 } from '../support/csv-page';
 import * as path from 'path';
+import { listTotal } from '../support/layout';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -169,10 +170,8 @@ test('グループ見出しは件数と小計を常に表示する', async ({ pa
   await expect(cardList.getByTestId('receipt-card-group').first()).toContainText(
     '2024年3月 · 2件',
   );
-  const primary = page.getByTestId('receipt-summary-strip').locator('dt:visible').first();
-  const label = await primary.locator('.summary-label-text').innerText();
   await expect(cardList.getByTestId('receipt-card-group').first()).toContainText(
-    `${label} +¥3,985`,
+    '配当・分配金(税引後) +¥3,985',
   );
 });
 
@@ -191,7 +190,7 @@ test('矢印キーとHome/Endでタブを移動しフォーカスも追従する
   await mockApi(page);
   await page.goto('/receipts');
 
-  const dividend = page.getByRole('tab', { name: /配当金/ });
+  const dividend = page.getByRole('tab', { name: /配当・分配金/ });
   const domestic = page.getByRole('tab', { name: /国内株式/ });
   const fund = page.getByRole('tab', { name: /投資信託/ });
   await expect(dividend).toHaveAttribute('aria-selected', 'true');
@@ -235,8 +234,8 @@ test('国内株式タブでも2行の行にコード・口座・金額が出る'
   await expect(dialog).toContainText('売却額(合計)');
   await expect(dialog).toContainText('¥55,000');
   await dialog.getByTestId('detail-dialog-close').click();
-  // 1件だけのとき帯・見出し・行の税引後が一致する
-  await expect(page.getByTestId('receipt-summary-strip')).toContainText('+¥3,985');
+  // 1件だけのとき合計・見出し・行の税引後が一致する
+  await expect(listTotal(page)).toContainText('+¥3,985');
 });
 
 test('投資信託タブでもファンド名が出る', async ({ page }) => {
@@ -287,7 +286,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
     const input = page.getByTestId('receipts-search-input-inline');
     const count = page.getByTestId('receipts-search-count-mobile');
     const cards = page.getByTestId('receipt-card');
-    const summary = page.getByTestId('receipt-summary-strip');
+    const summary = listTotal(page);
     const details = page.getByText('1株配当', { exact: true }).filter({ visible: true });
     await expect(cards).toHaveCount(DIVIDENDS.length);
     await page.evaluate(() => document.fonts.ready);
@@ -307,7 +306,7 @@ for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }
     await input.press('9');
     await expect(cards).toHaveCount(0);
     await expect(details).toHaveCount(0);
-    await expect(summary.locator('dd')).toHaveText(['—', '—', '—'], { useInnerText: true });
+    await expect(summary).toHaveCount(0);
     expect(await top()).toBe(initial);
 
     await input.clear();

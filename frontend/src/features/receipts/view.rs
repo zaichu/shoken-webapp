@@ -8,8 +8,7 @@ mod tabs;
 
 pub use action_bar::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 pub use main_content::ReceiptsMainContent;
-pub use summary::SummaryStrip;
-pub use table::ReceiptTable;
+pub use table::{ReceiptTable, ReceiptTotal};
 pub use tabs::{ReceiptsTabNav, TabPanel};
 
 use crate::features::receipts;

@@ -1,9 +1,9 @@
 use crate::features::receipts;
 use crate::features::receipts::dividend_info;
-use crate::features::receipts::dividend_info::{DividendInfoStore, DividendSummarySection};
+use crate::features::receipts::dividend_info::DividendInfoStore;
 use crate::features::receipts::filter;
 use crate::features::receipts::kind;
-use crate::features::receipts::view::{ReceiptTable, SummaryStrip, summary};
+use crate::features::receipts::view::{ReceiptTable, ReceiptTotal, summary};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
@@ -11,15 +11,15 @@ use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
 use crate::ui::empty_state::{EmptyState, EmptyStateIcon};
 use crate::ui::labels;
-use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
+use crate::ui::page_skeleton::SkeletonSearch;
 use crate::ui::state::{
     Alert, AlertVariant, BannerPad, ErrorBanner, ListSkeleton, ListSkeletonVariant, LoadRetry,
 };
-use crate::ui::summary::MobileSummaryDetails;
+use crate::ui::summary::MetricRow;
 use leptos::ev;
 use leptos::prelude::*;
 
-// 絞り込み結果から配当情報カードへ切り替える条件。検索語が銘柄に定まるときだけ置き換える
+// 合計の下に保有情報を足す条件。検索語が1つの銘柄に定まるときだけ出す
 pub(crate) fn show_dividend_section(
     tab: ReceiptsTab,
     filtered: &[ReceiptRow],
@@ -50,7 +50,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
     });
 
     // タブの取得結果は1か所で受け、絞り込み結果は1つの Memo で共有する。
-    // 判定・集計・期間・件数・表がそれぞれ複製・再実行しないようにする
+    // 判定・集計・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
     let filtered_rows = Memo::new(move |_| {
         tab_state.with(|state| match state {
@@ -73,12 +73,12 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         watch_dividend_info(info, search, filtered_rows);
     }
 
-    let dividend_band = Memo::new(move |_| {
+    let details = Memo::new(move |_| {
         let info = dividend_info?;
         filtered_rows.with(|rows| {
             let query = search.with(|state| state.query.clone());
             show_dividend_section(tab, rows, &query).then(|| {
-                info.summary(
+                info.details(
                     &kind::dividend_totals(rows),
                     &dividend_info::dividend_accounts(rows),
                 )
@@ -110,16 +110,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 ().into_any()
             }
         }}
-        <ReceiptsSummary
-            tab=tab
-            search=search
-            tab_state=tab_state
-            filtered_rows=filtered_rows
-            is_empty=is_empty
-            dividend_band=dividend_band
-        />
-        // 検索欄は帯と表の間に固定で置く(読み込み中や空でも操作できるようにする)
-        // 件数は条件の行の右だけに出す(帯の下との重複を避ける)
+        // 読み込み中や空でも操作できるよう、検索欄は固定で置く
         <SkeletonSearch>
             <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
                 <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count />
@@ -128,16 +119,13 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 <ReceiptsMobileSearchEntry store=store count=count />
             </div>
         </SkeletonSearch>
-        {move || dividend_band.with(|band| band.as_ref().map(|band| {
-            let items = band.holdings.iter().chain(&band.yields).cloned().collect();
-            view! { <MobileSummaryDetails items=items /> }
-        }))}
         <ReceiptsList
             store=store
             tab=tab
             tab_state=tab_state
             filtered_rows=filtered_rows
             is_empty=is_empty
+            details=details
         />
     }
 }
@@ -176,90 +164,29 @@ fn watch_dividend_info(
 }
 
 #[component]
-fn ReceiptsSummary(
-    tab: ReceiptsTab,
-    search: RwSignal<filter::ReceiptSearch>,
-    tab_state: Memo<TabState>,
-    filtered_rows: Memo<Vec<ReceiptRow>>,
-    is_empty: Memo<bool>,
-    dividend_band: Memo<Option<dividend_info::FilteredBand>>,
-) -> impl IntoView {
-    let max_digits =
-        Memo::new(move |_| {
-            tab_state.with(|state| match state {
-                TabState::Ready(data) => crate::ui::summary::amount_digits(
-                    summary::header_summary(tab, &data.rows, data.summary.as_ref(), false),
-                ),
-                _ => 0,
-            })
-        });
-    let header = Memo::new(move |_| {
-        if dividend_band.with(Option::is_some) {
-            return None;
-        }
-        let filtering = search.with(filter::ReceiptSearch::has_any_filter);
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => filtered_rows.with(|rows| {
-                Some(summary::header_summary(
-                    tab,
-                    rows,
-                    data.summary.as_ref(),
-                    filtering,
-                ))
-            }),
-            _ => None,
-        })
-    });
-    let period = Memo::new(move |_| {
-        filtered_rows.with(|rows| summary::period_note_short(rows).unwrap_or_default())
-    });
-
-    move || {
-        let ready = tab_state.with(|state| matches!(state, TabState::Ready(_)));
-        if !ready {
-            return ().into_any();
-        }
-        let visibility = if is_empty.get() {
-            "lg:hidden"
-        } else {
-            "contents"
-        };
-        view! {
-            <div class=visibility>
-                <SkeletonSummary>
-                    <section id="receipts-summary">
-                        {move || {
-                            let period_text = period.get();
-                            let digits = max_digits.get();
-                            if let Some(band) = dividend_band.get() {
-                                view! {
-                                    <DividendSummarySection max_digits=digits band=band period=period_text />
-                                }.into_any()
-                            } else {
-                                let values = header.get();
-                                let empty = filtered_rows.with(Vec::is_empty);
-                                values.map(|values| {
-                                    view! { <SummaryStrip max_digits=digits mobile_empty=empty tab=tab values=values period=period_text /> }
-                                }).into_any()
-                            }
-                        }}
-                    </section>
-                </SkeletonSummary>
-            </div>
-        }
-        .into_any()
-    }
-}
-
-#[component]
 fn ReceiptsList(
     store: ReceiptsStore,
     tab: ReceiptsTab,
     tab_state: Memo<TabState>,
     filtered_rows: Memo<Vec<ReceiptRow>>,
     is_empty: Memo<bool>,
+    details: Memo<Option<Vec<MetricRow>>>,
 ) -> impl IntoView {
     let search = store.search;
+    let total = Memo::new(move |_| {
+        let filtering = search.with(filter::ReceiptSearch::has_any_filter);
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => filtered_rows.with(|rows| ReceiptTotal {
+                count: if filtering {
+                    rows.len()
+                } else {
+                    data.total.unwrap_or(data.rows.len())
+                },
+                amounts: summary::header_summary(tab, rows, data.summary.as_ref(), filtering),
+            }),
+            _ => ReceiptTotal::default(),
+        })
+    });
     let all_rows = Memo::new(move |_| {
         tab_state.with(|state| match state {
             TabState::Ready(data) => data.rows.clone(),
@@ -315,6 +242,8 @@ fn ReceiptsList(
                                     tab=tab
                                     rows=rows
                                     all_rows=all_rows
+                                    total=total
+                                    details=details
                                     query=query
                                     sort_order=sort_order
                                     on_sort=Callback::new(move |()| {

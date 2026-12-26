@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
+import { listTotal } from '../support/layout';
 
 const DIVIDENDS = [
   {
@@ -253,7 +254,7 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
   );
   await page.goto('/receipts');
   await pcSearch(page).getByPlaceholder('銘柄名・コード').fill('9904');
-  const summary = page.getByTestId('receipt-summary-strip');
+  const summary = page.getByTestId('list-total-details').filter({ visible: true });
   await expect(summary.getByText(/^3(?:\.0+)?%$/).first()).toBeAttached();
   expect(dividendSummary).toBe('true');
   expect(lookupSummary).toBe(false);
@@ -446,7 +447,7 @@ test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、�
   const sheet = page.getByTestId('receipts-search-sheet');
   const search = sheet.getByTestId('search-dialog-search');
   const cards = page.getByTestId('receipt-card');
-  const total = page.getByTestId('receipt-summary-strip').locator('.summary-value-primary:visible');
+  const total = listTotal(page).locator('.list-total-value');
   const day = sheet.getByRole('button', { name: '日', exact: true });
   const range = sheet.getByRole('button', { name: '範囲', exact: true });
   await entry.click();

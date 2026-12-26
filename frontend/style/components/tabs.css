@@ -11,6 +11,15 @@
     .page-tab-list {
       @apply px-4;
     }
+
+    /* 先頭の「配当・分配金」だけ長い。中身で幅を決めると選択の太字でタブが動くため、比で固定する */
+    .page-tab-list-counted {
+      grid-template-columns: 5fr 4fr 4fr;
+    }
+
+    .page-tab-list-counted .page-tab {
+      @apply px-0;
+    }
   }
 
   .page-tab {

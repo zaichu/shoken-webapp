@@ -2,6 +2,7 @@ use super::fund_table::{FundHoldingsList, FundHoldingsTable};
 use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
+use super::total;
 use crate::features::asset_balance;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundSortKey, FundView};
@@ -23,10 +24,6 @@ pub(super) fn FundContent(
     sort_order: RwSignal<SortOrder>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let full = asset_balance::model::fund_summary(
-        &resolved.rows.iter().collect::<Vec<_>>(),
-        resolved.fallback_totals.as_ref(),
-    );
     let total_count = resolved.rows.len();
     let account_rows = resolved.rows.clone();
     let account_options = Memo::new(move |_| fund::fund_accounts(&account_rows));
@@ -72,7 +69,7 @@ pub(super) fn FundContent(
             asset_balance::valuation_has_pending(false, summary::fund_has_pending(&resolved))
         }
     });
-    let tags = Memo::new(move |_| {
+    let forecast = Memo::new(move |_| {
         let purchase = summary.get().purchase;
         let distributions = filtered.with(|views| {
             dividends.with(|maps| {
@@ -84,20 +81,20 @@ pub(super) fn FundContent(
                 )
             })
         });
-        summary::fund_summary_tags(distributions, purchase)
+        summary::fund_forecast(distributions, purchase)
     });
+    let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {
-        <AssetTabFrame full=full
+        <AssetTabFrame
             section_id="assetbalance-fund-list"
             empty=empty
-            summary=summary
-            tags=tags
-            pending=pending
+            total=total
             table=move || {
                 let views = sorted.get();
                 view! {
                     <FundHoldingsTable
                         views=views
+                        total=total
                         dividends=dividends
                         sort_key=sort_key
                         sort_order=sort_order

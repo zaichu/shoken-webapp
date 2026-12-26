@@ -1,6 +1,7 @@
 import type { Browser, Locator, Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import AxeBuilder from '@axe-core/playwright';
+import { listTotal } from '../support/layout';
 
 const ROUTES = {
   authMe: /\/api\/v1\/session$/,
@@ -264,7 +265,7 @@ test('資産管理に moderate 以上の WCAG 違反がない', async ({ page })
     '資産管理(データあり)',
     () => page.goto('/assetbalance'),
     true,
-    () => expect(page.getByTestId('asset-portfolio-summary')).toBeVisible({ timeout: 10000 }),
+    () => expect(listTotal(page)).toBeVisible({ timeout: 10000 }),
   );
 });
 
@@ -302,7 +303,7 @@ test('取引明細の3タブに moderate 以上の WCAG 違反がない', async 
   await mockEmptyLists(page);
   await mockReceiptsData(page);
   const tabs = [
-    { label: '配当金', id: 'tab-dividend', visible: DIVIDEND_ROW.security_name },
+    { label: '配当・分配金', id: 'tab-dividend', visible: DIVIDEND_ROW.security_name },
     { label: '国内株式', id: 'tab-domesticstock', visible: NEGATIVE_DOMESTIC_ROW.security_name },
     { label: '投資信託', id: 'tab-mutualfund', visible: 'データがありません' },
   ];
@@ -427,7 +428,7 @@ test('ダークテーマの主要画面に moderate 以上の WCAG 違反がな�
   await scanBothViewports(page, 'ダーク(銘柄検索)', () => page.goto('/search'));
   await scanBothViewports(page, 'ダーク(取引明細)', () => page.goto('/receipts'));
   await scanBothViewports(page, 'ダーク(資産管理)', () => page.goto('/assetbalance'), true, () =>
-    expect(page.getByTestId('asset-portfolio-summary')).toBeVisible({ timeout: 10000 }),
+    expect(listTotal(page)).toBeVisible({ timeout: 10000 }),
   );
   await scanBothViewports(page, 'ダーク(設定)', () => page.goto('/settings'));
   // ログイン画面は未ログインのときだけ出るので、認証モックを 401 に差し替える
@@ -583,7 +584,7 @@ async function assertTargetSize(
       '資産管理',
       async () => {
         await page.goto('/assetbalance');
-        await expect(page.getByTestId('asset-portfolio-summary')).toBeVisible({ timeout: 10000 });
+        await expect(listTotal(page)).toBeVisible({ timeout: 10000 });
       },
     ],
     [
@@ -713,30 +714,28 @@ test('マイナスは符号と色の両方で表す', async ({ page }) => {
   await page.click('button[role="tab"][id="tab-domesticstock"]');
   await page.waitForTimeout(500);
   const negative = await page.evaluate(() => {
-    const tokens = getComputedStyle(document.documentElement);
-    const probeColor = (token: string) => {
+    // 合計の行は地が青いため、その中だけ濃い負色を使う。置かれた場所の負色と比べる
+    const negativeColorAt = (parent: Element) => {
       const probe = document.createElement('span');
-      probe.style.color = token;
-      document.body.append(probe);
+      probe.style.color = 'var(--color-negative)';
+      parent.append(probe);
       const color = getComputedStyle(probe).color;
       probe.remove();
       return color;
     };
     return {
-      negativeColor: probeColor(tokens.getPropertyValue('--color-negative').trim()),
       cells: Array.from(document.querySelectorAll('[data-negative="true"]')).map((el) => ({
         text: (el.textContent ?? '').trim().slice(0, 40),
         color: getComputedStyle(el).color,
+        expected: negativeColorAt(el),
       })),
     };
   });
-  expect(negative.negativeColor).not.toBe('');
   expect(negative.cells.length).toBeGreaterThan(0);
   for (const cell of negative.cells) {
     const amount = cell.text.replace(/^[\s¥￥$€£]+/, '');
     expect(amount, `符号なしのマイナス表示: ${cell.text}`).toMatch(/^[-−]|マイナス/);
-    // 集計帯は紺塗りをやめ地の上の通常面になったため、帯の内外とも通常の負色を使う
-    expect(cell.color, `色だけのマイナス表示: ${cell.text}`).toBe(negative.negativeColor);
+    expect(cell.color, `色だけのマイナス表示: ${cell.text}`).toBe(cell.expected);
   }
 });
 

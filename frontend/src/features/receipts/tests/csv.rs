@@ -241,7 +241,7 @@ fn tab_labels_and_api_paths_are_defined_per_tab() {
         (
             ReceiptsTab::Dividend,
             (
-                "配当金",
+                "配当・分配金",
                 "/api/v1/dividends",
                 "/api/v1/dividend-import-validations",
                 "/api/v1/dividend-imports",
