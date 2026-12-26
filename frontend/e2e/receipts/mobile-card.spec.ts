@@ -129,7 +129,7 @@ for (const standard of [16, 32]) {
   });
 }
 
-test('行一覧はスマホ幅に収まり、長いファンド名は省略せず表示する', async ({ page }) => {
+test('スマホの一覧では長いファンド名を1行に省略し、詳細で全文を読める', async ({ page }) => {
   await mockApi(page);
   await page.goto('/receipts');
 
@@ -143,25 +143,22 @@ test('行一覧はスマホ幅に収まり、長いファンド名は省略せ�
   await page.getByRole('tab', { name: /投資信託/ }).click();
   const name = cardList.locator('.list-row-name').first();
   await expect(name).toBeVisible();
-  await expect(name).toContainText('架空インデックス');
+  await expect(name).toHaveText(FUND.fund_name);
   const nameBox = await name.boundingBox();
   expect(nameBox, 'ファンド名ボタンの幅').not.toBeNull();
   expect(nameBox!.x).toBeGreaterThanOrEqual(listBox!.x - 1);
   expect(nameBox!.x + nameBox!.width).toBeLessThanOrEqual(listBox!.x + listBox!.width + 1);
 
-  const wrap = await name.evaluate((el) => {
+  const lines = await name.evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
-    const lines = new Set(
+    return new Set(
       [...range.getClientRects()].map((rect) => Math.round(rect.top)),
     ).size;
-    return {
-      truncated: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
-      lines,
-    };
   });
-  expect(wrap.truncated, 'ファンド名は省略しない').toBe(false);
-  expect(wrap.lines, 'ファンド名が描画される').toBeGreaterThan(0);
+  expect(lines).toBe(1);
+  await name.click();
+  await expect(page.getByTestId('receipt-detail-dialog').getByText(FUND.fund_name)).toBeVisible();
 });
 
 test('マイナスの損益は符号と色を保つ', async ({ page }) => {
