@@ -24,11 +24,6 @@
     @apply bg-surface-sunken;
   }
 
-  .performance-link a::after {
-    @apply absolute inset-0;
-    content: "";
-  }
-
   .asset-table td {
     @apply whitespace-nowrap py-2.5 text-text;
   }
@@ -60,26 +55,6 @@
 
   /* 絞り込んでも見出しと数値の位置を保つ。銘柄名には残り幅を使う */
   @media screen and (width >= 64rem) {
-    #panel-securities th:not(:nth-child(2)) {
-      width: 1%;
-    }
-
-    #panel-securities .asset-table td.asset-name-cell {
-      @apply w-auto min-w-0 max-w-0;
-    }
-
-    #panel-sale .asset-table {
-      @apply table-fixed;
-    }
-
-    #panel-sale th:first-child {
-      @apply w-12;
-    }
-
-    #panel-sale th:nth-child(2) {
-      width: 34%;
-    }
-
     #assetbalance-stock-list th:nth-child(3),
     #assetbalance-all-list th:nth-child(4) {
       @apply min-w-24;

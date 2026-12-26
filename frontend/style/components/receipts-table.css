@@ -53,7 +53,7 @@
   }
 
   @media (width < 20rem) {
-    :is(.compact-list, .summary-compact, .detail-dialog-stacked) .numerals {
+    :is(.compact-list, .detail-dialog-stacked) .numerals {
       --amount-size: min(1em, 10cqi);
       font-size: var(--amount-size);
     }

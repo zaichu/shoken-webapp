@@ -25,9 +25,9 @@ pub fn SkeletonTabs(children: Children) -> impl IntoView {
 
 /// 集計の帯。タブ行と注記行の間
 #[component]
-pub fn SkeletonSummary(#[prop(optional)] sticky: bool, children: Children) -> impl IntoView {
+pub fn SkeletonSummary(children: Children) -> impl IntoView {
     view! {
-        <div class="page-skeleton-summary" class:page-skeleton-summary-sticky=sticky>{children()}</div>
+        <div class="page-skeleton-summary">{children()}</div>
     }
 }
 

@@ -24,9 +24,11 @@ mod total;
 mod tests;
 
 pub use composition_page::AssetBalanceCompositionPage;
+pub(crate) use detail_row::{DetailRow, detail_mark, detail_mark_space};
 pub use fund_detail_page::AssetFundHoldingPage;
 pub(crate) use holding_detail_page::AssetBalanceHoldingPage;
-pub(crate) use search_bar::{DialogSortSection, ListSort};
+pub(crate) use kind_tabs::AssetKindTabs;
+pub(crate) use search_bar::{AssetSearchControls, ConditionKind, ListSort};
 pub(crate) use sort_header::column_header;
 
 use crate::features::asset_balance::fund;
@@ -47,7 +49,6 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeSlide};
-use kind_tabs::AssetKindTabs;
 use leptos::prelude::*;
 use main_content::AssetBalanceMainContent;
 
@@ -321,14 +322,12 @@ pub fn AssetBalancePage() -> impl IntoView {
         let fund = holdings.funds.with(|slot| loaded_total(slot, generation));
         fund::tab_totals(stock, fund)
     });
-    let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
-        &AssetKind::ALL,
-        state.kind.into(),
-        Callback::new(move |kind: AssetKind| {
-            state.kind.set(kind);
-            kind.sync_kind_url();
-        }),
-    );
+    let pick = Callback::new(move |kind: AssetKind| {
+        state.kind.set(kind);
+        crate::app::replace_url(&crate::urls::asset_balance_tab_href(kind.value()));
+    });
+    let (motion, current_tab, on_select) =
+        underline_tabs::tab_swipe(&AssetKind::ALL, state.kind.into(), pick);
     let content = KindContent::new(session, &state);
     // 口座・コースの選択肢はタブごとに語彙が違うため、切替時は選択条件だけ消す
     // (テキストは全タブ共通で引き継ぐ)
@@ -347,7 +346,7 @@ pub fn AssetBalancePage() -> impl IntoView {
     let tabs: Children = Box::new(move || {
         view! {
             <SkeletonTabs>
-                <AssetKindTabs kind=state.kind motion=motion counts=tab_counts suffix="-mobile" />
+                <AssetKindTabs kind=state.kind pick=pick motion=motion counts=tab_counts suffix="-mobile" />
             </SkeletonTabs>
         }
         .into_any()
@@ -370,7 +369,7 @@ pub fn AssetBalancePage() -> impl IntoView {
         >
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
-                    <AssetKindTabs kind=state.kind motion=motion counts=tab_counts />
+                    <AssetKindTabs kind=state.kind pick=pick motion=motion counts=tab_counts />
                 </SkeletonTabs>
             </div>
             {/* 本文: スクロール可能。スマホ幅では横スワイプでタブを切り替える */}

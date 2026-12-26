@@ -1,0 +1,202 @@
+@layer components {
+  /* 選んだ行。行の高さと列の位置は変えず、地の色と左の線だけで示す */
+  .row-picked,
+  .asset-table tbody .row-picked:hover {
+    @apply bg-accent-soft;
+  }
+
+  .row-picked > :first-child {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+
+  .performance-table .performance-check {
+    @apply p-0;
+  }
+
+  .performance-check > label {
+    @apply flex min-h-11 w-12 cursor-pointer items-center justify-center;
+  }
+
+  /* 合計の文字の左端を、下の行のコード・銘柄名とそろえる */
+  .performance-table .table-total-label {
+    @apply pl-15;
+  }
+
+  .performance-table :is(th, td):nth-child(2) {
+    @apply pl-3;
+  }
+
+  /* 値の列は中身の幅だけを取り、残りを銘柄名に使う */
+  .performance-table th:not(.performance-name) {
+    width: 1%;
+  }
+
+  .performance-table td.asset-name-cell {
+    @apply max-w-0 min-w-24;
+    width: auto;
+  }
+
+  @media (width < 80rem) {
+    .performance-table :is(th, td):not(:first-child, :last-child, :nth-child(2)) {
+      @apply px-1;
+    }
+
+    .performance-table .table-total-row > td:not(.table-total-label) {
+      @apply text-sm;
+    }
+  }
+
+  .performance-table tfoot tr {
+    visibility: collapse;
+  }
+
+  .performance-cards .list-total {
+    /* 左の線の太さを引き、下の行の銘柄名とそろえる */
+    --name-start: calc(var(--spacing) * 13 - 3px);
+
+    padding-left: var(--name-start);
+  }
+
+  .performance-cards .total-note {
+    @apply ml-0 block;
+  }
+
+  .performance-cards .list-total-items dd {
+    --fitted-item: min(var(--text-base), 11cqi);
+  }
+
+  .performance-card {
+    @apply flex items-stretch;
+  }
+
+  .performance-card-check {
+    @apply flex w-13 shrink-0 cursor-pointer items-center justify-center;
+  }
+
+  .performance-card .list-row-action {
+    @apply min-w-0 flex-1 pl-0;
+  }
+
+  .performance-card .list-row-name,
+  .performance-card .list-row-primary {
+    @apply text-lg;
+  }
+
+  .list-row-items,
+  .performance-cards .list-total-items {
+    @apply mt-1 flex flex-wrap justify-between gap-x-3 gap-y-1;
+  }
+
+  .list-row-items > div,
+  .performance-cards .list-total-items > div {
+    flex: 1 0 28%;
+  }
+
+  .list-row-items > :nth-child(2),
+  .performance-cards .list-total-items > :nth-child(2) {
+    @apply text-center;
+  }
+
+  .list-row-items > :nth-child(3) {
+    @apply text-right;
+  }
+
+  .list-row-items dt {
+    @apply text-xs text-text-soft;
+  }
+
+  .list-row-items dd {
+    @apply whitespace-nowrap text-base;
+  }
+
+  .performance-reason {
+    @apply block text-xs text-text-muted;
+  }
+
+  .losses-button {
+    @apply border-accent text-accent-text disabled:border-border disabled:text-text-muted;
+  }
+
+  /* 文字を拡大して3つが横に並ばないときは、左にそろえて縦に並べる */
+  @media (width < 20rem) {
+    .performance-card .list-row-items > div,
+    .performance-cards .list-total-items > div {
+      @apply w-full flex-none text-left;
+    }
+  }
+
+  .losses-label {
+    @apply grid;
+  }
+
+  .losses-label > span {
+    grid-area: 1 / 1;
+  }
+
+  .tax-note {
+    @apply mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-text-soft max-lg:px-4;
+  }
+
+  .tax-note > h2 {
+    @apply font-bold;
+  }
+
+  .tax-note-items {
+    @apply flex flex-wrap gap-x-5 gap-y-1;
+  }
+
+  .tax-note-items > div {
+    @apply flex flex-wrap items-baseline gap-x-1;
+  }
+
+  .sale-bar {
+    @apply border-t border-border-strong bg-surface;
+  }
+
+  .sale-bar-body {
+    @apply mx-auto grid items-center gap-x-4 gap-y-2 px-4 py-3;
+    grid-template-columns: 1fr auto;
+  }
+
+  .sale-bar-title {
+    @apply text-base font-bold text-text-deep;
+  }
+
+  .sale-bar-items {
+    @apply order-last col-span-full grid grid-cols-2 gap-x-4 gap-y-2 text-right;
+  }
+
+  .sale-bar-items dt {
+    @apply text-xs font-bold text-text-soft;
+  }
+
+  .sale-bar-items dd {
+    @apply text-lg font-bold text-text-deep;
+  }
+
+  @media (width < 20rem) {
+    .sale-bar-body {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .sale-bar-items {
+      @apply order-none grid-cols-1;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .sale-bar-body {
+      @apply px-12;
+      grid-template-columns: auto 1fr auto;
+      max-width: 90rem;
+    }
+
+    .sale-bar-items {
+      @apply order-none col-span-1 grid-cols-4;
+    }
+
+    .sale-bar-items > div {
+      @apply border-l border-border pl-4;
+    }
+  }
+}

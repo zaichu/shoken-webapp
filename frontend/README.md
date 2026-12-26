@@ -56,7 +56,7 @@ scripts/ui-shots.sh <名前> <before|after> --pr <番号> [--only 画面一覧] 
 - `--only` で撮る画面を絞れます(例: `--only home,asset-stock`)。画面名は `home` / `asset-all` / `asset-stock` / `asset-fund` / `receipts-dividend` / `receipts-stock` / `receipts-fund` / `search` / `settings` / `csv` / `login`
 - 画像は `screenshots` ブランチの `pr<番号>/<before|after>/` に入ります。最後に PR 本文に貼る Markdown(変更前後の表)が出力されます
 
-損益は `performance`(銘柄ごと)・`performance-sale`(もし売ったら・未選択)・`performance-losses`(損失選択) で撮影します。売却試算は年末の受渡年切り替えで還付例が消えないよう、撮影時だけ日付を固定します。
+損益は `performance-all`・`performance-stock`・`performance-fund`(各タブ)・`performance-sale`(評価損を選んだ試算) で撮影します。売却試算は年末の受渡年切り替えで還付例が消えないよう、撮影時だけ日付を固定します。
 
 ダーク・ライト × 360×800 / 1024×768 / 1280×800 / 1440×900 / 1920×1080 / 390×844 を撮ります。表・一覧がある画面は PC のスクロール後も撮ります。データは全て `scripts/ui-shots/data.mjs` の架空データで、本番の接続情報・実保有データは使いません。
 
@@ -186,7 +186,7 @@ src/
 | 節見出し(集計) | `集計情報` | `資産サマリー` |
 | 配当利回り(ポートフォリオ) | `配当利回り（年間）` | `配当利回り` |
 
-- `損益` は `評価損益`(ホーム・資産管理の未実現損益)などの複合語でのみ使う。取引明細の実現損益は `実現損益` と表記する
+- `損益` はページ名と、`評価損益`(未実現損益)・`通算損益` などの複合語でのみ使う。取引明細の実現損益は `実現損益` と表記する
 - 配当タブの `税引後` は受取額であり損益ではないため、負数でも赤色にしない
 
 ## アイコン

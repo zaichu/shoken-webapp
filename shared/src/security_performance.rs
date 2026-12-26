@@ -158,6 +158,12 @@ pub struct SettlementTax {
     pub dividends: Decimal,
 }
 
+impl SettlementTax {
+    pub fn amount(&self) -> Decimal {
+        tax::tax_amount(self.realized_pnl + self.dividends)
+    }
+}
+
 impl SecurityPerformanceResponse {
     pub fn current_year_tax(&self) -> Decimal {
         tax::tax_amount(

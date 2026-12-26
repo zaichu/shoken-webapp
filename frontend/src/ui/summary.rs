@@ -110,11 +110,7 @@ pub fn SummaryItem(
     let wide = size == SummarySize::Primary
         || matches!(
             label.as_str(),
-            labels::PURCHASE_AMOUNT
-                | labels::RECEIVED_SALES
-                | labels::SALE_VALUE
-                | labels::MARKET_VALUE
-                | labels::TOTAL_ACQUISITION
+            labels::MARKET_VALUE | labels::TOTAL_ACQUISITION
         );
     let size_class = match size {
         SummarySize::Primary => "summary-value-primary",

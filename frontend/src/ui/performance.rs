@@ -1,64 +1,26 @@
+mod cards;
 mod sale;
 mod table;
 
-pub(crate) use sale::SalePanel;
-pub(crate) use table::PerformanceTable;
+pub(crate) use sale::SaleBar;
 
-use crate::features::asset_balance::{self, DialogSortSection, ListSort, SortTarget};
-use crate::features::performance::{self, Column, Row};
-use crate::ui::button::TabButton;
-use crate::ui::dialog::DialogStack;
+use crate::features::asset_balance::{
+    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind,
+};
+use crate::features::performance::{self, ListView, Row, RowKey, Status};
+use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::asset_balance::AssetFilteredEmpty;
+use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::detail_dialog::{DetailCell, DetailDialog};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
-use crate::ui::page_skeleton::{SkeletonNote, SkeletonSearch, SkeletonSummary, SkeletonTabs};
-use crate::ui::search_controls::{AddConditionRow, SearchBox, SearchCount, SearchTextInput};
-use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection};
-use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
-use crate::ui::segmented::Segmented;
-use crate::ui::summary::{SummaryBand, SummaryItem};
-use crate::ui::underline_tabs::{self, SwipeMotion};
+use crate::ui::page_skeleton::SkeletonSearch;
+use crate::ui::summary::MetricRow;
+use crate::ui::{format, total_row};
 use leptos::prelude::*;
-use shared::security_performance::Pnl;
-
-#[component]
-pub(crate) fn PerformanceTabs(
-    counts: Memo<Option<[usize; 2]>>,
-    current: RwSignal<usize>,
-    pick: Callback<usize>,
-    motion: SwipeMotion,
-    suffix: &'static str,
-) -> impl IntoView {
-    let list = NodeRef::<leptos::html::Div>::new();
-    Effect::new(move || {
-        if let Some(list) = list.get() {
-            motion.dragging.track();
-            underline_tabs::place_ink(&list, current.get(), motion.progress.get());
-        }
-    });
-    view! {
-        <SkeletonTabs>
-            <div class="page-tab-list grid-cols-2" role="tablist" aria-label=labels::PERFORMANCE_TITLE
-                data-swiping=move || motion.dragging.get().to_string() node_ref=list>
-                {performance::TABS.into_iter().zip([labels::BY_SECURITY,labels::SIMULATE_SALE]).enumerate()
-                    .map(|(index, (tab, label))| view! {
-                        <TabButton id=format!("tab-{tab}{suffix}") controls=format!("panel-{tab}")
-                            selected=move || current.get() == index
-                            on_click=move |_| pick.run(index)
-                            on_keydown=move |event| {
-                                if let Some(next) = underline_tabs::next_tab_index(performance::TABS.len(),index,&event.key()) {
-                                    event.prevent_default();
-                                    pick.run(next);
-                                    underline_tabs::focus_tab_by_id_after_paint(format!("tab-{}{suffix}",performance::TABS[next]));
-                                }
-                            }>
-                            {move || counts.get().map_or_else(|| label.to_string(), |items| labels::tab_with_count(label, items[index]))}
-                        </TabButton>
-                    }).collect_view()}
-                <span class="tab-swipe-ink" data-on=move || motion.dragging.get().to_string()></span>
-            </div>
-        </SkeletonTabs>
-    }
-}
+use rust_decimal::Decimal;
+use shared::security_performance::SettlementTax;
+use std::collections::HashSet;
 
 pub(crate) fn csv_link() -> impl IntoView {
     view! {
@@ -67,158 +29,263 @@ pub(crate) fn csv_link() -> impl IntoView {
     }
 }
 
-pub(crate) fn loading(sale: bool) -> impl IntoView {
-    let condition = if sale { "h-11" } else { "h-11.5 lg:h-9.5" };
-    view! {
-        <div role="status" data-testid="list-skeleton">
-            <span class="sr-only">{labels::LIST_LOADING_MESSAGE}</span>
-            <div aria-hidden="true" class="animate-pulse">
-                <div class:max-lg:hidden=sale>
-                    <SkeletonSummary>
-                        <div class="summary-band summary-compact">
-                            <div class="summary-band-grid">
-                                <div class="summary-band-items flex gap-4 max-lg:flex-col max-lg:gap-0">
-                                    {(0..if sale { 4 } else { 5 }).map(|_| view! {
-                                        <div class="flex items-center lg:flex-1 max-lg:h-7 max-lg:last:mt-1 max-lg:last:h-7.5">
-                                            <div class="h-4 w-full rounded bg-fill"></div>
-                                        </div>
-                                    }).collect_view()}
-                                </div>
-                            </div>
-                        </div>
-                    </SkeletonSummary>
-                    {sale.then(|| view! { <SkeletonNote><span class="block h-4 w-1/2 rounded bg-fill"></span></SkeletonNote> })}
-                </div>
-                <SkeletonSearch>
-                    <div class="h-12 rounded-lg bg-fill lg:h-12.5"></div>
-                    <div class="mt-2 h-12 rounded-lg bg-fill lg:hidden"></div>
-                    <AddConditionRow><div class=format!("w-1/2 rounded-lg bg-fill {condition}")></div></AddConditionRow>
-                </SkeletonSearch>
-                <div class="asset-list-surface grid gap-4 p-4">
-                    {(0..6).map(|_| view! { <div class="h-6 rounded bg-fill"></div> }).collect_view()}
-                </div>
-            </div>
-        </div>
+fn signed(value: Option<Decimal>) -> String {
+    asset_balance::format_signed_row_valuation_amount(value)
+}
+
+fn delta(value: Option<Decimal>) -> impl IntoView {
+    view! { <Amount kind=AmountKind::Delta text=self::signed(value) tone=asset_balance::valuation_tone(value) /> }
+}
+
+fn delta_metric(label: &'static str, value: Option<Decimal>) -> MetricRow {
+    MetricRow {
+        tone: asset_balance::valuation_tone(value),
+        ..MetricRow::new(label, self::signed(value))
     }
 }
 
-pub(crate) fn totals(
-    pnl: Pnl,
-    max_digits: usize,
-    start: Option<(i32, u32)>,
-    price_as_of: Option<&str>,
-) -> impl IntoView + use<> {
-    let period = start.map_or_else(String::new, |(y, m)| labels::performance_period(y, m));
-    let date = labels::price_as_of(price_as_of);
-    let total = pnl.total();
+/// 通算の内訳。左から足すと通算になる順
+fn breakdown(
+    kind: AssetKind,
+    unrealized: Option<Decimal>,
+    realized: Option<Decimal>,
+    dividends: Decimal,
+) -> Vec<MetricRow> {
+    vec![
+        self::delta_metric(labels::VALUATION_PROFIT_LOSS, unrealized),
+        self::delta_metric(labels::REALIZED_PROFIT_LOSS, realized),
+        self::delta_metric(self::income_label(kind), Some(dividends)),
+    ]
+}
+
+const fn income_label(kind: AssetKind) -> &'static str {
+    performance::Column::Dividends.heading(kind).0
+}
+
+fn quantity(row: &Row) -> String {
+    row.quantity().map_or_else(
+        || labels::MISSING.to_owned(),
+        |quantity| {
+            let number = shared::format::format_number(quantity, 2);
+            if row.key.domestic {
+                labels::stock_shares_label(&number)
+            } else {
+                labels::fund_units_label(&number)
+            }
+        },
+    )
+}
+
+/// 株価と基準価額の小数の桁。列の中で桁をそろえる
+#[derive(Clone, Copy, PartialEq)]
+struct PriceDecimals {
+    stock: u32,
+    fund: u32,
+}
+
+impl PriceDecimals {
+    fn of(rows: &[Row]) -> Self {
+        let decimals = |domestic| {
+            format::price_decimals(
+                rows.iter()
+                    .filter(|row| row.key.domestic == domestic)
+                    .filter_map(Row::price),
+            )
+        };
+        Self {
+            stock: decimals(true),
+            fund: decimals(false),
+        }
+    }
+}
+
+fn price(row: &Row, decimals: PriceDecimals) -> String {
+    let decimals = if row.key.domestic {
+        decimals.stock
+    } else {
+        decimals.fund
+    };
+    row.price().map_or_else(
+        || labels::MISSING.to_owned(),
+        |price| format::format_price(price, decimals),
+    )
+}
+
+#[component]
+fn RowCheckbox(row: Row, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
+    let label = format!("{} {}", row.name, row.account);
+    let key = row.key.clone();
+    let checked = row.key.clone();
     view! {
-        <SkeletonSummary>
-            <section class="summary-band summary-compact" aria-label=labels::SUMMARY>
-                <SummaryBand max_digits=max_digits primary_label=labels::PERFORMANCE_TOTAL
-                    primary_value=asset_balance::format_signed_row_valuation_amount(total)
-                    primary_tone=asset_balance::valuation_tone(total) testid_band="performance-summary">
-                    <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period.clone()
-                        value=asset_balance::format_row_valuation_amount(pnl.purchase) />
-                    <SummaryItem label=labels::RECEIVED_SALES
-                        value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
-                    <SummaryItem label=labels::RECEIVED_DIVIDEND_AFTER_TAX
-                        value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
-                    <SummaryItem label=labels::MARKET_VALUE label_note=date.clone()
-                        value=asset_balance::format_row_valuation_amount(pnl.market) />
-                </SummaryBand>
-            </section>
-        </SkeletonSummary>
+        <input
+            type="checkbox"
+            aria-label=label
+            disabled=!row.selectable()
+            class="size-5 shrink-0 accent-accent disabled:cursor-not-allowed"
+            prop:checked=move || selected.with(|keys| keys.contains(&checked))
+            on:change=move |event| {
+                selected
+                    .update(|keys| {
+                        if event_target_checked(&event) {
+                            keys.insert(key.clone());
+                        } else {
+                            keys.remove(&key);
+                        }
+                    });
+            }
+        />
+    }
+}
+
+/// 出ている一覧のうち、特定口座で評価損の行をまとめて選ぶ・外す
+fn losses_button(rows: Memo<Vec<Row>>, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
+    let losses = Memo::new(move |_| rows.with(|rows| performance::specific_losses(rows)));
+    let all_selected = Memo::new(move |_| {
+        losses.with(|losses| {
+            !losses.is_empty() && selected.with(|selected| losses.is_subset(selected))
+        })
+    });
+    view! {
+        <Button
+            variant=ButtonVariant::AddCondition
+            class="losses-button"
+            testid="select-losses"
+            disabled=Signal::derive(move || losses.with(HashSet::is_empty))
+            on_click=move |_| selected.update(|selected| performance::toggle(selected, losses.get_untracked()))
+        >
+            // 文字が変わってもボタンの幅を変えない
+            <span class="losses-label">
+                <span class:invisible=all_selected>{labels::SELECT_SPECIFIC_LOSSES}</span>
+                <span class:invisible=move || !all_selected.get()>{labels::UNSELECT_SPECIFIC_LOSSES}</span>
+            </span>
+        </Button>
+    }
+}
+
+fn detail(kind: AssetKind, row: &Row, open: RwSignal<Option<RowKey>>) -> impl IntoView + use<> {
+    let amount = asset_balance::format_row_valuation_amount;
+    let row_kind = row.kind();
+    let decimals = PriceDecimals::of(std::slice::from_ref(row));
+    let mut left = vec![
+        DetailCell::plain(
+            performance::Column::Quantity.heading(row_kind).0,
+            self::quantity(row),
+        ),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, amount(row.purchase())),
+        DetailCell {
+            note: row.price_date().map(|date| labels::price_as_of(Some(date))),
+            ..DetailCell::plain(
+                if row.key.domestic {
+                    labels::STOCK_PRICE
+                } else {
+                    labels::BASE_PRICE
+                },
+                self::price(row, decimals),
+            )
+        },
+        DetailCell::plain(labels::MARKET_VALUE, amount(row.market())),
+    ];
+    if !row.returned.is_zero() {
+        left.push(DetailCell::plain(
+            labels::RETURN_OF_CAPITAL,
+            amount(Some(row.returned)),
+        ));
+    }
+    let item = |label, value| {
+        DetailCell::delta(
+            label,
+            (self::signed(value), asset_balance::valuation_tone(value)),
+        )
+    };
+    let right = vec![
+        item(labels::VALUATION_PROFIT_LOSS, row.unrealized),
+        item(labels::REALIZED_AFTER_TAX, row.realized),
+        item(self::income_label(kind), Some(row.dividends)),
+        item(labels::PERFORMANCE_TOTAL, row.total).strong(),
+    ];
+    let code = row.code.clone().unwrap_or_default();
+    let link = if row.key.domestic {
+        code.clone()
+    } else {
+        String::new()
+    };
+    view! {
+        <DetailDialog
+            name=row.name.clone()
+            code=code
+            link_code=link
+            account=row.account.clone()
+            left=left
+            right=right
+            stacked=true
+            on_close=move || open.set(None)
+        />
+    }
+}
+
+/// 株式と投信を合わせた今年の税金。一覧の絞り込みには左右されない
+fn tax_note(tax: SettlementTax) -> impl IntoView {
+    let items = vec![
+        self::delta_metric(labels::REALIZED_BEFORE_TAX, Some(tax.realized_pnl)),
+        self::delta_metric(labels::TAXED_DIVIDENDS, Some(tax.dividends)),
+        self::delta_metric(labels::ESTIMATED_TAX, Some(-tax.amount())),
+    ];
+    view! {
+        <section class="tax-note" data-testid="performance-tax">
+            <h2>{labels::settlement_tax_title(tax.year)}</h2>
+            {total_row::metric_list("tax-note-items", items)}
+        </section>
     }
 }
 
 #[component]
-pub(crate) fn Search(
-    query: RwSignal<String>,
-    status: RwSignal<String>,
-    sort: ListSort<Column>,
-    count: Memo<usize>,
+pub(crate) fn PerformanceList(
+    kind: AssetKind,
+    all: Memo<Vec<Row>>,
     rows: Memo<Vec<Row>>,
-    clear: Callback<()>,
+    view: ListView,
+    tax: Memo<Option<SettlementTax>>,
 ) -> impl IntoView {
-    view! {
-        <ListSearch query=query sort=sort count=count filtered=Signal::derive(move || rows.with(Vec::len))
-            clear_disabled=Signal::derive(move || query.with(String::is_empty) && status.with(String::is_empty))
-            clear=clear entry="performance-sort" input="performance-input">
-            <Segmented options=&[("", labels::ALL),("held",labels::HELD),("sold",labels::SOLD)]
-                class="segmented segmented-equal max-lg:flex-1"
-                value=status on_change=move |s| status.set(s) aria_label=labels::HOLDING_STATUS />
-        </ListSearch>
-    }
-}
-
-#[component]
-fn ListSearch<K: SortTarget>(
-    query: RwSignal<String>,
-    sort: ListSort<K>,
-    count: Memo<usize>,
-    filtered: Signal<usize>,
-    clear_disabled: Signal<bool>,
-    clear: Callback<()>,
-    entry: &'static str,
-    input: &'static str,
-    children: Children,
-) -> impl IntoView {
-    let open = RwSignal::new(false);
-    let placeholder = labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET);
+    let search_count = RwSignal::new((0, 0));
+    Effect::new(move |_| search_count.set((rows.with(Vec::len), all.with(Vec::len))));
+    let accounts = Memo::new(move |_| {
+        all.with(|rows| {
+            asset_balance::all_account_options(rows.iter().map(|row| row.account.as_str()))
+        })
+    });
+    let statuses = Memo::new(move |_| Status::ALL.map(|status| status.label().to_owned()).to_vec());
+    let totals = Memo::new(move |_| rows.with(|rows| performance::totals(rows)));
+    let empty = Memo::new(move |_| rows.with(Vec::is_empty));
+    let open = RwSignal::new(None::<RowKey>);
+    let opened = Memo::new(move |_| {
+        let key = open.get()?;
+        all.with(|rows| rows.iter().find(|row| row.key == key).cloned())
+    });
+    let selected = view.selected;
     view! {
         <SkeletonSearch>
-            <SearchBox class="hidden lg:flex">
-                <SearchTextInput placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET) value=move || query.get()
-                    on_input=move |q| query.set(q) />
-            </SearchBox>
-            <MobileSearchEntryShell entry_testid=entry search_label=labels::SEARCH
-                placeholder=placeholder value=Signal::derive(move || query.get())
-                on_input=Callback::new(move |q| query.set(q)) search_input_testid=input
-                sort_summary=Signal::derive(move || labels::sort_summary(sort.key.get().label(), sort.order.get().label()))
-                open=open />
-            {move || open.get().then(|| view! { <SortDialog query=query sort=sort open=open /> })}
-            <AddConditionRow>
-                {children()}
-                <div class="ml-auto lg:hidden">
-                    <SearchCount filtered=move || filtered.get() total=move || count.get() />
-                </div>
-                <div class="hidden lg:contents">
-                    <SearchCountAndClear filtered=move || filtered.get() total=move || count.get()
-                        clear_disabled=move || clear_disabled.get()
-                        on_clear=move || clear.run(()) />
-                </div>
-            </AddConditionRow>
+            <AssetSearchControls
+                search=view.search
+                search_count=search_count
+                conditions=&[ConditionKind::Status, ConditionKind::Account]
+                account_options=accounts
+                status_options=statuses
+                sort=view.sort
+                action=move || self::losses_button(rows, selected)
+            />
         </SkeletonSearch>
-    }
-}
-
-#[component]
-fn SortDialog<K: SortTarget>(
-    query: RwSignal<String>,
-    sort: ListSort<K>,
-    open: RwSignal<bool>,
-) -> impl IntoView {
-    let draft = RwSignal::new(query.get_untracked());
-    let draft_sort = ListSort {
-        options: sort.options,
-        key: RwSignal::new(sort.key.get_untracked()),
-        order: RwSignal::new(sort.order.get_untracked()),
-    };
-    let apply = move || {
-        query.set(draft.get_untracked());
-        sort.key.set(draft_sort.key.get_untracked());
-        sort.order.set(draft_sort.order.get_untracked());
-        open.set(false);
-    };
-    view! {
-        <SearchDialog title=labels::SORT_BY on_close=move || open.set(false)
-            on_search=apply on_clear=move || draft.set(String::new())>
-            <DialogStack>
-                <SearchDialogQuerySection placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
-                    value=move || draft.get() on_input=move |value| draft.set(value)
-                    on_enter=Callback::new(move |()| apply()) />
-                <DialogSortSection sort=draft_sort />
-            </DialogStack>
-        </SearchDialog>
+        <Show when=move || !empty.get() fallback=move || view! {
+            <AssetFilteredEmpty
+                title=labels::RECEIPT_NO_MATCH_TITLE
+                on_clear=move || view.search.set(AssetSearch::default())
+            />
+        }>
+            <div class="asset-list-surface" data-testid="performance-rows">
+                {table::table(kind, all, rows, totals, view, open)}
+                {cards::cards(kind, rows, totals, selected, open)}
+            </div>
+        </Show>
+        {move || tax.get().map(self::tax_note)}
+        {move || opened.get().map(|row| self::detail(kind, &row, open))}
     }
 }

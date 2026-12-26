@@ -9,7 +9,7 @@ fn is_row_dialog_key(key: &str) -> bool {
 fn row_inner_action(target: Option<web_sys::EventTarget>) -> bool {
     target
         .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-        .and_then(|element| element.closest("a[href],button").ok().flatten())
+        .and_then(|element| element.closest("a[href],button,label,input").ok().flatten())
         .is_some()
 }
 
@@ -17,6 +17,9 @@ fn row_inner_action(target: Option<web_sys::EventTarget>) -> bool {
 #[component]
 pub(crate) fn DetailRow(
     on_open: impl Fn() + Clone + Send + 'static,
+    /// 売却の試算に選んでいる行
+    #[prop(optional, into)]
+    picked: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     let on_key_open = on_open.clone();
@@ -24,6 +27,7 @@ pub(crate) fn DetailRow(
         <tr
             tabindex="0"
             class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+            class:row-picked=picked
             data-testid="asset-table-row"
             on:click=move |event| {
                 if row_inner_action(event.target()) {

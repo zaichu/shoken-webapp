@@ -94,27 +94,26 @@ const RECEIPT_TAB = {
 };
 
 export const SCREENS = [
-  {
-    key: 'performance',
-    label: '損益・銘柄ごと',
-    path: '/performance',
-    ready: ['[data-testid="performance-rows"] tbody tr'],
-    scroll: true,
-  },
-  ...[false, true].map((losses) => ({
-    key: losses ? 'performance-losses' : 'performance-sale',
-    label: losses ? '損益・もし売ったら・損失選択' : '損益・もし売ったら・未選択',
-    path: '/performance?tab=sale',
+  ...['all', 'stock', 'fund'].map((tab) => ({
+    key: `performance-${tab}`,
+    label: `損益・${{ all: 'すべて', stock: '国内株式', fund: '投資信託' }[tab]}`,
+    path: `/performance?tab=${tab}`,
     fixedTime: '2026-12-10T03:00:00Z',
-    ready: ['[data-testid="sale-rows"] tbody tr'],
-    prepare: async (page) => {
-      if (losses) {
-        await page.getByRole('button', { name: /損の出ている/ }).click();
-        await page.getByText('戻る税金', { exact: true }).filter({ visible: true }).waitFor();
-      }
-    },
+    ready: ['[data-testid="performance-rows"]'],
     scroll: true,
   })),
+  {
+    key: 'performance-sale',
+    label: '損益・売った場合の試算',
+    path: '/performance?tab=stock',
+    fixedTime: '2026-12-10T03:00:00Z',
+    ready: ['[data-testid="performance-rows"]'],
+    prepare: async (page) => {
+      await page.getByTestId('select-losses').filter({ visible: true }).click();
+      await page.getByTestId('sale-bar').waitFor();
+    },
+    scroll: true,
+  },
   {
     key: 'home',
     label: 'ホーム',

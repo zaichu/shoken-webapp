@@ -12,7 +12,7 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, SearchBox,
-    SearchCount, SearchTag, SearchTextInput,
+    SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogQuerySection, SearchDialogSelectField, SearchDialogSortSection,
@@ -25,6 +25,7 @@ use leptos::prelude::*;
 pub(crate) enum ConditionKind {
     Account,
     Course,
+    Status,
 }
 
 impl ConditionKind {
@@ -32,20 +33,19 @@ impl ConditionKind {
         match self {
             Self::Account => labels::ACCOUNT,
             Self::Course => labels::DISTRIBUTION_COURSE,
+            Self::Status => labels::HOLDING_STATUS,
         }
     }
 
     fn title(self) -> String {
-        match self {
-            Self::Account => labels::pick_title(labels::ACCOUNT),
-            Self::Course => labels::pick_title(labels::DISTRIBUTION_COURSE),
-        }
+        labels::pick_title(self.label())
     }
 
     const fn testid(self) -> &'static str {
         match self {
             Self::Account => "asset-condition-account",
             Self::Course => "asset-condition-course",
+            Self::Status => "asset-condition-status",
         }
     }
 
@@ -53,6 +53,7 @@ impl ConditionKind {
         match self {
             Self::Account => "asset-dialog-account",
             Self::Course => "asset-dialog-course",
+            Self::Status => "asset-dialog-status",
         }
     }
 
@@ -60,6 +61,7 @@ impl ConditionKind {
         match self {
             Self::Account => &search.accounts,
             Self::Course => &search.courses,
+            Self::Status => &search.statuses,
         }
     }
 
@@ -67,6 +69,7 @@ impl ConditionKind {
         match self {
             Self::Account => &mut search.accounts,
             Self::Course => &mut search.courses,
+            Self::Status => &mut search.statuses,
         }
     }
 }
@@ -76,6 +79,7 @@ struct Conditions {
     kinds: &'static [ConditionKind],
     accounts: Memo<Vec<SearchOption>>,
     courses: Memo<Vec<SearchOption>>,
+    statuses: Memo<Vec<SearchOption>>,
 }
 
 impl Conditions {
@@ -83,6 +87,7 @@ impl Conditions {
         match kind {
             ConditionKind::Account => self.accounts,
             ConditionKind::Course => self.courses,
+            ConditionKind::Status => self.statuses,
         }
     }
 }
@@ -100,6 +105,7 @@ struct ConditionControls {
     open: RwSignal<Option<ConditionKind>>,
     account_ref: NodeRef<leptos::html::Button>,
     course_ref: NodeRef<leptos::html::Button>,
+    status_ref: NodeRef<leptos::html::Button>,
 }
 
 impl ConditionControls {
@@ -108,6 +114,15 @@ impl ConditionControls {
             open: RwSignal::new(None),
             account_ref: NodeRef::new(),
             course_ref: NodeRef::new(),
+            status_ref: NodeRef::new(),
+        }
+    }
+
+    const fn trigger(&self, kind: ConditionKind) -> NodeRef<leptos::html::Button> {
+        match kind {
+            ConditionKind::Account => self.account_ref,
+            ConditionKind::Course => self.course_ref,
+            ConditionKind::Status => self.status_ref,
         }
     }
 
@@ -122,11 +137,7 @@ impl ConditionControls {
     /// Esc・背景クリック・閉じるのどれで閉じても、トリガーのボタンへフォーカスを戻す
     fn finish(&self, kind: ConditionKind) {
         self.open.set(None);
-        let reference = match kind {
-            ConditionKind::Account => self.account_ref,
-            ConditionKind::Course => self.course_ref,
-        };
-        if let Some(button) = reference.get() {
+        if let Some(button) = self.trigger(kind).get() {
             let _ = button.focus();
         }
     }
@@ -169,12 +180,12 @@ fn AssetConditionPopover(
 
 /// 文字列の選択肢を表示名付きの検索選択肢に変える。口座・分配金コースで使う
 fn search_options(
-    options: Memo<Vec<String>>,
+    options: Option<Memo<Vec<String>>>,
     to_label: fn(&str) -> &str,
 ) -> Memo<Vec<SearchOption>> {
     Memo::new(move |_| {
         options
-            .get()
+            .map_or_default(|options| options.get())
             .into_iter()
             .map(|value| SearchOption {
                 label: to_label(&value).to_string(),
@@ -184,7 +195,7 @@ fn search_options(
     })
 }
 
-/// 選んでいる口座・分配金コースの札。PC・スマホ共通
+/// 選んでいる条件の札。PC・スマホ共通
 #[component]
 fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
     let accounts_tag = Memo::new(move |_| {
@@ -197,7 +208,13 @@ fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
         })
     });
     let courses_tag = Memo::new(move |_| search.with(|s| s.courses.join(labels::TAG_SEPARATOR)));
+    let statuses_tag = Memo::new(move |_| search.with(|s| s.statuses.join(labels::TAG_SEPARATOR)));
     view! {
+        <SearchTag
+            label=labels::HOLDING_STATUS
+            value=statuses_tag
+            on_clear=move || search.update(|s| s.statuses.clear())
+        />
         <SearchTag
             label=labels::ACCOUNT
             value=accounts_tag
@@ -211,28 +228,39 @@ fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
     }
 }
 
-/// PC とスマホの検索欄。3つのタブで使う
+/// PC とスマホの検索欄。資産管理と損益の各タブで使う
 #[component]
-pub(super) fn AssetSearchControls<K: SortTarget>(
+pub(crate) fn AssetSearchControls<K: SortTarget>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: &'static [ConditionKind],
     account_options: Memo<Vec<String>>,
-    course_options: Memo<Vec<String>>,
+    #[prop(optional)] course_options: Option<Memo<Vec<String>>>,
+    #[prop(optional)] status_options: Option<Memo<Vec<String>>>,
     sort: ListSort<K>,
+    /// 条件の行に足す操作。渡すとスマホではページのリンクの代わりに出す
+    #[prop(optional, into)]
+    action: Option<ViewFn>,
 ) -> impl IntoView {
     let conditions = Conditions {
         kinds: conditions,
-        accounts: search_options(account_options, badge::account_display_name),
+        accounts: search_options(Some(account_options), badge::account_display_name),
         courses: search_options(course_options, |value| value),
+        statuses: search_options(status_options, |value| value),
     };
     view! {
-        <AssetSearchBar search=search search_count=search_count conditions=conditions />
+        <AssetSearchBar
+            search=search
+            search_count=search_count
+            conditions=conditions
+            action=action.clone()
+        />
         <AssetMobileSearchEntry
             search=search
             search_count=search_count
             conditions=conditions
             sort=sort
+            action=action
         />
     }
 }
@@ -244,6 +272,7 @@ fn AssetSearchBar(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
+    action: Option<ViewFn>,
 ) -> impl IntoView {
     let controls = ConditionControls::new();
     let has_anything = Signal::derive(move || search.with(|s| !s.is_empty()));
@@ -278,12 +307,9 @@ fn AssetSearchBar(
             <div class="hidden lg:block">
                 <AddConditionRow show_label=!conditions.kinds.is_empty()>
                     {conditions.kinds.iter().map(|kind| {
-                        let node_ref = match kind {
-                            ConditionKind::Account => controls.account_ref,
-                            ConditionKind::Course => controls.course_ref,
-                        };
-                        condition_button(*kind, node_ref)
+                        condition_button(*kind, controls.trigger(*kind))
                     }).collect_view()}
+                    {action.map(|action| action.run())}
                     {move || {
                         controls.open.get().map(|kind| {
                             view! {
@@ -334,6 +360,7 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
         s.text.clear();
         s.accounts.clear();
         s.courses.clear();
+        s.statuses.clear();
     });
 }
 
@@ -344,6 +371,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
     sort: ListSort<K>,
+    action: Option<ViewFn>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
     let sort_summary = Signal::derive(move || {
@@ -368,18 +396,17 @@ fn AssetMobileSearchEntry<K: SortTarget>(
                     total=move || search_count.get().1
                     testid="asset-search-count-mobile"
                 />
-                <AssetSearchLinks>
-                    <MoreLink
-                        href="/assetbalance/composition".to_string()
-                        label=labels::COMPOSITION_VIEW_LINK.to_string()
-                        testid="asset-composition-link".to_string()
-                    />
-                    <MoreLink
-                        href="/csv".to_string()
-                        label=labels::CSV_MANAGE_TITLE.to_string()
-                        testid="asset-csv-link".to_string()
-                    />
-                </AssetSearchLinks>
+                {action.map_or_else(
+                    || self::page_links().into_any(),
+                    |action| view! {
+                        {action.run()}
+                        <SearchClearButton
+                            disabled=move || search.with(AssetSearch::is_empty)
+                            on_clear=move || search.set(AssetSearch::default())
+                        />
+                    }
+                        .into_any(),
+                )}
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {
@@ -395,6 +422,23 @@ fn AssetMobileSearchEntry<K: SortTarget>(
                     }
                 })
         }}
+    }
+}
+
+fn page_links() -> impl IntoView {
+    view! {
+        <AssetSearchLinks>
+            <MoreLink
+                href="/assetbalance/composition".to_string()
+                label=labels::COMPOSITION_VIEW_LINK.to_string()
+                testid="asset-composition-link".to_string()
+            />
+            <MoreLink
+                href="/csv".to_string()
+                label=labels::CSV_MANAGE_TITLE.to_string()
+                testid="asset-csv-link".to_string()
+            />
+        </AssetSearchLinks>
     }
 }
 
@@ -468,7 +512,7 @@ fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) 
 }
 
 #[component]
-pub(crate) fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
+fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
     let target = SortSelect {
         testid: "asset-dialog-sort-target",
         value: Signal::derive(move || sort.key.get().value().to_string()),

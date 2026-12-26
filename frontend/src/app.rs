@@ -718,7 +718,7 @@ pub fn App() -> impl IntoView {
                 <CurrentPage path=path route=route session=session />
                 {move || (!public_screen()).then(|| view! { <SiteFooter /> })}
             </main>
-            <div id="mobile-summary" class="lg:hidden"></div>
+            <div id="bottom-dock"></div>
             {move || show_bottom_nav().then(|| view! { <BottomNav class="lg:hidden" /> })}
             <AccountDeleteDialog />
         </div>
