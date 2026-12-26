@@ -1,5 +1,5 @@
 use crate::features::asset_balance::{self, ListSort};
-use crate::features::performance::{Column, Row};
+use crate::features::performance::{Column, Row, SecurityKey};
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
@@ -72,7 +72,7 @@ fn desktop(row: Row) -> impl IntoView {
     }
 }
 
-fn detail(row: Row, open: RwSignal<bool>) -> impl IntoView {
+fn detail(row: Row, open: RwSignal<Option<SecurityKey>>) -> impl IntoView {
     let pnl = row.pnl;
     let value = asset_balance::format_row_valuation_amount;
     let item = |prefix, label, amount| DetailCell {
@@ -107,19 +107,23 @@ fn detail(row: Row, open: RwSignal<bool>) -> impl IntoView {
         .strong(),
     ];
     let code = row.code.unwrap_or_default();
-    let link = if row.domestic {
+    let link = if row.key.domestic {
         code.clone()
     } else {
         String::new()
     };
     view! {
         <DetailDialog name=row.name code=code link_code=link stacked=true
-            left=left right=right on_close=move || open.set(false) />
+            left=left right=right on_close=move || open.set(None) />
     }
 }
 
-fn mobile(row: Row, as_of: Option<&str>, remember: Callback<()>) -> impl IntoView + use<> {
-    let open = RwSignal::new(false);
+fn mobile(
+    row: Row,
+    as_of: Option<&str>,
+    remember: Callback<()>,
+    open: RwSignal<Option<SecurityKey>>,
+) -> impl IntoView + use<> {
     let note = if row.held {
         labels::price_as_of(row.price_date().filter(|&date| Some(date) != as_of))
     } else if row.pnl.purchase.is_some() {
@@ -139,19 +143,18 @@ fn mobile(row: Row, as_of: Option<&str>, remember: Callback<()>) -> impl IntoVie
     };
     view! {
         <li class="list-row-item">
-            <ListRowButton name=row.name.clone() primary=primary meta=meta secondary=secondary
+            <ListRowButton name=row.name primary=primary meta=meta secondary=secondary
                 on_click=move |_| {
                     remember.run(());
-                    open.set(true);
+                    open.set(Some(row.key.clone()));
                 } />
-            {move || open.get().then(|| detail(row.clone(), open))}
         </li>
     }
 }
 
 #[component]
 pub(crate) fn PerformanceTable(
-    all: StoredValue<Vec<Row>>,
+    all: Memo<Vec<Row>>,
     rows: Memo<Vec<Row>>,
     price_as_of: Memo<Option<String>>,
     sort: ListSort<Column>,
@@ -159,6 +162,11 @@ pub(crate) fn PerformanceTable(
     remember: Callback<()>,
 ) -> impl IntoView {
     let empty = Memo::new(move |_| rows.with(Vec::is_empty));
+    let open = RwSignal::new(None);
+    let opened_row = Memo::new(move |_| {
+        let key = open.get()?;
+        all.with(|rows| rows.iter().find(|row| row.key == key).cloned())
+    });
     view! {
         <Show when=move || !empty.get() fallback=move || view! {
             <AssetFilteredEmpty title=labels::RECEIPT_NO_MATCH_TITLE on_clear=move || clear.run(()) />
@@ -172,10 +180,11 @@ pub(crate) fn PerformanceTable(
                         }).collect_view()}
                     </tr></thead>
                     <tbody>{move || rows.get().into_iter().map(desktop).collect_view()}</tbody>
-                    <tfoot>{all.with_value(|rows| sizing_row(rows))}</tfoot>
+                    <tfoot>{move || all.with(|rows| sizing_row(rows))}</tfoot>
                 </table>
-                <ul class="compact-list lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref(), remember)).collect_view())}</ul>
+                <ul class="compact-list lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref(), remember, open)).collect_view())}</ul>
             </div>
         </Show>
+        {move || opened_row.get().map(|row| detail(row, open))}
     }
 }

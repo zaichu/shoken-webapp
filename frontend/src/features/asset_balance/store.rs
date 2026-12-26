@@ -238,6 +238,7 @@ pub(crate) struct Holdings {
     pub(crate) funds: RwSignal<FundSlot>,
     pub(crate) dividends: RwSignal<DividendMaps>,
     pub(crate) data_ops: RwSignal<DataOps>,
+    pub(crate) balances_changed: Trigger,
     page: StoredValue<BalancePage>,
 }
 
@@ -248,6 +249,7 @@ impl Default for Holdings {
             funds: RwSignal::new(None),
             dividends: RwSignal::new(DividendMaps::default()),
             data_ops: RwSignal::new(DataOps::default()),
+            balances_changed: Trigger::new(),
             page: StoredValue::new(BalancePage::Assets),
         }
     }
@@ -441,7 +443,7 @@ impl Holdings {
         });
     }
 
-    fn finish<T: Send + Sync + 'static, S: Send + Sync + 'static>(
+    fn finish<T: PartialEq + Send + Sync + 'static, S: Send + Sync + 'static>(
         self,
         session: SessionStore,
         generation: Generation,
@@ -459,7 +461,14 @@ impl Holdings {
             return None;
         }
         match result {
-            Ok(loaded) => Some(loaded),
+            Ok(loaded) => {
+                if slot.with_untracked(|slot| {
+                    matches!(slot, Some((cached, Ok(old))) if *cached == generation && old.rows != loaded.rows)
+                }) {
+                    self.balances_changed.notify();
+                }
+                Some(loaded)
+            }
             Err(error) => {
                 if error.is_unauthorized() && self.page.get_value() == BalancePage::Home {
                     session.mark_unauthenticated();

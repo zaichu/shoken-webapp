@@ -702,6 +702,9 @@ impl CsvSyncStore {
     }
 
     fn invalidate_list(&self, kind: CsvKind) {
+        if let Some((_, performance)) = self.pages.performance.get_untracked() {
+            performance.invalidate();
+        }
         if let Some(tab) = kind.receipts_tab() {
             if let Some((_, store)) = self.pages.receipts.get_untracked() {
                 store.invalidate(tab);

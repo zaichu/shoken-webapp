@@ -7,7 +7,7 @@ use crate::features::csv_page::CsvPage;
 use crate::features::home::{HomeOverviewData, HomePage};
 use crate::features::login::LoginPage;
 use crate::features::not_found::NotFoundPage;
-use crate::features::performance::PerformancePage;
+use crate::features::performance::{PerformancePage, PerformanceStore};
 use crate::features::receipts::{ReceiptsPage, ReceiptsStore};
 use crate::features::settings::SettingsPage;
 use crate::features::stock_search::StockSearchPage;
@@ -262,6 +262,7 @@ pub(crate) struct PageStates {
     pub(crate) receipts: RwSignal<Option<(Owner, ReceiptsStore)>, LocalStorage>,
     pub(crate) asset_balance: RwSignal<Option<(Owner, AssetBalanceState)>, LocalStorage>,
     pub(crate) home_overview: RwSignal<Option<(Owner, HomeOverviewData)>, LocalStorage>,
+    pub(crate) performance: RwSignal<Option<(Owner, PerformanceStore)>, LocalStorage>,
 }
 
 impl Default for PageStates {
@@ -271,6 +272,7 @@ impl Default for PageStates {
             receipts: RwSignal::new_local(None),
             asset_balance: RwSignal::new_local(None),
             home_overview: RwSignal::new_local(None),
+            performance: RwSignal::new_local(None),
         }
     }
 }
@@ -675,6 +677,9 @@ pub fn App() -> impl IntoView {
         if session.user.get().is_none() || previous.is_some_and(|old| old != generation) {
             if let Some((_, holdings)) = pages.holdings.get_untracked() {
                 holdings.reset();
+            }
+            if let Some((_, performance)) = pages.performance.get_untracked() {
+                performance.invalidate();
             }
             csv_sync.reset();
         }

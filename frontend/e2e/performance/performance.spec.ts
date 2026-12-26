@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, json, mockSession, test } from '../support/test';
+import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
+import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
 const report = {
   current_year_taxable_realized_pnl: 10000,
@@ -175,6 +176,196 @@ const securities = [
     holdings: [{ ...report.securities[1].holdings[0], market_value: 26000 + i }],
   })),
 ];
+
+const endpoint = '**/api/v1/security-performance';
+const navigate = (page: Page, path: string) => page.locator(`a[href="/${path}"]:visible`).first().click();
+
+async function holdRefresh(page: Page, next: typeof report) {
+  const pending = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  await page.route(endpoint, async route => {
+    started.resolve();
+    await pending.promise;
+    await route.fulfill(json(next));
+  }, { times: 1 });
+  await navigate(page, 'performance');
+  await started.promise;
+  return pending.resolve;
+}
+
+async function expectInvalidated(page: Page) {
+  const release = await holdRefresh(page, { ...report, securities: [] });
+  await expect(page.getByTestId('performance-rows')).toHaveCount(0);
+  release();
+  await expect(page.getByRole('tabpanel').getByRole('link', { name: /CSV/ })).toBeVisible();
+}
+
+test('ホームから損益と資産管理を往復しても再取得中の枠を一度も出さず、同じ行を保つ', async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/v1\/(asset-balances|fund-balances|dividends)\?/, route =>
+    route.fulfill(json(paginated([]))));
+  await page.route(endpoint, route => route.fulfill(json(report)));
+  await page.goto('/');
+  await navigate(page, 'performance');
+  const rows = page.getByTestId('performance-rows');
+  await expect(rows).toBeVisible();
+  await navigate(page, 'assetbalance');
+  await expect(page.getByTestId('list-skeleton')).toHaveCount(0);
+  const observed = await page.evaluateHandle(() => {
+    const state = { loading: false };
+    const selector = '[data-testid="list-skeleton"]';
+    new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && (node.matches(selector) || node.querySelector(selector))) {
+            state.loading = true;
+          }
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+    return state;
+  });
+  const release = await holdRefresh(page, report);
+  await expect(rows).toBeVisible();
+  const row = await rows.locator('tbody tr').first().elementHandle();
+  const response = page.waitForResponse(endpoint);
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await observed.jsonValue()).toEqual({ loading: false });
+  expect(await row.evaluate(el => el.isConnected)).toBe(true);
+});
+
+test('更新で保有の順序と金額が変わっても検索・並べ替え・選択・スクロールを保つ', async ({ page }) => {
+  await openReport(page, securities);
+  await page.getByTestId('performance-rows').waitFor();
+  await navigate(page, 'assetbalance');
+  const updated = structuredClone(securities);
+  updated[1].holdings[0].market_value = 21000;
+  updated[1].holdings.reverse();
+  const release = await holdRefresh(page, { ...report, securities: updated.reverse() });
+  await page.getByRole('tab', { name: /もし売ったら/ }).click();
+  const query = page.getByRole('searchbox');
+  await query.fill('架空');
+  const header = page.getByRole('columnheader', { name: /評価額/ });
+  await header.getByRole('button').click();
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  const specific = page.getByRole('checkbox', { name: /架空商事 特定/ });
+  await specific.check();
+  const scroll = await page.locator('main').evaluate(el => {
+    el.scrollTop = 400;
+    return el.scrollTop;
+  });
+  expect(scroll).toBeGreaterThan(0);
+  release();
+  await expect(page.getByTestId('sale-summary').filter({ visible: true })).toContainText('21,000');
+  await expect(specific).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /架空商事 NISA/ })).not.toBeChecked();
+  await expect(query).toHaveValue('架空');
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(scroll);
+});
+
+test('再取得で開いた詳細と絞り込みを保ち、新しい金額を表示する', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openReport(page);
+  await page.getByTestId('performance-rows').waitFor();
+  await navigate(page, 'assetbalance');
+  const updated = structuredClone(report);
+  updated.securities[0].net_dividends += 300;
+  const release = await holdRefresh(page, updated);
+  await page.getByRole('searchbox').fill('9901');
+  await page.getByTestId('performance-rows').getByRole('button', { name: /架空工業/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('1,200');
+  release();
+  await expect(dialog).toContainText('1,500');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('searchbox')).toHaveValue('9901');
+});
+
+for (const action of ['取込', '削除']) {
+  test(`CSV${action}後は再取得まで古い損益を表示しない`, async ({ page }) => {
+    await openReport(page);
+    await page.getByTestId('performance-rows').waitFor();
+    let saved = action === '取込' ? 0 : 3;
+    await mockCsvKindStats(page, { counts: () => ({ dividend: saved }) });
+    await navigate(page, 'csv');
+    if (action === '取込') {
+      await page.route('**/api/v1/dividend-import-validations', route =>
+        route.fulfill(json({ total_rows: 3, valid_rows: 3, errors: [], rows: [] })));
+      await page.route('**/api/v1/dividend-imports', route => {
+        saved = 3;
+        return route.fulfill(json({ inserted: saved, skipped: 0, errors: [] }));
+      });
+      await importCsvFile(page, 'dividend', 'e2e/fixtures/csv/dividend-base.csv');
+    } else {
+      await page.route('**/api/v1/dividends', route => {
+        saved = 0;
+        return route.fulfill(json({}));
+      });
+      await openCsvDelete(page, 'dividend');
+      await page.getByRole('dialog').getByRole('button', { name: /件を削除/ }).click();
+    }
+    await expect(savedCount(page, 'dividend')).toContainText(action === '取込' ? '3件' : '0件');
+    await expectInvalidated(page);
+  });
+}
+
+test('資産管理で現在値が更新されたら古い損益を捨てる', async ({ page }) => {
+  let price = 200;
+  await mockSession(page);
+  await page.route(endpoint, route => route.fulfill(json(report)));
+  await page.route('**/api/v1/fund-balances**', route => route.fulfill(json(paginated([]))));
+  await page.route('**/api/v1/asset-balances**', route => route.fulfill(json(paginated([{
+    id: 'asset-9902', security_code: '9902', security_name: '架空商事', account: '特定',
+    shares: 100, average_purchase_price: 210, total_purchase_amount: 21000,
+    current_price: price, daily_change: 0, created_at: '2026-06-01T00:00:00Z',
+  }]))));
+  await page.goto('/assetbalance');
+  await expect(page.locator('main')).toContainText('20,000');
+  await navigate(page, 'performance');
+  await page.getByTestId('performance-rows').waitFor();
+  price = 250;
+  await navigate(page, 'assetbalance');
+  await expect(page.locator('main')).toContainText('25,000');
+  const updated = structuredClone(report);
+  updated.securities[1].holdings[0].market_value = 25000;
+  const release = await holdRefresh(page, updated);
+  await expect(page.getByTestId('performance-rows')).toHaveCount(0);
+  release();
+  await expect(page.getByTestId('performance-rows')).toContainText('55,000');
+});
+
+test('別タブで利用者が変わったら前の損益を表示しない', async ({ page, context }) => {
+  await mockSession(context);
+  await page.route(endpoint, route => route.fulfill(json(report)));
+  await page.goto('/performance');
+  await page.getByTestId('performance-rows').waitFor();
+  await navigate(page, 'assetbalance');
+  await mockSession(context, { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' });
+  const other = await context.newPage();
+  await other.goto('/settings');
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+  await expectInvalidated(page);
+});
+
+test('初回失敗から再試行でき、日付変更時の再取得が失敗しても一覧を残す', async ({ page }) => {
+  await mockSession(page);
+  await page.clock.install({ time: new Date('2026-06-10T14:59:30Z') });
+  let requests = 0;
+  await page.route(endpoint, route =>
+    route.fulfill(++requests === 2 ? json(report) : json({}, 400)));
+  await page.goto('/performance');
+  await page.getByRole('button', { name: '再読み込み' }).click();
+  await expect(page.getByTestId('performance-rows')).toBeVisible();
+  const refresh = page.waitForResponse(endpoint);
+  await page.clock.fastForward(60_000);
+  await (await refresh).finished();
+  await page.clock.runFor(100);
+  await expect(page.getByTestId('performance-rows')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
 
 const bounds = (item: Locator) => item.evaluate(node => {
   const { top, bottom, height } = node.getBoundingClientRect();
