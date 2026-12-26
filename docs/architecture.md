@@ -129,7 +129,7 @@ CSRF 対策: `Origin` / `Referer` ヘッダーによるオリジン検証
 
 ## CSV インポート設計
 
-CSV ファイルのアップロードは2段階。詳細な API 契約は `docs/api/v1-rest-design.md` を参照。
+CSV ファイルのアップロードは2段階。[API 設計方針](api/v1-rest-design.md)と [v1 経路一覧・契約](openapi.json)を参照。
 
 1. **バリデーション** `POST /api/v1/{resource}-import-validations`: ファイルをパースして行プレビューとエラー一覧を返す（DB 書き込みなし）
 2. **確定インポート** `POST /api/v1/{resource}-imports`: パース + DB 挿入（ON CONFLICT DO NOTHING / occurrence_index）

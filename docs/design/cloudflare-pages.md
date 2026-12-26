@@ -183,21 +183,7 @@
 - GitHub 側の secrets 名は `CLOUDFLARE_API_TOKEN`・`CLOUDFLARE_ACCOUNT_ID` とする (公式手順と同名)。
 - 足りなければ実装 Issue に必要な権限を追記し、ユーザーに発行を依頼する。トークンの実値は扱わない。
 
-## 8. 実装の分け方 (PR の分け方)
-
-1. `_headers`・`_redirects` 生成 (prepare スクリプトの拡張と設定ファイル切替え) + 配信 E2E の拡充。
-   受け入れ: `serve-dist.mjs` 相当のローカル配信でヘッダー・SPA フォールバックを確認。
-2. backend の CORS・preview 述語の Pages 対応。Vercel の origin と述語は残す。
-   受け入れ: 新旧両 origin で preflight が通ることの単体テスト。
-3. CI の Pages デプロイ (プレビュー+本番、PR コメント投稿)。Vercel 経路は残す。
-   受け入れ: PR で Pages プレビュー URL が投稿され、表示・ログイン一巡が通る。
-4. 本番切替 + Vercel 無効化 + docs 更新 (`runbook.md`・`architecture.md`・deploy skill)。
-   切り戻し手順の記録を含む。Vercel 削除は別 PR にし、様子見期間を空ける
-   (→ #1231 で撤去済み)。
-
-各 PR は Issue #1209 に `Refs` で紐づけ、本番切替の完了をもって Issue を閉じる。
-
-## 9. 本番切替時の実測 (2026-10-09)
+## 8. 本番切替時の実測 (2026-10-09)
 
 `https://shoken-webapp.pages.dev` に `curl -I` で確認した結果:
 

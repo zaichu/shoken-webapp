@@ -163,8 +163,7 @@ frontend/scripts/ui-shots.sh i< Issue番号> latest
 frontend/scripts/ui-shots.sh --cleanup-pr <PR番号>
 ```
 
-`latest/` が新しくなったら Muse に全画面のデザインレビューを頼み、
-指摘を Issue にまとめる(手順と依頼文のひな形は `docs/screenshots.md`)。
+`latest/` の更新後は[全画面のデザインレビュー](screenshots.md#全画面のデザインレビュー依頼)を依頼し、指摘を Issue にまとめる。
 
 > **注意**: `gh pr merge --delete-branch` はリモートブランチを削除するが、
 > ローカルに worktree が残っている状態ではブランチ削除が失敗する。

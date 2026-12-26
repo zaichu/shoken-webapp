@@ -34,7 +34,7 @@ GitHub の [Security Advisories](https://github.com/zaichu/shoken-webapp/securit
 ### 対象外
 
 - 開発環境限定の設定ミス
-- 第三者サービス（Cloudflare・Neon・J-Quants API）側の脆弱性
+- 第三者サービス（Cloudflare・Supabase・J-Quants API）側の脆弱性
 
 ## サポートバージョン
 
@@ -45,7 +45,7 @@ GitHub の [Security Advisories](https://github.com/zaichu/shoken-webapp/securit
 ### 構成
 
 - フロントエンド: Leptos（CSR）/ WebAssembly。Cloudflare Pages で配信
-- バックエンド: Rust / Axum。Cloudflare Workers で運用。DB は PostgreSQL（Neon）
+- バックエンド: Rust / Axum。Cloudflare Workers で運用。DB は Supabase の PostgreSQL（[移行手順](docs/runbook.md#データベースマイグレーション)）
 - 認証: Google OAuth 2.0 + セッション Cookie
 - API 契約の正本は `docs/openapi.json`
 
@@ -102,7 +102,6 @@ GitHub の [Security Advisories](https://github.com/zaichu/shoken-webapp/securit
 
 開発に使う AI エージェントの権限を強く絞っていない。範囲:
 
-- Devin の実行環境の許可が広い（`git` 全般（push を含む）・`gh`・`rm`・`python3`・`docker`、**本番デプロイの `fly` を含む**。許可リストの正本は agent-config の `devin/config.json`。`fly` を含めることは 2026-10-01 にユーザーが改めて確認した）
 - Codex を `danger-full-access` で実行している
 - 統合側の `gh` は管理者権限を持ち、必須チェックを通さないマージ（`gh pr merge --admin`）が可能
 

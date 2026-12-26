@@ -30,7 +30,7 @@
 - 委譲の手順・依頼テンプレート・受け取り時の検証は `agent-delegation` skill を正本とする
 
 ### タスク管理ルール
-- `docs/tasks/<branch-name>.md` が存在する場合は、作業前に必ず読み、進捗とレビュー指摘を更新する
+- `docs/tasks/<branch-name>.md` があれば作業前に読み、記載のスコープと非対象を優先する。進捗・受け入れ条件・レビュー指摘を作業に合わせて更新する
 - 中規模以上のタスクでは `docs/tasks/TEMPLATE.md` を元に task file を作成する
 - task file はローカルの一時ファイルとして扱い、ユーザー明示指示がない限りコミット・PR に含めない
 - task file の更新は原則として対象 worktree 側で行い、main 作業ツリーへ残さない

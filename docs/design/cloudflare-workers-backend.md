@@ -210,7 +210,7 @@ Browser → frontend (Pages) → https://<worker>.workers.dev
 1. Cloudflare に Hyperdrive 設定を作成 (`wrangler hyperdrive create --caching-disabled`。
    Neon 接続文字列はダッシュボード/`wrangler` 経由で投入し、実値は git に書かない)。
 2. Worker 骨格を `*.workers.dev` にデプロイ (health/ready + openapi.json のみ)。
-3. backend を Workers へ段階移植 (分割は 8節)。デプロイごとに wrangler で反映。
+3. backend を Workers へ段階移植。デプロイごとに wrangler で反映。
 4. CI deploy ジョブに `sqlx migrate run` を組み込む (`DATABASE_URL` は GitHub secret、
    Neon へ直接接続)。
 5. Google Cloud Console の承認済みリダイレクト URI に
@@ -272,31 +272,6 @@ secrets 再投入が必要。
   (確認日 2026-10-08)。
 - 足りなければ実装 Issue に必要な権限を追記し、ユーザーに発行を依頼する。
   トークンの実値は扱わない。
-
-## 8. 実装の分け方 (PR の分け方)
-
-1. **Worker 骨格**: `worker` クレート導入、`crate-type = "cdylib"` 化、`#[event(fetch)]` で
-   axum router を呼ぶ雛形、`wrangler.toml`、health/ready + openapi.json のみ動作、
-   CI で `worker-build` ビルド。
-   受け入れ: `wrangler dev` で `/health` が応答し、`wrangler deploy --dry-run` で
-   バンドルサイズと `startup_time_ms` を記録する。
-2. **DB 層**: sqlx → tokio-postgres 全置換 + Hyperdrive 接続ヘルパー + isolate 内
-   client 再利用方針。既存 DB 統合テストを tokio-postgres で維持。
-   受け入れ: `cargo test` 全緑、`wrangler dev` で実クエリが動く。
-3. **認証・ミドルウェア**: OAuth (fetch 化 + tokeninfo 検証)・セッション Cookie・
-   CSRF/CORS/security headers・`ratelimits` バインディング化・`cf-connecting-ip`。
-   受け入れ: ログイン一巡 + 429/403 の挙動テスト。
-4. **J-Quants・配当キャッシュ・cron**: `worker::Fetch` 化、`#[event(scheduled)]` で
-   stale 消化、レート制御テーブル共用。
-   受け入れ: `wrangler dev` の `/cdn-cgi/local/scheduled` で消化が動く。
-5. **CSV 系**: multipart + Shift_JIS + bulk insert の wasm 動作確認と CPU 実測
-   (10ms 判定の結論を Issue に記録)。
-6. **デプロイ CI + 切替**: deploy ワークフロー、migration ジョブ、frontend origin 切替、
-   `runbook.md`/`architecture.md`/deploy skill 更新、切り戻し手順書。
-7. **Fly 撤去** (様子見後・別 PR): `fly.toml`/`FLY_API_TOKEN`/deploy 経路削除
-   (→ #1231 で実施)。
-
-各 PR は Issue #1210 に `Refs` で紐づけ、本番切替完了をもって Issue を閉じる。
 
 ## 未検証事項 (実装で確かめる)
 

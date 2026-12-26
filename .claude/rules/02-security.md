@@ -62,7 +62,7 @@
 
 ## 受け入れたリスク
 
-エージェント権限のリスク受容（Devin の広い許可、Codex `danger-full-access`、統合側 `gh` の admin）は `SECURITY.md` の「受け入れたリスク」を正本とする。
+エージェントの権限については [SECURITY.md の「受け入れたリスク」](../../SECURITY.md#受け入れたリスク)を参照する。
 
 ## チェックリスト
 

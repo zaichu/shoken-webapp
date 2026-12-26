@@ -110,14 +110,16 @@ test.describe('取引明細 CSV 取込・削除', () => {
     });
   }
 
-  test('削除が失敗したらモーダルにエラーを残し、再試行で削除できる', async ({ page }) => {
-    let savedRows = 3;
+  test('削除中は背景に移動せず、失敗したらモーダルにエラーを残して再試行できる', async ({ page }) => {
+    let savedRows = 350;
     let deleteCount = 0;
+    const firstDelete = Promise.withResolvers<void>();
     await mockCsvKindStats(page, { counts: () => ({ dividend: savedRows }) });
-    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, route => {
+    await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, async route => {
       expect(route.request().method()).toBe('DELETE');
       deleteCount += 1;
       if (deleteCount === 1) {
+        await firstDelete.promise;
         return route.fulfill(json({ error: { message: '削除に失敗しました' } }, 400));
       }
       savedRows = 0;
@@ -126,15 +128,33 @@ test.describe('取引明細 CSV 取込・削除', () => {
 
     await page.goto('/csv');
     const count = savedCount(page, 'dividend');
-    await expect(count).toContainText('3件', { timeout: 10000 });
+    await expect(count).toContainText('350件', { timeout: 10000 });
 
     await openCsvDelete(page, 'dividend');
     const modal = page.getByRole('dialog');
     await expect(modal).toBeVisible();
     // 開いた時点で件数を取り直すため、確定は件数が確定してから押せる
-    const confirmButton = modal.getByRole('button', { name: '3件を削除する' });
+    const confirmButton = modal.getByRole('button', { name: '350件を削除する' });
     await expect(confirmButton).toBeEnabled();
-    await confirmButton.click();
+    await page.keyboard.press('Tab');
+    await expect(confirmButton).toBeFocused();
+    await page.keyboard.press('Enter');
+    try {
+      await expect.poll(() => deleteCount).toBe(1);
+      await expect(modal.getByRole('button', { disabled: false })).toHaveCount(0);
+      for (const key of ['Tab', 'Tab', 'Tab', 'Enter', 'Shift+Tab', 'Shift+Tab', 'Enter', 'Escape']) {
+        await page.keyboard.press(key);
+        expect(await modal.evaluate(el => el.matches(':focus-within'))).toBe(true);
+      }
+      await page.mouse.click(10, 10);
+      await page.keyboard.press('Shift+Tab');
+      expect(await modal.evaluate(el => el.matches(':focus-within'))).toBe(true);
+      await expect(modal).toBeVisible();
+      await expect(page).toHaveURL('/csv');
+      expect(deleteCount).toBe(1);
+    } finally {
+      firstDelete.resolve();
+    }
 
     // 失敗: モーダルは開いたまま理由を出す
     await expect(modal.getByRole('alert')).toContainText('削除に失敗しました', {
@@ -143,10 +163,15 @@ test.describe('取引明細 CSV 取込・削除', () => {
     expect(deleteCount).toBe(1);
 
     // 同じモーダルから再試行できる
-    await confirmButton.click();
+    await expect(confirmButton).toBeEnabled();
+    await expect(modal.getByRole('button', { name: 'キャンセル' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(confirmButton).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(modal).toBeHidden();
     expect(deleteCount).toBe(2);
     await expect(count).toContainText('0件');
+    await expect(csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' })).toBeFocused();
   });
 
   test('削除確認を閉じても削除しても、操作した行のメニューにフォーカスが戻る', async ({ page }) => {

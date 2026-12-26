@@ -1,8 +1,6 @@
 # DB 権限分離(RLS)計画
 
-Issue #1675(親 #1608)。監査 7-1(中)への対応。現状はアプリの `WHERE user_id` が唯一の境界で、
-将来の SQL の書き間違いが他人のデータの露出に直結する。本書は移行の計画の正本とし、
-一段階ごとに実際の適用結果を追記する。
+Issue #1675（親 #1608）。監査 7-1 への対応として、`WHERE user_id` の書き間違いによる他人のデータの露出を防ぐ。第1節の現状は計画時点、各段階は実施当時の記録。現行の本番 DB への適用手順は[ランブック](../runbook.md#データベースマイグレーション)を参照。
 
 ## 1. 現状
 
@@ -109,8 +107,8 @@ RLS(行の分離)を主とし、ロールの分離(権限の縮小)を従とす�
 
 ## 7. テストの方法
 
-- 既存の結合テストの仕組み(`backend/tests/db_integration.rs` の testcontainers 起動)に合わせ、
-  Docker 上の使い捨て DB で行う。本番データ・本番 DB は使わない。
+- Docker の使い捨て DB を使う（[common/mod.rs](../../backend/tests/common/mod.rs) の `start_test_pool`）。本番データ・本番 DB は使わない。
+- 現行の実行入口は [backend/Makefile](../../backend/Makefile) の `test-ignored`（リポジトリ直下で `make -C backend test-ignored`）。過去の記録には分割前のテスト名・パスを含む。
 - 隔離の検証は `BYPASSRLS` を持たない制限ロールをテスト内で作り、そのロールで接続した上で
   `SET LOCAL app.current_user_id` 相当(`set_config(..., true)` をトランザクション内で実行)を行い、
   他人の行が見えないこと・他人 ID での書き込みが失敗することを確かめる。
@@ -507,7 +505,7 @@ cron の破棄(`prune_login_events`)は 5d で所有者のまま残すか管理�
 - 往復回数は、一括登録などは `BEGIN`+`app_enter`+本文+`COMMIT` の4往復のまま、
   単純なログイン Tx は `BEGIN`+upsert+`app_enter`+回転+`COMMIT` の5往復のまま。
   端末付きログインだけは利用者行の取得を別文にしたため +1 往復になる。
-- 結合テスト(`backend/tests/db_integration.rs` の `rls_5c_writes_via_app_enter`):
+- 結合テスト（[db_rls.rs](../../backend/tests/db_rls.rs) の `rls_5c_writes_via_app_enter`）で次を確認した。
   本番と同じ所有者の接続から書き込みの全経路を `app_enter` 経由で実行し、
   成功すること・Tx 内では `current_user` が `app_restricted` で `COMMIT` 後に所有者に戻ること・
   本人の行だけが変わり他人の行は変わらないこと・Tx 外に利用者 ID の設定が残らないことを固定する。
@@ -596,7 +594,7 @@ cron の破棄(`prune_login_events`)は 5d で所有者のまま残すか管理�
 
   いずれも count+data+summary(有効時)+FACETS 定義分。fund-balances の summary は nav 状態の SELECT も含む。Workers 設計資料の「同時アウトバウンド接続6/呼び出し」はプラットフォームの一般上限であり、今回の一覧最大1接続はこれを下回る。認証のセッション照合は一覧 Tx の前段で終わる。
 - 往復回数と性能計測: 旧一覧は独立した SELECT を並行していた。切替後は1接続上で `BEGIN` → `app_enter` → count/data/summary/facets の各 SELECT を順番に実行し、`ROLLBACK` を送る。SELECT 1件あたりの追加往復を単純に一覧応答時間の +2 と見積もることはできず、接続確立コストに加え、並列待ちから最大8 SQLの直列待ちに変わる。変更前 tail(`/home/zaichu/project/.worktrees/.requests/baseline-5d/tail-before-5d-20261115.jsonl`)は `origin=fetch` の `db_rtt` のみで、NRTのSELECTは13件(p50 9ms、p95 30ms、範囲7〜37ms)。エンドポイント応答時間は含まない。一時Workerからの独自SQL計測はRLS付き一覧APIと同等でないため、前後比較として採用しない。認証秘密を複製しない条件では認証済み一覧を一時Workerから呼べず、+50ms以内は未確認。マージ前に同一利用者・同一coloの一覧応答計測を取得する。
-- 結合テスト(`backend/tests/db_integration.rs` の `rls_5d_reads_via_app_enter`)で制限ロールの一覧・集計・facet、RLSによる別ユーザー行の遮断、通知token照会・消費、Tx後のロール/利用者設定の復元を確認する。
+- [db_rls.rs](../../backend/tests/db_rls.rs) の `rls_5d_reads_via_app_enter` で制限ロールの一覧・集計・facet、RLSによる別ユーザー行の遮断、通知token照会・消費、Tx後のロール/利用者設定の復元を確認する。
 - migration の追加はない。既存の0023〜0026のRLSポリシーと0028の関数を使う。
 
 ## 21. DB 1往復の計測(#1766)

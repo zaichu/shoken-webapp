@@ -130,19 +130,19 @@ fn CsvKindRow(
     };
     view! {
         <tr class=row_class data-kind=kind.key()>
-            <td class="px-4 py-3 whitespace-nowrap max-sm:col-start-1 max-sm:row-start-1 max-sm:pb-0">
+            <td class="px-4 py-3 @max-4xl:pb-0 @max-xs:col-span-2 @max-xs:text-balance">
                 <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
             <td
-                class="px-4 py-3 whitespace-nowrap text-right text-text-muted max-sm:col-start-2 max-sm:row-start-1 max-sm:pr-2 max-sm:pb-0"
+                class="px-4 py-3 text-right text-text-muted wrap-anywhere @max-4xl:pr-2 @max-4xl:pb-0 @max-xs:pt-0 @max-xs:pr-0 @max-xs:text-left"
                 data-testid="saved-count"
             >
                 {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}
             </td>
-            <td class="px-4 py-3 whitespace-nowrap max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:whitespace-normal max-sm:pt-0 max-sm:text-cell">
+            <td class="px-4 py-3 @max-4xl:col-span-2 @max-4xl:pt-0 @max-4xl:text-cell">
                 <CsvStatusCell status detail_open=KindFlag { slot: detail_kind, kind } />
             </td>
-            <td class="px-4 py-3 whitespace-nowrap text-right max-sm:col-start-3 max-sm:row-span-2 max-sm:row-start-1">
+            <td class="csv-kind-actions px-4 whitespace-nowrap text-right">
                 <row_menu::CsvRowMenu
                     kind
                     saved_count
@@ -219,15 +219,15 @@ pub(crate) fn CsvKindTable(
     let menu_kind = RwSignal::new(None::<CsvKind>);
     let detail_kind = RwSignal::new(None::<CsvKind>);
     view! {
-        <div>
+        <div class="@container">
             <table class="csv-kind-table w-full" role="table">
-                <colgroup class="max-sm:hidden">
+                <colgroup class="@max-4xl:hidden">
                     <col class="csv-kind-col-kind" />
                     <col class="csv-kind-col-count" />
                     <col />
                     <col class="csv-kind-col-menu" />
                 </colgroup>
-                <thead class="border-b border-border max-sm:hidden">
+                <thead class="border-b border-border @max-4xl:hidden">
                     <tr>
                         <th class="px-4 py-3 text-left text-cell font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">
                             {labels::CSV_MANAGE_COL_KIND}

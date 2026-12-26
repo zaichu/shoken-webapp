@@ -66,7 +66,7 @@ description: |
 
 ### Routes
 
-- ルート登録は `backend/src/worker_entry.rs` に集約する（Workers 経路のみ。ホスト側の常駐サーバーは存在しない）
+- v1 ルートは `backend/src/handlers/v1.rs` の各グループに登録し、`backend/src/worker_entry.rs` の `router` で結合する（Workers のみ）。
 - パス変更はフロントエンド互換性に直結するため、要求がない限り変更しない
 
 ### Error Contract
@@ -116,5 +116,5 @@ description: |
 
 ## References
 
-- `references/project-structure.md`
+- [構成とルート](references/project-structure.md)・[v1 経路一覧と契約](../../../docs/openapi.json)
 - `references/refactor-recipes.md`

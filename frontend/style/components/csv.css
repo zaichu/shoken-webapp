@@ -7,11 +7,11 @@
     width: 100%;
   }
 
-  @media (width >= 40rem) {
-    .csv-kind-table {
-      table-layout: fixed;
-    }
+  .csv-kind-table {
+    table-layout: fixed;
+  }
 
+  @media (width >= 40rem) {
     .csv-manage-fetch-actions {
       grid-template-columns: 11rem;
       flex-shrink: 0;
@@ -32,7 +32,22 @@
   }
 
   .csv-kind-row {
-    @apply max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_6rem_4rem] max-sm:items-center;
+    @apply @max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)_6rem_4rem] @max-4xl:items-center @max-xs:grid-cols-[minmax(0,1fr)_4rem];
+  }
+
+  .csv-kind-actions {
+    @apply py-3 @xs:@max-4xl:col-start-3 @xs:@max-4xl:row-span-2 @xs:@max-4xl:row-start-1;
+    @apply @max-xs:col-start-2 @max-xs:row-start-2 @max-xs:py-1;
+  }
+
+  .csv-kind-menu {
+    max-width: 100cqi;
+    white-space: normal;
+  }
+
+  .csv-status-line :is([data-status="fresh"], [data-status="stale"]) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 
   /* 取得に失敗した行は左に赤い線と薄い背景を付ける(表側が data-status=failed の行に付ける) */
@@ -44,10 +59,7 @@
     box-shadow: inset 3px 0 var(--color-negative);
   }
 
-  /* 失敗の詳細の理由。横スクロールにせず折り返して全文を出す。
-     親の td は nowrap のため pre-line で上書きする。日本語の自然な改行を優先し、
-     行に収まらない長い語だけ途中で切る。幅は PC の固定列に収める上限(20rem)と
-     cell 幅の小さい方に留め、列位置を動かさない。色は negative-vivid(両テーマで検証済み) */
+  /* 失敗理由は改行を残し、列に収まらない長い語だけ途中で切る */
   .csv-detail-reason {
     @apply text-cell;
     margin-top: var(--space-note);

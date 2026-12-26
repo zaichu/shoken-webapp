@@ -152,10 +152,19 @@ pub trait Search: Domain {
     }
 }
 
-// 同日の明細は約定日とIDで順序を固定し、各行の差額を足すと日次の税額になるようにする。
-pub(crate) fn push_taxed_trades<D: Search>(qb: &mut QueryBuilder, user_id: UserId, select: &str) {
+pub(crate) trait TaxedTrade: Search {
+    const SAME_DAY_ORDER: &'static str;
+}
+
+// 再取り込みでIDが変わっても源泉税と還付の配分が変わらないよう、明細の内容を先に比較する。
+pub(crate) fn push_taxed_trades<D: TaxedTrade>(
+    qb: &mut QueryBuilder,
+    user_id: UserId,
+    select: &str,
+) {
     let columns = D::COLUMNS;
     let table = D::TABLE;
+    let same_day_order = D::SAME_DAY_ORDER;
     qb.push(format!(
         "WITH trades AS (
             SELECT {columns}, COALESCE(settlement_date, trade_date) AS tax_date,
@@ -167,17 +176,17 @@ pub(crate) fn push_taxed_trades<D: Search>(qb: &mut QueryBuilder, user_id: UserI
             FROM {table} WHERE user_id = "
         ))
         .push_bind(user_id)
-        .push(
+        .push(format!(
             "
         ), running AS (
             SELECT *, SUM(taxable) OVER (
                 PARTITION BY account, EXTRACT(YEAR FROM tax_date)
-                ORDER BY tax_date, trade_date, id
+                ORDER BY tax_date, trade_date, {same_day_order}, id
             ) AS cumulative
             FROM trades
         ), taxed AS (
-            SELECT *, FLOOR(GREATEST(cumulative, 0) * ",
-        )
+            SELECT *, FLOOR(GREATEST(cumulative, 0) * "
+        ))
         .push_bind(tax::TAX_RATE)
         .push(") - FLOOR(GREATEST(cumulative - taxable, 0) * ")
         .push_bind(tax::TAX_RATE)
@@ -189,14 +198,18 @@ pub(crate) fn push_taxed_trades<D: Search>(qb: &mut QueryBuilder, user_id: UserI
         ));
 }
 
-fn trade_query<D: Search>(user_id: UserId, filter: &SearchFilter, select: &str) -> QueryBuilder {
+fn trade_query<D: TaxedTrade>(
+    user_id: UserId,
+    filter: &SearchFilter,
+    select: &str,
+) -> QueryBuilder {
     let mut qb = QueryBuilder::new("");
     self::push_taxed_trades::<D>(&mut qb, user_id, select);
     D::push_filters(&mut qb, user_id, filter);
     qb
 }
 
-pub(crate) fn trade_rows<D: Search>(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
+pub(crate) fn trade_rows<D: TaxedTrade>(user_id: UserId, filter: &SearchFilter) -> QueryBuilder {
     self::trade_query::<D>(
         user_id,
         filter,
@@ -207,7 +220,7 @@ pub(crate) fn trade_rows<D: Search>(user_id: UserId, filter: &SearchFilter) -> Q
     )
 }
 
-pub(crate) async fn trade_summary<D: Search>(
+pub(crate) async fn trade_summary<D: TaxedTrade>(
     tx: &mut Tx,
     user_id: UserId,
     filter: &SearchFilter,

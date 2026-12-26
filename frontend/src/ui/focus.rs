@@ -84,6 +84,7 @@ pub(crate) fn trap_focus(event: &web_sys::KeyboardEvent) {
     };
     let focusables = self::focusables_in(&container);
     if focusables.is_empty() {
+        event.prevent_default();
         return;
     }
     let first = &focusables[0];

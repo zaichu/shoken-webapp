@@ -59,7 +59,7 @@ pub(super) fn CsvRowMenu(
                 <span class="text-cell font-bold">{labels::CSV_MANAGE_COL_MENU}</span>
             </Button>
             <Show when=move || menu_open.get()>
-                <div class="absolute right-0 z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg">
+                <div class="csv-kind-menu absolute right-0 z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg">
                     <Button
                         variant=ButtonVariant::MenuItem
                         class="min-h-11 flex items-center gap-2 rounded text-text-deep"

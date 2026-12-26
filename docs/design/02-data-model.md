@@ -180,11 +180,10 @@ flowchart LR
 
 根拠:
 
-- [backend/migrations/0104_holdings.sql:39](../../backend/migrations/0104_holdings.sql#L39): 国内株式ビューの最新定義と `security_code` による結合。
-- [backend/migrations/0104_holdings.sql:86](../../backend/migrations/0104_holdings.sql#L86)、[同:114](../../backend/migrations/0104_holdings.sql#L114)、[同:144](../../backend/migrations/0104_holdings.sql#L144): ファンド名正規化と2段の結合。
+- [0104_holdings.sql](../../backend/migrations/0104_holdings.sql) の `asset_balances_view` は銘柄コード、`fund_balances_view` は正規化したファンド名と投信協会コードで結合する。
 
 国内株式は共有価格に基準日があれば共有値を使い、それ以外は本人のCSV値を使う。投資信託は共有値の基準日とCSVの取込時刻などで採用元を決め、`price_source`（採用元）と `nav_is_latest`（前日比を最新として表示できるか）も返す。
-投資信託ビューの詳しい条件は [0104_holdings.sql:138](../../backend/migrations/0104_holdings.sql#L138) を参照。単に「APIがあれば常に優先」とは扱わない。
+投資信託の評価額・損益の保存と再計算は [DB 設計の原則](../db-design.md#設計原則)を参照。
 
 ## 未確認
 
@@ -193,5 +192,4 @@ flowchart LR
 
 ## 文書との食い違い
 
-- [docs/db-design.md:19](../db-design.md#L19) のテーブル一覧には、`0011`以降で追加された `fund_balances`・`fund_codes`・`fund_prices`・`fund_balances_view`・`csv_import_history` が載っていない。本資料では実際の追加SQLも対象とした。
-- 同文書の「派生値は保存しない」は、すべての表の列に一律には当てはまらない。`fund_balances` はCSV由来の `market_value`・`profit_loss` なども保存し、共有値採用時はビューで計算する（[0104_holdings.sql:79](../../backend/migrations/0104_holdings.sql#L79)、[0104_holdings.sql:161](../../backend/migrations/0104_holdings.sql#L161)）。
+- [DB 設計](../db-design.md)の主なテーブル一覧にない投資信託関連の表・ビューと `csv_import_history` も図に含めた。

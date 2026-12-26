@@ -279,10 +279,13 @@ impl AdminLogins {
         self.change_query(ListQuery::clear_conditions);
     }
 
+    fn first_page_loaded(self) -> bool {
+        self.initial.with(|state| matches!(state, Some(Ok(()))))
+    }
+
     fn has_more(self) -> bool {
-        let ready = self.initial.with(|state| matches!(state, Some(Ok(()))));
         pagination::has_more_by_total(
-            ready,
+            self.first_page_loaded(),
             self.entries.with(Vec::len),
             self.total.get_untracked(),
         )
@@ -334,6 +337,21 @@ fn FilterTags(logins: AdminLogins) -> impl IntoView {
 }
 
 #[component]
+fn AdminSearchCount(logins: AdminLogins, testid: &'static str) -> impl IntoView {
+    move || {
+        logins.first_page_loaded().then(|| {
+            view! {
+                <SearchCount
+                    filtered=move || logins.entries.with(Vec::len)
+                    total=move || logins.total_count()
+                    testid=testid
+                />
+            }
+        })
+    }
+}
+
+#[component]
 fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
     let query = logins.query;
     let panel_open = RwSignal::new(Option::<FilterField>::None);
@@ -382,11 +400,7 @@ fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
                 })}
                 <ConditionRowEnd>
                     <span role="status" aria-live="polite">
-                        <SearchCount
-                            filtered=move || logins.entries.with(Vec::len)
-                            total=move || logins.total_count()
-                            testid="admin-login-search-count-pc"
-                        />
+                        <AdminSearchCount logins=logins testid="admin-login-search-count-pc" />
                     </span>
                     <SearchClearButton
                         disabled=move || query.with(ListQuery::has_no_condition)
@@ -451,11 +465,7 @@ fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
             open=dialog_open
         >
             <FilterTags logins=logins />
-            <SearchCount
-                filtered=move || logins.entries.with(Vec::len)
-                total=move || logins.total_count()
-                testid="admin-login-search-count"
-            />
+            <AdminSearchCount logins=logins testid="admin-login-search-count" />
         </MobileSearchEntryShell>
         {move || {
             dialog_open.get().then(|| {

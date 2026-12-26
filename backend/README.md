@@ -18,8 +18,7 @@
 
 ## API ドキュメント
 
-API の一覧と設計方針は [`../docs/api/v1-rest-design.md`](../docs/api/v1-rest-design.md) に集約しています。
-API 契約の正本は [`../docs/openapi.json`](../docs/openapi.json) です。
+[API 設計方針](../docs/api/v1-rest-design.md)・[v1 経路一覧と契約](../docs/openapi.json)
 
 ## 開発
 

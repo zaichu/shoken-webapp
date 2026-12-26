@@ -4,17 +4,24 @@ use axum::{
 };
 use backend::{
     db::{self, Bind},
+    errors::ApiError,
+    models::{
+        domestic_stock::DomesticStockSearchQueryParams, mutualfund::MutualfundSearchQueryParams,
+    },
     services::{
-        asset_balance, dividend, domain::bulk::RowLimit, domestic_stock, mutualfund,
-        security_performance,
+        asset_balance, dividend,
+        domain::{bulk::RowLimit, search},
+        domestic_stock, mutualfund, security_performance,
     },
 };
 use rust_decimal_macros::dec;
 use shared::security_performance::{
     Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
 };
+use shared::value::UserId;
 use time::{Date, Month, OffsetDateTime, macros};
 use tower::ServiceExt;
+use uuid::Uuid;
 
 mod common;
 
@@ -124,6 +131,151 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(fund.pnl().purchase, Some(dec!(11990000)));
     assert_eq!(fund.pnl().sales, dec!(11997969));
     assert_eq!(fund.pnl().total(), Some(dec!(8766)));
+}
+
+async fn users_with_reversed_trade_ids(
+    pool: &db::Db,
+    loss_code: &str,
+    loss_fund: &str,
+) -> Result<[UserId; 2], ApiError> {
+    let date = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let limit = RowLimit::new(10);
+    let trades = [
+        ("9901", "架空投信A", dec!(10000)),
+        (loss_code, loss_fund, dec!(-10000)),
+    ];
+    let stocks = trades.map(|(code, _, pnl)| {
+        let mut item = common::make_domestic_stock_item(code);
+        item.trade_date = date;
+        item.settlement_date = date;
+        item.realized_profit_and_loss = pnl;
+        item
+    });
+    let funds = trades.map(|(_, name, pnl)| {
+        let mut item = common::make_mutualfund_item(name);
+        item.trade_date = date;
+        item.settlement_date = date;
+        item.realized_profit_and_loss = pnl;
+        item
+    });
+
+    let first = common::create_test_user(pool).await;
+    let second = common::create_test_user(pool).await;
+    for (user, gain_id, loss_id) in [(first, 1, 2), (second, 4, 3)] {
+        domestic_stock::bulk_create(pool, user, &stocks, limit).await?;
+        mutualfund::bulk_create(pool, user, &funds, limit).await?;
+        for table in ["domestic_stocks", "mutualfunds"] {
+            db::query(
+                format!(
+                    "UPDATE {table} SET id = CASE WHEN realized_profit_and_loss > 0
+                         THEN $2 ELSE $3 END WHERE user_id = $1"
+                ),
+                vec![
+                    Bind::from(user),
+                    Bind::from(Uuid::from_u128(gain_id)),
+                    Bind::from(Uuid::from_u128(loss_id)),
+                ],
+            )
+            .execute(pool)
+            .await?;
+        }
+    }
+    Ok([first, second])
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn same_day_sales_keep_their_net_pnl_when_ids_are_reversed() {
+    let (pool, _node) = common::start_test_pool().await;
+    let users = users_with_reversed_trade_ids(&pool, "9902", "架空投信B")
+        .await
+        .unwrap();
+    for user in users {
+        let data = security_performance::list(&pool, user).await.unwrap();
+        assert_eq!(data.current_year_tax(), dec!(0));
+        assert_eq!(data.securities.len(), 4);
+        for (code, name, expected) in [
+            ("9901", "架空投信A", dec!(7969)),
+            ("9902", "架空投信B", dec!(-7969)),
+        ] {
+            let stock = data
+                .securities
+                .iter()
+                .find(|s| s.security_code.as_deref() == Some(code))
+                .unwrap();
+            let fund = data
+                .securities
+                .iter()
+                .find(|s| s.security_name == name)
+                .unwrap();
+            let stock_rows = search::search::<domestic_stock::DomesticStockDomain>(
+                &pool,
+                user,
+                DomesticStockSearchQueryParams {
+                    security_code: Some(code.into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            let fund_rows = search::search::<mutualfund::MutualfundDomain>(
+                &pool,
+                user,
+                MutualfundSearchQueryParams {
+                    fund_name: Some(name.into()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+            assert_eq!(stock_rows.total, 1);
+            assert_eq!(fund_rows.total, 1);
+            assert_eq!(
+                [
+                    stock.pnl().total().unwrap(),
+                    fund.pnl().total().unwrap(),
+                    stock_rows.data[0].realized_profit_and_loss_after_tax,
+                    fund_rows.data[0].realized_profit_and_loss_after_tax,
+                ],
+                [expected; 4]
+            );
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn same_day_sales_of_one_security_use_pnl_before_id() {
+    let (pool, _node) = common::start_test_pool().await;
+    let users = users_with_reversed_trade_ids(&pool, "9901", "架空投信A")
+        .await
+        .unwrap();
+    for user in users {
+        let stocks = search::search::<domestic_stock::DomesticStockDomain>(
+            &pool,
+            user,
+            DomesticStockSearchQueryParams::default(),
+        )
+        .await
+        .unwrap();
+        let funds = search::search::<mutualfund::MutualfundDomain>(
+            &pool,
+            user,
+            MutualfundSearchQueryParams::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(stocks.data.len(), 2);
+        assert_eq!(funds.data.len(), 2);
+        for row in stocks.data {
+            assert_eq!(row.taxes, dec!(0));
+        }
+        for row in funds.data {
+            assert_eq!(row.taxes, dec!(0));
+        }
+    }
 }
 
 #[tokio::test]

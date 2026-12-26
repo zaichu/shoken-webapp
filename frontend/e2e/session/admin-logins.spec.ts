@@ -27,10 +27,12 @@ for (const permission of [undefined, false]) {
 }
 
 test('管理者メニューから開き、検索・並べ替え・もっと見るを API に渡す', async ({ page }) => {
+  let failMore = true;
   await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(json({ ...MOCK_USER, is_admin: true })));
   await page.route(/\/api\/v1\/admin\/logins(?:\?.*)?$/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     const number = Number(params.get('page'));
+    if (number === 2 && failMore) return route.fulfill(json({}, 500));
     const data = params.get('q') ? [] : entries.slice((number - 1) * 50, number * 50);
     return route.fulfill(json({ data, page: number, per_page: 50, total: params.get('q') ? 0 : entries.length }));
   });
@@ -43,7 +45,15 @@ test('管理者メニューから開き、検索・並べ替え・もっと見�
   const pageTwo = page.waitForRequest((request) => request.url().includes('/admin/logins?') && new URL(request.url()).searchParams.get('page') === '2');
   await page.getByTestId('admin-login-more').click();
   await pageTwo;
+  const error = page.getByTestId('list-load-error');
+  await expect(error).toBeVisible();
+  await expect(table.locator('tbody tr')).toHaveCount(50);
+  const count = page.getByTestId('admin-login-search-count-pc');
+  await expect(count).toHaveText(/50\D+64/);
+  failMore = false;
+  await error.getByRole('button').click();
   await expect(table.locator('tbody tr')).toHaveCount(64);
+  await expect(count).toHaveText(/64\D+64/);
   await expect(page.getByTestId('admin-login-more')).toHaveCount(0);
   const sorted = page.waitForRequest((request) => {
     const url = new URL(request.url());
@@ -94,6 +104,70 @@ test('スマホは検索・並べ替えの入口とダイアログを使い、�
   await expect(list.locator('li')).toHaveCount(64);
   await expect(page.getByTestId('admin-login-more')).toHaveCount(0);
 });
+
+for (const mobile of [false, true]) {
+  test(`検索待ちと失敗時は前の件数を消し、再読み込みで現在の件数を出す (${mobile ? 'スマホ' : 'PC'})`, async ({ page }) => {
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(/\/api\/v1\/session$/, route => route.fulfill(json({ ...MOCK_USER, is_admin: true })));
+    const tokyo = Promise.withResolvers<void>();
+    let failOsaka = true;
+    let failures = 0;
+    await page.route(/\/api\/v1\/admin\/logins\?/, async route => {
+      const q = new URL(route.request().url()).searchParams.get('q');
+      if (q === 'Tokyo') await tokyo.promise;
+      if (q === 'Osaka' && failOsaka) {
+        failures += 1;
+        return route.fulfill(json({}, 500));
+      }
+      const matches = entries.filter(entry => !q || entry.region === q);
+      return route.fulfill(json({ data: matches.slice(0, 50), page: 1, per_page: 50, total: matches.length }));
+    });
+    const search = async (keyword: string) => {
+      if (mobile) {
+        await page.getByTestId('admin-login-search-entry').click();
+        await page.getByTestId('admin-login-search-input').fill(keyword);
+        await page.getByTestId('search-dialog-search').click();
+      } else {
+        await page.getByRole('searchbox').fill(keyword);
+      }
+    };
+    await page.goto('/admin/logins');
+    const rows = mobile ? page.getByTestId('admin-login-list').locator('li')
+      : page.getByTestId('admin-login-table').locator('tbody tr');
+    const count = page.getByTestId(mobile ? 'admin-login-search-count' : 'admin-login-search-count-pc');
+    const counts = page.getByTestId(/^admin-login-search-count/);
+    await expect(rows).toHaveCount(50);
+    await expect(count).toHaveText(/50\D+64/);
+
+    const pending = page.waitForRequest(/q=Tokyo/);
+    await search('Tokyo');
+    await pending;
+    await expect(counts).toHaveCount(0);
+    const osaka = page.waitForRequest(/q=Osaka/);
+    await search('Osaka');
+    await osaka;
+    await expect(counts).toHaveCount(0);
+    const error = page.getByTestId('list-load-error');
+    await expect(error).toBeVisible();
+    expect(failures).toBeGreaterThan(1);
+    await expect(counts).toHaveCount(0);
+
+    const late = page.waitForResponse(/q=Tokyo/);
+    tokyo.resolve();
+    await (await late).finished();
+    await expect(error).toBeVisible();
+    await expect(counts).toHaveCount(0);
+
+    failOsaka = false;
+    await error.getByRole('button').click();
+    await expect(rows).toHaveCount(32);
+    await expect(rows.first()).toContainText(entries[1].email);
+    await expect(count).toHaveText(/32\D+32/);
+    await search('no-match');
+    await expect(page.getByTestId('empty-state')).toBeVisible();
+    await expect(count).toHaveText(/0\D+0/);
+  });
+}
 
 test('一覧 API が 403 を返したら管理画面と管理者メニューを閉じる', async ({ page }) => {
   await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(json({ ...MOCK_USER, is_admin: true })));

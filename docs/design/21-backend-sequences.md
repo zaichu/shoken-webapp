@@ -126,9 +126,9 @@ sequenceDiagram
 
 根拠:
 
-- `backend/src/handlers/v1/dividends.rs:94`（検証）、`backend/src/handlers/v1/dividends.rs:114`（取込）、`backend/src/handlers/v1/csv_import.rs:12`・`backend/src/handlers/v1/csv_import.rs:34`・`backend/src/handlers/v1/csv_import.rs:52`（共通処理）。
-- `backend/src/services/csv/pipeline.rs:31`、`backend/src/services/csv/import.rs:48`・`backend/src/services/csv/import.rs:62`（パースと変換）。
-- `backend/src/services/dividend.rs:115`、`backend/src/services/domain/bulk.rs:162`・`backend/src/services/domain/bulk.rs:176`（追記）、`backend/src/services/csv.rs:11`（履歴）。
+- `backend/src/handlers/v1/dividends.rs` の `validate_import`・`import` と `backend/src/handlers/v1/csv_import.rs` の `handle_preview_csv`・`handle_import_csv`。
+- `backend/src/services/csv/pipeline.rs` の `parse_csv_with_config`・`validate_csv_rows`（パースと行変換）。
+- `backend/src/services/dividend.rs` の `bulk_create`、`backend/src/services/domain/bulk.rs` の `append`（追記）、`backend/src/services/csv.rs` の `record_import_success`（履歴）。
 
 配当CSVは有効行を追記し重複をスキップする。全行エラーで挿入・スキップとも0なら履歴更新を省略する。保有CSVの全置換と拒否条件は [アクティビティ](22-backend-activity.md) を参照。
 履歴更新は取込のCOMMIT後に行う別操作であり、全体を一つのトランザクションとは描いていない。
@@ -151,18 +151,12 @@ sequenceDiagram
     B->>H: GET dividends（q・page・per_page等）
     H->>S: user_id・検索パラメータ
     S->>S: 日付条件検証・語の分割・ページ値を決定
-    par 検索条件全体
-        S->>D: COUNT（本人と検索条件）
-        D-->>S: total
-    and ページ内
-        S->>D: SELECT（同条件・固定順序・LIMIT・OFFSET）
-        D-->>S: data
-    and 任意の追加情報
-        opt include_summary または include_facets
-            S->>D: 指定された集計・候補
-            D-->>S: summary・facets
-        end
-    end
+    S->>D: 本人のトランザクションを開始
+    S->>D: SELECT（検索条件・固定順序・LIMIT・OFFSET）
+    D-->>S: data
+    S->>D: 同じ条件で件数と指定された集計・候補を取得
+    D-->>S: total・任意のsummaryとfacets
+    S->>D: ROLLBACK（読み取り終了）
     S-->>H: data・total・page・per_page・任意の追加情報
     H-->>B: 200 JSON
     B->>H: 次ページのGET（同条件・pageを変更）
@@ -171,10 +165,10 @@ sequenceDiagram
 
 根拠:
 
-- `backend/src/handlers/v1/dividends.rs:47`、`backend/src/handlers/common.rs:17`（入口）。
-- `backend/src/services/domain/search.rs:46`・`backend/src/services/domain/search.rs:157`（検証・並行取得・レスポンス）。
-- `backend/src/services/domain/search_filters.rs:166`・`backend/src/services/domain/search_filters.rs:199`（語の分割・条件）、`backend/src/services/dividend.rs:69`（決済日降順・ID降順）。
-- `shared/src/common.rs:28`（ページ値）、`shared/src/common.rs:86`（集計・候補は既定false）、`shared/src/common.rs:155`（応答型）。
+- `backend/src/handlers/v1/dividends.rs` の `list` と `backend/src/handlers/common.rs` の `handle_search`。
+- `backend/src/services/domain/search.rs` の `search` は同一トランザクションで一覧、集計の順に読む。標準の `collect_aggregates` は件数、任意の集計、候補を順に取得する。配当は `backend/src/services/dividend.rs` の `DividendDomain::fetch_aggregates` で件数と集計をまとめて取得できる。
+- `backend/src/services/domain/search_filters.rs` の `tokens_from_query`・`push_search_filters`、`DividendDomain::ORDER_BY`（決済日降順・ID降順）。
+- `shared/src/common.rs` の `PaginationParams`・`SearchQueryParams`・`PaginatedSearchResponse`。
 
 pageは既定1・下限1、per_pageは既定200・1〜1000に収める。OFFSETは `(page - 1) * per_page`。語の間はAND、1語の検索対象列の間はORで絞る。集計と候補にはページのLIMITをかけない。
 
@@ -185,4 +179,4 @@ pageは既定1・下限1、per_pageは既定200・1〜1000に収める。OFFSET�
 
 ## 文書との食い違い
 
-- [architecture.md](../architecture.md) のCSV概要は4種類を例示する。現行ルートには投資信託保有の検証・取込もあるため、本資料のルート一覧では5種類を示す（`backend/src/handlers/v1.rs:85`・`backend/src/handlers/v1.rs:113`）。
+- [architecture.md](../architecture.md) のCSV概要は4種類を例示する。現行の `backend/src/handlers/v1.rs` の `data_routes`・`csv_upload_routes` には投資信託保有の検証・取込もある。
