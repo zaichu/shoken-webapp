@@ -13,7 +13,7 @@ use crate::ui::more_link::MoreLink;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary, SkeletonTabs};
 use crate::ui::search_controls::{AddConditionRow, SearchBox, SearchCount, SearchTextInput};
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection};
-use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
+use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
 use crate::ui::segmented::Segmented;
 use crate::ui::summary::{SummaryBand, SummaryItem};
 use crate::ui::underline_tabs::{self, SwipeMotion};
@@ -61,7 +61,10 @@ pub(crate) fn PerformanceTabs(
 }
 
 pub(crate) fn csv_link() -> impl IntoView {
-    view! { <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a> }
+    view! {
+        <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a>
+        <span class="lg:hidden"><MoreLink href="/csv" label=labels::CSV_MANAGE_TITLE /></span>
+    }
 }
 
 pub(crate) fn totals(
@@ -75,17 +78,17 @@ pub(crate) fn totals(
     let total = pnl.total();
     view! {
         <SkeletonSummary>
-            <section class="summary-band" aria-label=labels::SUMMARY>
+            <section class="summary-band summary-compact" aria-label=labels::SUMMARY>
                 <SummaryBand max_digits=max_digits primary_label=labels::PERFORMANCE_TOTAL
                     primary_value=asset_balance::format_signed_row_valuation_amount(total)
                     primary_tone=asset_balance::valuation_tone(total) testid_band="performance-summary">
                     <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period.clone()
                         value=asset_balance::format_row_valuation_amount(pnl.purchase) />
-                    <SummaryItem label=labels::SALES
+                    <SummaryItem label=labels::SALES mobile_label=labels::RECEIVED_SALES
                         value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
-                    <SummaryItem label=labels::DIVIDENDS
+                    <SummaryItem label=labels::DIVIDENDS mobile_label=labels::RECEIVED_DIVIDEND_AFTER_TAX
                         value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
-                    <SummaryItem label=labels::MARKET_VALUE label_note=date.clone()
+                    <SummaryItem label=labels::MARKET_VALUE mobile_label=labels::HELD_VALUE label_note=date.clone()
                         value=asset_balance::format_row_valuation_amount(pnl.market) />
                 </SummaryBand>
             </section>
@@ -107,6 +110,7 @@ pub(crate) fn Search(
             clear_disabled=Signal::derive(move || query.with(String::is_empty) && status.with(String::is_empty))
             clear=clear entry="performance-sort" input="performance-input">
             <Segmented options=&[("", labels::ALL),("held",labels::HELD),("sold",labels::SOLD)]
+                class="segmented segmented-equal max-lg:flex-1"
                 value=status on_change=move |s| status.set(s) aria_label=labels::HOLDING_STATUS />
         </ListSearch>
     }
@@ -136,15 +140,13 @@ fn ListSearch<K: SortTarget>(
                 placeholder=placeholder value=Signal::derive(move || query.get())
                 on_input=Callback::new(move |q| query.set(q)) search_input_testid=input
                 sort_summary=Signal::derive(move || labels::sort_summary(sort.key.get().label(), sort.order.get().label()))
-                open=open>
-                <SearchMetaRow>
-                    <SearchCount filtered=move || filtered.get() total=move || count />
-                    <MoreLink href="/csv" label=labels::CSV_MANAGE_TITLE />
-                </SearchMetaRow>
-            </MobileSearchEntryShell>
+                open=open />
             {move || open.get().then(|| view! { <SortDialog query=query sort=sort open=open /> })}
             <AddConditionRow>
                 {children()}
+                <div class="ml-auto lg:hidden">
+                    <SearchCount filtered=move || filtered.get() total=move || count />
+                </div>
                 <div class="hidden lg:contents">
                     <SearchCountAndClear filtered=move || filtered.get() total=move || count
                         clear_disabled=move || clear_disabled.get()

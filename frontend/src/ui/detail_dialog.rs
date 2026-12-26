@@ -10,6 +10,8 @@ use leptos::prelude::*;
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailCell {
     pub label: &'static str,
+    pub prefix: &'static str,
+    pub note: Option<String>,
     pub value: String,
     pub tone: SummaryTone,
     pub bold: bool,
@@ -29,6 +31,8 @@ impl DetailCell {
     pub const fn plain(label: &'static str, value: String) -> Self {
         Self {
             label,
+            prefix: "",
+            note: None,
             value,
             tone: SummaryTone::Neutral,
             bold: false,
@@ -93,7 +97,12 @@ fn detail_column(cells: Vec<DetailCell>) -> AnyView {
                 .into_iter()
                 .map(|cell| view! {
                     <div class="detail-dialog-row">
-                        <dt class="detail-dialog-label">{cell.label}</dt>
+                        <dt class="detail-dialog-label">
+                            {cell.prefix}{cell.label}
+                            {cell.note.map(|note| view! {
+                                <span class="ml-1 inline-block font-normal text-text-muted">{note}</span>
+                            })}
+                        </dt>
                         <dd class="detail-dialog-value">
                             <Amount
                                 kind=cell.kind
@@ -122,11 +131,10 @@ pub fn DetailDialog(
     #[prop(into, optional)] account: String,
     left: Vec<DetailCell>,
     right: Vec<DetailCell>,
+    #[prop(optional)] stacked: bool,
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
-    /// 保有銘柄の行だけ銘柄画面へのリンクを出す。投資信託の行は空文字
-    #[prop(into, optional)]
-    link_code: String,
+    #[prop(into, optional)] link_code: String,
 ) -> impl IntoView {
     let panel_testid = testid.unwrap_or("detail-dialog");
     let dialog_title = name.clone();
@@ -161,7 +169,7 @@ pub fn DetailDialog(
                 </p>
             </div>
             <div class="detail-dialog-body">
-                <div class="detail-dialog-grid">
+                <div class="detail-dialog-grid" class:detail-dialog-stacked=stacked>
                     {detail_column(left)}
                     {detail_column(right)}
                 </div>

@@ -109,7 +109,7 @@ export const SCREENS = [
     ready: ['[data-testid="sale-rows"] tbody tr'],
     prepare: async (page) => {
       if (losses) {
-        await page.getByRole('button', { name: '損の出ているものを選ぶ' }).click();
+        await page.getByRole('button', { name: /損の出ている/ }).click();
         await page.getByText('戻る税金', { exact: true }).filter({ visible: true }).waitFor();
       }
     },

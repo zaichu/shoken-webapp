@@ -19,7 +19,7 @@ pub fn MobileSearchEntryShell(
     #[prop(optional)] search_hidden_on_mobile: bool,
     sort_summary: Signal<String>,
     open: RwSignal<bool>,
-    children: Children,
+    #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
     let search_input = placeholder.zip(value).zip(on_input);
     view! {
@@ -69,7 +69,7 @@ pub fn MobileSearchEntryShell(
                 }
                     .into_any(),
             }}
-            <div class="search-sort-entry-tags">{children()}</div>
+            {children.map(|tags| view! { <div class="search-sort-entry-tags">{tags()}</div> })}
         </div>
     }
 }

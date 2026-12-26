@@ -556,10 +556,15 @@ pub const BY_SECURITY: &str = "銘柄ごと";
 pub const SIMULATE_SALE: &str = "もし売ったら";
 pub const PERFORMANCE_TOTAL: &str = "トータル損益";
 pub const PURCHASE_AMOUNT: &str = "購入金額";
-pub const PURCHASE_SHORT: &str = "購入";
 pub const DIVIDENDS: &str = "配当";
 pub const SALES: &str = "売った金額";
-pub const SALES_SHORT: &str = "売った";
+pub const SUBTRACT_PREFIX: &str = "− ";
+pub const ADD_PREFIX: &str = "＋ ";
+pub const RECEIVED_SALES: &str = "売却分(税引後)";
+pub const HELD_VALUE: &str = "保有分の評価額";
+pub const DIVIDENDS_ONLY: &str = "配当のみ";
+pub const PICK_LOSSES: &str = "損の出ている分を選ぶ";
+pub const UNSELECT: &str = "選択解除";
 pub const HOLDING_STATUS: &str = "保有状況";
 pub const HELD: &str = "保有中";
 pub const SOLD: &str = "売却済み";
@@ -573,6 +578,10 @@ pub const TAXED_DIVIDENDS: &str = "課税された配当";
 pub const SELECT_LOSSES: &str = "損の出ているものを選ぶ";
 pub const CLEAR_SELECTION: &str = "選択を外す";
 pub const SELECT_HOLDING: &str = "選択";
+
+pub fn selected_count(count: usize) -> String {
+    format!("{count}件選択")
+}
 
 pub fn settlement_tax_title(year: i32) -> String {
     format!("{year}年の税金")

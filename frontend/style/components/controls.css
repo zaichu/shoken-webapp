@@ -27,6 +27,22 @@
     @apply border-l border-border-strong;
   }
 
+  @media (width < 64rem) {
+    .segmented-equal .segment-option {
+      @apply min-h-11 flex-1 px-1;
+    }
+  }
+
+  @media (width < 20rem) {
+    .segmented-equal {
+      @apply min-w-full flex-wrap;
+    }
+
+    .segmented-equal .segment-option {
+      @apply min-w-0;
+    }
+  }
+
   @container (width < 16rem) {
     .setting-actions .segmented {
       @apply w-full flex-col;

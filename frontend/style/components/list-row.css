@@ -46,6 +46,38 @@
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
+  .compact-list .list-row-sub {
+    @apply flex-wrap gap-y-0;
+  }
+
+  .compact-list .list-row-meta {
+    @apply flex-auto;
+  }
+
+  .compact-list .list-row-secondary {
+    @apply ml-auto;
+  }
+
+  @media (width < 20rem) {
+    .compact-list .list-row-action,
+    .compact-list label {
+      @apply px-2;
+    }
+
+    .compact-list .list-row-main,
+    .compact-list .list-row-sub {
+      @apply flex-col items-stretch gap-0;
+    }
+
+    .compact-list .list-row {
+      container-type: inline-size;
+    }
+
+    .compact-list .list-row-secondary {
+      @apply whitespace-normal;
+    }
+  }
+
   @media (width < 16rem) {
     :is(.login-history-compact, .admin-login-list) .list-row {
       .list-row-main,
