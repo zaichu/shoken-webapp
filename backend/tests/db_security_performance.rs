@@ -14,6 +14,7 @@ use backend::{
         domestic_stock, mutualfund, security_performance,
     },
 };
+use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use shared::security_performance::{
     Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
@@ -131,6 +132,50 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(fund.pnl().purchase, Some(dec!(11990000)));
     assert_eq!(fund.pnl().sales, dec!(11997969));
     assert_eq!(fund.pnl().total(), Some(dec!(8766)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn domestic_dividends_without_codes_are_grouped_by_name() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let receipt = |name: &str, date, amount| {
+        let mut item = common::make_dividend_item("");
+        item.security_name = name.into();
+        item.settlement_date = date;
+        item.unit_price = amount;
+        item.shares = dec!(1);
+        item.dividends_before_tax = amount;
+        item.taxes = dec!(0);
+        item.net_amount_received = amount;
+        item
+    };
+    let first = [
+        receipt("架空甲", macros::date!(2025 - 01 - 01), dec!(8)),
+        receipt("架空乙", macros::date!(2025 - 01 - 02), dec!(16)),
+    ];
+    let extra = [receipt("架空甲", macros::date!(2025 - 01 - 03), dec!(4))];
+    for (items, expected_a, total) in [
+        (first.as_slice(), dec!(8), dec!(24)),
+        (extra.as_slice(), dec!(12), dec!(28)),
+    ] {
+        dividend::bulk_create(&pool, user, items, limit)
+            .await
+            .unwrap();
+        let rows = security_performance::list(&pool, user)
+            .await
+            .unwrap()
+            .securities;
+        assert_eq!(rows.len(), 2, "{rows:?}");
+        assert_eq!(rows.iter().map(|s| s.net_dividends).sum::<Decimal>(), total);
+        for (name, expected) in [("架空甲", expected_a), ("架空乙", dec!(16))] {
+            let row = rows.iter().find(|s| s.security_name == name).unwrap();
+            assert_eq!(row.kind, SecurityKind::DomesticStock);
+            assert_eq!(row.security_code.as_deref(), Some(""));
+            assert_eq!(row.net_dividends, expected);
+        }
+    }
 }
 
 async fn users_with_reversed_trade_ids(

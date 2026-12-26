@@ -263,6 +263,9 @@ mod tests {
 
     #[test]
     fn numeric_decode_boundary_weights() {
+        let ten_thousand = [0, 1, 0, 1, 0, 0, 0, 0, 0, 1];
+        assert_eq!(decode_numeric(&ten_thousand).unwrap(), dec!(10000));
+
         // weight=i16::MAX: 整数部が桁数を大きく上回り、Decimal の範囲を超えてエラー
         let max_weight = [0, 1, 0x7F, 0xFF, 0, 0, 0, 0, 0, 1];
         assert!(decode_numeric(&max_weight).is_err());

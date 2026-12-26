@@ -478,10 +478,10 @@ mod tests {
     #[cfg(feature = "typed")]
     #[test]
     fn asset_balance_accepts_missing_price_as_of() {
-        let value = serde_json::json!({
+        let mut value = serde_json::json!({
             "id": "550e8400-e29b-41d4-a716-446655440000",
-            "security_code": "1301",
-            "security_name": "極洋",
+            "security_code": "9901",
+            "security_name": "架空甲",
             "shares": 1,
             "average_purchase_price": 1,
             "total_purchase_amount": 1,
@@ -491,8 +491,13 @@ mod tests {
             "created_at": "2024-01-15T00:00:00Z"
         });
 
-        let balance: AssetBalance = serde_json::from_value(value).expect("missing date accepted");
+        let balance: AssetBalance = serde_json::from_str(&value.to_string()).unwrap();
+        assert_eq!(balance.account, None);
         assert_eq!(balance.price_as_of, None);
+
+        value["account"] = serde_json::json!("特定");
+        let balance: AssetBalance = serde_json::from_str(&value.to_string()).unwrap();
+        assert_eq!(balance.account.as_ref().map(Account::as_str), Some("特定"));
     }
 
     #[cfg(feature = "typed")]
