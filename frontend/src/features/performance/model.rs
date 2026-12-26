@@ -113,25 +113,37 @@ fn compare<T: Ord>(a: Option<T>, b: Option<T>, order: SortOrder) -> Ordering {
     }
 }
 
-pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrder) -> Vec<Row> {
+fn filter_securities<'a, T>(
+    data: &'a [T],
+    query: &str,
+    name: fn(&T) -> &str,
+    code: fn(&T) -> &str,
+) -> Vec<&'a T> {
     let config = FilterConfig {
         string_fields: None,
-        partial_string_fields: Some(vec![|r: &Row| &r.name, |r| {
-            r.code.as_deref().unwrap_or_default()
-        }]),
+        partial_string_fields: Some(vec![name, code]),
         date_field: None,
         date_matches: vec![],
         amount_fields: None,
     };
-    let mut rows: Vec<_> = list_search::filter_by_config(data, query, &config)
-        .into_iter()
-        .filter(|r| match status {
-            "held" => r.held,
-            "sold" => !r.held,
-            _ => true,
-        })
-        .cloned()
-        .collect();
+    list_search::filter_by_config(data, query, &config)
+}
+
+pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrder) -> Vec<Row> {
+    let mut rows: Vec<_> = filter_securities(
+        data,
+        query,
+        |r| &r.name,
+        |r| r.code.as_deref().unwrap_or_default(),
+    )
+    .into_iter()
+    .filter(|r| match status {
+        "held" => r.held,
+        "sold" => !r.held,
+        _ => true,
+    })
+    .cloned()
+    .collect();
     rows.sort_by(|a, b| match key {
         Column::Code => compare(a.code.as_ref(), b.code.as_ref(), order),
         Column::Name => compare(Some(&a.name), Some(&b.name), order),
@@ -157,6 +169,7 @@ pub fn first_month(data: &SecurityPerformanceResponse) -> Option<(i32, u32)> {
 
 #[derive(Clone)]
 pub struct Position {
+    code: Option<String>,
     pub name: String,
     pub holding: Holding,
 }
@@ -173,6 +186,7 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
         .iter()
         .flat_map(|s| {
             s.holdings.iter().map(|holding| Position {
+                code: s.security_code.clone(),
                 name: shared::normalize::normalize_display_name(&s.security_name),
                 holding: holding.clone(),
             })
@@ -186,6 +200,19 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
         )
     });
     result
+}
+
+pub fn visible_positions(positions: &[Position], query: &str) -> Vec<usize> {
+    let indexed: Vec<_> = positions.iter().enumerate().collect();
+    filter_securities(
+        &indexed,
+        query,
+        |(_, p)| &p.name,
+        |(_, p)| p.code.as_deref().unwrap_or_default(),
+    )
+    .into_iter()
+    .map(|(index, _)| *index)
+    .collect()
 }
 
 pub fn losses(positions: &[Position]) -> HashSet<usize> {

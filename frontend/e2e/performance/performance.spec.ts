@@ -64,3 +64,26 @@ test('損失の一括選択と手動選択、解除', async ({ page }) => {
   await expect(nisa).not.toBeChecked();
   await expect(summary).not.toContainText('50,203');
 });
+
+test('売却試算の検索で隠れた保有も選択と合計に含める', async ({ page }) => {
+  await page.getByRole('tab', { name: 'もし売ったら' }).click();
+  const query = page.getByRole('searchbox');
+  const summary = page.getByTestId('sale-summary').filter({ visible: true });
+  const specific = page.getByRole('checkbox', { name: /架空商事 特定/ });
+  const nisa = page.getByRole('checkbox', { name: /NISA/ });
+  await nisa.check();
+  await query.fill('投信');
+  await expect(nisa).toBeHidden();
+  await expect(summary).toContainText('30,000');
+  await query.fill('9902');
+  await expect(nisa).toBeChecked();
+
+  await query.fill('投信');
+  await page.getByRole('button', { name: /損の出ている/ }).click();
+  await expect(summary).toContainText('20,203');
+  await page.getByRole('button', { name: '選択を外す' }).click();
+  await query.clear();
+  await expect(specific).not.toBeChecked();
+  await expect(nisa).not.toBeChecked();
+  await expect(summary).not.toContainText('20,203');
+});
