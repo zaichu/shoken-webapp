@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { expectTableFit } from '../support/layout';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import {
   domesticStocksFixture,
@@ -76,6 +77,82 @@ async function expectNoPageOverflow(page: Page, width: number) {
 test.beforeEach(async ({ page }) => {
   await mockApi(page);
 });
+
+test('件数を読み込んでも各タブの位置と大きさが変わらない', async ({ page }) => {
+  const counts = Promise.withResolvers<void>();
+  await page.route(
+    /\/api\/v1\/(dividends|domestic-stock-transactions|mutual-fund-transactions)\b/,
+    async (route) => {
+      await counts.promise;
+      await route.fallback();
+    },
+  );
+  await page.goto('/receipts');
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(RECEIPT_TABS.length);
+  await page.evaluate(() => document.fonts.ready);
+  const boxes = () =>
+    tabs.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+  const before = await boxes();
+  counts.resolve();
+  for (const [index, tab] of RECEIPT_TABS.entries()) {
+    await expect(tabs.nth(index)).toContainText(`${tab.count}件`);
+  }
+  expect(await boxes()).toEqual(before);
+});
+
+for (const width of [1024, 1280, 1440, 1920]) {
+  test(`配当金の検索・期間指定・解除で操作位置が変わらない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = [
+      {
+        ...DIVIDENDS[0],
+        settlement_date: '2024-11-15',
+        dividends_before_tax: '1500000000.25',
+        taxes: '300000000',
+        net_amount_received: '1200000000.25',
+      },
+      DIVIDENDS[4],
+    ];
+    await page.route(/\/api\/v1\/dividends\?/, (route) => route.fulfill(json(paginated(rows))));
+    await gotoReceipts(page);
+    await expectTableFit(page);
+    const search = page.getByRole('search', { name: '取引明細の検索' });
+    const input = search.getByPlaceholder('銘柄名・コード');
+    const summary = page.getByTestId('receipt-summary-strip');
+    const layout = async () => ({
+      summary: await summary.boundingBox(),
+      search: await search.boundingBox(),
+      tableTop: (await page.getByRole('table').boundingBox())?.y,
+    });
+    const before = await layout();
+    await input.fill('9904');
+    await expect(summary).toContainText('1株配当');
+    expect(await layout()).toEqual(before);
+    const fits = await summary.locator('dt:visible, dd:visible').evaluateAll((cells) =>
+      cells.every((cell) => {
+        const column = cell.parentElement!.getBoundingClientRect();
+        return cell.getBoundingClientRect().right <= column.right;
+      }),
+    );
+    expect(fits, '期間と金額が集計の区切りを越えない').toBe(true);
+    await input.fill('該当なし');
+    await expect(page.getByRole('table')).toBeHidden();
+    expect(await search.boundingBox()).toEqual(before.search);
+    expect(await summary.boundingBox()).toEqual(before.summary);
+    await input.fill('');
+    await search.getByRole('button', { name: '＋ 期間' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: '年', exact: true }).click();
+    await dialog.getByRole('button', { name: '2024年', exact: true }).click();
+    await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+    await expect(search).toContainText('1件 / 2件');
+    expect(await layout()).toEqual(before);
+    await search.getByRole('button', { name: '条件をクリア' }).click();
+    await expect(search).toContainText('2件 / 2件');
+    expect(await layout()).toEqual(before);
+  });
+}
 
 for (const width of [1024, 1280, 1440]) {
   test(`取引明細は表と検索欄で、どのタブでも幅${width}pxに収まる`, async ({ page }) => {

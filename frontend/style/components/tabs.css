@@ -29,6 +29,12 @@
     inset-inline: 0;
   }
 
+  @media (width >= 64rem) {
+    .page-tab-list-counted .page-tab {
+      @apply min-w-42 tabular-nums;
+    }
+  }
+
   .page-tab[aria-selected="true"] {
     @apply bg-transparent font-bold text-text-deep;
     anchor-name: --selected-page-tab;

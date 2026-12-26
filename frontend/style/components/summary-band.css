@@ -138,7 +138,8 @@
 
     .summary-band-items {
       @apply flex;
-      min-height: calc(1.5 * var(--text-label) + var(--primary-size));
+      --label-line: calc(1.5 * var(--text-label));
+      min-height: calc(var(--label-line) + var(--primary-size));
       --digits: 7;
     }
 
@@ -182,7 +183,7 @@
     .summary-band .summary-value {
       @apply relative mt-0 flex-nowrap self-end;
       /* 全件の桁数に符号・円記号・桁区切りを加え、狭い列を基準に帯全体を縮める */
-      --fit: calc(100cqi * 5 / var(--weight) / (1.5 + var(--digits) * 0.75));
+      --fit: calc(100cqi * 5 / var(--weight) / (1.5 + var(--digits) * 0.75 + var(--fraction-width, 0)));
     }
 
     .summary-band .summary-value-primary {
@@ -201,6 +202,20 @@
 
     .summary-band .summary-item:first-child {
       @apply border-l-0 pl-0;
+    }
+  }
+
+  /* 取引明細には整数部の桁数に含まれない小数点と小数2桁がある */
+  #receipts-summary .summary-band-items {
+    --fraction-width: 1.75;
+  }
+
+  /* 銘柄を絞って6項目になると、期間の2行目が要る。上下の余白から1行分を取る */
+  @media (64rem <= width < 84rem) {
+    #receipts-summary .summary-band-items:has(> :nth-child(6)) {
+      --period-margin: calc(var(--label-line) / -2);
+      min-height: calc(2 * var(--label-line) + var(--primary-size));
+      margin-block: var(--period-margin);
     }
   }
 

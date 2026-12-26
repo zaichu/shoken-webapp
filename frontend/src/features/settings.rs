@@ -16,7 +16,9 @@ use crate::ui::section_heading::{SectionHeading, SectionHeadingTone};
 use crate::ui::segmented::Segmented;
 use crate::ui::select::{Select, SelectVariant};
 use crate::ui::settings as settings_ui;
-use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
+use crate::ui::state::{
+    Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant, Spinner, SpinnerSize,
+};
 use export::ExportKind;
 use leptos::prelude::*;
 
@@ -311,7 +313,7 @@ fn SectionSecurity() -> impl IntoView {
                     <settings_ui::SettingRow title=labels::LOGIN_NOTIFY_TITLE>
                         {move || match notify.get() {
                             None => {
-                                view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }
+                                view! { <Spinner size=SpinnerSize::Sm class="switch-loading" /> }
                                     .into_any()
                             }
                             Some(Err(message)) => {

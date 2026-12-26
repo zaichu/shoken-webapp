@@ -95,7 +95,7 @@ pub fn ReceiptsTabNav(
     view! {
         <nav aria-label=labels::KIND>
             <div
-                class="page-tab-list relative"
+                class="page-tab-list page-tab-list-counted relative"
                 role="tablist"
                 data-swiping=move || motion.dragging.get().to_string()
                 node_ref=list
