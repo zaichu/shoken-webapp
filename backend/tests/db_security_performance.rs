@@ -17,7 +17,7 @@ use backend::{
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use shared::security_performance::{
-    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    Holding, Pnl, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
 };
 use shared::value::UserId;
 use time::{Date, Month, OffsetDateTime, macros};
@@ -75,30 +75,94 @@ async fn performance_return_of_capital_is_not_profit_held_or_sold() {
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn fund_distributions_use_the_same_ordinary_amount_for_profit_and_refunds() {
+    let (pool, _node) = common::start_test_pool().await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let limit = RowLimit::new(10);
+    for (account, gross, tax, ordinary) in [
+        ("特定", dec!(10000), dec!(1015), Some(dec!(4996))),
+        ("特定", dec!(10000), dec!(1625), Some(dec!(7999))),
+        ("特定", dec!(10000), dec!(1970), Some(dec!(9697))),
+        ("特定", dec!(10000), dec!(0), Some(dec!(0))),
+        ("NISA", dec!(10000), dec!(0), None),
+        ("特定", dec!(5), dec!(0), Some(dec!(0))),
+        ("特定", dec!(10000), dec!(2030), Some(dec!(10000))),
+        ("特定", dec!(10000), dec!(2031), Some(dec!(10000))),
+    ] {
+        let user = common::create_test_user(&pool).await;
+        import_fund(&pool, user, "").await.unwrap();
+        asset_balance::bulk_create(&pool, user, &[common::make_asset_item("9901")], limit)
+            .await
+            .unwrap();
+        let mut receipt = common::make_dividend_item("");
+        receipt.product = "投資信託".into();
+        receipt.security_name = "架空投信".into();
+        receipt.account = account.parse().unwrap();
+        receipt.settlement_date = today;
+        receipt.dividends_before_tax = gross;
+        receipt.taxes = tax;
+        receipt.net_amount_received = gross - tax;
+        dividend::bulk_create(&pool, user, &[receipt], limit)
+            .await
+            .unwrap();
+
+        let data = security_performance::list(&pool, user).await.unwrap();
+        let fund = data
+            .securities
+            .iter()
+            .find(|s| s.kind == SecurityKind::MutualFund)
+            .unwrap();
+        let row = fund.pnl();
+        let total = Pnl::sum(data.securities.iter().map(SecurityPerformance::pnl));
+        assert_eq!(
+            data.current_year_taxable_dividends,
+            ordinary.unwrap_or_default(),
+            "{account} {tax}"
+        );
+        assert_eq!(fund.return_of_capital, ordinary.map(|o| gross - o));
+        assert_eq!(row.purchase, ordinary.map(|o| dec!(950000) + gross - o));
+        assert_eq!(row.total(), ordinary.map(|o| o - tax));
+        assert_eq!(total.purchase, ordinary.map(|o| dec!(1050000) + gross - o));
+        assert_eq!(total.total(), ordinary.map(|o| dec!(10000) + o - tax));
+        assert_eq!(row.dividends, gross - tax);
+        assert_eq!(total.dividends, gross - tax);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn uncertain_distributions_keep_cash_and_market_but_not_a_guessed_profit() {
     let (pool, _node) = common::start_test_pool().await;
-    for (account, gross, tax) in [
-        ("NISA成長投資枠", dec!(50000), dec!(0)),
-        ("特定", dec!(10000), dec!(812)),
-        ("特定", dec!(5), dec!(0)),
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    for (account, gross, tax, net) in [
+        ("NISA成長投資枠", dec!(50000), dec!(0), dec!(50000)),
+        ("特定", dec!(10000), dec!(812), dec!(9187)),
+        ("特定", dec!(10000), dec!(2032), dec!(7968)),
     ] {
         let user = common::create_test_user(&pool).await;
         import_fund(&pool, user, "").await.unwrap();
         let mut ordinary = common::make_dividend_item("");
         ordinary.product = "投資信託".into();
         ordinary.security_name = "架空投信".into();
+        ordinary.settlement_date =
+            Date::from_calendar_date(today.year(), Month::January, 1).unwrap();
         let mut uncertain = ordinary.clone();
         uncertain.settlement_date += time::Duration::DAY;
         uncertain.account = account.parse().unwrap();
         uncertain.dividends_before_tax = gross;
         uncertain.taxes = tax;
-        uncertain.net_amount_received = gross - tax;
+        uncertain.net_amount_received = net;
         dividend::bulk_create(&pool, user, &[ordinary, uncertain], RowLimit::new(10))
             .await
             .unwrap();
         let data = security_performance::list(&pool, user).await.unwrap();
         let pnl = data.securities[0].pnl();
-        assert_eq!(pnl.dividends, dec!(797) + gross - tax);
+        assert_eq!(data.current_year_taxable_dividends, dec!(1000));
+        assert_eq!(pnl.dividends, dec!(797) + net);
         assert_eq!(pnl.market, Some(dec!(950000)));
         assert_eq!((pnl.purchase, pnl.total()), (None, None));
     }
@@ -910,7 +974,7 @@ async fn partial_sale_and_dividend_only_keep_distinct_purchase_amounts() {
 
 fn assert_tax_and_dates(data: &SecurityPerformanceResponse, previous: Date, first_dividend: Date) {
     assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
-    assert_eq!(data.current_year_taxable_dividends, dec!(1998));
+    assert_eq!(data.current_year_taxable_dividends, dec!(1999));
     assert_eq!(data.first_trade_date, Some(previous.to_string()));
     assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
 }
