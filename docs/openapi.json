@@ -2956,6 +2956,66 @@
         ]
       }
     },
+    "/api/v1/security-performance": {
+      "get": {
+        "tags": [
+          "銘柄別損益"
+        ],
+        "operationId": "v1_security_performance_list",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ExpectedUserId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "銘柄別の税引後損益と保有口座、今年の受渡分の課税対象額と記録開始日",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPerformanceResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ログインが必要です",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "操作開始時の利用者と認証済みの利用者が一致しません",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "レート制限を超過",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/session": {
       "get": {
         "tags": [
@@ -4155,6 +4215,29 @@
           "api"
         ]
       },
+      "Holding": {
+        "type": "object",
+        "required": [
+          "account",
+          "shares"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "shares": {
+            "type": "number",
+            "format": "double"
+          },
+          "unrealized_pnl": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "LoginHistoryEntry": {
         "type": "object",
         "required": [
@@ -5244,6 +5327,89 @@
             ],
             "items": {
               "$ref": "#/components/schemas/FacetOption"
+            }
+          }
+        }
+      },
+      "SecurityKind": {
+        "type": "string",
+        "enum": [
+          "domestic_stock",
+          "mutual_fund"
+        ]
+      },
+      "SecurityPerformance": {
+        "type": "object",
+        "required": [
+          "kind",
+          "security_name",
+          "net_dividends",
+          "realized_pnl_after_tax",
+          "holdings"
+        ],
+        "properties": {
+          "holdings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            }
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SecurityKind"
+          },
+          "net_dividends": {
+            "type": "number",
+            "format": "double"
+          },
+          "realized_pnl_after_tax": {
+            "type": "number",
+            "format": "double"
+          },
+          "security_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "security_name": {
+            "type": "string"
+          }
+        }
+      },
+      "SecurityPerformanceResponse": {
+        "type": "object",
+        "required": [
+          "securities",
+          "current_year_taxable_realized_pnl",
+          "current_year_taxable_dividends"
+        ],
+        "properties": {
+          "current_year_taxable_dividends": {
+            "type": "number",
+            "format": "double"
+          },
+          "current_year_taxable_realized_pnl": {
+            "type": "number",
+            "format": "double"
+          },
+          "first_dividend_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "first_trade_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "securities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SecurityPerformance"
             }
           }
         }
