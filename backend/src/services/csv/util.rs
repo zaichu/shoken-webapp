@@ -156,8 +156,19 @@ impl<'a> CsvRowView<'a> {
     }
 
     pub(crate) fn matches_header(&self) -> bool {
-        let names = self.index.names.iter().map(String::as_str);
-        self.record.iter().map(self::normalize_header).eq(names)
+        let names = self
+            .index
+            .names
+            .iter()
+            .rev()
+            .map(String::as_str)
+            .skip_while(|name| name.is_empty());
+        self.record
+            .iter()
+            .rev()
+            .map(self::normalize_header)
+            .skip_while(String::is_empty)
+            .eq(names)
     }
 
     pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
@@ -451,6 +462,19 @@ mod tests {
             "備考",
             "追加"
         ]));
+    }
+
+    #[test]
+    fn repeated_header_ignores_only_trailing_empty_columns() {
+        let index = HeaderIndex::new(["銘柄コード", "", "保有数量[株]", " "]);
+        let matches = |columns: &[&str]| {
+            let record = csv::StringRecord::from_iter(columns);
+            CsvRowView::new(&record, &index).matches_header()
+        };
+        assert!(matches(&["銘柄コード", "", "保有数量[株]"]));
+        assert!(matches(&["銘柄コード", "", "保有数量[株]", "", "　"]));
+        assert!(!matches(&["銘柄コード", "", "保有数量[株]", "", "備考"]));
+        assert!(!matches(&["銘柄コード", "保有数量[株]", "", ""]));
     }
 
     #[test]
