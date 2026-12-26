@@ -175,6 +175,7 @@ pub(crate) fn purchase_summary_tag(purchase: Decimal) -> SummaryTag {
     reason = "Leptos component props are owned by the view"
 )]
 pub(crate) fn AssetSummaryBand(
+    #[prop(optional)] max_digits: usize,
     totals: ValuationTotals,
     tags: Vec<SummaryTag>,
     /// 更新待ちの行があるときの小さな表示
@@ -237,7 +238,7 @@ pub(crate) fn AssetSummaryBand(
             aria-label=labels::SUMMARY
             data-testid="asset-portfolio-summary"
         >
-            <SummaryBand
+            <SummaryBand max_digits=max_digits
                 primary_label=labels::MARKET_VALUE
                 primary_value=market_text
                 date_note=DateNote {

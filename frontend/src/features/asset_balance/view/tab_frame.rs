@@ -13,6 +13,7 @@ pub(super) fn AssetTabFrame(
     /// 保有が1件も無い。絞り込みで消えたときは `no_match` で受け取る
     empty: bool,
     summary: Memo<ValuationTotals>,
+    full: ValuationTotals,
     tags: Memo<Vec<SummaryTag>>,
     pending: Memo<bool>,
     #[prop(into)] table: ViewFn,
@@ -21,6 +22,16 @@ pub(super) fn AssetTabFrame(
     no_match: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
+    let max_digits = crate::ui::summary::amount_digits(
+        [
+            full.market,
+            Some(full.purchase),
+            full.profit,
+            full.daily_change,
+        ]
+        .into_iter()
+        .flatten(),
+    );
     view! {
         {empty.then(|| view! { <AssetEmptyPanel /> })}
         <section id=section_id>
@@ -32,7 +43,7 @@ pub(super) fn AssetTabFrame(
                     view! {
                         <SkeletonSummary>
                             <AssetSummaryBand
-                                totals=totals
+                                totals=totals max_digits=max_digits
                                 tags=current_tags
                                 show_pending=show_pending
                             />

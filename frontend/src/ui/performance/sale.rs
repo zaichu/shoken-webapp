@@ -80,7 +80,7 @@ fn mobile(
     }
 }
 
-fn sale_summary(sale: &Sale) -> impl IntoView + use<> {
+fn sale_summary(sale: &Sale, max_digits: usize) -> impl IntoView + use<> {
     let date = labels::price_as_of(sale.price_as_of.as_deref());
     let tax_label = if sale.tax.is_sign_negative() {
         labels::TAX_DECREASE
@@ -91,7 +91,7 @@ fn sale_summary(sale: &Sale) -> impl IntoView + use<> {
     let tax = Some(-sale.tax);
     let value = Some(sale.value);
     view! {
-        <SummaryBand primary_label=labels::NET_PROCEEDS
+        <SummaryBand max_digits=max_digits primary_label=labels::NET_PROCEEDS
             primary_value=asset_balance::format_valuation_amount(Some(sale.proceeds))
             testid_band="sale-summary">
             <SummaryItem label=labels::SALE_VALUE label_note=date.clone()
@@ -118,11 +118,20 @@ pub(crate) fn SalePanel(
     tax: SettlementTax,
 ) -> impl IntoView {
     let count = positions.with_value(Vec::len);
+    let max_digits = positions.with_value(|rows| {
+        crate::ui::summary::amount_digits([
+            rows.iter().filter_map(|row| row.holding.market_value).sum(),
+            rows.iter()
+                .filter_map(|row| row.holding.unrealized_pnl())
+                .map(|pnl| pnl.abs())
+                .sum(),
+        ])
+    });
     let clear = Callback::new(move |()| query.set(String::new()));
     view! {
         <SkeletonSummary sticky=true>
             <section class="summary-band" aria-live="polite" aria-label=labels::SUMMARY>
-                {move || sale.get().as_ref().map(sale_summary)}
+                {move || sale.get().as_ref().map(|value| sale_summary(value, max_digits))}
             </section>
         </SkeletonSummary>
         <SkeletonNote>

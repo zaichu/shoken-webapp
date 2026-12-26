@@ -42,12 +42,19 @@ for (const width of [1024, 1280, 390]) {
       await items.first().waitFor();
       return items.evaluateAll((nodes) => nodes.map((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
-        return { x, y, width, height };
+        const { fontSize } = getComputedStyle(node.querySelector('dd')!);
+        return { x, y, width, height, fontSize };
       }));
     };
 
     await page.evaluate(() => document.fonts.ready);
     const beforeSearch = await geometry('performance-summary');
+    if (width >= 1024) {
+      const [purchase, sales, dividends, market, total] = beforeSearch;
+      for (const amount of [purchase, sales, market, total]) {
+        expect(amount.width).toBeGreaterThan(dividends.width);
+      }
+    }
     await query.fill('9901');
     await expect(page.getByTestId('performance-summary')).toContainText('1,200');
     expect(await geometry('performance-summary')).toEqual(beforeSearch);
@@ -55,6 +62,11 @@ for (const width of [1024, 1280, 390]) {
 
     await page.getByRole('tab', { name: /もし売ったら/ }).click();
     const beforeSale = await geometry('sale-summary');
+    if (width >= 1024) {
+      const [sales, pnl, tax, proceeds] = beforeSale;
+      expect(sales.width).toBeGreaterThan(pnl.width);
+      expect(proceeds.width).toBeGreaterThan(tax.width);
+    }
     await page.getByRole('checkbox', { name: /NISA/ }).check();
     await expect(page.getByTestId('sale-summary')).toContainText('30,000');
     expect(await geometry('sale-summary')).toEqual(beforeSale);

@@ -189,8 +189,13 @@ fn BandTiles(
             },
         ],
     );
+    let max_digits = summary::amount_digits(
+        [market_value, purchase_value, pnl_amount, daily_value]
+            .into_iter()
+            .flatten(),
+    );
     view! {
-        <UiSummaryBand
+        <UiSummaryBand max_digits=max_digits
             primary_label=labels::MARKET_VALUE
             primary_value=market_text
             date_note=DateNote { show_pending }

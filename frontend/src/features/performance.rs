@@ -83,6 +83,20 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
     let start = model::first_month(&data);
     let all: Vec<_> = data.securities.iter().map(Row::from).collect();
     let count = all.len();
+    let full = Pnl::sum(all.iter().map(|r| r.pnl));
+    let market = all.iter().filter_map(|r| r.pnl.market).sum();
+    let max_digits = crate::ui::summary::amount_digits([
+        full.purchase.unwrap_or_default(),
+        full.sales,
+        full.dividends,
+        market,
+        Pnl {
+            market: Some(market),
+            ..full
+        }
+        .total()
+        .unwrap_or_default(),
+    ]);
     let rows = Memo::new(move |_| {
         model::rows(
             &all,
@@ -106,7 +120,7 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
         status.set(String::new());
     });
     view! {
-        {move || performance::totals(totals.get(), start, price_as_of.get().as_deref())}
+        {move || performance::totals(totals.get(), max_digits, start, price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
         <PerformanceTable rows=rows price_as_of=price_as_of sort=sort clear=clear />
     }

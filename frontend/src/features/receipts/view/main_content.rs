@@ -166,6 +166,16 @@ fn ReceiptsSummary(
     is_empty: Memo<bool>,
     dividend_info: Option<DividendInfoStore>,
 ) -> impl IntoView {
+    let max_digits = Memo::new(move |_| {
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => crate::ui::summary::amount_digits(
+                summary::header_summary(tab, &data.rows, data.summary.as_ref(), false)
+                    .into_iter()
+                    .map(|(_, amount, _)| amount),
+            ),
+            _ => 0,
+        })
+    });
     let show_dividend_info = Memo::new(move |_| {
         dividend_info.is_some()
             && filtered_rows.with(|rows| {
@@ -215,6 +225,7 @@ fn ReceiptsSummary(
                     <section id="receipts-summary">
                         {move || {
                             let period_text = period.get();
+                            let digits = max_digits.get();
                             if show_dividend_info.get() {
                                 let Some(info) = dividend_info else {
                                     return ().into_any();
@@ -223,12 +234,12 @@ fn ReceiptsSummary(
                                     return ().into_any();
                                 };
                                 view! {
-                                    <DividendSummarySection store=info totals=totals accounts=accounts period=period_text />
+                                    <DividendSummarySection max_digits=digits store=info totals=totals accounts=accounts period=period_text />
                                 }.into_any()
                             } else {
                                 let items = header.get();
                                 items.map(|items| {
-                                    view! { <SummaryStrip tab=tab items=items period=period_text /> }
+                                    view! { <SummaryStrip max_digits=digits tab=tab items=items period=period_text /> }
                                 }).into_any()
                             }
                         }}

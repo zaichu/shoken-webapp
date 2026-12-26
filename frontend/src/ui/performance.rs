@@ -66,6 +66,7 @@ pub(crate) fn csv_link() -> impl IntoView {
 
 pub(crate) fn totals(
     pnl: Pnl,
+    max_digits: usize,
     start: Option<(i32, u32)>,
     price_as_of: Option<&str>,
 ) -> impl IntoView + use<> {
@@ -75,7 +76,7 @@ pub(crate) fn totals(
     view! {
         <SkeletonSummary>
             <section class="summary-band" aria-label=labels::SUMMARY>
-                <SummaryBand primary_label=labels::PERFORMANCE_TOTAL
+                <SummaryBand max_digits=max_digits primary_label=labels::PERFORMANCE_TOTAL
                     primary_value=asset_balance::format_signed_row_valuation_amount(total)
                     primary_tone=asset_balance::valuation_tone(total) testid_band="performance-summary">
                     <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period.clone()

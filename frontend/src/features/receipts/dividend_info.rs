@@ -185,6 +185,7 @@ fn holding_for_accounts(rows: &[AssetBalance], accounts: &[String]) -> Option<Ho
 
 #[component]
 pub(crate) fn DividendSummarySection(
+    #[prop(optional)] max_digits: usize,
     store: DividendInfoStore,
     totals: DividendTotals,
     accounts: Vec<String>,
@@ -211,7 +212,7 @@ pub(crate) fn DividendSummarySection(
             {move || {
                 let band = band();
                 view! {
-                    <SummaryBand
+                    <SummaryBand max_digits=max_digits
                         primary_label=band.primary_label
                         primary_value=band.primary_value
                         primary_tone=band.primary_tone
