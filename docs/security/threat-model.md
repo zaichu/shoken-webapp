@@ -67,5 +67,5 @@ sequenceDiagram
   W->>G: code+verifier交換・tokeninfo
   G->>W: sub/email/nonce/iss/aud/exp
   W->>W: upsert+旧セッション削除
-  W->>U: session_token Cookie 7日
+  W->>U: __Host-session_token（7日間）と端末識別用の device_id（365日間）
 ```

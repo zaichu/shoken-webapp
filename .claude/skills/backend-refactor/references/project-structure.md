@@ -72,4 +72,4 @@ Refactor 時に「どこに何を置くか」を迷わないための、backend 
 
 - API のパスと JSON 形
 - `ApiError` のレスポンス形式（`errors.rs`）
-- Cookie 名 `session_token`（`services/auth.rs`）
+- セッション Cookie `__Host-session_token`（7日間）と端末識別用 Cookie `device_id`（365日間）

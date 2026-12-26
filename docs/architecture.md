@@ -108,7 +108,7 @@ DB のテーブル定義の正本は `backend/migrations/`（役割ごとの土�
 1. フロント → GET /api/v1/oauth/google/authorize
 2. バックエンド → Google OAuth 認証ページへリダイレクト
 3. Google → GET /api/v1/oauth/google/callback?code=...&state=...
-4. バックエンド → セッション Cookie 発行（session_token, Max-Age=7日）
+4. バックエンド → ログイン用の __Host-session_token（7日間）と端末識別用の device_id（365日間）を発行
 5. フロント → GET /api/v1/session でユーザー情報取得
 ```
 
