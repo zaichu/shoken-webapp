@@ -140,9 +140,14 @@ test('文字拡大時も今年と前年の配当の凡例がグラフに収ま�
   await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
   await setupHomeMocks(page);
   await page.goto('/');
+  await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'false');
   await expectAmountFits(page.locator('.home-cum-summary-current'));
   await expectAmountFits(page.locator('.home-cum-summary-previous'));
   const slider = page.getByRole('slider');
+  // スクロールで月選択が閉じるため、フォーカス時の移動をキー操作より先に済ませる。
+  await slider.scrollIntoViewIfNeeded();
+  await slider.focus();
+  await expect(slider).toBeInViewport();
   await slider.press('ArrowLeft');
   await expect(slider).toHaveAttribute('aria-valuenow', '11');
   expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
