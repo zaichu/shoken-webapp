@@ -1,13 +1,11 @@
 use std::collections::HashMap;
 
-use leptos::prelude::Get;
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 
 use crate::api::dto::DividendSummary;
 use crate::features::receipts::model;
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
-use crate::settings;
 use crate::support::list_search::group_key;
 use crate::support::list_search::group_key::GroupKeyRule;
 use crate::support::list_search::support;
@@ -17,8 +15,7 @@ use super::ReceiptRow;
 
 pub(crate) struct TableGroup {
     pub(crate) label: String,
-    pub(crate) summary: Vec<String>,
-    pub(crate) summary_values: Vec<Decimal>,
+    pub(crate) summary_values: [Decimal; 3],
     pub(crate) rows: Vec<Vec<ReceiptCell>>,
     pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
 }
@@ -82,7 +79,7 @@ pub(super) fn summarize_groups(
     .map(|summary| {
         table_group(
             &summary.filter,
-            summary.values,
+            std::array::from_fn(|i| summary.values[i]),
             summary.rows.into_iter().map(|index| &sorted[index]),
         )
     })
@@ -91,23 +88,14 @@ pub(super) fn summarize_groups(
 
 fn table_group<'a>(
     key: &str,
-    summary_values: Vec<Decimal>,
+    summary_values: [Decimal; 3],
     items: impl Iterator<Item = &'a ReceiptRow>,
 ) -> TableGroup {
     let (rows, row_amounts) = items
         .map(|row| (row.cells(), row.summary_amounts()))
         .unzip();
-    let format_subtotal = match settings::amount_unit_signal().get() {
-        settings::AmountUnit::Yen => shared::format::format_row_amount,
-        _ => settings::format_amount,
-    };
     TableGroup {
         label: group_label(key),
-        summary: summary_values
-            .iter()
-            .copied()
-            .map(format_subtotal)
-            .collect(),
         summary_values,
         rows,
         row_amounts,
@@ -208,7 +196,7 @@ pub(super) fn domestic_table_groups(
             let totals = ReceiptsTab::DomesticStock.client_summary_triple(month);
             table_group(
                 &model::create_year_month_key(month[0].date()),
-                totals.to_vec(),
+                totals,
                 month.iter(),
             )
         })

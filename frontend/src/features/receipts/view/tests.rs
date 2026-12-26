@@ -1,7 +1,5 @@
 use super::amounts::{
-    amount_display, amount_kind_for_label, amount_tone_for_label, is_negative_text,
-    is_positive_text, is_profit_label, labeled_value_tone, round_for_summary_display,
-    signed_text_for_profit, tax_signed_text,
+    amount_display, round_for_summary_display, row_amount_display, subtotal_display,
 };
 use super::cards::*;
 use super::main_content::{self, is_filtered_empty, show_dividend_section};
@@ -361,7 +359,7 @@ fn dividend_search_groups_by_latest_name_from_unfiltered_rows() {
     );
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].label, "TELE");
-    assert_eq!(groups[0].summary, ["¥500", "¥100", "¥400"]);
+    assert_eq!(groups[0].summary_values, [dec!(500), dec!(100), dec!(400)]);
     let filtered = filter::filter_receipts(ReceiptsTab::Dividend, &rows, "9910");
     let groups = ReceiptsTab::Dividend.table_groups(
         &filtered,
@@ -371,7 +369,7 @@ fn dividend_search_groups_by_latest_name_from_unfiltered_rows() {
     );
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].rows.len(), 2);
-    assert_eq!(groups[0].summary, ["¥1,000", "¥200", "¥800"]);
+    assert_eq!(groups[0].summary_values, [dec!(1000), dec!(200), dec!(800)]);
 }
 
 #[test]
@@ -386,7 +384,8 @@ fn monthly_subtotal_uses_the_same_fractional_yen_format_as_its_row() {
     let groups =
         ReceiptsTab::Dividend.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
     let group = &groups[0];
-    assert_eq!(group.rows[0].last().unwrap().text(), group.summary[2]);
+    let [_, _, net] = subtotal_display(ReceiptsTab::Dividend, group.summary_values);
+    assert_eq!(format!("+{}", group.rows[0].last().unwrap().text()), net.0);
 }
 
 // 表示単位は合計欄(グループ小計)だけに使い、明細の行は1円単位のまま出す
@@ -424,11 +423,11 @@ fn receipt_rows_stay_in_yen_while_group_summary_follows_the_unit() {
         "",
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
-    assert!(
-        groups
+    assert!(groups.iter().any(|group| {
+        subtotal_display(ReceiptsTab::Dividend, group.summary_values)
             .iter()
-            .any(|group| group.summary.iter().any(|text| text.ends_with("万円")))
-    );
+            .any(|(text, _, _)| text.ends_with("万円"))
+    }));
     unit.set(AmountUnit::Yen);
 }
 #[test]
@@ -508,7 +507,7 @@ fn yearly_tax_matches_month_groups_and_filtered_band() {
     assert_eq!(groups.len(), 2);
     for (group, month) in groups.iter().zip(["2026-06", "2026-01"]) {
         let filtered = filter::filter_receipts(tab, &rows, month);
-        assert_eq!(group.summary_values, band(&filtered));
+        assert_eq!(band(&filtered), group.summary_values);
         assert_eq!(group.summary_values, tab.client_summary_triple(&filtered));
     }
     assert_eq!(
@@ -565,27 +564,6 @@ fn next_tab_index_cycles_through_tabs() {
     assert_eq!(next_tab_index(0, "End"), Some(2));
     assert_eq!(next_tab_index(1, "Enter"), None);
     assert_eq!(next_tab_index(1, "Escape"), None);
-}
-
-#[test]
-fn negative_text_detection_matches_formatted_values() {
-    assert!(is_negative_text("-¥1,234"));
-    assert!(is_negative_text("¥ -1,234"));
-    assert!(is_negative_text("-500"));
-    assert!(is_negative_text("-1.5"));
-    assert!(!is_negative_text("¥1,234"));
-    assert!(!is_negative_text("¥ 1,234"));
-    assert!(!is_negative_text("-¥0"));
-    assert!(!is_negative_text("¥ -0"));
-    assert!(!is_negative_text("+3"));
-    assert!(!is_negative_text(""));
-    assert!(!is_negative_text("ＴＥＬＥ"));
-    assert!(!is_negative_text("-"));
-    assert!(!is_negative_text("12."));
-    assert!(!is_negative_text("1.2.3"));
-    // f64 としてパースできても桁チェックを通らない表記は負数扱いしない
-    assert!(!is_negative_text("-1e5"));
-    assert!(!is_negative_text("-inf"));
 }
 
 #[test]
@@ -728,166 +706,36 @@ fn tax_outflow_uses_inverted_sign() {
 }
 
 #[test]
-fn dividend_receipt_counts_as_inflow() {
-    assert!(is_profit_label(ReceiptsTab::Dividend, "税引後"));
-    assert!(is_profit_label(ReceiptsTab::Dividend, "配当金"));
-    assert!(is_profit_label(ReceiptsTab::Dividend, "税引前"));
-    assert!(!is_profit_label(ReceiptsTab::Dividend, "税額"));
-    assert!(is_profit_label(ReceiptsTab::DomesticStock, "税引後"));
-    assert!(is_profit_label(ReceiptsTab::DomesticStock, "税引前"));
-    assert!(is_profit_label(ReceiptsTab::MutualFund, "税引後"));
-    assert!(!is_profit_label(ReceiptsTab::DomesticStock, "税額"));
-    assert_eq!(
-        amount_kind_for_label(ReceiptsTab::Dividend, "税額", "¥100"),
-        AmountKind::Delta
-    );
-    assert_eq!(
-        amount_kind_for_label(ReceiptsTab::Dividend, "税額", "¥0"),
-        AmountKind::Plain
-    );
-}
-
-#[test]
-fn labeled_value_tone_colors_profit_and_paid_tax_only() {
-    for (tab, label, text, tone) in [
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            "-¥1,234",
-            SummaryTone::Loss,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            "¥1,234",
-            SummaryTone::Gain,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            "¥0",
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            "—",
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            "-¥1,234",
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            "¥1,234",
-            SummaryTone::Loss,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            "¥0",
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "数量",
-            "-¥1,234",
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::Dividend,
-            "税引後",
-            "-¥1,234",
-            SummaryTone::Loss,
-        ),
+fn row_amounts_follow_the_label_and_leave_other_columns_unchanged() {
+    let values = (dec!(1), dec!(-1), dec!(0));
+    for label in [
+        labels::BEFORE_TAX,
+        labels::DIVIDEND_AMOUNT,
+        labels::REALIZED_PROFIT_LOSS,
     ] {
         assert_eq!(
-            labeled_value_tone(tab, label, text),
-            tone,
-            "{tab:?} {label} {text}"
+            row_amount_display(label, "¥1", values),
+            ("+¥1".into(), SummaryTone::Gain, AmountKind::Delta)
         );
     }
-}
-
-#[test]
-fn amount_tone_for_label_colors_profit_and_paid_tax_only() {
-    for (tab, label, amount, tone) in [
+    assert_eq!(
+        row_amount_display(labels::TAX, "-¥1", values),
         (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            dec!(-1),
-            SummaryTone::Loss,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            dec!(1),
-            SummaryTone::Gain,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税引後",
-            dec!(0),
+            format!("+¥1 {}", labels::TAX_REFUND),
             SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            dec!(-1),
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            dec!(1),
-            SummaryTone::Loss,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "税額",
-            dec!(0),
-            SummaryTone::Neutral,
-        ),
-        (
-            ReceiptsTab::DomesticStock,
-            "数量",
-            dec!(-1),
-            SummaryTone::Neutral,
-        ),
-    ] {
+            AmountKind::Plain
+        )
+    );
+    assert_eq!(
+        row_amount_display(labels::AFTER_TAX, "¥0", values),
+        ("¥0".into(), SummaryTone::Neutral, AmountKind::Delta)
+    );
+    for raw in ["-¥1,234", "—", "", "ＴＥＬＥ"] {
         assert_eq!(
-            amount_tone_for_label(tab, label, amount),
-            tone,
-            "{tab:?} {label} {amount}"
+            row_amount_display(labels::QUANTITY, raw, values),
+            (raw.to_string(), SummaryTone::Neutral, AmountKind::Plain)
         );
     }
-}
-
-#[test]
-fn tax_signed_text_inverts_outflow() {
-    assert_eq!(tax_signed_text("¥1,234"), "-¥1,234");
-    assert_eq!(
-        tax_signed_text("-¥1,234"),
-        format!("+¥1,234 {}", labels::TAX_REFUND)
-    );
-    assert_eq!(tax_signed_text("¥0"), "¥0");
-    assert_eq!(tax_signed_text("—"), "—");
-    assert_eq!(
-        signed_text_for_profit(ReceiptsTab::Dividend, "税額", "¥100"),
-        "-¥100"
-    );
-    assert_eq!(
-        signed_text_for_profit(ReceiptsTab::Dividend, "配当金", "¥500"),
-        "+¥500"
-    );
-    assert_eq!(
-        signed_text_for_profit(ReceiptsTab::Dividend, "税引前", "¥500"),
-        "+¥500"
-    );
 }
 
 #[test]
@@ -1172,12 +1020,13 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
     assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].summary, ["¥5,000", "¥1,015", "¥3,985"]);
-    let card = card_for(ReceiptsTab::DomesticStock, filtered[0].clone());
     assert_eq!(
-        single_row_headline(std::slice::from_ref(&card)),
-        vec![(labels::AFTER_TAX, "+¥3,985".to_string())]
+        groups[0].summary_values,
+        [dec!(5000), dec!(1015), dec!(3985)]
     );
+    let card = card_for(ReceiptsTab::DomesticStock, filtered[0].clone());
+    let [_, _, net] = subtotal_display(ReceiptsTab::DomesticStock, groups[0].summary_values);
+    assert_eq!(net.0, detail_value(&card, labels::AFTER_TAX).0);
     assert_eq!(detail_value(&card, "税引後").0, "+¥3,985");
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
     assert_eq!(left[0].label, "約定日");
@@ -1205,32 +1054,6 @@ fn condition_count_covers_structured_filters_only() {
     assert_eq!(condition_count(&search), 3);
     search.clear_key(SearchKey::Accounts, false);
     assert_eq!(condition_count(&search), 2);
-}
-
-#[test]
-fn profit_sign_uses_plus_minus_and_zero_has_no_sign() {
-    assert!(is_positive_text("¥1,234"));
-    assert!(is_positive_text("+¥1,234"));
-    assert!(!is_positive_text("-¥1,234"));
-    assert!(!is_positive_text("¥0"));
-    assert!(!is_positive_text("—"));
-    assert!(is_negative_text("-¥1,234"));
-    assert!(!is_negative_text("¥1,234"));
-    assert!(!is_negative_text("-¥0"));
-}
-
-#[test]
-fn unit_suffixed_amounts_keep_sign_detection() {
-    assert!(is_positive_text("10.0千円"));
-    assert!(is_negative_text("-10.0千円"));
-    assert!(!is_positive_text("0.0千円"));
-    assert!(!is_negative_text("0.0千円"));
-    assert!(is_positive_text("1.0万円"));
-    assert!(is_negative_text("-1.0万円"));
-    assert!(is_negative_text("-0.0千円"));
-    assert!(!is_positive_text("-0.0千円"));
-    assert!(!is_positive_text("—"));
-    assert!(!is_negative_text("—"));
 }
 
 #[test]
@@ -1288,10 +1111,6 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     let (zero_text, zero_tone) = detail_value(&card, "税額");
     assert_eq!(zero_text, "¥0");
     assert_eq!(zero_tone, SummaryTone::Neutral);
-    assert_eq!(
-        amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "¥0"),
-        AmountKind::Plain
-    );
 
     stock.taxes = dec!(-100);
     stock.realized_profit_and_loss_after_tax = dec!(1100);
@@ -1302,10 +1121,6 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
     assert_eq!(refund_tone, SummaryTone::Neutral);
-    assert_eq!(
-        amount_kind_for_label(ReceiptsTab::DomesticStock, "税額", "-¥100"),
-        AmountKind::Plain
-    );
 }
 
 #[test]
@@ -1539,136 +1354,6 @@ fn row_group_band_share_after_tax_total() {
 }
 
 #[test]
-fn month_headline_uses_after_tax_total() {
-    // 税引前と税引後が違う集計でも月見出しは税引後を選ぶ
-    let stock = vec![
-        ("実現損益", "+¥1,000".to_string()),
-        ("税額", "¥203".to_string()),
-        ("税引後", "+¥797".to_string()),
-    ];
-    assert_eq!(group_headline_value(&stock), "+¥797");
-    let dividend = vec![
-        ("配当金", "¥500".to_string()),
-        ("税額", "¥100".to_string()),
-        ("税引後", "¥400".to_string()),
-    ];
-    assert_eq!(group_headline_value(&dividend), "¥400");
-}
-
-#[test]
-fn group_headline_amount_uses_delta_kind() {
-    // 月見出しの金額は配当金・実現損益とも Delta の種別で出す
-    let dividend = vec![
-        ("配当金", "¥500".to_string()),
-        ("税額", "¥100".to_string()),
-        ("税引後", "¥400".to_string()),
-    ];
-    let dividend_values = vec![dec!(500), dec!(100), dec!(400)];
-    let item = group_headline_summary(ReceiptsTab::Dividend, &dividend, &dividend_values)
-        .expect("見出しがある");
-    assert_eq!(item.label, ReceiptsTab::Dividend.summary_primary_label());
-    assert_eq!(item.value, "+¥400");
-    assert_eq!(item.kind, AmountKind::Delta);
-    assert_eq!(item.tone, SummaryTone::Gain);
-    let stock = vec![
-        ("実現損益", "+¥1,000".to_string()),
-        ("税額", "¥203".to_string()),
-        ("税引後", "+¥797".to_string()),
-    ];
-    let stock_values = vec![dec!(1000), dec!(203), dec!(797)];
-    let item = group_headline_summary(ReceiptsTab::DomesticStock, &stock, &stock_values)
-        .expect("見出しがある");
-    assert_eq!(
-        item.label,
-        ReceiptsTab::DomesticStock.summary_primary_label()
-    );
-    assert_eq!(item.value, "+¥797");
-    assert_eq!(item.kind, AmountKind::Delta);
-    assert_eq!(item.tone, SummaryTone::Gain);
-    assert!(group_headline_summary(ReceiptsTab::Dividend, &[], &[]).is_none());
-}
-
-#[test]
-fn amount_display_matches_formatted_text_signs() {
-    use crate::settings;
-    for value in [
-        dec!(0),
-        dec!(1),
-        dec!(-1),
-        dec!(123456789),
-        dec!(-123456789),
-        dec!(1.5),
-        dec!(-1.5),
-        dec!(0.01),
-        dec!(-0.01),
-    ] {
-        let raw = settings::format_amount(value);
-        let cases = [
-            (
-                ReceiptsTab::Dividend,
-                labels::DIVIDEND_AMOUNT,
-                (value, Decimal::ZERO, Decimal::ZERO),
-            ),
-            (
-                ReceiptsTab::Dividend,
-                labels::AFTER_TAX,
-                (Decimal::ZERO, Decimal::ZERO, value),
-            ),
-            (
-                ReceiptsTab::DomesticStock,
-                labels::REALIZED_PROFIT_LOSS,
-                (value, Decimal::ZERO, Decimal::ZERO),
-            ),
-            (
-                ReceiptsTab::DomesticStock,
-                labels::AFTER_TAX,
-                (Decimal::ZERO, Decimal::ZERO, value),
-            ),
-            (
-                ReceiptsTab::MutualFund,
-                labels::AFTER_TAX,
-                (Decimal::ZERO, Decimal::ZERO, value),
-            ),
-            (
-                ReceiptsTab::Dividend,
-                labels::TAX,
-                (Decimal::ZERO, value, Decimal::ZERO),
-            ),
-            (
-                ReceiptsTab::DomesticStock,
-                labels::TAX,
-                (Decimal::ZERO, value, Decimal::ZERO),
-            ),
-        ];
-        for (tab, label, amounts) in cases {
-            let amount = if label == labels::TAX {
-                amounts.1
-            } else if label == labels::AFTER_TAX {
-                amounts.2
-            } else {
-                amounts.0
-            };
-            let (text, tone, _) = amount_display(tab, label, &raw, Some(amount));
-            assert_eq!(
-                (text.clone(), tone),
-                (
-                    signed_text_for_profit(tab, label, &raw),
-                    labeled_value_tone(tab, label, &raw),
-                ),
-                "{tab:?} {label} {value} {raw}",
-            );
-        }
-    }
-    for missing in ["—", "", "ＴＥＬＥ"] {
-        for tab in ReceiptsTab::ALL {
-            let (text, tone, _) = amount_display(tab, labels::AFTER_TAX, missing, None);
-            assert_eq!(text, missing);
-            assert_eq!(tone, SummaryTone::Neutral);
-        }
-    }
-}
-
-#[test]
 fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
     use crate::settings::AmountUnit;
     use leptos::prelude::Set;
@@ -1685,59 +1370,23 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
             raw.starts_with('0'),
             "{amount_unit:?} {tiny} {raw}: 丸めゼロの表示のはず"
         );
-        let zero = group_headline_summary(
-            ReceiptsTab::Dividend,
-            &[
-                ("配当金", raw.clone()),
-                ("税額", raw.clone()),
-                ("税引後", raw.clone()),
-            ],
-            &[tiny, tiny, tiny],
-        )
-        .expect("見出しがある");
-        assert_eq!(zero.value, raw, "{amount_unit:?} {tiny}");
-        assert_eq!(zero.tone, SummaryTone::Neutral);
+        let [_, _, zero] = subtotal_display(ReceiptsTab::Dividend, [tiny; 3]);
+        assert_eq!(zero.0, raw, "{amount_unit:?} {tiny}");
+        assert_eq!(zero.1, SummaryTone::Neutral);
         // 同じ丸めでも負値は "-0.0" と出て負のまま
         let raw = crate::settings::format_amount(-tiny);
         assert!(raw.starts_with("-0"), "{amount_unit:?} {raw}");
-        let loss = group_headline_summary(
-            ReceiptsTab::Dividend,
-            &[
-                ("配当金", raw.clone()),
-                ("税額", raw.clone()),
-                ("税引後", raw.clone()),
-            ],
-            &[-tiny, -tiny, -tiny],
-        )
-        .expect("見出しがある");
-        assert_eq!(loss.value, raw, "{amount_unit:?}");
-        assert_eq!(loss.tone, SummaryTone::Loss);
+        let [_, _, loss] = subtotal_display(ReceiptsTab::Dividend, [-tiny; 3]);
+        assert_eq!(loss.0, raw, "{amount_unit:?}");
+        assert_eq!(loss.1, SummaryTone::Loss);
         // "0.4" と残る値は符号を保つ
         let raw = crate::settings::format_amount(visible);
         assert!(raw.starts_with("0.4"), "{amount_unit:?} {raw}");
-        let kept = group_headline_summary(
-            ReceiptsTab::Dividend,
-            &[
-                ("配当金", raw.clone()),
-                ("税額", raw.clone()),
-                ("税引後", raw.clone()),
-            ],
-            &[visible, visible, visible],
-        )
-        .expect("見出しがある");
-        assert_eq!(kept.value, format!("+{raw}"));
-        assert_eq!(kept.tone, SummaryTone::Gain);
+        let [_, _, kept] = subtotal_display(ReceiptsTab::Dividend, [visible; 3]);
+        assert_eq!(kept.0, format!("+{raw}"));
+        assert_eq!(kept.1, SummaryTone::Gain);
     }
     unit.set(prev);
-}
-
-#[test]
-fn single_day_group_headline_uses_row_after_tax() {
-    // 集計が無い単発の日はその行の税引後を見出しに出す
-    let card = card_for(ReceiptsTab::DomesticStock, receipts::domestic().remove(0));
-    let headline = single_row_headline(std::slice::from_ref(&card));
-    assert_eq!(headline, [(labels::AFTER_TAX, "+¥112".to_string())]);
-    assert_eq!(single_row_headline(&[]), [] as [(&str, String); 0]);
 }
 
 #[test]
@@ -1884,24 +1533,14 @@ fn fund_acquisition_uses_per_10k_label_everywhere() {
 
 #[test]
 fn tax_refund_shows_refund_word_and_stays_neutral() {
-    let (text, tone, kind) = amount_display(
-        ReceiptsTab::DomesticStock,
-        labels::TAX,
-        "-¥100",
-        Some(Decimal::from(-100)),
-    );
+    let (text, tone, kind) = amount_display(labels::TAX, "-¥100", dec!(-100));
     assert!(text.contains(labels::TAX_REFUND));
     assert_eq!(tone, SummaryTone::Neutral);
     assert_eq!(kind, AmountKind::Plain);
     let (band_text, band_tone) = band_value(labels::TAX, dec!(-100));
     assert!(band_text.contains(labels::TAX_REFUND));
     assert_eq!(band_tone, crate::ui::summary::SummaryTone::Neutral);
-    let (paid_text, paid_tone, paid_kind) = amount_display(
-        ReceiptsTab::DomesticStock,
-        labels::TAX,
-        "¥100",
-        Some(Decimal::from(100)),
-    );
+    let (paid_text, paid_tone, paid_kind) = amount_display(labels::TAX, "¥100", dec!(100));
     assert!(!paid_text.contains(labels::TAX_REFUND));
     assert_eq!(paid_tone, SummaryTone::Loss);
     assert_eq!(paid_kind, AmountKind::Delta);
@@ -1911,50 +1550,50 @@ fn tax_refund_shows_refund_word_and_stays_neutral() {
 fn amount_display_sign_and_tax_rules() {
     let cases = [
         (
-            ReceiptsTab::DomesticStock,
             labels::REALIZED_PROFIT_LOSS,
             "¥1,000",
-            Some(dec!(1000)),
+            dec!(1000),
             ("+¥1,000", SummaryTone::Gain, AmountKind::Delta),
         ),
         (
-            ReceiptsTab::DomesticStock,
             labels::REALIZED_PROFIT_LOSS,
             "-¥500",
-            Some(dec!(-500)),
+            dec!(-500),
             ("-¥500", SummaryTone::Loss, AmountKind::Delta),
         ),
         (
-            ReceiptsTab::DomesticStock,
             labels::REALIZED_PROFIT_LOSS,
             "¥0",
-            Some(dec!(0)),
+            dec!(0),
             ("¥0", SummaryTone::Neutral, AmountKind::Delta),
         ),
         (
-            ReceiptsTab::Dividend,
             labels::TAX,
             "¥100",
-            Some(dec!(100)),
+            dec!(100),
             ("-¥100", SummaryTone::Loss, AmountKind::Delta),
         ),
         (
-            ReceiptsTab::Dividend,
             labels::TAX,
             "-¥100",
-            Some(dec!(-100)),
+            dec!(-100),
             ("+¥100 還付", SummaryTone::Neutral, AmountKind::Plain),
         ),
         (
-            ReceiptsTab::Dividend,
             labels::TAX,
             "¥0",
-            Some(dec!(0)),
+            dec!(0),
             ("¥0", SummaryTone::Neutral, AmountKind::Plain),
         ),
+        (
+            labels::TAX,
+            "¥0.00",
+            dec!(0.0000000000000001),
+            ("-¥0.00", SummaryTone::Loss, AmountKind::Delta),
+        ),
     ];
-    for (tab, label, raw, amount, expected) in cases {
-        let actual = amount_display(tab, label, raw, amount);
+    for (label, raw, amount, expected) in cases {
+        let actual = amount_display(label, raw, amount);
         assert_eq!(
             (actual.0.as_str(), actual.1, actual.2),
             expected,
@@ -1974,6 +1613,7 @@ fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
     assert_eq!(round_for_summary_display(dec!(0)), dec!(0));
     assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
     assert_eq!(round_for_summary_display(dec!(1)), dec!(1));
+    assert_eq!(round_for_summary_display(dec!(0.0000000000000001)), dec!(0));
 
     unit.set(AmountUnit::Man);
     assert_eq!(round_for_summary_display(dec!(1)), dec!(0));
@@ -2087,31 +1727,4 @@ fn receipt_detail_cells_mutualfund_uses_average_price_label() {
     assert_eq!(left[3].label, labels::AVERAGE_PRICE_PER_10K);
     assert_eq!(right[0].label, labels::BEFORE_TAX);
     assert_eq!(right[2].label, labels::AFTER_TAX);
-}
-
-#[test]
-fn group_headline_helpers() {
-    assert_eq!(group_headline_value(&[]), "");
-    let summary = vec![
-        (labels::DIVIDEND_AMOUNT, "¥500".to_string()),
-        (labels::TAX, "¥100".to_string()),
-        (labels::AFTER_TAX, "¥400".to_string()),
-    ];
-    assert_eq!(group_headline_value(&summary), "¥400");
-
-    let row = receipts::dividends().remove(0);
-    let card = card_for(ReceiptsTab::Dividend, row);
-    let single = single_row_headline(&[card]);
-    assert_eq!(single, vec![(labels::AFTER_TAX, "+¥400".to_string())]);
-    assert_eq!(single_row_headline(&[]), Vec::<(&str, String)>::new());
-
-    let values = vec![dec!(500), dec!(100), dec!(400)];
-    let headline = group_headline_summary(ReceiptsTab::Dividend, &summary, &values).unwrap();
-    assert_eq!(
-        headline.label,
-        ReceiptsTab::Dividend.summary_primary_label()
-    );
-    assert_eq!(headline.value, "+¥400");
-    assert_eq!(headline.kind, AmountKind::Delta);
-    assert_eq!(headline.tone, SummaryTone::Gain);
 }
