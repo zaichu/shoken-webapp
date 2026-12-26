@@ -569,12 +569,8 @@ impl ReceiptsTab {
         }
     }
 
-    pub(crate) fn summary_labels(self) -> [&'static str; 3] {
-        self.kind().header_items.map(|(label, _)| label)
-    }
-
-    pub(crate) const fn header_items(self) -> [(&'static str, bool); 3] {
-        self.kind().header_items
+    pub(crate) const fn summary_labels(self) -> [&'static str; 3] {
+        self.kind().summary_labels
     }
 
     pub(crate) const fn date_label(self) -> &'static str {

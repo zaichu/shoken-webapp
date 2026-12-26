@@ -35,22 +35,6 @@
   display: none !important;
 }
 
-/* variant の utilities に勝つため層の外に置く([hidden] と同じ) */
-button.mobile-sort-entry {
-  @apply min-h-12 rounded-lg border-border-strong px-3 py-2 text-base;
-}
-
-@media (width < 22rem) {
-  button.mobile-sort-entry {
-    @apply grid gap-y-0;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  button.mobile-sort-entry .mobile-sort-entry-chevron {
-    @apply col-start-2 row-span-2 row-start-1;
-  }
-}
-
 @media print {
   .app-shell {
     height: auto;

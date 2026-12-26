@@ -32,6 +32,7 @@ pub enum ButtonVariant {
     CopyName,
     /// 資産管理テーブルの並び替え列見出し
     AssetSortColumn,
+    MobileSortEntry,
     /// 検索条件の適用中チップ(「口座: 特定 ✕」)
     ConditionChip,
     /// 「条件を足す」ボタン(＋口座 など)
@@ -110,6 +111,7 @@ impl ButtonVariant {
             | Self::MenuItem
             | Self::CopyName
             | Self::AssetSortColumn
+            | Self::MobileSortEntry
             | Self::ConditionChip
             | Self::AddCondition
             | Self::ConditionOption
@@ -136,6 +138,7 @@ impl ButtonVariant {
             }
             Self::CopyName => Some("copyable-name"),
             Self::AssetSortColumn => Some("asset-th-sort hit-area-44-y"),
+            Self::MobileSortEntry => Some("mobile-sort-entry"),
             Self::ConditionChip => Some("active-condition-chip"),
             Self::AddCondition => Some("add-condition-button"),
             Self::ConditionOption => Some("condition-option"),

@@ -13,7 +13,6 @@ pub fn MobileSearchEntryShell(
     #[prop(into, optional)] value: Option<Signal<String>>,
     #[prop(optional)] on_input: Option<Callback<String>>,
     #[prop(optional)] search_input_testid: Option<&'static str>,
-    #[prop(optional)] search_hidden_on_mobile: bool,
     #[prop(optional)] entry_label: Option<&'static str>,
     sort_summary: Signal<String>,
     open: RwSignal<bool>,
@@ -24,7 +23,7 @@ pub fn MobileSearchEntryShell(
         <div class="no-print lg:hidden" role="search" aria-label=search_label>
             {match search_input {
                 Some(((placeholder, value), on_input)) => view! {
-                    <SearchBox class="mobile-search-box" class:hidden=search_hidden_on_mobile>
+                    <SearchBox class="mobile-search-box">
                         <SearchTextInput
                             placeholder=placeholder
                             testid=search_input_testid.unwrap_or(entry_testid)
@@ -33,8 +32,7 @@ pub fn MobileSearchEntryShell(
                         />
                     </SearchBox>
                     <Button
-                        variant=ButtonVariant::Secondary(ButtonSize::Md)
-                        class="mobile-sort-entry".to_string()
+                        variant=ButtonVariant::MobileSortEntry
                         aria_expanded=Signal::derive(move || open.get())
                         testid=entry_testid
                         on_click=move |_| open.set(true)

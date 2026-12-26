@@ -111,11 +111,6 @@
       margin-bottom: var(--space-table);
     }
 
-    .mobile-sort-entry {
-      /* 検索→並べ替えは8px。共通トークンは PC の値のまま残し、スマホだけ別トークンを使う */
-      margin-top: var(--space-search-mobile);
-    }
-
     /* タブ操作域の左右16pxは .page-tab-list 側が持つ。ここで重ねると
        資産管理だけ32pxになるため付けない(.asset-mobile-tabs-links に余白は付けない) */
 

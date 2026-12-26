@@ -24,15 +24,6 @@ impl CardVariant {
     }
 }
 
-/// KPI の値の色分け(マイナスだけ赤文字)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatTone {
-    /// 中立
-    Neutral,
-    /// マイナス
-    Loss,
-}
-
 #[component]
 pub fn Card(
     variant: CardVariant,

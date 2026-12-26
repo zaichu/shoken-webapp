@@ -1,10 +1,9 @@
 use crate::features::asset_balance::HoldingGroup;
 use crate::features::receipts::model::DividendTotals;
-use crate::features::receipts::view::summary as receipt_summary;
+use crate::features::receipts::view::amounts;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{MetricRow, NoteVisibility, SummaryTone};
-use rust_decimal::Decimal;
+use crate::ui::summary::{self, MetricRow, NoteVisibility, SummaryTone};
 use rust_decimal::prelude::ToPrimitive;
 use shared::format as shared_format;
 
@@ -29,10 +28,6 @@ pub(crate) fn per_share_display(per_share: Option<f64>, loading: bool) -> String
             },
         )
     }
-}
-
-fn format_primary_signed(value: Decimal) -> String {
-    super::super::view::amounts::signed_yen_text(value, true)
 }
 
 fn rate_parts(rate: f64) -> (String, SummaryTone) {
@@ -69,8 +64,8 @@ pub(crate) fn filtered_band_values(
     let gross = totals.total_dividends_before_tax.to_f64().unwrap_or(0.0);
     let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
     let (gross_text, gross_tone) =
-        receipt_summary::band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
-    let (tax_text, tax_tone) = receipt_summary::band_value(labels::TAX, totals.total_taxes);
+        amounts::band_value(labels::DIVIDEND_AMOUNT, totals.total_dividends_before_tax);
+    let (tax_text, tax_tone) = amounts::band_value(labels::TAX, totals.total_taxes);
     let (gross_rate, gross_rate_tone) = rate_parts(dividend_rate(gross, investment));
     let (net_rate, net_rate_tone) = rate_parts(dividend_rate(net, investment));
     let average_price_text = asset.map_or_else(
@@ -121,8 +116,8 @@ pub(crate) fn filtered_band_values(
     }
     FilteredBand {
         primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX.to_string(),
-        primary_value: format_primary_signed(totals.total_net_amount_received),
-        primary_tone: receipt_summary::value_tone(totals.total_net_amount_received),
+        primary_value: amounts::signed_yen_text(totals.total_net_amount_received),
+        primary_tone: summary::band_tone(totals.total_net_amount_received),
         primary_note: net_rate,
         primary_note_tone: net_rate_tone,
         items,

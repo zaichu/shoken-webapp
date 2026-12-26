@@ -1,47 +1,21 @@
 use crate::features::receipts;
 use crate::features::receipts::{ReceiptRow, ReceiptSummary, ReceiptsTab};
-use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{self, MetricRow, SummaryBand, SummaryTone};
+use crate::ui::summary::{self, MetricRow, SummaryBand};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
-pub(crate) use super::amounts::{band_value, signed_yen_text};
-
-pub(crate) fn value_tone(value: Decimal) -> SummaryTone {
-    summary::band_tone(value)
-}
-
-pub fn profit_tone(value: Decimal) -> StatTone {
-    if value < Decimal::ZERO {
-        StatTone::Loss
-    } else {
-        StatTone::Neutral
-    }
-}
+use super::amounts;
 
 pub fn header_summary(
     tab: ReceiptsTab,
     rows: &[ReceiptRow],
     summary: Option<&ReceiptSummary>,
     filtering: bool,
-) -> Vec<(&'static str, Decimal, StatTone)> {
+) -> [Decimal; 3] {
     let api = summary.and_then(|s| tab.api_summary_triple(s));
-    let values =
-        receipts::select_header_summary(api, filtering, || tab.client_summary_triple(rows));
-    tab.header_items()
-        .into_iter()
-        .enumerate()
-        .map(|(index, (label, marks_profit))| {
-            let tone = if label != labels::TAX && marks_profit {
-                profit_tone(values[index])
-            } else {
-                StatTone::Neutral
-            };
-            (label, values[index], tone)
-        })
-        .collect()
+    receipts::select_header_summary(api, filtering, || tab.client_summary_triple(rows))
 }
 
 /// 帯に出す小さな期間。「2026/01 〜 2026/12」。行の日付は YYYY-MM-DD のため年月だけ切り出す
@@ -74,40 +48,21 @@ pub fn SummaryStrip(
     max_digits: usize,
     mobile_empty: bool,
     tab: ReceiptsTab,
-    items: Vec<(&'static str, Decimal, StatTone)>,
+    values: [Decimal; 3],
     #[prop(optional, into)] period: String,
 ) -> impl IntoView {
-    // 主役は末尾(税引後)。補助はなし。内訳は先頭2つ(配当金・税額 / 実現損益・税額)。
-    // 売却額・取得価額は API 集計になく、一覧の部分合計では欠けると嘘になるため出さない。
-    let mut marks: Vec<bool> = tab
-        .header_items()
+    let [gross_label, tax_label, _] = tab.summary_labels();
+    let [gross, tax, net] = values;
+    let items = [(gross_label, gross), (tax_label, tax)]
         .into_iter()
-        .map(|(_, profit)| profit)
-        .collect();
-    let mut secondary = items;
-    let primary = secondary.pop();
-    let primary_mark = marks.pop().unwrap_or(false);
-    let format_signed = |value: Decimal, is_profit: bool| signed_yen_text(value, is_profit);
-    let items = secondary
-        .into_iter()
-        .map(|(label, value, _)| {
-            let (text, tone) = band_value(label, value);
+        .map(|(label, value)| {
+            let (text, tone) = amounts::band_value(label, value);
             MetricRow {
                 tone,
                 ..MetricRow::new(breakdown_label(label), text)
             }
         })
         .collect();
-    let (primary_label, primary_value, primary_tone) =
-        primary.map_or_default(|(label, value, _)| {
-            let display = tab.summary_primary_label();
-            let _ = label;
-            (
-                display.to_string(),
-                format_signed(value, primary_mark),
-                value_tone(value),
-            )
-        });
     view! {
         <section
             data-testid="receipt-summary-strip"
@@ -116,9 +71,9 @@ pub fn SummaryStrip(
             class="summary-band"
         >
             <SummaryBand max_digits=max_digits mobile_empty=mobile_empty
-                primary_label=primary_label
-                primary_value=primary_value
-                primary_tone=primary_tone
+                primary_label=tab.summary_primary_label()
+                primary_value=amounts::signed_yen_text(net)
+                primary_tone=summary::band_tone(net)
                 primary_sub=period
                 items=items
                 testid_band="kpi-grid"

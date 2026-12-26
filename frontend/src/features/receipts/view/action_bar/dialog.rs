@@ -22,13 +22,6 @@ pub(crate) fn clear_receipt_dialog_draft(draft: RwSignal<ReceiptSearch>, has_yea
     draft.update(|s| s.clear(has_years));
 }
 
-pub(crate) const fn receipt_date_label(tab: ReceiptsTab) -> &'static str {
-    match tab {
-        ReceiptsTab::Dividend => labels::PAYMENT_DATE,
-        ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => labels::TRADE_DATE,
-    }
-}
-
 #[component]
 fn DialogConditionSection(
     draft: RwSignal<ReceiptSearch>,
@@ -112,10 +105,7 @@ fn ReceiptDialogFields(
     let target = SortSelect {
         testid: "receipts-dialog-sort-target",
         value: "date".into(),
-        options: vec![(
-            "date",
-            Signal::derive(move || receipt_date_label(tab.get())),
-        )],
+        options: vec![("date", Signal::derive(move || tab.get().date_label()))],
         on_change: Callback::new(|_| {}),
     };
     let order = SortSelect {
@@ -209,7 +199,7 @@ pub fn ReceiptsMobileSearchEntry(
     let accounts = categories.accounts;
     let has_years = move || categories.has_years();
     let sort_summary = move || {
-        let date = receipt_date_label(tab.get());
+        let date = tab.get().date_label();
         match sort_order.get() {
             ReceiptSortOrder::Newest => labels::sort_summary(date, labels::SORT_NEWEST_FIRST),
             ReceiptSortOrder::Oldest => format!("{date} {}", labels::SORT_OLDEST_FIRST),
