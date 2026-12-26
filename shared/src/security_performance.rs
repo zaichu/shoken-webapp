@@ -23,6 +23,8 @@ pub struct Holding {
     pub market_value: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub purchase_amount: Decimal,
+    #[serde(default)]
+    pub is_stale: bool,
     #[cfg_attr(feature = "utoipa", schema(format = Date))]
     pub price_as_of: Option<String>,
 }
@@ -41,6 +43,8 @@ pub struct SecurityPerformance {
     pub security_name: String,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub net_dividends: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub return_of_capital: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
     pub gross_sales: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -69,6 +73,7 @@ pub struct SecurityPerformanceResponse {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pnl {
     pub purchase: Option<Decimal>,
+    pub unknown_purchase: bool,
     pub sales: Decimal,
     pub dividends: Decimal,
     pub market: Option<Decimal>,
@@ -76,12 +81,17 @@ pub struct Pnl {
 
 impl Pnl {
     pub fn total(self) -> Option<Decimal> {
+        if self.unknown_purchase {
+            return None;
+        }
         Some(self.sales + self.dividends + self.market? - self.purchase.unwrap_or_default())
     }
 
     pub fn sum(rows: impl Iterator<Item = Self> + Clone) -> Self {
+        let unknown_purchase = rows.clone().any(|p| p.unknown_purchase);
         Self {
-            purchase: Some(rows.clone().filter_map(|p| p.purchase).sum()),
+            purchase: (!unknown_purchase).then(|| rows.clone().filter_map(|p| p.purchase).sum()),
+            unknown_purchase,
             sales: rows.clone().map(|p| p.sales).sum(),
             dividends: rows.clone().map(|p| p.dividends).sum(),
             market: rows.map(|p| p.market).sum(),
@@ -96,16 +106,27 @@ fn yen(value: Decimal) -> Decimal {
 impl SecurityPerformance {
     pub fn pnl(&self) -> Pnl {
         let gross = self.gross_sales.unwrap_or_default();
-        let purchase = (self.gross_sales.is_some() || !self.holdings.is_empty()).then(|| {
+        let unknown_return = self.kind == SecurityKind::MutualFund
+            && !self.net_dividends.is_zero()
+            && self.return_of_capital.is_none();
+        let unknown_purchase = unknown_return || self.holdings.iter().any(|h| h.is_stale);
+        let returned = self.return_of_capital.unwrap_or_default();
+        let receipts_only = self.gross_sales.is_none() && self.holdings.is_empty();
+        let purchase = (!unknown_purchase && !receipts_only).then(|| {
             let held_cost: Decimal = self.holdings.iter().map(|h| h.purchase_amount).sum();
-            yen(gross - self.realized_pnl + held_cost)
+            yen(gross - self.realized_pnl + held_cost + returned)
         });
         let market: Option<Decimal> = self.holdings.iter().map(|h| h.market_value).sum();
         // 行ごとに表示額を確定し、集計でも丸め差が出ないようにする。
         Pnl {
             purchase,
+            unknown_purchase,
             sales: yen(gross - self.sale_taxes),
-            dividends: yen(self.net_dividends),
+            dividends: yen(if receipts_only {
+                self.net_dividends - returned
+            } else {
+                self.net_dividends
+            }),
             market: market.map(yen),
         }
     }
@@ -210,6 +231,7 @@ mod tests {
             shares: dec!(100),
             market_value: pnl.map(|value| dec!(100000) + value),
             purchase_amount: dec!(100000),
+            is_stale: false,
             price_as_of: None,
         }
     }
@@ -220,6 +242,7 @@ mod tests {
             security_code: Some("9901".into()),
             security_name: "架空工業".into(),
             net_dividends: dec!(800),
+            return_of_capital: None,
             gross_sales: Some(dec!(120000)),
             realized_pnl: dec!(20000),
             sale_taxes: dec!(4063),
@@ -309,6 +332,48 @@ mod tests {
             dec!(35705),
         );
         assert_eq!(band.total(), rows.iter().map(|p| p.total()).sum());
+    }
+
+    #[test]
+    fn partial_sale_restores_capital_once_and_unknown_cost_propagates_to_totals() {
+        let mut fund = SecurityPerformance {
+            kind: SecurityKind::MutualFund,
+            net_dividends: dec!(50797),
+            return_of_capital: Some(dec!(50000)),
+            holdings: vec![holding("特定", Some(dec!(3000)))],
+            ..security()
+        };
+        let pnl = fund.pnl();
+        assert_eq!(pnl.purchase, Some(dec!(250000)));
+        assert_eq!(pnl.total(), Some(dec!(19734)));
+        let mut stale = fund.clone();
+        stale.holdings[0].is_stale = true;
+        stale.holdings[0].market_value = None;
+        assert_eq!(stale.pnl().dividends, dec!(50797));
+        fund.return_of_capital = None;
+        let total = Pnl::sum([fund.pnl(), security().pnl()].into_iter());
+        assert_eq!((total.purchase, total.total()), (None, None));
+        assert_eq!(total.dividends, dec!(51597));
+        assert_eq!(total.market, Some(dec!(103000)));
+    }
+
+    #[test]
+    fn stale_balance_after_sale_hides_purchase_in_row_and_summary() {
+        let holdings = serde_json::from_value(serde_json::json!([
+            {"account": "特定", "shares": 100, "purchase_amount": 100_000, "market_value": null, "is_stale": true},
+            {"account": "NISA", "shares": 10, "purchase_amount": 10000, "market_value": 12000}
+        ]))
+        .unwrap();
+        let row = SecurityPerformance {
+            gross_sales: Some(dec!(60000)),
+            realized_pnl: dec!(10000),
+            holdings,
+            ..security()
+        }
+        .pnl();
+        assert_eq!(row.purchase, None);
+        let summary = Pnl::sum([row, security().pnl()].into_iter());
+        assert_eq!(summary.purchase, None);
     }
 
     #[test]

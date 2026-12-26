@@ -56,6 +56,7 @@ fn bulk_columns(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<Bul
         BulkColumn::numeric("csv_current_price", items, |i| i.current_price),
         BulkColumn::numeric("csv_daily_change", items, |i| i.daily_change),
         BulkColumn::text("account", items, |i| i.account.as_str()),
+        BulkColumn::optional_date("balance_as_of", items, |i| i.balance_as_of),
     ]
 }
 
@@ -71,17 +72,21 @@ impl CsvImport for AssetBalanceDomain {
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
-        if let Some(error) = table.duplicate_header_error([
-            csv_columns::SECURITY_CODE,
-            csv_columns::SECURITY_NAME,
-            "保有数量［株］",
-            "平均取得価額［円］",
-            "取得総額［円］",
-            "現在値［円］",
-            "現在値（前日比）［円］",
-            "時価評価額［円］",
-            "評価損益［％］",
-        ]) {
+        if let Some(error) = table.duplicate_header_error(
+            [
+                csv_columns::SECURITY_CODE,
+                csv_columns::SECURITY_NAME,
+                "保有数量［株］",
+                "平均取得価額［円］",
+                "取得総額［円］",
+                "現在値［円］",
+                "現在値（前日比）［円］",
+                "時価評価額［円］",
+                "評価損益［％］",
+            ]
+            .into_iter()
+            .chain(util::BALANCE_DATES.iter().copied()),
+        ) {
             return (Vec::new(), vec![error]);
         }
         let rows: Vec<CsvRowView<'_>> = table.rows().collect();
@@ -294,6 +299,7 @@ fn transform_asset_balance_row(
         daily_change: util::parse_optional_number(row, "現在値（前日比）［円］", row_num)?,
         market_value,
         profit_loss_rate: util::parse_optional_number(row, "評価損益［％］", row_num)?,
+        balance_as_of: util::optional_date(row, util::BALANCE_DATES, row_num)?,
     })
 }
 
@@ -357,6 +363,7 @@ mod tests {
             daily_change: rust_decimal_macros::dec!(1),
             market_value: rust_decimal_macros::dec!(1100),
             profit_loss_rate: rust_decimal_macros::dec!(10),
+            balance_as_of: None,
         };
         let columns = bulk_columns(std::slice::from_ref(&item), UserId::default());
         bulk::assert_column_names(
@@ -371,6 +378,7 @@ mod tests {
                 "csv_current_price",
                 "csv_daily_change",
                 "account",
+                "balance_as_of",
             ],
         );
     }

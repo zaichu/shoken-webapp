@@ -111,6 +111,19 @@ test('銘柄別の並べ替えと絞り込み、保有株への移動', async ({
   await expect(rows.getByRole('link')).toHaveAttribute('href', '/search?code=9902');
 });
 
+test('日付なしの価格が混ざる合計は日付を出さず、絞り込むと戻る', async ({ page }) => {
+  const undated = {
+    ...report.securities[2],
+    holdings: [{ ...report.securities[2].holdings[0], market_value: 40000, price_as_of: null }],
+  };
+  await openReport(page, [report.securities[1], undated]);
+  const summary = page.getByTestId('performance-summary');
+  await expect(summary).toContainText('90,000');
+  await expect(summary).not.toContainText('6/8');
+  await page.getByRole('searchbox').fill('9902');
+  await expect(summary).toContainText('6/8');
+});
+
 test('損失の一括選択と手動選択、解除', async ({ page }) => {
   await openReport(page);
   await page.getByRole('tab', { name: 'もし売ったら' }).click();
@@ -164,6 +177,7 @@ const fundName = '架空・世界革新テクノロジー株式インデック�
 const fund = {
   ...report.securities[2], security_name: fundName, gross_sales: 500000,
   realized_pnl: 90000.4, sale_taxes: 9000, net_dividends: 15000.6,
+  return_of_capital: 0,
   holdings: [{
     account: '特定', shares: 1000000000, market_value: 1234500000.5,
     purchase_amount: 1234515000, price_as_of: '2026-06-09',

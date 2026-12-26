@@ -47,6 +47,7 @@ pub(crate) fn fund_row(market: &str, profit: &str, day_change: Option<i64>) -> F
         "profit_loss_rate": null,
         "total_return": null,
         "price_as_of": "2026-10-10",
+        "confirmed_price_as_of": "2026-10-10",
         "price_source": "csv",
         "nav_is_latest": true,
         "expected_nav_date": null,

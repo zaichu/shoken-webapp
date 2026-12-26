@@ -17,7 +17,7 @@ use backend::{
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use shared::security_performance::{
-    Holding, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    Holding, Pnl, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
 };
 use shared::value::UserId;
 use time::{Date, Month, OffsetDateTime, macros};
@@ -25,6 +25,243 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 mod common;
+
+async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiError> {
+    use backend::services::{csv::pipeline::CsvImport, fund_balance::FundBalanceDomain};
+    let csv = format!(
+        "投資信託種別,口座区分,ファンド,保有数量[口],平均取得価額[円],取得総額[円],基準価額[円],時価評価額[円],評価損益[円],基準価額基準日\n\
+         投資信託,特定,架空投信,1000000,9500,950000,9500,950000,0,{date}"
+    );
+    FundBalanceDomain::upload_csv(pool, user, csv.as_bytes(), RowLimit::new(10)).await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_return_of_capital_is_not_profit_held_or_sold() {
+    let (pool, _node) = common::start_test_pool().await;
+    let mut totals = vec![];
+    for sold in [false, true] {
+        let user = common::create_test_user(&pool).await;
+        let mut receipt = common::make_dividend_item("");
+        receipt.product = "投資信託".into();
+        receipt.security_name = "架空投信".into();
+        receipt.dividends_before_tax = dec!(50000);
+        receipt.taxes = dec!(0);
+        receipt.net_amount_received = dec!(50000);
+        dividend::bulk_create(&pool, user, &[receipt], RowLimit::new(10))
+            .await
+            .unwrap();
+        if sold {
+            let mut sale = common::make_mutualfund_item("架空投信");
+            sale.trade_date = macros::date!(2024 - 04 - 02);
+            sale.settlement_date = macros::date!(2024 - 04 - 05);
+            sale.cancellation_amount_yen = dec!(950000);
+            sale.realized_profit_and_loss = dec!(0);
+            mutualfund::bulk_create(&pool, user, &[sale], RowLimit::new(10))
+                .await
+                .unwrap();
+        } else {
+            import_fund(&pool, user, "").await.unwrap();
+        }
+        let data = security_performance::list(&pool, user).await.unwrap();
+        let pnl = data.securities[0].pnl();
+        assert_eq!(pnl.purchase, Some(dec!(1000000)));
+        assert_eq!(pnl.dividends, dec!(50000));
+        totals.push(pnl.total());
+    }
+    assert_eq!(totals, [Some(dec!(0)); 2]);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn fund_distributions_use_the_same_ordinary_amount_for_profit_and_refunds() {
+    let (pool, _node) = common::start_test_pool().await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let limit = RowLimit::new(10);
+    for (account, gross, tax, ordinary) in [
+        ("特定", dec!(10000), dec!(1015), Some(dec!(4996))),
+        ("特定", dec!(10000), dec!(1625), Some(dec!(7999))),
+        ("特定", dec!(10000), dec!(1970), Some(dec!(9697))),
+        ("特定", dec!(10000), dec!(0), Some(dec!(0))),
+        ("NISA", dec!(10000), dec!(0), None),
+        ("特定", dec!(5), dec!(0), Some(dec!(0))),
+        ("特定", dec!(10000), dec!(2030), Some(dec!(10000))),
+        ("特定", dec!(10000), dec!(2031), Some(dec!(10000))),
+    ] {
+        let user = common::create_test_user(&pool).await;
+        import_fund(&pool, user, "").await.unwrap();
+        asset_balance::bulk_create(&pool, user, &[common::make_asset_item("9901")], limit)
+            .await
+            .unwrap();
+        let mut receipt = common::make_dividend_item("");
+        receipt.product = "投資信託".into();
+        receipt.security_name = "架空投信".into();
+        receipt.account = account.parse().unwrap();
+        receipt.settlement_date = today;
+        receipt.dividends_before_tax = gross;
+        receipt.taxes = tax;
+        receipt.net_amount_received = gross - tax;
+        dividend::bulk_create(&pool, user, &[receipt], limit)
+            .await
+            .unwrap();
+
+        let data = security_performance::list(&pool, user).await.unwrap();
+        let fund = data
+            .securities
+            .iter()
+            .find(|s| s.kind == SecurityKind::MutualFund)
+            .unwrap();
+        let row = fund.pnl();
+        let total = Pnl::sum(data.securities.iter().map(SecurityPerformance::pnl));
+        assert_eq!(
+            data.current_year_taxable_dividends,
+            ordinary.unwrap_or_default(),
+            "{account} {tax}"
+        );
+        assert_eq!(fund.return_of_capital, ordinary.map(|o| gross - o));
+        assert_eq!(row.purchase, ordinary.map(|o| dec!(950000) + gross - o));
+        assert_eq!(row.total(), ordinary.map(|o| o - tax));
+        assert_eq!(total.purchase, ordinary.map(|o| dec!(1050000) + gross - o));
+        assert_eq!(total.total(), ordinary.map(|o| dec!(10000) + o - tax));
+        assert_eq!(row.dividends, gross - tax);
+        assert_eq!(total.dividends, gross - tax);
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn uncertain_distributions_keep_cash_and_market_but_not_a_guessed_profit() {
+    let (pool, _node) = common::start_test_pool().await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    for (account, gross, tax, net) in [
+        ("NISA成長投資枠", dec!(50000), dec!(0), dec!(50000)),
+        ("特定", dec!(10000), dec!(812), dec!(9187)),
+        ("特定", dec!(10000), dec!(2032), dec!(7968)),
+    ] {
+        let user = common::create_test_user(&pool).await;
+        import_fund(&pool, user, "").await.unwrap();
+        let mut ordinary = common::make_dividend_item("");
+        ordinary.product = "投資信託".into();
+        ordinary.security_name = "架空投信".into();
+        ordinary.settlement_date =
+            Date::from_calendar_date(today.year(), Month::January, 1).unwrap();
+        let mut uncertain = ordinary.clone();
+        uncertain.settlement_date += time::Duration::DAY;
+        uncertain.account = account.parse().unwrap();
+        uncertain.dividends_before_tax = gross;
+        uncertain.taxes = tax;
+        uncertain.net_amount_received = net;
+        dividend::bulk_create(&pool, user, &[ordinary, uncertain], RowLimit::new(10))
+            .await
+            .unwrap();
+        let data = security_performance::list(&pool, user).await.unwrap();
+        let pnl = data.securities[0].pnl();
+        assert_eq!(data.current_year_taxable_dividends, dec!(1000));
+        assert_eq!(pnl.dividends, dec!(797) + net);
+        assert_eq!(pnl.market, Some(dec!(950000)));
+        assert_eq!((pnl.purchase, pnl.total()), (None, None));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn sale_uses_the_account_and_balance_day_even_when_imports_are_out_of_order() {
+    use backend::services::{asset_balance::AssetBalanceDomain, csv::pipeline::CsvImport};
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut sale = common::make_domestic_stock_item("9901");
+    sale.account = "特定口座".parse().unwrap();
+    sale.shares = dec!(50);
+    sale.proceeds = dec!(60000);
+    sale.realized_profit_and_loss = dec!(10000);
+    domestic_stock::bulk_create(&pool, user, &[sale], limit)
+        .await
+        .unwrap();
+    for (day, shares, value, purchase) in [
+        ("2024/03/19", 100, None, None),
+        ("2024/03/20", 50, Some(dec!(60000)), Some(dec!(110000))),
+        ("2024/03/21", 100, Some(dec!(120000)), Some(dec!(160000))),
+    ] {
+        let csv = format!(
+            "■特定口座\n銘柄コード,銘柄名,保有数量[株],平均取得価額[円],取得総額[円],現在値[円],時価評価額[円],保有基準日\n\
+             9901,架空商事,{shares},1000,{cost},1200,{market},{day}\n\
+             ■NISA口座\n9901,架空商事,10,1000,10000,1200,12000,2024/03/19",
+            cost = shares * 1000,
+            market = shares * 1200,
+        );
+        AssetBalanceDomain::upload_csv(&pool, user, csv.as_bytes(), limit)
+            .await
+            .unwrap();
+        let data = security_performance::list(&pool, user).await.unwrap();
+        let stock = &data.securities[0];
+        assert_eq!(stock.holdings.len(), 2);
+        for holding in &stock.holdings {
+            let expected = if holding.account.is_specific() {
+                value
+            } else {
+                Some(dec!(12000))
+            };
+            assert_eq!(holding.market_value, expected, "{day}");
+        }
+        assert_eq!(stock.pnl().market, value.map(|v| v + dec!(12000)));
+        assert_eq!(stock.pnl().purchase, purchase, "{day}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_sale_after_balance_invalidates_only_that_holding() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut asset = common::make_asset_item("9901");
+    asset.current_price = dec!(1200);
+    asset_balance::bulk_create(
+        &pool,
+        user,
+        &[asset, common::make_asset_item("9902")],
+        limit,
+    )
+    .await
+    .unwrap();
+    db::query(
+        "UPDATE asset_balances SET created_at = '2024-03-19 19:00+09' WHERE user_id = $1",
+        vec![Bind::from(user)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut sale = common::make_domestic_stock_item("9901");
+    sale.proceeds = dec!(120000);
+    sale.realized_profit_and_loss = dec!(20000);
+    domestic_stock::bulk_create(&pool, user, &[sale], limit)
+        .await
+        .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    let pnl = data.securities[0].pnl();
+    assert_eq!((pnl.market, pnl.total()), (None, None));
+    assert_eq!(data.securities[1].pnl().total(), Some(dec!(10000)));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_csv_price_date_is_never_inferred_from_upload() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let mut dates = vec![];
+    for date in ["2024/03/18", ""] {
+        import_fund(&pool, user, date).await.unwrap();
+        let data = security_performance::list(&pool, user).await.unwrap();
+        dates.push(data.securities[0].holdings[0].price_as_of.clone());
+    }
+    assert_eq!(dates, [Some("2024-03-18".into()), None]);
+}
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
@@ -153,6 +390,7 @@ async fn netting_dividend_refund_cannot_exceed_domestic_withholding() {
         account: "特定".parse().unwrap(),
         shares: dec!(100),
         purchase_amount: dec!(100000),
+        is_stale: false,
         market_value: Some(dec!(80000)),
         price_as_of: None,
     };
@@ -736,7 +974,7 @@ async fn partial_sale_and_dividend_only_keep_distinct_purchase_amounts() {
 
 fn assert_tax_and_dates(data: &SecurityPerformanceResponse, previous: Date, first_dividend: Date) {
     assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
-    assert_eq!(data.current_year_taxable_dividends, dec!(1998));
+    assert_eq!(data.current_year_taxable_dividends, dec!(1999));
     assert_eq!(data.first_trade_date, Some(previous.to_string()));
     assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
 }

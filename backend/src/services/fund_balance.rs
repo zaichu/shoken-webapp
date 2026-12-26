@@ -48,10 +48,14 @@ fn bulk_columns(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<Bulk
         BulkColumn::numeric("profit_loss", items, |i| i.profit_loss),
         BulkColumn::optional_numeric("profit_loss_rate", items, |i| i.profit_loss_rate),
         BulkColumn::optional_numeric("total_return", items, |i| i.total_return),
+        BulkColumn::optional_date("csv_price_as_of", items, |i| i.csv_price_as_of),
+        BulkColumn::optional_date("balance_as_of", items, |i| i.balance_as_of),
     ]
 }
 
 const FUND_CSV_HEADER: &str = "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],(内訳　通常数量[口]),(内訳　積立数量[口]),平均取得価額[円],取得総額[円],基準価額[円],基準価額(前日比)[円],基準価額(前月比)[円],時価評価額[円],評価損益[円],評価損益[％],トータルリターン[円],通貨単位,未収分配金,参考為替レート,時価評価額[外貨],合計額[円]";
+
+const PRICE_DATES: &[&str] = &["基準価額基準日", "基準価額日", "基準日"];
 
 impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
@@ -63,7 +67,10 @@ impl CsvImport for FundBalanceDomain {
     };
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>) {
-        if let Some(error) = table.duplicate_header_error(FUND_CSV_HEADER.split(',')) {
+        let columns = FUND_CSV_HEADER
+            .split(',')
+            .chain(PRICE_DATES.iter().chain(util::BALANCE_DATES).copied());
+        if let Some(error) = table.duplicate_header_error(columns) {
             return (Vec::new(), vec![error]);
         }
         pipeline::validate_csv_rows(table, transform_fund_balance_row)
@@ -92,7 +99,7 @@ impl Search for FundBalanceDomain {
     const COLUMNS: &'static str = "id, user_id, fund_name, account, dividends_course, shares, \
         average_purchase_price, total_purchase_amount, base_price, base_price_day_change, \
         base_price_month_change, market_value, profit_loss, profit_loss_rate, total_return, \
-        price_as_of, price_source, nav_is_latest, expected_nav_date, created_at";
+        price_as_of, confirmed_price_as_of, price_source, nav_is_latest, expected_nav_date, created_at";
     const ORDER_BY: &'static str = " ORDER BY fund_name ASC, account ASC, id ASC";
     const DATE_COLUMN: Option<&'static str> = None;
     const FILTER_FIELDS: &'static [FilterField] = &[FilterField::FundName, FilterField::Account];
@@ -139,7 +146,8 @@ pub async fn bulk_create(
         crate::db::query(
             format!(
                 "INSERT INTO fund_balances ({columns_sql}, price_as_of) \
-                SELECT *, public.fund_expected_nav_date(now()) FROM UNNEST({unnest_sql})"
+                SELECT *, COALESCE(csv_price_as_of, public.fund_expected_nav_date(now()))
+                FROM UNNEST({unnest_sql}) AS items({columns_sql})"
             ),
             binds,
         ),
@@ -255,6 +263,8 @@ fn transform_fund_balance_row(
         profit_loss: util::parse_required_strict_number(row, "評価損益[円]", row_num)?,
         profit_loss_rate: util::parse_optional_dash_number(row, "評価損益[％]", row_num)?,
         total_return: util::parse_optional_dash_number(row, "トータルリターン[円]", row_num)?,
+        csv_price_as_of: util::optional_date(row, PRICE_DATES, row_num)?,
+        balance_as_of: util::optional_date(row, util::BALANCE_DATES, row_num)?,
     })
 }
 
@@ -303,6 +313,8 @@ mod tests {
                 "profit_loss",
                 "profit_loss_rate",
                 "total_return",
+                "csv_price_as_of",
+                "balance_as_of",
             ],
         );
     }

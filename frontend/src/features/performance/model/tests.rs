@@ -1,5 +1,17 @@
 use super::*;
 
+#[test]
+fn undated_prices_prevent_a_dated_total() {
+    let mut data = data();
+    data.securities[1].holdings[1].price_as_of = None;
+    let list = positions(&data);
+    let selected = HashSet::from([0, 1]);
+    let result = sale(&data, "2026-06-10", false, &list, &selected);
+    assert_eq!(result.value, Decimal::from(50000));
+    assert_eq!(result.price_as_of, None);
+    assert_eq!(Row::from(&data.securities[1]).price_date(), None);
+}
+
 fn data() -> SecurityPerformanceResponse {
     serde_json::from_str(r#"{
         "securities": [

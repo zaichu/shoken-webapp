@@ -23,11 +23,11 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
 | [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 15 | 1株配当のキャッシュ(共有) | BASE TABLE |
 | [public.market_data_provider_rate_control](public.market_data_provider_rate_control.md) | 2 | 外部APIの呼び出し間隔(全インスタンス共有) | BASE TABLE |
-| [public.asset_balances](public.asset_balances.md) | 11 | 国内株式の保有残高(現在値) | BASE TABLE |
-| [public.fund_balances](public.fund_balances.md) | 18 | 投資信託の保有残高(現在値) | BASE TABLE |
+| [public.asset_balances](public.asset_balances.md) | 12 | 国内株式の保有残高(現在値) | BASE TABLE |
+| [public.fund_balances](public.fund_balances.md) | 20 | 投資信託の保有残高(現在値) | BASE TABLE |
 | [public.operation_logs](public.operation_logs.md) | 6 | 重要な操作の記録。金額・銘柄・IP の生の値は保存しない | BASE TABLE |
-| [public.asset_balances_view](public.asset_balances_view.md) | 13 | 保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先 | VIEW |
-| [public.fund_balances_view](public.fund_balances_view.md) | 20 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
+| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先 | VIEW |
+| [public.fund_balances_view](public.fund_balances_view.md) | 22 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
 
 ## Relations
 
@@ -218,6 +218,7 @@ erDiagram
   numeric csv_daily_change
   timestamp_with_time_zone created_at
   varchar_100_ account
+  date balance_as_of
 }
 "public.fund_balances" {
   uuid id
@@ -238,6 +239,8 @@ erDiagram
   date price_as_of
   timestamp_with_time_zone created_at
   text normalized_fund_name
+  date balance_as_of
+  date csv_price_as_of
 }
 "public.operation_logs" {
   bigint id
@@ -261,6 +264,7 @@ erDiagram
   timestamp_with_time_zone created_at
   numeric prev_close
   varchar_100_ account
+  date balance_as_of
 }
 "public.fund_balances_view" {
   uuid id
@@ -283,6 +287,8 @@ erDiagram
   text price_source
   boolean nav_is_latest
   date expected_nav_date
+  date balance_as_of
+  date confirmed_price_as_of
 }
 ```
 

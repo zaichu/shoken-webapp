@@ -174,6 +174,7 @@ erDiagram
   numeric csv_daily_change
   timestamp_with_time_zone created_at
   varchar_100_ account
+  date balance_as_of
 }
 "public.fund_balances" {
   uuid id
@@ -194,6 +195,8 @@ erDiagram
   date price_as_of
   timestamp_with_time_zone created_at
   text normalized_fund_name
+  date balance_as_of
+  date csv_price_as_of
 }
 "public.operation_logs" {
   bigint id

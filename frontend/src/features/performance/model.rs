@@ -75,6 +75,7 @@ pub struct Row {
     pub name: String,
     pub href: Option<String>,
     pub held: bool,
+    pub sold: bool,
     pub key: SecurityKey,
     pub pnl: Pnl,
     pub price_as_of: Option<String>,
@@ -108,8 +109,10 @@ impl Row {
 
 fn oldest_price<'a>(holdings: impl Iterator<Item = &'a Holding>) -> Option<String> {
     holdings
-        .filter_map(|h| h.price_as_of.as_ref())
+        .filter(|h| h.market_value.is_some())
+        .map(|h| h.price_as_of.as_ref())
         .min()
+        .flatten()
         .cloned()
 }
 
@@ -127,6 +130,7 @@ impl From<&SecurityPerformance> for Row {
             name: shared::normalize::normalize_display_name(&s.security_name),
             href,
             held,
+            sold: !held && s.gross_sales.is_some(),
             key: SecurityKey::from(s),
             pnl: s.pnl(),
             price_as_of: oldest_price(s.holdings.iter()),
@@ -168,7 +172,7 @@ pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrd
     .into_iter()
     .filter(|r| match status {
         "held" => r.held,
-        "sold" => !r.held && r.pnl.purchase.is_some(),
+        "sold" => r.sold,
         _ => true,
     })
     .cloned()

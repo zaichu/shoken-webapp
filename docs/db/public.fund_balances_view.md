@@ -27,13 +27,16 @@ CREATE VIEW fund_balances_view AS (
             fb.total_return,
             fb.price_as_of,
             fb.created_at,
+            fb.normalized_fund_name,
+            fb.balance_as_of,
+            fb.csv_price_as_of,
             fp.nav AS shared_nav,
             fp.prev_day_change AS shared_day_change,
             fp.price_as_of AS shared_as_of,
             fund_expected_nav_date(now()) AS expected_nav_date,
                 CASE
                     WHEN (fp.price_as_of >= fund_expected_nav_date(now())) THEN true
-                    WHEN (fb.created_at >= ((fund_expected_nav_date(now()) + '23:00:00'::time without time zone) AT TIME ZONE 'Asia/Tokyo'::text)) THEN false
+                    WHEN (fb.csv_price_as_of >= fund_expected_nav_date(now())) THEN false
                     ELSE ((fp.price_as_of IS NOT NULL) AND (fp.price_as_of >= (fb.price_as_of - 3)))
                 END AS use_shared
            FROM ((fund_balances fb
@@ -85,9 +88,14 @@ CREATE VIEW fund_balances_view AS (
         END AS price_source,
         CASE
             WHEN use_shared THEN (shared_as_of >= expected_nav_date)
-            ELSE (created_at >= ((expected_nav_date + '23:00:00'::time without time zone) AT TIME ZONE 'Asia/Tokyo'::text))
+            ELSE COALESCE((csv_price_as_of >= expected_nav_date), false)
         END AS nav_is_latest,
-    expected_nav_date
+    expected_nav_date,
+    balance_as_of,
+        CASE
+            WHEN use_shared THEN shared_as_of
+            ELSE csv_price_as_of
+        END AS confirmed_price_as_of
    FROM decided d
 )
 ```
@@ -118,12 +126,14 @@ CREATE VIEW fund_balances_view AS (
 | price_source | text |  | true |  |  |  |
 | nav_is_latest | boolean |  | true |  |  |  |
 | expected_nav_date | date |  | true |  |  |  |
+| balance_as_of | date |  | true |  |  |  |
+| confirmed_price_as_of | date |  | true |  |  |  |
 
 ## Referenced Tables
 
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
-| [public.fund_balances](public.fund_balances.md) | 18 | 投資信託の保有残高(現在値) | BASE TABLE |
+| [public.fund_balances](public.fund_balances.md) | 20 | 投資信託の保有残高(現在値) | BASE TABLE |
 | [public.fund_codes](public.fund_codes.md) | 3 | ファンド名と投信協会コードの対応表(共有) | BASE TABLE |
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
 
@@ -154,6 +164,8 @@ erDiagram
   text price_source
   boolean nav_is_latest
   date expected_nav_date
+  date balance_as_of
+  date confirmed_price_as_of
 }
 ```
 

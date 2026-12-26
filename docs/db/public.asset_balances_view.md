@@ -21,6 +21,7 @@ CREATE VIEW asset_balances_view AS (
             ab.csv_daily_change,
             ab.created_at,
             ab.account,
+            ab.balance_as_of,
             sp.current_price,
             sp.price_as_of,
             sp.prev_close,
@@ -54,7 +55,8 @@ CREATE VIEW asset_balances_view AS (
     price_as_of,
     created_at,
     prev_close,
-    account
+    account,
+    balance_as_of
    FROM decided
 )
 ```
@@ -78,12 +80,13 @@ CREATE VIEW asset_balances_view AS (
 | created_at | timestamp with time zone |  | true |  |  |  |
 | prev_close | numeric |  | true |  |  |  |
 | account | varchar(100) |  | true |  |  |  |
+| balance_as_of | date |  | true |  |  |  |
 
 ## Referenced Tables
 
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
-| [public.asset_balances](public.asset_balances.md) | 11 | 国内株式の保有残高(現在値) | BASE TABLE |
+| [public.asset_balances](public.asset_balances.md) | 12 | 国内株式の保有残高(現在値) | BASE TABLE |
 | [public.security_prices](public.security_prices.md) | 8 | 銘柄ごとの共有株価 | BASE TABLE |
 
 ## Relations
@@ -106,6 +109,7 @@ erDiagram
   timestamp_with_time_zone created_at
   numeric prev_close
   varchar_100_ account
+  date balance_as_of
 }
 ```
 

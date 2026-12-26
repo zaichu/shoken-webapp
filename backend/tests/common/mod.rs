@@ -134,6 +134,7 @@ pub fn make_asset_item(code: &str) -> CreateAssetBalanceRequest {
         daily_change: dec!(10),
         market_value: dec!(110000),
         profit_loss_rate: dec!(10),
+        balance_as_of: None,
     }
 }
 
@@ -509,8 +510,8 @@ pub async fn insert_fund_row(
     db::query(
         "INSERT INTO fund_balances (user_id, fund_name, account, dividends_course, shares, \
          average_purchase_price, total_purchase_amount, base_price, base_price_day_change, \
-         market_value, profit_loss, profit_loss_rate, price_as_of, created_at) \
-         VALUES ($1, $2, '特定', '再投資型', $3, 10000, $4, $5, $6, $7, $8, 0, $9, $10)",
+         market_value, profit_loss, profit_loss_rate, price_as_of, created_at, csv_price_as_of) \
+         VALUES ($1, $2, '特定', '再投資型', $3, 10000, $4, $5, $6, $7, $8, 0, $9, $10, $9)",
         vec![
             Bind::from(user_id),
             Bind::from(name),

@@ -34,7 +34,7 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
     search::push_taxed_trades(&mut qb, user_id);
     qb.push(", sales AS (
         SELECT kind, COALESCE(security_code, fund_name_normalize(fund_name)) AS key,
-               COALESCE(security_name, fund_name) AS security_name, trade_date, tax_date, tax_group,
+               COALESCE(security_name, fund_name) AS security_name, account, trade_date, tax_date, tax_group,
                COALESCE(proceeds, cancellation_amount_yen) AS gross_sales, realized_profit_and_loss, taxes
         FROM taxed
     ), receipts AS (
@@ -49,16 +49,31 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
         .push_bind(user_id)
         .push("), rate AS (SELECT ")
         .push_bind(tax::TAX_RATE)
-        .push("::numeric AS value), balances AS (
+        .push("::numeric AS value), estimated_receipts AS (
+        SELECT *,
+               CASE WHEN NOT is_specific OR taxes NOT BETWEEN 0 AND full_tax THEN NULL
+                    WHEN kind = 'mutual_fund' AND net_amount_received <> dividends_before_tax - taxes THEN NULL
+                    WHEN taxes = 0 THEN 0
+                    WHEN kind = 'mutual_fund' AND taxes >= full_tax - 1 THEN dividends_before_tax
+                    WHEN kind = 'mutual_fund' THEN LEAST(dividends_before_tax, inferred_amount)
+                    WHEN kind = 'domestic_stock' AND taxes >= full_tax - 1 THEN inferred_amount
+               END AS taxable_amount
+        FROM (
+            SELECT receipts.*, FLOOR(dividends_before_tax * rate.value) AS full_tax,
+                   FLOOR(taxes / rate.value) AS inferred_amount
+            FROM receipts CROSS JOIN rate
+        ) amounts
+    ), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
-               total_purchase_amount, price_as_of,
+               total_purchase_amount, price_as_of, balance_as_of, created_at,
                CASE WHEN current_price > 0 THEN shares * current_price END AS market_value
         FROM asset_balances_view WHERE user_id = ")
         .push_bind(user_id)
         .push("
         UNION ALL
         SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
-               total_purchase_amount, price_as_of, CASE WHEN base_price > 0 THEN market_value END
+               total_purchase_amount, confirmed_price_as_of, balance_as_of, created_at,
+               CASE WHEN base_price > 0 THEN market_value END
         FROM fund_balances_view WHERE user_id = ")
         .push_bind(user_id)
         .push(AGGREGATES);
@@ -69,27 +84,39 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
 }
 
 const AGGREGATES: &str = "
+    ), latest_sales AS (
+        SELECT kind, key, regexp_replace(account, '口座$', '') AS account_key, MAX(trade_date) AS sold_on
+        FROM sales GROUP BY kind, key, account_key
     ), per_account AS (
         SELECT kind, key, MAX(security_name) AS security_name, account, SUM(shares) AS shares,
                SUM(total_purchase_amount) AS purchase_amount,
-               MIN(price_as_of) FILTER (WHERE market_value IS NOT NULL) AS price_as_of,
-               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value
-        FROM balances GROUP BY kind, key, account
+               CASE WHEN COUNT(price_as_of) = COUNT(*) THEN MIN(price_as_of) END AS price_as_of,
+               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value,
+               BOOL_OR(sold_on IS NOT NULL AND sold_on >
+                       COALESCE(balance_as_of, (created_at AT TIME ZONE 'Asia/Tokyo')::date)) AS is_stale
+        FROM (SELECT *, regexp_replace(account, '口座$', '') AS account_key FROM balances) b
+        LEFT JOIN latest_sales USING (kind, key, account_key)
+        GROUP BY kind, key, account
     ), positions AS (
         SELECT kind, key, MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
-                         'purchase_amount', purchase_amount, 'market_value', market_value,
+                         'purchase_amount', purchase_amount, 'is_stale', is_stale,
+                         'market_value', CASE WHEN NOT is_stale THEN market_value END,
                          'price_as_of', price_as_of) ORDER BY account) AS holdings
         FROM per_account GROUP BY kind, key
     ), history AS (
         SELECT kind, key, (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,
-               SUM(net_dividends) AS net_dividends, SUM(gross_sales) AS gross_sales,
+               SUM(net_dividends) AS net_dividends,
+               CASE WHEN COUNT(returned) = COUNT(*) THEN SUM(returned) END AS return_of_capital,
+               SUM(gross_sales) AS gross_sales,
                SUM(realized_profit_and_loss) AS realized_pnl, SUM(taxes) AS sale_taxes
         FROM (
             SELECT kind, key, security_name, trade_date AS recorded_on, 0 AS net_dividends,
-                   gross_sales, realized_profit_and_loss, taxes FROM sales
+                   gross_sales, realized_profit_and_loss, taxes, 0 AS returned FROM sales
             UNION ALL
-            SELECT kind, key, security_name, settlement_date, net_amount_received, NULL, 0, 0 FROM receipts
+            SELECT kind, key, security_name, settlement_date, net_amount_received, NULL, 0, 0,
+                   CASE WHEN kind = 'mutual_fund' THEN dividends_before_tax - taxable_amount ELSE 0 END
+            FROM estimated_receipts
             WHERE kind IS NOT NULL
         ) records
         GROUP BY kind, key, CASE WHEN kind = 'domestic_stock' AND key = '' THEN security_name END
@@ -97,6 +124,7 @@ const AGGREGATES: &str = "
         SELECT kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
                COALESCE(p.security_name, h.security_name) AS security_name,
                COALESCE(net_dividends, 0) AS net_dividends,
+               return_of_capital,
                gross_sales, COALESCE(realized_pnl, 0) AS realized_pnl,
                COALESCE(sale_taxes, 0) AS sale_taxes,
                COALESCE(holdings, '[]') AS holdings
@@ -107,13 +135,8 @@ const AGGREGATES: &str = "
         SELECT EXTRACT(YEAR FROM tax_date) AS tax_year, SUM(realized_profit_and_loss) AS pnl
         FROM sales WHERE tax_group = 'specific' GROUP BY tax_year
     ), yearly_dividends AS (
-        -- 税の内訳が残らないため、投信は普通分を税額から逆算し、国内株は税目別の端数差だけを許す。
-        SELECT EXTRACT(YEAR FROM settlement_date) AS tax_year,
-               SUM(FLOOR(taxes / rate.value)) AS amount
-        FROM receipts CROSS JOIN rate
-        WHERE is_specific AND taxes > 0 AND taxes <= FLOOR(dividends_before_tax * rate.value)
-          AND (kind = 'mutual_fund'
-               OR (kind = 'domestic_stock' AND taxes >= FLOOR(dividends_before_tax * rate.value) - 1))
+        SELECT EXTRACT(YEAR FROM settlement_date) AS tax_year, SUM(taxable_amount) AS amount
+        FROM estimated_receipts
         GROUP BY tax_year
     )
     SELECT COALESCE((SELECT json_agg(s ORDER BY kind, security_code, security_name) FROM securities s), '[]') AS securities,

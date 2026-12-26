@@ -3443,6 +3443,13 @@
             "type": "number",
             "format": "double"
           },
+          "balance_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "current_price": {
             "type": "number",
             "format": "double"
@@ -4063,6 +4070,13 @@
             "format": "double",
             "description": "基準価額(前月比)[円]"
           },
+          "confirmed_price_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -4101,7 +4115,7 @@
           "price_as_of": {
             "type": "string",
             "format": "date",
-            "description": "出どころ側の日付。Api は共有値の基準日、Csv は取込時点の基準価額の想定日"
+            "description": "旧版互換。CSV の日付が不明な場合は推定日を含む"
           },
           "price_source": {
             "$ref": "#/components/schemas/FundPriceSource",
@@ -4225,6 +4239,9 @@
         "properties": {
           "account": {
             "type": "string"
+          },
+          "is_stale": {
+            "type": "boolean"
           },
           "market_value": {
             "type": [
@@ -5012,6 +5029,13 @@
                   "format": "double",
                   "description": "基準価額(前月比)[円]"
                 },
+                "confirmed_price_as_of": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date"
+                },
                 "created_at": {
                   "type": "string",
                   "format": "date-time"
@@ -5050,7 +5074,7 @@
                 "price_as_of": {
                   "type": "string",
                   "format": "date",
-                  "description": "出どころ側の日付。Api は共有値の基準日、Csv は取込時点の基準価額の想定日"
+                  "description": "旧版互換。CSV の日付が不明な場合は推定日を含む"
                 },
                 "price_source": {
                   "$ref": "#/components/schemas/FundPriceSource",
@@ -5383,6 +5407,13 @@
           },
           "realized_pnl": {
             "type": "number",
+            "format": "double"
+          },
+          "return_of_capital": {
+            "type": [
+              "number",
+              "null"
+            ],
             "format": "double"
           },
           "sale_taxes": {

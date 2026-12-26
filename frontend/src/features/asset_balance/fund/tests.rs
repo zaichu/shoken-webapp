@@ -158,6 +158,14 @@ fn saved_fund(
 }
 
 #[test]
+fn legacy_csv_estimate_is_not_a_price_date() {
+    let mut row = saved_fund("架空投信", "csv", false, None, "2026-10-17", None);
+    assert_eq!(fund_view(&row).price_as_of, None);
+    row.confirmed_price_as_of = Some("2026-10-10".into());
+    assert_eq!(fund_view(&row).price_as_of.as_deref(), Some("2026-10-10"));
+}
+
+#[test]
 fn view_day_change_is_hidden_when_nav_is_pending() {
     let row = saved_fund(
         "A",
