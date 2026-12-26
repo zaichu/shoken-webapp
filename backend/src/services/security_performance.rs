@@ -49,12 +49,14 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
         .push_bind(user_id)
         .push("), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
+               CASE WHEN current_price > 0 THEN shares * current_price END AS market_value,
                CASE WHEN current_price > 0 THEN shares * current_price - total_purchase_amount END AS pnl
         FROM asset_balances_view WHERE user_id = ")
         .push_bind(user_id)
         .push("
         UNION ALL
         SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
+               CASE WHEN base_price > 0 THEN market_value END,
                CASE WHEN base_price > 0 THEN profit_loss END
         FROM fund_balances_view WHERE user_id = ")
         .push_bind(user_id)
@@ -68,12 +70,13 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
 const AGGREGATES: &str = "
     ), per_account AS (
         SELECT kind, key, MAX(security_name) AS security_name, account, SUM(shares) AS shares,
+               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value,
                CASE WHEN COUNT(pnl) = COUNT(*) THEN SUM(pnl) END AS unrealized_pnl
         FROM balances GROUP BY kind, key, account
     ), positions AS (
         SELECT kind, key, MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
-                         'unrealized_pnl', unrealized_pnl) ORDER BY account) AS holdings
+                         'market_value', market_value, 'unrealized_pnl', unrealized_pnl) ORDER BY account) AS holdings
         FROM per_account GROUP BY kind, key
     ), history AS (
         SELECT kind, key, (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,

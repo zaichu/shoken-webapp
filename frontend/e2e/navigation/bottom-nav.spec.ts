@@ -43,18 +43,19 @@ function bottomNav(page: Page) {
   return page.getByRole('navigation', { name: 'メインナビゲーション' });
 }
 
-test('下タブバーは4つのリンクを持ちアイコンは装飾として隠す', async ({ page }) => {
+test('下タブバーは主要ページにリンクしアイコンは装飾として隠す', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
   const nav = bottomNav(page);
   await expect(nav).toBeVisible();
   const links = nav.getByRole('link');
-  await expect(links).toHaveCount(4);
+  await expect(links).toHaveCount(5);
   await expect(links.nth(0)).toHaveAttribute('href', '/');
   await expect(links.nth(1)).toHaveAttribute('href', '/assetbalance');
   await expect(links.nth(2)).toHaveAttribute('href', '/receipts');
-  await expect(links.nth(3)).toHaveAttribute('href', '/search');
-  await expect(nav.locator('svg[aria-hidden="true"]')).toHaveCount(4);
+  await expect(links.nth(3)).toHaveAttribute('href', '/performance');
+  await expect(links.nth(4)).toHaveAttribute('href', '/search');
+  await expect(nav.locator('svg[aria-hidden="true"]')).toHaveCount(5);
 });
 
 test('下タブバーは現在地にaria-currentを付けタップで遷移できる', async ({ page }) => {

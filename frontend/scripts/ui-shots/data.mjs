@@ -94,6 +94,40 @@ const ACCOUNTS = [
 
 const DIVIDEND_PRODUCTS = ['国内株式', '特別利益分配金', '中間分配金'];
 
+export function securityPerformance() {
+  const securities = STOCK_NAMES.map((security_name, index) => ({
+    kind: 'domestic_stock',
+    security_code: String(9901 + index),
+    security_name,
+    net_dividends: index % 5 === 0 ? 0 : 1000 * (index + 1),
+    realized_pnl_after_tax: index % 3 === 0 ? 0 : 2000 * (index - 8),
+    holdings: index % 7 === 5 ? [] : [{
+      account: ACCOUNTS[index % ACCOUNTS.length],
+      shares: 100 * (index + 1),
+      market_value: index === 3 ? null : 100000 * (index + 1),
+      unrealized_pnl: index === 3 ? null : 3000 * (index - 8),
+    }],
+  }));
+  securities[0].holdings.push({
+    account: 'NISA成長投資枠', shares: 200, market_value: 200000, unrealized_pnl: -48000,
+  });
+  securities.push({
+    kind: 'mutual_fund',
+    security_code: null,
+    security_name: FUND_NAMES[0],
+    net_dividends: 130000,
+    realized_pnl_after_tax: 170000,
+    holdings: [{ account: '特定', shares: 1000000000, market_value: 1234500000, unrealized_pnl: -60000 }],
+  });
+  return {
+    securities,
+    first_trade_date: '2021-01-15',
+    first_dividend_date: '2020-12-01',
+    current_year_taxable_realized_pnl: 320000,
+    current_year_taxable_dividends: 80000,
+  };
+}
+
 // 小数点以下を持つ金額を作る。列の中の桁がそろうことを確かめるため
 function decimal(base, step, digits = 2) {
   return Number((base + step).toFixed(digits));

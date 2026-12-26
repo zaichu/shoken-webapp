@@ -20,6 +20,8 @@ pub struct Holding {
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub shares: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub market_value: Option<Decimal>,
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
     pub unrealized_pnl: Option<Decimal>,
 }
 
@@ -66,6 +68,13 @@ impl SecurityPerformance {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SettlementTax {
+    pub year: i32,
+    pub realized_pnl: Decimal,
+    pub dividends: Decimal,
+}
+
 impl SecurityPerformanceResponse {
     pub fn current_year_tax(&self) -> Decimal {
         tax::tax_amount(
@@ -73,26 +82,37 @@ impl SecurityPerformanceResponse {
         )
     }
 
+    pub fn settlement_tax(&self, sale_date: &str) -> Option<SettlementTax> {
+        let year = settlement_year(sale_date)?;
+        let same_year = year == format::date_parts(sale_date)?.0;
+        Some(SettlementTax {
+            year,
+            realized_pnl: if same_year {
+                self.current_year_taxable_realized_pnl
+            } else {
+                Decimal::ZERO
+            },
+            dividends: if same_year {
+                self.current_year_taxable_dividends
+            } else {
+                Decimal::ZERO
+            },
+        })
+    }
+
     pub fn current_year_tax_change<'a>(
         &self,
         sale_date: &str,
         selected: impl IntoIterator<Item = &'a Holding>,
     ) -> Option<Decimal> {
-        let (year, _, _) = format::date_parts(sale_date)?;
-        if self::settlement_year(sale_date)? != year {
-            return Some(Decimal::ZERO);
-        }
+        let base = self.settlement_tax(sale_date)?;
         let additional_pnl = selected
             .into_iter()
             .filter(|holding| holding.account.is_specific())
             .map(|holding| holding.unrealized_pnl)
             .sum::<Option<Decimal>>()?;
-        let after = tax::tax_amount(
-            self.current_year_taxable_realized_pnl
-                + additional_pnl
-                + self.current_year_taxable_dividends,
-        );
-        Some(after - self.current_year_tax())
+        let taxable = base.realized_pnl + base.dividends;
+        Some(tax::tax_amount(taxable + additional_pnl) - tax::tax_amount(taxable))
     }
 }
 
@@ -123,6 +143,7 @@ mod tests {
         Holding {
             account: account.parse().unwrap(),
             shares: dec!(100),
+            market_value: pnl.map(|value| dec!(100000) + value),
             unrealized_pnl: pnl,
         }
     }
@@ -180,6 +201,18 @@ mod tests {
         );
         assert_eq!(
             response.current_year_tax_change("2026-12-29", &selected),
+            Some(dec!(1625))
+        );
+        assert_eq!(
+            response.settlement_tax("2026-12-29"),
+            Some(SettlementTax {
+                year: 2027,
+                realized_pnl: dec!(0),
+                dividends: dec!(0)
+            })
+        );
+        assert_eq!(
+            response.current_year_tax_change("2026-12-29", &selected[1..]),
             Some(dec!(0))
         );
     }

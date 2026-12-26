@@ -299,7 +299,7 @@ pub fn calendar_days_between(from: (i32, u32, u32), to: (i32, u32, u32)) -> i64 
     clippy::unnecessary_wraps,
     reason = "shares the signature of the native version, which has no clock"
 )]
-fn today_jst() -> Option<(i32, u32, u32)> {
+pub(crate) fn today_jst() -> Option<(i32, u32, u32)> {
     Some(today_jst_from_timestamp(js_sys::Date::now() / 1000.0))
 }
 
@@ -325,7 +325,7 @@ fn today_jst_from_timestamp(timestamp: f64) -> (i32, u32, u32) {
 
 /// 今日(JST)の年月日。ネイティブでは None
 #[cfg(not(target_arch = "wasm32"))]
-const fn today_jst() -> Option<(i32, u32, u32)> {
+pub(crate) const fn today_jst() -> Option<(i32, u32, u32)> {
     None
 }
 

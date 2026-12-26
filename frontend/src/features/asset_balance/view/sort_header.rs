@@ -3,7 +3,6 @@ use crate::ui::search_controls::SortColumnButton;
 use leptos::prelude::*;
 
 /// ソート可能な列見出し。同じキーを再押下で昇降を切り替え、別キーは降順で始める
-/// 並べ替えは数値列にだけ使うので、見出しは数値列の種別クラス(.col-num)にする
 pub(crate) fn sort_header<K: Copy + PartialEq + Send + Sync + 'static>(
     label: &'static str,
     key: K,
@@ -24,6 +23,18 @@ pub(crate) fn sort_header_titled<K: Copy + PartialEq + Send + Sync + 'static>(
     sort_key: RwSignal<K>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
+    column_header(label, sub, title, key, sort_key, sort_order, "col-num")
+}
+
+pub(crate) fn column_header<K: Copy + PartialEq + Send + Sync + 'static>(
+    label: &'static str,
+    sub: Option<&'static str>,
+    title: Option<&'static str>,
+    key: K,
+    sort_key: RwSignal<K>,
+    sort_order: RwSignal<SortOrder>,
+    class: &'static str,
+) -> impl IntoView {
     let active = move || sort_key.get() == key;
     let on_click = move || {
         if sort_key.get_untracked() == key {
@@ -41,7 +52,7 @@ pub(crate) fn sort_header_titled<K: Copy + PartialEq + Send + Sync + 'static>(
     view! {
         <th
             scope="col"
-            class="col-num"
+            class=class
             title=title
             aria-sort=move || {
                 active().then(|| {

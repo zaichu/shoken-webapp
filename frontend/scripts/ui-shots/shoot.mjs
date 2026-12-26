@@ -104,6 +104,7 @@ try {
         });
         const hits = await prepareContext(context, { anonymous: Boolean(screen.anonymous), admin: Boolean(screen.admin) });
         const page = await context.newPage();
+        if (screen.fixedTime) await page.clock.setFixedTime(new Date(screen.fixedTime));
         const name = `${screen.key}-${viewport.width}x${viewport.height}-${theme}`;
         try {
           await page.goto(`${baseUrl}${screen.path}`, { waitUntil: 'load' });

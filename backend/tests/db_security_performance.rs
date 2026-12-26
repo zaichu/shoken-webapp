@@ -183,10 +183,13 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
             .unwrap()
     };
     assert_eq!(by_account("特定").unrealized_pnl, Some(dec!(10000)));
+    assert_eq!(by_account("特定").market_value, Some(dec!(110000)));
+    assert_eq!(by_account("NISA").market_value, None);
     assert_eq!(by_account("NISA").unrealized_pnl, None);
     assert_eq!(mixed.sale_pnl_after_tax(), None);
     let split = &data.securities[1];
     assert_eq!(split.holdings[0].shares, dec!(200));
+    assert_eq!(split.holdings[0].market_value, Some(dec!(130050)));
     assert_eq!(split.holdings[0].unrealized_pnl, Some(dec!(30050)));
     assert_eq!(split.realized_pnl_after_tax, dec!(0));
     assert_eq!(split.net_dividends, dec!(0));
@@ -225,6 +228,7 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     assert_eq!(fund.holdings.len(), 1);
     assert_eq!(fund.net_dividends, dec!(797));
     assert_eq!(fund.holdings[0].shares, dec!(20000));
+    assert_eq!(fund.holdings[0].market_value, Some(dec!(24000)));
     assert_eq!(fund.holdings[0].unrealized_pnl, Some(dec!(4000)));
     assert_eq!(fund.total_pnl_after_tax(), Some(dec!(3985)));
 
@@ -237,5 +241,44 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
     assert_eq!(data.securities[0].holdings[0].unrealized_pnl, None);
+    assert_eq!(data.securities[0].holdings[0].market_value, None);
     assert_eq!(data.securities[0].sale_pnl_after_tax(), None);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn fund_market_value_and_pnl_follow_the_same_updated_price() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let name = "架空成長投信";
+    common::insert_fund_row(
+        &pool,
+        user,
+        name,
+        dec!(15000),
+        dec!(15000),
+        dec!(10000),
+        None,
+        dec!(15000),
+        dec!(0),
+        today,
+        OffsetDateTime::now_utc(),
+    )
+    .await;
+    db::query(
+        "INSERT INTO fund_codes SELECT fund_name_normalize($1), '90000001', $1",
+        vec![Bind::from(name)],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    common::put_fund_price(&pool, "90000001", "11001", "1", today).await;
+
+    let data = security_performance::list(&pool, user).await.unwrap();
+    let holding = &data.securities[0].holdings[0];
+    assert_eq!(holding.market_value, Some(dec!(16501)));
+    assert_eq!(holding.unrealized_pnl, Some(dec!(1501)));
 }

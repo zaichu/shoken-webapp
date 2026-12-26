@@ -13,6 +13,7 @@ pub const NAV_ITEMS: &[(&str, &str)] = &[
     ("/", labels::HOME_TITLE),
     ("/assetbalance", labels::ASSET_BALANCE_TITLE),
     ("/receipts", labels::RECEIPTS_TITLE),
+    ("/performance", labels::PERFORMANCE_TITLE),
     ("/search", labels::STOCK_SEARCH_TITLE),
 ];
 
@@ -69,6 +70,7 @@ pub fn NavLink(
 /// 下部ナビの線画アイコン。24px・stroke 2・currentColor で描く
 fn nav_icon_inner(to: &str) -> &'static str {
     match to {
+        "/performance" => r#"<path d="M3 18l6-7 4 4 8-10M14 5h7v7"/>"#,
         "/" => {
             "<path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/><polyline points=\"9 22 9 12 15 12 15 22\"/>"
         }
@@ -101,7 +103,6 @@ fn nav_icon(to: &str) -> impl IntoView {
     }
 }
 
-/// 線画アイコン付きの下部ナビ。主要4ページへ1タップで移動できる
 #[component]
 pub fn BottomNav(#[prop(optional, into)] class: Option<String>) -> impl IntoView {
     let path = current_path();
