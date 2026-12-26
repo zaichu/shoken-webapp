@@ -1,9 +1,3 @@
-//! 受取の累計の折れ線グラフ。ホームの配当カードで使う。
-//! 今年の累計(実線・アクセントの青)と前年の累計(点線・灰)を重ねる。
-//! 前年は12月まで、今年は今月まで。縦軸の目盛り・吹き出し・
-//! 読み上げ用の表までを部品が持つ。目盛りの段数は axis_ticks が決め、
-//! 線の高さは目盛りの上限にそろえる。
-
 mod geometry;
 
 use crate::ui::amount::Amount;
@@ -42,13 +36,12 @@ impl Yen {
     }
 }
 
-/// 1か月分の値。未来の月はまだ受取がないため monthly と cumulative が None。
-/// 前年を取得できなかったときは previous_cumulative が None
 #[derive(Clone, Debug, PartialEq)]
 struct ChartMonth {
     month: u32,
     monthly: Option<Yen>,
     cumulative: Option<Yen>,
+    previous_monthly: Option<Yen>,
     previous_cumulative: Option<Yen>,
 }
 
@@ -58,9 +51,10 @@ impl ChartMonth {
             self.month,
             &self.monthly.as_ref()?.text,
             &self.cumulative.as_ref()?.text,
-            self.previous_cumulative
+            self.previous_monthly
                 .as_ref()
-                .map(|yen| yen.text.as_str()),
+                .zip(self.previous_cumulative.as_ref())
+                .map(|(monthly, cumulative)| (monthly.text.as_str(), cumulative.text.as_str())),
         ))
     }
 }
@@ -76,6 +70,7 @@ fn chart_months(current: &[f64], previous: Option<&[f64]>, current_month: u32) -
                 month,
                 monthly: received.then(|| yen_at(current, month)).flatten(),
                 cumulative: received.then(|| yen_at(&cumulative, month)).flatten(),
+                previous_monthly: previous.and_then(|values| yen_at(values, month)),
                 previous_cumulative: yen_at(&previous_cumulative, month),
             }
         })
@@ -156,14 +151,6 @@ fn hover_capable() -> bool {
         .is_some_and(|query| query.matches())
 }
 
-// Tailwind の max-sm と同じ境目(640px 未満)で吹き出しの寄せを切り替える
-fn narrow_screen() -> bool {
-    web_sys::window()
-        .and_then(|window| window.inner_width().ok())
-        .and_then(|width| width.as_f64())
-        .is_some_and(|width| width < 640.0)
-}
-
 fn dismiss(selected: RwSignal<Option<u32>>) {
     if selected.get_untracked().is_some() {
         selected.set(None);
@@ -176,8 +163,9 @@ fn dismiss_on_outside_press_or_scroll(
     selected: RwSignal<Option<u32>>,
     chart_ref: NodeRef<leptos::html::Div>,
 ) {
+    let open = Memo::new(move |_| selected.get().is_some());
     Effect::new(move |_| {
-        if selected.get().is_none() {
+        if !open.get() {
             return;
         }
         let Some(document) = web_sys::window().and_then(|window| window.document()) else {
@@ -250,7 +238,7 @@ pub fn CumulativeChart(
     let selected = RwSignal::new(None::<u32>);
     let chart_ref = NodeRef::<leptos::html::Div>::new();
     dismiss_on_outside_press_or_scroll(selected, chart_ref);
-    let narrow = narrow_screen();
+    let has_previous = previous.is_some();
     let this_month = months.get(current_month as usize - 1).cloned();
     let columns = months
         .iter()
@@ -261,17 +249,18 @@ pub fn CumulativeChart(
                     is_current=month.month == current_month
                     month
                     top
-                    narrow
                     selected
-                    current_year
-                    previous_year
                 />
             }
         })
         .collect_view();
+    let tip_months = months.clone();
     view! {
         <div class="home-cum-layout" node_ref=chart_ref>
-            <div class="home-cum-summary-axis" aria-hidden="true"></div>
+            <div class="home-cum-key" aria-hidden="true">
+                <span class="home-cum-key-bars">{labels::DIVIDEND_MONTHLY}</span>
+                <span class="home-cum-key-line">{labels::DIVIDEND_CUMULATIVE}</span>
+            </div>
             <div class="home-cum-summary-main">
                 {this_month.map(|month| view! { <ChartSummary month /> })}
             </div>
@@ -285,8 +274,9 @@ pub fn CumulativeChart(
                         aria_label=aria_label.clone()
                     >
                         <ChartGrid ticks top />
-                        <ChartLines current_values previous_values top />
                         <div class="home-cum-cols" aria-hidden="true">{columns}</div>
+                        <ChartLines current_values previous_values top />
+                        <ChartTip months=tip_months selected top has_previous />
                     </ChartSlider>
                     <ChartMonthLabels current_month />
                 </div>
@@ -295,7 +285,7 @@ pub fn CumulativeChart(
         <ChartTable
             caption=aria_label
             months
-            has_previous=previous.is_some()
+            has_previous
             current_year
             previous_year
         />
@@ -425,7 +415,9 @@ fn ChartSlider(
                     }
                     scrubbing.set_value(true);
                 }
-                if let Some(month) = month_at(&event) {
+                if let Some(month) = month_at(&event)
+                    && selected.get_untracked() != Some(month)
+                {
                     selected.set(Some(month));
                 }
             }
@@ -463,17 +455,6 @@ fn ChartLines(current_values: Vec<f64>, previous_values: Vec<f64>, top: f64) -> 
             preserveAspectRatio="none"
             aria-hidden="true"
         >
-            <defs>
-                <linearGradient id="home-cum-area-gradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--color-chart-1)" stop-opacity="0.18" />
-                    <stop offset="100%" stop-color="var(--color-chart-1)" stop-opacity="0" />
-                </linearGradient>
-            </defs>
-            <polygon
-                class="home-cum-area-current"
-                fill="url(#home-cum-area-gradient)"
-                points=geometry::area_points(&current_values, top)
-            />
             {(!previous_values.is_empty())
                 .then(|| view! {
                     <polyline
@@ -489,90 +470,120 @@ fn ChartLines(current_values: Vec<f64>, previous_values: Vec<f64>, top: f64) -> 
     }
 }
 
-/// 1か月分の丸と吹き出し。未来の月も同じ幅の枠と前年の丸は置き、
-/// 線の12か月座標と点と月ラベルをずらさない
 #[component]
 fn ChartColumn(
     month: ChartMonth,
     is_current: bool,
     top: f64,
-    narrow: bool,
     selected: RwSignal<Option<u32>>,
-    current_year: u32,
-    previous_year: u32,
 ) -> impl IntoView {
-    let previous_dot = month.previous_cumulative.as_ref().map(|yen| {
-        let dot_top = geometry::y_percent(yen.value, top);
-        view! {
-            <span
-                class="home-cum-dot home-cum-dot-previous"
-                style:top=format!("{dot_top}%")
-            />
-        }
-    });
-    let number = month.month;
-    let Some(dot_top) = month
-        .cumulative
-        .as_ref()
-        .map(|yen| geometry::y_percent(yen.value, top))
-    else {
-        return view! { <div class="home-cum-col">{previous_dot}</div> }.into_any();
+    let bar = |amount: Option<Yen>, class| {
+        amount
+            .and_then(|yen| geometry::bar_height_percent(yen.value, top))
+            .map(|height| {
+                view! { <span class=class style:height=format!("{height}%") /> }
+            })
     };
+    let dot = |amount: Option<Yen>, class| {
+        amount.map(|yen| {
+            let position = geometry::y_percent(yen.value, top);
+            view! { <span class=class style:top=format!("{position}%") /> }
+        })
+    };
+    let number = month.month;
+    let paired = month.previous_monthly.is_some();
     view! {
         <div
             class="home-cum-col"
             data-selected=move || (selected.get() == Some(number)).to_string()
             data-current=is_current.to_string()
-            data-side=geometry::tip_side(number, narrow)
+            data-paired=paired.to_string()
         >
-            {previous_dot}
-            <span
-                class="home-cum-dot home-cum-dot-current"
-                style:top=format!("{dot_top}%")
-            />
-            <ChartTip
-                month
-                center=geometry::tip_center_percent(dot_top, geometry::plot_height_px(narrow))
-                current_year
-                previous_year
-            />
+            {bar(month.previous_monthly, "home-cum-bar home-cum-bar-previous")}
+            {bar(month.monthly, "home-cum-bar home-cum-bar-current")}
+            {dot(month.previous_cumulative, "home-cum-dot home-cum-dot-previous")}
+            {dot(month.cumulative, "home-cum-dot home-cum-dot-current")}
         </div>
     }
-    .into_any()
 }
 
-/// 選んだ月の値の吹き出し。横は点の隣、縦は点の高さを中心に描画域へ収める
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TipState {
+    month: u32,
+    visible: bool,
+    moving: bool,
+}
+
 #[component]
 fn ChartTip(
-    month: ChartMonth,
-    center: f64,
-    current_year: u32,
-    previous_year: u32,
+    months: Vec<ChartMonth>,
+    selected: RwSignal<Option<u32>>,
+    top: f64,
+    has_previous: bool,
 ) -> impl IntoView {
+    // 閉じる間は最後の位置と金額を保ち、開き直したときだけ移動を省く。
+    let state = Memo::new(move |last: Option<&TipState>| {
+        let selection = selected.get();
+        TipState {
+            month: selection.or_else(|| last.map(|tip| tip.month)).unwrap_or(1),
+            visible: selection.is_some(),
+            moving: last.is_some_and(|tip| tip.visible),
+        }
+    });
+    let month = Memo::new(move |_| months[state.get().month as usize - 1].clone());
+    let amount = move |pick: fn(&ChartMonth) -> Option<&Yen>| {
+        Signal::derive(move || {
+            month.with(|row| {
+                pick(row).map_or_else(|| labels::MISSING.to_string(), |yen| yen.text.clone())
+            })
+        })
+    };
+    let x = move || geometry::x_percent(state.get().month);
+    let position = move || {
+        let y = month.with(|row| {
+            row.cumulative
+                .as_ref()
+                .map_or(0.0, |yen| geometry::y_percent(yen.value, top))
+        });
+        format!(
+            "translate(calc({}cqw + var(--tip-offset)), clamp(0px, {y}cqh - 50%, 100cqh - 100%))",
+            x()
+        )
+    };
     view! {
-        <div class="home-cum-tip" aria-hidden="true" style:top=format!("{center:.2}%")>
-            <dl class="space-y-0.5">
-                {month.monthly.map(|yen| view! {
-                    <div class="flex items-center gap-1.5">
-                        <dt class="text-text-muted">
-                            {labels::cumulative_month_receipt_label(month.month)}
-                        </dt>
-                        <dd><Amount text=yen.text /></dd>
-                    </div>
+        <div class="home-cum-overlay" aria-hidden="true"
+            data-visible=move || state.get().visible.to_string()
+            data-moving=move || state.get().moving.to_string()
+        >
+            <div class="home-cum-guide" style:transform=move || format!("translateX({}cqw)", x()) />
+            <div class="home-cum-tip" style:transform=position
+                data-left=move || (state.get().month > 6).to_string()
+                data-paired=has_previous.to_string()
+            >
+                <strong>{move || labels::receipt_month_label(state.get().month)}</strong>
+                <span class="home-cum-tip-year">{labels::CUMULATIVE_THIS_YEAR}</span>
+                {has_previous.then(|| view! {
+                    <span class="home-cum-tip-year">{labels::CUMULATIVE_PREVIOUS_YEAR}</span>
                 })}
-                {month.cumulative.map(|yen| view! {
-                    <div class="flex items-center gap-1.5">
-                        <dt class="home-cum-key home-cum-key-solid"></dt>
-                        <dd>{labels::cumulative_year_label(current_year)}<Amount text=yen.text /></dd>
-                    </div>
+                <span class="home-cum-tip-label">{labels::DIVIDEND_MONTHLY}</span>
+                <span class="home-cum-tip-value">
+                    <Amount text=amount(|row| row.monthly.as_ref()) />
+                </span>
+                {has_previous.then(|| view! {
+                    <span class="home-cum-tip-value home-cum-tip-previous">
+                        <Amount text=amount(|row| row.previous_monthly.as_ref()) />
+                    </span>
                 })}
-                {month.previous_cumulative.map(|yen| view! {
-                    <div class="flex items-center gap-1.5">
-                        <dt class="home-cum-key home-cum-key-dash"></dt>
-                        <dd>{labels::cumulative_year_label(previous_year)}<Amount text=yen.text /></dd>
-                    </div>
+                <span class="home-cum-tip-label">{labels::DIVIDEND_CUMULATIVE}</span>
+                <span class="home-cum-tip-value">
+                    <Amount text=amount(|row| row.cumulative.as_ref()) />
+                </span>
+                {has_previous.then(|| view! {
+                    <span class="home-cum-tip-value home-cum-tip-previous">
+                        <Amount text=amount(|row| row.previous_cumulative.as_ref()) />
+                    </span>
                 })}
-            </dl>
+            </div>
         </div>
     }
 }
@@ -617,7 +628,10 @@ fn ChartTable(
             <thead>
                 <tr>
                     <th scope="col">{labels::MONTH}</th>
-                    <th scope="col">{labels::CUMULATIVE_MONTHLY_RECEIPT}</th>
+                    <th scope="col">{labels::monthly_year_label(current_year)}</th>
+                    {has_previous.then(|| view! {
+                        <th scope="col">{labels::monthly_year_label(previous_year)}</th>
+                    })}
                     <th scope="col">{labels::cumulative_year_label(current_year)}</th>
                     {has_previous.then(|| view! {
                         <th scope="col">{labels::cumulative_year_label(previous_year)}</th>
@@ -632,6 +646,7 @@ fn ChartTable(
                             <tr>
                                 <th scope="row">{labels::receipt_month_label(month.month)}</th>
                                 <td>{text_or_missing(month.monthly)}</td>
+                                {has_previous.then(|| view! { <td>{text_or_missing(month.previous_monthly)}</td> })}
                                 <td>{text_or_missing(month.cumulative)}</td>
                                 {month
                                     .previous_cumulative

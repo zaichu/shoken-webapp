@@ -96,6 +96,9 @@ fn chart_months_hide_future_receipts_but_keep_previous_year() {
     ];
     let months = chart_months(&current, Some(&previous), 6);
     assert_eq!(months.len(), 12);
+    assert_eq!(texts(months[0].previous_monthly.as_ref()), Some("¥1,000"));
+    assert_eq!(texts(months[11].previous_monthly.as_ref()), Some("¥4,000"));
+    assert_eq!(texts(months[5].previous_monthly.as_ref()), Some("¥0"));
     assert_eq!(texts(months[4].monthly.as_ref()), Some("¥0"));
     assert_eq!(texts(months[4].cumulative.as_ref()), Some("¥5,000"));
     assert_eq!(texts(months[5].monthly.as_ref()), Some("¥2,000"));
@@ -126,7 +129,7 @@ fn chart_months_cover_january_december_and_missing_previous() {
     assert!(
         december
             .iter()
-            .all(|month| month.previous_cumulative.is_none())
+            .all(|month| month.previous_cumulative.is_none() && month.previous_monthly.is_none())
     );
 }
 

@@ -37,13 +37,8 @@ pub fn max_value(current: &[f64], previous: &[f64]) -> f64 {
         .fold(0.0f64, |a, b| a.max(*b))
 }
 
-pub fn area_points(cumulative: &[f64], top: f64) -> String {
-    if cumulative.is_empty() {
-        return String::new();
-    }
-    let points = line_points(cumulative, top);
-    let end_x = x_percent(u32::try_from(cumulative.len()).unwrap_or(u32::MAX));
-    format!("{points} {end_x:.2},100.00 0.00,100.00")
+pub fn bar_height_percent(value: f64, top: f64) -> Option<f64> {
+    (value.is_finite() && value > 0.0 && top > 0.0).then(|| 100.0 - y_percent(value, top))
 }
 
 /// タップ位置から最も近い月を返す。x は描画域の左端からの距離、width は描画域の幅。
@@ -61,45 +56,6 @@ pub fn month_for_position(x: f64, width: f64, current_month: u32) -> u32 {
     (1..=max)
         .find(|month| scaled < f64::from(*month))
         .unwrap_or(max)
-}
-
-/// 吹き出しを出す横方向。1〜6月は点の右、7〜12月は点の左に出す。
-/// ただし狭い画面の6月は右に出すとカードをはみ出すため(360pxでCIが検出)、左に出す。
-/// 左側は縦軸の分だけ余白があるためカードに収まる
-pub const fn tip_side(month: u32, narrow: bool) -> &'static str {
-    if month >= 7 || (narrow && month == 6) {
-        "left"
-    } else {
-        "right"
-    }
-}
-
-/// 吹き出しの高さの概算(px)。縦の中心を描画域の中に寄せるときに使う。3行のため余裕を見て100px
-const TIP_HEIGHT_PX: f64 = 100.0;
-/// 描画域の高さ(px)。`h-55`(style/components/home.css)。狭い画面は `max-sm:h-28` で112px
-const PLOT_HEIGHT_PX: f64 = 220.0;
-const PLOT_HEIGHT_NARROW_PX: f64 = 112.0;
-
-pub const fn plot_height_px(narrow: bool) -> f64 {
-    if narrow {
-        PLOT_HEIGHT_NARROW_PX
-    } else {
-        PLOT_HEIGHT_PX
-    }
-}
-
-/// 吹き出しの縦の中心(描画域の上端からの%)。点の高さを中心にし、
-/// 描画域の中に収まるよう上下だけ寄せる
-pub fn tip_center_percent(anchor_top_percent: f64, plot_height_px: f64) -> f64 {
-    if !anchor_top_percent.is_finite() || !plot_height_px.is_finite() || plot_height_px <= 0.0 {
-        return 50.0;
-    }
-    let half = TIP_HEIGHT_PX / 2.0;
-    let min = half / plot_height_px * 100.0;
-    if min >= 100.0 - min {
-        return 50.0;
-    }
-    anchor_top_percent.clamp(min, 100.0 - min)
 }
 
 // 月の x 座標。押せる帯・目盛りの文字は12等分の帯の中心にいるため、
