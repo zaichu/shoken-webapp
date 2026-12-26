@@ -184,16 +184,15 @@ fn ReceiptsSummary(
     is_empty: Memo<bool>,
     dividend_band: Memo<Option<dividend_info::FilteredBand>>,
 ) -> impl IntoView {
-    let max_digits = Memo::new(move |_| {
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => crate::ui::summary::amount_digits(
-                summary::header_summary(tab, &data.rows, data.summary.as_ref(), false)
-                    .into_iter()
-                    .map(|(_, amount, _)| amount),
-            ),
-            _ => 0,
-        })
-    });
+    let max_digits =
+        Memo::new(move |_| {
+            tab_state.with(|state| match state {
+                TabState::Ready(data) => crate::ui::summary::amount_digits(
+                    summary::header_summary(tab, &data.rows, data.summary.as_ref(), false),
+                ),
+                _ => 0,
+            })
+        });
     let header = Memo::new(move |_| {
         if dividend_band.with(Option::is_some) {
             return None;
@@ -237,10 +236,10 @@ fn ReceiptsSummary(
                                     <DividendSummarySection max_digits=digits band=band period=period_text />
                                 }.into_any()
                             } else {
-                                let items = header.get();
+                                let values = header.get();
                                 let empty = filtered_rows.with(Vec::is_empty);
-                                items.map(|items| {
-                                    view! { <SummaryStrip max_digits=digits mobile_empty=empty tab=tab items=items period=period_text /> }
+                                values.map(|values| {
+                                    view! { <SummaryStrip max_digits=digits mobile_empty=empty tab=tab values=values period=period_text /> }
                                 }).into_any()
                             }
                         }}

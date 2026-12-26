@@ -83,13 +83,13 @@ pub(super) fn amount_display(label: &str, raw: &str, amount: Decimal) -> AmountD
     (text, tone, AmountKind::Delta)
 }
 
-pub(crate) fn signed_yen_text(value: Decimal, mark_positive: bool) -> String {
+pub(crate) fn signed_yen_text(value: Decimal) -> String {
     let signed = settings::format_amount(value);
     let body = signed.strip_prefix('-').unwrap_or(&signed).to_string();
     match summary::band_tone(value) {
         SummaryTone::Loss => format!("-{body}"),
-        SummaryTone::Gain if mark_positive => format!("+{body}"),
-        SummaryTone::Gain | SummaryTone::Neutral => body,
+        SummaryTone::Gain => format!("+{body}"),
+        SummaryTone::Neutral => body,
     }
 }
 

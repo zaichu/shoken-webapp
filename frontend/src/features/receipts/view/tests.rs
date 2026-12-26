@@ -1,5 +1,5 @@
 use super::amounts::{
-    amount_display, round_for_summary_display, row_amount_display, subtotal_display,
+    amount_display, band_value, round_for_summary_display, row_amount_display, subtotal_display,
 };
 use super::cards::*;
 use super::main_content::{self, is_filtered_empty, show_dividend_section};
@@ -16,9 +16,8 @@ use crate::features::receipts::{
 };
 use crate::testing::receipts;
 use crate::ui::amount::AmountKind;
-use crate::ui::card::StatTone;
 use crate::ui::labels;
-use crate::ui::summary::SummaryTone;
+use crate::ui::summary::{self, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -208,7 +207,7 @@ fn header_skips_row_addition_when_api_totals_are_available() {
         total_net_amount_received: dec!(80),
     });
     assert_eq!(
-        super::summary::header_summary(ReceiptsTab::Dividend, &rows, Some(&summary), false)[0].1,
+        super::summary::header_summary(ReceiptsTab::Dividend, &rows, Some(&summary), false)[0],
         dec!(100)
     );
 }
@@ -221,8 +220,8 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
             receipts::dividends(),
             ReceiptSummary::Dividend(DividendSummary {
                 total_dividends_before_tax: dec!(9999),
-                total_taxes: dec!(9999),
-                total_net_amount_received: dec!(9999),
+                total_taxes: dec!(2000),
+                total_net_amount_received: dec!(7999),
             }),
             "9910 2024",
             [dec!(500), dec!(100), dec!(400)],
@@ -232,8 +231,8 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
             receipts::domestic(),
             ReceiptSummary::DomesticStock(DomesticStockSummary {
                 total_realized_profit_and_loss: dec!(9999),
-                total_taxes: dec!(9999),
-                total_realized_profit_and_loss_after_tax: dec!(9999),
+                total_taxes: dec!(2000),
+                total_realized_profit_and_loss_after_tax: dec!(7999),
             }),
             "9904",
             [dec!(1000), dec!(888), dec!(112)],
@@ -243,8 +242,8 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
             receipts::funds(),
             ReceiptSummary::MutualFund(MutualfundSummary {
                 total_realized_profit_and_loss: dec!(9999),
-                total_taxes: dec!(9999),
-                total_realized_profit_and_loss_after_tax: dec!(9999),
+                total_taxes: dec!(2000),
+                total_realized_profit_and_loss_after_tax: dec!(7999),
             }),
             "NISA",
             [dec!(900), dec!(0), dec!(900)],
@@ -253,35 +252,26 @@ fn headers_use_api_when_empty_and_filtered_client_for_search_and_whitespace() {
     for (tab, rows, summary, query, expected) in cases {
         let summary = Some(&summary);
         assert_eq!(
-            super::summary::header_summary(tab, &rows, summary, false)
-                .iter()
-                .map(|v| v.1)
-                .collect::<Vec<_>>(),
-            [dec!(9999); 3]
+            super::summary::header_summary(tab, &rows, summary, false),
+            [dec!(9999), dec!(2000), dec!(7999)]
         );
         let filtered = filter::filter_receipts(tab, &rows, query);
         assert_eq!(
-            super::summary::header_summary(tab, &filtered, summary, true)
-                .iter()
-                .map(|v| v.1)
-                .collect::<Vec<_>>(),
+            super::summary::header_summary(tab, &filtered, summary, true),
             expected
         );
         let filtered = filter::filter_receipts(tab, &rows, "　");
         assert_ne!(
-            super::summary::header_summary(tab, &filtered, summary, true)[0].1,
+            super::summary::header_summary(tab, &filtered, summary, true)[0],
             dec!(9999)
         );
         let filtered = filter::filter_receipts(tab, &rows, "該当なし");
         assert_eq!(
-            super::summary::header_summary(tab, &filtered, summary, true)
-                .iter()
-                .map(|v| v.1)
-                .collect::<Vec<_>>(),
+            super::summary::header_summary(tab, &filtered, summary, true),
             [Decimal::ZERO; 3]
         );
         assert_eq!(
-            super::summary::header_summary(tab, &filtered, summary, false)[0].1,
+            super::summary::header_summary(tab, &filtered, summary, false)[0],
             dec!(9999)
         );
     }
@@ -301,29 +291,6 @@ fn period_note_short_spans_first_to_last_year_month() {
     );
 }
 
-#[test]
-fn header_tones_mark_negative_profit_only() {
-    let tones = |profit: Decimal, taxes: Decimal, after_tax: Decimal| {
-        let summary = ReceiptSummary::DomesticStock(DomesticStockSummary {
-            total_realized_profit_and_loss: profit,
-            total_taxes: taxes,
-            total_realized_profit_and_loss_after_tax: after_tax,
-        });
-        super::summary::header_summary(ReceiptsTab::DomesticStock, &[], Some(&summary), false)
-            .iter()
-            .map(|v| v.2)
-            .collect::<Vec<_>>()
-    };
-    // 損益を持つ項目(前・税引)が負のときだけ Loss、0・正は Neutral
-    assert_eq!(
-        tones(dec!(-100), dec!(0), dec!(100)),
-        [StatTone::Loss, StatTone::Neutral, StatTone::Neutral]
-    );
-    assert_eq!(
-        tones(dec!(0), dec!(0), dec!(-50)),
-        [StatTone::Neutral, StatTone::Neutral, StatTone::Loss]
-    );
-}
 #[test]
 fn dividend_search_uses_own_name_when_code_is_empty() {
     let mut rows = receipts::dividends();
@@ -497,12 +464,7 @@ fn yearly_tax_matches_month_groups_and_filtered_band() {
         ReceiptItem::DomesticStock(june),
     ];
     let groups = tab.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
-    let band = |rows: &[ReceiptRow]| {
-        super::summary::header_summary(tab, rows, None, true)
-            .into_iter()
-            .map(|item| item.1)
-            .collect::<Vec<_>>()
-    };
+    let band = |rows: &[ReceiptRow]| super::summary::header_summary(tab, rows, None, true);
     assert_eq!(band(&rows), [dec!(10000), dec!(2031), dec!(7969)]);
     assert_eq!(groups.len(), 2);
     for (group, month) in groups.iter().zip(["2026-06", "2026-01"]) {
@@ -1007,10 +969,7 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
     let filtered = filter::filter_receipts(ReceiptsTab::DomesticStock, &rows, query);
     assert_eq!(filtered.len(), 1);
     assert_eq!(
-        super::summary::header_summary(ReceiptsTab::DomesticStock, &filtered, None, true)
-            .iter()
-            .map(|v| v.1)
-            .collect::<Vec<_>>(),
+        super::summary::header_summary(ReceiptsTab::DomesticStock, &filtered, None, true),
         [dec!(5000), dec!(1015), dec!(3985)]
     );
     let groups = ReceiptsTab::DomesticStock.table_groups(
@@ -1172,12 +1131,7 @@ fn dividend_receipt_gets_plus_as_inflow() {
 #[test]
 fn summary_band_keeps_primary_last_and_breakdown_order() {
     for tab in ReceiptsTab::ALL {
-        let labels: Vec<&str> = tab
-            .header_items()
-            .into_iter()
-            .map(|(label, _)| label)
-            .collect();
-        assert_eq!(labels.len(), 3);
+        let labels = tab.summary_labels();
         let primary = labels[2];
         let breakdown = &labels[..2];
         match tab {
@@ -1211,11 +1165,8 @@ fn summary_breakdown_labels_show_tax_basis() {
 #[test]
 fn summary_band_pc_and_mobile_share_tax_basis_labels() {
     for tab in ReceiptsTab::ALL {
-        let items: Vec<(&str, bool)> = tab.header_items().into_iter().collect();
-        let pc: Vec<&str> = items[..2]
-            .iter()
-            .map(|(label, _)| breakdown_label(label))
-            .collect();
+        let [gross, tax, _] = tab.summary_labels();
+        let pc = [gross, tax].map(breakdown_label);
         match tab {
             ReceiptsTab::Dividend => assert_eq!(pc, [labels::DIVIDEND_BEFORE_TAX, labels::TAX]),
             ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => {
@@ -1228,12 +1179,9 @@ fn summary_band_pc_and_mobile_share_tax_basis_labels() {
 #[test]
 fn primary_value_tone_follows_value_for_dividend_too() {
     use crate::ui::summary::SummaryTone;
-    assert_eq!(super::summary::value_tone(dec!(-1200)), SummaryTone::Loss);
-    assert_eq!(super::summary::value_tone(dec!(1200)), SummaryTone::Gain);
-    assert_eq!(
-        super::summary::value_tone(Decimal::ZERO),
-        SummaryTone::Neutral
-    );
+    assert_eq!(summary::band_tone(dec!(-1200)), SummaryTone::Loss);
+    assert_eq!(summary::band_tone(dec!(1200)), SummaryTone::Gain);
+    assert_eq!(summary::band_tone(Decimal::ZERO), SummaryTone::Neutral);
 }
 
 #[test]
@@ -1271,8 +1219,8 @@ fn band_breakdown_treats_dust_as_neutral() {
     let (text, tone) = band_value(labels::TAX, dec!(-0.4));
     assert_eq!(text, format!("¥0.4 {}", labels::TAX_REFUND));
     assert_eq!(tone, SummaryTone::Neutral);
-    assert_eq!(value_tone(dec!(0.4)), SummaryTone::Neutral);
-    assert_eq!(value_tone(dec!(-0.4)), SummaryTone::Neutral);
+    assert_eq!(summary::band_tone(dec!(0.4)), SummaryTone::Neutral);
+    assert_eq!(summary::band_tone(dec!(-0.4)), SummaryTone::Neutral);
 }
 
 #[test]

@@ -12,8 +12,7 @@ pub(super) struct ReceiptKind {
     pub(super) preview_path: &'static str,
     pub(super) import_path: &'static str,
     pub(super) columns: &'static [ColumnSpec],
-    // ヘッダー集計の項目。(ラベル, 損益系なら負数で赤文字にするか)
-    pub(super) header_items: [(&'static str, bool); 3],
+    pub(super) summary_labels: [&'static str; 3],
     // 一覧の日付見出しと約定金額の見出し。配当は金額を持たない
     pub(super) date_label: &'static str,
     pub(super) amount_label: Option<&'static str>,
@@ -66,11 +65,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             col(labels::TAX, ColumnAlign::Right),
             col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
-        header_items: [
-            (labels::DIVIDEND_AMOUNT, false),
-            (labels::TAX, false),
-            (labels::AFTER_TAX, true),
-        ],
+        summary_labels: [labels::DIVIDEND_AMOUNT, labels::TAX, labels::AFTER_TAX],
         date_label: labels::PAYMENT_DATE,
         amount_label: None,
         summary_primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX,
@@ -131,11 +126,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             col(labels::TAX, ColumnAlign::Right),
             col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
-        header_items: [
-            (labels::REALIZED_PROFIT_LOSS, true),
-            (labels::TAX, false),
-            (labels::AFTER_TAX, true),
-        ],
+        summary_labels: [labels::REALIZED_PROFIT_LOSS, labels::TAX, labels::AFTER_TAX],
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::SELLING_AMOUNT),
         summary_primary_label: labels::REALIZED_AFTER_TAX,
@@ -186,11 +177,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             col(labels::TAX, ColumnAlign::Right),
             col(labels::AFTER_TAX, ColumnAlign::Right),
         ],
-        header_items: [
-            (labels::REALIZED_PROFIT_LOSS, true),
-            (labels::TAX, false),
-            (labels::AFTER_TAX, true),
-        ],
+        summary_labels: [labels::REALIZED_PROFIT_LOSS, labels::TAX, labels::AFTER_TAX],
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::REDEMPTION_AMOUNT),
         summary_primary_label: labels::REALIZED_AFTER_TAX,
