@@ -32,6 +32,48 @@ const FRESH: &str = "9200";
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn stock_summary_counts_available_daily_changes_before_pagination() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    asset_balance_svc::bulk_create(
+        &pool,
+        user,
+        &[
+            common::make_asset_item("9901"),
+            common::make_asset_item("9902"),
+        ],
+        RowLimit::new(i64::MAX),
+    )
+    .await
+    .unwrap();
+    for (code, expected) in [("9901", 1), ("9902", 0)] {
+        stock_price::apply_close_price(
+            &pool,
+            &code.parse().unwrap(),
+            &ClosePrice {
+                close: dec!(600),
+                prev_close: None,
+                as_of: Date::from_calendar_date(2026, time::Month::July, 1).unwrap(),
+                split: None,
+            },
+        )
+        .await
+        .unwrap();
+        let mut params = common::default_asset_balance_search_params();
+        params.search.include_summary = Some(true);
+        params.search.pagination.per_page = Some(1);
+        let result = backend::services::domain::search::search::<
+            asset_balance_svc::AssetBalanceDomain,
+        >(&pool, user, params)
+        .await
+        .unwrap();
+        assert_eq!(result.data.len(), 1);
+        assert_eq!(result.summary.unwrap().daily_change_count, Some(expected));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn stock_split_adjusts_valuation_without_rewriting_imported_holdings() {
     let (pool, _node) = common::start_test_pool().await;
     let user_id = common::create_test_user(&pool).await;

@@ -98,6 +98,7 @@ fn merged_asset_summary_combines_stock_and_fund() {
         priced_market_value: dec!(600_000),
         priced_purchase_amount: dec!(500_000),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let fund = FundBalanceSummary {
         total_market_value: dec!(300_000),
@@ -129,6 +130,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
         priced_market_value: dec!(1_000_000),
         priced_purchase_amount: dec!(800_000),
         has_missing_daily_change: false,
+        daily_change_count: None,
     };
     let no_nav = FundBalanceSummary {
         total_market_value: dec!(300_000),
@@ -167,6 +169,26 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
     // 株式がなく投信も欠測なら全体も欠測
     assert_eq!(merged_daily_change(None, false, Some(&no_nav)), None);
     assert_eq!(merged_daily_change(None, false, None), None);
+}
+
+#[test]
+fn daily_change_distinguishes_missing_closes_from_flat_prices() {
+    let mut missing = self::stock("9901", "架空工業", 100, 600, 50_000);
+    missing.prev_close = None;
+    let summary = super::stock_summary_from_rows(std::slice::from_ref(&missing));
+    assert_eq!(super::merged_daily_change(Some(&summary), true, None), None);
+
+    let mut priced = self::stock("9902", "架空商事", 100, 600, 50_000);
+    for change in [dec!(0), dec!(10)] {
+        priced.daily_change = change;
+        priced.prev_close = Some(priced.current_price - change);
+        let summary = super::stock_summary_from_rows(&[missing.clone(), priced.clone()]);
+        assert_eq!(summary.daily_change_count, Some(1));
+        assert_eq!(
+            super::merged_daily_change(Some(&summary), true, None),
+            Some(change * priced.shares)
+        );
+    }
 }
 
 #[test]
@@ -298,6 +320,96 @@ fn calendar_forecast_skips_received_rounds() {
     // 3月決算を既定にするため6月は期末・12月は中間。6月分を受け取り済みなら残りは12月の中間だけ
     assert_eq!(card.forecast_net, Some(4_800.0));
     assert_eq!(card.progress, Some(0.5));
+}
+
+#[test]
+fn calendar_forecast_distinguishes_missing_estimates_from_zero_and_cached_values() {
+    let stocks = [self::stock("9999", "架空工業", 100, 600, 50_000)];
+    let current = [self::dividend("2026-06-10", 2400)];
+    let previous = [
+        self::dividend("2025-06-10", 2400),
+        self::dividend("2025-12-10", 2400),
+    ];
+    for (status, annual, expected) in [
+        ("ok", Some(60.0), (Some(4800.0), Some(0.5))),
+        ("zero", None, (Some(2400.0), Some(1.0))),
+        ("pending", None, (None, None)),
+        ("error", None, (Some(4800.0), Some(0.5))),
+        ("error", Some(60.0), (Some(4800.0), Some(0.5))),
+        ("error", Some(0.0), (Some(2400.0), Some(1.0))),
+    ] {
+        let mut maps = DividendMaps::default();
+        maps.status.insert("9999".into(), status.into());
+        if let Some(value) = annual {
+            maps.per_share.insert("9999".into(), value);
+        }
+        let card =
+            super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+        assert_eq!(card.received, dec!(2400));
+        assert_eq!(
+            (card.forecast_net, card.progress),
+            expected,
+            "{status} {annual:?}"
+        );
+    }
+}
+
+#[test]
+fn calendar_forecast_combines_prior_etf_payments_with_stock_estimates() {
+    let stocks = [
+        self::stock("9901", "架空ETF", 50, 600, 30_000),
+        self::stock("9902", "新規ETF", 20, 600, 12_000),
+        self::stock("9999", "架空工業", 100, 600, 60_000),
+    ];
+    let etf = |date, gross| {
+        self::dividend_for(
+            "9901",
+            "国内株式",
+            "架空ETF",
+            date,
+            gross * 4 / 5,
+            gross,
+            gross / 5,
+        )
+    };
+    let current = [etf("2026-07-01", 3000)];
+    let previous = [
+        etf("2025-06-01", 1000),
+        etf("2025-07-01", 2000),
+        etf("2025-12-01", 500),
+        etf("2025-12-15", 1000),
+        self::dividend("2025-07-10", 4000),
+    ];
+    let mut maps = self::maps_with("9999", 15.0, None, None);
+    maps.status.insert("9902".into(), "error".into());
+    let waiting =
+        super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!((waiting.forecast_net, waiting.progress), (None, None));
+
+    maps.status.insert("9901".into(), "error".into());
+    let card = super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!(card.received, dec!(2400));
+    assert_eq!(card.forecast_net, Some(4800.0));
+    assert_eq!(card.progress, Some(0.5));
+}
+
+#[test]
+fn calendar_forecast_needs_previous_records_but_not_estimates_for_paid_rounds() {
+    let stocks = [self::stock("9999", "架空工業", 100, 600, 50_000)];
+    let current = [self::dividend("2026-07-10", 2400)];
+    let mut maps = self::maps_with("9999", 60.0, None, None);
+    let failed = super::build_dividend_card(&current, None, &stocks, &[], Some(&maps), 7);
+    assert_eq!(failed.received, dec!(2400));
+    assert_eq!((failed.forecast_net, failed.progress), (None, None));
+
+    maps.per_share.clear();
+    maps.status.insert("9999".into(), "pending".into());
+    let previous = [self::dividend("2025-07-10", 2400)];
+    let paid = super::build_dividend_card(&current, Some(&previous), &stocks, &[], Some(&maps), 7);
+    assert_eq!(
+        (paid.forecast_net, paid.progress),
+        (Some(2400.0), Some(1.0))
+    );
 }
 
 #[test]
@@ -793,6 +905,7 @@ fn home_pending_ignores_daily_change_flag_when_nothing_unpriced() {
         priced_market_value: dec!(20_000),
         priced_purchase_amount: dec!(20_000),
         has_missing_daily_change: true,
+        daily_change_count: None,
     };
     assert!(!home_has_pending(
         std::slice::from_ref(&priced),

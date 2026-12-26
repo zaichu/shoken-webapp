@@ -270,6 +270,10 @@ impl ValuationTotals {
     }
 }
 
+pub(crate) fn stock_daily_change(summary: &AssetBalanceSummary) -> Option<Decimal> {
+    (summary.daily_change_count != Some(0)).then_some(summary.total_daily_change)
+}
+
 /// 国内株式の集計値。API集計があるときはそれを使い、無ければ行から求める
 pub(crate) fn stock_summary(
     rows: &[&AssetBalanceRow],
@@ -283,7 +287,7 @@ pub(crate) fn stock_summary(
             purchase: summary.total_purchase_amount,
             priced_purchase: summary.priced_purchase_amount,
             profit: market.map(|market| market - summary.priced_purchase_amount),
-            daily_change: Some(summary.total_daily_change),
+            daily_change: self::stock_daily_change(summary),
         };
     }
     let priced = || rows.iter().filter(|row| row.current_price > Decimal::ZERO);

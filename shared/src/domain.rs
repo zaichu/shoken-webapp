@@ -303,6 +303,8 @@ pub struct AssetBalanceSummary {
     /// 前日比の合計から除いた行があるとき注記の表示に使う
     #[serde(default)]
     pub has_missing_daily_change: bool,
+    /// 前日比の合計に含めた行数。旧 API では未設定
+    pub daily_change_count: Option<i64>,
 }
 
 /// 投資信託の基準価額まわりの値の出どころ。

@@ -49,7 +49,6 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                 let maps = estimates.as_ref().and_then(Fetched::loaded);
                 let stocks = stocks_of(assets.as_ref()).unwrap_or(&[]);
                 let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
-                let forecast_pending = maps.is_some_and(model::has_pending_estimate);
                 let now = js_sys::Date::new_0();
                 let year = now.get_full_year();
                 let current_month = now.get_month() + 1;
@@ -66,7 +65,6 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                         model=model
                         year=year
                         previous_year=year - 1
-                        pending=forecast_pending
                         has_previous=has_previous
                     />
                 }
@@ -81,7 +79,6 @@ fn DividendCardBody(
     model: model::DividendCardModel,
     year: u32,
     previous_year: u32,
-    pending: bool,
     has_previous: bool,
 ) -> impl IntoView {
     let received_value = Some(model.received);
@@ -94,7 +91,7 @@ fn DividendCardBody(
         <HomeDividendHead
             received_text=received
             received_tone=asset_balance::valuation_tone(received_value)
-            forecast_text=(!pending).then(|| forecast.clone())
+            forecast_text=forecast
             progress_text=progress.text
         />
         <div class="home-progress">

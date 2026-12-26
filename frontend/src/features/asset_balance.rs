@@ -18,14 +18,14 @@ pub(crate) use format::{
 };
 pub(crate) use fund::{FUND_CSV_CHUNKING, FUND_IMPORT_PATH, FUND_LIST_PATH, FUND_PREVIEW_PATH};
 pub(crate) use holdings::{
-    HoldingGroup, HoldingView, format_dividend_annual, format_dividend_per_share,
+    HoldingGroup, HoldingView, day_change, format_dividend_annual, format_dividend_per_share,
     format_dividend_yield, group_holdings_by_code, holding_dividend, holding_stock_href,
     holding_view, is_no_dividend,
 };
 pub(crate) use lookup::fetch_balances_by_code;
 pub(crate) use model::{
     HoldingValuation, KpiHolding, PortfolioKpi, ValuationInput, calculate_portfolio_kpi,
-    holding_valuation, normalize_display_name, profit_rate, summary_valuation,
+    holding_valuation, normalize_display_name, profit_rate, stock_daily_change, summary_valuation,
     valuation_has_pending,
 };
 pub(crate) use portfolio::{
