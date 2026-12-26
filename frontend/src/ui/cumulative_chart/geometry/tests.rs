@@ -78,14 +78,6 @@ fn month_for_position_picks_nearest_month() {
 }
 
 #[test]
-fn tick_top_percent_matches_line_scale() {
-    assert_eq!(tick_top_percent(0.0, 2_000_000.0), 100.0);
-    assert_eq!(tick_top_percent(2_000_000.0, 2_000_000.0), 0.0);
-    assert_eq!(tick_top_percent(1_000_000.0, 2_000_000.0), 50.0);
-    assert_eq!(tick_top_percent(500_000.0, 0.0), 100.0);
-}
-
-#[test]
 fn x_percent_centers_each_month_band() {
     let first = x_percent(1);
     let last = x_percent(12);
@@ -111,10 +103,18 @@ fn y_percent_scales_to_top() {
 
 #[test]
 fn line_points_joins_month_centers() {
-    assert_eq!(line_points(&[0.0, 100.0], 100.0), "4.17,100.00 12.50,0.00");
     assert_eq!(line_points(&[], 100.0), "");
-    let points = line_points(&[0.0; 12], 10_000.0);
-    assert_eq!(points.split(' ').count(), 12);
+    let mut amounts = [0.0; 12];
+    amounts[11] = 100.0;
+    let points = line_points(&amounts, 100.0);
+    let pairs: Vec<_> = points.split_whitespace().collect();
+    assert_eq!(pairs.len(), 12);
+    for (month, pair) in (1..=12).zip(pairs) {
+        let (x, y) = pair.split_once(',').unwrap();
+        let expected_y = if month == 12 { 0.0 } else { 100.0 };
+        assert!((x.parse::<f64>().unwrap() - x_percent(month)).abs() < 0.01);
+        assert!((y.parse::<f64>().unwrap() - expected_y).abs() < 0.01);
+    }
 }
 
 #[test]

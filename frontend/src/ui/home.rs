@@ -141,26 +141,19 @@ pub fn HomeDividendHead(
                     />
                 </strong>
             </span>
-            // PC は配当金の横に「/ 予想」を置く(1行に収まるため今の並びのまま)
-            <span class="text-label text-text-muted max-sm:hidden">
-                {labels::home_forecast("")}
-                <Amount text=forecast_text.clone() />
-            </span>
-            <span class="ml-auto text-label font-bold max-sm:hidden">
-                {labels::HOME_PROGRESS_LABEL}
-                {" "}
-                <Amount text=progress_text.clone() />
-            </span>
-            // スマホは配当金の下の1行に「今年の受取予想(税引後) ¥… ・ 進捗率 …」とまとめる。
-            // 行頭の「/」は付けない。超えの状態はバーの下の補足に出す
-            <span class="hidden text-label text-text-muted max-sm:inline">
-                {labels::HOME_FORECAST_NAME}
-                {" "}
-                <Amount text=forecast_text />
-                {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}
-                {labels::HOME_PROGRESS_LABEL}
-                {" "}
-                <Amount text=progress_text />
+            <span class="text-label max-sm:text-text-muted sm:contents">
+                <span class="text-text-muted">
+                    <span class="max-sm:hidden">{labels::HOME_FORECAST_SEPARATOR}</span>
+                    {labels::HOME_FORECAST_NAME}
+                    {" "}
+                    <Amount text=forecast_text />
+                </span>
+                <span class="sm:hidden">{labels::HOME_COMPOSITION_DETAIL_SEPARATOR}</span>
+                <span class="sm:ml-auto sm:font-bold">
+                    {labels::HOME_PROGRESS_LABEL}
+                    {" "}
+                    <Amount text=progress_text />
+                </span>
             </span>
         </div>
     }

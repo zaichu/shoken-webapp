@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import { expectAmountFits } from '../support/layout';
 
@@ -301,6 +301,13 @@ test('帯は5項目で株式と投信を合算し、カード群が埋まる', a
   await expect(pnl).toContainText('含み損');
 });
 
+async function expectTipVisible(chart: Locator, visible: boolean) {
+  await expect.poll(() => chart.locator('.home-cum-overlay').evaluate((overlay) => {
+    if (overlay.getAnimations({ subtree: true }).length) return null;
+    return overlay.querySelector('.home-cum-tip')?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  })).toBe(visible);
+}
+
 test('配当グラフは配当金の累計の折れ線で、点からその月までの累計を出せる', async ({ page }) => {
   await setupHomeMocks(page);
   await page.goto('/');
@@ -365,9 +372,8 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   );
   const plot = chart.locator('.home-chart-plot');
   const tip = chart.locator('.home-cum-tip');
-  const overlay = chart.locator('.home-cum-overlay');
   const expectMonth = async (month: number) => {
-    await expect(overlay).toHaveCSS('opacity', '1');
+    await expectTipVisible(chart, true);
     await expect(tip.locator('strong')).toContainText(`${month}月`);
     await expect(plot).toHaveAttribute('aria-valuenow', String(month));
   };
@@ -400,14 +406,14 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
 
   // Escape で閉じる
   await plot.press('Escape');
-  await expect(overlay).toHaveCSS('opacity', '0');
+  await expectTipVisible(chart, false);
 
   // 外側タップで閉じる
   const probeMonth = Math.min(3, currentMonth);
   await plot.click({ position: { x: xFor(probeMonth), y: box!.height / 2 } });
   await expectMonth(probeMonth);
   await dividend.locator('h2').first().click();
-  await expect(overlay).toHaveCSS('opacity', '0');
+  await expectTipVisible(chart, false);
 
   // Tab だけで操作域に到達し、Enter/Space で吹き出しを開閉できる
   await dividend.getByRole('link', { name: '取引明細で見る' }).focus();
@@ -421,7 +427,7 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   await page.keyboard.press('Enter');
   await expectMonth(currentMonth);
   await page.keyboard.press(' ');
-  await expect(overlay).toHaveCSS('opacity', '0');
+  await expectTipVisible(chart, false);
 
   // 資産の内訳の行には横棒と同じ色の印が出る
   const composition = page.getByTestId('home-composition-card');
@@ -467,13 +473,12 @@ test('PCではホバーだけで月の金額が同じ吹き出しに出て、外
   const chart = dividend.locator('.home-chart').first();
   const plot = chart.locator('.home-chart-plot');
   const tip = chart.locator('.home-cum-tip');
-  const overlay = chart.locator('.home-cum-overlay');
   const probeMonth = 3;
   const box = await plot.boundingBox();
   const xFor = (month: number) => (box!.width * (month - 0.5)) / 12;
 
   await plot.hover({ position: { x: xFor(probeMonth), y: box!.height / 2 } });
-  await expect(overlay).toHaveCSS('opacity', '1');
+  await expectTipVisible(chart, true);
   await expect(tip).toContainText(`${probeMonth}月`);
   await expect(plot).toHaveAttribute('aria-valuenow', String(probeMonth));
 
@@ -492,7 +497,7 @@ test('PCではホバーだけで月の金額が同じ吹き出しに出て、外
   await expect(tip).toHaveCount(1);
   expect(await tip.evaluate((element, first) => element === first, original)).toBe(true);
   await dividend.locator('h2').first().hover();
-  await expect(overlay).toHaveCSS('opacity', '0');
+  await expectTipVisible(chart, false);
 });
 
 // 12月決め打ちで端の月(1月・12月)と最大値の月を選べるようにする。
@@ -528,10 +533,7 @@ async function expectSideTip(page: Page, month: number, side: 'right' | 'left') 
   const tip = chart.locator('.home-cum-tip');
   const plot = chart.locator('.home-chart-plot');
   await expect(plot).toHaveAttribute('aria-valuenow', String(month));
-  await expect(chart.locator('.home-cum-overlay')).toHaveCSS('opacity', '1');
-  await tip.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-  });
+  await expectTipVisible(chart, true);
   const tipBox = (await tip.boundingBox())!;
   const currentBox = (await chart
     .locator('.home-cum-col')
@@ -612,25 +614,22 @@ test.describe('タッチ操作', () => {
     const plot = chart.locator('.home-chart-plot');
     const currentMonth = new Date().getMonth() + 1;
     const probeMonth = Math.min(3, currentMonth);
-    const overlay = chart.locator('.home-cum-overlay');
     const box = await plot.boundingBox();
-    const tapPlot = async () => {
+    const tapPlot = async (expectVisible: boolean) => {
       await page.touchscreen.tap(
         box!.x + (box!.width * (probeMonth - 0.5)) / 12,
         box!.y + box!.height / 2,
       );
+      await expectTipVisible(chart, expectVisible);
     };
 
-    await tapPlot();
-    await expect(overlay).toHaveCSS('opacity', '1');
-    await tapPlot();
-    await expect(overlay).toHaveCSS('opacity', '0');
-    await tapPlot();
-    await expect(overlay).toHaveCSS('opacity', '1');
+    await tapPlot(true);
+    await tapPlot(false);
+    await tapPlot(true);
 
     const head = await dividend.locator('h2').first().boundingBox();
     await page.touchscreen.tap(head!.x + head!.width / 2, head!.y + head!.height / 2);
-    await expect(overlay).toHaveCSS('opacity', '0');
+    await expectTipVisible(chart, false);
   });
 
   test('スマホのタップでも吹き出しは点の横に出てカードに収まる', async ({ page }) => {

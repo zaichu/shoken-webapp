@@ -170,14 +170,8 @@ pub(crate) struct DividendCardModel {
     pub(crate) forecast_net: Option<f64>,
     /// 予想に対する受取の割合(0..1 超過あり)
     pub(crate) progress: Option<f64>,
-    /// 月別の(今年, 前年)入金額
-    pub(crate) monthly: Vec<MonthlyDividends>,
-}
-
-pub(crate) struct MonthlyDividends {
-    pub(crate) month: u32,
-    pub(crate) current: Decimal,
-    pub(crate) previous: Decimal,
+    pub(crate) current_monthly: [Decimal; 12],
+    pub(crate) previous_monthly: Option<[Decimal; 12]>,
 }
 
 pub(crate) fn build_dividend_card(
@@ -208,20 +202,12 @@ pub(crate) fn build_dividend_card(
     let progress = forecast_net
         .filter(|forecast| *forecast > 0.0)
         .map(|forecast| received_f64 / forecast);
-    let previous_totals = self::monthly_net_totals(previous_rows.unwrap_or_default());
-    let current_totals = monthly_net_totals(current_rows);
-    let monthly = (1..=12u32)
-        .map(|month| MonthlyDividends {
-            month,
-            current: current_totals[(month - 1) as usize],
-            previous: previous_totals[(month - 1) as usize],
-        })
-        .collect();
     DividendCardModel {
         received,
         forecast_net,
         progress,
-        monthly,
+        current_monthly: monthly_net_totals(current_rows),
+        previous_monthly: previous_rows.map(monthly_net_totals),
     }
 }
 

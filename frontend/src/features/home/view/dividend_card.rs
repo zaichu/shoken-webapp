@@ -43,9 +43,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                         .into_any();
                 }
                 let current_rows = current.and_then(Fetched::into_loaded).unwrap_or_default();
-                // 前年側の失敗はグラフの前年系列を 0 に倒して今年分は見せる。
                 let previous_rows = previous.and_then(Fetched::into_loaded);
-                let has_previous = previous_rows.is_some();
                 let maps = estimates.as_ref().and_then(Fetched::loaded);
                 let stocks = stocks_of(assets.as_ref()).unwrap_or(&[]);
                 let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
@@ -60,15 +58,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
                     maps,
                     current_month,
                 );
-                view! {
-                    <DividendCardBody
-                        model=model
-                        year=year
-                        previous_year=year - 1
-                        has_previous=has_previous
-                    />
-                }
-                    .into_any()
+                view! { <DividendCardBody model year current_month /> }.into_any()
             }}
         </HomeDetailCard>
     }
@@ -78,15 +68,16 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
 fn DividendCardBody(
     model: model::DividendCardModel,
     year: u32,
-    previous_year: u32,
-    has_previous: bool,
+    current_month: u32,
 ) -> impl IntoView {
     let received_value = Some(model.received);
     let received = asset_balance::format_signed_valuation_amount(received_value);
     let forecast =
         asset_balance::format_valuation_amount(model.forecast_net.and_then(format::f64_to_decimal));
     let progress = model::progress_display(model.progress);
-    let current_month = js_sys::Date::new_0().get_month() + 1;
+    let previous_year = year - 1;
+    let chart_label = labels::home_cumulative_aria(year, previous_year);
+    let to_f64 = |amount| asset_balance::dec_to_f64(&amount);
     view! {
         <HomeDividendHead
             received_text=received
@@ -100,43 +91,14 @@ fn DividendCardBody(
                 style:width=format!("{}%", progress.bar_pct)
             />
         </div>
-        <DividendMonthlyChart
-            monthly=model.monthly
-            year=year
-            previous_year=previous_year
-            current_month=current_month
-            has_previous=has_previous
-        />
-    }
-}
-
-#[component]
-fn DividendMonthlyChart(
-    monthly: Vec<model::MonthlyDividends>,
-    year: u32,
-    previous_year: u32,
-    current_month: u32,
-    has_previous: bool,
-) -> impl IntoView {
-    // 前年の取得に失敗したときは前年の線と差を出さない(0 を実績として見せない)
-    let mut current = vec![0.0; 12];
-    let mut previous_totals = vec![0.0; 12];
-    for pair in &monthly {
-        if (1..=12).contains(&pair.month) {
-            current[(pair.month - 1) as usize] = asset_balance::dec_to_f64(&pair.current);
-            previous_totals[(pair.month - 1) as usize] = asset_balance::dec_to_f64(&pair.previous);
-        }
-    }
-    let previous: Option<Vec<f64>> = has_previous.then_some(previous_totals);
-    view! {
-        <HomeChartSection label=labels::home_cumulative_aria(year, previous_year)>
+        <HomeChartSection label=chart_label.clone()>
             <CumulativeChart
-                current=current
-                previous=previous
+                current=model.current_monthly.map(to_f64)
+                previous=model.previous_monthly.map(|months| months.map(to_f64))
                 current_year=year
-                previous_year=previous_year
-                aria_label=labels::home_cumulative_aria(year, previous_year)
-                current_month=current_month
+                previous_year
+                aria_label=chart_label
+                current_month
             />
         </HomeChartSection>
     }

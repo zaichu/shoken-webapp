@@ -232,8 +232,8 @@ fn dividend_card_keeps_monthly_current_and_previous_values() {
     assert_eq!(card.received, dec!(20000));
     assert!(card.forecast_net.is_none());
     assert!(card.progress.is_none());
-    assert_eq!(card.monthly.len(), 12);
-    assert_eq!(card.monthly[8].current, dec!(8000));
+    assert_eq!(card.current_monthly[8], dec!(8000));
+    assert_eq!(card.previous_monthly.unwrap()[11], dec!(1000));
 }
 
 #[test]
@@ -265,23 +265,14 @@ fn dividend_card_handles_empty_and_zero() {
     assert_eq!(card.received, dec!(0));
     assert!(card.forecast_net.is_none());
     assert!(card.progress.is_none());
-    build_dividend_card(
-        &[],
-        Some(&[dividend("2025-12-01", 3000)]),
-        &[],
-        &[],
-        None,
-        1,
-    );
+    assert_eq!(card.previous_monthly, Some([Decimal::ZERO; 12]));
 }
 
 #[test]
 fn dividend_card_hides_yoy_when_previous_fetch_failed() {
-    // 前年の取得失敗は「前年0円」とは別物。前年比較の数値は出さず、
-    // 月別グラフの前年系列だけ 0 に倒す
     let card = build_dividend_card(&[dividend("2026-03-10", 12000)], None, &[], &[], None, 1);
-    assert!(card.monthly.iter().all(|pair| pair.previous.is_zero()));
-    assert_eq!(card.monthly[2].current, dec!(12000));
+    assert_eq!(card.previous_monthly, None);
+    assert_eq!(card.current_monthly[2], dec!(12000));
 }
 
 #[test]

@@ -49,9 +49,14 @@
     @apply inline-block h-2.5 w-2.5 shrink-0 rounded-sm;
   }
 
+  .home-cum-axis,
+  .home-chart-plot {
+    @apply relative mt-1 h-55 max-sm:h-28;
+  }
+
   .home-chart-plot {
     /* 横の動きは月の選択に使い、縦のスクロールと2本指の拡大はブラウザに任せる */
-    @apply relative mt-1 h-55 touch-pan-y touch-pinch-zoom max-sm:h-28;
+    @apply touch-pan-y touch-pinch-zoom;
     container-type: size;
   }
 
@@ -124,7 +129,7 @@
   }
 
   .home-cum-axis {
-    @apply relative mt-1 h-55 w-12 shrink-0 max-sm:h-28;
+    @apply w-12 shrink-0;
   }
 
   .home-cum-tick {

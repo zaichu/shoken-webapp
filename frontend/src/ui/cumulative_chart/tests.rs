@@ -32,7 +32,7 @@ fn cumulative_sums_accumulate_monthly_amounts() {
     assert_eq!(sums[2], 1_612_332.0);
     assert_eq!(sums[11], 1_612_332.0);
     // 全部 0 の年は 0 のまま
-    assert_eq!(cumulative_sums(&[0.0; 12]), vec![0.0; 12]);
+    assert_eq!(cumulative_sums(&[0.0; 12]), [0.0; 12]);
     // 桁の多い金額もそのまま足す
     let sums = cumulative_sums(&[
         250_000_000.0,
@@ -141,7 +141,7 @@ fn chart_months_feed_the_axis_through_current_month_and_all_previous() {
     let previous = [
         0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 50_000.0,
     ];
-    let max = |previous: Option<&[f64]>, current_month| {
+    let max = |previous: Option<&[f64; 12]>, current_month| {
         let months = chart_months(&current, previous, current_month);
         geometry::max_value(
             &values_of(&months, |month| month.cumulative.as_ref()),
