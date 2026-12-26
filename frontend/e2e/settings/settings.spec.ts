@@ -181,6 +181,22 @@ test('設定の目次は8項目あり各セクションへリンクする', asyn
 test.describe('設定の目次(PC)', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
+  test('ログイン通知を読み込んでも登録端末の見出しが動かない', async ({ page }) => {
+    await mockAuthorizedAuth(page);
+    const notify = Promise.withResolvers<void>();
+    await page.route(/\/api\/v1\/notification-settings$/, async (route) => {
+      await notify.promise;
+      await route.fulfill(json({ login_notify_enabled: true }));
+    });
+    await page.goto('/settings');
+    const heading = page.locator('#devices-heading');
+    await expect(heading).toBeVisible();
+    const before = await heading.boundingBox();
+    notify.resolve();
+    await expect(page.getByTestId('setting-login-notify')).toBeVisible();
+    expect(await heading.boundingBox()).toEqual(before);
+  });
+
   test('目次を押すと押した項目が強調され見出しが上部ナビに隠れない', async ({ page }) => {
     await mockAuthorizedAuth(page);
     await page.route(/\/api\/v1\/notification-settings$/, (route) =>

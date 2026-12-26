@@ -96,6 +96,20 @@
       @apply min-w-28;
     }
 
+    #assetbalance-all-list th:last-child {
+      @apply min-w-40;
+    }
+
+    #assetbalance-fund-list th:first-child {
+      @apply w-84;
+    }
+
+    #assetbalance-fund-list td.asset-name-cell {
+      @apply w-auto max-w-0;
+    }
+  }
+
+  @media screen and (width >= 80rem) {
     #assetbalance-fund-list th:nth-child(2) {
       @apply min-w-23;
     }
@@ -110,10 +124,6 @@
 
     #assetbalance-fund-list th:nth-child(8) {
       @apply min-w-33;
-    }
-
-    #assetbalance-all-list th:last-child {
-      @apply min-w-40;
     }
   }
 
@@ -167,9 +177,21 @@
       max-width: 0;
     }
 
-    #assetbalance-stock-list .asset-table td.asset-name-cell-narrow,
-    #assetbalance-fund-list .asset-table td.asset-name-cell-narrow {
+    #assetbalance-stock-list .asset-table td.asset-name-cell-narrow {
       min-width: 7em;
+    }
+
+    #assetbalance-fund-list td.asset-name-cell {
+      @apply min-w-0;
+    }
+
+    #assetbalance-fund-list :is(th, td):not(:first-child, :last-child) {
+      @apply px-1;
+    }
+
+    #assetbalance-fund-list .asset-th-sort {
+      @apply whitespace-normal;
+      word-break: keep-all;
     }
   }
 

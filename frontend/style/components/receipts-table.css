@@ -118,6 +118,24 @@
     }
   }
 
+  /* 売却額・取得単価などの追加列がないときは日付と金額にも余白を配分する */
+  @media screen and (width >= 80rem) {
+    .receipts-table:not(:has(th.receipt-tier-wide)) {
+      & th.receipt-instrument-col {
+        @apply w-1/5;
+      }
+
+      & th:first-child,
+      & th.col-num {
+        @apply w-40;
+      }
+
+      & th.receipt-account-col + th {
+        @apply w-20;
+      }
+    }
+  }
+
   /* クラスは tr ではなく各 td に付く。背景・アクセントの左線は
      `list-group-header` と同じトークンを使う */
   .receipts-table-group {

@@ -3,6 +3,10 @@
     @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep;
   }
 
+  .pc-search-area .active-condition-chip {
+    @apply lg:min-h-9;
+  }
+
   /* 検索欄(銘柄検索・資産管理・取引明細で共有)。
      虫眼鏡アイコン・入力欄・実行ボタン・条件タグを1つの面にまとめる */
   .search-field {

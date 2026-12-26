@@ -22,7 +22,7 @@
   @media (width >= 64rem) {
     .comp-body {
       @apply grid items-start gap-8;
-      grid-template-columns: 22rem minmax(0, 1fr);
+      grid-template-columns: 22rem minmax(0, 42rem);
     }
 
     .comp-donut-row {
