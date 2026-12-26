@@ -1049,11 +1049,7 @@ fn short_unit(value: f64, unit: f64, suffix: &str) -> String {
 
 /// ホーム: 進捗率の名前(配当金÷今年の受取予想(税引後)の率)
 pub const HOME_PROGRESS_LABEL: &str = "進捗率";
-/// ホーム: 予想額の表示(PC 用「/ 今年の受取予想(税引後) ¥12,000」。集計帯の税引前とは別物.
-/// スマホは行頭の「/」を付けず HOME_FORECAST_NAME から組み立てる)
-pub fn home_forecast(forecast: &str) -> String {
-    format!("/ {HOME_FORECAST_NAME} {forecast}")
-}
+pub const HOME_FORECAST_SEPARATOR: &str = "/ ";
 
 /// ホーム: 累計グラフの凡例名(「2026年(累計)」)
 pub fn cumulative_year_label(year: u32) -> String {

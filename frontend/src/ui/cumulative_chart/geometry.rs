@@ -64,14 +64,6 @@ pub fn x_percent(month: u32) -> f64 {
     (f64::from(month.saturating_sub(1)) + 0.5) / 12.0 * 100.0
 }
 
-pub fn tick_top_percent(tick: f64, top: f64) -> f64 {
-    if top > 0.0 {
-        (1.0 - tick / top) * 100.0
-    } else {
-        100.0
-    }
-}
-
 pub fn y_percent(value: f64, top: f64) -> f64 {
     if top <= 0.0 || !value.is_finite() {
         return 100.0;

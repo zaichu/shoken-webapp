@@ -8,17 +8,14 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
 /// 月別入金の累計(running total)。有限でない月は 0 として足す
-pub fn cumulative_sums(monthly: &[f64]) -> Vec<f64> {
+pub fn cumulative_sums(monthly: &[f64; 12]) -> [f64; 12] {
     let mut total = 0.0;
-    monthly
-        .iter()
-        .map(|value| {
-            if value.is_finite() {
-                total += value;
-            }
-            total
-        })
-        .collect()
+    monthly.map(|value| {
+        if value.is_finite() {
+            total += value;
+        }
+        total
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -59,19 +56,25 @@ impl ChartMonth {
     }
 }
 
-fn chart_months(current: &[f64], previous: Option<&[f64]>, current_month: u32) -> Vec<ChartMonth> {
+fn chart_months(
+    current: &[f64; 12],
+    previous: Option<&[f64; 12]>,
+    current_month: u32,
+) -> Vec<ChartMonth> {
     let cumulative = cumulative_sums(current);
-    let previous_cumulative = previous.map_or_default(cumulative_sums);
-    let yen_at = |values: &[f64], month: u32| values.get(month as usize - 1).copied().map(Yen::new);
+    let previous_cumulative = previous.map(cumulative_sums);
     (1..=12)
         .map(|month| {
+            let index = month as usize - 1;
             let received = month <= current_month;
             ChartMonth {
                 month,
-                monthly: received.then(|| yen_at(current, month)).flatten(),
-                cumulative: received.then(|| yen_at(&cumulative, month)).flatten(),
-                previous_monthly: previous.and_then(|values| yen_at(values, month)),
-                previous_cumulative: yen_at(&previous_cumulative, month),
+                monthly: received.then(|| Yen::new(current[index])),
+                cumulative: received.then(|| Yen::new(cumulative[index])),
+                previous_monthly: previous.map(|values| Yen::new(values[index])),
+                previous_cumulative: previous_cumulative
+                    .as_ref()
+                    .map(|values| Yen::new(values[index])),
             }
         })
         .collect()
@@ -214,15 +217,11 @@ fn dismiss_on_outside_press_or_scroll(
 }
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn CumulativeChart(
     /// 今年12か月分の入金(月別)。1月から順に12件
-    current: Vec<f64>,
+    current: [f64; 12],
     /// 前年12か月分の入金(月別)。取得失敗のとき None で線と差を出さない
-    previous: Option<Vec<f64>>,
+    previous: Option<[f64; 12]>,
     current_year: u32,
     previous_year: u32,
     #[prop(into)] aria_label: String,
@@ -230,7 +229,7 @@ pub fn CumulativeChart(
     current_month: u32,
 ) -> impl IntoView {
     let current_month = current_month.clamp(1, 12);
-    let months = chart_months(&current, previous.as_deref(), current_month);
+    let months = chart_months(&current, previous.as_ref(), current_month);
     let current_values = values_of(&months, |month| month.cumulative.as_ref());
     let previous_values = values_of(&months, |month| month.previous_cumulative.as_ref());
     let ticks = geometry::axis_ticks(geometry::max_value(&current_values, &previous_values));
@@ -319,7 +318,7 @@ fn ChartAxis(ticks: Vec<f64>, top: f64) -> impl IntoView {
                 .into_iter()
                 .rev()
                 .map(|tick| {
-                    let position = geometry::tick_top_percent(tick, top);
+                    let position = geometry::y_percent(tick, top);
                     view! {
                         <span class="home-cum-tick" style:top=format!("{position}%")>
                             {labels::axis_yen_short(tick)}
@@ -339,7 +338,7 @@ fn ChartGrid(ticks: Vec<f64>, top: f64) -> impl IntoView {
                 .into_iter()
                 .rev()
                 .map(|tick| {
-                    let position = geometry::tick_top_percent(tick, top);
+                    let position = geometry::y_percent(tick, top);
                     view! {
                         <span class="home-chart-grid-line" style:top=format!("{position}%") />
                     }
