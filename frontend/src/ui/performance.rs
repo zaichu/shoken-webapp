@@ -9,19 +9,20 @@ use crate::features::performance::{self, Column, Row};
 use crate::ui::button::TabButton;
 use crate::ui::dialog::DialogStack;
 use crate::ui::labels;
+use crate::ui::more_link::MoreLink;
 use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary, SkeletonTabs};
-use crate::ui::search_controls::{SearchBox, SearchCount, SearchTextInput};
+use crate::ui::search_controls::{AddConditionRow, SearchBox, SearchCount, SearchTextInput};
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection};
-use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
+use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
 use crate::ui::segmented::Segmented;
-use crate::ui::summary::{MetricRow, SummaryItem, SummarySize, SummaryTone};
+use crate::ui::summary::{SummaryBand, SummaryItem};
 use crate::ui::underline_tabs::{self, SwipeMotion};
 use leptos::prelude::*;
-use rust_decimal::Decimal;
 use shared::security_performance::Pnl;
 
 #[component]
 pub(crate) fn PerformanceTabs(
+    counts: Memo<Option<[usize; 2]>>,
     current: RwSignal<usize>,
     pick: Callback<usize>,
     motion: SwipeMotion,
@@ -50,7 +51,7 @@ pub(crate) fn PerformanceTabs(
                                     underline_tabs::focus_tab_by_id_after_paint(format!("tab-{}{suffix}",performance::TABS[next]));
                                 }
                             }>
-                            {label}
+                            {move || counts.get().map_or_else(|| label.to_string(), |items| labels::tab_with_count(label, items[index]))}
                         </TabButton>
                     }).collect_view()}
                 <span class="tab-swipe-ink" data-on=move || motion.dragging.get().to_string()></span>
@@ -59,26 +60,8 @@ pub(crate) fn PerformanceTabs(
     }
 }
 
-fn metric(label: &str, value: Option<Decimal>, signed: bool) -> MetricRow {
-    let (value, tone) = if signed {
-        (
-            asset_balance::format_signed_valuation_amount(value),
-            asset_balance::valuation_tone(value),
-        )
-    } else {
-        (
-            asset_balance::format_valuation_amount(value),
-            SummaryTone::Neutral,
-        )
-    };
-    MetricRow {
-        label: label.to_string(),
-        value,
-        tone,
-        pc_note: String::new(),
-        mobile_rate: String::new(),
-        rate_tone: SummaryTone::Neutral,
-    }
+pub(crate) fn csv_link() -> impl IntoView {
+    view! { <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a> }
 }
 
 pub(crate) fn totals(
@@ -92,21 +75,18 @@ pub(crate) fn totals(
     view! {
         <SkeletonSummary>
             <section class="summary-band" aria-label=labels::SUMMARY>
-                <div class="summary-band-grid" data-testid="performance-summary">
-                    <dl class="summary-band-items summary-band-rows performance-totals">
-                        <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period
-                            value=asset_balance::format_row_valuation_amount(pnl.purchase) />
-                        <SummaryItem label=labels::SALES
-                            value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
-                        <SummaryItem label=labels::DIVIDENDS
-                            value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
-                        <SummaryItem label=labels::MARKET_VALUE label_note=date
-                            value=asset_balance::format_row_valuation_amount(pnl.market) />
-                        <SummaryItem label=labels::PERFORMANCE_TOTAL size=SummarySize::Primary
-                            value=asset_balance::format_signed_row_valuation_amount(total)
-                            tone=asset_balance::valuation_tone(total) />
-                    </dl>
-                </div>
+                <SummaryBand primary_label=labels::PERFORMANCE_TOTAL
+                    primary_value=asset_balance::format_signed_row_valuation_amount(total)
+                    primary_tone=asset_balance::valuation_tone(total) testid_band="performance-summary">
+                    <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period.clone()
+                        value=asset_balance::format_row_valuation_amount(pnl.purchase) />
+                    <SummaryItem label=labels::SALES
+                        value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
+                    <SummaryItem label=labels::DIVIDENDS
+                        value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
+                    <SummaryItem label=labels::MARKET_VALUE label_note=date.clone()
+                        value=asset_balance::format_row_valuation_amount(pnl.market) />
+                </SummaryBand>
             </section>
         </SkeletonSummary>
     }
@@ -121,8 +101,29 @@ pub(crate) fn Search(
     rows: Memo<Vec<Row>>,
     clear: Callback<()>,
 ) -> impl IntoView {
+    view! {
+        <ListSearch query=query sort=sort count=count filtered=Signal::derive(move || rows.with(Vec::len))
+            clear_disabled=Signal::derive(move || query.with(String::is_empty) && status.with(String::is_empty))
+            clear=clear entry="performance-sort" input="performance-input">
+            <Segmented options=&[("", labels::ALL),("held",labels::HELD),("sold",labels::SOLD)]
+                value=status on_change=move |s| status.set(s) aria_label=labels::HOLDING_STATUS />
+        </ListSearch>
+    }
+}
+
+#[component]
+fn ListSearch<K: SortTarget>(
+    query: RwSignal<String>,
+    sort: ListSort<K>,
+    count: usize,
+    filtered: Signal<usize>,
+    clear_disabled: Signal<bool>,
+    clear: Callback<()>,
+    entry: &'static str,
+    input: &'static str,
+    children: Children,
+) -> impl IntoView {
     let open = RwSignal::new(false);
-    let filtered = move || rows.with(Vec::len);
     let placeholder = labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET);
     view! {
         <SkeletonSearch>
@@ -130,31 +131,33 @@ pub(crate) fn Search(
                 <SearchTextInput placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET) value=move || query.get()
                     on_input=move |q| query.set(q) />
             </SearchBox>
-            <MobileSearchEntryShell entry_testid="performance-sort" search_label=labels::SEARCH
+            <MobileSearchEntryShell entry_testid=entry search_label=labels::SEARCH
                 placeholder=placeholder value=Signal::derive(move || query.get())
-                on_input=Callback::new(move |q| query.set(q)) search_input_testid="performance-input"
+                on_input=Callback::new(move |q| query.set(q)) search_input_testid=input
                 sort_summary=Signal::derive(move || labels::sort_summary(sort.key.get().label(), sort.order.get().label()))
                 open=open>
-                <SearchCount filtered=filtered total=move || count />
+                <SearchMetaRow>
+                    <SearchCount filtered=move || filtered.get() total=move || count />
+                    <MoreLink href="/csv" label=labels::CSV_MANAGE_TITLE />
+                </SearchMetaRow>
             </MobileSearchEntryShell>
             {move || open.get().then(|| view! { <SortDialog query=query sort=sort open=open /> })}
-            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <Segmented options=&[("", labels::ALL),("held",labels::HELD),("sold",labels::SOLD)]
-                    value=status on_change=move |s| status.set(s) aria_label=labels::HOLDING_STATUS />
-                <div class="hidden lg:block">
-                    <SearchCountAndClear filtered=filtered total=move || count
-                        clear_disabled=move || query.with(String::is_empty) && status.with(String::is_empty)
+            <AddConditionRow>
+                {children()}
+                <div class="hidden lg:contents">
+                    <SearchCountAndClear filtered=move || filtered.get() total=move || count
+                        clear_disabled=move || clear_disabled.get()
                         on_clear=move || clear.run(()) />
                 </div>
-            </div>
+            </AddConditionRow>
         </SkeletonSearch>
     }
 }
 
 #[component]
-fn SortDialog(
+fn SortDialog<K: SortTarget>(
     query: RwSignal<String>,
-    sort: ListSort<Column>,
+    sort: ListSort<K>,
     open: RwSignal<bool>,
 ) -> impl IntoView {
     let draft = RwSignal::new(query.get_untracked());

@@ -84,7 +84,7 @@ fn loss_selection_excludes_nisa_and_missing_prices_but_manual_sale_includes_nisa
     let list = positions(&data);
     assert_eq!(list.len(), 3);
     assert!(!list[2].selectable());
-    assert_eq!(losses(&list), HashSet::from([1]));
+    assert_eq!(losses(&list), HashSet::from([0]));
     let sell = |ids| sale(&data, "2026-06-10", &list, &ids).unwrap();
     assert_eq!(sell(HashSet::new()).proceeds, Decimal::ZERO);
     let selected = sell(losses(&list));
@@ -112,18 +112,30 @@ fn sale_search_keeps_hidden_selections_in_totals() {
         Some("2026-06-01")
     );
     let before = sell(&selected);
+    let sorted = visible_positions(&list, "", SaleColumn::Pnl, SortOrder::Asc);
+    assert_eq!(sorted, [1, 0, 2]);
+    assert!(selected.contains(&sorted[1]));
 
-    let visible = visible_positions(&list, "投信");
+    let visible = visible_positions(&list, "投信", SaleColumn::Market, SortOrder::Asc);
     assert_eq!(visible, [2]);
     assert_eq!(sell(&selected), before);
     selected.insert(visible[0]);
     assert_eq!(sell(&selected).price_as_of.as_deref(), Some("2026-06-01"));
     assert_eq!(sell(&selected).value, 60000.into());
     assert_eq!(sell(&selected).pnl, (-500).into());
-    assert_eq!(visible_positions(&list, "9901"), [] as [usize; 0]);
-    assert_eq!(visible_positions(&list, "９９０２ 商事"), [0, 1]);
-    assert_eq!(selected, HashSet::from([1, 2]));
-    assert_eq!(visible_positions(&list, ""), [0, 1, 2]);
+    assert_eq!(
+        visible_positions(&list, "9901", SaleColumn::Market, SortOrder::Asc),
+        [] as [usize; 0]
+    );
+    assert_eq!(
+        visible_positions(&list, "９９０２ 商事", SaleColumn::Market, SortOrder::Asc),
+        [0, 1]
+    );
+    assert_eq!(selected, HashSet::from([0, 2]));
+    assert_eq!(
+        visible_positions(&list, "", SaleColumn::Market, SortOrder::Asc),
+        [0, 1, 2]
+    );
 }
 
 #[test]

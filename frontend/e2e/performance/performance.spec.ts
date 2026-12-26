@@ -36,6 +36,9 @@ test.beforeEach(async ({ page }) => {
 test('銘柄別の並べ替えと絞り込み、保有株への移動', async ({ page }) => {
   const rows = page.getByRole('table').locator('tbody tr');
   await expect(rows.first()).toContainText('架空工業');
+  await expect(page.getByTestId('performance-summary')).toContainText('6/8');
+  await expect(rows.first()).toContainText('19,800');
+  await expect(rows.first()).toContainText('20,800');
   await page.getByRole('button', { name: /トータル損益/ }).click();
   await expect(rows.first()).toContainText('架空商事');
   await page.getByRole('button', { name: '売却済み' }).click();
@@ -56,6 +59,10 @@ test('損失の一括選択と手動選択、解除', async ({ page }) => {
   await page.getByRole('button', { name: /損の出ている/ }).click();
   await expect(specific).toBeChecked();
   await expect(summary).toContainText('6/9');
+  await expect(nisa).not.toBeChecked();
+  await expect(summary).toContainText('20,203');
+  await page.getByRole('columnheader', { name: /評価額/ }).getByRole('button').click();
+  await expect(specific).toBeChecked();
   await expect(nisa).not.toBeChecked();
   await expect(summary).toContainText('20,203');
   await nisa.check();

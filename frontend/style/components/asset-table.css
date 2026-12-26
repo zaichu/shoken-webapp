@@ -29,26 +29,6 @@
     content: "";
   }
 
-  .sale-table tbody {
-    @apply border border-border bg-surface;
-  }
-
-  .sale-table thead th {
-    @apply static border-y border-border;
-  }
-
-  .sale-table td.sale-header:last-child {
-    @apply whitespace-normal p-0;
-  }
-
-  .sale-mobile-header {
-    @apply sticky top-0 z-10;
-  }
-
-  .page-frame-head:not(.is-scrolled-away) ~ * .sale-mobile-header {
-    @apply top-11;
-  }
-
   .asset-table td {
     @apply whitespace-nowrap py-2.5 text-text;
   }

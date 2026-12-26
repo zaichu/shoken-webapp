@@ -55,10 +55,6 @@
       @apply border-b-0;
     }
 
-    .performance-totals .summary-value-primary {
-      @apply text-xl;
-    }
-
     .summary-band-rows .summary-label {
       @apply min-w-0;
     }
@@ -84,11 +80,6 @@
       grid-template-rows: auto auto;
     }
 
-    .performance-totals {
-      @apply flex-1;
-      grid-template-columns: repeat(4, 1fr) auto;
-    }
-
     .summary-band .summary-item {
       @apply row-span-2 grid min-w-min whitespace-nowrap border-l border-border;
       grid-template-rows: subgrid;
@@ -105,6 +96,42 @@
 
     .summary-band .summary-item:first-child {
       @apply border-l-0 pl-0;
+    }
+  }
+
+  .page-skeleton-summary-sticky {
+    @apply sticky top-0 z-20 bg-page lg:top-14;
+  }
+
+  @media (width < 64rem) {
+    .page-frame-head:not(.is-scrolled-away) ~ * .page-skeleton-summary-sticky {
+      @apply top-11;
+    }
+
+    .page-skeleton-summary-sticky .summary-band-rows {
+      @apply grid grid-cols-2 gap-2;
+    }
+
+    .page-skeleton-summary-sticky .summary-item {
+      @apply min-h-0 flex-col items-stretch border-0 py-0;
+    }
+
+    .page-skeleton-summary-sticky .summary-value {
+      @apply ml-0 justify-start;
+    }
+  }
+
+  @media (width >= 64rem) {
+    /* 表の固定見出しをヘッダー・帯の上下余白・ラベル・主値の下に置く */
+    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+      --primary-size: var(--text-summary-primary);
+      top: calc(var(--space-row) + 2 * var(--space-card) + 1.5 * var(--text-label) + var(--primary-size));
+    }
+  }
+
+  @media (64rem <= width < 80rem) {
+    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+      --primary-size: var(--text-summary-primary-narrow);
     }
   }
 }

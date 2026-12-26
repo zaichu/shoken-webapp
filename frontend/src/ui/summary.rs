@@ -248,6 +248,9 @@ pub fn primary_label_note(primary_sub: &str, date_note: &str) -> String {
     reason = "Leptos component props are owned by the view"
 )]
 pub fn SummaryBand(
+    /// 計算結果を主値として最後に置くときの内訳
+    #[prop(optional)]
+    children: Option<ChildrenFn>,
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
     #[prop(optional)] primary_tone: SummaryTone,
@@ -279,6 +282,7 @@ pub fn SummaryBand(
         <div class="summary-band-grid" data-testid=testid_band>
             <div class="summary-band-pc max-lg:hidden">
                 <dl class="summary-band-items">
+                    {children.as_ref().map(|items| items())}
                     <SummaryItem
                         label=primary_label.clone()
                         value=primary_value.clone()
@@ -316,6 +320,7 @@ pub fn SummaryBand(
                 </dl>
             </div>
             <dl class="summary-band-rows lg:hidden">
+                {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
                     value=primary_value

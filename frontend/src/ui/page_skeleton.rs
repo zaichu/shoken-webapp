@@ -1,5 +1,5 @@
 //! ページの骨格(見出し行・タブ行・帯・注記行・検索と条件の行)。
-//! 資産管理と取引明細は同じ部品を同じ順序で使い、余白は共通のトークンで決める
+//! 資産管理・取引明細・損益は同じ部品を同じ順序で使い、余白は共通のトークンで決める
 
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -25,9 +25,9 @@ pub fn SkeletonTabs(children: Children) -> impl IntoView {
 
 /// 集計の帯。タブ行と注記行の間
 #[component]
-pub fn SkeletonSummary(children: Children) -> impl IntoView {
+pub fn SkeletonSummary(#[prop(optional)] sticky: bool, children: Children) -> impl IntoView {
     view! {
-        <div class="page-skeleton-summary">{children()}</div>
+        <div class="page-skeleton-summary" class:page-skeleton-summary-sticky=sticky>{children()}</div>
     }
 }
 

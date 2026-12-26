@@ -157,6 +157,38 @@ pub fn first_month(data: &SecurityPerformanceResponse) -> Option<(i32, u32)> {
     .map(|(year, month, _)| (year, month))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SaleColumn {
+    Name,
+    Account,
+    Market,
+    Pnl,
+}
+
+impl SaleColumn {
+    pub const ALL: [Self; 4] = [Self::Name, Self::Account, Self::Market, Self::Pnl];
+}
+
+impl SortTarget for SaleColumn {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Name => labels::SECURITY_NAME,
+            Self::Account => labels::ACCOUNT,
+            Self::Market => labels::MARKET_VALUE,
+            Self::Pnl => labels::PNL_BEFORE_TAX,
+        }
+    }
+
+    fn value(self) -> &'static str {
+        match self {
+            Self::Name => "name",
+            Self::Account => "account",
+            Self::Market => "market",
+            Self::Pnl => "pnl",
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Position {
     code: Option<String>,
@@ -171,8 +203,7 @@ impl Position {
 }
 
 pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
-    let mut result: Vec<_> = data
-        .securities
+    data.securities
         .iter()
         .flat_map(|s| {
             s.holdings.iter().map(|holding| Position {
@@ -181,28 +212,37 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
                 holding: holding.clone(),
             })
         })
-        .collect();
-    result.sort_by(|a, b| {
-        compare(
-            a.holding.unrealized_pnl(),
-            b.holding.unrealized_pnl(),
-            SortOrder::Asc,
-        )
-    });
-    result
+        .collect()
 }
 
-pub fn visible_positions(positions: &[Position], query: &str) -> Vec<usize> {
+pub fn visible_positions(
+    positions: &[Position],
+    query: &str,
+    key: SaleColumn,
+    order: SortOrder,
+) -> Vec<usize> {
     let indexed: Vec<_> = positions.iter().enumerate().collect();
-    filter_securities(
+    let mut visible = filter_securities(
         &indexed,
         query,
         |(_, p)| &p.name,
         |(_, p)| p.code.as_deref().unwrap_or_default(),
-    )
-    .into_iter()
-    .map(|(index, _)| *index)
-    .collect()
+    );
+    visible.sort_by(|(_, a), (_, b)| match key {
+        SaleColumn::Name => compare(Some(&a.name), Some(&b.name), order),
+        SaleColumn::Account => compare(
+            Some(a.holding.account.as_str()),
+            Some(b.holding.account.as_str()),
+            order,
+        ),
+        SaleColumn::Market => compare(a.holding.market_value, b.holding.market_value, order),
+        SaleColumn::Pnl => compare(
+            a.holding.unrealized_pnl(),
+            b.holding.unrealized_pnl(),
+            order,
+        ),
+    });
+    visible.into_iter().map(|(index, _)| *index).collect()
 }
 
 pub fn losses(positions: &[Position]) -> HashSet<usize> {

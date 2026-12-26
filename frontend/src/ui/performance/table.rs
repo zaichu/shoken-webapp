@@ -3,6 +3,7 @@ use crate::features::performance::{Column, Row};
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::labels;
+use crate::ui::list_row::ListRow;
 use crate::ui::security_link::TableNameLink;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -54,35 +55,33 @@ fn mobile(row: Row, as_of: Option<&str>) -> impl IntoView + use<> {
         (labels::DIVIDENDS, Some(row.pnl.dividends), None),
         (labels::MARKET_VALUE, row.pnl.market, date),
     ];
-    let body = view! {
-        <div class="list-row">
-            <span class="list-row-name">{row.name}</span>
-            <dl class="grid grid-cols-2 gap-x-4 gap-y-0.5 text-label">
-                {values.map(|(label, value, date)| {
-                    let note = labels::price_as_of(date);
-                    view! {
-                        <div class="flex flex-wrap items-baseline gap-x-1">
-                            <dt class="text-text-muted">{label}</dt>
-                            <dd class="ml-auto text-right">
-                                {amount(value)}
-                                {(!note.is_empty()).then(|| view! { <span class="block text-cell text-text-muted">{note}</span> })}
-                            </dd>
-                        </div>
-                    }
-                }).collect_view()}
-                <div class="col-span-2 flex items-baseline justify-end gap-3">
-                    <dt class="text-text-muted">{labels::PERFORMANCE_TOTAL}</dt>
-                    <dd class="list-row-primary">{delta(row.pnl.total())}</dd>
-                </div>
-            </dl>
-        </div>
+    let meta = view! {
+        <span class="grid grid-cols-2 gap-x-3 gap-y-0.5">
+            {values.map(|(label, value, date)| {
+                let note = labels::price_as_of(date);
+                view! {
+                    <span class="flex flex-wrap items-baseline gap-x-1">
+                        <span>{label}</span>
+                        <span class="ml-auto text-right text-text-soft">
+                            {amount(value)}
+                            {(!note.is_empty()).then(|| view! { <span class="block text-cell text-text-muted">{note}</span> })}
+                        </span>
+                    </span>
+                }
+            }).collect_view()}
+        </span>
     };
+    let primary = view! {
+        <span class="sr-only">{labels::PERFORMANCE_TOTAL}</span>
+        {delta(row.pnl.total())}
+    };
+    let body = view! { <ListRow name=row.name primary=primary meta=meta secondary=() /> };
     view! {
         <li class="list-row-item">
             {if let Some(href) = row.href {
-                view! { <a class="list-row-action" href=href>{body}</a> }.into_any()
+                view! { <a class="list-row-action py-2" href=href>{body}</a> }.into_any()
             } else {
-                view! { <div class="list-row-action-static">{body}</div> }.into_any()
+                view! { <div class="list-row-action-static py-2">{body}</div> }.into_any()
             }}
         </li>
     }
