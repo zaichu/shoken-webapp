@@ -30,7 +30,7 @@ pub fn HomeCardHead(
     #[prop(optional, into)] on_open: Option<Callback<()>>,
 ) -> impl IntoView {
     view! {
-        <div class="flex items-center gap-3 px-4 pt-3.5">
+        <div class="flex flex-wrap items-center gap-x-3 px-4 pt-3.5">
             <h2 class="text-heading font-bold text-text">{title}</h2>
             <MoreLink
                 href=href.to_string()

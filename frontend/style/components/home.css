@@ -107,6 +107,13 @@
     min-width: 0;
   }
 
+  @container (width < 16rem) {
+    .home-cum-summary-main {
+      @apply pb-2;
+      grid-column: 1 / -1;
+    }
+  }
+
   .home-cum-layout > .home-chart {
     grid-column: 1 / -1;
     grid-row: 2;
@@ -131,11 +138,6 @@
   .home-cum-summary {
     @apply flex flex-wrap items-center gap-x-3 text-eyebrow leading-tight text-text;
     font-variant-numeric: tabular-nums;
-  }
-
-  .home-cum-summary-current,
-  .home-cum-summary-previous {
-    @apply whitespace-nowrap;
   }
 
   .home-cum-summary-current-dot {
@@ -292,9 +294,13 @@
     }
   }
 
-  /* 読み上げ用の表。幅を 1px に固定し、狭い画面で横スクロールを出さない */
-  .home-cum-table {
-    @apply table-fixed;
+  /* 点の右に金額が入らないときは、縦軸側の余白まで使う */
+  @container (width < 11rem) {
+    .home-cum-tip,
+    .home-cum-tip[data-paired="false"] {
+      @apply w-max px-1;
+      --tip-offset: calc(-100% - 100cqw / 24);
+    }
   }
 
   .home-chart-month-labels {

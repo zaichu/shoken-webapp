@@ -10,7 +10,7 @@ pub fn SettingsLayout(navigation: AnyView, children: Children) -> impl IntoView 
     view! {
         <div class="flex flex-col lg:flex-row gap-7">
             {navigation}
-            <div class="flex-1 min-w-0 space-y-4">{children()}</div>
+            <div class="@container flex-1 min-w-0 space-y-4">{children()}</div>
         </div>
     }
 }
@@ -49,9 +49,9 @@ pub fn SettingsPanel(
     children: Children,
 ) -> impl IntoView {
     let class = match tone {
-        SettingsSectionTone::Default => "p-5",
-        SettingsSectionTone::Danger => "p-5 border-negative-border bg-negative/5",
-        SettingsSectionTone::Notification => "p-5 border-negative-border",
+        SettingsSectionTone::Default => "p-5 @max-3xs:px-1",
+        SettingsSectionTone::Danger => "p-5 @max-3xs:px-1 border-negative-border bg-negative/5",
+        SettingsSectionTone::Notification => "p-5 @max-3xs:px-1 border-negative-border",
     };
     view! {
         <Card variant=CardVariant::Panel class=class>{children()}</Card>
@@ -87,7 +87,7 @@ pub fn SettingRow(title: &'static str, children: Children) -> impl IntoView {
     view! {
         <div class="flex items-center justify-between gap-3 py-3 max-sm:flex-col max-sm:items-start">
             <div class="min-w-0"><div class="font-bold">{title}</div></div>
-            <div class="shrink-0 flex items-center gap-2 max-sm:w-full">{children()}</div>
+            <div class="setting-actions flex max-w-full flex-wrap items-center gap-2 max-sm:w-full">{children()}</div>
         </div>
     }
 }

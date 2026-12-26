@@ -72,6 +72,26 @@ test.beforeEach(async ({ page }) => {
   await setupAssetBalanceMocks(page);
 });
 
+test('文字拡大時も保有件数と構成比・CSV管理のリンクが読めて往復できる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await gotoAssetBalance(page);
+  const count = page.getByTestId('asset-search-count-mobile');
+  await expectAmountFits(count);
+  for (const [id, path] of [
+    ['asset-composition-link', '/assetbalance/composition'],
+    ['asset-csv-link', '/csv'],
+  ]) {
+    const link = page.getByTestId(id);
+    await expectAmountFits(link);
+    await link.click();
+    await expect(page).toHaveURL(path);
+    await page.goBack();
+    await expect(count).toBeVisible();
+  }
+});
+
 for (const standard of [16, 32]) {
   test(`投信の集計で評価損益と率の末尾が見える（${standard}px）`, async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);

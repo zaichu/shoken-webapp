@@ -93,6 +93,33 @@ test('旧保有銘柄詳細は銘柄画面に置き換わる: 最下端でも本
   await expectFooterBelowContent(page);
 });
 
+test('文字拡大時も設定の書き出しを横スクロールせず順に選べる', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockBase(page);
+  await page.goto('/settings');
+  const first = page.getByTestId('export-dividends');
+  await expect(first).toBeVisible();
+  for (let i = 0; i < 40 && !(await first.evaluate((el) => el === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(first).toBeFocused();
+  for (const id of ['export-asset-balances', 'export-transactions']) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(id)).toBeFocused();
+  }
+  expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('文字拡大時も長いページ名が横にはみ出さない', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockSession(page);
+  await page.goto('/unknown');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('構成比: 最下端でも本文がフッターに重ならない', async ({ page }) => {
   await mockBase(page);
   await mockAssetBalances(page, BALANCES);

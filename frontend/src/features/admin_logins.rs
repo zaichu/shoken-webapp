@@ -618,7 +618,7 @@ fn LoginEntries(entries: Vec<AdminLoginEntry>, logins: AdminLogins) -> impl Into
                 }).collect_view()}</tbody>
             </table>
         </div>
-        <ul class="asset-compact-list lg:hidden" data-testid="admin-login-list">
+        <ul class="asset-compact-list admin-login-list lg:hidden" data-testid="admin-login-list">
             {mobile.into_iter().map(|entry| {
                 view! {
                 <li class="list-row-item">

@@ -245,12 +245,23 @@ test('外部リンクは3件だけ見えて残りは折りたたまれている'
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('折りたたみをキーボードで開くと外部リンクが11件になる', async ({ page }) => {
+test('文字拡大時も外部リンクの名前が枠内に収まりキーボードで開閉できる', async ({ page }) => {
   await setupAuthMocks(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
 
   await page.goto('/search?code=9905');
   const links = page.getByTestId('stock-links');
   const toggle = links.getByRole('button', { name: 'その他のサイト(8)' });
+  const expectLabelsFit = async () => {
+    const overflow = await links.locator('a, button').evaluateAll((buttons) =>
+      buttons.filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent),
+    );
+    expect(overflow).toEqual([]);
+  };
+  await expect(links.getByRole('link')).toHaveCount(3);
+  await expectLabelsFit();
 
   // .focus() は到達の検証にならないため Tab だけでトグルまで進む
   const maxTabs = 100;
@@ -267,6 +278,10 @@ test('折りたたみをキーボードで開くと外部リンクが11件にな
   for (const name of ['SBI証券', '日経', 'JPX Explorer']) {
     await expect(links.getByRole('link', { name: new RegExp(name) })).toBeVisible();
   }
+  await expectLabelsFit();
+  await page.keyboard.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(links.getByRole('link')).toHaveCount(3);
 });
 
 test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {

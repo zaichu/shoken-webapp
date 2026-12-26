@@ -178,7 +178,7 @@ pub fn StockInfoCard(
                             })
                             .collect_view()}
                     </dl>
-                    <div class="px-4 py-4">
+                    <div class="@container px-4 py-4">
                         <self::StockInfoLinks links=links />
                     </div>
                 </div>
@@ -196,7 +196,7 @@ fn StockInfoLinks(links: Vec<(&'static str, String)>) -> impl IntoView {
     let expanded = RwSignal::new(false);
     let toggle_label = labels::stock_links_more(rest_count);
     view! {
-        <div class="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="stock-links">
+        <div class="stock-links" data-testid="stock-links">
             {primary
                 .iter()
                 .map(|(name, href)| view! { <StockLink name=*name href=href.clone() /> })

@@ -27,6 +27,16 @@
     @apply border-l border-border-strong;
   }
 
+  @container (width < 16rem) {
+    .setting-actions .segmented {
+      @apply w-full flex-col;
+    }
+
+    .setting-actions .segment-option + .segment-option {
+      @apply border-t border-l-0;
+    }
+  }
+
   .segment-option[aria-pressed="true"] {
     @apply bg-brand font-bold text-text-inverse;
   }
@@ -77,8 +87,18 @@
     @apply flex min-h-11 w-full items-center gap-2 bg-surface-raised px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
   }
 
+  .stock-links {
+    @apply grid grid-cols-2 gap-2 lg:grid-cols-4;
+  }
+
+  @container (width < 15rem) {
+    .stock-links {
+      @apply grid-cols-1;
+    }
+  }
+
   .stock-link-button {
-    @apply inline-flex items-center justify-between gap-1 whitespace-nowrap rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm font-bold text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken max-sm:min-h-11 max-sm:px-2 max-sm:text-xs;
+    @apply inline-flex items-center justify-between gap-1 wrap-anywhere rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm font-bold text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken max-sm:min-h-11 max-sm:px-2 max-sm:text-xs;
   }
 
   /* 小さな札は Badge 部品の種別で表す。角丸・余白・文字の太さの差は
