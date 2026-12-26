@@ -64,3 +64,26 @@ fn loss_selection_excludes_nisa_and_missing_prices_but_manual_sale_includes_nisa
     assert_eq!(all.pnl, (-3000).into());
     assert_eq!(all.proceeds, 50203.into());
 }
+
+#[test]
+fn sale_search_keeps_hidden_selections_in_totals() {
+    let mut data = data();
+    let fund = &mut data.securities[2].holdings[0];
+    fund.market_value = Some(40000.into());
+    fund.unrealized_pnl = Some(500.into());
+    let list = positions(&data);
+    let mut selected = losses(&list);
+    let sell = |ids: &HashSet<usize>| sale(&data, "2026-06-10", &list, ids).unwrap();
+    let before = sell(&selected);
+
+    let visible = visible_positions(&list, "投信");
+    assert_eq!(visible, [2]);
+    assert_eq!(sell(&selected), before);
+    selected.insert(visible[0]);
+    assert_eq!(sell(&selected).value, 60000.into());
+    assert_eq!(sell(&selected).pnl, (-500).into());
+    assert_eq!(visible_positions(&list, "9901"), [] as [usize; 0]);
+    assert_eq!(visible_positions(&list, "９９０２ 商事"), [0, 1]);
+    assert_eq!(selected, HashSet::from([1, 2]));
+    assert_eq!(visible_positions(&list, ""), [0, 1, 2]);
+}

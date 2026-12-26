@@ -104,9 +104,16 @@ fn Simulation(data: Arc<SecurityPerformanceResponse>, sale_date: String) -> impl
     let losses = StoredValue::new(model::losses(&positions));
     let selected = RwSignal::new(HashSet::new());
     let positions = StoredValue::new(positions);
+    let query = RwSignal::new(String::new());
+    let visible = Memo::new(move |_| {
+        positions.with_value(|rows| query.with(|q| model::visible_positions(rows, q)))
+    });
     let sale = Memo::new(move |_| {
         positions.with_value(|rows| selected.with(|ids| model::sale(&data, &sale_date, rows, ids)))
     });
-    view! { <SalePanel positions=positions selected=selected losses=losses sale=sale tax=tax /> }
-        .into_any()
+    view! {
+        <SalePanel positions=positions visible=visible query=query selected=selected
+            losses=losses sale=sale tax=tax />
+    }
+    .into_any()
 }
