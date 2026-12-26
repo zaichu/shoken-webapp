@@ -38,12 +38,32 @@
 
   /* 期間の5種類(すべて/年/年月/日/範囲)の切り替え */
   .condition-segment {
-    @apply mt-2 flex w-full overflow-clip rounded-lg border border-border-strong bg-surface;
+    @apply mt-2 flex w-full flex-wrap overflow-clip rounded-lg border border-border-strong bg-surface;
+  }
+
+  @media (width < 20rem) {
+    .condition-segment {
+      @apply gap-y-px bg-border-strong;
+    }
+
+    :where(.condition-segment) > .segment-option {
+      @apply bg-surface;
+    }
   }
 
   /* 全幅の帯では5択を等分に分ける */
   .condition-segment > .segment-option {
-    @apply flex-1 whitespace-nowrap max-sm:px-1;
+    @apply flex-1 whitespace-nowrap focus-visible:-outline-offset-2 max-sm:px-1;
+  }
+
+  .period-date {
+    @apply px-3;
+  }
+
+  @media (width < 12rem) {
+    .period-date {
+      @apply px-1;
+    }
   }
 
   .condition-option-list {
