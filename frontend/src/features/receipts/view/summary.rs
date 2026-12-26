@@ -3,7 +3,7 @@ use crate::features::receipts::{ReceiptRow, ReceiptSummary, ReceiptsTab};
 use crate::ui::card::StatTone;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{self, SummaryBand, SummaryBreakdownEntry, SummarySubItem, SummaryTone};
+use crate::ui::summary::{self, MetricRow, SummaryBand, SummaryTone};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -88,29 +88,16 @@ pub fn SummaryStrip(
     let primary = secondary.pop();
     let primary_mark = marks.pop().unwrap_or(false);
     let format_signed = |value: Decimal, is_profit: bool| signed_yen_text(value, is_profit);
-    let to_breakdown = |(label, value, _): (&'static str, Decimal, StatTone)| {
-        let (text, tone) = band_value(label, value);
-        SummaryBreakdownEntry {
-            label: breakdown_label(label).to_string(),
-            value: text,
-            tone,
-            rate: String::new(),
-            rate_tone: SummaryTone::Neutral,
-        }
-    };
-    let to_sub = |(label, value, _): (&'static str, Decimal, StatTone)| {
-        let (text, tone) = band_value(label, value);
-        SummarySubItem {
-            label: breakdown_label(label).to_string(),
-            value: text,
-            note: String::new(),
-            tone,
-            note_tone: SummaryTone::Neutral,
-            extra_class: String::new(),
-        }
-    };
-    let pc_items: Vec<SummarySubItem> = secondary.clone().into_iter().map(to_sub).collect();
-    let breakdown: Vec<SummaryBreakdownEntry> = secondary.into_iter().map(to_breakdown).collect();
+    let items = secondary
+        .into_iter()
+        .map(|(label, value, _)| {
+            let (text, tone) = band_value(label, value);
+            MetricRow {
+                tone,
+                ..MetricRow::new(breakdown_label(label), text)
+            }
+        })
+        .collect();
     let (primary_label, primary_value, primary_tone) =
         primary.map_or_default(|(label, value, _)| {
             let display = tab.summary_primary_label();
@@ -133,8 +120,7 @@ pub fn SummaryStrip(
                 primary_value=primary_value
                 primary_tone=primary_tone
                 primary_sub=period
-                pc_items=pc_items
-                breakdown=breakdown
+                items=items
                 testid_band="kpi-grid"
             />
         </section>

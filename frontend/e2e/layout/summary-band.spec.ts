@@ -661,8 +661,9 @@ for (const width of [1280, 390]) {
         const root = page.locator(band);
         await expect(root).toBeVisible();
         await expect(root.getByRole('button')).toHaveCount(0);
-        const rows = root.locator('.summary-band-rows .summary-item');
+        const rows = root.locator('.summary-item');
         await expect(rows).toHaveCount(labels.length);
+        await expect(root.getByRole('term')).toHaveCount(labels.length);
         for (const [index, label] of labels.entries()) {
           await expect(rows.nth(index).locator('dt')).toContainText(label);
         }
@@ -677,7 +678,8 @@ for (const width of [1280, 390]) {
         await selectReceiptTab(page, tab);
         const root = page.locator(RECEIPTS_BAND);
         await expect(root).toBeVisible();
-        const texts = await root.locator('.summary-band-rows .summary-item dt').allTextContents();
+        await expect(root.locator('dt')).toHaveCount(3);
+        const texts = await root.getByRole('term').allTextContents();
         expect(texts.map((text) => text.trim()).slice(-2)).toEqual(expected);
         await expectRowsRightAligned(root);
       }

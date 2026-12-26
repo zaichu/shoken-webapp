@@ -8,7 +8,9 @@ use crate::session;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{AuxLine, DateNote, SummaryBand as UiSummaryBand, SummaryTone};
+use crate::ui::summary::{
+    AuxLine, DateNote, MetricRow, NoteVisibility, SummaryBand as UiSummaryBand,
+};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -161,34 +163,20 @@ fn BandTiles(
         }
         _ => String::new(),
     };
-    let (pc_items, breakdown) = summary::build_metric_rows(
-        summary::MetricRow {
-            label: labels::DAY_CHANGE_TOTAL.to_string(),
-            value: daily_text,
+    let items = vec![
+        MetricRow {
             tone: daily_tone,
-            pc_note: daily_rate_text.clone(),
-            mobile_rate: daily_rate_text,
-            rate_tone: asset_balance::rate_tone(daily_rate_value),
+            note: daily_rate_text,
+            note_tone: asset_balance::rate_tone(daily_rate_value),
+            ..MetricRow::new(labels::DAY_CHANGE_TOTAL, daily_text)
         },
-        vec![
-            summary::MetricRow {
-                label: labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-                value: dividend_text,
-                tone: SummaryTone::Neutral,
-                pc_note: String::new(),
-                mobile_rate: estimate_pending_text,
-                rate_tone: SummaryTone::Neutral,
-            },
-            summary::MetricRow {
-                label: labels::TOTAL_ACQUISITION.to_string(),
-                value: purchase_text,
-                tone: SummaryTone::Neutral,
-                pc_note: String::new(),
-                mobile_rate: String::new(),
-                rate_tone: SummaryTone::Neutral,
-            },
-        ],
-    );
+        MetricRow {
+            note: estimate_pending_text,
+            note_visibility: NoteVisibility::Mobile,
+            ..MetricRow::new(labels::ANNUAL_EXPECTED_DIVIDEND, dividend_text)
+        },
+        MetricRow::new(labels::TOTAL_ACQUISITION, purchase_text),
+    ];
     let max_digits = summary::amount_digits(
         [market_value, purchase_value, pnl_amount, daily_value]
             .into_iter()
@@ -206,8 +194,7 @@ fn BandTiles(
                 rate_tone: asset_balance::rate_tone(profit_rate_value),
                 tone: pnl_tone,
             }
-            pc_items=pc_items
-            breakdown=breakdown
+            items=items
         />
     }
 }
