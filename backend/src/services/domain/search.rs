@@ -153,49 +153,67 @@ pub trait Search: Domain {
 }
 
 pub(crate) trait TaxedTrade: Search {
-    const SAME_DAY_ORDER: &'static str;
+    const KIND: &'static str;
 }
 
 // 再取り込みでIDが変わっても源泉税と還付の配分が変わらないよう、明細の内容を先に比較する。
-pub(crate) fn push_taxed_trades<D: TaxedTrade>(
-    qb: &mut QueryBuilder,
-    user_id: UserId,
-    select: &str,
-) {
-    let columns = D::COLUMNS;
-    let table = D::TABLE;
-    let same_day_order = D::SAME_DAY_ORDER;
-    qb.push(format!(
+pub(crate) fn push_taxed_trades(qb: &mut QueryBuilder, user_id: UserId) {
+    qb.push(
         "WITH trades AS (
-            SELECT {columns}, COALESCE(settlement_date, trade_date) AS tax_date,
-                   CASE WHEN POSITION("
-    ));
-    qb.push_bind(tax::SPECIFIC_ACCOUNT_KEYWORD)
-        .push(format!(
-            " IN account) > 0 THEN realized_profit_and_loss ELSE 0 END AS taxable
-            FROM {table} WHERE user_id = "
-        ))
-        .push_bind(user_id)
-        .push(format!(
-            "
-        ), running AS (
-            SELECT *, SUM(taxable) OVER (
-                PARTITION BY account, EXTRACT(YEAR FROM tax_date)
-                ORDER BY tax_date, trade_date, {same_day_order}, id
-            ) AS cumulative
-            FROM trades
-        ), taxed AS (
-            SELECT *, FLOOR(GREATEST(cumulative, 0) * "
-        ))
-        .push_bind(tax::TAX_RATE)
-        .push(") - FLOOR(GREATEST(cumulative - taxable, 0) * ")
-        .push_bind(tax::TAX_RATE)
-        .push(format!(
-            ") AS taxes
-            FROM running
-        )
-        SELECT {select} FROM taxed"
-        ));
+        SELECT 'domestic_stock' AS kind, id, user_id, trade_date, settlement_date, account,
+               shares, realized_profit_and_loss, created_at,
+               security_code, security_name, asked_price, proceeds, purchase_price,
+               NULL AS fund_name, NULL AS dividends, NULL AS exchange_rate,
+               NULL AS cancellation_unit_price_yen, NULL AS cancellation_amount_yen,
+               NULL AS average_acquisition_price_yen
+        FROM domestic_stocks WHERE user_id = ",
+    )
+    .push_bind(user_id)
+    .push(
+        "
+        UNION ALL
+        SELECT 'mutual_fund', id, user_id, trade_date, settlement_date, account,
+               shares, realized_profit_and_loss, created_at,
+               NULL, NULL, NULL, NULL, NULL,
+               fund_name, dividends, exchange_rate, cancellation_unit_price_yen,
+               cancellation_amount_yen, average_acquisition_price_yen
+        FROM mutualfunds WHERE user_id = ",
+    )
+    .push_bind(user_id)
+    .push(
+        "
+    ), classified AS (
+        SELECT *, COALESCE(settlement_date, trade_date) AS tax_date,
+               CASE WHEN POSITION(",
+    )
+    .push_bind(tax::SPECIFIC_ACCOUNT_KEYWORD)
+    .push(" IN account) > 0 THEN 'specific' WHEN POSITION(")
+    .push_bind(tax::GENERAL_ACCOUNT_KEYWORD)
+    .push(
+        " IN account) > 0 THEN 'general' END AS tax_group
+        FROM trades
+    ), running AS (
+        SELECT *, SUM(realized_profit_and_loss) OVER (
+            PARTITION BY tax_group, EXTRACT(YEAR FROM tax_date)
+            ORDER BY tax_date, trade_date, kind, security_code, fund_name,
+                     realized_profit_and_loss, security_name, dividends, shares,
+                     asked_price, proceeds, purchase_price, exchange_rate,
+                     cancellation_unit_price_yen, cancellation_amount_yen,
+                     average_acquisition_price_yen, account, id
+            ROWS UNBOUNDED PRECEDING
+        ) AS cumulative
+        FROM classified
+    ), taxed AS (
+        SELECT *, CASE WHEN tax_group IS NULL THEN 0 ELSE
+               FLOOR(GREATEST(cumulative, 0) * ",
+    )
+    .push_bind(tax::TAX_RATE)
+    .push(") - FLOOR(GREATEST(cumulative - realized_profit_and_loss, 0) * ")
+    .push_bind(tax::TAX_RATE)
+    .push(
+        ") END AS taxes FROM running
+    )",
+    );
 }
 
 fn trade_query<D: TaxedTrade>(
@@ -204,8 +222,10 @@ fn trade_query<D: TaxedTrade>(
     select: &str,
 ) -> QueryBuilder {
     let mut qb = QueryBuilder::new("");
-    self::push_taxed_trades::<D>(&mut qb, user_id, select);
+    self::push_taxed_trades(&mut qb, user_id);
+    qb.push(format!(" SELECT {select} FROM taxed"));
     D::push_filters(&mut qb, user_id, filter);
+    qb.push(" AND kind = ").push_bind(D::KIND);
     qb
 }
 
@@ -346,24 +366,23 @@ pub async fn search<D: Search>(
 mod tests {
     use super::*;
     use crate::db::Bind;
-    use crate::services::{domestic_stock::DomesticStockDomain, mutualfund::MutualfundDomain};
 
     #[test]
     fn combined_trade_queries_bind_the_owner_and_tax_rate_for_both_domains() {
         let user = UserId::from(uuid::Uuid::new_v4());
-        let mut qb = QueryBuilder::new("(");
-        push_taxed_trades::<DomesticStockDomain>(&mut qb, user, "taxes");
-        qb.push(") UNION ALL (");
-        push_taxed_trades::<MutualfundDomain>(&mut qb, user, "taxes");
-        qb.push(")");
-
+        let mut qb = QueryBuilder::new("");
+        push_taxed_trades(&mut qb, user);
         let query = qb.build();
-        assert_eq!(query.params.len(), 8);
-        for [account, owner, after, before] in query.params.as_chunks::<4>().0 {
-            assert!(matches!(account, Bind::Str(s) if s == tax::SPECIFIC_ACCOUNT_KEYWORD));
+        let [stock, fund, specific, general, after, before] = query.params.as_slice() else {
+            panic!("unexpected tax parameters");
+        };
+        for owner in [stock, fund] {
             assert!(matches!(owner, Bind::Uuid(id) if *id == user.get()));
-            assert!(matches!(after, Bind::Decimal(rate) if *rate == tax::TAX_RATE));
-            assert!(matches!(before, Bind::Decimal(rate) if *rate == tax::TAX_RATE));
+        }
+        assert!(matches!(specific, Bind::Str(s) if s == tax::SPECIFIC_ACCOUNT_KEYWORD));
+        assert!(matches!(general, Bind::Str(s) if s == tax::GENERAL_ACCOUNT_KEYWORD));
+        for rate in [after, before] {
+            assert!(matches!(rate, Bind::Decimal(value) if *value == tax::TAX_RATE));
         }
     }
 }

@@ -157,6 +157,12 @@ impl SecurityPerformanceResponse {
             if holding.account.is_specific() {
                 has_fund |= kind == SecurityKind::MutualFund;
                 additional_pnl += holding.unrealized_pnl()?;
+            } else if holding
+                .account
+                .as_str()
+                .contains(tax::GENERAL_ACCOUNT_KEYWORD)
+            {
+                return None;
             }
         }
         if additional_pnl.is_zero() && !has_fund {
@@ -346,6 +352,17 @@ mod tests {
         assert_eq!(sale(Some(dec!(-500))), Some(dec!(-102)));
         assert_eq!(sale(Some(dec!(-3000))), Some(dec!(-203)));
         assert_eq!(sale(None), None);
+        assert_eq!(
+            response.current_year_tax_change(
+                "2026-06-10",
+                false,
+                [(
+                    SecurityKind::MutualFund,
+                    &holding("一般", Some(dec!(10000)))
+                )],
+            ),
+            None
+        );
         let selected = [
             (
                 SecurityKind::DomesticStock,

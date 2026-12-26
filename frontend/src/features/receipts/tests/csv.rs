@@ -111,6 +111,33 @@ fn invalidate_expires_only_the_changed_tab_and_its_inflight_fetch() {
 }
 
 #[test]
+fn invalidate_either_trade_expires_both_taxed_lists() {
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = SessionStore::new();
+        session.user.set(Some(user("alice")));
+        let generation = session.generation.get_untracked();
+        for tab in [ReceiptsTab::DomesticStock, ReceiptsTab::MutualFund] {
+            let store = test_store(
+                &session,
+                HashMap::from(
+                    ReceiptsTab::ALL
+                        .map(|kind| ((generation, kind), TabState::Failed(String::new()))),
+                ),
+            );
+            store.invalidate(tab);
+            store.tabs.with_untracked(|map| {
+                for affected in [ReceiptsTab::DomesticStock, ReceiptsTab::MutualFund] {
+                    assert!(map[&(generation, affected)].list.is_none());
+                    assert!(!store::is_current_fetch(map, generation, affected, 0));
+                }
+                assert!(map[&(generation, ReceiptsTab::Dividend)].list.is_some());
+            });
+        }
+    });
+}
+
+#[test]
 fn invalidate_without_cached_list_creates_nothing() {
     let owner = Owner::new();
     owner.with(|| {

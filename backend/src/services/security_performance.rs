@@ -1,9 +1,8 @@
 use crate::db::{Db, DbError, FromRow, Numeric, QueryBuilder, Row};
 use crate::errors::ApiError;
-use crate::services::{
-    domain::search, domestic_stock::DomesticStockDomain, mutualfund::MutualfundDomain,
-};
+use crate::services::domain::search;
 use shared::security_performance::{SecurityPerformance, SecurityPerformanceResponse};
+use shared::tax;
 use shared::value::UserId;
 use time::Date;
 use tokio_postgres::types::Json;
@@ -31,27 +30,26 @@ impl FromRow for SecurityPerformanceResponse {
 }
 
 pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceResponse, ApiError> {
-    let mut qb = QueryBuilder::new("WITH sales AS ((");
-    search::push_taxed_trades::<DomesticStockDomain>(
-        &mut qb, user_id,
-        "'domestic_stock' AS kind, security_code AS key, security_name, trade_date, tax_date, taxable,
-         proceeds AS gross_sales, realized_profit_and_loss, taxes",
-    );
-    qb.push(") UNION ALL (");
-    search::push_taxed_trades::<MutualfundDomain>(
-        &mut qb,
-        user_id,
-        "'mutual_fund', fund_name_normalize(fund_name), fund_name, trade_date, tax_date, taxable,
-         cancellation_amount_yen, realized_profit_and_loss, taxes",
-    );
-    qb.push(")), receipts AS (
+    let mut qb = QueryBuilder::new("");
+    search::push_taxed_trades(&mut qb, user_id);
+    qb.push(", sales AS (
+        SELECT kind, COALESCE(security_code, fund_name_normalize(fund_name)) AS key,
+               COALESCE(security_name, fund_name) AS security_name, trade_date, tax_date, tax_group,
+               COALESCE(proceeds, cancellation_amount_yen) AS gross_sales, realized_profit_and_loss, taxes
+        FROM taxed
+    ), receipts AS (
         SELECT CASE product WHEN '投資信託' THEN 'mutual_fund' WHEN '国内株式' THEN 'domestic_stock' END AS kind,
                CASE WHEN product = '投資信託' THEN fund_name_normalize(security_name)
                     ELSE security_code END AS key,
-               security_name, settlement_date, dividends_before_tax, taxes, net_amount_received
+               security_name, settlement_date, dividends_before_tax, taxes, net_amount_received,
+               POSITION(")
+        .push_bind(tax::SPECIFIC_ACCOUNT_KEYWORD)
+        .push(" IN account) > 0 AS is_specific
         FROM dividends WHERE user_id = ")
         .push_bind(user_id)
-        .push("), balances AS (
+        .push("), rate AS (SELECT ")
+        .push_bind(tax::TAX_RATE)
+        .push("::numeric AS value), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
                total_purchase_amount, price_as_of,
                CASE WHEN current_price > 0 THEN shares * current_price END AS market_value
@@ -106,11 +104,17 @@ const AGGREGATES: &str = "
     ), this_year AS (
         SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year
     ), yearly_sales AS (
-        SELECT EXTRACT(YEAR FROM tax_date) AS tax_year, SUM(taxable) AS pnl
-        FROM sales GROUP BY tax_year
+        SELECT EXTRACT(YEAR FROM tax_date) AS tax_year, SUM(realized_profit_and_loss) AS pnl
+        FROM sales WHERE tax_group = 'specific' GROUP BY tax_year
     ), yearly_dividends AS (
-        SELECT EXTRACT(YEAR FROM settlement_date) AS tax_year, SUM(dividends_before_tax) AS amount
-        FROM receipts WHERE taxes > 0 GROUP BY tax_year
+        -- 税の内訳が残らないため、投信は普通分を税額から逆算し、国内株は税目別の端数差だけを許す。
+        SELECT EXTRACT(YEAR FROM settlement_date) AS tax_year,
+               SUM(FLOOR(taxes / rate.value)) AS amount
+        FROM receipts CROSS JOIN rate
+        WHERE is_specific AND taxes > 0 AND taxes <= FLOOR(dividends_before_tax * rate.value)
+          AND (kind = 'mutual_fund'
+               OR (kind = 'domestic_stock' AND taxes >= FLOOR(dividends_before_tax * rate.value) - 1))
+        GROUP BY tax_year
     )
     SELECT COALESCE((SELECT json_agg(s ORDER BY kind, security_code, security_name) FROM securities s), '[]') AS securities,
            COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year), 0) AS taxable_pnl,

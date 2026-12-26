@@ -28,6 +28,173 @@ mod common;
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn netting_follows_settlement_across_tabs_before_search() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let mut stock = common::make_domestic_stock_item("9901");
+    stock.proceeds = dec!(300000);
+    stock.realized_profit_and_loss = dec!(100000);
+    let mut fund = common::make_mutualfund_item("架空投信甲");
+    fund.trade_date = stock.trade_date - time::Duration::DAY;
+    fund.settlement_date = stock.settlement_date + time::Duration::DAY;
+    fund.account = "特定口座".parse().unwrap();
+    fund.realized_profit_and_loss = dec!(-100000);
+    domestic_stock::bulk_create(&pool, user, &[stock], limit)
+        .await
+        .unwrap();
+    mutualfund::bulk_create(&pool, user, &[fund], limit)
+        .await
+        .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(
+        data.securities
+            .iter()
+            .map(|s| s.sale_taxes)
+            .sum::<Decimal>(),
+        dec!(0)
+    );
+    assert_eq!(data.securities[0].sale_taxes, dec!(20315));
+    let refund = data.securities[1].sale_taxes;
+    let mut other = common::make_mutualfund_item("架空投信乙");
+    other.settlement_date += time::Duration::days(2);
+    other.realized_profit_and_loss = dec!(100000);
+    mutualfund::bulk_create(&pool, user, &[other], limit)
+        .await
+        .unwrap();
+    let mut loss = common::make_domestic_stock_item("9902");
+    loss.settlement_date += time::Duration::days(3);
+    loss.realized_profit_and_loss = dec!(-100000);
+    domestic_stock::bulk_create(&pool, user, &[loss], limit)
+        .await
+        .unwrap();
+    let stocks = search::search::<domestic_stock::DomesticStockDomain>(
+        &pool,
+        user,
+        DomesticStockSearchQueryParams {
+            security_code: Some("9902".into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(stocks.data[0].taxes, refund);
+    let mut params = MutualfundSearchQueryParams::default();
+    params.search.include_summary = Some(true);
+    let all = search::search::<mutualfund::MutualfundDomain>(&pool, user, params.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        all.data
+            .iter()
+            .find(|r| r.fund_name == "架空投信甲")
+            .unwrap()
+            .taxes,
+        refund
+    );
+    params.search.q = Some("甲".into());
+    let filtered = search::search::<mutualfund::MutualfundDomain>(&pool, user, params)
+        .await
+        .unwrap();
+    assert_eq!(filtered.total, 1);
+    assert_eq!(filtered.data[0].taxes, refund);
+    assert_eq!(filtered.summary.unwrap().total_taxes, refund);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn netting_general_sales_are_separate_from_specific_and_exempt_sales() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let limit = RowLimit::new(10);
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let mut loss = common::make_domestic_stock_item("9901");
+    loss.settlement_date = today;
+    loss.realized_profit_and_loss = dec!(-100000);
+    let mut gain = common::make_domestic_stock_item("9902");
+    gain.settlement_date = today;
+    gain.account = "一般".parse().unwrap();
+    let mut exempt = gain.clone();
+    exempt.account = "NISA".parse().unwrap();
+    let mut fund = common::make_mutualfund_item("架空投信");
+    fund.settlement_date = today;
+    fund.account = "一般口座".parse().unwrap();
+    fund.realized_profit_and_loss = dec!(-5000);
+    domestic_stock::bulk_create(&pool, user, &[loss, gain, exempt], limit)
+        .await
+        .unwrap();
+    mutualfund::bulk_create(&pool, user, &[fund], limit)
+        .await
+        .unwrap();
+    let data = security_performance::list(&pool, user).await.unwrap();
+    assert_eq!(data.current_year_taxable_realized_pnl, dec!(-100000));
+    assert_eq!(data.securities[1].sale_taxes, dec!(2031));
+    assert_eq!(data.securities[2].sale_taxes, dec!(-1016));
+    let params = DomesticStockSearchQueryParams {
+        account: Some("一般".into()),
+        ..Default::default()
+    };
+    let rows = search::search::<domestic_stock::DomesticStockDomain>(&pool, user, params)
+        .await
+        .unwrap();
+    assert_eq!(rows.data[0].realized_profit_and_loss_after_tax, dec!(7969));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn netting_dividend_refund_cannot_exceed_domestic_withholding() {
+    let (pool, _node) = common::start_test_pool().await;
+    let today = OffsetDateTime::now_utc()
+        .to_offset(macros::offset!(+9))
+        .date();
+    let loss = Holding {
+        account: "特定".parse().unwrap(),
+        shares: dec!(100),
+        purchase_amount: dec!(100000),
+        market_value: Some(dec!(80000)),
+        price_as_of: None,
+    };
+    for (product, account, withheld, refund) in [
+        ("投資信託", "特定・一般", dec!(812), dec!(811)),
+        ("投資信託", "特定", dec!(0), dec!(0)),
+        ("外国株式", "NISA", dec!(1000), dec!(0)),
+        ("外国株式", "特定", dec!(2828), dec!(0)),
+        ("国内株式", "旧NISA", dec!(2031), dec!(0)),
+        ("国内株式", "特定", dec!(1000), dec!(0)),
+        ("国内株式", "特定", dec!(2531), dec!(0)),
+        ("国内株式", "特定・一般", dec!(2031), dec!(2030)),
+    ] {
+        let user = common::create_test_user(&pool).await;
+        let mut item = common::make_dividend_item("9901");
+        item.settlement_date = today;
+        item.product = product.into();
+        item.account = account.parse().unwrap();
+        item.dividends_before_tax = dec!(10000);
+        item.taxes = withheld;
+        item.net_amount_received = item.dividends_before_tax - withheld;
+        dividend::bulk_create(&pool, user, &[item], RowLimit::new(10))
+            .await
+            .unwrap();
+        let data = security_performance::list(&pool, user).await.unwrap();
+        assert_eq!(
+            data.current_year_tax_change(
+                &format!("{}-06-01", today.year()),
+                false,
+                [(SecurityKind::DomesticStock, &loss)],
+            ),
+            Some(-refund),
+            "{product} {account} {withheld}"
+        );
+        if product != "外国株式" {
+            assert_eq!(data.securities[0].net_dividends, dec!(10000) - withheld);
+        }
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn next_year_totals_include_only_taxable_sales_and_receipts_settled_next_year() {
     let (pool, _node) = common::start_test_pool().await;
     let user = common::create_test_user(&pool).await;
@@ -60,7 +227,13 @@ async fn next_year_totals_include_only_taxable_sales_and_receipts_settled_next_y
     assert_eq!(data.current_year_taxable_realized_pnl, dec!(0));
     assert_eq!(data.current_year_taxable_dividends, dec!(0));
     assert_eq!(data.next_year_taxable_realized_pnl, Some(dec!(300)));
-    assert_eq!(data.next_year_taxable_dividends, Some(dec!(1000)));
+    assert_eq!(data.next_year_taxable_dividends, Some(dec!(999)));
+    assert_eq!(
+        data.settlement_tax(&december.to_string(), true)
+            .unwrap()
+            .dividends,
+        dec!(999)
+    );
 }
 
 #[tokio::test]
@@ -157,8 +330,8 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(sold.holdings, [] as [Holding; 0]);
     assert_eq!(sold.net_dividends, dec!(0));
     assert_eq!(sold.pnl().purchase, Some(dec!(289000)));
-    assert_eq!(sold.pnl().sales, dec!(218284));
-    assert_eq!(sold.pnl().total(), Some(dec!(-70716)));
+    assert_eq!(sold.pnl().sales, dec!(218283));
+    assert_eq!(sold.pnl().total(), Some(dec!(-70717)));
     let fund = data
         .securities
         .iter()
@@ -563,7 +736,7 @@ async fn partial_sale_and_dividend_only_keep_distinct_purchase_amounts() {
 
 fn assert_tax_and_dates(data: &SecurityPerformanceResponse, previous: Date, first_dividend: Date) {
     assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
-    assert_eq!(data.current_year_taxable_dividends, dec!(2000));
+    assert_eq!(data.current_year_taxable_dividends, dec!(1998));
     assert_eq!(data.first_trade_date, Some(previous.to_string()));
     assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
 }
