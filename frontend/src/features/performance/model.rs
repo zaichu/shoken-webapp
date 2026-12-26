@@ -15,17 +15,19 @@ pub enum Column {
     Purchase,
     Sales,
     Dividends,
+    PriceDate,
     Market,
     Total,
 }
 
 impl Column {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Code,
         Self::Name,
         Self::Purchase,
         Self::Sales,
         Self::Dividends,
+        Self::PriceDate,
         Self::Market,
         Self::Total,
     ];
@@ -39,6 +41,7 @@ impl SortTarget for Column {
             Self::Purchase => labels::PURCHASE_AMOUNT,
             Self::Sales => labels::SALES,
             Self::Dividends => labels::DIVIDENDS,
+            Self::PriceDate => labels::STOCK_PRICE_DATE,
             Self::Market => labels::MARKET_VALUE,
             Self::Total => labels::PERFORMANCE_TOTAL,
         }
@@ -51,6 +54,7 @@ impl SortTarget for Column {
             Self::Purchase => "purchase",
             Self::Sales => "sales",
             Self::Dividends => "dividends",
+            Self::PriceDate => "price_date",
             Self::Market => "market",
             Self::Total => "total",
         }
@@ -65,6 +69,12 @@ pub struct Row {
     pub held: bool,
     pub pnl: Pnl,
     pub price_as_of: Option<String>,
+}
+
+impl Row {
+    pub fn price_date(&self) -> Option<&str> {
+        self.pnl.market.and(self.price_as_of.as_deref())
+    }
 }
 
 fn oldest_price<'a>(holdings: impl Iterator<Item = &'a Holding>) -> Option<String> {
@@ -139,6 +149,7 @@ pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrd
         Column::Purchase => compare(a.pnl.purchase, b.pnl.purchase, order),
         Column::Dividends => compare(Some(a.pnl.dividends), Some(b.pnl.dividends), order),
         Column::Sales => compare(Some(a.pnl.sales), Some(b.pnl.sales), order),
+        Column::PriceDate => compare(a.price_date(), b.price_date(), order),
         Column::Market => compare(a.pnl.market, b.pnl.market, order),
         Column::Total => compare(a.pnl.total(), b.pnl.total(), order),
     });
@@ -161,12 +172,19 @@ pub fn first_month(data: &SecurityPerformanceResponse) -> Option<(i32, u32)> {
 pub enum SaleColumn {
     Name,
     Account,
+    PriceDate,
     Market,
     Pnl,
 }
 
 impl SaleColumn {
-    pub const ALL: [Self; 4] = [Self::Name, Self::Account, Self::Market, Self::Pnl];
+    pub const ALL: [Self; 5] = [
+        Self::Name,
+        Self::Account,
+        Self::PriceDate,
+        Self::Market,
+        Self::Pnl,
+    ];
 }
 
 impl SortTarget for SaleColumn {
@@ -174,6 +192,7 @@ impl SortTarget for SaleColumn {
         match self {
             Self::Name => labels::SECURITY_NAME,
             Self::Account => labels::ACCOUNT,
+            Self::PriceDate => labels::STOCK_PRICE_DATE,
             Self::Market => labels::MARKET_VALUE,
             Self::Pnl => labels::PNL_BEFORE_TAX,
         }
@@ -183,6 +202,7 @@ impl SortTarget for SaleColumn {
         match self {
             Self::Name => "name",
             Self::Account => "account",
+            Self::PriceDate => "price_date",
             Self::Market => "market",
             Self::Pnl => "pnl",
         }
@@ -197,6 +217,12 @@ pub struct Position {
 }
 
 impl Position {
+    pub fn price_date(&self) -> Option<&str> {
+        self.holding
+            .market_value
+            .and(self.holding.price_as_of.as_deref())
+    }
+
     pub const fn selectable(&self) -> bool {
         self.holding.market_value.is_some()
     }
@@ -235,6 +261,7 @@ pub fn visible_positions(
             Some(b.holding.account.as_str()),
             order,
         ),
+        SaleColumn::PriceDate => compare(a.price_date(), b.price_date(), order),
         SaleColumn::Market => compare(a.holding.market_value, b.holding.market_value, order),
         SaleColumn::Pnl => compare(
             a.holding.unrealized_pnl(),

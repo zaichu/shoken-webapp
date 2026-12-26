@@ -16,39 +16,35 @@ fn amount(value: Option<Decimal>) -> impl IntoView {
     view! { <Amount text=asset_balance::format_row_valuation_amount(value) /> }
 }
 
-pub(super) fn price_note(date: Option<&str>, as_of: Option<&str>) -> impl IntoView + use<> {
-    date.filter(|&d| Some(d) != as_of).map(|d| {
-        view! { <span class="mr-2 text-label text-text-muted">{labels::price_as_of(Some(d))}</span> }
-    })
+pub(super) fn price_date_cell(date: Option<&str>) -> impl IntoView + use<> {
+    let text = date.map_or_else(
+        || labels::MISSING.to_string(),
+        shared::format::format_price_date,
+    );
+    view! { <td class="col-num">{text}</td> }
 }
 
-fn desktop(row: Row, as_of: Option<&str>) -> impl IntoView + use<> {
-    let date = row.pnl.market.and(row.price_as_of.as_deref());
+fn desktop(row: Row) -> impl IntoView {
+    let date = price_date_cell(row.price_date());
     let link = row.href.is_some();
     view! {
         <tr class:relative=link class:performance-link=link>
             <td class="col-text">{row.code.unwrap_or_else(|| labels::MISSING.to_string())}</td>
-            <td class="col-text asset-name-cell" title=row.name.clone()>
+            <td class="col-text asset-name-cell asset-name-cell-narrow" title=row.name.clone()>
                 <TableNameLink href=row.href name=row.name.clone() />
             </td>
             <td class="col-num">{amount(row.pnl.purchase)}</td>
             <td class="col-num">{amount(Some(row.pnl.sales))}</td>
             <td class="col-num">{amount(Some(row.pnl.dividends))}</td>
-            <td class="col-num">
-                {price_note(date, as_of)}
-                {amount(row.pnl.market)}
-            </td>
+            {date}
+            <td class="col-num">{amount(row.pnl.market)}</td>
             <td class="col-num font-bold">{delta(row.pnl.total())}</td>
         </tr>
     }
 }
 
 fn mobile(row: Row, as_of: Option<&str>) -> impl IntoView + use<> {
-    let date = row
-        .pnl
-        .market
-        .and(row.price_as_of.as_deref())
-        .filter(|&d| Some(d) != as_of);
+    let date = row.price_date().filter(|&d| Some(d) != as_of);
     let values = [
         (labels::PURCHASE_SHORT, row.pnl.purchase, None),
         (labels::SALES_SHORT, Some(row.pnl.sales), None),
@@ -107,7 +103,7 @@ pub(crate) fn PerformanceTable(
                             asset_balance::column_header(key.label(), None, None, key, sort.key, sort.order, class)
                         }).collect_view()}
                     </tr></thead>
-                    <tbody>{move || price_as_of.with(|date| rows.get().into_iter().map(|row| desktop(row, date.as_deref())).collect_view())}</tbody>
+                    <tbody>{move || rows.get().into_iter().map(desktop).collect_view()}</tbody>
                 </table>
                 <ul class="lg:hidden">{move || price_as_of.with(|date| rows.get().into_iter().map(|row| mobile(row, date.as_deref())).collect_view())}</ul>
             </div>

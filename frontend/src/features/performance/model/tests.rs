@@ -51,6 +51,31 @@ fn sold_positions_have_totals_but_missing_prices_propagate() {
 }
 
 #[test]
+fn price_date_sort_uses_oldest_date_per_security_and_each_accounts_own_date() {
+    let mut data = data();
+    let mut previous = data.securities[1].clone();
+    previous.holdings.truncate(1);
+    previous.holdings[0].price_as_of = Some("2025-12-25".into());
+    data.securities.push(previous);
+    data.securities[2].holdings[0].price_as_of = Some("2025-01-01".into());
+
+    let all: Vec<_> = data.securities.iter().map(Row::from).collect();
+    let sorted = rows(&all, "", "", Column::PriceDate, SortOrder::Asc);
+    assert_eq!(
+        sorted.iter().map(Row::price_date).collect::<Vec<_>>(),
+        [Some("2025-12-25"), Some("2026-06-08"), None, None]
+    );
+    let list = positions(&data);
+    let sort = |order| visible_positions(&list, "", SaleColumn::PriceDate, order);
+    assert_eq!(sort(SortOrder::Asc), [3, 1, 0, 2]);
+    assert_eq!(sort(SortOrder::Desc), [0, 1, 3, 2]);
+
+    data.securities[3].holdings[0].price_as_of = None;
+    assert_eq!(Row::from(&data.securities[3]).price_date(), None);
+    assert_eq!(positions(&data)[3].price_date(), None);
+}
+
+#[test]
 fn each_sort_option_can_be_identified_by_its_value_and_label() {
     let options = Column::ALL;
     assert_eq!(

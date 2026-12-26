@@ -563,6 +563,7 @@ pub const SALES_SHORT: &str = "売った";
 pub const HOLDING_STATUS: &str = "保有状況";
 pub const HELD: &str = "保有中";
 pub const SOLD: &str = "売却済み";
+pub const STOCK_PRICE_DATE: &str = "株価の日付";
 pub const SALE_VALUE: &str = "売却額";
 pub const PNL_BEFORE_TAX: &str = "損益(税引前)";
 pub const TAX_INCREASE: &str = "増える税金";

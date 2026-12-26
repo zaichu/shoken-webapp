@@ -31,29 +31,7 @@ fn checkbox(index: usize, position: &Position, selected: Selection) -> impl Into
     }
 }
 
-fn valuation(position: &Position, sale: Memo<Option<Sale>>) -> impl IntoView + use<> {
-    let holding = &position.holding;
-    let date = holding
-        .market_value
-        .and_then(|_| holding.price_as_of.clone());
-    let note = move || {
-        sale.with(|s| {
-            let band_date = s.as_ref().and_then(|s| s.price_as_of.as_deref());
-            table::price_note(date.as_deref(), band_date)
-        })
-    };
-    view! {
-        {note}
-        <Amount text=asset_balance::format_row_valuation_amount(holding.market_value) />
-    }
-}
-
-fn desktop(
-    index: usize,
-    position: &Position,
-    selected: Selection,
-    sale: Memo<Option<Sale>>,
-) -> impl IntoView + use<> {
+fn desktop(index: usize, position: &Position, selected: Selection) -> impl IntoView + use<> {
     let holding = &position.holding;
     view! {
         <tr>
@@ -62,7 +40,8 @@ fn desktop(
             </td>
             <td class="col-text asset-name-cell" title=position.name.clone()>{position.name.clone()}</td>
             <td class="col-text"><AccountBadge label=holding.account.as_str().to_string() /></td>
-            <td class="col-num">{valuation(position, sale)}</td>
+            {table::price_date_cell(position.price_date())}
+            <td class="col-num"><Amount text=asset_balance::format_row_valuation_amount(holding.market_value) /></td>
             <td class="col-num font-bold">{table::delta(holding.unrealized_pnl())}</td>
         </tr>
     }
@@ -76,7 +55,19 @@ fn mobile(
 ) -> impl IntoView + use<> {
     let holding = &position.holding;
     let meta = view! { <AccountBadge label=holding.account.as_str().to_string() /> };
-    let secondary = valuation(position, sale);
+    let date = position.price_date().map(str::to_owned);
+    let note = move || {
+        sale.with(|s| {
+            let band_date = s.as_ref().and_then(|s| s.price_as_of.as_deref());
+            date.as_deref().filter(|&d| Some(d) != band_date).map(|d| {
+                view! { <span class="mr-2 text-label text-text-muted">{labels::price_as_of(Some(d))}</span> }
+            })
+        })
+    };
+    let secondary = view! {
+        {note}
+        <Amount text=asset_balance::format_row_valuation_amount(holding.market_value) />
+    };
     view! {
         <li class="list-row-item">
             <label class="flex items-center gap-3 px-4 py-2">
@@ -166,7 +157,7 @@ pub(crate) fn SalePanel(
                             asset_balance::column_header(key.label(), None, None, key, sort.key, sort.order, class)
                         }).collect_view()}
                     </tr></thead>
-                    <tbody>{move || positions.with_value(|rows| visible.get().into_iter().map(|i| desktop(i, &rows[i], selected, sale)).collect_view())}</tbody>
+                    <tbody>{move || positions.with_value(|rows| visible.get().into_iter().map(|i| desktop(i, &rows[i], selected)).collect_view())}</tbody>
                 </table>
                 <ul class="lg:hidden">{move || positions.with_value(|rows| visible.get().into_iter().map(|i| mobile(i, &rows[i], selected, sale)).collect_view())}</ul>
             </div>
