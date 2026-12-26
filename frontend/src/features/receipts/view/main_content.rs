@@ -15,6 +15,7 @@ use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary};
 use crate::ui::state::{
     Alert, AlertVariant, BannerPad, ErrorBanner, ListSkeleton, ListSkeletonVariant, LoadRetry,
 };
+use crate::ui::summary::MobileSummaryDetails;
 use leptos::ev;
 use leptos::prelude::*;
 
@@ -72,6 +73,19 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         watch_dividend_info(info, search, filtered_rows);
     }
 
+    let dividend_band = Memo::new(move |_| {
+        let info = dividend_info?;
+        filtered_rows.with(|rows| {
+            let query = search.with(|state| state.query.clone());
+            show_dividend_section(tab, rows, &query).then(|| {
+                info.summary(
+                    &kind::dividend_totals(rows),
+                    &dividend_info::dividend_accounts(rows),
+                )
+            })
+        })
+    });
+
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
     });
@@ -102,7 +116,7 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             tab_state=tab_state
             filtered_rows=filtered_rows
             is_empty=is_empty
-            dividend_info=dividend_info
+            dividend_band=dividend_band
         />
         // 検索欄は帯と表の間に固定で置く(読み込み中や空でも操作できるようにする)
         // 件数は条件の行の右だけに出す(帯の下との重複を避ける)
@@ -114,6 +128,10 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 <ReceiptsMobileSearchEntry store=store count=count />
             </div>
         </SkeletonSearch>
+        {move || dividend_band.with(|band| band.as_ref().map(|band| {
+            let items = band.details.clone();
+            view! { <MobileSummaryDetails items=items /> }
+        }))}
         <ReceiptsList
             store=store
             tab=tab
@@ -164,7 +182,7 @@ fn ReceiptsSummary(
     tab_state: Memo<TabState>,
     filtered_rows: Memo<Vec<ReceiptRow>>,
     is_empty: Memo<bool>,
-    dividend_info: Option<DividendInfoStore>,
+    dividend_band: Memo<Option<dividend_info::FilteredBand>>,
 ) -> impl IntoView {
     let max_digits = Memo::new(move |_| {
         tab_state.with(|state| match state {
@@ -176,25 +194,8 @@ fn ReceiptsSummary(
             _ => 0,
         })
     });
-    let show_dividend_info = Memo::new(move |_| {
-        dividend_info.is_some()
-            && filtered_rows.with(|rows| {
-                show_dividend_section(tab, rows, &search.with(|state| state.query.clone()))
-            })
-    });
-    let dividend_totals_val = Memo::new(move |_| {
-        if !show_dividend_info.with(|show| *show) {
-            return None;
-        }
-        filtered_rows.with(|rows| {
-            Some((
-                kind::dividend_totals(rows),
-                dividend_info::dividend_accounts(rows),
-            ))
-        })
-    });
     let header = Memo::new(move |_| {
-        if show_dividend_info.with(|show| *show) {
+        if dividend_band.with(Option::is_some) {
             return None;
         }
         let filtering = search.with(filter::ReceiptSearch::has_any_filter);
@@ -215,31 +216,31 @@ fn ReceiptsSummary(
     });
 
     move || {
-        let ready = tab_state.with(|state| matches!(state, TabState::Ready(_))) && !is_empty.get();
+        let ready = tab_state.with(|state| matches!(state, TabState::Ready(_)));
         if !ready {
             return ().into_any();
         }
+        let visibility = if is_empty.get() {
+            "lg:hidden"
+        } else {
+            "contents"
+        };
         view! {
-            <div class="receipts-mobile-summary-order">
+            <div class=visibility>
                 <SkeletonSummary>
                     <section id="receipts-summary">
                         {move || {
                             let period_text = period.get();
                             let digits = max_digits.get();
-                            if show_dividend_info.get() {
-                                let Some(info) = dividend_info else {
-                                    return ().into_any();
-                                };
-                                let Some((totals, accounts)) = dividend_totals_val.get() else {
-                                    return ().into_any();
-                                };
+                            if let Some(band) = dividend_band.get() {
                                 view! {
-                                    <DividendSummarySection max_digits=digits store=info totals=totals accounts=accounts period=period_text />
+                                    <DividendSummarySection max_digits=digits band=band period=period_text />
                                 }.into_any()
                             } else {
                                 let items = header.get();
+                                let empty = filtered_rows.with(Vec::is_empty);
                                 items.map(|items| {
-                                    view! { <SummaryStrip max_digits=digits tab=tab items=items period=period_text /> }
+                                    view! { <SummaryStrip max_digits=digits mobile_empty=empty tab=tab items=items period=period_text /> }
                                 }).into_any()
                             }
                         }}

@@ -23,9 +23,8 @@ pub enum Column {
 impl Column {
     pub fn table_label(self) -> &'static str {
         match self {
-            Self::Sales => labels::SALES,
-            Self::Dividends => labels::DIVIDENDS,
-            Self::Market => labels::MARKET_VALUE,
+            Self::Sales => labels::SALE_VALUE,
+            Self::Dividends => labels::DIVIDEND_AMOUNT,
             _ => self.label(),
         }
     }
@@ -51,7 +50,7 @@ impl SortTarget for Column {
             Self::Sales => labels::RECEIVED_SALES,
             Self::Dividends => labels::RECEIVED_DIVIDEND_AFTER_TAX,
             Self::PriceDate => labels::STOCK_PRICE_DATE,
-            Self::Market => labels::HELD_VALUE,
+            Self::Market => labels::MARKET_VALUE,
             Self::Total => labels::PERFORMANCE_TOTAL,
         }
     }

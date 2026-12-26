@@ -352,6 +352,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
+            entry_label=labels::CONDITIONS_AND_SORT
             search_label=labels::ASSET_SEARCH_REGION.to_string()
             placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
             value=Signal::derive(move || search.with(|s| s.text.clone()))
@@ -420,7 +421,7 @@ fn AssetSearchDialog<K: SortTarget>(
     };
     view! {
         <SearchDialog
-            title=labels::SEARCH_AND_SORT.to_string()
+            title=labels::CONDITIONS_AND_SORT.to_string()
             on_close=move || open.set(false)
             on_search=do_search
             on_clear=move || clear_asset_dialog_draft(draft)

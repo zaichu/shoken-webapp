@@ -18,7 +18,6 @@ pub(super) struct ReceiptKind {
     pub(super) date_label: &'static str,
     pub(super) amount_label: Option<&'static str>,
     // 月見出しの右に出す主役の見出しと帯の主見出し
-    pub(super) headline_label: &'static str,
     pub(super) summary_primary_label: &'static str,
     // 狭い表で残す列の見出し。columns の部分集合にする
     pub(super) compact_headers: &'static [&'static str],
@@ -74,7 +73,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         ],
         date_label: labels::PAYMENT_DATE,
         amount_label: None,
-        headline_label: labels::DIVIDEND_AMOUNT,
         summary_primary_label: labels::RECEIVED_DIVIDEND_AFTER_TAX,
         compact_headers: &[
             labels::PAYMENT_DATE,
@@ -140,7 +138,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         ],
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::SELLING_AMOUNT),
-        headline_label: labels::REALIZED_PROFIT_LOSS,
         summary_primary_label: labels::REALIZED_AFTER_TAX,
         compact_headers: &[
             labels::TRADE_DATE,
@@ -196,7 +193,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         ],
         date_label: labels::TRADE_DATE,
         amount_label: Some(labels::REDEMPTION_AMOUNT),
-        headline_label: labels::REALIZED_PROFIT_LOSS,
         summary_primary_label: labels::REALIZED_AFTER_TAX,
         compact_headers: &[
             labels::TRADE_DATE,

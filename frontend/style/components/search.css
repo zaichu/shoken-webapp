@@ -25,7 +25,7 @@
   }
 
   .receipts-search-count b {
-    @apply inline-grid text-right;
+    @apply inline-grid text-left lg:text-right;
   }
 
   .receipts-search-count b::before,

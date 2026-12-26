@@ -210,7 +210,7 @@ test('PC: 「条件を足す」の小窓はどのボタンでもその行のす�
   }
 });
 
-test('スマホ: 検索・並べ替えダイアログは中央に小さく出る', async ({ page }) => {
+test('スマホ: 条件・並べ替えダイアログは中央に小さく出る', async ({ page }) => {
   await setupMocks(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/assetbalance');
@@ -218,7 +218,7 @@ test('スマホ: 検索・並べ替えダイアログは中央に小さく出る
   await expect(page.getByTestId('asset-fund-list')).toBeVisible();
 
   await page.getByTestId('asset-search-sheet-entry').click();
-  const sheet = page.getByRole('dialog', { name: '検索・並べ替え' });
+  const sheet = page.getByRole('dialog', { name: '条件・並べ替え' });
   await expect(sheet).toBeVisible();
   const panel = await sheet.boundingBox();
   expect(panel).not.toBeNull();

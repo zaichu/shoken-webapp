@@ -95,7 +95,6 @@ pub(crate) fn amount_digits(values: impl IntoIterator<Item = Decimal>) -> usize 
 )]
 pub fn SummaryItem(
     #[prop(into)] label: String,
-    #[prop(optional)] mobile_label: Option<&'static str>,
     #[prop(into)] value: String,
     #[prop(optional)] size: SummarySize,
     /// 数字の右に添える補足(率など)。値と同じ正負の色で出す
@@ -121,7 +120,7 @@ pub fn SummaryItem(
         || matches!(
             label.as_str(),
             labels::PURCHASE_AMOUNT
-                | labels::SALES
+                | labels::RECEIVED_SALES
                 | labels::SALE_VALUE
                 | labels::MARKET_VALUE
                 | labels::TOTAL_ACQUISITION
@@ -133,8 +132,7 @@ pub fn SummaryItem(
     view! {
         <div class=format!("summary-item {extra_class}") class:summary-wide=wide>
             <dt class="summary-label">
-                <span class=if mobile_label.is_some() { "summary-label-text max-lg:hidden" } else { "summary-label-text" }>{label}</span>
-                {mobile_label.map(|text| view! { <span class="summary-label-text lg:hidden">{text}</span> })}
+                <span class="summary-label-text">{label}</span>
                 {(!label_note.is_empty())
                     .then(|| view! {
                         <span class="summary-label-note">{label_note.clone()}</span>
@@ -178,6 +176,27 @@ pub struct SummaryBreakdownEntry {
     pub tone: SummaryTone,
     pub rate: String,
     pub rate_tone: SummaryTone,
+}
+
+fn breakdown_item(entry: SummaryBreakdownEntry) -> impl IntoView {
+    view! {
+        <SummaryItem
+            label=entry.label
+            value=entry.value
+            note=entry.rate
+            note_tone=entry.rate_tone
+            tone=entry.tone
+        />
+    }
+}
+
+#[component]
+pub(crate) fn MobileSummaryDetails(items: Vec<SummaryBreakdownEntry>) -> impl IntoView {
+    view! {
+        <dl class="summary-band summary-band-rows lg:hidden">
+            {items.into_iter().map(breakdown_item).collect_view()}
+        </dl>
+    }
 }
 
 /// 前日比・指標・取得総額の1行分
@@ -279,7 +298,7 @@ pub fn SummaryBand(
     /// 主ラベルの下に小さく出す期間(取引明細の帯用。空なら出さない)
     #[prop(optional, into)]
     primary_sub: String,
-    /// 主値の右に小さく出す補足(率など)。空なら出さない
+    /// PCで主値の右に小さく出す補足(率など)。空なら出さない
     #[prop(optional, into)]
     primary_note: String,
     #[prop(optional)] primary_note_tone: SummaryTone,
@@ -298,9 +317,17 @@ pub fn SummaryBand(
     /// 選択や絞り込みを行う前の金額の最大桁数
     #[prop(optional)]
     max_digits: usize,
+    #[prop(optional)] mobile_empty: bool,
     #[prop(optional)] testid_band: Option<&'static str>,
 ) -> impl IntoView {
     let has_aux = aux_visible(&aux);
+    let has_period = !primary_sub.is_empty() || mobile_empty;
+    let mut breakdown = breakdown;
+    if mobile_empty {
+        for item in &mut breakdown {
+            item.value = labels::MISSING.to_string();
+        }
+    }
     let pending_note = date_note_text(&date_note);
     let label_note = primary_label_note(&primary_sub, &pending_note);
     view! {
@@ -313,7 +340,7 @@ pub fn SummaryBand(
                         value=primary_value.clone()
                         size=SummarySize::Primary
                         label_note=label_note.clone()
-                        note=primary_note.clone()
+                        note=primary_note
                         note_tone=primary_note_tone
                         note_class="pnl-rate"
                         tone=primary_tone
@@ -344,16 +371,14 @@ pub fn SummaryBand(
                         .collect_view()}
                 </dl>
             </div>
-            <dl class="summary-band-rows lg:hidden">
+            <dl class="summary-band-rows lg:hidden" class:summary-period=has_period
+                class:summary-long-amount=(max_digits >= 7)>
                 {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
-                    value=primary_value
+                    value=if mobile_empty { labels::MISSING.to_string() } else { primary_value }
                     size=SummarySize::Primary
                     label_note=label_note
-                    note=primary_note
-                    note_tone=primary_note_tone
-                    note_class="pnl-rate"
                     tone=primary_tone
                 />
                 {has_aux.then(|| view! {
@@ -366,19 +391,7 @@ pub fn SummaryBand(
                         tone=aux.tone
                     />
                 })}
-                {breakdown
-                    .into_iter()
-                    .map(|entry| view! {
-                        <SummaryItem
-                            label=entry.label
-                            value=entry.value
-                            size=SummarySize::Secondary
-                            note=entry.rate
-                            note_tone=entry.rate_tone
-                            tone=entry.tone
-                        />
-                    })
-                    .collect_view()}
+                {breakdown.into_iter().map(breakdown_item).collect_view()}
             </dl>
         </div>
     }

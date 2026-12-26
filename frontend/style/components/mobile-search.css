@@ -26,10 +26,6 @@
     @apply h-12 min-h-12 px-3 py-0;
   }
 
-  .receipts-mobile-summary-order {
-    display: contents;
-  }
-
   /* 実値は末尾の層の外の指定。variant の utilities が components 層に勝つため */
   .mobile-sort-entry {
     @apply min-h-11 w-full justify-start gap-1 rounded-lg border border-border-strong bg-surface px-3 text-left text-text hover:bg-surface-raised lg:hidden;
@@ -41,6 +37,12 @@
 
   .mobile-sort-entry-chevron {
     @apply h-4 w-4 shrink-0 text-text-muted;
+  }
+
+  @media (width < 22rem) {
+    .mobile-sort-entry-value {
+      @apply whitespace-normal;
+    }
   }
 
   .receipts-mobile-search {

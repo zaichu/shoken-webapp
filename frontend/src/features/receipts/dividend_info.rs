@@ -11,6 +11,7 @@ use crate::support::list_search;
 use crate::support::list_search::group_key;
 use crate::ui::labels;
 use crate::ui::summary::SummaryBand;
+pub(super) use band::FilteredBand;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::normalize;
@@ -51,6 +52,18 @@ impl DividendInfoStore {
             per_share: RwSignal::new(None),
             per_share_loading: RwSignal::new(false),
         }
+    }
+
+    pub(super) fn summary(self, totals: &DividendTotals, accounts: &[String]) -> FilteredBand {
+        let holding = self
+            .balances
+            .with(|rows| holding_for_accounts(rows, accounts));
+        band::filtered_band_values(
+            totals,
+            holding.as_ref(),
+            self.per_share.get(),
+            self.per_share_loading.get(),
+        )
     }
 
     pub fn set_code(&self, generation: Generation, authenticated: bool, raw_code: &str) {
@@ -184,24 +197,11 @@ fn holding_for_accounts(rows: &[AssetBalance], accounts: &[String]) -> Option<Ho
 }
 
 #[component]
-pub(crate) fn DividendSummarySection(
-    #[prop(optional)] max_digits: usize,
-    store: DividendInfoStore,
-    totals: DividendTotals,
-    accounts: Vec<String>,
-    #[prop(optional, into)] period: String,
+pub(super) fn DividendSummarySection(
+    max_digits: usize,
+    band: FilteredBand,
+    period: String,
 ) -> impl IntoView {
-    let band = move || {
-        let holding = store
-            .balances
-            .with(|rows| holding_for_accounts(rows, &accounts));
-        band::filtered_band_values(
-            &totals,
-            holding.as_ref(),
-            store.per_share.get(),
-            store.per_share_loading.get(),
-        )
-    };
     view! {
         <section
             data-testid="receipt-summary-strip"
@@ -209,22 +209,17 @@ pub(crate) fn DividendSummarySection(
             aria-label=labels::SUMMARY
             class="summary-band"
         >
-            {move || {
-                let band = band();
-                view! {
-                    <SummaryBand max_digits=max_digits
-                        primary_label=band.primary_label
-                        primary_value=band.primary_value
-                        primary_tone=band.primary_tone
-                        primary_sub=period.clone()
-                        primary_note=band.primary_note
-                        primary_note_tone=band.primary_note_tone
-                        pc_items=band.pc_items
-                        breakdown=band.breakdown
-                        testid_band="kpi-grid"
-                    />
-                }
-            }}
+            <SummaryBand max_digits=max_digits
+                primary_label=band.primary_label
+                primary_value=band.primary_value
+                primary_tone=band.primary_tone
+                primary_sub=period
+                primary_note=band.primary_note
+                primary_note_tone=band.primary_note_tone
+                pc_items=band.pc_items
+                breakdown=band.breakdown
+                testid_band="kpi-grid"
+            />
         </section>
     }
 }

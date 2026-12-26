@@ -585,10 +585,6 @@ impl ReceiptsTab {
         self.kind().amount_label
     }
 
-    pub(crate) const fn headline_label(self) -> &'static str {
-        self.kind().headline_label
-    }
-
     pub(crate) const fn summary_primary_label(self) -> &'static str {
         self.kind().summary_primary_label
     }

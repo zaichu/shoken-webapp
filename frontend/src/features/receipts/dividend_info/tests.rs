@@ -217,7 +217,7 @@ fn filtered_band_rounds_only_the_displayed_average_price() {
         .find(|item| item.label == labels::AVERAGE_PRICE)
         .unwrap();
     let mobile = band
-        .breakdown
+        .details
         .iter()
         .find(|item| item.label == labels::AVERAGE_PRICE)
         .unwrap();
@@ -339,7 +339,14 @@ fn filtered_band_uses_band_labels_and_order() {
         .iter()
         .map(|entry| entry.label.as_str())
         .collect();
-    assert_eq!(breakdown, labels);
+    assert_eq!(breakdown, labels[..2]);
+    assert_eq!(band.details[0].label, labels::AVERAGE_PRICE);
+    assert_eq!(band.details[1].label, labels::QUANTITY);
+    assert_eq!(band.details[2].label, labels::PER_SHARE_DIVIDEND);
+    assert_eq!(band.details[3].label, labels::NET_ACQUISITION_YIELD);
+    assert_eq!(band.details[4].label, labels::GROSS_ACQUISITION_YIELD);
+    assert_eq!(band.details[3].value, band.primary_note);
+    assert_eq!(band.details[4].value, band.pc_items[0].note);
 }
 
 #[test]
@@ -435,12 +442,12 @@ fn filtered_band_formats_values() {
     assert_eq!(band.pc_items[4].value, "¥50");
 
     assert_eq!(band.breakdown[0].value, "+¥3,000");
-    assert_eq!(band.breakdown[0].rate, "1.20%");
+    assert_eq!(band.breakdown[0].rate, "");
     assert_eq!(band.breakdown[0].tone, SummaryTone::Gain);
     assert_eq!(band.breakdown[1].value, "-¥609");
     assert_eq!(band.breakdown[1].tone, SummaryTone::Loss);
     assert_eq!(band.breakdown[1].rate, "");
-    assert_eq!(band.breakdown[2].value, "¥2,500");
-    assert_eq!(band.breakdown[3].value, "100");
-    assert_eq!(band.breakdown[4].value, "¥50");
+    assert_eq!(band.details[0].value, "¥2,500");
+    assert_eq!(band.details[1].value, "100");
+    assert_eq!(band.details[2].value, "¥50");
 }

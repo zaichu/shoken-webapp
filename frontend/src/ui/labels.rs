@@ -24,6 +24,8 @@ pub const ANNUAL_EXPECTED_DIVIDEND: &str = "年間予想配当(税引前)";
 pub const ANNUAL_DIVIDEND_HEAD: &str = "年間予想配当";
 /// 取得額利回り(資産管理・銘柄検索で共通)
 pub const ACQUISITION_YIELD: &str = "取得額利回り";
+pub const NET_ACQUISITION_YIELD: &str = "取得額利回り(税引後)";
+pub const GROSS_ACQUISITION_YIELD: &str = "取得額利回り(税引前)";
 /// 税区分の2行目(列見出しの下に添える)
 pub const TAX_SUB: &str = "(税引前)";
 /// 1株配当
@@ -130,6 +132,7 @@ pub const FUND: &str = "ファンド";
 pub const FUND_SHARES: &str = "保有口数";
 /// 現在値
 pub const CURRENT_PRICE: &str = "現在値";
+pub const PRICE_AND_DAY_CHANGE: &str = "現在値/前日比";
 /// 株価の見出し(現在値の日付のラベル。値は日付に「時点」を付けた形で出す)
 pub const STOCK_PRICE: &str = "株価";
 /// 価格基準日(CSV エクスポートの列名。画面では STOCK_PRICE と時点の書き方を使う)
@@ -211,6 +214,7 @@ pub const ACCOUNT_BUTTON: &str = "アカウント";
 pub const SEARCH: &str = "検索";
 /// スマホの検索・並べ替えの入口とシートの見出し
 pub const SEARCH_AND_SORT: &str = "検索・並べ替え";
+pub const CONDITIONS_AND_SORT: &str = "条件・並べ替え";
 /// シートの下書きと適用中の条件を消すボタン
 pub const SHEET_CLEAR: &str = "クリア";
 /// ダイアログの変更を捨てて閉じるボタン
@@ -556,12 +560,9 @@ pub const BY_SECURITY: &str = "銘柄ごと";
 pub const SIMULATE_SALE: &str = "もし売ったら";
 pub const PERFORMANCE_TOTAL: &str = "トータル損益";
 pub const PURCHASE_AMOUNT: &str = "購入金額";
-pub const DIVIDENDS: &str = "配当";
-pub const SALES: &str = "売った金額";
 pub const SUBTRACT_PREFIX: &str = "− ";
 pub const ADD_PREFIX: &str = "＋ ";
-pub const RECEIVED_SALES: &str = "売却分(税引後)";
-pub const HELD_VALUE: &str = "保有分の評価額";
+pub const RECEIVED_SALES: &str = "売却額(税引後)";
 pub const DIVIDENDS_ONLY: &str = "配当のみ";
 pub const PICK_LOSSES: &str = "損の出ている分を選ぶ";
 pub const UNSELECT: &str = "選択解除";

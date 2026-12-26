@@ -89,7 +89,7 @@ const FUND = {
   created_at: '2024-02-01T00:00:00Z',
 };
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, dividends = DIVIDENDS) {
   await page.route(/\/api\/v1\//, (route) =>
     route.fulfill({
       status: 200,
@@ -102,7 +102,7 @@ async function mockApi(page: Page) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(paginated(DIVIDENDS)),
+      body: JSON.stringify(paginated(dividends)),
     }),
   );
   await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
@@ -132,7 +132,6 @@ test('スマホ幅では明細が2行の行表示になりテーブルは隠れ�
   await expect(cardList.getByTestId('receipt-card-group')).toHaveCount(2);
 
   // 1行目は銘柄名と配当金額、2行目は日付・コード・口座だけ出す(補助の金額は出さない)
-  // 税区分は一番上の集計帯だけに書き、件数の行では繰り返さない
   await expect(page.getByText('金額は税引後')).toHaveCount(0);
   // 先頭は入金日順で架空電信電話
   const card = cardList.getByTestId('receipt-card').first();
@@ -170,8 +169,10 @@ test('グループ見出しは件数と小計を常に表示する', async ({ pa
   await expect(cardList.getByTestId('receipt-card-group').first()).toContainText(
     '2024年3月 · 2件',
   );
+  const primary = page.getByTestId('receipt-summary-strip').locator('dt:visible').first();
+  const label = await primary.locator('.summary-label-text').innerText();
   await expect(cardList.getByTestId('receipt-card-group').first()).toContainText(
-    '配当金 +¥3,985',
+    `${label} +¥3,985`,
   );
 });
 
@@ -218,7 +219,6 @@ test('国内株式タブでも2行の行にコード・口座・金額が出る'
   await page.goto('/receipts');
 
   await page.getByRole('tab', { name: '国内株式' }).click();
-  // 税区分の注記は件数の行に出さない(集計帯だけに書く)
   await expect(page.getByText('金額は税引後')).toHaveCount(0);
   const card = page
     .getByTestId('receipt-card-list')
@@ -257,6 +257,64 @@ test('投資信託タブでもファンド名が出る', async ({ page }) => {
   await expect(dialog).toContainText('解約額(合計)');
   await dialog.getByTestId('detail-dialog-close').click();
 });
+
+for (const viewport of [{ width: 360, height: 800 }, { width: 390, height: 844 }]) {
+  test(`1銘柄・0件・解除で検索欄の位置が変わらない（${viewport.width}px）`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const large = {
+      ...DIVIDENDS[0],
+      unit_price: 15_000.25,
+      dividends_before_tax: 1_500_025,
+      taxes: 300_005.25,
+      net_amount_received: 1_200_019.75,
+    };
+    await mockApi(page, [large, ...DIVIDENDS.slice(1)]);
+    await page.route(/\/api\/v1\/asset-balances\?/, (route) =>
+      route.fulfill({ json: paginated([{
+        id: 'balance-9910',
+        account: DIVIDENDS[1].account,
+        security_code: DIVIDENDS[1].security_code,
+        security_name: DIVIDENDS[1].security_name,
+        shares: 200,
+        average_purchase_price: 500,
+        total_purchase_amount: 100000,
+        current_price: 600,
+        daily_change: 0,
+        created_at: DIVIDENDS[1].created_at,
+      }]) }),
+    );
+    await page.goto('/receipts');
+    const input = page.getByTestId('receipts-search-input-inline');
+    const count = page.getByTestId('receipts-search-count-mobile');
+    const cards = page.getByTestId('receipt-card');
+    const summary = page.getByTestId('receipt-summary-strip');
+    const details = page.getByText('1株配当', { exact: true }).filter({ visible: true });
+    await expect(cards).toHaveCount(DIVIDENDS.length);
+    await page.evaluate(() => document.fonts.ready);
+    const top = () => input.evaluate((field) => field.getBoundingClientRect().top);
+    const initial = await top();
+    for (const digit of '9910') {
+      await input.press(digit);
+      expect(await top()).toBe(initial);
+    }
+    await expect(cards).toHaveCount(1);
+    await expect(details).toBeVisible();
+    await expect(page.getByText('2.00%', { exact: true }).filter({ visible: true })).toBeVisible();
+    expect((await details.boundingBox())!.y).toBeGreaterThan((await count.boundingBox())!.y);
+    expect((await details.boundingBox())!.y).toBeLessThan((await cards.boundingBox())!.y);
+    expect(await top()).toBe(initial);
+
+    await input.press('9');
+    await expect(cards).toHaveCount(0);
+    await expect(details).toHaveCount(0);
+    await expect(summary.locator('dd:visible')).toHaveText(['—', '—', '—']);
+    expect(await top()).toBe(initial);
+
+    await input.clear();
+    await expect(cards).toHaveCount(DIVIDENDS.length);
+    expect(await top()).toBe(initial);
+  });
+}
 
 test('検索欄で銘柄コードで絞り込んでも残る行は同じ書式', async ({ page }) => {
   await mockApi(page);
