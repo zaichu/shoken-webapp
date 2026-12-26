@@ -60,7 +60,13 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+      @apply ml-auto mt-0 max-w-full justify-end text-right leading-tight;
+    }
+  }
+
+  @media (width < 12rem) {
+    .summary-band {
+      @apply px-2;
     }
   }
 

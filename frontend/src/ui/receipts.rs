@@ -12,7 +12,7 @@ pub fn PeriodFlatOptions(children: Children) -> impl IntoView {
 
 #[component]
 pub fn PeriodYearMonthRow(children: Children) -> impl IntoView {
-    view! { <div class="flex items-center gap-1">{children()}</div> }
+    view! { <div class="flex flex-wrap items-center gap-1">{children()}</div> }
 }
 
 #[component]
@@ -43,7 +43,7 @@ fn PeriodDateInput(
     view! {
         <input
             type="date"
-            class="h-10 px-3 border border-border-strong bg-surface rounded-lg text-label w-full max-sm:min-h-11"
+            class="period-date h-10 border border-border-strong bg-surface rounded-lg text-label w-full max-sm:min-h-11"
             aria-label=aria_label
             data-empty=move || value.get().is_empty().then_some("true")
             prop:value=move || value.get()
@@ -83,7 +83,7 @@ pub fn PeriodRangeField(
     on_input: impl Fn(String) + Send + Sync + 'static,
 ) -> impl IntoView {
     view! {
-        <div class="flex-1 min-w-40">
+        <div class="grow basis-40 min-w-0">
             <PeriodFieldLabel>{label}</PeriodFieldLabel>
             <PeriodDateInput aria_label=label.to_string() value=value on_input=on_input />
         </div>

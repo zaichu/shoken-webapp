@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession, mockEmptyFundBalances } from '../support/test';
+import { expect, test, json, paginated, mockSession, mockEmptyFundBalances } from '../support/test';
+import { expectAmountFits } from '../support/layout';
 import { csvRow } from '../support/csv-page';
 
 const SYN_AUTO = {
@@ -70,6 +71,46 @@ async function gotoAssetBalance(page: Page) {
 test.beforeEach(async ({ page }) => {
   await setupAssetBalanceMocks(page);
 });
+
+for (const standard of [16, 32]) {
+  test(`投信の集計で評価損益と率の末尾が見える（${standard}px）`, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
+    await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
+      route.fulfill(json(paginated([{
+        id: 'fund-large-loss',
+        created_at: '2026-01-01T00:00:00Z',
+        fund_name: '架空全世界株式インデックスファンド',
+        account: '特定',
+        dividends_course: '再投資型',
+        shares: 1_000_000_000,
+        average_purchase_price: 30_000,
+        total_purchase_amount: 3_000_000_000,
+        base_price: 20_000,
+        base_price_day_change: 0,
+        base_price_month_change: null,
+        market_value: 2_000_000_000,
+        profit_loss: -1_000_000_000,
+        profit_loss_rate: -33.33,
+        total_return: -1_000_000_000,
+        price_as_of: '2026-01-05',
+        price_source: 'api',
+        nav_is_latest: true,
+        expected_nav_date: null,
+      }]))),
+    );
+    await page.goto('/assetbalance?tab=fund');
+    const summary = page.locator('.summary-band-rows');
+    const holding = page.getByTestId('asset-fund-list');
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectAmountFits(summary.getByText('−¥1,000,000,000', { exact: true }));
+      await expectAmountFits(summary.getByText('−33.3%', { exact: true }));
+      await expectAmountFits(holding.getByText('−¥1,000,000,000', { exact: true }));
+      await expectAmountFits(holding.getByText('−33.3%', { exact: true }).filter({ visible: true }));
+    }
+  });
+}
 
 test('360px では検索欄の案内が切れずに読める', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
