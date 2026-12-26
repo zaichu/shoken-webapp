@@ -6,6 +6,7 @@ pub const TAX_RATE: Decimal = Decimal::from_parts(20315, 0, 0, false, 5);
 
 /// 特定口座を示すキーワード
 pub const SPECIFIC_ACCOUNT_KEYWORD: &str = "特定";
+pub const GENERAL_ACCOUNT_KEYWORD: &str = "一般";
 
 /// 税額を計算（実現損益が正の場合のみ課税）
 #[must_use]

@@ -87,8 +87,7 @@ impl CsvImport for DomesticStockDomain {
 }
 
 impl search::TaxedTrade for DomesticStockDomain {
-    const SAME_DAY_ORDER: &'static str = "security_code, realized_profit_and_loss, security_name, \
-        shares, asked_price, proceeds, purchase_price";
+    const KIND: &'static str = "domestic_stock";
 }
 
 impl Search for DomesticStockDomain {

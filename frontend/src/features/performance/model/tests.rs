@@ -124,6 +124,19 @@ fn loss_selection_excludes_nisa_and_missing_prices_but_manual_sale_includes_nisa
 }
 
 #[test]
+fn general_account_hides_tax_and_proceeds_only_when_selected() {
+    let mut data = data();
+    data.securities[1].holdings[1].account = "一般口座".parse().unwrap();
+    let list = positions(&data);
+    let sell = |ids| sale(&data, "2026-06-10", false, &list, &ids);
+    assert_eq!(sell(HashSet::from([0])).proceeds, Some(20203.into()));
+    for ids in [HashSet::from([1]), HashSet::from([0, 1])] {
+        let result = sell(ids);
+        assert_eq!((result.tax, result.proceeds), (None, None));
+    }
+}
+
+#[test]
 fn missing_next_year_totals_hide_tax_and_proceeds_only_for_taxable_sales() {
     let data = data();
     let list = positions(&data);

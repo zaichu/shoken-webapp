@@ -193,10 +193,19 @@ impl ReceiptsStore {
             return;
         };
         self.tabs.update(|map| {
-            if let Some(entry) = map.get_mut(&(generation, tab)) {
-                entry.fetch_rev += 1;
-                entry.refresh_error = None;
-                entry.list = None;
+            // 売却の税額は国内株式と投信で通算するため、片方の更新でも両方を取り直す。
+            let affected: &[ReceiptsTab] = match tab {
+                ReceiptsTab::Dividend => &[ReceiptsTab::Dividend],
+                ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => {
+                    &[ReceiptsTab::DomesticStock, ReceiptsTab::MutualFund]
+                }
+            };
+            for &kind in affected {
+                if let Some(entry) = map.get_mut(&(generation, kind)) {
+                    entry.fetch_rev += 1;
+                    entry.refresh_error = None;
+                    entry.list = None;
+                }
             }
         });
     }
