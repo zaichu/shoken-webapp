@@ -19,6 +19,9 @@ pub struct Holding {
     pub account: Account,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub shares: Decimal,
+    /// 株は1株、投資信託は1万口あたり
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub unit_price: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
     pub market_value: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -245,6 +248,7 @@ mod tests {
         Holding {
             account: account.parse().unwrap(),
             shares: dec!(100),
+            unit_price: None,
             market_value: pnl.map(|value| dec!(100000) + value),
             purchase_amount: dec!(100000),
             is_stale: false,

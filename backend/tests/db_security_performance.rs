@@ -431,6 +431,7 @@ async fn netting_dividend_refund_cannot_exceed_domestic_withholding() {
         shares: dec!(100),
         purchase_amount: dec!(100000),
         is_stale: false,
+        unit_price: None,
         market_value: Some(dec!(80000)),
         price_as_of: None,
     };
@@ -1000,7 +1001,9 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     };
     assert_eq!(by_account("特定").unrealized_pnl(), Some(dec!(10000)));
     assert_eq!(by_account("特定").market_value, Some(dec!(110000)));
+    assert_eq!(by_account("特定").unit_price, Some(dec!(1100)));
     assert_eq!(by_account("NISA").market_value, None);
+    assert_eq!(by_account("NISA").unit_price, None);
     assert_eq!(by_account("NISA").unrealized_pnl(), None);
     assert_eq!(by_account("特定").price_as_of, None);
     assert_eq!(mixed.pnl().purchase, Some(dec!(200000)));
@@ -1008,6 +1011,7 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     let split = &data.securities[1];
     assert_eq!(split.holdings[0].shares, dec!(200));
     assert_eq!(split.holdings[0].market_value, Some(dec!(130050)));
+    assert_eq!(split.holdings[0].unit_price, Some(dec!(650.25)));
     assert_eq!(split.holdings[0].unrealized_pnl(), Some(dec!(30050)));
     assert_eq!(split.holdings[0].price_as_of.as_deref(), Some("2025-03-01"));
     assert_eq!(split.pnl().sales, dec!(0));
@@ -1064,6 +1068,7 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     let data = security_performance::list(&pool, user).await.unwrap();
     assert_eq!(data.securities[0].holdings[0].unrealized_pnl(), None);
     assert_eq!(data.securities[0].holdings[0].market_value, None);
+    assert_eq!(data.securities[0].holdings[0].unit_price, None);
     assert_eq!(data.securities[0].pnl().purchase, Some(dec!(20000)));
     assert_eq!(data.securities[0].pnl().total(), None);
 }
@@ -1104,6 +1109,7 @@ async fn fund_market_value_and_pnl_follow_the_same_updated_price() {
     let holding = &data.securities[0].holdings[0];
     assert_eq!(holding.price_as_of, Some(today.to_string()));
     assert_eq!(holding.market_value, Some(dec!(16501)));
+    assert_eq!(holding.unit_price, Some(dec!(11001)));
     assert_eq!(holding.unrealized_pnl(), Some(dec!(1501)));
 }
 

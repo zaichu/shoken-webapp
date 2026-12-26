@@ -73,6 +73,7 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
     ), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
                total_purchase_amount, price_as_of, balance_as_of, created_at,
+               CASE WHEN current_price > 0 THEN current_price END AS unit_price,
                CASE WHEN current_price > 0 THEN shares * current_price END AS market_value
         FROM asset_balances_view WHERE user_id = ")
         .push_bind(user_id)
@@ -80,6 +81,7 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
         UNION ALL
         SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
                total_purchase_amount, confirmed_price_as_of, balance_as_of, created_at,
+               CASE WHEN base_price > 0 THEN base_price END,
                CASE WHEN base_price > 0 THEN market_value END
         FROM fund_balances_view WHERE user_id = ")
         .push_bind(user_id)
@@ -98,6 +100,7 @@ const AGGREGATES: &str = "
         SELECT kind, key, MAX(security_name) AS security_name, account, account_key, SUM(shares) AS shares,
                SUM(total_purchase_amount) AS purchase_amount,
                CASE WHEN COUNT(price_as_of) = COUNT(*) THEN MIN(price_as_of) END AS price_as_of,
+               CASE WHEN COUNT(market_value) = COUNT(*) THEN MIN(unit_price) END AS unit_price,
                CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value,
                BOOL_OR(sold_on IS NOT NULL AND sold_on >
                        COALESCE(balance_as_of, (created_at AT TIME ZONE 'Asia/Tokyo')::date)) AS is_stale
@@ -109,6 +112,7 @@ const AGGREGATES: &str = "
                MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
                          'purchase_amount', purchase_amount, 'is_stale', is_stale,
+                         'unit_price', CASE WHEN NOT is_stale THEN unit_price END,
                          'market_value', CASE WHEN NOT is_stale THEN market_value END,
                          'price_as_of', price_as_of) ORDER BY account) AS holdings
         FROM per_account
