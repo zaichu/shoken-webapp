@@ -3,6 +3,7 @@ use crate::ui::dialog;
 use crate::ui::focus;
 use crate::ui::labels;
 use crate::ui::state::{Spinner, SpinnerSize};
+use leptos::ev;
 use leptos::prelude::*;
 
 #[component]
@@ -29,6 +30,13 @@ pub fn ConfirmDeleteModal(
             focus::focus_without_scroll(&button);
         }
     });
+    let confirm = move || {
+        // ボタンが無効になるとキー入力が背景へ移るため、送信前にダイアログへ移す
+        if let Some(root) = root_ref.get_untracked() {
+            focus::focus_without_scroll(&root);
+        }
+        on_confirm();
+    };
     // 削除要求が飛んでいる間に閉じると結果を追えなくなるため、閉じ操作は完了まで無効化する
     let try_cancel = move || {
         if !loading.get() {
@@ -73,44 +81,79 @@ pub fn ConfirmDeleteModal(
                             {labels::DIALOG_CLOSE}
                         </Button>
                     </div>
-                    <div id="confirm-delete-desc" class="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-body text-text-deep">
-                        <p>{description}</p>
-                        {item_count
-                            .map(|count| {
-                                view! {
-                                    <p class="mt-2 text-cell text-text-quiet">
-                                        {labels::CONFIRM_TARGET_PREFIX}
-                                        <strong class="text-negative">{labels::count(count)}</strong>
-                                        {labels::CONFIRM_TARGET_SUFFIX}
-                                    </p>
-                                }
-                            })}
-                        <IrreversibleNotice />
-                        {move || {
-                            error
-                                .and_then(|error| error.get())
-                                .map(|message| {
-                                    view! {
-                                        <p
-                                            class="mt-3 rounded-md border border-negative-border bg-negative-soft px-3 py-2 text-body text-negative-vivid"
-                                            role="alert"
-                                        >
-                                            {message}
-                                        </p>
-                                    }
-                                })
-                        }}
-                    </div>
+                    <ConfirmDescription description item_count loading error />
                     <ConfirmFooter
                         cancel_button_ref
                         confirm_label
                         loading
                         confirm_ready
                         on_cancel=try_cancel
-                        on_confirm
+                        on_confirm=confirm
                     />
                 </div>
             </div>
+        </div>
+    }
+}
+
+#[component]
+fn ConfirmDescription(
+    description: String,
+    item_count: Option<usize>,
+    loading: Memo<bool>,
+    error: Option<Signal<Option<String>>>,
+) -> impl IntoView {
+    let description_ref = NodeRef::<leptos::html::Div>::new();
+    let alert_ref = NodeRef::<leptos::html::P>::new();
+    let sync_tab_index = move || {
+        if let Some(description) = description_ref.get_untracked() {
+            let scrollable = description.scroll_height() > description.client_height();
+            description.set_tab_index(if scrollable { 0 } else { -1 });
+        }
+    };
+    Effect::new(move |_| {
+        loading.track();
+        let failed = error.is_some_and(|error| error.get().is_some());
+        sync_tab_index();
+        if failed && let Some(alert) = alert_ref.get() {
+            alert.scroll_into_view();
+        }
+    });
+    let resize = window_event_listener(ev::resize, move |_| sync_tab_index());
+    on_cleanup(move || resize.remove());
+    view! {
+        <div
+            id="confirm-delete-desc"
+            node_ref=description_ref
+            class="min-h-0 flex-1 overflow-y-auto px-4 py-4 text-body text-text-deep"
+        >
+            <p>{description}</p>
+            {item_count
+                .map(|count| {
+                    view! {
+                        <p class="mt-2 text-cell text-text-quiet">
+                            {labels::CONFIRM_TARGET_PREFIX}
+                            <strong class="text-negative">{labels::count(count)}</strong>
+                            {labels::CONFIRM_TARGET_SUFFIX}
+                        </p>
+                    }
+                })}
+            <IrreversibleNotice />
+            {move || {
+                error
+                    .and_then(|error| error.get())
+                    .map(|message| {
+                        view! {
+                            <p
+                                class="mt-3 rounded-md border border-negative-border bg-negative-soft px-3 py-2 text-body text-negative-vivid"
+                                role="alert"
+                                node_ref=alert_ref
+                            >
+                                {message}
+                            </p>
+                        }
+                    })
+            }}
         </div>
     }
 }
