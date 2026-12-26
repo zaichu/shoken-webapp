@@ -36,8 +36,16 @@ impl SearchRequest {
     }
 }
 
+pub(crate) struct SavedCandidates {
+    generation: Generation,
+    query: String,
+    limit: u16,
+    candidates: StockCandidates,
+}
+
 #[derive(Clone, Copy)]
 pub struct StockSearch {
+    saved: StoredValue<Option<SavedCandidates>>,
     pub stock_code: RwSignal<String>,
     response: RwSignal<Option<Result<SearchResult, ApiError>>>,
     request_id: RwSignal<u64>,
@@ -52,6 +60,9 @@ pub struct StockSearch {
 impl StockSearch {
     fn new(session: session::SessionStore, initial: String, has_invalid_code_param: bool) -> Self {
         Self {
+            saved: use_context::<crate::app::PageStates>()
+                .unwrap_or_default()
+                .search_candidates,
             stock_code: RwSignal::new(initial),
             response: RwSignal::new(None),
             request_id: RwSignal::new(0),
@@ -79,8 +90,7 @@ impl StockSearch {
     }
 
     fn result(&self) -> Option<Result<SearchResult, ApiError>> {
-        self.session
-            .is_current(self.fetch_generation.get())
+        (self.session.generation.get() == self.fetch_generation.get())
             .then(|| self.response.get())
             .flatten()
     }
@@ -176,14 +186,28 @@ impl StockSearch {
         let id = self.request_id.get_untracked() + 1;
         self.request_id.set(id);
         self.pending.set(true);
-        if !matches!(request, SearchRequest::Live(_, _)) {
-            self.response.set(None);
+        let generation = self.session.generation.get_untracked();
+        match &request {
+            SearchRequest::Live(_, _) => {}
+            SearchRequest::Stock(_) => self.response.set(None),
+            SearchRequest::Query(query, limit) => {
+                let prior = self.saved.with_value(|saved| {
+                    saved
+                        .as_ref()
+                        .filter(|saved| {
+                            saved.generation == generation
+                                && saved.query == *query
+                                && saved.limit == *limit
+                        })
+                        .map(|saved| Ok(SearchResult::Candidates(saved.candidates.clone())))
+                });
+                self.response.set(prior);
+            }
         }
         self.last_request.set(Some(request.clone()));
         if self.stock_code.get_untracked() != request.query() {
             self.stock_code.set(request.query().to_string());
         }
-        let generation = self.session.generation.get_untracked();
         let search = *self;
         leptos::task::spawn_local(async move {
             let result = self::fetch_search(request).await;
@@ -197,11 +221,27 @@ impl StockSearch {
         generation: Generation,
         result: Result<SearchResult, ApiError>,
     ) {
-        if self.request_id.try_get_untracked() == Some(id) {
-            self.fetch_generation.set(generation);
-            self.response.set(Some(result));
-            self.pending.set(false);
+        if self.request_id.try_get_untracked() != Some(id) || !self.session.is_current(generation) {
+            return;
         }
+        if let Some(SearchRequest::Live(query, limit) | SearchRequest::Query(query, limit)) =
+            self.last_request.get_untracked()
+        {
+            self.saved.set_value(match &result {
+                Ok(SearchResult::Candidates(candidates)) if candidates.items.len() > 1 => {
+                    Some(SavedCandidates {
+                        generation,
+                        query,
+                        limit,
+                        candidates: candidates.clone(),
+                    })
+                }
+                _ => None,
+            });
+        }
+        self.fetch_generation.set(generation);
+        self.response.set(Some(result));
+        self.pending.set(false);
     }
 
     /// 候補1件の名前検索は結果へ置き換える(履歴は残さない)。戻るで検索前に戻れる

@@ -3,7 +3,7 @@ use crate::features::asset_balance::HoldingView;
 
 use super::SearchRequest;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) enum SearchBody {
     Loading,
     Candidates {

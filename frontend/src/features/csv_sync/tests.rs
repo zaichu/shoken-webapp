@@ -550,7 +550,7 @@ fn only_dividend_import_invalidates_home_dividends() {
     let _ = any_spawner::Executor::init_futures_executor();
     Owner::new().with(|| {
         let store = CsvSyncStore::new();
-        provide_context(store.pages);
+        provide_context(store.pages.get_value());
         let home = home::use_home_overview(store.session);
         let generation = store.session.generation.get_untracked();
         let slots = [home.dividends_current, home.dividends_previous, home.recent];

@@ -241,6 +241,63 @@ fn candidates_with(codes: &[&str]) -> StockCandidates {
 }
 
 #[test]
+fn only_the_latest_candidates_with_matching_query_limit_and_generation_are_restored() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        provide_context(crate::app::PageStates::default());
+        let session = SessionStore::new();
+        session.user.set(Some(user("alice")));
+        let generation = session.generation.get_untracked();
+        let new_search = || StockSearch::new(session, String::new(), false);
+        let restore = |query: &str, limit| {
+            let search = new_search();
+            search.search_for(query.to_string(), limit);
+            assert!(search.is_confirm_pending());
+            search
+        };
+        let result = |code| Ok(SearchResult::Candidates(candidates_with(&["9905", code])));
+        let first = new_search();
+        first.search_live("架空".to_string());
+        first.finish_search(first.request_id.get_untracked(), generation, result("9906"));
+        let detail = new_search();
+        detail.search_by_code("9905".to_string());
+        detail.finish_search(
+            detail.request_id.get_untracked(),
+            generation,
+            Ok(SearchResult::Stock(stock("9905"))),
+        );
+        assert!(restore("別名", 20).candidates().is_none());
+        assert!(restore("架空", 40).candidates().is_none());
+        let back = restore("架空", 20);
+        assert_eq!(back.candidates().unwrap().items[1].code, "9906");
+        back.finish_search(back.request_id.get_untracked(), generation, result("9907"));
+        assert_eq!(back.candidates().unwrap().items[1].code, "9907");
+        back.show_more_candidates("架空");
+        back.finish_search(back.request_id.get_untracked(), generation, result("9908"));
+        assert!(restore("架空", 20).candidates().is_none());
+        let more = restore("架空", 40);
+        assert_eq!(more.candidates().unwrap().items[1].code, "9908");
+
+        session.mark_unauthenticated();
+        session.user.set(Some(user("bob")));
+        assert!(more.candidates().is_none());
+        assert!(restore("架空", 40).candidates().is_none());
+        let other = restore("別名", 20);
+        other.finish_search(
+            other.request_id.get_untracked(),
+            session.generation.get_untracked(),
+            result("9909"),
+        );
+        more.finish_search(more.request_id.get_untracked(), generation, result("9910"));
+        assert_eq!(
+            restore("別名", 20).candidates().unwrap().items[1].code,
+            "9909"
+        );
+    });
+}
+
+#[test]
 fn single_candidate_jump_only_for_single_item_query_search() {
     let single_code = |request: Option<&super::SearchRequest>, candidates: &StockCandidates| {
         super::single_candidate(request, candidates).map(|stock| stock.code.clone())

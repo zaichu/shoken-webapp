@@ -10,7 +10,7 @@ use crate::features::not_found::NotFoundPage;
 use crate::features::performance::{PerformancePage, PerformanceStore};
 use crate::features::receipts::{ReceiptsPage, ReceiptsStore};
 use crate::features::settings::SettingsPage;
-use crate::features::stock_search::StockSearchPage;
+use crate::features::stock_search::{SavedCandidates, StockSearchPage};
 use crate::session::{self, SessionStore};
 use crate::ui::labels;
 use crate::ui::site::{AccountDeleteConfirm, AccountDeleteDialog, BottomNav, SiteFooter};
@@ -263,6 +263,7 @@ pub(crate) struct PageStates {
     pub(crate) asset_balance: RwSignal<Option<(Owner, AssetBalanceState)>, LocalStorage>,
     pub(crate) home_overview: RwSignal<Option<(Owner, HomeOverviewData)>, LocalStorage>,
     pub(crate) performance: RwSignal<Option<(Owner, PerformanceStore)>, LocalStorage>,
+    pub(crate) search_candidates: StoredValue<Option<SavedCandidates>>,
 }
 
 impl Default for PageStates {
@@ -273,6 +274,7 @@ impl Default for PageStates {
             asset_balance: RwSignal::new_local(None),
             home_overview: RwSignal::new_local(None),
             performance: RwSignal::new_local(None),
+            search_candidates: StoredValue::new(None),
         }
     }
 }
@@ -682,6 +684,7 @@ pub fn App() -> impl IntoView {
                 performance.invalidate();
             }
             csv_sync.reset();
+            pages.search_candidates.set_value(None);
         }
         generation
     });

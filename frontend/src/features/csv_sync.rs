@@ -413,7 +413,7 @@ pub(crate) struct CsvSyncStore {
     /// 件数激減の確認待ち。回答で残りの取り込みを再開する
     pending: RwSignal<Option<import::PendingImport>, LocalStorage>,
     cancelled_imports: RwSignal<Vec<(u64, crate::session::Generation, CsvKind)>, LocalStorage>,
-    pages: crate::app::PageStates,
+    pages: StoredValue<crate::app::PageStates>,
     session: crate::session::SessionStore,
 }
 
@@ -425,7 +425,7 @@ impl CsvSyncStore {
             epoch: RwSignal::new(0),
             pending: RwSignal::new_local(None),
             cancelled_imports: RwSignal::new_local(Vec::new()),
-            pages: use_context::<crate::app::PageStates>().unwrap_or_default(),
+            pages: StoredValue::new(use_context::<crate::app::PageStates>().unwrap_or_default()),
             session: use_context::<crate::session::SessionStore>().unwrap_or_default(),
         }
     }
@@ -702,19 +702,20 @@ impl CsvSyncStore {
     }
 
     fn invalidate_list(&self, kind: CsvKind) {
-        if let Some((_, performance)) = self.pages.performance.get_untracked() {
+        let pages = self.pages.get_value();
+        if let Some((_, performance)) = pages.performance.get_untracked() {
             performance.invalidate();
         }
         if let Some(tab) = kind.receipts_tab() {
-            if let Some((_, store)) = self.pages.receipts.get_untracked() {
+            if let Some((_, store)) = pages.receipts.get_untracked() {
                 store.invalidate(tab);
             }
             if tab == ReceiptsTab::Dividend
-                && let Some((_, home)) = self.pages.home_overview.get_untracked()
+                && let Some((_, home)) = pages.home_overview.get_untracked()
             {
                 home.invalidate_dividends();
             }
-        } else if let Some((_, holdings)) = self.pages.holdings.get_untracked() {
+        } else if let Some((_, holdings)) = pages.holdings.get_untracked() {
             if kind == CsvKind::AssetBalance {
                 holdings.invalidate_stocks();
             } else {

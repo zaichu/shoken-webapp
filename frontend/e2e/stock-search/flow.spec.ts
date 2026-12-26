@@ -397,7 +397,8 @@ test('入力中は確定ボタンを押さなくても候補が出てEnterで1�
 
 for (const target of ['名前のリンク', 'コードの列'] as const) {
   test(`入力中の候補を${target}から開いて戻ると同じ候補に戻る`, async ({ page }) => {
-    await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+    const holdings = [holdingRow('holding-1', '特定')];
+    await setupHoldingMocks(page, holdings);
     await page.route(ROUTES.candidates, (route) =>
       route.fulfill({
         json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
@@ -408,17 +409,57 @@ for (const target of ['名前のリンク', 'コードの列'] as const) {
     await page.goto('/search');
     await searchbox.fill('架空');
     await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+    const candidate = page.getByRole('row').filter({ hasText: '9905' });
+    await expect(candidate).toContainText('保有銘柄');
     await (target === '名前のリンク'
       ? page.getByRole('link', { name: /架空ゲーム/ }).first()
       : page.getByRole('cell', { name: '9905', exact: true })
     ).click();
     await expect(page).toHaveURL('/search?code=9905');
-
+    await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+    holdings.length = 0;
     await page.goBack();
     await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
     await expect(searchbox).toHaveValue('架空');
+    await expect(candidate).not.toContainText('保有銘柄');
+    await expect(candidate.getByRole('link')).toBeFocused();
   });
 }
+
+test('詳細から戻ると再取得中も候補と選択位置が残り、同じ応答では行を作り直さない', async ({ page }) => {
+  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  const items = Array.from({ length: 20 }, (_, i) => ({
+    ...MOCK_STOCK,
+    code: String(9920 + i),
+    name: `架空工業${i}`,
+  }));
+  items.push(MOCK_STOCK);
+  const refresh = Promise.withResolvers<void>();
+  let calls = 0;
+  await page.route(ROUTES.candidates, async route => {
+    if (++calls > 1) await refresh.promise;
+    await route.fulfill({ json: { items, total: items.length, truncated: false } });
+  });
+
+  await page.goto('/search?query=架空&limit=40');
+  const link = page.getByRole('link', { name: /架空ゲーム/ });
+  await link.scrollIntoViewIfNeeded();
+  const scroll = () => page.getByRole('main').evaluate(el => el.scrollTop);
+  const position = await scroll();
+  expect(position).toBeGreaterThan(0);
+  await link.click();
+  await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('searchbox')).toBeDisabled();
+  await expect(link).toBeFocused();
+  await expect.poll(scroll).toBe(position);
+  const original = await link.elementHandle();
+  refresh.resolve();
+  await expect(page.getByRole('searchbox')).toBeEnabled();
+  expect(await original.evaluate(el => el.isConnected)).toBe(true);
+  await expect(link).toBeFocused();
+  expect(await scroll()).toBe(position);
+});
 
 test('入力直後に戻っても待機中の検索は破棄した画面を参照しない', async ({ page }) => {
   await setupHoldingMocks(page, []);
