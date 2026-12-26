@@ -108,8 +108,10 @@ impl Row {
 
 fn oldest_price<'a>(holdings: impl Iterator<Item = &'a Holding>) -> Option<String> {
     holdings
-        .filter_map(|h| h.price_as_of.as_ref())
+        .filter(|h| h.market_value.is_some())
+        .map(|h| h.price_as_of.as_ref())
         .min()
+        .flatten()
         .cloned()
 }
 

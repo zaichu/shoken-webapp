@@ -145,8 +145,10 @@ fn Securities(state: Memo<store::State>) -> impl IntoView {
     let price_as_of = Memo::new(move |_| {
         rows.with(|rows| {
             rows.iter()
-                .filter_map(|r| r.price_as_of.as_ref())
+                .filter(|r| r.held && r.pnl.market.is_some())
+                .map(|r| r.price_as_of.as_ref())
                 .min()
+                .flatten()
                 .cloned()
         })
     });
