@@ -31,14 +31,14 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
     search::push_taxed_trades::<DomesticStockDomain>(
         &mut qb, user_id,
         "'domestic_stock' AS kind, security_code AS key, security_name, trade_date, tax_date, taxable,
-         realized_profit_and_loss - taxes AS net_pnl",
+         proceeds AS gross_sales, realized_profit_and_loss, taxes",
     );
     qb.push(") UNION ALL (");
     search::push_taxed_trades::<MutualfundDomain>(
         &mut qb,
         user_id,
         "'mutual_fund', fund_name_normalize(fund_name), fund_name, trade_date, tax_date, taxable,
-         realized_profit_and_loss - taxes",
+         cancellation_amount_yen, realized_profit_and_loss, taxes",
     );
     qb.push(")), receipts AS (
         SELECT CASE product WHEN '投資信託' THEN 'mutual_fund' WHEN '国内株式' THEN 'domestic_stock' END AS kind,
@@ -49,15 +49,14 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
         .push_bind(user_id)
         .push("), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
-               CASE WHEN current_price > 0 THEN shares * current_price END AS market_value,
-               CASE WHEN current_price > 0 THEN shares * current_price - total_purchase_amount END AS pnl
+               total_purchase_amount, price_as_of,
+               CASE WHEN current_price > 0 THEN shares * current_price END AS market_value
         FROM asset_balances_view WHERE user_id = ")
         .push_bind(user_id)
         .push("
         UNION ALL
         SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
-               CASE WHEN base_price > 0 THEN market_value END,
-               CASE WHEN base_price > 0 THEN profit_loss END
+               total_purchase_amount, price_as_of, CASE WHEN base_price > 0 THEN market_value END
         FROM fund_balances_view WHERE user_id = ")
         .push_bind(user_id)
         .push(AGGREGATES);
@@ -70,28 +69,33 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
 const AGGREGATES: &str = "
     ), per_account AS (
         SELECT kind, key, MAX(security_name) AS security_name, account, SUM(shares) AS shares,
-               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value,
-               CASE WHEN COUNT(pnl) = COUNT(*) THEN SUM(pnl) END AS unrealized_pnl
+               SUM(total_purchase_amount) AS purchase_amount,
+               MIN(price_as_of) FILTER (WHERE market_value IS NOT NULL) AS price_as_of,
+               CASE WHEN COUNT(market_value) = COUNT(*) THEN SUM(market_value) END AS market_value
         FROM balances GROUP BY kind, key, account
     ), positions AS (
         SELECT kind, key, MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
-                         'market_value', market_value, 'unrealized_pnl', unrealized_pnl) ORDER BY account) AS holdings
+                         'purchase_amount', purchase_amount, 'market_value', market_value,
+                         'price_as_of', price_as_of) ORDER BY account) AS holdings
         FROM per_account GROUP BY kind, key
     ), history AS (
         SELECT kind, key, (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,
-               SUM(net_dividends) AS net_dividends, SUM(net_pnl) AS realized_pnl_after_tax
+               SUM(net_dividends) AS net_dividends, SUM(gross_sales) AS gross_sales,
+               SUM(realized_profit_and_loss) AS realized_pnl, SUM(taxes) AS sale_taxes
         FROM (
-            SELECT kind, key, security_name, trade_date AS recorded_on, 0 AS net_dividends, net_pnl FROM sales
+            SELECT kind, key, security_name, trade_date AS recorded_on, 0 AS net_dividends,
+                   gross_sales, realized_profit_and_loss, taxes FROM sales
             UNION ALL
-            SELECT kind, key, security_name, settlement_date, net_amount_received, 0 FROM receipts
+            SELECT kind, key, security_name, settlement_date, net_amount_received, NULL, 0, 0 FROM receipts
             WHERE kind IS NOT NULL
         ) records GROUP BY kind, key
     ), securities AS (
         SELECT kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
                COALESCE(p.security_name, h.security_name) AS security_name,
                COALESCE(net_dividends, 0) AS net_dividends,
-               COALESCE(realized_pnl_after_tax, 0) AS realized_pnl_after_tax,
+               gross_sales, COALESCE(realized_pnl, 0) AS realized_pnl,
+               COALESCE(sale_taxes, 0) AS sale_taxes,
                COALESCE(holdings, '[]') AS holdings
         FROM history h FULL JOIN positions p USING (kind, key)
     ), this_year AS (

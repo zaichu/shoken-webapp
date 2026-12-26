@@ -554,11 +554,12 @@ pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const PERFORMANCE_TITLE: &str = "損益";
 pub const BY_SECURITY: &str = "銘柄ごと";
 pub const SIMULATE_SALE: &str = "もし売ったら";
-pub const TOTAL_AFTER_TAX: &str = "トータル(税引後)";
-pub const PERFORMANCE_TOTAL: &str = "トータル";
+pub const PERFORMANCE_TOTAL: &str = "トータル損益";
+pub const PURCHASE_AMOUNT: &str = "購入金額";
+pub const PURCHASE_SHORT: &str = "購入";
 pub const DIVIDENDS: &str = "配当";
-pub const SALES: &str = "売却";
-pub const SALE_NOW: &str = "いま売ったら";
+pub const SALES: &str = "売った金額";
+pub const SALES_SHORT: &str = "売った";
 pub const HOLDING_STATUS: &str = "保有状況";
 pub const HELD: &str = "保有中";
 pub const SOLD: &str = "売却済み";
@@ -574,6 +575,15 @@ pub const SELECT_HOLDING: &str = "選択";
 
 pub fn settlement_tax_title(year: i32) -> String {
     format!("{year}年の税金")
+}
+
+pub fn price_as_of(date: Option<&str>) -> String {
+    date.map_or_else(String::new, |iso| {
+        format!(
+            "{} {VALUATION_POINT_SUFFIX}",
+            format::format_price_date(iso)
+        )
+    })
 }
 
 pub fn performance_period(year: i32, month: u32) -> String {

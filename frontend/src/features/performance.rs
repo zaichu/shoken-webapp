@@ -9,8 +9,8 @@ use crate::ui::performance::{self, PerformanceTable, PerformanceTabs, SalePanel,
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeMotion};
 use leptos::prelude::*;
-pub(crate) use model::{Column, Pnl, Position, Row, Sale};
-use shared::security_performance::SecurityPerformanceResponse;
+pub(crate) use model::{Column, Position, Row, Sale};
+use shared::security_performance::{Pnl, SecurityPerformanceResponse};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -83,15 +83,23 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
             sort.order.get(),
         )
     });
-    let totals = Memo::new(move |_| rows.with(|rows| Pnl::sum(rows)));
+    let totals = Memo::new(move |_| rows.with(|rows| Pnl::sum(rows.iter().map(|r| r.pnl))));
+    let price_as_of = Memo::new(move |_| {
+        rows.with(|rows| {
+            rows.iter()
+                .filter_map(|r| r.price_as_of.as_ref())
+                .min()
+                .cloned()
+        })
+    });
     let clear = Callback::new(move |()| {
         query.set(String::new());
         status.set(String::new());
     });
     view! {
-        {move || performance::totals(totals.get(), start)}
+        {move || performance::totals(totals.get(), start, price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
-        <PerformanceTable rows=rows sort=sort clear=clear />
+        <PerformanceTable rows=rows price_as_of=price_as_of sort=sort clear=clear />
     }
 }
 

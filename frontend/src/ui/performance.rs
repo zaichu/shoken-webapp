@@ -5,7 +5,7 @@ pub(crate) use sale::SalePanel;
 pub(crate) use table::PerformanceTable;
 
 use crate::features::asset_balance::{self, DialogSortSection, ListSort, SortTarget};
-use crate::features::performance::{self, Column, Pnl, Row};
+use crate::features::performance::{self, Column, Row};
 use crate::ui::button::TabButton;
 use crate::ui::dialog::DialogStack;
 use crate::ui::labels;
@@ -14,10 +14,11 @@ use crate::ui::search_controls::{SearchBox, SearchCount, SearchTextInput};
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection};
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
 use crate::ui::segmented::Segmented;
-use crate::ui::summary::{self, MetricRow, SummaryBand, SummaryTone};
+use crate::ui::summary::{MetricRow, SummaryItem, SummarySize, SummaryTone};
 use crate::ui::underline_tabs::{self, SwipeMotion};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
+use shared::security_performance::Pnl;
 
 #[component]
 pub(crate) fn PerformanceTabs(
@@ -80,23 +81,32 @@ fn metric(label: &str, value: Option<Decimal>, signed: bool) -> MetricRow {
     }
 }
 
-pub(crate) fn totals(pnl: Pnl, start: Option<(i32, u32)>) -> impl IntoView {
-    let primary = asset_balance::format_signed_valuation_amount(pnl.total);
-    let (pc, mobile) = summary::build_metric_rows(
-        metric(labels::DIVIDENDS, Some(pnl.dividends), true),
-        vec![
-            metric(labels::SALES, Some(pnl.sales), true),
-            metric(labels::SALE_NOW, pnl.sale_now, true),
-        ],
-    );
+pub(crate) fn totals(
+    pnl: Pnl,
+    start: Option<(i32, u32)>,
+    price_as_of: Option<&str>,
+) -> impl IntoView + use<> {
     let period = start.map_or_else(String::new, |(y, m)| labels::performance_period(y, m));
+    let date = labels::price_as_of(price_as_of);
+    let total = pnl.total();
     view! {
         <SkeletonSummary>
             <section class="summary-band" aria-label=labels::SUMMARY>
-                <SummaryBand primary_label=labels::TOTAL_AFTER_TAX
-                    primary_value=primary
-                    primary_sub=period primary_tone=asset_balance::valuation_tone(pnl.total)
-                    pc_items=pc breakdown=mobile testid_band="performance-summary" />
+                <div class="summary-band-grid" data-testid="performance-summary">
+                    <dl class="summary-band-items summary-band-rows performance-totals">
+                        <SummaryItem label=labels::PURCHASE_AMOUNT label_note=period
+                            value=asset_balance::format_row_valuation_amount(pnl.purchase) />
+                        <SummaryItem label=labels::SALES
+                            value=asset_balance::format_row_valuation_amount(Some(pnl.sales)) />
+                        <SummaryItem label=labels::DIVIDENDS
+                            value=asset_balance::format_row_valuation_amount(Some(pnl.dividends)) />
+                        <SummaryItem label=labels::MARKET_VALUE label_note=date
+                            value=asset_balance::format_row_valuation_amount(pnl.market) />
+                        <SummaryItem label=labels::PERFORMANCE_TOTAL size=SummarySize::Primary
+                            value=asset_balance::format_signed_row_valuation_amount(total)
+                            tone=asset_balance::valuation_tone(total) />
+                    </dl>
+                </div>
             </section>
         </SkeletonSummary>
     }

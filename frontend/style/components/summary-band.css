@@ -55,6 +55,10 @@
       @apply border-b-0;
     }
 
+    .performance-totals .summary-value-primary {
+      @apply text-xl;
+    }
+
     .summary-band-rows .summary-label {
       @apply min-w-0;
     }
@@ -78,6 +82,11 @@
     .summary-band-items {
       @apply grid grid-flow-col justify-start;
       grid-template-rows: auto auto;
+    }
+
+    .performance-totals {
+      @apply flex-1;
+      grid-template-columns: repeat(4, 1fr) auto;
     }
 
     .summary-band .summary-item {

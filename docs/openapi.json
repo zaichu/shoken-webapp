@@ -2969,7 +2969,7 @@
         ],
         "responses": {
           "200": {
-            "description": "銘柄別の税引後損益と保有口座、今年の受渡分の課税対象額と記録開始日",
+            "description": "銘柄別の売却・配当実績と口座別保有額・価格基準日、今年の受渡分の課税対象額と記録開始日",
             "content": {
               "application/json": {
                 "schema": {
@@ -4219,7 +4219,8 @@
         "type": "object",
         "required": [
           "account",
-          "shares"
+          "shares",
+          "purchase_amount"
         ],
         "properties": {
           "account": {
@@ -4232,15 +4233,19 @@
             ],
             "format": "double"
           },
-          "shares": {
+          "price_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "purchase_amount": {
             "type": "number",
             "format": "double"
           },
-          "unrealized_pnl": {
-            "type": [
-              "number",
-              "null"
-            ],
+          "shares": {
+            "type": "number",
             "format": "double"
           }
         }
@@ -5351,10 +5356,18 @@
           "kind",
           "security_name",
           "net_dividends",
-          "realized_pnl_after_tax",
+          "realized_pnl",
+          "sale_taxes",
           "holdings"
         ],
         "properties": {
+          "gross_sales": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
           "holdings": {
             "type": "array",
             "items": {
@@ -5368,7 +5381,11 @@
             "type": "number",
             "format": "double"
           },
-          "realized_pnl_after_tax": {
+          "realized_pnl": {
+            "type": "number",
+            "format": "double"
+          },
+          "sale_taxes": {
             "type": "number",
             "format": "double"
           },
