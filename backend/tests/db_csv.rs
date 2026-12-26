@@ -62,6 +62,7 @@ async fn asset_balance_csv_reimport_keeps_confirmed_price() {
         close: dec!(2700),
         as_of: Date::from_calendar_date(2026, time::Month::try_from(10).unwrap(), 14).unwrap(),
         prev_close: Some(dec!(2650)),
+        split: None,
     };
     stock_price::apply_close_price(&pool, &code, &confirmed)
         .await
@@ -574,6 +575,7 @@ async fn csv_kind_stats_match_balance_list_dates() {
             close: dec!(1000),
             as_of: day,
             prev_close: None,
+            split: None,
         },
     )
     .await

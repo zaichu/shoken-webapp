@@ -46,6 +46,14 @@ pub struct ClosePrice {
     pub as_of: Date,
     /// 直前の取引日の終値。取得できたときだけ daily_change を更新する
     pub prev_close: Option<Decimal>,
+    pub split: Option<StockSplit>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StockSplit {
+    pub date: Date,
+    pub numerator: Decimal,
+    pub denominator: Decimal,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +71,7 @@ struct ChartBody {
 struct ChartResult {
     timestamp: Option<Vec<i64>>,
     indicators: Indicators,
+    events: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +82,31 @@ struct Indicators {
 #[derive(Deserialize)]
 struct Quote {
     close: Option<Vec<Option<f64>>>,
+}
+
+fn jst_date(timestamp: i64) -> Option<Date> {
+    OffsetDateTime::from_unix_timestamp(timestamp)
+        .ok()?
+        .checked_add(time::Duration::hours(9))
+        .map(OffsetDateTime::date)
+}
+
+fn latest_split(events: &serde_json::Value) -> Option<StockSplit> {
+    events
+        .get("splits")?
+        .as_object()?
+        .values()
+        .filter_map(|event| {
+            let date = self::jst_date(event.get("date")?.as_i64()?)?;
+            let numerator: Decimal = Deserialize::deserialize(event.get("numerator")?).ok()?;
+            let denominator: Decimal = Deserialize::deserialize(event.get("denominator")?).ok()?;
+            (numerator > Decimal::ZERO && denominator > Decimal::ZERO).then_some(StockSplit {
+                date,
+                numerator,
+                denominator,
+            })
+        })
+        .max_by_key(|split| split.date)
 }
 
 /// chart API のレスポンス文字列から終値・基準日・前日終値を取り出す。
@@ -98,17 +132,12 @@ pub fn parse_chart_close(body: &str, max_as_of: Date) -> Result<ClosePrice, ApiE
         .and_then(|quote| quote.close.as_deref())
         .ok_or_else(no_data)?;
 
-    let bar_date = |ts: i64| {
-        OffsetDateTime::from_unix_timestamp(ts)
-            .ok()
-            .map(|t| (t + time::Duration::hours(9)).date())
-    };
     // 場中の暫定値は max_as_of より後の日付なのでここで弾かれる
     let mut bars = timestamps
         .iter()
         .zip(closes)
         .rev()
-        .filter_map(|(&ts, &close)| Some((bar_date(ts)?, close)))
+        .filter_map(|(&ts, &close)| Some((self::jst_date(ts)?, close)))
         .filter(|(as_of, _)| *as_of <= max_as_of);
     let (as_of, close) = bars
         .find_map(|(date, close)| Some((date, close?)))
@@ -117,11 +146,20 @@ pub fn parse_chart_close(body: &str, max_as_of: Date) -> Result<ClosePrice, ApiE
         close: price_cron::f64_price(close).ok_or_else(no_data)?,
         as_of,
         prev_close: bars.next().and_then(|(_, c)| price_cron::f64_price(c?)),
+        split: result.events.as_ref().and_then(self::latest_split),
     })
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
 use price_cron::upstream_status_error as chart_status_error;
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn chart_url(base_url: &str, code: &SecurityCode) -> String {
+    format!(
+        "{base_url}/{}.T?range=5d&interval=1d&events=split",
+        code.as_str()
+    )
+}
 
 /// Yahoo chart API から終値を取得する。ホスト側では実行経路がないためエラー固定
 /// （テストは parse_chart_close / apply_close_price を直接検証する）
@@ -144,8 +182,7 @@ async fn fetch_close_price(
 ) -> Result<ClosePrice, ApiError> {
     use worker::{Fetch, Headers, Method, Request, RequestInit};
 
-    // 直近5営業日の日足。最後の確定バーが終値、その前が前日終値
-    let url = format!("{base_url}/{}.T?range=5d&interval=1d", code.as_str());
+    let url = self::chart_url(base_url, code);
     let headers = Headers::new();
     for &(name, value) in CHART_REQUEST_HEADERS {
         headers.set(name, value).map_err(UpstreamError::Transport)?;
@@ -183,12 +220,15 @@ pub async fn apply_close_price(
     price: &ClosePrice,
 ) -> Result<u64, ApiError> {
     let affected = crate::db::query_scalar::<i64>(
-        "SELECT public.scheduled_stock_price_apply_v2($1, $2, $3, $4)",
+        "SELECT public.scheduled_stock_price_apply_v3($1, $2, $3, $4, $5, $6, $7)",
         vec![
             Bind::from(code.as_str()),
             Bind::from(price.close),
             Bind::opt(price.prev_close),
             Bind::from(price.as_of),
+            Bind::opt(price.split.map(|split| split.date)),
+            Bind::opt(price.split.map(|split| split.numerator)),
+            Bind::opt(price.split.map(|split| split.denominator)),
         ],
     )
     .fetch_one(pool)
@@ -322,6 +362,70 @@ mod tests {
     const T20240118: i64 = T20240116 + 86400 * 2;
     const T20240119: i64 = T20240116 + 86400 * 3;
     const MAX: Date = Date::MAX;
+
+    #[test]
+    fn chart_requests_splits_with_daily_prices() {
+        let url = super::chart_url(super::CHART_BASE_URL, &"9932".parse().unwrap());
+        let url = url::Url::parse(&url).unwrap();
+        assert!(url.path().ends_with("/9932.T"));
+        let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
+        assert_eq!(params["range"], "5d");
+        assert_eq!(params["interval"], "1d");
+        assert_eq!(params["events"], "split");
+    }
+
+    #[tokio::test]
+    async fn apply_close_price_propagates_database_failure() {
+        let pool = crate::db::connect_pool_lazy("postgresql:///test_db", 1).unwrap();
+        let price = super::parse_chart_close(
+            &self::chart_body(&[(self::T20240116, Some(1010.0))]),
+            self::MAX,
+        )
+        .unwrap();
+        let result = super::apply_close_price(&pool, &"9932".parse().unwrap(), &price).await;
+        assert!(matches!(result, Err(ApiError::Database(_))));
+    }
+
+    #[test]
+    fn chart_uses_latest_valid_split_by_jst_date() {
+        let events = serde_json::json!({"splits": {
+            "a": {"date": self::T20240118 - 9 * 3600, "numerator": 1.0, "denominator": 3.0},
+            "b": {"date": self::T20240116, "numerator": 5, "denominator": 1},
+            "c": {"date": self::T20240119, "numerator": 0, "denominator": 1}
+        }});
+        assert_eq!(
+            super::latest_split(&events),
+            Some(StockSplit {
+                date: time::macros::date!(2024 - 01 - 18),
+                numerator: dec!(1),
+                denominator: dec!(3),
+            })
+        );
+    }
+
+    #[test]
+    fn chart_keeps_close_when_split_is_missing_or_invalid() {
+        let mut body: serde_json::Value =
+            serde_json::from_str(&self::chart_body(&[(self::T20240116, Some(1010.0))])).unwrap();
+        let expected = super::parse_chart_close(&body.to_string(), self::MAX).unwrap();
+        assert_eq!(expected.close, dec!(1010));
+        assert_eq!(expected.split, None);
+        for splits in [
+            serde_json::json!({}),
+            serde_json::json!([]),
+            serde_json::json!({"a": {"date": self::T20240116, "numerator": 5}}),
+            serde_json::json!({"a": {"date": self::T20240116, "numerator": -1, "denominator": 2}}),
+            serde_json::json!({"a": {"date": self::T20240116, "numerator": 1, "denominator": 0}}),
+            serde_json::json!({"a": {"date": self::T20240116, "numerator": -1, "denominator": -2}}),
+            serde_json::json!({"a": {"date": "不明", "numerator": 5, "denominator": 1}}),
+        ] {
+            body["chart"]["result"][0]["events"] = serde_json::json!({"splits": splits});
+            assert_eq!(
+                super::parse_chart_close(&body.to_string(), self::MAX).unwrap(),
+                expected
+            );
+        }
+    }
 
     #[test]
     fn test_parse_chart_close_uses_last_finalized_close() {

@@ -125,6 +125,8 @@ exclude_re = [
     "delete ! in select_targets",
     "backend/src/services/fund_price\\.rs.*(record_fetch_failure|clear_fetch_error|refresh_fund_prices)",
     "backend/src/services/stock_price\\.rs.*refresh_stock_prices",
+    # Worker 専用の Fetch 本体はホストではコンパイルされない。URL と応答の解析は単体テストで評価する。
+    "backend/src/services/stock_price\\.rs.*replace fetch_close_price -> Result<ClosePrice, ApiError>",
     # 銘柄マスタの全置換と配当キャッシュの更新キュー消化は DB と J-Quants の境界。
     # 振る舞いは tests/db_master.rs の maybe_refresh 系と
     # tests/db_rls_privilege.rs の drain_refresh_queue(Docker)で検証済み

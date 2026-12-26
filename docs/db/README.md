@@ -18,7 +18,7 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.mutualfunds](public.mutualfunds.md) | 18 | 投資信託の取引明細(CSV 取込) | BASE TABLE |
 | [public.csv_import_history](public.csv_import_history.md) | 3 | ユーザー・CSV種類ごとの最終取り込み成功時刻 | BASE TABLE |
 | [public.stock](public.stock.md) | 7 | 上場銘柄のマスタ(共有) | BASE TABLE |
-| [public.security_prices](public.security_prices.md) | 5 | 銘柄ごとの共有株価 | BASE TABLE |
+| [public.security_prices](public.security_prices.md) | 8 | 銘柄ごとの共有株価 | BASE TABLE |
 | [public.fund_codes](public.fund_codes.md) | 3 | ファンド名と投信協会コードの対応表(共有) | BASE TABLE |
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
 | [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 15 | 1株配当のキャッシュ(共有) | BASE TABLE |
@@ -167,6 +167,9 @@ erDiagram
   date price_as_of
   timestamp_with_time_zone updated_at
   numeric prev_close
+  date split_date
+  numeric split_numerator
+  numeric split_denominator
 }
 "public.fund_codes" {
   text normalized_name

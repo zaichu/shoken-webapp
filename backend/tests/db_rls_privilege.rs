@@ -222,6 +222,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "public.scheduled_fund_price_targets_v2(date,bigint)",
         "public.scheduled_stock_price_mark_attempted_v2(text[])",
         "public.scheduled_stock_price_apply_v2(text,numeric,numeric,date)",
+        "public.scheduled_stock_price_apply_v3(text,numeric,numeric,date,date,numeric,numeric)",
         "public.scheduled_fund_price_mark_attempted_v2(text[])",
         "public.scheduled_fund_price_apply_v2(text,numeric,numeric,date)",
         "public.scheduled_fund_price_record_failure_v2(text,text)",
@@ -261,6 +262,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "public.scheduled_fund_price_targets_v2(date,bigint)",
         "public.scheduled_stock_price_mark_attempted_v2(text[])",
         "public.scheduled_stock_price_apply_v2(text,numeric,numeric,date)",
+        "public.scheduled_stock_price_apply_v3(text,numeric,numeric,date,date,numeric,numeric)",
         "public.scheduled_fund_price_mark_attempted_v2(text[])",
         "public.scheduled_fund_price_apply_v2(text,numeric,numeric,date)",
         "public.scheduled_fund_price_record_failure_v2(text,text)",
@@ -491,6 +493,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                     WHEN 'scheduled_fund_price_targets_v2' THEN 'app_price_target_executor'
                     WHEN 'scheduled_stock_price_mark_attempted_v2' THEN 'app_price_target_executor'
                     WHEN 'scheduled_stock_price_apply_v2' THEN 'app_price_target_executor'
+                    WHEN 'scheduled_stock_price_apply_v3' THEN 'app_price_target_executor'
                     WHEN 'scheduled_fund_price_mark_attempted_v2' THEN 'app_price_target_executor'
                     WHEN 'scheduled_fund_price_apply_v2' THEN 'app_price_target_executor'
                     WHEN 'scheduled_fund_price_record_failure_v2' THEN 'app_price_target_executor'
@@ -531,6 +534,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                         WHEN 'scheduled_fund_price_targets_v2' THEN 'app_price_target_executor'
                         WHEN 'scheduled_stock_price_mark_attempted_v2' THEN 'app_price_target_executor'
                         WHEN 'scheduled_stock_price_apply_v2' THEN 'app_price_target_executor'
+                        WHEN 'scheduled_stock_price_apply_v3' THEN 'app_price_target_executor'
                         WHEN 'scheduled_fund_price_mark_attempted_v2' THEN 'app_price_target_executor'
                         WHEN 'scheduled_fund_price_apply_v2' THEN 'app_price_target_executor'
                         WHEN 'scheduled_fund_price_record_failure_v2' THEN 'app_price_target_executor'
@@ -560,6 +564,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                               'admin_login_search_data_v2', 'admin_login_search_count_v2',
                               'scheduled_stock_price_targets_v2', 'scheduled_fund_price_targets_v2',
                               'scheduled_stock_price_mark_attempted_v2', 'scheduled_stock_price_apply_v2',
+                              'scheduled_stock_price_apply_v3',
                               'scheduled_fund_price_mark_attempted_v2', 'scheduled_fund_price_apply_v2',
                               'scheduled_fund_price_record_failure_v2', 'scheduled_fund_price_clear_failure_v2',
                               'prune_login_events_older_than_90_days_v2',
@@ -582,6 +587,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
             "scheduled_fund_price_targets_v2".to_string(),
             "scheduled_stock_price_mark_attempted_v2".to_string(),
             "scheduled_stock_price_apply_v2".to_string(),
+            "scheduled_stock_price_apply_v3".to_string(),
             "scheduled_fund_price_mark_attempted_v2".to_string(),
             "scheduled_fund_price_apply_v2".to_string(),
             "scheduled_fund_price_record_failure_v2".to_string(),
@@ -613,6 +619,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "SELECT * FROM public.scheduled_fund_price_targets_v2(CURRENT_DATE, 10)",
         "SELECT public.scheduled_stock_price_mark_attempted_v2(ARRAY['99999'])",
         "SELECT public.scheduled_stock_price_apply_v2('99999', 10, 9, CURRENT_DATE)",
+        "SELECT public.scheduled_stock_price_apply_v3('99999', 10, 9, CURRENT_DATE, CURRENT_DATE, 5, 1)",
         "SELECT public.scheduled_fund_price_mark_attempted_v2(ARRAY['99999999'])",
         "SELECT public.scheduled_fund_price_apply_v2('99999999', 1.2, 0.01, CURRENT_DATE)",
         "SELECT public.scheduled_fund_price_record_failure_v2('99999999', 'test')",
@@ -790,6 +797,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
                 close: rust_decimal::Decimal::new(12345, 2),
                 as_of: time::OffsetDateTime::now_utc().date(),
                 prev_close: Some(rust_decimal::Decimal::new(12000, 2)),
+                split: None,
             },
         )
         .await
