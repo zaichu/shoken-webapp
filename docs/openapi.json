@@ -4283,6 +4283,14 @@
           "shares": {
             "type": "number",
             "format": "double"
+          },
+          "unit_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "株は1株、投資信託は1万口あたり"
           }
         }
       },
