@@ -1,7 +1,7 @@
 @layer components {
   /* 集計の帯(資産管理・取引明細・ホームで同じ枠を使う):
      地の色の上に置く。主値は紺の文字、損益は緑/赤の文字、ラベルは灰。
-     スマホは主値の段と内訳の段の2段、PC は1行に横並びで縦の細い線で区切る */
+     スマホは縦並び、PC は等幅で横に並べて縦線で区切る */
   .summary-band {
     @apply bg-transparent text-text-deep;
   }
@@ -10,7 +10,6 @@
     @apply flex flex-col gap-y-0.5;
   }
 
-  /* スマホは2段グリッド(下のメディアクエリ)。全項目を常時表示する */
   .summary-band-rows {
     @apply flex flex-col;
   }
@@ -44,11 +43,9 @@
       @apply px-4 py-3;
     }
 
-    /* スマホは1行1項目の縦並びに戻す。升にすると大きな金額が隣へはみ出す。
-       収まらない値は次の行に落として右寄せにし、ラベルと重ねない。
-       数字自体は1つのかたまりのまま(Amount の nowrap を保つ) */
     .summary-band-rows .summary-item {
-      @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+      @apply grid min-h-11 items-center gap-x-3 border-b border-border py-0.5;
+      grid-template-columns: minmax(0, 1fr) auto;
     }
 
     .summary-band-rows .summary-item:last-child {
@@ -60,14 +57,15 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply ml-auto mt-0 shrink-0 justify-end text-right leading-tight;
+      @apply ml-auto mt-0 flex-nowrap justify-end text-right leading-tight;
     }
   }
 
   @media (width >= 64rem) {
     .summary-band-grid {
-      @apply flex-row items-stretch;
-      padding-block: var(--space-card);
+      @apply block;
+      --note-space: calc(var(--space-card) + var(--space-summary));
+      padding-block: var(--space-card) var(--note-space);
     }
 
     .summary-band-pc {
@@ -76,13 +74,14 @@
 
     /* ラベル段と数字段を全項目で共有し、ラベル上端と数字の基準線をそろえる */
     .summary-band-items {
-      @apply grid grid-flow-col justify-start;
-      grid-template-rows: auto auto;
+      @apply grid grid-flow-col auto-cols-fr;
+      grid-template-rows: minmax(calc(1.5 * var(--text-label)), auto) var(--primary-size);
     }
 
     .summary-band .summary-item {
-      @apply row-span-2 grid min-w-min whitespace-nowrap border-l border-border;
-      grid-template-rows: subgrid;
+      @apply row-span-2 grid min-w-0 whitespace-nowrap border-l border-border;
+      container-type: inline-size;
+      grid-template-rows: auto 1fr;
       padding-inline: var(--space-summary);
     }
 
@@ -91,11 +90,28 @@
     }
 
     .summary-band .summary-value {
-      @apply mt-0 self-baseline;
+      @apply relative mt-0 flex-nowrap self-end;
+    }
+
+    /* 符号・円記号・桁区切りを含む10桁を列幅に収める。金額でサイズを変えない */
+    .summary-band .summary-value-primary {
+      --fitted-primary: min(var(--primary-size), round(down, 11cqi, 1px));
+      font-size: var(--fitted-primary);
+    }
+
+    .summary-band .summary-value-secondary {
+      --fitted-secondary: min(var(--secondary-size), round(down, 10cqi, 1px));
+      font-size: var(--fitted-secondary);
+    }
+
+    .summary-band .summary-note {
+      @apply absolute top-full left-0 leading-tight;
     }
 
     .summary-band .summary-item:first-child {
-      @apply border-l-0 pl-0;
+      @apply border-l-0;
+      --inset: calc(var(--space-summary) + 1px);
+      padding-left: var(--inset);
     }
   }
 
@@ -109,11 +125,11 @@
     }
 
     .page-skeleton-summary-sticky .summary-band-rows {
-      @apply grid grid-cols-2 gap-2;
+      @apply grid auto-rows-fr grid-cols-2 gap-2;
     }
 
     .page-skeleton-summary-sticky .summary-item {
-      @apply min-h-0 flex-col items-stretch border-0 py-0;
+      @apply flex min-h-0 flex-col items-stretch border-0 py-0;
     }
 
     .page-skeleton-summary-sticky .summary-value {
@@ -122,16 +138,22 @@
   }
 
   @media (width >= 64rem) {
-    /* 表の固定見出しをヘッダー・帯の上下余白・ラベル・主値の下に置く */
-    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+    .summary-band-grid,
+    .page-skeleton-summary-sticky ~ .asset-list-surface {
       --primary-size: var(--text-summary-primary);
-      top: calc(var(--space-row) + 2 * var(--space-card) + 1.5 * var(--text-label) + var(--primary-size));
+      --secondary-size: var(--text-summary-secondary);
+    }
+
+    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+      top: calc(var(--space-row) + 2 * var(--space-card) + var(--space-summary) + 1.5 * var(--text-label) + var(--primary-size));
     }
   }
 
   @media (64rem <= width < 80rem) {
-    .page-skeleton-summary-sticky ~ .asset-list-surface .asset-table thead th {
+    .summary-band-grid,
+    .page-skeleton-summary-sticky ~ .asset-list-surface {
       --primary-size: var(--text-summary-primary-narrow);
+      --secondary-size: var(--text-summary-secondary-narrow);
     }
   }
 }

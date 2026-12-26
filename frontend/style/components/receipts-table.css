@@ -76,7 +76,7 @@
   }
 
   /* PC の compact 表: 銘柄列が数値列に押しつぶされないように最低幅を確保し、
-     名前列・口座列は内容に応じた幅(上限 30em/12em)に抑える。両列の上限で
+     名前列・口座列は内容に応じた幅(上限 30em/7rem)に抑える。両列の上限で
      余った幅が数値列へ回る(table-auto の配分に任せる)。
      名前が長いときは nowrap は使えず、層の外の line-clamp-2(2行で末尾省略)に任せる。
      見出しは nowrap にして「銘柄コード」などの語が行内で切れないようにする
@@ -84,6 +84,18 @@
   @media screen {
     .receipts-table th {
       @apply whitespace-nowrap;
+    }
+
+    .receipts-table th.col-num {
+      @apply min-w-28;
+    }
+
+    .receipts-table th:first-child {
+      @apply w-28;
+    }
+
+    .receipts-table th.receipt-account-col + th {
+      @apply w-26 min-w-26;
     }
 
     .receipts-table td.receipt-instrument-cell {
@@ -100,8 +112,7 @@
 
     .receipts-table th.receipt-account-col,
     .receipts-table td.receipt-account-col {
-      width: 12em;
-      max-width: 12em;
+      @apply w-28 min-w-28 max-w-28;
       overflow: hidden;
     }
 

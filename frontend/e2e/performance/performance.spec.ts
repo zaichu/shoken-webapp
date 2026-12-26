@@ -33,6 +33,37 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/performance');
 });
 
+for (const width of [1024, 1280, 390]) {
+  test(`検索や売却の選択で集計項目が動かない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const query = page.getByRole('searchbox');
+    const geometry = async (id: string) => {
+      const items = page.getByTestId(id).locator('.summary-item:visible');
+      await items.first().waitFor();
+      return items.evaluateAll((nodes) => nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x, y, width, height };
+      }));
+    };
+
+    await page.evaluate(() => document.fonts.ready);
+    const beforeSearch = await geometry('performance-summary');
+    await query.fill('9901');
+    await expect(page.getByTestId('performance-summary')).toContainText('1,200');
+    expect(await geometry('performance-summary')).toEqual(beforeSearch);
+    await query.clear();
+
+    await page.getByRole('tab', { name: /もし売ったら/ }).click();
+    const beforeSale = await geometry('sale-summary');
+    await page.getByRole('checkbox', { name: /NISA/ }).check();
+    await expect(page.getByTestId('sale-summary')).toContainText('30,000');
+    expect(await geometry('sale-summary')).toEqual(beforeSale);
+    await page.getByRole('button', { name: /損の出ている/ }).click();
+    await expect(page.getByTestId('sale-summary')).toContainText('20,203');
+    expect(await geometry('sale-summary')).toEqual(beforeSale);
+  });
+}
+
 test('銘柄別の並べ替えと絞り込み、保有株への移動', async ({ page }) => {
   const rows = page.getByRole('table').locator('tbody tr');
   await expect(rows.first()).toContainText('架空工業');
