@@ -1,5 +1,24 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect } from './test';
+
+export async function expectAmountFits(amount: Locator) {
+  await expect(amount).toBeVisible();
+  const overflow = await amount.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    let left = 0;
+    let right = window.innerWidth;
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      if (getComputedStyle(parent).display === 'contents') continue;
+      const box = parent.getBoundingClientRect();
+      left = Math.max(left, box.left);
+      right = Math.min(right, box.right);
+    }
+    return Math.max(left - text.left, text.right - right);
+  });
+  expect(overflow, await amount.innerText()).toBeLessThanOrEqual(1);
+}
 
 // .app-scroll を最下端までスクロールしたとき、頁枠の本文末尾がフッターの上端を
 // 越えないことを確かめる(頁枠が縮むと本文が枠の下へはみ出してフッターに重なる)

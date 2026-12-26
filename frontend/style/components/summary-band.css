@@ -57,7 +57,19 @@
     }
 
     .summary-band-rows .summary-value {
-      @apply ml-auto mt-0 flex-nowrap justify-end text-right leading-tight;
+      @apply ml-auto mt-0 max-w-full justify-end text-right leading-tight;
+    }
+  }
+
+  @media (width < 22rem) {
+    .summary-band-rows .summary-item {
+      @apply flex flex-wrap;
+    }
+  }
+
+  @media (width < 12rem) {
+    .summary-band {
+      @apply px-2;
     }
   }
 

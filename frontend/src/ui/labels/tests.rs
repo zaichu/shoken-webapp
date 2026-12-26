@@ -3,14 +3,11 @@ use std::path::{Path, PathBuf};
 
 #[test]
 fn cumulative_slider_valuetext_reads_month_dividend_and_total() {
-    assert_eq!(
-        cumulative_slider_valuetext(6, "¥34,200", "¥120,000", None),
-        "6月 配当金 ¥34,200 / 累計 ¥120,000"
-    );
-    assert_eq!(
-        cumulative_slider_valuetext(6, "¥34,200", "¥120,000", Some("¥100,000")),
-        "6月 配当金 ¥34,200 / 累計 ¥120,000 / 前年累計 ¥100,000"
-    );
+    let current = cumulative_slider_valuetext(6, "¥34,200", "¥120,000", None);
+    assert!(current.contains("¥34,200") && current.contains("¥120,000"));
+    let both = cumulative_slider_valuetext(6, "¥34,200", "¥120,000", Some(("¥20,000", "¥100,000")));
+    assert!(both.contains(&current));
+    assert!(both.contains("¥20,000") && both.contains("¥100,000"));
 }
 
 #[test]

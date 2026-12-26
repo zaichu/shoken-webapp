@@ -34,8 +34,8 @@ fn row_chevron() -> impl IntoView {
 
 fn tappable_row(body: impl IntoView) -> impl IntoView {
     view! {
-        <span class="flex min-w-0 items-center gap-2">
-            <span class="min-w-0 flex-1">{body}</span>
+        <span class="list-row-tappable">
+            {body}
             {row_chevron()}
         </span>
     }
@@ -150,7 +150,7 @@ pub fn ListGroupHeader(label: String, summary: Option<GroupSummary>) -> impl Int
             <span class="list-group-title">{label}</span>
             {summary.map(|item| view! {
                 <span class="list-group-summary">
-                    {item.label}
+                    <span>{item.label}</span>
                     {" "}
                     <Amount
                         kind=item.kind

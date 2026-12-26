@@ -41,6 +41,39 @@
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }
 
+  .list-row-tappable {
+    @apply grid min-w-0 items-center gap-2;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  @media (width < 16rem) {
+    :is(.receipt-compact-list, .asset-compact-list) .list-row-tappable {
+      @apply gap-y-0.5;
+
+      .list-row,
+      .list-row-main {
+        display: contents;
+      }
+
+      & > [aria-hidden] {
+        @apply col-start-2 row-start-1;
+      }
+
+      .list-row-primary,
+      .list-row-sub {
+        @apply col-span-full;
+      }
+
+      .list-row-sub {
+        @apply flex-col items-stretch gap-0;
+      }
+
+      .list-row-secondary .pnl-pair {
+        @apply flex-wrap;
+      }
+    }
+  }
+
   @media (width < 40rem) {
     .operation-log-list .list-row {
       @apply flex-row flex-wrap justify-between gap-x-3;
@@ -131,7 +164,7 @@
      このクラスに寄せ、アクセントの左線・`bg-row-group` をここで持つ。
      表のグループ行(`receipts-table-group-label`)も同じトークンを使う */
   .list-group-header {
-    @apply flex items-center justify-between gap-2 px-4 bg-row-group border-b border-border-strong;
+    @apply flex flex-wrap items-center justify-between gap-x-2 px-4 bg-row-group border-b border-border-strong;
     min-height: 44px;
     border-left: 3px solid var(--color-accent);
   }
@@ -141,6 +174,17 @@
   }
 
   .list-group-summary {
-    @apply text-xs whitespace-nowrap text-text-deep tabular-nums;
+    @apply ml-auto max-w-full text-right text-xs text-text-deep tabular-nums;
+  }
+
+  .list-group-summary > span {
+    @apply whitespace-nowrap;
+  }
+
+  @media (width < 12rem) {
+    :is(.receipt-compact-list, .asset-compact-list) button.list-row-action,
+    .list-group-header {
+      @apply px-2;
+    }
   }
 }

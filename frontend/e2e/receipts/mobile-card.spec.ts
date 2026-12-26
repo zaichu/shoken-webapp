@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, paginated, mockSession } from '../support/test';
-import * as path from 'path';
+import { expectAmountFits } from '../support/layout';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -53,7 +53,7 @@ const DOMESTIC = {
   created_at: '2024-02-01T00:00:00Z',
 };
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, domestic = [DOMESTIC]) {
   await page.route(/\/api\/v1\//, (route) =>
     route.fulfill({
       status: 200,
@@ -73,7 +73,7 @@ async function mockApi(page: Page) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify(paginated([DOMESTIC])),
+      body: JSON.stringify(paginated(domestic)),
     }),
   );
   await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
@@ -85,7 +85,49 @@ async function mockApi(page: Page) {
   );
 }
 
-
+for (const standard of [16, 32]) {
+  test(`大きな損失でも月小計と各明細の金額が切れず、銘柄名や矢印と重ならない（${standard}px）`, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
+    const losses = [-123_456_789, -1_000_000_000];
+    await mockApi(page, losses.map((loss, i) => ({
+      ...DOMESTIC,
+      id: String(i),
+      trade_date: `2024-12-0${i + 1}`,
+      settlement_date: '2024-12-04',
+      security_name: i ? '架空エレクトロニクスホールディングス' : DOMESTIC.security_name,
+      realized_profit_and_loss: loss,
+      taxes: 0,
+      realized_profit_and_loss_after_tax: loss,
+    })));
+    await page.goto('/receipts?tab=stock');
+    const list = page.getByTestId('receipt-card-list');
+    const subtotal = list.locator('.list-group-summary .numerals');
+    await expect(subtotal).toHaveText('−¥1,123,456,789');
+    const cards = list.getByTestId('receipt-card');
+    await expect(cards.locator('.list-row-primary')).toHaveText(['−¥1,000,000,000', '−¥123,456,789']);
+    for (const width of [320, 360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expectAmountFits(subtotal);
+      for (const card of await cards.all()) {
+        const amount = card.locator('.list-row-primary .numerals');
+        await expectAmountFits(amount);
+        const overlaps = await amount.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const text = range.getBoundingClientRect();
+          const neighbors = el.closest('button')!.querySelectorAll('.list-row-name, [aria-hidden="true"]');
+          return [...neighbors].some((neighbor) => {
+            const box = neighbor.getBoundingClientRect();
+            return box.left < text.right && box.right > text.left &&
+              box.top < text.bottom && box.bottom > text.top;
+          });
+        });
+        expect(overlaps).toBe(false);
+      }
+    }
+  });
+}
 
 test('行一覧はスマホ幅に収まり、長いファンド名は省略せず表示する', async ({ page }) => {
   await mockApi(page);

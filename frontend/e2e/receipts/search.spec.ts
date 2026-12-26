@@ -32,10 +32,10 @@ const DIVIDENDS = [
   },
 ];
 
-async function mockReceipts(page: Page) {
+async function mockReceipts(page: Page, dividends = DIVIDENDS) {
   await mockSession(page);
   await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
-    route.fulfill(json(paginated(DIVIDENDS))),
+    route.fulfill(json(paginated(dividends))),
   );
   await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
     route.fulfill(json(paginated([]))),
@@ -397,6 +397,102 @@ test('PC: キーボードだけで条件を足して外せる', async ({ page })
   await shiftTabTo(page, '口座 SBI証券 を解除');
   await page.keyboard.press('Enter');
   await expect(pcSearch(page)).toContainText('2件 / 2件');
+});
+
+for (const standard of [16, 32]) {
+  test(`期間の各選択肢を中央で押せる（標準フォント${standard}px）`, async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
+    await gotoReceipts(page, 320, 844);
+    await page.getByTestId('receipts-search-sheet-entry').click();
+    const options = page.getByRole('group', { name: '期間の種類' }).getByRole('button');
+    await expect(options).toHaveCount(5);
+    for (const width of [320, 360, 390, 768]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const option of await options.all()) {
+        const position = await option.evaluate((el) => ({
+          x: el.clientWidth / 2,
+          y: el.clientHeight / 2,
+        }));
+        await option.click({ position });
+        await expect(option).toHaveAttribute('aria-pressed', 'true');
+      }
+    }
+  });
+}
+
+test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、確定した条件を開き直せる', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockReceipts(page, [
+    ...DIVIDENDS,
+    ...[
+      { date: '2023-12-31', name: '架空年末', amount: 1000 },
+      { date: '2024-01-01', name: '架空元日', amount: 2000 },
+      { date: '2024-02-29', name: '架空閏日', amount: 4000 },
+    ].map(({ date, name, amount }) => ({
+      ...DIVIDENDS[0],
+      id: date,
+      settlement_date: date,
+      security_name: name,
+      dividends_before_tax: amount,
+      taxes: 0,
+      net_amount_received: amount,
+    })),
+  ]);
+  await page.goto('/receipts');
+  const entry = page.getByTestId('receipts-search-sheet-entry');
+  const sheet = page.getByTestId('receipts-search-sheet');
+  const search = sheet.getByTestId('search-dialog-search');
+  const cards = page.getByTestId('receipt-card');
+  const total = page.getByTestId('receipt-summary-strip').locator('.summary-value-primary:visible');
+  const day = sheet.getByRole('button', { name: '日', exact: true });
+  const range = sheet.getByRole('button', { name: '範囲', exact: true });
+  await entry.click();
+  await sheet.getByRole('button', { name: '年月', exact: true }).click();
+  await page.keyboard.press('Tab');
+  await expect(day).toBeFocused();
+  await expect(day).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Space');
+  await sheet.getByLabel('日付').fill('2024-02-29');
+  await expect(cards).toHaveCount(5);
+  await search.click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('架空閏日');
+  await expect(total).toHaveText('+¥4,000');
+
+  await entry.click();
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByLabel('日付')).toHaveValue('2024-02-29');
+  await day.click();
+  await page.keyboard.press('Tab');
+  await expect(range).toBeFocused();
+  await expect(range).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Space');
+  await sheet.getByLabel('開始日').fill('2023-12-31');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await entry.click();
+  await expect(day).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByLabel('日付')).toHaveValue('2024-02-29');
+  await range.click();
+  await sheet.getByLabel('開始日').fill('2023-12-31');
+  await sheet.getByLabel('終了日').fill('2024-01-01');
+  for (const input of [sheet.getByLabel('開始日'), sheet.getByLabel('終了日')]) {
+    await input.scrollIntoViewIfNeeded();
+    await expect(input).toBeInViewport({ ratio: 1 });
+  }
+  await expect(cards).toHaveCount(1);
+  await expect(total).toHaveText('+¥4,000');
+  await search.click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards).toContainText(['架空元日', '架空年末']);
+  await expect(total).toHaveText('+¥3,000');
+  await entry.click();
+  await expect(range).toHaveAttribute('aria-pressed', 'true');
+  await expect(sheet.getByLabel('開始日')).toHaveValue('2023-12-31');
+  await expect(sheet.getByLabel('終了日')).toHaveValue('2024-01-01');
 });
 
 test('スマホ: ダイアログで期間を選べる', async ({ page }) => {

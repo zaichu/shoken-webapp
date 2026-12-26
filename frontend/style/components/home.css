@@ -52,6 +52,7 @@
   .home-chart-plot {
     /* 横の動きは月の選択に使い、縦のスクロールと2本指の拡大はブラウザに任せる */
     @apply relative mt-1 h-55 touch-pan-y touch-pinch-zoom max-sm:h-28;
+    container-type: size;
   }
 
   .home-chart-grid {
@@ -67,14 +68,37 @@
   }
 
   .home-cum-layout {
-    display: grid;
+    @apply relative grid;
+    container-type: inline-size;
     grid-template-columns: 3rem minmax(0, 1fr);
     gap: 0 var(--space-card);
   }
 
-  .home-cum-summary-axis {
-    grid-column: 1;
-    grid-row: 1;
+  .home-cum-key {
+    @apply absolute top-0 right-0 flex gap-3 text-eyebrow leading-tight text-text-muted;
+  }
+
+  .home-cum-key > span {
+    @apply flex items-center gap-1 whitespace-nowrap;
+  }
+
+  .home-cum-key > span::before {
+    @apply inline-block w-3;
+    content: "";
+  }
+
+  .home-cum-key-bars::before {
+    @apply h-2 border-x-4;
+  }
+
+  .home-cum-key-line::before {
+    @apply border-t-2;
+  }
+
+  @container (width < 32rem) {
+    .home-cum-key {
+      @apply top-auto right-auto -bottom-1 left-0 flex-col gap-0.5 leading-none;
+    }
   }
 
   .home-cum-summary-main {
@@ -146,13 +170,27 @@
   }
 
   .home-cum-col {
-    @apply relative flex h-full min-w-0 flex-1 items-stretch justify-center;
+    @apply relative flex h-full min-w-0 flex-1 items-end justify-center;
+  }
+
+  .home-cum-bar {
+    @apply absolute bottom-0 min-h-0.5 w-1/3 rounded-t-xs;
+    background: color-mix(in srgb, var(--color-chart-1) 48%, var(--color-surface));
+  }
+
+  .home-cum-bar-previous {
+    right: calc(50% + 1px);
+    background: color-mix(in srgb, var(--color-text-muted) 40%, var(--color-surface));
+  }
+
+  .home-cum-col[data-paired="true"] .home-cum-bar-current {
+    left: calc(50% + 1px);
   }
 
   /* 丸の横位置は帯の中心。帯(押せる範囲・目盛りの文字)と同じ12等分で、
      x_percent と一致する */
   .home-cum-dot {
-    @apply absolute -translate-x-1/2 -translate-y-1/2 rounded-full;
+    @apply absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-full;
     left: 50%;
   }
 
@@ -183,34 +221,75 @@
     @apply outline-2 outline-offset-2 outline-accent-text;
   }
 
+  .home-cum-overlay {
+    @apply pointer-events-none absolute inset-0 z-20 opacity-0;
+    transition: opacity 140ms ease-out;
+  }
+
+  .home-cum-overlay[data-visible="true"] {
+    @apply opacity-100;
+  }
+
+  .home-cum-overlay[data-moving="true"] > * {
+    transition: transform 140ms ease-out;
+  }
+
+  .home-cum-guide {
+    @apply absolute inset-y-0 w-px bg-text-muted/50;
+  }
+
   .home-cum-tip {
-    @apply pointer-events-none absolute z-20 hidden w-max rounded-lg border border-border bg-surface px-2.5 py-2 text-cell text-text shadow-elevation-2;
+    @apply absolute grid gap-x-2 gap-y-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-eyebrow text-text shadow-elevation-2;
+    --tip-offset: calc(100cqw / 24);
+
+    width: min(15.5rem, 50cqw);
+    grid-template-columns: auto 1fr 1fr;
   }
 
-  .home-cum-tip dt {
-    @apply inline-block;
+  .home-cum-tip[data-left="true"] {
+    --tip-offset: calc(-100% - 100cqw / 24);
   }
 
-  .home-cum-col[data-selected="true"] .home-cum-tip {
-    @apply block;
+  .home-cum-tip[data-paired="false"] {
+    grid-template-columns: auto 1fr;
+    width: min(10rem, 50cqw);
   }
 
-  /* 吹き出しは点の横に出す。1〜6月は右、7〜12月は左。縦は点の高さを中心にし
-     (Rust 側で style:top に寄せ済み)、点との間は 8px 空ける */
-  .home-cum-col[data-side="right"] .home-cum-tip {
-    right: auto;
-    bottom: auto;
-    left: calc(50% + 8px);
-    translate: none;
-    transform: translateY(-50%);
+  .home-cum-tip-year,
+  .home-cum-tip-value {
+    @apply text-right;
   }
 
-  .home-cum-col[data-side="left"] .home-cum-tip {
-    right: calc(50% + 8px);
-    bottom: auto;
-    left: auto;
-    translate: none;
-    transform: translateY(-50%);
+  .home-cum-tip-label,
+  .home-cum-tip-year {
+    @apply text-text-muted;
+  }
+
+  @container (width < 31rem) {
+    .home-cum-tip,
+    .home-cum-tip[data-paired="false"] {
+      @apply gap-0 px-1.5 py-1;
+      width: min(9rem, 50cqw);
+      grid-template-columns: 1fr;
+      line-height: 1.15;
+    }
+
+    .home-cum-tip-year {
+      @apply hidden;
+    }
+
+    .home-cum-tip-value {
+      @apply flex items-center justify-between;
+    }
+
+    .home-cum-tip-value::before {
+      @apply size-1.5 rounded-full bg-chart-1;
+      content: "";
+    }
+
+    .home-cum-tip-previous::before {
+      @apply border border-text-muted bg-surface;
+    }
   }
 
   /* 読み上げ用の表。幅を 1px に固定し、狭い画面で横スクロールを出さない */
