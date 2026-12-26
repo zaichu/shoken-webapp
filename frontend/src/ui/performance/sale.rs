@@ -31,8 +31,8 @@ fn item(label: String, value: Option<Decimal>, change: bool) -> impl IntoView {
 fn result(sale: &Sale, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView + use<> {
     let tax_label = match sale.tax {
         Some(tax) if tax > Decimal::ZERO => labels::TAX_INCREASE,
-        Some(_) => labels::TAX_DECREASE,
-        None => labels::TAX,
+        Some(tax) if tax < Decimal::ZERO => labels::TAX_DECREASE,
+        _ => labels::TAX,
     };
     view! {
         <h2 class="sale-bar-title">{labels::sale_title(sale.count)}</h2>
@@ -64,7 +64,7 @@ pub(crate) fn SaleBar(
         view! {
             <section class="sale-bar" data-testid="sale-bar" aria-live="polite" aria-atomic="true"
                 aria-label=labels::SUMMARY>
-                <div class="sale-bar-body">
+                <div class="sale-bar-body page-gutter">
                     {move || sale.with(|sale| sale.as_ref().map(|sale| self::result(sale, selected)))}
                 </div>
             </section>

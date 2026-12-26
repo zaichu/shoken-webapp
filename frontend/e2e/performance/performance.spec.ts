@@ -123,10 +123,25 @@ test('古いURLは一覧を開き、タブはURLに残る', async ({ page }) => 
   await expect(tableRows(page)).toHaveCount(2);
 });
 
+test('タブを変えると口座の条件だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
+  await openReport(page);
+  await page.getByRole('searchbox').fill('架空');
+  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('dialog', { name: '口座を選ぶ' }).getByRole('button', { name: /NISA/ }).click();
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  await page.getByRole('tab', { name: /投資信託/ }).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  await expect(tableRows(page).nth(1)).toContainText('架空投信');
+  await expect(page.getByRole('searchbox')).toHaveValue('架空');
+  await expect(page.getByRole('button', { name: '保有状況 保有中 を解除' })).toBeVisible();
+});
+
 test('評価損の一括選択は特定口座だけを足し引きし、手で選んだ行を残す', async ({ page }) => {
   await openReport(page);
   await checkbox(page, /NISA/).check();
   await expect(saleBar(page)).toContainText('30,000');
+  await expect(saleBar(page)).not.toContainText('戻る税金');
   await lossesButton(page).click();
   await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
   await expect(saleBar(page)).toContainText('選んだ2件');

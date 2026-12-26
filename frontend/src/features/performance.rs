@@ -120,6 +120,10 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let kind = RwSignal::new(AssetKind::url_kind().unwrap_or_default());
     let pick = Callback::new(move |next: AssetKind| {
+        if next != kind.get_untracked() {
+            // タブごとに出る口座が違うため、資産管理と同じく口座の条件は持ち越さない
+            view.search.update(|search| search.accounts.clear());
+        }
         kind.set(next);
         app::replace_url(&format!("/performance?tab={}", next.value()));
     });
