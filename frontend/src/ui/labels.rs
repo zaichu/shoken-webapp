@@ -1039,35 +1039,30 @@ pub fn cumulative_year_label(year: u32) -> String {
     format!("{year}年(累計)")
 }
 
-/// ホーム: 累計グラフの月の配当金の見出し(「6月の配当金」)
-pub fn cumulative_month_receipt_label(month: u32) -> String {
-    format!("{month}月の配当金")
+pub const DIVIDEND_MONTHLY: &str = "月ごと";
+pub const DIVIDEND_CUMULATIVE: &str = "累計";
+pub const CUMULATIVE_PREVIOUS_YEAR: &str = "前年";
+
+pub fn monthly_year_label(year: u32) -> String {
+    format!("{year}年({DIVIDEND_MONTHLY})")
 }
 
-/// ホーム: 累計グラフの読み上げ表の月の配当金の列名(「月の配当金」)
-pub const CUMULATIVE_MONTHLY_RECEIPT: &str = "月の配当金";
-
-/// ホーム: 累計グラフの領域名(「配当金の累計(2026年と2025年)」)
 pub fn home_cumulative_aria(year: u32, previous_year: u32) -> String {
-    format!("配当金の累計({year}年と{previous_year}年)")
+    format!("月ごとの配当金と累計({year}年と{previous_year}年)")
 }
 
-/// ホーム: 累計グラフの操作域(スライダー)の現在値の読み上げ文。
-/// 例: 「6月 配当金 ¥34,200 / 累計 ¥120,000」。前年ありは「 / 前年累計 ¥…」を足す
 pub fn cumulative_slider_valuetext(
     month: u32,
     monthly_text: &str,
     cumulative_text: &str,
-    previous_text: Option<&str>,
+    previous: Option<(&str, &str)>,
 ) -> String {
-    previous_text.map_or_else(
-        || format!("{month}月 配当金 {monthly_text} / 累計 {cumulative_text}"),
-        |previous_text| {
-            format!(
-                "{month}月 配当金 {monthly_text} / 累計 {cumulative_text} / 前年累計 {previous_text}"
-            )
-        },
-    )
+    let current = format!("{month}月 配当金 {monthly_text} / 累計 {cumulative_text}");
+    if let Some((monthly, cumulative)) = previous {
+        format!("{current} / 前年の配当金 {monthly} / 前年累計 {cumulative}")
+    } else {
+        current
+    }
 }
 
 /// 銘柄検索: 不正なコード指定の警告

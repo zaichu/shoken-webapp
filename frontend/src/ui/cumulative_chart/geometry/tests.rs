@@ -78,42 +78,6 @@ fn month_for_position_picks_nearest_month() {
 }
 
 #[test]
-fn tip_center_stays_on_dot_and_inside_plot() {
-    // デスクトップ(220px): 点の高さをそのまま中心にする
-    assert_eq!(tip_center_percent(50.0, 220.0), 50.0);
-    // 端に寄りすぎるときは吹き出し(高さ約100px)が描画域に収まる範囲に寄せる
-    let min = 50.0 / 220.0 * 100.0;
-    assert_eq!(tip_center_percent(0.0, 220.0), min);
-    assert_eq!(tip_center_percent(100.0, 220.0), 100.0 - min);
-    // スマホ(112px): 描画域が狭いため寄せの幅が狭い
-    let narrow_min = 50.0 / 112.0 * 100.0;
-    assert_eq!(tip_center_percent(0.0, 112.0), narrow_min);
-    assert_eq!(tip_center_percent(100.0, 112.0), 100.0 - narrow_min);
-    assert_eq!(tip_center_percent(50.0, 112.0), 50.0);
-    // 読めない値は中央に倒す
-    assert_eq!(tip_center_percent(f64::NAN, 220.0), 50.0);
-    assert_eq!(tip_center_percent(50.0, 0.0), 50.0);
-}
-
-#[test]
-fn tip_side_puts_tip_beside_dot() {
-    for month in 1..=6 {
-        assert_eq!(tip_side(month, false), "right");
-    }
-    for month in 7..=12 {
-        assert_eq!(tip_side(month, false), "left");
-    }
-    for month in 1..=5 {
-        assert_eq!(tip_side(month, true), "right");
-    }
-    for month in 7..=12 {
-        assert_eq!(tip_side(month, true), "left");
-    }
-    // 狭い画面の6月だけ右に出すとカードをはみ出すため左に出す
-    assert_eq!(tip_side(6, true), "left");
-}
-
-#[test]
 fn tick_top_percent_matches_line_scale() {
     assert_eq!(tick_top_percent(0.0, 2_000_000.0), 100.0);
     assert_eq!(tick_top_percent(2_000_000.0, 2_000_000.0), 0.0);
@@ -154,11 +118,13 @@ fn line_points_joins_month_centers() {
 }
 
 #[test]
-fn area_points_closes_shape_along_bottom() {
-    assert_eq!(area_points(&[], 10_000.0), "");
-    let area = area_points(&[0.0; 12], 10_000.0);
-    assert!(area.starts_with(&line_points(&[0.0; 12], 10_000.0)));
-    assert!(area.ends_with("95.83,100.00 0.00,100.00"));
+fn bars_share_the_line_scale_and_skip_empty_months() {
+    let ticks = axis_ticks(1_612_332.0);
+    let top = ticks[ticks.len() - 1];
+    assert_eq!(bar_height_percent(500_000.0, top), Some(25.0));
+    assert_eq!(bar_height_percent(0.0, top), None);
+    assert_eq!(bar_height_percent(f64::NAN, top), None);
+    assert!(bar_height_percent(1.0, top).is_some_and(|height| height > 0.0));
 }
 
 #[test]
