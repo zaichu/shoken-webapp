@@ -10,7 +10,7 @@ use crate::ui::button::TabButton;
 use crate::ui::dialog::DialogStack;
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
-use crate::ui::page_skeleton::{SkeletonSearch, SkeletonSummary, SkeletonTabs};
+use crate::ui::page_skeleton::{SkeletonNote, SkeletonSearch, SkeletonSummary, SkeletonTabs};
 use crate::ui::search_controls::{AddConditionRow, SearchBox, SearchCount, SearchTextInput};
 use crate::ui::search_dialog::{SearchDialog, SearchDialogQuerySection};
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear};
@@ -67,6 +67,41 @@ pub(crate) fn csv_link() -> impl IntoView {
     }
 }
 
+pub(crate) fn loading(sale: bool) -> impl IntoView {
+    let condition = if sale { "h-11" } else { "h-11.5 lg:h-9.5" };
+    view! {
+        <div role="status" data-testid="list-skeleton">
+            <span class="sr-only">{labels::LIST_LOADING_MESSAGE}</span>
+            <div aria-hidden="true" class="animate-pulse">
+                <div class:max-lg:hidden=sale>
+                    <SkeletonSummary>
+                        <div class="summary-band summary-compact">
+                            <div class="summary-band-grid">
+                                <div class="summary-band-items flex gap-4 max-lg:flex-col max-lg:gap-0">
+                                    {(0..if sale { 4 } else { 5 }).map(|_| view! {
+                                        <div class="flex items-center lg:flex-1 max-lg:h-7 max-lg:last:mt-1 max-lg:last:h-7.5">
+                                            <div class="h-4 w-full rounded bg-fill"></div>
+                                        </div>
+                                    }).collect_view()}
+                                </div>
+                            </div>
+                        </div>
+                    </SkeletonSummary>
+                    {sale.then(|| view! { <SkeletonNote><span class="block h-4 w-1/2 rounded bg-fill"></span></SkeletonNote> })}
+                </div>
+                <SkeletonSearch>
+                    <div class="h-12 rounded-lg bg-fill lg:h-12.5"></div>
+                    <div class="mt-2 h-12 rounded-lg bg-fill lg:hidden"></div>
+                    <AddConditionRow><div class=format!("w-1/2 rounded-lg bg-fill {condition}")></div></AddConditionRow>
+                </SkeletonSearch>
+                <div class="asset-list-surface grid gap-4 p-4">
+                    {(0..6).map(|_| view! { <div class="h-6 rounded bg-fill"></div> }).collect_view()}
+                </div>
+            </div>
+        </div>
+    }
+}
+
 pub(crate) fn totals(
     pnl: Pnl,
     max_digits: usize,
@@ -101,7 +136,7 @@ pub(crate) fn Search(
     query: RwSignal<String>,
     status: RwSignal<String>,
     sort: ListSort<Column>,
-    count: usize,
+    count: Memo<usize>,
     rows: Memo<Vec<Row>>,
     clear: Callback<()>,
 ) -> impl IntoView {
@@ -120,7 +155,7 @@ pub(crate) fn Search(
 fn ListSearch<K: SortTarget>(
     query: RwSignal<String>,
     sort: ListSort<K>,
-    count: usize,
+    count: Memo<usize>,
     filtered: Signal<usize>,
     clear_disabled: Signal<bool>,
     clear: Callback<()>,
@@ -145,10 +180,10 @@ fn ListSearch<K: SortTarget>(
             <AddConditionRow>
                 {children()}
                 <div class="ml-auto lg:hidden">
-                    <SearchCount filtered=move || filtered.get() total=move || count />
+                    <SearchCount filtered=move || filtered.get() total=move || count.get() />
                 </div>
                 <div class="hidden lg:contents">
-                    <SearchCountAndClear filtered=move || filtered.get() total=move || count
+                    <SearchCountAndClear filtered=move || filtered.get() total=move || count.get()
                         clear_disabled=move || clear_disabled.get()
                         on_clear=move || clear.run(()) />
                 </div>

@@ -7,13 +7,13 @@ use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::performance::{self, PerformanceTable, PerformanceTabs, SalePanel, Search};
-use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
+use crate::ui::state::LoadRetry;
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeMotion};
 use leptos::prelude::*;
-pub(crate) use model::{Column, Position, Row, Sale, SaleColumn};
-use shared::security_performance::{Pnl, SecurityPerformanceResponse};
+pub(crate) use model::{Column, Position, Row, Sale, SaleColumn, SecurityKey};
+use shared::security_performance::Pnl;
 use std::collections::HashSet;
-use std::sync::Arc;
+pub(crate) use store::PerformanceStore;
 
 pub(crate) const TABS: [&str; 2] = ["securities", "sale"];
 
@@ -54,16 +54,18 @@ pub fn PerformancePage() -> impl IntoView {
                             class="tab-swipe-slide" data-index=i.to_string()
                             data-active=move || (current.get() == i).to_string()
                             hidden=move || current.get() != i && !motion.dragging.get()>
-                            {move || match state.get() {
-                                store::State::Loading => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
-                                store::State::Failed(message) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
-                                store::State::Ready(data, _) if data.securities.is_empty() => view! { <AssetEmptyPanel /> }.into_any(),
-                                store::State::Ready(data, sale_date) => if i == 0 {
-                                    view! { <Securities data=data /> }.into_any()
+                            <Show when=move || counts.get().is_some_and(|n| n[i] > 0)
+                                fallback=move || match state.get() {
+                                    store::State::Loading => performance::loading(i == 1).into_any(),
+                                    store::State::Failed(message) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
+                                    store::State::Ready(..) => view! { <AssetEmptyPanel /> }.into_any(),
+                                }>
+                                {if i == 0 {
+                                    view! { <Securities state=state /> }.into_any()
                                 } else {
-                                    view! { <Simulation data=data sale_date=sale_date after_close=after_close active=Signal::derive(move || current.get() == i) /> }.into_any()
-                                }
-                            }}
+                                    view! { <Simulation state=state after_close=after_close active=Signal::derive(move || current.get() == i) /> }.into_any()
+                                }}
+                            </Show>
                         </section>
                     }).collect_view()}
                 </div>
@@ -73,7 +75,7 @@ pub fn PerformancePage() -> impl IntoView {
 }
 
 #[component]
-fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
+fn Securities(state: Memo<store::State>) -> impl IntoView {
     let [query, status, key, order] = app::list_state()
         .filter(|_| !crate::ui::dialog::is_pc_width())
         .and_then(|state| serde_json::from_str::<[String; 4]>(&state).ok())
@@ -101,26 +103,35 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
             app::save_list_state(state);
         }
     });
-    let start = model::first_month(&data);
-    let all: Vec<_> = data.securities.iter().map(Row::from).collect();
-    let count = all.len();
-    let full = Pnl::sum(all.iter().map(|r| r.pnl));
-    let market = all.iter().filter_map(|r| r.pnl.market).sum();
-    let max_digits = crate::ui::summary::amount_digits([
-        full.purchase.unwrap_or_default(),
-        full.sales,
-        full.dividends,
-        market,
-        Pnl {
-            market: Some(market),
-            ..full
-        }
-        .total()
-        .unwrap_or_default(),
-    ]);
-    let all = StoredValue::new(all);
+    let start = Memo::new(move |_| match state.get() {
+        store::State::Ready(data, _) => model::first_month(&data),
+        _ => None,
+    });
+    let all = Memo::new(move |_| match state.get() {
+        store::State::Ready(data, _) => data.securities.iter().map(Row::from).collect::<Vec<_>>(),
+        _ => Vec::new(),
+    });
+    let count = Memo::new(move |_| all.with(Vec::len));
+    let max_digits = Memo::new(move |_| {
+        all.with(|all| {
+            let full = Pnl::sum(all.iter().map(|r| r.pnl));
+            let market = all.iter().filter_map(|r| r.pnl.market).sum();
+            crate::ui::summary::amount_digits([
+                full.purchase.unwrap_or_default(),
+                full.sales,
+                full.dividends,
+                market,
+                Pnl {
+                    market: Some(market),
+                    ..full
+                }
+                .total()
+                .unwrap_or_default(),
+            ])
+        })
+    });
     let rows = Memo::new(move |_| {
-        all.with_value(|all| {
+        all.with(|all| {
             model::rows(
                 all,
                 &query.get(),
@@ -144,7 +155,7 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
         status.set(String::new());
     });
     view! {
-        {move || performance::totals(totals.get(), max_digits, start, price_as_of.get().as_deref())}
+        {move || performance::totals(totals.get(), max_digits.get(), start.get(), price_as_of.get().as_deref())}
         <Search query=query status=status sort=sort count=count rows=rows clear=clear />
         <PerformanceTable all=all rows=rows price_as_of=price_as_of sort=sort clear=clear remember=remember />
     }
@@ -152,42 +163,52 @@ fn Securities(data: Arc<SecurityPerformanceResponse>) -> impl IntoView {
 
 #[component]
 fn Simulation(
-    data: Arc<SecurityPerformanceResponse>,
-    sale_date: String,
+    state: Memo<store::State>,
     after_close: ReadSignal<bool>,
     active: Signal<bool>,
 ) -> impl IntoView {
-    let positions = model::positions(&data);
-    if positions.is_empty() {
-        return view! { <AssetEmptyPanel /> }.into_any();
-    }
     let sort = ListSort {
         options: &SaleColumn::ALL,
         key: RwSignal::new(SaleColumn::Pnl),
         order: RwSignal::new(SortOrder::Asc),
     };
-    let losses = StoredValue::new(model::losses(&positions));
+    let previous = StoredValue::new(Vec::new());
     let selected = RwSignal::new(HashSet::new());
-    let positions = StoredValue::new(positions);
     let query = RwSignal::new(String::new());
-    let visible = Memo::new(move |_| {
-        positions.with_value(|rows| {
-            query.with(|q| model::visible_positions(rows, q, sort.key.get(), sort.order.get()))
-        })
-    });
-    let tax = {
-        let data = Arc::clone(&data);
-        let date = sale_date.clone();
-        Memo::new(move |_| data.settlement_tax(&date, after_close.get()))
-    };
-    let sale = Memo::new(move |_| {
-        positions.with_value(|rows| {
-            selected.with(|ids| model::sale(&data, &sale_date, after_close.get(), rows, ids))
-        })
-    });
-    view! {
-        <SalePanel sort=sort positions=positions visible=visible query=query selected=selected
-            losses=losses sale=sale tax=tax active=active />
+    move || {
+        let store::State::Ready(data, sale_date) = state.get() else {
+            return ().into_any();
+        };
+        let positions = model::positions(&data);
+        previous.update_value(|keys| {
+            selected.update(|ids| {
+                if !ids.is_empty() {
+                    *ids = model::refreshed_selection(keys, ids, &positions);
+                }
+            });
+            *keys = positions.iter().map(|p| p.key.clone()).collect();
+        });
+        let losses = StoredValue::new(model::losses(&positions));
+        let positions = StoredValue::new(positions);
+        let visible = Memo::new(move |_| {
+            positions.with_value(|rows| {
+                query.with(|q| model::visible_positions(rows, q, sort.key.get(), sort.order.get()))
+            })
+        });
+        let tax = {
+            let data = data.clone();
+            let date = sale_date.clone();
+            Memo::new(move |_| data.settlement_tax(&date, after_close.get()))
+        };
+        let sale = Memo::new(move |_| {
+            positions.with_value(|rows| {
+                selected.with(|ids| model::sale(&data, &sale_date, after_close.get(), rows, ids))
+            })
+        });
+        view! {
+            <SalePanel sort=sort positions=positions visible=visible query=query selected=selected
+                losses=losses sale=sale tax=tax active=active />
+        }
+        .into_any()
     }
-    .into_any()
 }

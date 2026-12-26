@@ -230,3 +230,19 @@ fn purchase_and_market_sort_keep_missing_values_last() {
         list[..1]
     );
 }
+
+#[test]
+fn refreshed_selection_keeps_the_account_and_drops_unpriced_or_removed_holdings() {
+    let mut data = data();
+    let previous: Vec<_> = positions(&data).into_iter().map(|p| p.key).collect();
+    let selected = HashSet::from([0]);
+    data.securities[1].holdings.reverse();
+    assert_eq!(
+        refreshed_selection(&previous, &selected, &positions(&data)),
+        HashSet::from([1])
+    );
+    data.securities[1].holdings[1].market_value = None;
+    assert!(refreshed_selection(&previous, &selected, &positions(&data)).is_empty());
+    data.securities[1].holdings.pop();
+    assert!(refreshed_selection(&previous, &selected, &positions(&data)).is_empty());
+}

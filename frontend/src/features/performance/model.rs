@@ -75,9 +75,29 @@ pub struct Row {
     pub name: String,
     pub href: Option<String>,
     pub held: bool,
-    pub domestic: bool,
+    pub key: SecurityKey,
     pub pnl: Pnl,
     pub price_as_of: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SecurityKey {
+    pub domestic: bool,
+    instrument: String,
+}
+
+impl From<&SecurityPerformance> for SecurityKey {
+    fn from(security: &SecurityPerformance) -> Self {
+        Self {
+            domestic: security.kind == SecurityKind::DomesticStock,
+            instrument: security
+                .security_code
+                .as_ref()
+                .filter(|code| !code.is_empty())
+                .unwrap_or(&security.security_name)
+                .clone(),
+        }
+    }
 }
 
 impl Row {
@@ -107,7 +127,7 @@ impl From<&SecurityPerformance> for Row {
             name: shared::normalize::normalize_display_name(&s.security_name),
             href,
             held,
-            domestic: s.kind == SecurityKind::DomesticStock,
+            key: SecurityKey::from(s),
             pnl: s.pnl(),
             price_as_of: oldest_price(s.holdings.iter()),
         }
@@ -219,8 +239,11 @@ impl SortTarget for SaleColumn {
     }
 }
 
+pub type PositionKey = (SecurityKey, shared::value::Account);
+
 #[derive(Clone)]
 pub struct Position {
+    pub key: PositionKey,
     kind: SecurityKind,
     code: Option<String>,
     pub name: String,
@@ -243,7 +266,8 @@ pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
     data.securities
         .iter()
         .flat_map(|s| {
-            s.holdings.iter().map(|holding| Position {
+            s.holdings.iter().map(move |holding| Position {
+                key: (SecurityKey::from(s), holding.account.clone()),
                 kind: s.kind,
                 code: s.security_code.clone(),
                 name: shared::normalize::normalize_display_name(&s.security_name),
@@ -282,6 +306,20 @@ pub fn visible_positions(
         ),
     });
     visible.into_iter().map(|(index, _)| *index).collect()
+}
+
+pub fn refreshed_selection(
+    previous: &[PositionKey],
+    selected: &HashSet<usize>,
+    positions: &[Position],
+) -> HashSet<usize> {
+    let keys: HashSet<_> = selected.iter().filter_map(|&i| previous.get(i)).collect();
+    positions
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.selectable() && keys.contains(&p.key))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 pub fn losses(positions: &[Position]) -> HashSet<usize> {

@@ -130,7 +130,7 @@ pub(crate) fn SalePanel(
     tax: Memo<Option<SettlementTax>>,
     active: Signal<bool>,
 ) -> impl IntoView {
-    let count = positions.with_value(Vec::len);
+    let count = Memo::new(move |_| positions.with_value(Vec::len));
     let max_digits = positions.with_value(|rows| {
         crate::ui::summary::amount_digits([
             rows.iter().filter_map(|row| row.holding.market_value).sum(),

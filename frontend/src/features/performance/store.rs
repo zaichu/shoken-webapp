@@ -1,4 +1,6 @@
 use crate::api::ApiClient;
+use crate::app::{self, PageStates};
+use crate::features::asset_balance::Holdings;
 use crate::session::{self, Generation};
 use crate::ui::format;
 use leptos::prelude::*;
@@ -12,6 +14,75 @@ pub enum State {
     Ready(Arc<SecurityPerformanceResponse>, String),
 }
 
+impl State {
+    fn for_date(self, today: &str) -> Self {
+        let Self::Ready(mut data, fetched) = self else {
+            return self;
+        };
+        if fetched == today {
+            return Self::Ready(data, fetched);
+        }
+        let year = |date: &str| shared::format::date_parts(date).map(|(year, _, _)| year);
+        match (year(&fetched), year(today)) {
+            (Some(from), Some(to)) if from == to => {}
+            (Some(from), Some(to)) if to == from + 1 => {
+                // 年明けの再取得を待つ間だけ、取得時の翌年分を今年分として使う。
+                let (Some(pnl), Some(dividends)) = (
+                    data.next_year_taxable_realized_pnl,
+                    data.next_year_taxable_dividends,
+                ) else {
+                    return Self::Ready(data, String::new());
+                };
+                let report = Arc::make_mut(&mut data);
+                report.current_year_taxable_realized_pnl = pnl;
+                report.current_year_taxable_dividends = dividends;
+                report.next_year_taxable_realized_pnl = None;
+                report.next_year_taxable_dividends = None;
+            }
+            _ => return Self::Ready(data, String::new()),
+        }
+        Self::Ready(data, today.to_owned())
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PerformanceStore {
+    response: RwSignal<Option<(Generation, State)>>,
+    revision: RwSignal<u64>,
+}
+
+impl PerformanceStore {
+    fn new(holdings: Holdings) -> Self {
+        let store = Self {
+            response: RwSignal::new(None),
+            revision: RwSignal::new(0),
+        };
+        Effect::watch(
+            move || holdings.balances_changed.track(),
+            move |(), _, _| store.invalidate(),
+            false,
+        );
+        store
+    }
+
+    pub(crate) fn invalidate(self) {
+        self.revision.update(|rev| *rev += 1);
+        self.response.set(None);
+    }
+
+    fn settle(self, generation: Generation, state: State) {
+        let current = self
+            .response
+            .with_untracked(|slot| current_state(Some(generation), slot.as_ref()));
+        if matches!(current, State::Ready(..))
+            && (matches!(state, State::Failed(_)) || state == current)
+        {
+            return;
+        }
+        self.response.set(Some((generation, state)));
+    }
+}
+
 fn sale_time() -> (String, bool) {
     let now = js_sys::Date::new_0();
     let date = format::jst_date(&String::from(now.to_iso_string()))
@@ -23,7 +94,9 @@ fn sale_time() -> (String, bool) {
 pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
     let session = session::use_session();
     let retry = Trigger::new();
-    let response = RwSignal::new(None::<(Generation, State)>);
+    let pages = use_context::<PageStates>().unwrap_or_default();
+    let holdings = app::page_state(pages.holdings, Holdings::default);
+    let store = app::page_state(pages.performance, || PerformanceStore::new(holdings));
     let generation = Memo::new(move |_| {
         session
             .user
@@ -46,16 +119,25 @@ pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
     on_cleanup(move || drop(timer));
     Effect::new(move |_| {
         retry.track();
-        response.set(None);
         let Some(request) = generation.get() else {
             return;
         };
+        let revision = store.revision.get();
+        if store
+            .response
+            .with_untracked(|slot| matches!(slot, Some((_, State::Failed(_)))))
+        {
+            store.response.set(None);
+        }
         let day = date.get();
         leptos::task::spawn_local(async move {
             let result = ApiClient::read_client()
                 .get_json("/api/v1/security-performance", &[])
                 .await;
-            if !session.is_current(request) || date.try_get_untracked().as_ref() != Some(&day) {
+            if !session.is_current(request)
+                || date.try_get_untracked().as_ref() != Some(&day)
+                || store.revision.get_untracked() != revision
+            {
                 return;
             }
             let state = match result {
@@ -66,12 +148,15 @@ pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
                 }
                 Err(error) => State::Failed(error.user_message()),
             };
-            response.set(Some((request, state)));
+            store.settle(request, state);
         });
     });
     let state = Memo::new(move |_| {
         let current = generation.get();
-        response.with(|result| current_state(current, result.as_ref()))
+        let cached = store
+            .response
+            .with(|result| current_state(current, result.as_ref()));
+        date.with(|today| cached.for_date(today))
     });
     (state, retry, after_close)
 }
