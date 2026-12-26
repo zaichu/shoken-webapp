@@ -1,13 +1,7 @@
-import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession, paginated } from '../support/test';
 
 const THIS_YEAR = new Date().getFullYear();
-
-const CSV_FIXTURE_PATH = path.resolve(
-  process.cwd(),
-  'e2e/fixtures/csv/assetbalance-invst-sample.csv',
-);
 
 const FUND_ROWS = [
   {

@@ -286,15 +286,8 @@ export const SCREENS = [
   },
   {
     key: 'csv',
-    label: 'CSV管理・取引明細',
-    path: '/csv?kind=dividend',
-    ready: ['[data-testid="csv-fetch-button"]'],
-    scroll: true,
-  },
-  {
-    key: 'csv-asset',
-    label: 'CSV管理・資産管理',
-    path: '/csv?kind=assetbalance',
+    label: 'CSV管理',
+    path: '/csv',
     ready: ['[data-testid="csv-fetch-button"]'],
     scroll: true,
   },
