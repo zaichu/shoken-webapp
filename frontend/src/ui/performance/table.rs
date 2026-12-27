@@ -1,4 +1,4 @@
-use super::{PriceDecimals, RowCheckbox};
+use super::PriceDecimals;
 use crate::features::asset_balance::{self, AssetKind, DetailRow};
 use crate::features::performance::{Column, ListView, Row, RowKey};
 use crate::ui::amount::Amount;
@@ -73,22 +73,17 @@ fn price_date(row: &Row) -> String {
 
 fn desktop_row(
     kind: AssetKind,
-    row: Row,
+    (row, picked): (Row, RwSignal<bool>),
     decimals: PriceDecimals,
     view: ListView,
     open: RwSignal<Option<RowKey>>,
 ) -> impl IntoView {
     let key = row.key.clone();
-    let picked = row.key.clone();
-    let selected = view.selected;
     let reason = row.missing_reason();
     view! {
-        <DetailRow
-            on_open=move || open.set(Some(key.clone()))
-            picked=Signal::derive(move || selected.with(|keys| keys.contains(&picked)))
-        >
+        <DetailRow on_open=move || open.set(Some(key.clone())) picked=picked>
             <td class="col-text performance-check">
-                <label><RowCheckbox row=row.clone() selected=selected /></label>
+                <label>{super::checkbox(&row, picked, view)}</label>
             </td>
             {(kind != AssetKind::Fund).then(|| view! {
                 <td class="col-text">{row.code.clone().unwrap_or_else(|| labels::MISSING.to_owned())}</td>
@@ -112,7 +107,7 @@ fn desktop_row(
 pub(super) fn table(
     kind: AssetKind,
     all: Memo<Vec<Row>>,
-    rows: Memo<Vec<Row>>,
+    rows: Memo<Vec<(Row, RwSignal<bool>)>>,
     view: ListView,
     open: RwSignal<Option<RowKey>>,
 ) -> impl IntoView {

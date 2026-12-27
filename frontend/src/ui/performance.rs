@@ -123,27 +123,21 @@ fn price(row: &Row, decimals: PriceDecimals) -> String {
     )
 }
 
-#[component]
-fn RowCheckbox(row: Row, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
-    let label = format!("{} {}", row.name, row.account);
+fn checkbox(row: &Row, picked: RwSignal<bool>, view: ListView) -> impl IntoView + use<> {
     let key = row.key.clone();
-    let checked = row.key.clone();
     view! {
         <input
             type="checkbox"
-            aria-label=label
+            aria-label=format!("{} {}", row.name, row.account)
             disabled=!row.selectable()
             class="size-5 shrink-0 accent-accent disabled:cursor-not-allowed"
-            prop:checked=move || selected.with(|keys| keys.contains(&checked))
+            prop:checked=picked
             on:change=move |event| {
-                selected
-                    .update(|keys| {
-                        if event_target_checked(&event) {
-                            keys.insert(key.clone());
-                        } else {
-                            keys.remove(&key);
-                        }
-                    });
+                if event_target_checked(&event) {
+                    view.selected.write().insert(key.clone());
+                } else {
+                    view.selected.write().remove(&key);
+                }
             }
         />
     }
@@ -153,9 +147,8 @@ fn RowCheckbox(row: Row, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
 fn losses_button(rows: Memo<Vec<Row>>, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
     let losses = Memo::new(move |_| rows.with(|rows| performance::specific_losses(rows)));
     let all_selected = Memo::new(move |_| {
-        losses.with(|losses| {
-            !losses.is_empty() && selected.with(|selected| losses.is_subset(selected))
-        })
+        let losses = losses.read();
+        !losses.is_empty() && losses.is_subset(&selected.read())
     });
     view! {
         <Button
@@ -274,6 +267,22 @@ pub(crate) fn PerformanceList(
         all.with(|rows| rows.iter().find(|row| row.key == key).cloned())
     });
     let selected = view.selected;
+    let visible = Memo::new(move |_| {
+        let keys = selected.read_untracked();
+        rows.read()
+            .iter()
+            .map(|row| (row.clone(), RwSignal::new(keys.contains(&row.key))))
+            .collect::<Vec<_>>()
+    });
+    Effect::new(move |_| {
+        let keys = selected.read();
+        for (row, picked) in visible.read().iter() {
+            let next = keys.contains(&row.key);
+            if picked.get_untracked() != next {
+                picked.set(next);
+            }
+        }
+    });
     view! {
         <SkeletonSearch>
             <AssetSearchControls
@@ -294,8 +303,8 @@ pub(crate) fn PerformanceList(
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
                 {move || totals.with(|totals| self::total(kind, totals))}
-                {table::table(kind, all, rows, view, open)}
-                {cards::cards(kind, rows, selected, open)}
+                {table::table(kind, all, visible, view, open)}
+                {cards::cards(kind, visible, view, open)}
             </div>
         </Show>
         {move || tax.get().map(self::tax_note)}
