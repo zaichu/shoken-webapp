@@ -122,7 +122,7 @@ async function mockApi(page: Page, dividends = DIVIDENDS) {
   );
 }
 
-test('スマホ幅では明細が2行の行表示になりテーブルは隠れる', async ({ page }) => {
+test('スマホでは配当の明細を1行で表示し、口座は詳細で確認できる', async ({ page }) => {
   await mockApi(page);
   await page.goto('/receipts');
 
@@ -132,24 +132,31 @@ test('スマホ幅では明細が2行の行表示になりテーブルは隠れ�
   await expect(cardList.getByTestId('receipt-card')).toHaveCount(3);
   await expect(cardList.getByTestId('receipt-card-group')).toHaveCount(2);
 
-  // 1行目は銘柄名と配当金額、2行目は日付・コード・口座だけ出す(補助の金額は出さない)
   await expect(page.getByText('金額は税引後')).toHaveCount(0);
   // 先頭は入金日順で架空電信電話
   const card = cardList.getByTestId('receipt-card').first();
   await expect(card.locator('.list-row-name')).toContainText('架空電信電話');
   await expect(card.locator('.list-row-primary')).toHaveText('+¥1,594');
-  const meta = card.locator('.list-row-meta');
-  await expect(meta).toContainText('3/15');
+  await expect(card.locator('.list-row-meta')).toContainText('3/15');
   await expect(card.locator('.list-row-name')).toContainText('9910');
-  await expect(meta).toContainText('楽天証券');
+  await expect(card).not.toContainText('楽天証券');
   await expect(card.locator('.list-row-secondary')).toHaveCount(0);
   // 行を押すと詳細ダイアログが開く。閉じると押した行に戻る
   const rowButton = card.getByTestId('receipt-row-button');
   await expect(rowButton).toHaveAttribute('aria-haspopup', 'dialog');
+  const singleLine = await rowButton
+    .locator('.list-row-meta, .list-row-name, .list-row-primary')
+    .evaluateAll((elements) => {
+      const boxes = elements.map((el) => el.getBoundingClientRect());
+      return Math.max(...boxes.map((box) => box.top)) < Math.min(...boxes.map((box) => box.bottom));
+    });
+  expect(singleLine).toBe(true);
+  expect((await rowButton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await rowButton.click();
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('9910');
+  await expect(dialog).toContainText('楽天証券');
   await expect(dialog).toContainText('+¥1,594');
   await expect(dialog).toContainText('税引前');
   await expect(dialog).toContainText('+¥2,000');
@@ -213,7 +220,7 @@ test('矢印キーとHome/Endでタブを移動しフォーカスも追従する
   await expect(dividend).toHaveAttribute('aria-selected', 'true');
 });
 
-test('国内株式タブでも2行の行にコード・口座・金額が出る', async ({ page }) => {
+test('国内株式では行にコードと金額が出て、詳細で口座と売却額を確認できる', async ({ page }) => {
   await mockApi(page);
   await page.goto('/receipts');
 
@@ -224,7 +231,7 @@ test('国内株式タブでも2行の行にコード・口座・金額が出る'
     .getByTestId('receipt-card')
     .first();
   await expect(card.locator('.list-row-name')).toContainText('9905');
-  await expect(card.locator('.list-row-meta')).toContainText('特定');
+  await expect(card).not.toContainText('特定');
   await expect(card.locator('.list-row-primary')).toContainText('+¥3,985');
   await expect(card.locator('.list-row-secondary')).toHaveCount(0);
   // 補助の売却額は行に出さず詳細ダイアログに出す
@@ -232,6 +239,7 @@ test('国内株式タブでも2行の行にコード・口座・金額が出る'
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('売却額(合計)');
+  await expect(dialog).toContainText('特定');
   await expect(dialog).toContainText('¥55,000');
   await dialog.getByTestId('detail-dialog-close').click();
   // 1件だけのとき合計・見出し・行の税引後が一致する
@@ -248,12 +256,14 @@ test('投資信託タブでもファンド名が出る', async ({ page }) => {
     .getByTestId('receipt-card')
     .first();
   await expect(card.locator('.list-row-name')).toContainText('架空インデックス');
+  await expect(card).not.toContainText(FUND.account);
   await expect(card.locator('.list-row-secondary')).toHaveCount(0);
   // 補助の解約額は行に出さず詳細ダイアログに出す
   await card.getByTestId('receipt-row-button').click();
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('解約額(合計)');
+  await expect(dialog).toContainText(FUND.account);
   await dialog.getByTestId('detail-dialog-close').click();
 });
 
@@ -329,7 +339,8 @@ test('検索欄で銘柄コードで絞り込んでも残る行は同じ書式',
 
   const card = cardList.getByTestId('receipt-card').first();
   await expect(card.locator('.list-row-name')).toContainText('9910');
-  await expect(card.locator('.list-row-meta')).toContainText('楽天証券');
+  await card.getByTestId('receipt-row-button').click();
+  await expect(page.getByTestId('receipt-detail-dialog')).toContainText('楽天証券');
 });
 
 test('下部ナビは検索欄より下にありリンクで遷移できる', async ({ page }) => {
@@ -350,7 +361,7 @@ test('下部ナビは検索欄より下にありリンクで遷移できる', as
 
 
 
-test('1024px境界で2行の行表示と表が切り替わる', async ({ page }) => {
+test('1024px境界で明細の一覧と表が切り替わる', async ({ page }) => {
   await mockApi(page);
   await page.setViewportSize({ width: 1023, height: 844 });
   await page.goto('/receipts');
