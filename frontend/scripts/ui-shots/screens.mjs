@@ -121,6 +121,18 @@ export const SCREENS = [
     ready: ['[data-testid="home-overview"]'],
   },
   {
+    key: 'home-dividend-tip',
+    label: 'ホーム・配当グラフの月の内訳',
+    path: '/',
+    fixedTime: '2026-12-10T03:00:00Z',
+    ready: ['[data-testid="home-dividend-card"] [role="slider"]'],
+    prepare: async (page) => {
+      const slider = page.getByTestId('home-dividend-card').getByRole('slider');
+      await slider.press('End');
+      for (let month = 12; month > 6; month--) await slider.press('ArrowLeft');
+    },
+  },
+  {
     key: 'asset-all',
     label: '資産管理・すべて',
     path: '/assetbalance',

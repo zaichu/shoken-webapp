@@ -246,11 +246,10 @@
   }
 
   .home-cum-tip {
-    @apply absolute grid gap-x-2 gap-y-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-eyebrow text-text shadow-elevation-2;
+    @apply absolute grid w-max gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-eyebrow text-text shadow-elevation-2;
     --tip-offset: calc(100cqw / 24);
 
-    width: min(15.5rem, 50cqw);
-    grid-template-columns: auto 1fr 1fr;
+    grid-template-columns: repeat(3, auto);
   }
 
   .home-cum-tip[data-left="true"] {
@@ -258,8 +257,7 @@
   }
 
   .home-cum-tip[data-paired="false"] {
-    grid-template-columns: auto 1fr;
-    width: min(10rem, 50cqw);
+    grid-template-columns: repeat(2, auto);
   }
 
   .home-cum-tip-year,
@@ -275,18 +273,31 @@
   @container (width < 31rem) {
     .home-cum-tip,
     .home-cum-tip[data-paired="false"] {
-      @apply gap-0 px-1.5 py-1;
-      width: min(9rem, 50cqw);
-      grid-template-columns: 1fr;
-      line-height: 1.15;
+      @apply gap-x-1.5 gap-y-0 px-1.5 py-1;
+      grid-template-columns: repeat(2, auto);
+      line-height: 1.25;
+    }
+
+    .home-cum-tip > strong {
+      @apply col-span-full;
     }
 
     .home-cum-tip-year {
       @apply hidden;
     }
 
+    /* 7桁以上の金額は項目名の横に入らないため、項目名の下に置く */
+    .home-cum-tip[data-long="true"] {
+      @apply block;
+      line-height: 1.1;
+    }
+
+    .home-cum-tip[data-long="true"] > :is(strong, .home-cum-tip-label) {
+      @apply block;
+    }
+
     .home-cum-tip-value {
-      @apply flex items-center justify-between;
+      @apply col-start-2 flex items-center justify-between gap-x-1;
     }
 
     .home-cum-tip-value::before {

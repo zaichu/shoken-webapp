@@ -771,24 +771,35 @@ test.describe('タッチ操作', () => {
     await expectTipVisible(chart, false);
   });
 
-  test('スマホのタップでも吹き出しは点の横に出てカードに収まる', async ({ page }) => {
-    await mockDecember(page);
-    await setupHomeMocks(page);
-    await page.goto('/');
+  for (const scale of [1, 60]) {
+    test(`スマホのタップでも吹き出しは点の横に出てカードに収まる（金額${scale}倍）`, async ({ page }) => {
+      await page.setViewportSize({ width: scale === 1 ? 390 : 360, height: 844 });
+      await mockDecember(page);
+      await setupHomeMocks(page);
+      await page.route('**/api/v1/dividends?**', (route) => {
+        const year = new URL(route.request().url()).searchParams.get('year');
+        if (scale === 1 || !year) return route.fallback();
+        const rows = year === String(THIS_YEAR) ? CURRENT_DIVIDENDS : PREVIOUS_DIVIDENDS;
+        return route.fulfill(json(paginated(rows.map((row) => ({
+          ...row, net_amount_received: row.net_amount_received * scale,
+        })))));
+      });
+      await page.goto('/');
 
-    const dividend = page.getByTestId('home-dividend-card');
-    const chart = dividend.locator('.home-chart').first();
-    const plot = chart.locator('.home-chart-plot');
-    const box = await plot.boundingBox();
+      const dividend = page.getByTestId('home-dividend-card');
+      const chart = dividend.locator('.home-chart').first();
+      const plot = chart.locator('.home-chart-plot');
+      const box = await plot.boundingBox();
 
-    for (const month of [1, 3, 6, 7, 11, 12]) {
-      await page.touchscreen.tap(
-        box!.x + (box!.width * (month - 0.5)) / 12,
-        box!.y + box!.height / 2,
-      );
-      await expectSideTip(page, month, month <= 6 ? 'right' : 'left');
-    }
-  });
+      for (const month of [1, 3, 6, 7, 11, 12]) {
+        await page.touchscreen.tap(
+          box!.x + (box!.width * (month - 0.5)) / 12,
+          box!.y + box!.height / 2,
+        );
+        await expectSideTip(page, month, month <= 6 ? 'right' : 'left');
+      }
+    });
+  }
 });
 
 test.describe('グラフを指でなぞる', () => {
