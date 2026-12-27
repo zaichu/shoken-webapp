@@ -1,6 +1,7 @@
 //! 資産管理の検索欄。取引明細と同じタグ入力+「条件を足す」の操作に揃え、
 //! 部品は ui::search_controls を共有する
 
+use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
 use crate::support::list_search::SearchOption;
@@ -94,6 +95,7 @@ impl Conditions {
 
 #[derive(Clone, Copy)]
 pub(crate) struct ListSort<K: SortTarget> {
+    pub kind: AssetKind,
     pub options: &'static [K],
     pub key: RwSignal<K>,
     pub order: RwSignal<SortOrder>,
@@ -375,7 +377,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
 ) -> impl IntoView {
     let open = RwSignal::new(false);
     let sort_summary = Signal::derive(move || {
-        labels::sort_summary(sort.key.get().label(), sort.order.get().label())
+        labels::sort_summary(sort.key.get().label_in(sort.kind), sort.order.get().label())
     });
     view! {
         <MobileSearchEntryShell
@@ -453,9 +455,9 @@ fn AssetSearchDialog<K: SortTarget>(
 ) -> impl IntoView {
     let draft = RwSignal::new(search.get_untracked());
     let draft_sort = ListSort {
-        options: sort.options,
         key: RwSignal::new(sort.key.get_untracked()),
         order: RwSignal::new(sort.order.get_untracked()),
+        ..sort
     };
     let do_search = move || {
         apply_asset_sheet_draft(search, &draft.get_untracked());
@@ -519,7 +521,7 @@ fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
         options: sort
             .options
             .iter()
-            .map(|key| (key.value(), key.label().into()))
+            .map(|key| (key.value(), key.label_in(sort.kind).into()))
             .collect(),
         on_change: Callback::new(move |next: String| {
             if let Some(key) = sort.options.iter().find(|key| key.value() == next) {

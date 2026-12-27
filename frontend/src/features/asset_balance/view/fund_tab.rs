@@ -4,6 +4,7 @@ use super::summary;
 use super::tab_frame::AssetTabFrame;
 use super::total;
 use crate::features::asset_balance;
+use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
@@ -113,7 +114,7 @@ pub(super) fn FundContent(
                 conditions=&[ConditionKind::Account, ConditionKind::Course]
                 account_options=account_options
                 course_options=course_options
-                sort=ListSort { options: &FundSortKey::ALL, key: sort_key, order: sort_order }
+                sort=ListSort { kind: AssetKind::Fund, options: &FundSortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
     }

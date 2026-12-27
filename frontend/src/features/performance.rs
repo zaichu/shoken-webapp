@@ -62,6 +62,7 @@ impl ListView {
         let view = Self {
             search: RwSignal::new(search),
             sort: ListSort {
+                kind: AssetKind::All,
                 options: &Column::ALL,
                 key: RwSignal::new(key.unwrap_or(Column::Unrealized)),
                 order: RwSignal::new(order.unwrap_or(SortOrder::Asc)),
