@@ -365,12 +365,6 @@ fn mutualfund_item_delegates_all_accessors() {
 }
 
 #[test]
-fn product_matches_returns_true_for_matching_product() {
-    let row = saved_dividend_row();
-    assert!(kind::product_matches(&row, "nisa"));
-}
-
-#[test]
 fn mutualfund_exchange_rate_keeps_display_search_and_summary() {
     let row_with_rate = |exchange_rate: i64| {
         ReceiptItem::MutualFund(

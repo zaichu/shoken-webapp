@@ -1,8 +1,7 @@
 use super::amounts::{self, AmountDisplay};
 use super::cards::{self, CompactReceiptGroup};
-use crate::features::receipts::filter::{self, ReceiptSortOrder};
+use crate::features::receipts::filter::ReceiptSortOrder;
 use crate::features::receipts::kind::CardRole;
-use crate::features::receipts::kind::ColumnSpec;
 use crate::features::receipts::kind::ColumnTier;
 use crate::features::receipts::kind::TableGroup;
 use crate::features::receipts::{ReceiptCell, ReceiptRow, ReceiptsTab};
@@ -31,23 +30,6 @@ fn compact_tier(header: &str) -> ColumnTier {
         }
         _ => ColumnTier::Core,
     }
-}
-
-fn compact_tiers(
-    order: &[usize],
-    promoted: Option<usize>,
-    columns: &[ColumnSpec],
-) -> Vec<ColumnTier> {
-    order
-        .iter()
-        .map(|&column| {
-            if promoted == Some(column) {
-                ColumnTier::Core
-            } else {
-                compact_tier(columns[column].header)
-            }
-        })
-        .collect()
 }
 
 /// 一覧の先頭に出す合計。税引前・税額・税引後の順
@@ -92,8 +74,6 @@ pub fn ReceiptTable(
     on_sort: Callback<()>,
 ) -> impl IntoView {
     let columns = tab.columns();
-    let order = filter::column_order(tab, &rows, &query);
-    let promoted = filter::promoted_column(tab, &rows, &query);
     let fields = tab.card_fields();
     let labels = tab.summary_labels();
     let desktop_order: Vec<usize> = columns
@@ -105,7 +85,10 @@ pub fn ReceiptTable(
                 .then_some(index)
         })
         .collect();
-    let tiers = compact_tiers(&desktop_order, promoted, columns);
+    let tiers: Vec<_> = desktop_order
+        .iter()
+        .map(|&i| compact_tier(columns[i].header))
+        .collect();
     let cell_classes: Vec<String> = desktop_order
         .iter()
         .zip(&tiers)
@@ -139,7 +122,7 @@ pub fn ReceiptTable(
                                 }).collect_view()}
                             </tr>
                         };
-                        let card = cards::card_row_data(tab, cells, &order, fields, amounts);
+                        let card = cards::card_row_data(tab, cells, fields, amounts);
                         (row, card)
                     })
                     .unzip();

@@ -16,7 +16,6 @@ use crate::api::dto::{
 use crate::features::receipts::{
     ReceiptCell, ReceiptItem, ReceiptSummary, ReceiptTabData, ReceiptsTab,
 };
-use crate::support::list_search::support::ColumnReorderRule;
 use crate::support::list_search::{DateMatch, FilterConfig};
 use crate::support::pagination;
 use crate::support::pagination::ListEndpoint;
@@ -462,18 +461,6 @@ pub(crate) struct CardFields {
 
 pub(crate) use grouping::{TableGroup, dividend_totals, group_label};
 
-fn product_matches(row: &ReceiptRow, query: &str) -> bool {
-    normalize_display_name(row.product())
-        .to_lowercase()
-        .contains(query)
-}
-
-fn account_matches(row: &ReceiptRow, query: &str) -> bool {
-    normalize_display_name(row.account())
-        .to_lowercase()
-        .contains(query)
-}
-
 /// 保存済み行を `shared::summary` の日次集計にそのまま渡せるようにする。
 impl DomesticDailyRow for ReceiptItem {
     fn daily_key(&self) -> String {
@@ -611,14 +598,6 @@ impl ReceiptsTab {
 
     pub(crate) const fn account_category(self) -> bool {
         self.kind().account_category
-    }
-
-    pub(crate) const fn reorder_rules(self) -> &'static [ColumnReorderRule<ReceiptRow>] {
-        self.kind().reorder_rules
-    }
-
-    pub(crate) const fn reorder_fixed(self) -> usize {
-        self.kind().reorder_fixed
     }
 
     pub(crate) fn filter_config(self) -> FilterConfig<ReceiptRow> {

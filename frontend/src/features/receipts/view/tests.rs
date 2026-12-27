@@ -551,15 +551,7 @@ fn column_tier_declares_core_as_narrowest_then_widening() {
 #[test]
 fn card_row_data_maps_card_fields() {
     let rows = receipts::dividends();
-    let cells = rows[0].cells();
-    let order = filter::column_order(ReceiptsTab::Dividend, &rows, "");
-    let card = card_row_data(
-        ReceiptsTab::Dividend,
-        &cells,
-        &order,
-        ReceiptsTab::Dividend.card_fields(),
-        rows[0].summary_amounts(),
-    );
+    let card = card_for(ReceiptsTab::Dividend, &rows[0]);
     assert_eq!(card.name, "架空電信電話");
     assert_eq!(card.code.as_deref(), Some("9910"));
     assert_eq!(card.date, "2024/06/21");
@@ -583,12 +575,8 @@ fn detail_value(card: &CardRowData, label: &str) -> (String, SummaryTone) {
     compact_value(&card.details, label)
 }
 
-fn card_for(tab: ReceiptsTab, row: ReceiptRow) -> CardRowData {
-    let rows = vec![row];
-    let cells = rows[0].cells();
-    let order = filter::column_order(tab, &rows, "");
-    let amounts = rows[0].summary_amounts();
-    card_row_data(tab, &cells, &order, tab.card_fields(), amounts)
+fn card_for(tab: ReceiptsTab, row: &ReceiptRow) -> CardRowData {
+    card_row_data(tab, &row.cells(), tab.card_fields(), row.summary_amounts())
 }
 
 #[test]
@@ -601,7 +589,7 @@ fn tax_outflow_uses_inverted_sign() {
     stock.realized_profit_and_loss_after_tax = rust_decimal::Decimal::from(-797);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock.clone()),
+        &ReceiptItem::DomesticStock(stock.clone()),
     );
     assert_eq!(detail_value(&card, "実現損益").1, SummaryTone::Loss);
     let (refund_text, refund_tone) = detail_value(&card, "税額");
@@ -611,7 +599,7 @@ fn tax_outflow_uses_inverted_sign() {
     stock.taxes = rust_decimal::Decimal::from(203);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock),
+        &ReceiptItem::DomesticStock(stock),
     );
     assert_eq!(detail_value(&card, "税額").1, SummaryTone::Loss);
     assert_eq!(detail_value(&card, "税額").0, "-¥203");
@@ -621,7 +609,7 @@ fn tax_outflow_uses_inverted_sign() {
     };
     dividend.taxes = rust_decimal::Decimal::from(-100);
     dividend.net_amount_received = rust_decimal::Decimal::from(-50);
-    let card = card_for(ReceiptsTab::Dividend, ReceiptItem::Dividend(dividend));
+    let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(dividend));
     assert_eq!(detail_value(&card, "税額").1, SummaryTone::Neutral);
     assert_eq!(detail_value(&card, "税引後").1, SummaryTone::Loss);
 }
@@ -662,15 +650,7 @@ fn row_amounts_follow_the_label_and_leave_other_columns_unchanged() {
 #[test]
 fn card_header_carries_code_and_name() {
     let rows = receipts::dividends();
-    let cells = rows[0].cells();
-    let order = filter::column_order(ReceiptsTab::Dividend, &rows, "");
-    let card = card_row_data(
-        ReceiptsTab::Dividend,
-        &cells,
-        &order,
-        ReceiptsTab::Dividend.card_fields(),
-        rows[0].summary_amounts(),
-    );
+    let card = card_for(ReceiptsTab::Dividend, &rows[0]);
     // 銘柄コードは見出しのバッジに出すため明細には入れない
     assert_eq!(card.code.as_deref(), Some("9910"));
     assert!(
@@ -686,19 +666,11 @@ fn card_header_carries_code_and_name() {
     );
 
     let rows = receipts::funds();
-    let cells = rows[0].cells();
-    let order = filter::column_order(ReceiptsTab::MutualFund, &rows, "");
-    let card = card_row_data(
-        ReceiptsTab::MutualFund,
-        &cells,
-        &order,
-        ReceiptsTab::MutualFund.card_fields(),
-        rows[0].summary_amounts(),
-    );
+    let card = card_for(ReceiptsTab::MutualFund, &rows[0]);
     assert_eq!(card.code, None);
     assert_eq!(
         card.name,
-        cells[ReceiptsTab::MutualFund.card_fields().name].text()
+        rows[0].cells()[ReceiptsTab::MutualFund.card_fields().name].text()
     );
 
     // コード列を持つタブで空コードは欠損値としてバッジに残す
@@ -709,16 +681,7 @@ fn card_header_carries_code_and_name() {
         "net_amount_received": 400, "created_at": ""
     }))
     .unwrap();
-    let rows = vec![ReceiptItem::Dividend(row)];
-    let cells = rows[0].cells();
-    let order = filter::column_order(ReceiptsTab::Dividend, &rows, "");
-    let card = card_row_data(
-        ReceiptsTab::Dividend,
-        &cells,
-        &order,
-        ReceiptsTab::Dividend.card_fields(),
-        rows[0].summary_amounts(),
-    );
+    let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(row));
     assert_eq!(card.code.as_deref(), Some(""));
 }
 
@@ -810,27 +773,6 @@ fn group_rows_contain_only_matching_rows() {
 }
 
 #[test]
-fn card_row_data_details_follow_column_reorder() {
-    let rows = receipts::dividends();
-    let query = "特定";
-    let order = filter::column_order(ReceiptsTab::Dividend, &rows, query);
-    assert_eq!(order[1], 3);
-    let cells = rows[0].cells();
-    let card = card_row_data(
-        ReceiptsTab::Dividend,
-        &cells,
-        &order,
-        ReceiptsTab::Dividend.card_fields(),
-        rows[0].summary_amounts(),
-    );
-    // 口座は前に出ても見出し側の項目なので明細には入らない
-    assert_eq!(card.details[0].label, "商品");
-    assert!(card.details.iter().all(|detail| detail.label != "口座"));
-    assert_eq!(card.name, "架空電信電話");
-    assert_eq!(card.account, "特定");
-}
-
-#[test]
 fn receipt_dialog_follows_specified_order_and_uses_row_values() {
     for tab in ReceiptsTab::ALL {
         let rows = match tab {
@@ -838,15 +780,7 @@ fn receipt_dialog_follows_specified_order_and_uses_row_values() {
             ReceiptsTab::DomesticStock => receipts::domestic(),
             ReceiptsTab::MutualFund => receipts::funds(),
         };
-        let cells = rows[0].cells();
-        let order = filter::column_order(tab, &rows, "");
-        let card = card_row_data(
-            tab,
-            &cells,
-            &order,
-            tab.card_fields(),
-            rows[0].summary_amounts(),
-        );
+        let card = card_for(tab, &rows[0]);
         let (left, right) = receipt_detail_cells(tab, &card);
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
@@ -942,7 +876,7 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
         groups[0].summary_values,
         [dec!(5000), dec!(1015), dec!(3985)]
     );
-    let card = card_for(ReceiptsTab::DomesticStock, filtered[0].clone());
+    let card = card_for(ReceiptsTab::DomesticStock, &filtered[0]);
     let [_, _, net] = subtotal_display(ReceiptsTab::DomesticStock, groups[0].summary_values);
     assert_eq!(net.0, detail_value(&card, labels::AFTER_TAX).0);
     assert_eq!(detail_value(&card, "税引後").0, "+¥3,985");
@@ -984,7 +918,7 @@ fn profit_zero_has_no_sign() {
     stock.realized_profit_and_loss_after_tax = dec!(0);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock),
+        &ReceiptItem::DomesticStock(stock),
     );
     let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "¥0");
@@ -1001,7 +935,7 @@ fn profit_positive_gets_plus_and_green_only_for_profit_labels() {
     stock.realized_profit_and_loss_after_tax = dec!(797);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock),
+        &ReceiptItem::DomesticStock(stock),
     );
     let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "+¥1,000");
@@ -1024,7 +958,7 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     stock.realized_profit_and_loss_after_tax = dec!(1000);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock.clone()),
+        &ReceiptItem::DomesticStock(stock.clone()),
     );
     let (zero_text, zero_tone) = detail_value(&card, "税額");
     assert_eq!(zero_text, "¥0");
@@ -1034,7 +968,7 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     stock.realized_profit_and_loss_after_tax = dec!(1100);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock),
+        &ReceiptItem::DomesticStock(stock),
     );
     let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
@@ -1051,7 +985,7 @@ fn before_tax_loss_uses_minus_and_delta() {
     stock.realized_profit_and_loss_after_tax = dec!(-1000);
     let card = card_for(
         ReceiptsTab::DomesticStock,
-        ReceiptItem::DomesticStock(stock),
+        &ReceiptItem::DomesticStock(stock),
     );
     let (text, tone) = detail_value(&card, "実現損益");
     assert_eq!(text, "-¥1,000");
@@ -1075,7 +1009,7 @@ fn dividend_receipt_gets_plus_as_inflow() {
     dividend.dividends_before_tax = dec!(500);
     dividend.net_amount_received = dec!(400);
     dividend.taxes = dec!(100);
-    let card = card_for(ReceiptsTab::Dividend, ReceiptItem::Dividend(dividend));
+    let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(dividend));
     let (gross_text, gross_tone) = detail_value(&card, "配当金");
     assert_eq!(gross_text, "+¥500");
     assert_eq!(gross_tone, SummaryTone::Gain);
@@ -1160,11 +1094,11 @@ fn row_group_band_share_after_tax_total() {
         row.realized_profit_and_loss_after_tax = dec!(797);
     }
     let domestic_rows = vec![domestic_row];
-    let domestic_card = card_for(ReceiptsTab::DomesticStock, domestic_rows[0].clone());
+    let domestic_card = card_for(ReceiptsTab::DomesticStock, &domestic_rows[0]);
     assert_eq!(detail_value(&domestic_card, "税引後").0, "+¥797");
-    let fund_card = card_for(ReceiptsTab::MutualFund, receipts::funds().remove(0));
+    let fund_card = card_for(ReceiptsTab::MutualFund, &receipts::funds()[0]);
     assert_eq!(detail_value(&fund_card, "税引後").0, "+¥900");
-    let dividend_card = card_for(ReceiptsTab::Dividend, receipts::dividends().remove(0));
+    let dividend_card = card_for(ReceiptsTab::Dividend, &receipts::dividends()[0]);
     assert_eq!(detail_value(&dividend_card, "税引後").0, "+¥400");
     for (tab, rows) in [
         (ReceiptsTab::Dividend, receipts::dividends()),
@@ -1216,12 +1150,12 @@ fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
 #[test]
 fn detail_dialog_keeps_aux_amounts_removed_from_row() {
     for tab in ReceiptsTab::ALL {
-        let mut rows = match tab {
+        let rows = match tab {
             ReceiptsTab::Dividend => receipts::dividends(),
             ReceiptsTab::DomesticStock => receipts::domestic(),
             ReceiptsTab::MutualFund => receipts::funds(),
         };
-        let card = card_for(tab, rows.remove(0));
+        let card = card_for(tab, &rows[0]);
         let (left, right) = receipt_detail_cells(tab, &card);
         let (label, expected) = match tab {
             ReceiptsTab::Dividend => (
@@ -1328,15 +1262,7 @@ fn fund_acquisition_uses_per_10k_label_everywhere() {
     let compact = ReceiptsTab::MutualFund.compact_headers();
     assert!(compact.contains(&labels::AVERAGE_PRICE_PER_10K));
     let rows = receipts::funds();
-    let cells = rows[0].cells();
-    let order = filter::column_order(ReceiptsTab::MutualFund, &rows, "");
-    let card = card_row_data(
-        ReceiptsTab::MutualFund,
-        &cells,
-        &order,
-        ReceiptsTab::MutualFund.card_fields(),
-        rows[0].summary_amounts(),
-    );
+    let card = card_for(ReceiptsTab::MutualFund, &rows[0]);
     assert!(
         card.details
             .iter()
@@ -1447,7 +1373,7 @@ fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
 #[test]
 fn receipt_detail_cells_dividend() {
     let row = receipts::dividends().remove(0);
-    let card = card_for(ReceiptsTab::Dividend, row);
+    let card = card_for(ReceiptsTab::Dividend, &row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
     let (qty, _) = detail_value(&card, labels::QUANTITY);
     let (per_share, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
@@ -1483,7 +1409,7 @@ fn receipt_detail_cells_dividend() {
 #[test]
 fn receipt_detail_cells_domestic_stock() {
     let row = receipts::domestic().remove(0);
-    let card = card_for(ReceiptsTab::DomesticStock, row);
+    let card = card_for(ReceiptsTab::DomesticStock, &row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
     let (qty, _) = detail_value(&card, labels::QUANTITY);
     let (amount, _) = detail_value(&card, labels::SELLING_AMOUNT);
@@ -1519,7 +1445,7 @@ fn receipt_detail_cells_domestic_stock() {
 #[test]
 fn receipt_detail_cells_mutualfund_uses_average_price_label() {
     let row = receipts::funds().remove(0);
-    let card = card_for(ReceiptsTab::MutualFund, row);
+    let card = card_for(ReceiptsTab::MutualFund, &row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::MutualFund, &card);
     assert_eq!(left[2].label, labels::REDEMPTION_AMOUNT);
     assert_eq!(left[3].label, labels::AVERAGE_PRICE_PER_10K);

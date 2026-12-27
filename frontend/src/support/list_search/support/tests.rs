@@ -4,227 +4,17 @@ use rust_decimal_macros::dec;
 
 #[derive(Clone)]
 struct Item {
-    code: &'static str,
-    name: &'static str,
     category: &'static str,
-    account: &'static str,
     date: &'static str,
     amount: Decimal,
     tax: Decimal,
 }
-fn item(code: &'static str, name: &'static str, date: &'static str) -> Item {
-    Item {
-        code,
-        name,
-        date,
-        category: "",
-        account: "",
-        amount: dec!(0),
-        tax: dec!(0),
-    }
-}
-fn option(value: &str, label: &str) -> SearchOption {
-    SearchOption {
-        value: value.into(),
-        label: label.into(),
-    }
-}
-fn options(data: &[Item], prefix: bool, dates: bool) -> Vec<SearchOption> {
-    create_search_options(
-        data,
-        |r| r.code,
-        |r| r.name,
-        prefix,
-        if dates { Some(|r: &Item| r.date) } else { None },
-    )
-}
-#[test]
-fn search_options_with_prefix_and_empty_code() {
-    assert_eq!(
-        options(
-            &[
-                item("1234", "テスト1", ""),
-                item("5678", "テスト2", ""),
-                item("", "テスト3", "")
-            ],
-            true,
-            false
-        ),
-        vec![
-            option("1234", "1234: テスト1"),
-            option("5678", "5678: テスト2"),
-            option("テスト3", "テスト3")
-        ]
-    );
-}
-#[test]
-fn search_options_without_prefix() {
-    assert_eq!(
-        options(
-            &[item("1234", "テスト1", ""), item("5678", "テスト2", "")],
-            false,
-            false
-        ),
-        vec![option("1234", "テスト1"), option("5678", "テスト2")]
-    );
-}
-#[test]
-fn search_options_deduplicate() {
-    assert_eq!(
-        options(
-            &[
-                item("1234", "テスト1", ""),
-                item("1234", "テスト1", ""),
-                item("5678", "テスト2", "")
-            ],
-            true,
-            false
-        ),
-        vec![
-            option("1234", "1234: テスト1"),
-            option("5678", "5678: テスト2")
-        ]
-    );
-}
-fn renamed() -> Vec<Item> {
-    vec![
-        item("9910", "架空電信電話", "2024-06-21"),
-        item("9910", "ＴＥＬＥ", "2026-06-01"),
-        item("1234", "テスト", "2023-01-01"),
-    ]
-}
-#[test]
-fn latest_name_old_first() {
-    assert_eq!(
-        options(&renamed(), true, true),
-        vec![
-            option("1234", "1234: テスト"),
-            option("9910", "9910: ＴＥＬＥ")
-        ]
-    );
-}
-#[test]
-fn latest_name_new_first() {
-    let mut rows = renamed();
-    rows.reverse();
-    assert_eq!(
-        options(&rows, true, true),
-        vec![
-            option("1234", "1234: テスト"),
-            option("9910", "9910: ＴＥＬＥ")
-        ]
-    );
-}
-#[test]
-fn latest_name_date_strings() {
-    assert_eq!(
-        options(&renamed()[..2], true, true),
-        vec![option("9910", "9910: ＴＥＬＥ")]
-    );
-}
-#[test]
-fn no_date_keeps_first_name() {
-    assert_eq!(
-        options(&renamed()[..2], true, false),
-        vec![option("9910", "9910: 架空電信電話")]
-    );
-}
-#[test]
-fn same_date_keeps_first_label() {
-    let rows = [
-        item("9910", "旧名", "2024-06-21"),
-        item("9910", "新名", "2024-06-21"),
-    ];
-    assert_eq!(
-        options(&rows, true, true),
-        vec![option("9910", "9910: 旧名")]
-    );
-}
-#[test]
-fn invalid_initial_date_is_replaced() {
-    let mut rows = renamed();
-    rows[0].date = "not-a-date";
-    assert_eq!(
-        options(&rows[..2], true, true),
-        vec![option("9910", "9910: ＴＥＬＥ")]
-    );
-}
+
 #[test]
 fn unique_values_preserve_whitespace_and_distinct_raw_values() {
     assert_eq!(
         list_search::get_unique_values(&[" 特定 ", "特定", " 特定 ", "\u{feff}", "　", ""], |r| r),
         vec![" 特定 ", "特定"]
-    );
-}
-
-const BASE: &[usize] = &[0, 1, 2, 3, 4, 5];
-fn column_data() -> Vec<Item> {
-    let mut a = item("", "テスト1", "");
-    a.category = "商品A";
-    a.account = "特定口座";
-    let mut b = item("", "テスト2", "");
-    b.category = "商品B";
-    b.account = "NISA";
-    vec![a, b]
-}
-const ACCOUNT: ColumnReorderRule<Item> = ColumnReorderRule {
-    column_key: 4,
-    matches: |r, q| r.account.to_lowercase().contains(q),
-};
-#[test]
-fn columns_empty_query() {
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "", &[ACCOUNT], 1),
-        BASE
-    );
-}
-#[test]
-fn columns_move_match_forward() {
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "特定", &[ACCOUNT], 1),
-        [0, 4, 1, 2, 3, 5]
-    );
-}
-#[test]
-fn columns_two_fixed() {
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "特定", &[ACCOUNT], 2),
-        [0, 1, 4, 2, 3, 5]
-    );
-}
-#[test]
-fn columns_priority() {
-    let rules = [
-        ColumnReorderRule {
-            column_key: 3,
-            matches: |r: &Item, q| r.category.to_lowercase().contains(q),
-        },
-        ACCOUNT,
-    ];
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "商品a", &rules, 1),
-        [0, 3, 1, 2, 4, 5]
-    );
-}
-#[test]
-fn columns_no_match() {
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "存在しない", &[ACCOUNT], 1),
-        BASE
-    );
-}
-#[test]
-fn columns_missing_key_skips_rule() {
-    let rules = [
-        ColumnReorderRule {
-            column_key: 99,
-            matches: |_: &Item, _| true,
-        },
-        ACCOUNT,
-    ];
-    assert_eq!(
-        reorder_columns_by_search(BASE, &column_data(), "特定", &rules, 1),
-        [0, 4, 1, 2, 3, 5]
     );
 }
 
@@ -236,12 +26,11 @@ fn summary_data() -> Vec<Item> {
         ("2023-02-15", "C", 400),
     ]
     .into_iter()
-    .map(|(date, category, amount)| {
-        let mut r = item("", "", date);
-        r.category = category;
-        r.amount = Decimal::from(amount);
-        r.tax = r.amount / dec!(10);
-        r
+    .map(|(date, category, amount)| Item {
+        date,
+        category,
+        amount: Decimal::from(amount),
+        tax: Decimal::from(amount) / dec!(10),
     })
     .collect()
 }

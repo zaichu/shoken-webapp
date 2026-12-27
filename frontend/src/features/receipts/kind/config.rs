@@ -1,5 +1,4 @@
-use super::{CardRole, ColumnAlign, ColumnSpec, ReceiptRow, account_matches, product_matches};
-use crate::support::list_search::support::ColumnReorderRule;
+use super::{CardRole, ColumnAlign, ColumnSpec, ReceiptRow};
 use crate::ui::labels;
 use rust_decimal::Decimal;
 
@@ -26,8 +25,6 @@ pub(super) struct ReceiptKind {
     pub(super) search_amounts: &'static [fn(&ReceiptRow) -> Decimal],
     pub(super) product_category: bool,
     pub(super) account_category: bool,
-    pub(super) reorder_rules: &'static [ColumnReorderRule<ReceiptRow>],
-    pub(super) reorder_fixed: usize,
 }
 
 const fn col(header: &'static str, align: ColumnAlign) -> ColumnSpec {
@@ -95,17 +92,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         ],
         product_category: true,
         account_category: true,
-        reorder_rules: &[
-            ColumnReorderRule {
-                column_key: 4,
-                matches: product_matches,
-            },
-            ColumnReorderRule {
-                column_key: 3,
-                matches: account_matches,
-            },
-        ],
-        reorder_fixed: 1,
     },
     ReceiptKind {
         label: labels::DOMESTIC_STOCK,
@@ -153,11 +139,6 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         ],
         product_category: false,
         account_category: true,
-        reorder_rules: &[ColumnReorderRule {
-            column_key: 3,
-            matches: account_matches,
-        }],
-        reorder_fixed: 2,
     },
     ReceiptKind {
         label: labels::MUTUAL_FUND,
@@ -197,10 +178,5 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
         search_amounts: &[],
         product_category: false,
         account_category: true,
-        reorder_rules: &[ColumnReorderRule {
-            column_key: 2,
-            matches: account_matches,
-        }],
-        reorder_fixed: 1,
     },
 ];

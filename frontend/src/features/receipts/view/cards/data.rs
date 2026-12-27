@@ -29,11 +29,9 @@ pub(crate) struct CardRowData {
 pub(crate) fn card_row_data(
     tab: ReceiptsTab,
     cells: &[ReceiptCell],
-    order: &[usize],
     fields: CardFields,
     amounts: (Decimal, Decimal, Decimal),
 ) -> CardRowData {
-    let columns = tab.columns();
     let text = |index: usize| {
         cells
             .get(index)
@@ -54,11 +52,13 @@ pub(crate) fn card_row_data(
             .map(|index| crate::features::receipts::model::normalize_security_code(&text(index))),
         date: text(fields.date),
         account: text(fields.account),
-        details: order
+        details: tab
+            .columns()
             .iter()
-            .filter(|&&i| columns[i].card_role == CardRole::None)
-            .map(|&i| {
-                let label = columns[i].header;
+            .enumerate()
+            .filter(|(_, column)| column.card_role == CardRole::None)
+            .map(|(i, column)| {
+                let label = column.header;
                 let (text, tone, _) = amounts::row_amount_display(label, &text(i), amounts);
                 CardDetail {
                     label: label.to_string(),
