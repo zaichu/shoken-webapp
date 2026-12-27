@@ -1111,6 +1111,22 @@ async fn fund_nav_view_prefers_fresh_csv_over_stale_shared() {
     assert_eq!(row.market_value, dec!(105000));
     assert_eq!(row.profit_loss, dec!(5000));
     assert_eq!(row.price_as_of, e);
+    assert_eq!(row.confirmed_price_as_of, Some(e));
+
+    db::query(
+        "UPDATE fund_balances SET csv_price_as_of = NULL, \
+         created_at = (price_as_of + time '23:00') AT TIME ZONE 'Asia/Tokyo' WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&pool)
+    .await
+    .expect("日付なしCSVの取込時刻を設定");
+    let row = view_fund_row(&pool, user_id).await;
+    assert_eq!(row.price_source, shared::domain::FundPriceSource::Csv);
+    assert!(row.nav_is_latest);
+    assert_eq!(row.base_price, dec!(10500));
+    assert_eq!(row.base_price_day_change, Some(dec!(5)));
+    assert_eq!(row.confirmed_price_as_of, None);
 }
 
 /// 共有値も CSV も古いときは従来ルールに戻す:
@@ -1291,12 +1307,17 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
     .expect("view の取得に失敗");
     let is = |name: &str| {
         let row = rows.iter().find(|r| r.fund_name == name).expect(name);
-        (row.price_source, row.nav_is_latest)
+        (
+            row.price_source,
+            row.nav_is_latest,
+            row.confirmed_price_as_of,
+        )
     };
-    assert_eq!(is("最新APIファンド"), (Api, true));
-    assert_eq!(is("待ちAPIファンド"), (Api, false));
-    assert_eq!(is("最新CSVファンド"), (Csv, true));
-    assert_eq!(is("待ちCSVファンド"), (Csv, false));
+    let previous = e - time::Duration::DAY;
+    assert_eq!(is("最新APIファンド"), (Api, true, Some(e)));
+    assert_eq!(is("待ちAPIファンド"), (Api, false, Some(previous)));
+    assert_eq!(is("最新CSVファンド"), (Csv, true, Some(e)));
+    assert_eq!(is("待ちCSVファンド"), (Csv, false, Some(previous)));
 }
 
 /// summary は「最新」の行だけを前日比の合計に入れ、件数も返す
@@ -1914,8 +1935,22 @@ async fn undated_fund_keeps_only_the_legacy_estimate() {
     assert!(matches);
     let row = common::view_fund_row(&pool, user_id).await;
     assert_eq!(row.confirmed_price_as_of, None);
-    assert!(!row.nav_is_latest);
+    assert_eq!(row.price_source, shared::domain::FundPriceSource::Csv);
+    assert!(row.nav_is_latest);
+    assert_eq!(row.base_price_day_change, Some(dec!(5)));
     assert_eq!(row.total_purchase_amount, dec!(100000));
     assert_eq!(row.market_value, dec!(105000));
     assert_eq!(row.profit_loss, dec!(5000));
+
+    db::query(
+        "UPDATE fund_balances SET created_at = \
+         (price_as_of + time '22:59:59') AT TIME ZONE 'Asia/Tokyo' WHERE user_id = $1",
+        vec![Bind::from(user_id)],
+    )
+    .execute(&pool)
+    .await
+    .expect("公表前の取込時刻を設定");
+    let row = view_fund_row(&pool, user_id).await;
+    assert!(!row.nav_is_latest);
+    assert_eq!(row.confirmed_price_as_of, None);
 }

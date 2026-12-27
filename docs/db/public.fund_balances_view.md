@@ -30,16 +30,40 @@ CREATE VIEW fund_balances_view AS (
             fb.normalized_fund_name,
             fb.balance_as_of,
             fb.csv_price_as_of,
+            fb.expected_nav_date,
+            fb.csv_is_latest,
             fp.nav AS shared_nav,
             fp.prev_day_change AS shared_day_change,
             fp.price_as_of AS shared_as_of,
-            fund_expected_nav_date(now()) AS expected_nav_date,
                 CASE
-                    WHEN (fp.price_as_of >= fund_expected_nav_date(now())) THEN true
-                    WHEN (fb.csv_price_as_of >= fund_expected_nav_date(now())) THEN false
+                    WHEN (fp.price_as_of >= fb.expected_nav_date) THEN true
+                    WHEN fb.csv_is_latest THEN false
                     ELSE ((fp.price_as_of IS NOT NULL) AND (fp.price_as_of >= (fb.price_as_of - 3)))
                 END AS use_shared
-           FROM ((fund_balances fb
+           FROM ((( SELECT b.id,
+                    b.user_id,
+                    b.fund_name,
+                    b.account,
+                    b.dividends_course,
+                    b.shares,
+                    b.average_purchase_price,
+                    b.total_purchase_amount,
+                    b.base_price,
+                    b.base_price_day_change,
+                    b.base_price_month_change,
+                    b.market_value,
+                    b.profit_loss,
+                    b.profit_loss_rate,
+                    b.total_return,
+                    b.price_as_of,
+                    b.created_at,
+                    b.normalized_fund_name,
+                    b.balance_as_of,
+                    b.csv_price_as_of,
+                    e.expected_nav_date,
+                    COALESCE((b.csv_price_as_of >= e.expected_nav_date), (b.created_at >= ((e.expected_nav_date + '23:00:00'::time without time zone) AT TIME ZONE 'Asia/Tokyo'::text))) AS csv_is_latest
+                   FROM (fund_balances b
+                     CROSS JOIN ( SELECT fund_expected_nav_date(now()) AS expected_nav_date) e)) fb
              LEFT JOIN fund_codes fc ON ((fc.normalized_name = fb.normalized_fund_name)))
              LEFT JOIN fund_prices fp ON (((fp.association_fund_cd)::text = (fc.association_fund_cd)::text)))
         )
@@ -88,7 +112,7 @@ CREATE VIEW fund_balances_view AS (
         END AS price_source,
         CASE
             WHEN use_shared THEN (shared_as_of >= expected_nav_date)
-            ELSE COALESCE((csv_price_as_of >= expected_nav_date), false)
+            ELSE csv_is_latest
         END AS nav_is_latest,
     expected_nav_date,
     balance_as_of,
