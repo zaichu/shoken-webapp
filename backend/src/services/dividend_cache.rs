@@ -65,7 +65,7 @@ const fn should_abort_on_error(e: &ApiError) -> bool {
     matches!(e, ApiError::Upstream(UpstreamError::RateLimited))
 }
 
-/// キャッシュをバッチ取得し、未取得/TTL切れ銘柄を pending 行として DB に積む。
+/// キャッシュをバッチ取得し、未登録の銘柄だけを pending 行として DB に積む。
 /// scheduled イベント（毎分 cron）が drain_refresh_queue で消化する
 pub async fn get_batch(
     pool: &Db,
@@ -133,7 +133,6 @@ pub async fn get_batch(
 /// ユーザーが任意コードを書き込めるため、どちらも実在の証拠にならない。
 /// 未知コードの浪費は失敗行の再試行間隔で抑える）。
 /// 既存行は stale_at / cooldown 経過で cron の選定条件を満たすため、そのままにする
-/// （status が pending の間は compute_is_stale=false で再投入も起きない）
 async fn enqueue_refresh(pool: &Db, codes: &[SecurityCode]) -> Result<(), ApiError> {
     crate::db::query(
         "SELECT public.dividend_cache_enqueue_v2($1)",
@@ -156,7 +155,7 @@ async fn fetch_cached_items(
     let cached = crate::db::query_as::<DividendCache>(
         r"
         SELECT security_code, dividend_per_share, status,
-               fetched_at, stale_at, provider, created_at, updated_at,
+               fetched_at, stale_at,
                result_dividend_2q, result_dividend_fy,
                forecast_dividend_2q, forecast_dividend_fy,
                next_forecast_dividend_2q, next_forecast_dividend_fy
@@ -298,9 +297,7 @@ fn build_batch_items(
 
     for code in codes {
         let cached_entry = cache_map.get(code.as_str());
-        let is_stale =
-            cached_entry.is_none_or(|c| compute_is_stale(c.status, c.fetched_at, c.stale_at, now));
-        if is_stale && refresh_seen.insert(code.as_str()) {
+        if cached_entry.is_none() && refresh_seen.insert(code.as_str()) {
             refresh_codes.push(code.clone());
         }
         let (interim, final_) = cached_entry.map_or((None, None), |c| {
@@ -322,7 +319,8 @@ fn build_batch_items(
             final_dividend_per_share: final_.and_then(|d| d.to_f64()),
             status: cached_entry.map_or(DividendCacheStatus::Pending, |c| c.status),
             fetched_at: cached_entry.and_then(|c| c.fetched_at),
-            is_stale: cached_entry.is_some_and(|_| is_stale),
+            is_stale: cached_entry
+                .is_some_and(|c| compute_is_stale(c.status, c.fetched_at, c.stale_at, now)),
         };
         items.push(item);
     }
@@ -398,9 +396,6 @@ mod tests {
             status,
             fetched_at: Some(OffsetDateTime::now_utc()),
             stale_at,
-            provider: "jquants".to_string(),
-            created_at: OffsetDateTime::now_utc(),
-            updated_at: OffsetDateTime::now_utc(),
             result_dividend_2q: None,
             result_dividend_fy: None,
             forecast_dividend_2q: None,
@@ -423,6 +418,44 @@ mod tests {
 
     fn code(s: &str) -> SecurityCode {
         s.parse().unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Docker to run Postgres container"]
+    async fn mixed_batch_preserves_status_and_refresh_candidates() {
+        let (pool, _node) = crate::test_db::start_test_pool().await;
+        crate::db::query(
+            "INSERT INTO dividend_per_share_cache
+                (security_code, status, dividend_per_share, stale_at, updated_at)
+             VALUES ('9901', 'pending', NULL, NULL, NOW() - INTERVAL '1 hour'),
+                    ('9902', 'ok', 30, NOW() - INTERVAL '1 day', NOW()),
+                    ('9903', 'error', NULL, NOW() + INTERVAL '1 hour', NOW())",
+            vec![],
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let client = JQuantsClient::new("test-api-key".to_string());
+        let codes = [code("9901"), code("9902"), code("9903"), code("9904")];
+        let items = get_batch(&pool, Some(&client), &codes).await.unwrap();
+
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| (item.security_code.as_str(), item.status, item.is_stale))
+                .collect::<Vec<_>>(),
+            [
+                ("9901", DividendCacheStatus::Pending, false),
+                ("9902", DividendCacheStatus::Ok, true),
+                ("9903", DividendCacheStatus::Error, false),
+                ("9904", DividendCacheStatus::Pending, false),
+            ]
+        );
+        assert_eq!(items[1].dividend_per_share, Some(30.0));
+        assert_eq!(
+            refresh_candidates(&pool, None).await.unwrap(),
+            [code("9901"), code("9904"), code("9902")]
+        );
     }
 
     #[test]
@@ -483,7 +516,7 @@ mod tests {
 
         let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
 
-        assert_eq!(refresh_codes, vec![code("9931")]);
+        assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].status, DividendCacheStatus::Ok);
         assert!(items[0].is_stale);
@@ -498,7 +531,7 @@ mod tests {
 
         let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
 
-        assert_eq!(refresh_codes, vec![code("9931")]);
+        assert_eq!(refresh_codes, [] as [shared::value::SecurityCode; 0]);
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].status, DividendCacheStatus::Error);
         assert!(items[0].is_stale);
@@ -534,13 +567,13 @@ mod tests {
             Some(now - Duration::days(1)),
         )];
         let cache_map = make_cache_map(&caches);
-        let codes = vec![code("9931"), code("9931")];
+        let codes = vec![code("9931"), code("9932"), code("9931"), code("9932")];
 
         let (items, refresh_codes) = build_batch_items(&codes, &cache_map, now);
 
-        assert_eq!(items.len(), 2);
-        assert_eq!(refresh_codes, vec![code("9931")]);
-        assert_eq!(count_requested_and_cached(&codes, &refresh_codes), (1, 0));
+        assert_eq!(items.len(), 4);
+        assert_eq!(refresh_codes, vec![code("9932")]);
+        assert_eq!(count_requested_and_cached(&codes, &refresh_codes), (2, 1));
     }
 
     #[test]
