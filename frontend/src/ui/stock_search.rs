@@ -473,7 +473,7 @@ fn CandidateTableItem(
                 <HighlightedText parts=code_parts />
             </td>
             <td class="asset-name-cell col-text" title=row.name>
-                <a href=href class="leading-6 underline-offset-2 hover:underline">
+                <a href=href class="block min-h-6 w-fit max-w-full truncate leading-6 underline-offset-2 hover:underline">
                     <HighlightedText parts=name_parts />
                 </a>
             </td>
@@ -550,7 +550,7 @@ pub fn CandidatesTable(
                 </tbody>
             </table>
         </div>
-        <div class="asset-list-surface -mx-(--page-gutter) lg:hidden">
+        <div class="asset-list-surface page-bleed lg:hidden">
             <ul class="asset-compact-list" data-testid="stock-candidates-list">
                 {rows
                     .into_iter()

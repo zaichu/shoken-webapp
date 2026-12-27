@@ -24,9 +24,15 @@
   .page-gutter {
     @apply mx-auto w-full;
     --page-gutter: clamp(1rem, 3.5vw, 3rem);
+    --page-bleed: calc(var(--page-gutter) * -1);
 
     max-width: var(--container-page);
     padding-inline: var(--page-gutter);
+  }
+
+  /* 余白の付いた枠の中で、画面の端まで広げる */
+  .page-bleed {
+    margin-inline: var(--page-bleed);
   }
 
   /* 頁枠は本文の高さまで伸ばし、本文はページ全体(main.app-scroll)で流す。
