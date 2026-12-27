@@ -1,86 +1,65 @@
-# DB 設計: 意図と関係
+# DB 設計の意図と関係
 
-スキーマの正本は [マイグレーション](../backend/migrations/) にある。
-土台と増分の構成、適用手順は [マイグレーションの README](../backend/migrations/README.md)
-を参照する。この文書では各テーブルを分ける理由と、データの関係を説明する。
-
-全テーブル・ビューの一覧と ER 図は [自動生成したスキーマ一覧](db/README.md) を参照する。
+各表の役割とビューの結合図は [データモデル](design/02-data-model.md)、列・制約・索引は [自動生成したスキーマ一覧](db/README.md) を参照。
+スキーマの正本は [マイグレーション](../backend/migrations/) にある。適用の仕組みは [マイグレーションの README](../backend/migrations/README.md) にまとめている。
 
 ## 設計原則
 
-1. **取引明細は CSV の写像（追記型）**。取込んだ事実をそのまま持ち、重複は業務キーで排除する。
-2. **残高は「今」のスナップショット（上書き型）**。売買明細から復元できないため、現在値を表として持つ。
-3. **市場データは共有、個人の値は分離**。合成は読み取りビューで行い、共有表へ個人の値を書かない。
-4. **共有の外部データは「マスタ」と「キャッシュ」に分ける**。全置換するものと、持続更新するものを同じ行に載せない。
-5. **派生値は原則ビューで計算する**。国内株式は `asset_balances_view` で導出する。投資信託は [fund_balance.rs](../backend/src/services/fund_balance.rs) の `transform_fund_balance_row`・`bulk_columns` で CSV の評価額・評価損益・損益率を `fund_balances` に保存する。[fund_balances_view](../backend/migrations/0104_holdings.sql) は共有基準価額を採用したとき（`use_shared`）だけ再計算し、それ以外は CSV の値を返す。再計算時に取得総額が正でなければ損益率は `NULL` になる。
+### 取引明細は追記し、残高は置き換える
 
-## 取引・残高・国内株価に関わる主なテーブル
+取引明細は過去の事実を残す。配当の税引後受取額、国内株式の売却額、投資信託の解約単価など、種類ごとに必要な列が異なるため、3表に分けている。
+[配当](db/public.dividends.md#indexes)・[国内株式](db/public.domestic_stocks.md#indexes)・[投資信託](db/public.mutualfunds.md#indexes)のいずれも、`user_id`、`content_hash`、`occurrence_index` の組を一意にする。
+同じ内容が CSV 内に複数回現れたときは出現順で区別し、同じ CSV を再度取り込んでも明細が増えないようにする。
 
-| テーブル | 1行の意味 | 誰のもの | 誰が書くか | 消えたら再取得できるか |
-|---|---|---|---|---|
-| `users` | 1ユーザー | 本人 | ログイン時 | いいえ |
-| `sessions` | 1ログインセッション | 本人 | ログイン時 | いいえ |
-| `dividends` | 1回の配当（受取） | 本人 | CSV 取込 | いいえ（CSV が唯一の出所） |
-| `domestic_stocks` | 1回の国内株式の約定 | 本人 | CSV 取込 | いいえ |
-| `mutualfunds` | 1回の投資信託の約定・解約 | 本人 | CSV 取込 | いいえ |
-| `asset_balances` | 1ユーザーの1口座・1銘柄の現在の保有 | 本人 | CSV 取込（上書き） | いいえ |
-| `asset_balances_view` | 保有＋共有株価の合成（ビュー） | − | − | − |
-| `stock` | 1銘柄（上場一覧のスナップショット） | 共有 | 週次で全置換（J-Quants） | はい |
-| `security_prices` | 1銘柄の共有株価 | 共有 | 5分ごとに更新（Yahoo。1回15銘柄まで） | はい |
-| `dividend_per_share_cache` | 1銘柄の1株配当＋取得状態 | 共有 | 7日で再取得（J-Quants） | はい |
-| `market_data_provider_rate_control` | 上流 API の呼び出し間隔（全インスタンス共有） | 共有 | 取得時に更新 | はい |
+売買明細だけでは現在の保有を復元できないため、残高は利用者ごとに対象の CSV で置き換える。
+[国内株式残高](db/public.asset_balances.md#indexes)には `user_id`、`security_code`、`account` の複合一意索引がある。
+[投資信託残高](db/public.fund_balances.md#indexes)では同じファンド・口座の複数行を許す。
 
-なぜ取引が `dividends` / `domestic_stocks` / `mutualfunds` の3表なのか: 列がほぼ交わらない
-（配当は税額と1株あたり、取引は約定金額と実現損益、投信は解約金額）。1表にすると
-常に大半が NULL になる。
+### 個人の CSV と市場データを分ける
 
-## 共有の3表（マスタ＋2キャッシュ）
+利用者が取り込んだ価格は本人の残高表に保存する。共有の価格表には定期処理で取得した値を保存し、
+[株価と基準価額の更新関数](../backend/migrations/0106_limited_functions.sql)は保存済みの基準日より古い値で上書きしない。
+表示時に残高ビューで両者を組み合わせる。これにより、以前起きた[個人の CSV の価格が共有の確定価格を上書きする不具合](https://github.com/zaichu/shoken-webapp/issues/1337)を防ぐ。
 
-`stock` / `security_prices` / `dividend_per_share_cache` はどれも「銘柄コードで1行」の共有データ。
-分けている理由は **コード空間が違う** ことと、**更新の仕方が違う** ことにある。決定は
-`docs/adr/0002-separate-stock-master-and-caches.md` を参照。
+## 銘柄マスタとキャッシュを分ける理由
 
-| | `stock`（マスタ） | `security_prices`（キャッシュ） | `dividend_per_share_cache`（キャッシュ） |
-|---|---|---|---|
-| コードの語彙 | 東証の4桁（J-Quants 5桁の末尾 `0` のみ＝普通株） | CSV 由来の任意コード（`SecurityCode`） | 同左 |
-| 行の集合 | 上場一覧（約4,400件） | 保有 CSV に出たコード | 保有 CSV に出たコード |
-| 更新 | 週1回の**全置換**（`DELETE` → `INSERT`） | 5分ごとの持続更新（1回15銘柄まで） | 7日で再取得。失敗は `stale_at` で間隔を空けて再試行 |
-| 失敗時 | 上流0件なら全置換せずエラー | 前回値を残す | `status` / `error_message` を記録して再試行キューへ |
-| 外部キー | 無し | 無し | 無し |
+`stock` に採用するのは、J-Quants の5文字コードの末尾が `0` の銘柄で、先頭4文字を使う。
+株価や配当の取得対象にはマスタにないコードも含まれるため、キャッシュからマスタへの外部キーを設けていない。
+[銘柄検索](../backend/src/services/stock.rs)では `stock.code` と `security_prices.security_code` を `LEFT JOIN` し、株価を未取得の銘柄も返す。
+更新の単位も異なる。表を分けると、マスタを全置換しても取得済みの株価や配当が残る。
 
-**外部キーを張らない**のは、キャッシュがマスタに無い任意コード（CSV に書かれた
-存在しない・対象外のコード）を持ちうるため。先に出来て後から崩れるのではなく、
-最初から成立しない。
+| 表 | 更新方法 | 取得失敗時 |
+| --- | --- | --- |
+| [stock](../backend/src/services/stock_master.rs) | J-Quants の上場一覧を初回と週次に全置換 | 採用できる銘柄が0件の場合も前回の一覧を残す |
+| [security_prices](../backend/src/services/stock_price.rs) | 5分ごとに最大15銘柄の終値を Yahoo から取得 | 前回値を残す |
+| [dividend_per_share_cache](../backend/src/services/dividend_cache.rs) | J-Quants からの取得成功後、7日で再取得対象にする | 状態とエラーを記録し、間隔を空けて再試行する |
 
-```
-stock.code ──────────────┐
-                         │  同じ4桁でも意味が揃うとは限らない
-security_prices.security_code ──┤  （FK でも JOIN でも結ばない）
-dividend_per_share_cache.security_code ─┘
-```
+株価と配当は銘柄ごとに現在の値を1行で持ち、時系列の履歴は保存しない。上場一覧は全置換するため、上場廃止フラグも持たない。
+検討した統合案と採用しなかった理由は [ADR 0002](adr/0002-separate-stock-master-and-caches.md) を参照。
 
-## 個人値と共有値の合成（#1337 の教訓）
+## 残高ビュー
 
-`asset_balances` は本人の CSV の現在値と前日比を `csv_current_price` / `csv_daily_change` に持つ。
-`asset_balances_view` は取込日（`created_at` の日本時間の日付）以降の共有終値を優先する。
-取込日より古い終値は、CSV の現在値がない場合と、現在値・前日比がともに一致する場合だけ使う。
+両ビューとも呼び出し元の権限で読み取る。`balance_as_of` は CSV に明記された保有基準日で、価格の基準日とは区別する。
+
+### 国内株式
+
+[asset_balances_view](../backend/migrations/0143_asset_balance_csv_price.sql) は取込日（`created_at` の日本時間の日付）以降の共有終値を優先する。
+取込日より古い終値を使うのは、CSV の現在値が 0 以下の場合か、現在値と前日比がともに共有値と一致する場合に限る。
 これにより分割当日の株数に分割前の株価を掛けず、休場日や寄り付き前には一致する終値の日付を残せる。
-CSV の値を使う行は、終値の日付が確定していないため `price_as_of` と `prev_close` を NULL にする。
 
-**CSV 取込は共有表へ書かない。** 以前、個人 CSV の価格が共有の確定価格を上書きする不具合があり
-（#1337 / PR #1342）、この分離で直した。表を分割したこと自体が防止策なのではなく、
-ビューの優先順位と `apply_close_price` の `price_as_of` ガードが防止策である。
+- 共有終値を使うときは前日終値との差を前日比とし、前日終値が不明なら 0 を返す。取込日より後に分割・併合があり、終値が権利落ち日以降で比率の分子・分母が正なら、株数にその比率を、平均取得単価に逆比率を掛ける。
+- CSV を使うときは `csv_current_price` と `csv_daily_change` を返し、`price_as_of` と `prev_close` は `NULL` にする。
 
-## 意図的にやらないこと
+### 投資信託
 
-- 共有表の `security_code` への外部キー / コードの次元表（任意コードを通すため）
-- 株価・配当の履歴テーブル（1銘柄1行の現在値で足りている）
-- 個人ごとの市場データの複製（共有1行に寄せた）
-- 上場廃止フラグ（必要になった時点で設計する。今は仮定して足さない）
+[fund_balances_view](../backend/migrations/0142_fund_csv_latest.sql) は、[公表済みと見込む基準日](../backend/migrations/0103_shared_masters_and_caches.sql)（`expected_nav_date`）を基に、次の順で基準価額を選ぶ。
 
-## 関連
+1. 共有値の基準日が公表見込日以降なら共有値を使う。
+2. CSV に明記された基準日が公表見込日以降なら CSV を使う。明記がない場合は、公表見込日の日本時間23時以降に取り込んだ CSV を最新とみなす。
+3. どちらも最新でなければ、共有値の基準日が残高表の `price_as_of` の3日前以降なら共有値を使い、それ以外は CSV を使う。`price_as_of` には [取込時](../backend/src/services/fund_balance.rs) に CSV の基準日か、記載がなければ推定日を保存する。
 
-- `docs/db/README.md` — 自動生成したテーブル一覧と ER 図(外部キーの関係)
-- `docs/adr/0002-separate-stock-master-and-caches.md` — 3表を分ける決定と却下した案
-- `backend/migrations/README.md` — baseline と増分の運用、`_sqlx_migrations` の扱い、列の削除・改名(破壊的変更)をどのリリースで行うかの手順
-- `docs/architecture.md` — 構成と境界
+`price_source` は採用元（`api` または `csv`）、`nav_is_latest` は採用した値が最新かを示す。
+`confirmed_price_as_of` は採用元で確認できた日付だけを返し、CSV に日付がない場合の推定日は含めない。
+
+共有値を採用したときだけ、口数 × 基準価額 ÷ 10,000 の円未満を切り捨てて評価額を求め、評価損益と損益率を再計算する。取得総額が正でなければ損益率は `NULL` になる。
+CSV を採用したときは、取り込んだ評価額・評価損益・損益率をそのまま返す。
