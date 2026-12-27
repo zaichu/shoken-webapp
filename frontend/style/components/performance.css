@@ -17,11 +17,6 @@
     @apply flex min-h-11 w-12 cursor-pointer items-center justify-center;
   }
 
-  /* 合計の文字の左端を、下の行のコード・銘柄名とそろえる */
-  .performance-table .table-total-label {
-    @apply pl-15;
-  }
-
   .performance-table :is(th, td):nth-child(2) {
     @apply pl-3;
   }
@@ -40,31 +35,10 @@
     .performance-table :is(th, td):not(:first-child, :last-child, :nth-child(2)) {
       @apply px-1;
     }
-
-    .performance-table .table-total-row > td:not(.table-total-label) {
-      @apply text-sm;
-    }
-  }
-
-  /* 除いた件数の有無で行の高さが変わらないよう、金額の下の余白に置く */
-  .performance-table .table-total-row > td:last-child {
-    @apply relative;
-  }
-
-  .performance-total-note {
-    @apply absolute right-0 bottom-0.5 pr-7 text-xs leading-none font-normal whitespace-nowrap text-text-soft;
   }
 
   .performance-table tfoot tr {
     visibility: collapse;
-  }
-
-  .performance-cards .list-total {
-    @apply pl-13;
-  }
-
-  .performance-cards .total-note {
-    @apply ml-0 block leading-tight;
   }
 
   .performance-card {
@@ -84,18 +58,15 @@
     @apply text-lg;
   }
 
-  .list-row-items,
-  .performance-cards .list-total-items {
+  .list-row-items {
     @apply mt-1 flex flex-wrap justify-between gap-x-3 gap-y-1;
   }
 
-  .list-row-items > div,
-  .performance-cards .list-total-items > div {
+  .list-row-items > div {
     flex: 1 0 28%;
   }
 
-  .list-row-items > :nth-child(2),
-  .performance-cards .list-total-items > :nth-child(2) {
+  .list-row-items > :nth-child(2) {
     @apply text-center;
   }
 
@@ -121,8 +92,7 @@
 
   /* 文字を拡大して3つが横に並ばないときは、左にそろえて縦に並べる */
   @media (width < 20rem) {
-    .performance-card .list-row-items > div,
-    .performance-cards .list-total-items > div {
+    .performance-card .list-row-items > div {
       @apply w-full flex-none text-left;
     }
   }

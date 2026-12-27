@@ -3,7 +3,6 @@
 use super::asset_columns::{self, UnifiedRow};
 use super::day_change::pending_day_change_cell;
 use super::detail_row::{self, DetailRow};
-use super::total::AssetTotal;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::FundSortKey;
 use crate::features::asset_balance::holdings;
@@ -20,7 +19,6 @@ use leptos::prelude::*;
 #[component]
 pub(super) fn AssetMergedTable(
     rows: Memo<Vec<UnifiedRow>>,
-    total: Memo<Option<AssetTotal>>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
@@ -37,7 +35,6 @@ pub(super) fn AssetMergedTable(
                     {asset_columns::merged_table_head(sort_key, sort_order)}
                 </thead>
                 <tbody>
-                    {move || total.with(|total| total.as_ref().map(AssetTotal::merged_row))}
                     {move || {
                         let rows = rows.get();
                         let dividend_decimals = asset_columns::merged_dividend_decimals(&rows);

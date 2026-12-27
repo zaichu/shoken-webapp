@@ -1,28 +1,4 @@
 @layer components {
-  /* 青い地の上では通常の緑と赤だと文字の濃さが足りない */
-  .table-total-row,
-  .list-total {
-    --color-positive: var(--color-total-positive);
-    --color-negative: var(--color-total-negative);
-    --color-text-soft: var(--color-total-soft);
-  }
-
-  .table-total-row > td {
-    @apply bg-total-row py-3 align-middle text-base font-bold text-total-text;
-  }
-
-  @media (width >= 80rem) {
-    .table-total-row > td:not(.table-total-label) {
-      @apply text-lg;
-    }
-  }
-
-  @media (width < 90rem) {
-    .table-total-long > td:not(.table-total-label) {
-      @apply text-sm;
-    }
-  }
-
   .total-details {
     @apply flex flex-wrap gap-x-6 gap-y-1 text-sm max-lg:border-b max-lg:border-border-strong max-lg:bg-surface max-lg:px-4 max-lg:py-3;
   }
@@ -39,16 +15,12 @@
     @apply font-bold text-text-deep;
   }
 
-  .total-mark-space {
-    @apply invisible text-sm;
-  }
-
   .total-note {
     @apply ml-2 text-xs font-normal text-text-soft;
   }
 
   .list-total {
-    @apply bg-total-row py-2.5 pr-7 pl-4 text-total-text;
+    @apply border-b border-border-strong bg-surface px-4 pt-2.5 pb-2 text-text-deep lg:flex lg:items-end;
   }
 
   .list-total-main,
@@ -56,43 +28,62 @@
     container-type: inline-size;
   }
 
-  .list-total-main {
-    @apply flex flex-wrap items-center justify-between gap-x-3;
-  }
-
   .list-total-label {
-    @apply text-base leading-tight font-bold;
+    @apply block text-label leading-tight font-medium text-text-soft;
   }
 
   .list-total-value {
-    @apply ml-auto leading-tight font-bold;
+    @apply block leading-tight font-bold tracking-tight whitespace-nowrap;
     /* 文字を拡大した狭い画面でも、10桁の金額が1行に収まる大きさまでにする */
-    --fitted-total: min(1.75rem, 11cqi);
+    --fitted-total: min(2rem, 11cqi);
 
     font-size: var(--fitted-total);
   }
 
   .list-total-items {
-    @apply mt-1 flex flex-wrap justify-between gap-x-4 gap-y-1;
+    @apply mt-1 flex flex-wrap gap-y-1 overflow-x-clip;
+  }
+
+  /* 行の先頭の縦線は枠の外へ出して隠す。折り返しても左端がそろう */
+  .list-total-items > div {
+    @apply -ml-2.25 flex-1 border-l border-border pr-2.5 pl-2 whitespace-nowrap;
   }
 
   .list-total-items dt {
-    @apply text-xs text-text-soft;
+    @apply text-xs leading-tight text-text-soft;
   }
 
   .list-total-items dd {
-    @apply font-bold;
-    --fitted-item: min(var(--text-base), 11cqi);
+    @apply leading-snug font-bold;
+    --fitted-item: min(var(--text-body), 11cqi);
 
     font-size: var(--fitted-item);
   }
 
-  /* 2項目までなら、ラベルと金額を1行に並べても収まる */
-  .list-total-items:not(:has(> :nth-child(3))) > div {
-    @apply flex items-baseline gap-x-1.5;
+  .list-total-items .metric-note {
+    @apply hidden;
   }
 
-  .list-total-items > :last-child:not(:first-child) {
-    @apply text-right;
+  /* 絞り込みで桁が変わっても項目の位置が動かないよう、幅を決めておく */
+  @media (width >= 64rem) {
+    .list-total-main {
+      @apply w-72 flex-none;
+    }
+
+    .list-total-items {
+      @apply mt-0 flex-1;
+    }
+
+    .list-total-items > div {
+      @apply ml-0 min-w-48 flex-none pl-5;
+    }
+
+    .list-total-items dd {
+      --fitted-item: var(--text-lg);
+    }
+
+    .list-total-items .metric-note {
+      @apply ml-1.5 inline text-sm font-normal;
+    }
   }
 }

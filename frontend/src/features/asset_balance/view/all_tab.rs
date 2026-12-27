@@ -183,7 +183,7 @@ pub(super) fn AllContent(
             empty=empty
             total=total
             table=move || {
-                view! { <AssetMergedTable rows=sorted total=total sort_key=sort_key sort_order=sort_order /> }
+                view! { <AssetMergedTable rows=sorted sort_key=sort_key sort_order=sort_order /> }
             }
             list=move || {
                 let rows = sorted.get();

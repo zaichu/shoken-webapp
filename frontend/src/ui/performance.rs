@@ -7,16 +7,17 @@ pub(crate) use sale::SaleBar;
 use crate::features::asset_balance::{
     self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind,
 };
-use crate::features::performance::{self, ListView, Row, RowKey, Status};
+use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
+use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::page_skeleton::SkeletonSearch;
 use crate::ui::summary::MetricRow;
-use crate::ui::{format, total_row};
+use crate::ui::total_row::{self, ListTotal};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::security_performance::SettlementTax;
@@ -56,6 +57,23 @@ fn breakdown(
         self::delta_metric(labels::REALIZED_PROFIT_LOSS, realized),
         self::delta_metric(self::income_label(kind), Some(dividends)),
     ]
+}
+
+fn total(kind: AssetKind, totals: &Totals) -> impl IntoView + use<> {
+    let note = if totals.excluded > 0 {
+        labels::total_excluding(totals.excluded)
+    } else {
+        String::new()
+    };
+    view! {
+        <ListTotal
+            name=labels::PERFORMANCE_TOTAL
+            value=self::signed(totals.total)
+            tone=asset_balance::valuation_tone(totals.total)
+            note=note
+            items=self::breakdown(kind, totals.unrealized, totals.realized, totals.dividends)
+        />
+    }
 }
 
 const fn income_label(kind: AssetKind) -> &'static str {
@@ -281,8 +299,9 @@ pub(crate) fn PerformanceList(
             />
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
-                {table::table(kind, all, rows, totals, view, open)}
-                {cards::cards(kind, rows, totals, selected, open)}
+                {move || totals.with(|totals| self::total(kind, totals))}
+                {table::table(kind, all, rows, view, open)}
+                {cards::cards(kind, rows, selected, open)}
             </div>
         </Show>
         {move || tax.get().map(self::tax_note)}

@@ -1,49 +1,10 @@
-//! 一覧の先頭に置く合計の行。PC は表の1行目、スマホは一覧の先頭の枠で出す
+//! 一覧の先頭に置く合計。PC の表とスマホの一覧で同じものを出す
 
 use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::labels;
 use crate::ui::summary::{MetricRow, SummaryTone};
 use leptos::prelude::*;
 
-/// 見出しのセルがまたぐ列の数。隠れる列が幅で変わる表では、幅ごとのクラスと組にして並べる
-pub type LabelSpans = Vec<(&'static str, usize)>;
-
-/// 表の1行目。左端のセルに「合計」を出し、続くセルは列に合わせて渡す
-#[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
-pub fn TableTotalRow(
-    spans: LabelSpans,
-    #[prop(optional, into)] note: String,
-    /// 桁が多いとき、狭い画面では行と同じ大きさの字にして表を枠に収める
-    #[prop(optional)]
-    long_amounts: bool,
-    children: Children,
-) -> impl IntoView {
-    view! {
-        <tr
-            class="table-total-row"
-            class:table-total-long=long_amounts
-            data-testid="list-total"
-        >
-            {spans
-                .into_iter()
-                .map(|(class, span)| view! {
-                    <td colspan=span class=format!("col-text table-total-label{class}")>
-                        {labels::TOTAL}
-                        {(!note.is_empty())
-                            .then(|| view! { <span class="total-note">{note.clone()}</span> })}
-                    </td>
-                })
-                .collect_view()}
-            {children()}
-        </tr>
-    }
-}
-
-/// スマホの一覧の先頭に置く合計
+/// 主役の金額を大きく出し、内訳を添える
 #[component]
 pub fn ListTotal(
     name: &'static str,
@@ -91,6 +52,11 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                                 text=item.value
                                 tone=item.tone
                             />
+                            {(!item.note.is_empty()).then(|| view! {
+                                <span class="metric-note">
+                                    <Amount kind=self::amount_kind(item.note_tone) text=item.note tone=item.note_tone />
+                                </span>
+                            })}
                         </dd>
                     </div>
                 })

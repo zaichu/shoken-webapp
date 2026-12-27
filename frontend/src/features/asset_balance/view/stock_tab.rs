@@ -127,7 +127,6 @@ pub(super) fn StockContent(
                 view! {
                     <AssetHoldingsTable
                         rows=rows
-                        total=total
                         selected
                         price_date_rep=date_rep.clone()
                         sort_key=sort_key

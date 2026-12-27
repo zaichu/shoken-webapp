@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { listTotal } from '../support/layout';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
@@ -77,7 +78,7 @@ for (const width of [1024, 1280, 1920]) {
     expect(await boxes(tableRows(page))).toEqual(rows);
     expect(await boxes(lossesButton(page))).toEqual(button);
     await page.getByRole('searchbox').fill('9902');
-    await expect(tableRows(page)).toHaveCount(3);
+    await expect(tableRows(page)).toHaveCount(2);
     expect(await boxes(headers)).toEqual(columns);
   });
 }
@@ -85,27 +86,28 @@ for (const width of [1024, 1280, 1920]) {
 test('はじめは保有中を通算の低い順に出し、合計は絞り込んだ行の和になる', async ({ page }) => {
   await openReport(page);
   const rows = tableRows(page);
-  await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0)).toContainText('合計');
-  await expect(rows.nth(0)).toContainText('−¥2,500');
-  await expect(rows.nth(0)).toContainText('1件を除く');
-  await expect(rows.nth(1)).toContainText('NISA成長');
-  await expect(rows.nth(2)).toContainText('−¥500');
-  await expect(rows.nth(2).getByRole('link')).toHaveAttribute('href', '/search?code=9902');
-  await expect(rows.nth(3)).toContainText('価格なし');
+  const total = listTotal(page);
+  await expect(rows).toHaveCount(3);
+  await expect(total).toContainText('通算損益');
+  await expect(total).toContainText('−¥2,500');
+  await expect(total).toContainText('1件を除く');
+  await expect(rows.nth(0)).toContainText('NISA成長');
+  await expect(rows.nth(1)).toContainText('−¥500');
+  await expect(rows.nth(1).getByRole('link')).toHaveAttribute('href', '/search?code=9902');
+  await expect(rows.nth(2)).toContainText('価格なし');
   await expect(checkbox(page, /架空投信/)).toBeDisabled();
   await page.getByRole('button', { name: '条件をクリア' }).filter({ visible: true }).click();
-  await expect(rows).toHaveCount(5);
-  await expect(rows.nth(0)).toContainText('−¥1,300');
+  await expect(rows).toHaveCount(4);
+  await expect(total).toContainText('−¥1,300');
   await page.getByRole('searchbox').fill('9901');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('+¥1,200');
+  await expect(rows).toHaveCount(1);
+  await expect(total).toContainText('+¥1,200');
 });
 
 test('口座未確定の配当は保有と並べて出し、合計に1度だけ足す', async ({ page }) => {
   await openReport(page, [specific, { ...base, account: null, net_dividends: 70 }]);
-  await expect(tableRows(page)).toHaveCount(3);
-  await expect(tableRows(page).nth(0)).toContainText('+¥570');
+  await expect(tableRows(page)).toHaveCount(2);
+  await expect(listTotal(page)).toContainText('+¥570');
   await expect(checkbox(page, /口座未確定/)).toBeDisabled();
 });
 
@@ -120,7 +122,7 @@ test('古いURLは一覧を開き、タブはURLに残る', async ({ page }) => 
   await expect(page).toHaveURL(/tab=fund/);
   await page.reload();
   await expect(page.getByRole('tab', { name: /投資信託/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(tableRows(page)).toHaveCount(2);
+  await expect(tableRows(page)).toHaveCount(1);
 });
 
 test('タブを変えると口座の条件だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
@@ -129,10 +131,10 @@ test('タブを変えると口座の条件だけを外し、検索の文字と�
   await page.getByRole('button', { name: '＋ 口座' }).click();
   await page.getByRole('dialog', { name: '口座を選ぶ' }).getByRole('button', { name: /NISA/ }).click();
   await page.getByRole('button', { name: '閉じる' }).click();
-  await expect(tableRows(page)).toHaveCount(2);
+  await expect(tableRows(page)).toHaveCount(1);
   await page.getByRole('tab', { name: /投資信託/ }).click();
-  await expect(tableRows(page)).toHaveCount(2);
-  await expect(tableRows(page).nth(1)).toContainText('架空投信');
+  await expect(tableRows(page)).toHaveCount(1);
+  await expect(tableRows(page)).toContainText('架空投信');
   await expect(page.getByRole('searchbox')).toHaveValue('架空');
   await expect(page.getByRole('button', { name: '保有状況 保有中 を解除' })).toBeVisible();
 });

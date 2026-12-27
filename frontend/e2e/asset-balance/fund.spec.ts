@@ -153,11 +153,11 @@ test('評価損益の設定を両タブに反映し、手動の並べ替えを�
     if (table === funds) await page.getByTestId('asset-kind-tab-fund').click();
     const column = table.getByRole('columnheader', { name: /評価損益/ });
     await expect(column).toHaveAttribute('aria-sort', 'ascending');
-    await expect(table.locator('tbody tr').nth(1)).toContainText(FUND_ROWS[0].fund_name);
+    await expect(table.locator('tbody tr').first()).toContainText(FUND_ROWS[0].fund_name);
   }
   const shares = funds.getByRole('columnheader', { name: /保有口数/ });
   await shares.getByRole('button').click();
-  await expect(funds.locator('tbody tr').nth(1)).toContainText(FUND_ROWS[1].fund_name);
+  await expect(funds.locator('tbody tr').first()).toContainText(FUND_ROWS[1].fund_name);
   await page.getByTestId('asset-kind-tab-all').click();
   await expect(all.getByRole('columnheader', { name: /評価損益/ })).toHaveAttribute('aria-sort', 'ascending');
   await page.getByTestId('asset-kind-tab-fund').click();

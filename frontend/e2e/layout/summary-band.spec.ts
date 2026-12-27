@@ -577,13 +577,13 @@ for (const width of [1280, 390]) {
   });
 }
 
-// 合計の行は大きな字で出すため、列や枠からはみ出さず見えている行と同じ右端にそろうことを確かめる
+// 合計は大きな字で出すため、枠からはみ出さないことを確かめる
 async function expectTotalFits(page: Page) {
   const total = listTotal(page);
   await expect(total).toHaveCount(1);
-  await expect(total).toContainText(/合計|評価額/);
+  await expect(total).toContainText(/通算損益|合計|評価額/);
   const outside = await total.evaluate((element) => {
-    const cells = [...element.querySelectorAll('td, dd, .list-total-value')].filter(
+    const cells = [...element.querySelectorAll('dd, .list-total-value')].filter(
       (cell) => cell.getBoundingClientRect().width > 0,
     );
     const frame = element.getBoundingClientRect();
@@ -603,11 +603,11 @@ async function expectTotalFits(page: Page) {
       })
       .map((cell) => cell.textContent);
   });
-  expect(outside, '列や枠からはみ出した合計').toEqual([]);
+  expect(outside, '枠からはみ出した合計').toEqual([]);
 }
 
 for (const width of [360, 390, 1024, 1280, 1440, 1920]) {
-  test(`合計の行は枠と列に収まる（${width}px）`, async ({ page, context }) => {
+  test(`合計は枠に収まる（${width}px）`, async ({ page, context }) => {
     await page.setViewportSize({ width, height: 844 });
     await mockApi(context);
     await page.goto('/assetbalance');
