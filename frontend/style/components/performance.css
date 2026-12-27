@@ -144,12 +144,13 @@
     @apply flex flex-wrap items-baseline gap-x-1;
   }
 
+  /* 選んだ行と同じ系統の色にし、上の線と影で一覧から浮かせる */
   .sale-bar {
-    @apply border-t border-border-strong bg-surface;
+    @apply border-t-2 border-accent bg-accent-softer shadow-sheet-up;
   }
 
   .sale-bar-body {
-    @apply grid items-center gap-x-4 gap-y-2 py-3;
+    @apply grid items-center gap-x-4 gap-y-1 pt-2 pb-3 lg:py-3;
     grid-template-columns: 1fr auto;
   }
 
@@ -158,15 +159,15 @@
   }
 
   .sale-bar-items {
-    @apply order-last col-span-full grid grid-cols-2 gap-x-4 gap-y-2 text-right;
+    @apply order-last col-span-full flex flex-wrap items-end justify-between gap-x-2 gap-y-1;
   }
 
   .sale-bar-items dt {
-    @apply text-xs font-bold text-text-soft;
+    @apply text-xs leading-tight text-text-soft lg:font-bold;
   }
 
   .sale-bar-items dd {
-    @apply text-lg font-bold text-text-deep;
+    @apply mt-0.5 whitespace-nowrap text-sm font-bold text-text-deep lg:mt-0 lg:text-lg;
   }
 
   @media (width < 20rem) {
@@ -175,7 +176,27 @@
     }
 
     .sale-bar-items {
-      @apply order-none grid-cols-1;
+      @apply order-none flex-col items-start;
+    }
+  }
+
+  /* 一覧の行と同じ4列。両端は端に、間の2つは中央にそろえる */
+  @media (20rem <= width < 64rem) {
+    .sale-bar-items > div {
+      @apply flex flex-col items-center;
+      flex: 1 0 20%;
+    }
+
+    .sale-bar-items > :first-child {
+      @apply items-start;
+    }
+
+    .sale-bar-items > :last-child {
+      @apply items-end text-right;
+    }
+
+    .sale-bar-items dt {
+      max-width: 6em;
     }
   }
 
@@ -185,7 +206,7 @@
     }
 
     .sale-bar-items {
-      @apply order-none col-span-1 grid-cols-4;
+      @apply order-none col-span-1 grid grid-cols-4 gap-x-4 text-right;
     }
 
     .sale-bar-items > div {
