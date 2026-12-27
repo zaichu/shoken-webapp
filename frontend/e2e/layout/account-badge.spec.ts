@@ -94,14 +94,18 @@ test('連結した口座は1つの札になり、全画面で同じ見た目で�
   expect(specificColors).toBe(joinedColors);
 });
 
-test('取引明細のカード表示でも連結した口座は1つの札になる', async ({ page }) => {
+test('スマホの取引明細では連結した口座を詳細に1つの札で表示する', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
 
   await page.goto('/receipts');
-  const cards = page.getByTestId('receipt-card-list');
-  await expect(cards).toBeVisible();
+  const row = page.getByTestId('receipt-row-button').filter({ hasText: '架空連結口座銘柄' });
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(JOINED_ACCOUNT);
+  await row.click();
 
-  const joined = await badgeInRow(cards, '架空連結口座銘柄');
+  const joined = page.getByTestId('receipt-detail-dialog').locator('.badge-account');
+  await expect(joined).toHaveCount(1);
+  await expect(joined).toBeVisible();
   await expect(joined).toHaveText(JOINED_ACCOUNT);
 });
