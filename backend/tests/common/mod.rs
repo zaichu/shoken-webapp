@@ -138,6 +138,16 @@ pub fn make_asset_item(code: &str) -> CreateAssetBalanceRequest {
     }
 }
 
+pub async fn set_asset_imported_at(pool: &Db, user: UserId, at: OffsetDateTime) {
+    db::query(
+        "UPDATE asset_balances SET created_at = $2 WHERE user_id = $1",
+        vec![Bind::from(user), Bind::from(at)],
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 pub fn make_dividend_item(security_code: &str) -> CreateDividendRequest {
     CreateDividendRequest {
         settlement_date: Date::from_calendar_date(2024, time::Month::try_from(3).unwrap(), 25)

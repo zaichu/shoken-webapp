@@ -142,11 +142,9 @@ async fn duplicate_quantity_headers_preserve_balances() {
     }
 }
 
-/// 確定値が入った銘柄は CSV 再取込で上書きされない。
-/// 未確認(price_as_of NULL)の共有行だけが CSV の値に更新される
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn asset_balance_csv_reimport_keeps_confirmed_price() {
+async fn asset_balance_csv_reimport_keeps_same_day_confirmed_price() {
     let (pool, _node) = start_test_pool().await;
     let user_id = create_test_user(&pool).await;
 
@@ -184,6 +182,12 @@ async fn asset_balance_csv_reimport_keeps_confirmed_price() {
     )
     .await
     .expect("再取込");
+    common::set_asset_imported_at(
+        &pool,
+        user_id,
+        time::macros::datetime!(2026-10-14 19:00 +09),
+    )
+    .await;
 
     let rows = domain_search::<asset_balance_svc::AssetBalanceDomain>(
         &pool,
@@ -665,6 +669,7 @@ async fn csv_kind_stats_match_balance_list_dates() {
     asset_balance_svc::bulk_create(&pool, user, &assets, RowLimit::new(10))
         .await
         .unwrap();
+    common::set_asset_imported_at(&pool, user, day.midnight().assume_utc()).await;
     let unpriced = stats::collect_csv_kind_stats(&pool, user).await.unwrap();
     let asset = &unpriced.kinds[CsvKind::AssetBalance.index()];
     assert_eq!(asset.count, 2);
