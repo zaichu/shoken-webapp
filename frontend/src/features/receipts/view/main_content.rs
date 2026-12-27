@@ -230,7 +230,12 @@ fn ReceiptsList(
                         } else {
                             let rows = filtered_rows.get();
                             let all_rows = all_rows.get();
-                            let query = search.with(|s| s.selected_queries.securities.clone());
+                            let query = match tab {
+                                ReceiptsTab::DomesticStock => String::new(),
+                                ReceiptsTab::Dividend | ReceiptsTab::MutualFund => {
+                                    search.with(|s| s.selected_queries.securities.clone())
+                                }
+                            };
                             let sort_order = store.sort_order.get();
                             view! {
                                 <ReceiptTable

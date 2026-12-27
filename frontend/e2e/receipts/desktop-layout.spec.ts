@@ -78,6 +78,23 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page);
 });
 
+test('国内株式の検索結果が同じなら表とカードの行を保ち、変われば更新する', async ({ page }) => {
+  await page.goto('/receipts?tab=stock');
+  const input = page.getByRole('searchbox');
+  const cards = page.getByTestId('receipt-card');
+  await expect(cards).toHaveCount(DOMESTIC_STOCKS.length);
+  await input.fill('991');
+  await expect(cards).toHaveCount(1);
+  const row = await page.getByRole('row').filter({ hasText: '9915' }).elementHandle();
+  const card = await cards.elementHandle();
+  await input.fill('9915');
+  expect(await row.evaluate(el => el.isConnected)).toBe(true);
+  expect(await card.evaluate(el => el.isConnected)).toBe(true);
+  await input.fill('9907');
+  await expect(page.getByRole('table')).toContainText('9907');
+  await expect(cards).toContainText('9907');
+});
+
 test('件数を読み込んでも各タブの位置と大きさが変わらない', async ({ page }) => {
   const counts = Promise.withResolvers<void>();
   await page.route(

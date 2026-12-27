@@ -98,7 +98,7 @@ fn full_width_names_match_half_width_query() {
 }
 
 #[test]
-fn fund_options_merge_names_differing_only_by_width() {
+fn fund_filter_and_groups_merge_names_differing_only_by_width() {
     let mut rows = receipts::funds();
     let mut twin = match &rows[0] {
         ReceiptItem::MutualFund(row) => row.clone(),
@@ -107,15 +107,6 @@ fn fund_options_merge_names_differing_only_by_width() {
     twin.id = "fund2".to_string().into();
     twin.fund_name = "Ａｌｐｈａ Ｆｕｎｄ Ａ".into();
     rows.push(ReceiptItem::MutualFund(twin));
-    let categories = search_categories(ReceiptsTab::MutualFund, &rows);
-    assert_eq!(
-        categories
-            .securities
-            .iter()
-            .map(|option| (option.value.as_str(), option.label.as_str()))
-            .collect::<Vec<_>>(),
-        [("Alpha Fund A", "Alpha Fund A")]
-    );
     let query = "\"Alpha Fund A\"";
     assert_eq!(
         filter_receipts(ReceiptsTab::MutualFund, &rows, query).len(),
@@ -135,17 +126,6 @@ fn fund_options_merge_names_differing_only_by_width() {
 }
 
 #[test]
-fn promoted_column_matches_full_width_query() {
-    let rows = receipts::dividends();
-    assert_eq!(
-        promoted_column(ReceiptsTab::Dividend, &rows, "ｎｉｓａ"),
-        Some(3)
-    );
-    let order = column_order(ReceiptsTab::Dividend, &rows, "ｎｉｓａ");
-    assert_eq!(&order[..2], &[0, 3]);
-}
-
-#[test]
 fn whitespace_returns_all_three_tabs() {
     for (tab, rows) in [
         (ReceiptsTab::Dividend, receipts::dividends()),
@@ -156,17 +136,9 @@ fn whitespace_returns_all_three_tabs() {
     }
 }
 #[test]
-fn categories_use_latest_name_sorted_dates_and_tab_fields() {
+fn categories_use_sorted_dates_and_tab_fields() {
     let result = search_categories(ReceiptsTab::Dividend, &receipts::dividends());
     assert!(result.dates);
-    assert_eq!(
-        result
-            .securities
-            .iter()
-            .map(|o| o.label.as_str())
-            .collect::<Vec<_>>(),
-        ["9904: 架空自動車", "9910: TELE"]
-    );
     assert_eq!(result.products[0].value, "国内株式");
     assert_eq!(
         result
@@ -188,7 +160,6 @@ fn categories_use_latest_name_sorted_dates_and_tab_fields() {
     assert_eq!(stock.products, [] as [SearchOption; 0]);
     assert_eq!(stock.accounts[0].value, "特定");
     let fund = search_categories(ReceiptsTab::MutualFund, &receipts::funds());
-    assert_eq!(fund.securities[0].value, "Alpha Fund A");
     assert_eq!(fund.products, [] as [SearchOption; 0]);
     assert_eq!(fund.accounts[0].value, "NISA");
 }
@@ -442,30 +413,6 @@ fn year_chip_selection_replaces_previous_year() {
 }
 
 #[test]
-fn tab_column_rules_use_whole_query_not_tokens() {
-    assert_eq!(
-        column_order(ReceiptsTab::Dividend, &receipts::dividends(), "特定"),
-        [0, 3, 1, 2, 4, 5, 6, 7, 8, 9]
-    );
-    assert_eq!(
-        column_order(
-            ReceiptsTab::Dividend,
-            &receipts::dividends(),
-            "国内株式 特定"
-        ),
-        (0..10).collect::<Vec<_>>()
-    );
-    assert_eq!(
-        column_order(ReceiptsTab::DomesticStock, &receipts::domestic(), "特定"),
-        [0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 10]
-    );
-    assert_eq!(
-        column_order(ReceiptsTab::MutualFund, &receipts::funds(), "NISA"),
-        [0, 2, 1, 3, 4, 5, 6, 7, 8, 9]
-    );
-}
-
-#[test]
 fn dividend_product_selection_excludes_name_matches_until_cleared() {
     let mut rows = receipts::dividends();
     let ReceiptItem::Dividend(fund) = &mut rows[2] else {
@@ -522,7 +469,7 @@ fn fund_account_selection_excludes_name_matches_in_other_accounts() {
 }
 
 #[test]
-fn fund_account_filter_matches_and_promotes_account_column() {
+fn fund_account_filter_matches_account() {
     let rows = receipts::funds();
     assert!(ReceiptsTab::MutualFund.account_category());
     assert_eq!(
@@ -532,10 +479,6 @@ fn fund_account_filter_matches_and_promotes_account_column() {
     assert_eq!(
         filter_receipts(ReceiptsTab::MutualFund, &rows, "特定"),
         Vec::<ReceiptRow>::new()
-    );
-    assert_eq!(
-        promoted_column(ReceiptsTab::MutualFund, &rows, "nisa"),
-        Some(2)
     );
     let categories = search_categories(ReceiptsTab::MutualFund, &rows);
     assert_eq!(categories.accounts[0].value, "NISA");

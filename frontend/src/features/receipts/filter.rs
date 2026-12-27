@@ -1,11 +1,9 @@
 use crate::features::receipts::{ReceiptRow, ReceiptsTab};
 use crate::support::list_search;
-use crate::support::list_search::support;
 use crate::support::list_search::{DateMatch, SearchOption};
 use crate::ui::badge;
 use crate::ui::labels;
 use shared::normalize;
-use std::collections::HashSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchKey {
@@ -297,7 +295,6 @@ impl ReceiptSortOrder {
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SearchCategories {
-    pub securities: Vec<SearchOption>,
     pub products: Vec<SearchOption>,
     pub accounts: Vec<SearchOption>,
     pub years: Vec<SearchOption>,
@@ -324,25 +321,6 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
             .collect()
     };
     SearchCategories {
-        securities: {
-            let mut seen = HashSet::new();
-            support::create_search_options(
-                &sorted,
-                ReceiptRow::code,
-                ReceiptRow::name,
-                true,
-                Some(ReceiptRow::date),
-            )
-            .into_iter()
-            .map(|mut option| {
-                option.label = normalize::normalize_display_name(&option.label);
-                option.value = normalize::normalize_display_name(&option.value);
-                option
-            })
-            // 全角・半角だけ違う名前は同じ選択肢にまとめる(絞り込み・グループ化も正規化後の値で一致する)
-            .filter(|option| seen.insert(option.value.clone()))
-            .collect()
-        },
         products: if tab.product_category() {
             to_options(list_search::get_unique_values(&sorted, ReceiptRow::product))
         } else {
@@ -362,24 +340,6 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
         years: list_search::create_year_options(&sorted, ReceiptRow::date),
         dates: true,
     }
-}
-
-pub fn column_order(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Vec<usize> {
-    let base: Vec<_> = (0..tab.columns().len()).collect();
-    support::reorder_columns_by_search(&base, rows, query, tab.reorder_rules(), tab.reorder_fixed())
-}
-
-/// 検索に一致して前に出す列。column_order と同じ規則で最初に一致したもの
-/// 検索で前に出した列は狭い画面でも隠さないため Core 扱いにする
-pub fn promoted_column(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Option<usize> {
-    if query.is_empty() {
-        return None;
-    }
-    let query = normalize::normalize_display_name(query).to_lowercase();
-    tab.reorder_rules()
-        .iter()
-        .find(|rule| rows.iter().any(|row| (rule.matches)(row, &query)))
-        .map(|rule| rule.column_key)
 }
 
 #[cfg(test)]
