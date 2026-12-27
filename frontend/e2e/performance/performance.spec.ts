@@ -158,6 +158,26 @@ test('評価損の一括選択は特定口座だけを足し引きし、手で�
   await expect(checkbox(page, /NISA/)).not.toBeChecked();
 });
 
+test('検索を繰り返した後も、表示中の評価損だけを一括解除できる', async ({ page }) => {
+  const other = { ...specific, security_name: '架空銀行', security_code: '9903' };
+  await openReport(page, [specific, other]);
+  const search = page.getByRole('searchbox');
+  await lossesButton(page).click();
+  for (let i = 0; i < 3; i++) {
+    await search.fill('9902');
+    await expect(tableRows(page)).toHaveCount(1);
+    await search.clear();
+    await expect(checkbox(page, /架空銀行/)).toBeChecked();
+  }
+  await search.fill('9902');
+  await expect(tableRows(page)).toHaveCount(1);
+  await lossesButton(page).click();
+  await search.clear();
+  await expect(checkbox(page, /架空銀行/)).toBeChecked();
+  await expect(checkbox(page, /架空商事/)).not.toBeChecked();
+  await expect(saleBar(page)).toContainText('20,203');
+});
+
 test('検索やタブで隠れた選択も試算に含める', async ({ page }) => {
   await openReport(page);
   await checkbox(page, /NISA/).check();
