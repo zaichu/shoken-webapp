@@ -180,8 +180,20 @@
     }
   }
 
-  /* 一覧の行と同じ4列。両端は端に、間の2つは中央にそろえる */
+  /* 一覧の行と同じ4列。両端は端に、間の2つは中央にそろえる。
+     桁が増えても帯の高さが動かないよう、折り返さずに文字を縮める */
   @media (20rem <= width < 64rem) {
+    .sale-bar-items {
+      @apply flex-nowrap;
+      container-type: inline-size;
+    }
+
+    .sale-bar-items dd {
+      --fitted-sale: min(0.875rem, calc((100cqi - 1.5rem) / (var(--chars) * 0.6)));
+      font-size: var(--fitted-sale);
+      line-height: 1.25rem;
+    }
+
     .sale-bar-items > div {
       @apply flex flex-col items-center;
       flex: 1 0 20%;

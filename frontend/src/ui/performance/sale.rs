@@ -11,21 +11,20 @@ use send_wrapper::SendWrapper;
 use std::collections::HashSet;
 use wasm_bindgen::{JsCast, closure::Closure};
 
-fn item(label: String, value: Option<Decimal>, change: bool) -> impl IntoView {
-    let (text, tone) = if change {
-        (super::signed(value), asset_balance::valuation_tone(value))
-    } else {
-        (
-            asset_balance::format_row_valuation_amount(value),
-            SummaryTone::Neutral,
-        )
-    };
-    view! {
-        <div>
-            <dt>{label}</dt>
-            <dd><Amount text=text tone=tone /></dd>
-        </div>
-    }
+fn plain(label: &'static str, value: Option<Decimal>) -> (String, String, SummaryTone) {
+    (
+        label.to_owned(),
+        asset_balance::format_row_valuation_amount(value),
+        SummaryTone::Neutral,
+    )
+}
+
+fn change(label: String, value: Option<Decimal>) -> (String, String, SummaryTone) {
+    (
+        label,
+        super::signed(value),
+        asset_balance::valuation_tone(value),
+    )
 }
 
 fn result(sale: &Sale, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView + use<> {
@@ -34,13 +33,25 @@ fn result(sale: &Sale, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView + u
         Some(tax) if tax < Decimal::ZERO => labels::TAX_DECREASE,
         _ => labels::TAX,
     };
+    let items = [
+        self::plain(labels::SALE_VALUE, Some(sale.value)),
+        self::change(
+            labels::tax_in_year(tax_label, sale.next_tax_year),
+            sale.tax.map(|tax| -tax),
+        ),
+        self::plain(labels::NET_PROCEEDS, sale.proceeds),
+        self::change(labels::TOTAL_WITH_TAX.to_owned(), sale.total),
+    ];
+    let chars: usize = items.iter().map(|(_, text, _)| text.chars().count()).sum();
     view! {
         <h2 class="sale-bar-title">{labels::sale_title(sale.count)}</h2>
-        <dl class="sale-bar-items">
-            {self::item(labels::SALE_VALUE.to_owned(), Some(sale.value), false)}
-            {self::item(labels::tax_in_year(tax_label, sale.next_tax_year), sale.tax.map(|tax| -tax), true)}
-            {self::item(labels::NET_PROCEEDS.to_owned(), sale.proceeds, false)}
-            {self::item(labels::TOTAL_WITH_TAX.to_owned(), sale.total, true)}
+        <dl class="sale-bar-items" style:--chars=chars.to_string()>
+            {items.map(|(label, text, tone)| view! {
+                <div>
+                    <dt>{label}</dt>
+                    <dd><Amount text=text tone=tone /></dd>
+                </div>
+            })}
         </dl>
         <Button
             variant=ButtonVariant::Ghost
