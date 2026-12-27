@@ -99,8 +99,44 @@
       --fitted-total: min(0.875rem, calc((100cqi - 2.25rem) / (var(--chars) * 0.63)));
     }
 
+    /* 1つでも入りきらなければ全部の列が縮み、率は金額の下へそろって折り返す */
+    .list-total-row:has(.metric-note) > .list-total-main,
+    .list-total-row:has(.metric-note) .list-total-items > div {
+      flex: 1 1 auto;
+    }
+
+    .list-total-items dd:has(.metric-note) {
+      @apply whitespace-normal;
+    }
+
+    .list-total-items dd > * {
+      @apply whitespace-nowrap;
+    }
+
     .list-total-items .metric-note {
-      @apply block leading-tight;
+      @apply inline-block leading-tight;
+    }
+
+    /* 狭い画面では、桁の少ない列だけ率が横に残らないよう、すべて下に置く */
+    @container (width < 21rem) {
+      .list-total-items .metric-note {
+        @apply block;
+      }
+    }
+
+    @container (width < 20rem) {
+      .list-total-row:has(.metric-note) {
+        @apply gap-2;
+      }
+
+      .list-total-row:has(.metric-note) dt {
+        @apply tracking-tighter;
+      }
+
+      .list-total-row:has(.metric-note) > .list-total-main::before,
+      .list-total-row:has(.metric-note) .list-total-items > div + div::before {
+        @apply -left-1;
+      }
     }
   }
 
