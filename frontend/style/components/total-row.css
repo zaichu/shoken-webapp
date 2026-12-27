@@ -20,7 +20,7 @@
   }
 
   .list-total {
-    @apply border-b border-border-strong bg-surface px-4 pt-2.5 pb-2 text-text-deep lg:flex lg:items-end;
+    @apply border-b border-border-strong bg-surface px-4 pt-3.5 pb-3 text-text-deep;
   }
 
   .list-total-main,
@@ -41,12 +41,11 @@
   }
 
   .list-total-items {
-    @apply mt-1 flex flex-wrap gap-y-1 overflow-x-clip;
+    @apply mt-2.5 flex flex-wrap gap-x-4 gap-y-2;
   }
 
-  /* 行の先頭の縦線は枠の外へ出して隠す。折り返しても左端がそろう */
   .list-total-items > div {
-    @apply -ml-2.25 flex-1 border-l border-border pr-2.5 pl-2 whitespace-nowrap;
+    @apply flex-1 whitespace-nowrap;
   }
 
   .list-total-items dt {
@@ -54,7 +53,7 @@
   }
 
   .list-total-items dd {
-    @apply leading-snug font-bold;
+    @apply mt-0.5 leading-snug font-bold;
     --fitted-item: min(var(--text-body), 11cqi);
 
     font-size: var(--fitted-item);
@@ -64,26 +63,44 @@
     @apply hidden;
   }
 
-  /* 絞り込みで桁が変わっても項目の位置が動かないよう、幅を決めておく */
+  /* どの項目も同じ幅・同じ大きさ。桁が変わっても位置が動かない */
   @media (width >= 64rem) {
-    .list-total-main {
-      @apply w-72 flex-none;
+    .list-total {
+      @apply grid auto-cols-fr grid-flow-col px-0 py-3;
     }
 
     .list-total-items {
-      @apply mt-0 flex-1;
+      @apply contents;
+    }
+
+    .list-total-main,
+    .list-total-items > div {
+      @apply px-5;
+      container-type: inline-size;
     }
 
     .list-total-items > div {
-      @apply ml-0 min-w-48 flex-none pl-5;
+      @apply border-l border-border;
     }
 
+    .list-total-main {
+      @apply pl-4;
+    }
+
+    .list-total-items dt {
+      @apply text-label font-medium;
+    }
+
+    .list-total-value,
     .list-total-items dd {
-      --fitted-item: var(--text-lg);
+      @apply mt-0.5 leading-tight tracking-normal;
+      --fitted-even: min(1.375rem, 9cqi);
+
+      font-size: var(--fitted-even);
     }
 
     .list-total-items .metric-note {
-      @apply ml-1.5 inline text-sm font-normal;
+      @apply ml-1 inline text-sm font-normal;
     }
   }
 }

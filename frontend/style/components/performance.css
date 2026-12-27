@@ -59,7 +59,7 @@
   }
 
   .list-row-items {
-    @apply mt-1 flex flex-wrap justify-between gap-x-3 gap-y-1;
+    @apply mt-2.5 flex flex-wrap justify-between gap-x-3 gap-y-1;
   }
 
   .list-row-items > div {
@@ -75,11 +75,11 @@
   }
 
   .list-row-items dt {
-    @apply text-xs text-text-soft;
+    @apply text-xs leading-tight text-text-soft;
   }
 
   .list-row-items dd {
-    @apply whitespace-nowrap text-base;
+    @apply mt-0.5 whitespace-nowrap text-base;
   }
 
   .performance-reason {
