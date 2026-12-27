@@ -42,7 +42,17 @@ struct ChartMonth {
     previous_cumulative: Option<Yen>,
 }
 
+/// 狭い画面の吹き出しで、項目名の右に並べて収まる金額の文字数
+const TIP_AMOUNT_CHARS: usize = 8;
+
 impl ChartMonth {
+    fn has_long_amount(&self) -> bool {
+        [&self.cumulative, &self.previous_cumulative]
+            .into_iter()
+            .flatten()
+            .any(|yen| yen.text.chars().count() > TIP_AMOUNT_CHARS)
+    }
+
     fn slider_text(&self) -> Option<String> {
         Some(labels::cumulative_slider_valuetext(
             self.month,
@@ -537,6 +547,7 @@ fn ChartTip(
             moving: last.is_some_and(|tip| tip.visible),
         }
     });
+    let long = months.iter().any(ChartMonth::has_long_amount);
     let month = Memo::new(move |_| months[state.get().month as usize - 1].clone());
     let amount = move |pick: fn(&ChartMonth) -> Option<&Yen>| {
         Signal::derive(move || {
@@ -566,6 +577,7 @@ fn ChartTip(
             <div class="home-cum-tip" style:transform=position
                 data-left=move || (state.get().month > 6).to_string()
                 data-paired=has_previous.to_string()
+                data-long=long.to_string()
             >
                 <strong>{move || labels::receipt_month_label(state.get().month)}</strong>
                 <span class="home-cum-tip-year">{labels::CUMULATIVE_THIS_YEAR}</span>

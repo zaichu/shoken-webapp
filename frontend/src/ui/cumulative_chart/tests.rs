@@ -176,3 +176,19 @@ fn key_action_opens_moves_and_closes() {
     assert_eq!(key_action("Tab", Some(3), 6), None);
     assert_eq!(key_action("a", None, 6), None);
 }
+
+#[test]
+fn only_million_yen_amounts_count_as_long_for_the_narrow_tip() {
+    let mut current = [0.0; 12];
+    current[0] = 999_999.0;
+    let has_long = |current: &[f64; 12], previous: Option<&[f64; 12]>| {
+        chart_months(current, previous, 1)
+            .iter()
+            .any(ChartMonth::has_long_amount)
+    };
+    assert!(!has_long(&current, None));
+    let previous = [100_000.0; 12];
+    assert!(has_long(&current, Some(&previous)));
+    current[0] = 1_000_000.0;
+    assert!(has_long(&current, None));
+}
