@@ -11,7 +11,6 @@ use leptos::prelude::*;
 /// 一覧の先頭の行に出す合計。絞り込んだ行だけを足した値
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct AssetTotal {
-    pub count: usize,
     pub valuation: ValuationTotals,
     pub forecast: DividendForecast,
     /// 株価・基準価額が更新待ちの行が混ざっている
@@ -28,7 +27,6 @@ pub(super) fn filtered_total(
     Memo::new(move |_| {
         let count = count();
         (count > 0).then(|| AssetTotal {
-            count,
             valuation: valuation.get(),
             forecast: forecast.get(),
             has_pending: has_pending.get(),
@@ -80,7 +78,7 @@ impl AssetTotal {
 
     fn row(&self, label_span: usize, cells: AnyView) -> impl IntoView + use<> {
         view! {
-            <TableTotalRow count=self.count spans=vec![("", label_span)] note=self.note()>
+            <TableTotalRow spans=vec![("", label_span)] note=self.note()>
                 {cells}
             </TableTotalRow>
         }
@@ -150,7 +148,7 @@ impl AssetTotal {
             MetricRow::new(labels::ACQUISITION_YIELD, self.forecast.yield_text.clone()),
         ];
         view! {
-            <ListTotal count=self.count name=labels::MARKET_VALUE value=self.market_text() note=self.note() items=items />
+            <ListTotal name=labels::MARKET_VALUE value=self.market_text() note=self.note() items=items />
         }
     }
 }

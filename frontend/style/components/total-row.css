@@ -4,14 +4,11 @@
   .list-total {
     --color-positive: var(--color-total-positive);
     --color-negative: var(--color-total-negative);
+    --color-text-soft: var(--color-total-soft);
   }
 
   .table-total-row > td {
-    @apply bg-total-row py-4 align-middle text-base font-bold text-text-deep;
-  }
-
-  .table-total-row > .table-total-label {
-    border-left: 3px solid var(--color-accent);
+    @apply bg-total-row py-3 align-middle text-base font-bold text-total-text;
   }
 
   @media (width >= 80rem) {
@@ -51,8 +48,7 @@
   }
 
   .list-total {
-    @apply bg-total-row border-b border-border-strong py-3 pr-7 pl-4 text-text-deep;
-    border-left: 3px solid var(--color-accent);
+    @apply bg-total-row py-2.5 pr-7 pl-4 text-total-text;
   }
 
   .list-total-main,
@@ -61,17 +57,17 @@
   }
 
   .list-total-main {
-    @apply flex flex-wrap items-baseline justify-between gap-x-3;
+    @apply flex flex-wrap items-center justify-between gap-x-3;
   }
 
   .list-total-label {
-    @apply text-base font-bold;
+    @apply text-base leading-tight font-bold;
   }
 
   .list-total-value {
-    @apply ml-auto font-bold;
+    @apply ml-auto leading-tight font-bold;
     /* 文字を拡大した狭い画面でも、10桁の金額が1行に収まる大きさまでにする */
-    --fitted-total: min(var(--text-2xl), 11cqi);
+    --fitted-total: min(1.75rem, 11cqi);
 
     font-size: var(--fitted-total);
   }
@@ -86,7 +82,7 @@
 
   .list-total-items dd {
     @apply font-bold;
-    --fitted-item: min(var(--text-lg), 11cqi);
+    --fitted-item: min(var(--text-base), 11cqi);
 
     font-size: var(--fitted-item);
   }

@@ -581,7 +581,7 @@ for (const width of [1280, 390]) {
 async function expectTotalFits(page: Page) {
   const total = listTotal(page);
   await expect(total).toHaveCount(1);
-  await expect(total).toContainText(/30件の(合計|評価額|税引後合計)/);
+  await expect(total).toContainText(/合計|評価額/);
   const outside = await total.evaluate((element) => {
     const cells = [...element.querySelectorAll('td, dd, .list-total-value')].filter(
       (cell) => cell.getBoundingClientRect().width > 0,

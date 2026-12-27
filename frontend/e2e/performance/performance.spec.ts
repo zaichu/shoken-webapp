@@ -86,7 +86,7 @@ test('はじめは保有中を通算の低い順に出し、合計は絞り込�
   await openReport(page);
   const rows = tableRows(page);
   await expect(rows).toHaveCount(4);
-  await expect(rows.nth(0)).toContainText('3件の合計');
+  await expect(rows.nth(0)).toContainText('合計');
   await expect(rows.nth(0)).toContainText('−¥2,500');
   await expect(rows.nth(0)).toContainText('1件を除く');
   await expect(rows.nth(1)).toContainText('NISA成長');

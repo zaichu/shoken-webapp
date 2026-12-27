@@ -73,7 +73,6 @@ fn row_adds_up_from_left_to_right_and_missing_price_has_no_total() {
 fn totals_match_the_sum_of_the_rows_and_leave_out_unknown_ones() {
     let rows = account_rows(&report());
     let all = totals(&rows);
-    assert_eq!(all.count, 6);
     assert_eq!(all.unrealized, Some((-3000).into()));
     assert_eq!(all.realized, Some(500.into()));
     assert_eq!(all.dividends, 700.into());

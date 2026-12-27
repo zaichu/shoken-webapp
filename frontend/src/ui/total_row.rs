@@ -8,14 +8,13 @@ use leptos::prelude::*;
 /// 見出しのセルがまたぐ列の数。隠れる列が幅で変わる表では、幅ごとのクラスと組にして並べる
 pub type LabelSpans = Vec<(&'static str, usize)>;
 
-/// 表の1行目。左端のセルに「8件の合計」を出し、続くセルは列に合わせて渡す
+/// 表の1行目。左端のセルに「合計」を出し、続くセルは列に合わせて渡す
 #[component]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"
 )]
 pub fn TableTotalRow(
-    count: usize,
     spans: LabelSpans,
     #[prop(optional, into)] note: String,
     /// 桁が多いとき、狭い画面では行と同じ大きさの字にして表を枠に収める
@@ -33,7 +32,7 @@ pub fn TableTotalRow(
                 .into_iter()
                 .map(|(class, span)| view! {
                     <td colspan=span class=format!("col-text table-total-label{class}")>
-                        {labels::total_of(count)}
+                        {labels::TOTAL}
                         {(!note.is_empty())
                             .then(|| view! { <span class="total-note">{note.clone()}</span> })}
                     </td>
@@ -47,20 +46,17 @@ pub fn TableTotalRow(
 /// スマホの一覧の先頭に置く合計
 #[component]
 pub fn ListTotal(
-    count: usize,
     name: &'static str,
     #[prop(into)] value: String,
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional, into)] note: String,
     items: Vec<MetricRow>,
 ) -> impl IntoView {
-    let title = labels::named_total_of(count, name);
-    let label = title.clone();
     view! {
-        <section class="list-total" data-testid="list-total" aria-label=label>
+        <section class="list-total" data-testid="list-total" aria-label=name>
             <div class="list-total-main">
                 <span class="list-total-label">
-                    {title}
+                    {name}
                     {(!note.is_empty()).then(|| view! { <span class="total-note">{note}</span> })}
                 </span>
                 <span class="list-total-value">

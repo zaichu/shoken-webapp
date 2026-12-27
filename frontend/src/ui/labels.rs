@@ -341,14 +341,7 @@ pub fn count(count: usize) -> String {
 }
 
 /// 一覧の先頭の合計の行の見出し
-pub fn total_of(count: usize) -> String {
-    format!("{count}件の合計")
-}
-
-/// スマホの合計。大きく出す金額の名前を添える
-pub fn named_total_of(count: usize, name: &str) -> String {
-    format!("{count}件の{name}")
-}
+pub const TOTAL: &str = "合計";
 
 /// 検索欄の入力欄に出す文言。対象名だけを引数にして画面ごとに使い回す
 pub fn search_placeholder(target: &str) -> String {

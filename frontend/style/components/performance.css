@@ -52,7 +52,7 @@
   }
 
   .performance-total-note {
-    @apply absolute right-0 bottom-0.5 pr-7 text-xs leading-tight font-normal whitespace-nowrap text-text-soft;
+    @apply absolute right-0 bottom-0.5 pr-7 text-xs leading-none font-normal whitespace-nowrap text-text-soft;
   }
 
   .performance-table tfoot tr {
@@ -60,18 +60,11 @@
   }
 
   .performance-cards .list-total {
-    /* 左の線の太さを引き、下の行の銘柄名とそろえる */
-    --name-start: calc(var(--spacing) * 13 - 3px);
-
-    padding-left: var(--name-start);
+    @apply pl-13;
   }
 
   .performance-cards .total-note {
-    @apply ml-0 block;
-  }
-
-  .performance-cards .list-total-items dd {
-    --fitted-item: min(var(--text-base), 11cqi);
+    @apply ml-0 block leading-tight;
   }
 
   .performance-card {

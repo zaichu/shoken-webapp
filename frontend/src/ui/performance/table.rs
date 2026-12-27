@@ -46,7 +46,7 @@ fn total_row(kind: AssetKind, totals: &Totals, sizing: bool) -> impl IntoView + 
         .take_while(|column| *column != Column::Unrealized)
         .count();
     view! {
-        <TableTotalRow count=totals.count spans=vec![("", span)] long_amounts=long>
+        <TableTotalRow spans=vec![("", span)] long_amounts=long>
             <td class="col-num">{super::delta(unrealized)}</td>
             <td class="col-num">{super::delta(realized)}</td>
             <td class="col-num">{super::delta(dividends)}</td>
@@ -97,7 +97,6 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
     let name_at = usize::from(kind != AssetKind::Fund);
     cells.insert(name_at, view! { <td></td> }.into_any());
     let widest = Totals {
-        count: rows.len(),
         unrealized: self::widest_sum(rows, |row| row.unrealized),
         realized: self::widest_sum(rows, |row| row.realized),
         dividends: self::widest_sum(rows, |row| Some(row.dividends)).unwrap_or_default(),

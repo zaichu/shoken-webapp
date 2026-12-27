@@ -53,7 +53,6 @@ fn compact_tiers(
 /// 一覧の先頭に出す合計。税引前・税額・税引後の順
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReceiptTotal {
-    pub count: usize,
     pub amounts: [Decimal; 3],
 }
 
@@ -80,7 +79,7 @@ fn table_total(tab: ReceiptsTab, total: ReceiptTotal, spans: LabelSpans) -> impl
         .map(|amount| self::amount_cell(amount, ""))
         .collect_view();
     view! {
-        <TableTotalRow count=total.count spans=spans long_amounts=long_amounts>{cells}</TableTotalRow>
+        <TableTotalRow spans=spans long_amounts=long_amounts>{cells}</TableTotalRow>
     }
 }
 
@@ -93,7 +92,7 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
             ..MetricRow::new(label, text)
         })
         .collect();
-    view! { <ListTotal count=total.count name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
+    view! { <ListTotal name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
 }
 
 #[component]
