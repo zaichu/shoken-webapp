@@ -68,7 +68,7 @@ pub(crate) fn stock_table_head(
     view! {
         <tr>
             <th scope="col" class="col-text">{labels::CODE_COLUMN}</th>
-            <th scope="col" class="col-text">{labels::NAME_COLUMN}</th>
+            <th scope="col" class="col-text">{labels::SECURITY_NAME}</th>
             <th scope="col" class="col-text">{labels::ACCOUNT}</th>
             <th scope="col" class="col-num">{labels::QUANTITY}</th>
             <th scope="col" class="col-num asset-tier-wider">{labels::AVERAGE_PRICE}</th>
@@ -112,7 +112,7 @@ pub(crate) fn fund_table_head(
 ) -> impl IntoView {
     view! {
         <tr>
-            <th scope="col" class="col-text">{labels::FUND}</th>
+            <th scope="col" class="col-text">{labels::FUND_NAME}</th>
             <th scope="col" class="col-text">{labels::ACCOUNT}</th>
             <th scope="col" class="col-text">{labels::DISTRIBUTION_COURSE}</th>
             {sort_header(labels::FUND_SHARES, FundSortKey::Shares, sort_key, sort_order)}

@@ -70,8 +70,6 @@ pub const SECURITY_NAME: &str = "銘柄名";
 pub const SECURITY_CODE: &str = "銘柄コード";
 /// 銘柄コードの列見出し(列の幅が狭い表で短くする)
 pub const CODE_COLUMN: &str = "コード";
-/// 銘柄名の列見出し(列の幅が狭い表で短くする)
-pub const NAME_COLUMN: &str = "銘柄";
 /// 銘柄とファンドを併せる列見出し
 pub const SECURITY_AND_FUND: &str = "銘柄・ファンド";
 /// 国内株式
@@ -126,8 +124,6 @@ pub const PERIOD: &str = "期間";
 /// 分配金コース(投資信託の分配金の受取方法。金額の分配金と紛らわしいため
 /// 列見出し・絞り込み条件ともこの語に統一する)
 pub const DISTRIBUTION_COURSE: &str = "分配金コース";
-/// ファンド名の列見出し
-pub const FUND: &str = "ファンド";
 /// 保有口数(投資信託の口数の列見出し)
 pub const FUND_SHARES: &str = "保有口数";
 /// 現在値
@@ -349,6 +345,11 @@ pub fn total_of(count: usize) -> String {
     format!("{count}件の合計")
 }
 
+/// スマホの合計。大きく出す金額の名前を添える
+pub fn named_total_of(count: usize, name: &str) -> String {
+    format!("{count}件の{name}")
+}
+
 /// 検索欄の入力欄に出す文言。対象名だけを引数にして画面ごとに使い回す
 pub fn search_placeholder(target: &str) -> String {
     format!("{target}で検索")
@@ -559,6 +560,7 @@ pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const PERFORMANCE_TITLE: &str = "損益";
 pub const PERFORMANCE_TOTAL: &str = "通算損益";
+pub const AFTER_TAX_TOTAL: &str = "税引後合計";
 pub const DIVIDEND_TOTAL: &str = "配当金合計";
 pub const DISTRIBUTION_TOTAL: &str = "分配金合計";
 pub const PAYOUT_TOTAL: &str = "配当・分配金合計";
@@ -580,7 +582,7 @@ pub const NO_PRICE: &str = "価格なし";
 pub const HOLDING_OUTDATED: &str = "保有CSVが古い";
 pub const RETURN_UNKNOWN: &str = "分配金の内訳が不明";
 pub const SELECT_SPECIFIC_LOSSES: &str = "特定口座の評価損を選択";
-pub const UNSELECT_SPECIFIC_LOSSES: &str = "特定の評価損だけ外す";
+pub const UNSELECT_SPECIFIC_LOSSES: &str = "特定口座の評価損を外す";
 pub const SELECT_HOLDING: &str = "選択";
 pub const RESET_SALE: &str = "試算をリセット";
 pub const SALE_VALUE: &str = "売却見込額";
@@ -601,7 +603,7 @@ pub fn tax_in_year(label: &str, year: Option<i32>) -> String {
 }
 
 pub fn total_excluding(count: usize) -> String {
-    format!("通算は{count}件を除く")
+    format!("{count}件を除く")
 }
 
 pub fn settlement_tax_title(year: i32) -> String {

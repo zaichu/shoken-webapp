@@ -46,6 +46,15 @@
     }
   }
 
+  /* 除いた件数の有無で行の高さが変わらないよう、金額の下の余白に置く */
+  .performance-table .table-total-row > td:last-child {
+    @apply relative;
+  }
+
+  .performance-total-note {
+    @apply absolute right-0 bottom-0.5 pr-7 text-xs leading-tight font-normal whitespace-nowrap text-text-soft;
+  }
+
   .performance-table tfoot tr {
     visibility: collapse;
   }

@@ -48,16 +48,19 @@ pub fn TableTotalRow(
 #[component]
 pub fn ListTotal(
     count: usize,
+    name: &'static str,
     #[prop(into)] value: String,
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional, into)] note: String,
     items: Vec<MetricRow>,
 ) -> impl IntoView {
+    let title = labels::named_total_of(count, name);
+    let label = title.clone();
     view! {
-        <section class="list-total" data-testid="list-total" aria-label=labels::total_of(count)>
+        <section class="list-total" data-testid="list-total" aria-label=label>
             <div class="list-total-main">
                 <span class="list-total-label">
-                    {labels::total_of(count)}
+                    {title}
                     {(!note.is_empty()).then(|| view! { <span class="total-note">{note}</span> })}
                 </span>
                 <span class="list-total-value">

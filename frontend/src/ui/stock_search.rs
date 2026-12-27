@@ -546,7 +546,7 @@ pub fn CandidatesTable(
                 <thead>
                     <tr>
                         <th scope="col" class="col-text">{labels::CODE_COLUMN}</th>
-                        <th scope="col" class="col-text">{labels::NAME_COLUMN}</th>
+                        <th scope="col" class="col-text">{labels::SECURITY_NAME}</th>
                         <th scope="col" class="col-text">{labels::STOCK_SEARCH_META_MARKET}</th>
                         <th scope="col" class="col-num">{labels::CURRENT_PRICE}</th>
                         <th scope="col" class="col-num">{labels::DAY_CHANGE}</th>

@@ -594,6 +594,7 @@ impl ReceiptsTab {
         match header {
             labels::DIVIDEND_AMOUNT | labels::REALIZED_PROFIT_LOSS => (gross, labels::TAX_SUB),
             labels::AFTER_TAX => (gross, labels::AFTER_TAX_SUB),
+            labels::SECURITY_CODE => (labels::CODE_COLUMN, ""),
             _ => (header, ""),
         }
     }

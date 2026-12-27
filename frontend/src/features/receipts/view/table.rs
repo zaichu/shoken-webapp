@@ -93,7 +93,7 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
             ..MetricRow::new(label, text)
         })
         .collect();
-    view! { <ListTotal count=total.count value=net.0 tone=net.1 items=items /> }
+    view! { <ListTotal count=total.count name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
 }
 
 #[component]
