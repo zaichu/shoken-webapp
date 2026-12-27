@@ -2,199 +2,191 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
+const holding = (account: string, shares: number, price: number | null, gain: number, priceAsOf = '2026-06-09') => ({
+  account,
+  shares,
+  unit_price: price,
+  market_value: price === null ? null : shares * price,
+  purchase_amount: (price === null ? 39500 : shares * price) - gain,
+  price_as_of: price === null ? null : priceAsOf,
+});
+const base = {
+  kind: 'domestic_stock', security_name: '架空商事', security_code: '9902' as string | null,
+  account: '特定' as string | null, net_dividends: 0, return_of_capital: 0,
+  gross_sales: null as number | null, realized_pnl: 0, sale_taxes: 0,
+  holdings: [] as ReturnType<typeof holding>[],
+};
+const sold = {
+  ...base, security_name: '架空工業', security_code: '9901',
+  net_dividends: 200, gross_sales: 21000, realized_pnl: 1200, sale_taxes: 200,
+};
+const specific = { ...base, net_dividends: 500, holdings: [holding('特定', 100, 200, -1000)] };
+const nisa = {
+  ...base, account: 'NISA成長投資枠',
+  holdings: [holding('NISA成長投資枠', 150, 200, -2000, '2026-06-08')],
+};
+const unpriced = {
+  ...base, kind: 'mutual_fund', security_name: '架空投信', security_code: null,
+  holdings: [holding('特定', 10000, null, 0)],
+};
 const report = {
   current_year_taxable_realized_pnl: 10000,
   current_year_taxable_dividends: 0,
   first_trade_date: '2020-12-01',
   first_dividend_date: null,
-  securities: [
-    {
-      kind: 'domestic_stock', security_name: '架空工業', security_code: '9901',
-      net_dividends: 200, gross_sales: 21000, realized_pnl: 1200, sale_taxes: 200, holdings: [],
-    },
-    {
-      kind: 'domestic_stock', security_name: '架空商事', security_code: '9902',
-      net_dividends: 500, gross_sales: null, realized_pnl: 0, sale_taxes: 0,
-      holdings: [
-        { account: '特定', shares: 100, market_value: 20000, purchase_amount: 21000, price_as_of: '2026-06-09' },
-        { account: 'NISA', shares: 100, market_value: 30000, purchase_amount: 32000, price_as_of: '2026-06-08' },
-      ],
-    },
-    {
-      kind: 'mutual_fund', security_name: '架空投信', security_code: null,
-      net_dividends: 0, gross_sales: null, realized_pnl: 0, sale_taxes: 0,
-      holdings: [{ account: '特定', shares: 10000, market_value: null, purchase_amount: 1_234_567_890, price_as_of: null }],
-    },
-  ],
+  securities: [],
+  account_rows: [sold, specific, nisa, unpriced],
 };
 
-async function openReport(page: Page, rows = report.securities) {
+const endpoint = '**/api/v1/security-performance';
+const navigate = (page: Page, path: string) => page.locator(`a[href="/${path}"]:visible`).first().click();
+const checkbox = (page: Page, name: RegExp) => page.getByRole('checkbox', { name });
+const saleBar = (page: Page) => page.getByTestId('sale-bar');
+const lossesButton = (page: Page) => page.getByTestId('select-losses').filter({ visible: true });
+const tableRows = (page: Page) => page.getByRole('table').locator('tbody tr');
+
+async function openReport(page: Page, rows = report.account_rows) {
   await page.clock.setFixedTime(new Date('2026-06-10T03:00:00Z'));
   await mockSession(page);
-  await page.route('**/api/v1/security-performance', (route) => route.fulfill(json({ ...report, securities: rows })));
+  await page.route(endpoint, (route) => route.fulfill(json({ ...report, account_rows: rows })));
   await page.goto('/performance');
-  await page.getByRole('tab', { name: /銘柄ごと/ }).waitFor();
+  await page.getByRole('tab', { name: /すべて/ }).waitFor();
   await page.evaluate(() => document.fonts.ready);
 }
 
-for (const width of [1024, 1280, 390]) {
-  test(`検索・並べ替え・売却の選択で集計項目や列が動かない（${width}px）`, async ({ page }) => {
+const boxes = (items: Locator) => items.evaluateAll((nodes) => nodes.map((node) => {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return { x, y, width, height };
+}));
+
+for (const width of [1024, 1280, 1920]) {
+  test(`検索・並べ替え・選択で列と行が動かず、枠に収まる（${width}px）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await openReport(page);
-    const query = page.getByRole('searchbox');
-    const geometry = async (id: string) => {
-      const band = page.getByTestId(id);
-      const items = band.locator('.summary-item');
-      await items.first().waitFor();
-      await expect(band.getByRole('term')).toHaveCount(await items.count());
-      return items.evaluateAll((nodes) => nodes.map((node) => {
-        const { x, y, width, height } = node.getBoundingClientRect();
-        const { fontSize } = getComputedStyle(node.querySelector('dd')!);
-        return { x, y, width, height, fontSize };
-      }));
-    };
-
-    await page.getByTestId('performance-rows').waitFor();
-    await page.evaluate(() => document.fonts.ready);
-    const headers = page.getByTestId('performance-rows').getByRole('columnheader');
-    const columns = () => headers.evaluateAll((nodes) => nodes.map((node) => {
-      const { x, width } = node.getBoundingClientRect();
-      return { x, width };
-    }));
-    const beforeSearch = await geometry('performance-summary');
-    const beforeColumns = await columns();
-    if (width >= 1024) {
-      await headers.getByRole('button', { name: '株価の日付' }).click();
-      expect(await columns()).toEqual(beforeColumns);
-      const [purchase, sales, dividends, market, total] = beforeSearch;
-      for (const amount of [purchase, sales, market, total]) {
-        expect(amount.width).toBeGreaterThan(dividends.width);
-      }
-    }
-    await query.fill('9901');
-    await expect(page.getByTestId('performance-summary')).toContainText('1,200');
-    expect(await geometry('performance-summary')).toEqual(beforeSearch);
-    expect(await columns()).toEqual(beforeColumns);
-    await query.clear();
-
-    await page.getByRole('tab', { name: /もし売ったら/ }).click();
-    const beforeSale = await geometry('sale-summary');
-    if (width >= 1024) {
-      const [sales, pnl, tax, proceeds] = beforeSale;
-      expect(sales.width).toBeGreaterThan(pnl.width);
-      expect(proceeds.width).toBeGreaterThan(tax.width);
-    }
-    await page.getByRole('checkbox', { name: /NISA/ }).check();
-    await expect(page.getByTestId('sale-summary')).toContainText('30,000');
-    expect(await geometry('sale-summary')).toEqual(beforeSale);
-    await page.getByRole('button', { name: /損の出ている/ }).click();
-    await expect(page.getByTestId('sale-summary')).toContainText('20,203');
-    expect(await geometry('sale-summary')).toEqual(beforeSale);
+    await openReport(page, securities);
+    const surface = page.getByTestId('performance-rows');
+    await surface.waitFor();
+    const headers = surface.getByRole('columnheader');
+    const columns = await boxes(headers);
+    expect(await surface.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await headers.getByRole('button', { name: '評価損益' }).click();
+    expect(await boxes(headers)).toEqual(columns);
+    const button = await boxes(lossesButton(page));
+    const rows = await boxes(tableRows(page));
+    await lossesButton(page).click();
+    await expect(saleBar(page)).toBeVisible();
+    expect(await boxes(tableRows(page))).toEqual(rows);
+    expect(await boxes(lossesButton(page))).toEqual(button);
+    await page.getByRole('searchbox').fill('9902');
+    await expect(tableRows(page)).toHaveCount(3);
+    expect(await boxes(headers)).toEqual(columns);
   });
 }
 
-test('銘柄別の並べ替えと絞り込み、保有株への移動', async ({ page }) => {
+test('はじめは保有中を通算の低い順に出し、合計は絞り込んだ行の和になる', async ({ page }) => {
   await openReport(page);
-  const rows = page.getByRole('table').locator('tbody tr');
-  await expect(rows.first()).toContainText('架空工業');
-  await expect(page.getByTestId('performance-summary')).toContainText('6/8');
-  await expect(rows.first()).toContainText('19,800');
-  await expect(rows.first()).toContainText('20,800');
-  await page.getByRole('button', { name: /トータル損益/ }).click();
-  await expect(rows.first()).toContainText('架空商事');
-  await page.getByRole('button', { name: '売却済み' }).click();
-  await expect(rows).toHaveCount(1);
-  await expect(page.getByTestId('performance-summary')).toContainText('1,200');
-  await page.getByRole('button', { name: '保有中' }).click();
-  await page.getByPlaceholder(/銘柄名/).filter({ visible: true }).fill('9902');
-  await expect(rows).toHaveCount(1);
-  await expect(rows.getByRole('link')).toHaveAttribute('href', '/search?code=9902');
+  const rows = tableRows(page);
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText('3件の合計');
+  await expect(rows.nth(0)).toContainText('−¥2,500');
+  await expect(rows.nth(0)).toContainText('1件を除く');
+  await expect(rows.nth(1)).toContainText('NISA成長');
+  await expect(rows.nth(2)).toContainText('−¥500');
+  await expect(rows.nth(2).getByRole('link')).toHaveAttribute('href', '/search?code=9902');
+  await expect(rows.nth(3)).toContainText('価格なし');
+  await expect(checkbox(page, /架空投信/)).toBeDisabled();
+  await page.getByRole('button', { name: '条件をクリア' }).filter({ visible: true }).click();
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(0)).toContainText('−¥1,300');
+  await page.getByRole('searchbox').fill('9901');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toContainText('+¥1,200');
 });
 
-test('日付なしの価格が混ざる合計は日付を出さず、絞り込むと戻る', async ({ page }) => {
-  const undated = {
-    ...report.securities[2],
-    holdings: [{ ...report.securities[2].holdings[0], market_value: 40000, price_as_of: null }],
-  };
-  await openReport(page, [report.securities[1], undated]);
-  const summary = page.getByTestId('performance-summary');
-  await expect(summary).toContainText('90,000');
-  await expect(summary).not.toContainText('6/8');
+test('口座未確定の配当は保有と並べて出し、合計に1度だけ足す', async ({ page }) => {
+  await openReport(page, [specific, { ...base, account: null, net_dividends: 70 }]);
+  await expect(tableRows(page)).toHaveCount(3);
+  await expect(tableRows(page).nth(0)).toContainText('+¥570');
+  await expect(checkbox(page, /口座未確定/)).toBeDisabled();
+});
+
+test('古いURLは一覧を開き、タブはURLに残る', async ({ page }) => {
+  await openReport(page);
+  for (const tab of ['securities', 'sale']) {
+    await page.goto(`/performance?tab=${tab}`);
+    await expect(page.getByRole('tab', { name: /すべて/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('performance-rows')).toBeVisible();
+  }
+  await page.getByRole('tab', { name: /投資信託/ }).click();
+  await expect(page).toHaveURL(/tab=fund/);
+  await page.reload();
+  await expect(page.getByRole('tab', { name: /投資信託/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(tableRows(page)).toHaveCount(2);
+});
+
+test('タブを変えると口座の条件だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
+  await openReport(page);
+  await page.getByRole('searchbox').fill('架空');
+  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('dialog', { name: '口座を選ぶ' }).getByRole('button', { name: /NISA/ }).click();
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  await page.getByRole('tab', { name: /投資信託/ }).click();
+  await expect(tableRows(page)).toHaveCount(2);
+  await expect(tableRows(page).nth(1)).toContainText('架空投信');
+  await expect(page.getByRole('searchbox')).toHaveValue('架空');
+  await expect(page.getByRole('button', { name: '保有状況 保有中 を解除' })).toBeVisible();
+});
+
+test('評価損の一括選択は特定口座だけを足し引きし、手で選んだ行を残す', async ({ page }) => {
+  await openReport(page);
+  await checkbox(page, /NISA/).check();
+  await expect(saleBar(page)).toContainText('30,000');
+  await expect(saleBar(page)).not.toContainText('戻る税金');
+  await lossesButton(page).click();
+  await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
+  await expect(saleBar(page)).toContainText('選んだ2件');
+  await expect(saleBar(page)).toContainText('50,203');
+  await page.getByRole('columnheader', { name: /評価損益/ }).getByRole('button').click();
+  await expect(saleBar(page)).toContainText('50,203');
+  await lossesButton(page).click();
+  await expect(checkbox(page, /架空商事 特定/)).not.toBeChecked();
+  await expect(checkbox(page, /NISA/)).toBeChecked();
+  await page.getByRole('button', { name: '試算をリセット' }).click();
+  await expect(saleBar(page)).toHaveCount(0);
+  await expect(checkbox(page, /NISA/)).not.toBeChecked();
+});
+
+test('検索やタブで隠れた選択も試算に含める', async ({ page }) => {
+  await openReport(page);
+  await checkbox(page, /NISA/).check();
+  await page.getByRole('searchbox').fill('投信');
+  await expect(checkbox(page, /NISA/)).toHaveCount(0);
+  await expect(lossesButton(page)).toBeDisabled();
+  await expect(saleBar(page)).toContainText('30,000');
+  await page.getByRole('tab', { name: /投資信託/ }).click();
+  await expect(saleBar(page)).toContainText('30,000');
+  await page.getByRole('tab', { name: /国内株式/ }).click();
   await page.getByRole('searchbox').fill('9902');
-  await expect(summary).toContainText('6/8');
-});
-
-test('損失の一括選択と手動選択、解除', async ({ page }) => {
-  await openReport(page);
-  await page.getByRole('tab', { name: 'もし売ったら' }).click();
-  const summary = page.getByTestId('sale-summary').filter({ visible: true });
-  const specific = page.getByRole('checkbox', { name: /架空商事 特定/ });
-  const nisa = page.getByRole('checkbox', { name: /NISA/ });
-  await expect(page.getByRole('checkbox', { name: /架空投信/ })).toBeDisabled();
-  await page.getByRole('button', { name: /損の出ている/ }).click();
-  await expect(specific).toBeChecked();
-  await expect(summary).toContainText('6/9');
-  await expect(nisa).not.toBeChecked();
-  await expect(summary).toContainText('20,203');
-  await page.getByRole('columnheader', { name: /評価額/ }).getByRole('button').click();
-  await expect(specific).toBeChecked();
-  await expect(nisa).not.toBeChecked();
-  await expect(summary).toContainText('20,203');
-  await nisa.check();
-  await expect(summary).toContainText('50,203');
-  await expect(summary).toContainText('6/8');
-  await page.getByRole('button', { name: '選択を外す' }).click();
-  await expect(specific).not.toBeChecked();
-  await expect(nisa).not.toBeChecked();
-  await expect(summary).not.toContainText('50,203');
-});
-
-test('売却試算の検索で隠れた保有も選択と合計に含める', async ({ page }) => {
-  await openReport(page);
-  await page.getByRole('tab', { name: 'もし売ったら' }).click();
-  const query = page.getByRole('searchbox');
-  const summary = page.getByTestId('sale-summary').filter({ visible: true });
-  const specific = page.getByRole('checkbox', { name: /架空商事 特定/ });
-  const nisa = page.getByRole('checkbox', { name: /NISA/ });
-  await nisa.check();
-  await query.fill('投信');
-  await expect(nisa).toBeHidden();
-  await expect(summary).toContainText('30,000');
-  await query.fill('9902');
-  await expect(nisa).toBeChecked();
-
-  await query.fill('投信');
-  await page.getByRole('button', { name: /損の出ている/ }).click();
-  await expect(summary).toContainText('20,203');
-  await page.getByRole('button', { name: '選択を外す' }).click();
-  await query.clear();
-  await expect(specific).not.toBeChecked();
-  await expect(nisa).not.toBeChecked();
-  await expect(summary).not.toContainText('20,203');
+  await expect(checkbox(page, /NISA/)).toBeChecked();
 });
 
 const fundName = '架空・世界革新テクノロジー株式インデックスファンド＜購入・換金手数料なし＞';
 const fund = {
-  ...report.securities[2], security_name: fundName, gross_sales: 500000,
+  ...unpriced, security_name: fundName, gross_sales: 500000,
   realized_pnl: 90000.4, sale_taxes: 9000, net_dividends: 15000.6,
-  return_of_capital: 0,
   holdings: [{
-    account: '特定', shares: 1000000000, market_value: 1234500000.5,
+    account: '特定', shares: 1000000000, unit_price: 12345, market_value: 1234500000.5,
     purchase_amount: 1234515000, price_as_of: '2026-06-09',
   }],
 };
 const securities = [
-  ...report.securities, fund,
-  { ...report.securities[0], security_name: '架空配当', security_code: null, gross_sales: null,
-    realized_pnl: 0, sale_taxes: 0 },
+  ...report.account_rows, fund,
+  { ...base, account: null, security_name: '架空配当', security_code: null, net_dividends: 200 },
   ...Array.from({ length: 30 }, (_, i) => ({
-    ...report.securities[1], security_name: `架空銀行${i}`, security_code: String(9910 + i),
-    holdings: [{ ...report.securities[1].holdings[0], market_value: 26000 + i }],
+    ...specific, security_name: `架空銀行${i}`, security_code: String(9910 + i),
+    holdings: [holding('特定', 100, 260 + i, 5000 + i)],
   })),
 ];
-
-const endpoint = '**/api/v1/security-performance';
-const navigate = (page: Page, path: string) => page.locator(`a[href="/${path}"]:visible`).first().click();
 
 async function holdRefresh(page: Page, next: typeof report) {
   const pending = Promise.withResolvers<void>();
@@ -210,10 +202,10 @@ async function holdRefresh(page: Page, next: typeof report) {
 }
 
 async function expectInvalidated(page: Page) {
-  const release = await holdRefresh(page, { ...report, securities: [] });
+  const release = await holdRefresh(page, { ...report, account_rows: [] });
   await expect(page.getByTestId('performance-rows')).toHaveCount(0);
   release();
-  await expect(page.getByRole('tabpanel').getByRole('link', { name: /CSV/ })).toBeVisible();
+  await expect(page.getByTestId('performance-workspace').getByRole('link', { name: /CSV/ })).toBeVisible();
 }
 
 test('ホームから損益と資産管理を往復しても再取得中の枠を一度も出さず、同じ行を保つ', async ({ page }) => {
@@ -252,31 +244,29 @@ test('ホームから損益と資産管理を往復しても再取得中の枠�
   expect(await row.evaluate(el => el.isConnected)).toBe(true);
 });
 
-test('更新で保有の順序と金額が変わっても検索・並べ替え・選択・スクロールを保つ', async ({ page }) => {
+test('更新で行の順序と金額が変わっても検索・並べ替え・選択・スクロールを保つ', async ({ page }) => {
   await openReport(page, securities);
   await page.getByTestId('performance-rows').waitFor();
   await navigate(page, 'assetbalance');
   const updated = structuredClone(securities);
-  updated[1].holdings[0].market_value = 21000;
-  updated[1].holdings.reverse();
-  const release = await holdRefresh(page, { ...report, securities: updated.reverse() });
-  await page.getByRole('tab', { name: /もし売ったら/ }).click();
+  updated[1].holdings = [holding('特定', 100, 210, -1000)];
+  const release = await holdRefresh(page, { ...report, account_rows: updated.reverse() });
   const query = page.getByRole('searchbox');
   await query.fill('架空');
-  const header = page.getByRole('columnheader', { name: /評価額/ });
+  const header = page.getByRole('columnheader', { name: /評価損益/ });
   await header.getByRole('button').click();
   await expect(header).toHaveAttribute('aria-sort', 'descending');
-  const specific = page.getByRole('checkbox', { name: /架空商事 特定/ });
-  await specific.check();
+  const picked = checkbox(page, /架空商事 特定/);
+  await picked.check();
   const scroll = await page.locator('main').evaluate(el => {
     el.scrollTop = 400;
     return el.scrollTop;
   });
   expect(scroll).toBeGreaterThan(0);
   release();
-  await expect(page.getByTestId('sale-summary').filter({ visible: true })).toContainText('21,000');
-  await expect(specific).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: /架空商事 NISA/ })).not.toBeChecked();
+  await expect(saleBar(page)).toContainText('21,000');
+  await expect(picked).toBeChecked();
+  await expect(checkbox(page, /架空商事 NISA/)).not.toBeChecked();
   await expect(query).toHaveValue('架空');
   await expect(header).toHaveAttribute('aria-sort', 'descending');
   expect(await page.locator('main').evaluate(el => el.scrollTop)).toBe(scroll);
@@ -288,16 +278,16 @@ test('再取得で開いた詳細と絞り込みを保ち、新しい金額を�
   await page.getByTestId('performance-rows').waitFor();
   await navigate(page, 'assetbalance');
   const updated = structuredClone(report);
-  updated.securities[0].net_dividends += 300;
+  updated.account_rows[1].net_dividends += 300;
   const release = await holdRefresh(page, updated);
-  await page.getByRole('searchbox').fill('9901');
-  await page.getByTestId('performance-rows').getByRole('button', { name: /架空工業/ }).click();
+  await page.getByRole('searchbox').fill('9902 特定');
+  await page.getByTestId('performance-rows').getByRole('button', { name: /架空商事/ }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('1,200');
+  await expect(dialog).toContainText('−¥500');
   release();
-  await expect(dialog).toContainText('1,500');
+  await expect(dialog).toContainText('−¥200');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('searchbox')).toHaveValue('9901');
+  await expect(page.getByRole('searchbox')).toHaveValue('9902 特定');
 });
 
 for (const action of ['取込', '削除']) {
@@ -346,11 +336,11 @@ test('資産管理で現在値が更新されたら古い損益を捨てる', as
   await navigate(page, 'assetbalance');
   await expect(page.locator('main')).toContainText('25,000');
   const updated = structuredClone(report);
-  updated.securities[1].holdings[0].market_value = 25000;
+  updated.account_rows[1].holdings = [holding('特定', 100, 250, 4000)];
   const release = await holdRefresh(page, updated);
   await expect(page.getByTestId('performance-rows')).toHaveCount(0);
   release();
-  await expect(page.getByTestId('performance-rows')).toContainText('55,000');
+  await expect(page.getByTestId('performance-rows')).toContainText('+¥4,000');
 });
 
 test('別タブで利用者が変わったら前の損益を表示しない', async ({ page, context }) => {
@@ -384,7 +374,7 @@ test('初回失敗から再試行でき、日付変更時の再取得が失敗�
 });
 
 const yearEndReport = {
-  ...report, securities,
+  ...report, account_rows: securities,
   next_year_taxable_realized_pnl: 300,
   next_year_taxable_dividends: 200,
 };
@@ -393,9 +383,9 @@ async function openYearEndSale(page: Page, time: string) {
   await page.clock.install({ time: new Date(time) });
   await mockSession(page);
   await page.route(endpoint, route => route.fulfill(json(yearEndReport)));
-  await page.goto('/performance?tab=sale');
+  await page.goto('/performance');
   await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
-  return page.getByTestId('sale-summary').filter({ visible: true });
+  return saleBar(page);
 }
 
 for (const time of ['2026-12-28T15:30:00', '2026-12-29T09:00:00', '2027-01-01T09:00:00']) {
@@ -407,16 +397,15 @@ for (const time of ['2026-12-28T15:30:00', '2026-12-29T09:00:00', '2027-01-01T09
     const stale = await page.evaluateHandle(() => {
       const notes: string[] = [];
       new MutationObserver(() => {
-        const note = document.querySelector('#panel-sale [data-testid="page-skeleton-note-text"]');
+        const note = document.querySelector('[data-testid="performance-tax"]');
         if (note?.textContent && /2026|10,000/.test(note.textContent)) notes.push(note.textContent);
       }).observe(document.body, { childList: true, characterData: true, subtree: true });
       return notes;
     });
     const release = await holdRefresh(page, yearEndReport);
-    await page.getByRole('tab', { name: /もし売ったら/ }).click();
     await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
     await expect(summary).toContainText('20,101');
-    await expect(page.getByTestId('page-skeleton-note-text').filter({ visible: true })).toContainText('2027');
+    await expect(page.getByTestId('performance-tax')).toContainText('2027');
     expect(await stale.jsonValue()).toEqual([]);
     release();
   });
@@ -426,7 +415,6 @@ test('再取得を待つ間も大引けと年明けをまたいで選択を保�
   const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
   await navigate(page, 'assetbalance');
   const release = await holdRefresh(page, yearEndReport);
-  await page.getByRole('tab', { name: /もし売ったら/ }).click();
   const selected = page.getByRole('checkbox', { name: /架空商事 特定/ });
   await selected.check();
   await expect(summary).toContainText('20,203');
@@ -446,24 +434,25 @@ test('再取得を待つ間も大引けと年明けをまたいで選択を保�
 test('大引けをまたぐと選択した株の受渡年が切り替わる', async ({ page }) => {
   const summary = await openYearEndSale(page, '2026-12-28T15:29:00+09:00');
   await expect(summary).toContainText('20,203');
-  const base = page.getByTestId('page-skeleton-note-text').filter({ visible: true });
-  await expect(base).toContainText('2026');
+  const tax = page.getByTestId('performance-tax');
+  await expect(tax).toContainText('2026');
   await page.clock.fastForward(60_000);
   await expect(summary).toContainText('20,101');
-  await expect(base).toContainText('2027');
+  await expect(tax).toContainText('2027');
 });
 
-test('年末に特定口座の投信を加えると税額と手取りだけが未確定になる', async ({ page }) => {
+test('年末に特定口座の投信を加えると税額と手取りと通算が未確定になる', async ({ page }) => {
   const summary = await openYearEndSale(page, '2026-12-24T12:00:00+09:00');
   await expect(summary).toContainText('20,203');
   await page.getByRole('checkbox', { name: /世界革新/ }).check();
   await expect(summary).toContainText('1,234,520,001');
-  await expect(summary.locator('dd:visible').filter({ hasText: '—' })).toHaveCount(2);
+  await expect(summary.locator('dd:visible').filter({ hasText: '—' })).toHaveCount(3);
 });
 
-test('翌年受渡の損失は翌年の確定益と配当分まで還付される', async ({ page }) => {
+test('翌年受渡の損失は翌年の確定益と配当分まで還付され、年を添える', async ({ page }) => {
   const summary = await openYearEndSale(page, '2026-12-29T12:00:00+09:00');
   await expect(summary).toContainText('20,101');
+  await expect(summary).toContainText('戻る税金(2027年)');
 });
 
 test('年が変わると新しい年の集計を取り直す', async ({ page }) => {
@@ -484,12 +473,11 @@ const bounds = (item: Locator) => item.evaluate(node => {
 test.describe('スマホの損益', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('3件が見え、行の種類を問わず内訳を開閉して同じ行に戻る', async ({ page }) => {
+  test('行の種類を問わず内訳を開閉して同じ行に戻り、内訳の和が通算になる', async ({ page }) => {
     await openReport(page, securities);
-    const list = page.getByTestId('performance-rows');
-    const rows = list.getByRole('button');
+    await page.getByRole('button', { name: '条件をクリア' }).filter({ visible: true }).click();
+    const rows = page.getByTestId('list-row-button');
     await expect(rows).toHaveCount(securities.length);
-    expect((await bounds(rows.nth(2))).bottom).toBeLessThanOrEqual((await bounds(page.getByRole('main'))).bottom);
     const dialog = page.getByRole('dialog');
     const fundRow = rows.filter({ hasText: fundName });
     for (const close of [
@@ -501,11 +489,10 @@ test.describe('スマホの損益', () => {
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole('link')).toHaveCount(0);
       const amounts = await dialog.locator('dd').allTextContents();
-      const [cost, sales, dividends, market, total] = amounts.map(text =>
-        Number(text.replace(/[¥,]/g, '').replace('−', '-')));
-      expect(total).toEqual(sales + dividends + market - cost);
+      const [unrealized, realized, dividends, total] = amounts.slice(-4).map(text =>
+        Number(text.replace(/[¥,+]/g, '').replace('−', '-')));
+      expect(total).toBe(unrealized + realized + dividends);
       expect(total).toBe(81002);
-      await expect(dialog.locator('dt').nth(3)).toContainText('6/9');
       await close();
       await expect(fundRow).toBeFocused();
     }
@@ -518,68 +505,60 @@ test.describe('スマホの損益', () => {
     }
   });
 
-  test('詳細から銘柄情報へ進み、戻ったときの一覧位置を保つ', async ({ page }) => {
+  test('詳細から銘柄情報へ進み、戻ったときの検索・並べ替え・選択・位置を保つ', async ({ page }) => {
     await openReport(page, securities);
     await page.getByRole('searchbox').fill('銀行');
-    await page.getByRole('button', { name: '保有中' }).click();
-    const row = page.getByTestId('performance-rows').getByRole('button', { name: /架空銀行15/ });
+    await checkbox(page, /架空銀行3 /).check();
+    const row = page.getByTestId('list-row-button').filter({ hasText: '架空銀行15' });
     await row.click();
     const before = await bounds(row);
     await page.getByRole('dialog').getByRole('link').click();
     await expect(page).toHaveURL(/search\?code=9925/);
+    await expect(saleBar(page)).toHaveCount(0);
     await page.goBack();
     await expect(page.getByRole('searchbox')).toHaveValue('銀行');
-    await expect(page.getByRole('button', { name: '保有中' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(checkbox(page, /架空銀行3 /)).toBeChecked();
+    await expect(page.getByTestId('list-row-button')).toHaveCount(30);
     await expect.poll(() => bounds(row)).toEqual(before);
   });
 
-  test('選択・税額・検索で結果が動かず、末尾の保有と税金も読める', async ({ page }) => {
+  test('試算は下部ナビの直上に出て、選択で高さが変わらず末尾の行も読める', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     await openReport(page, securities);
-    await page.getByRole('tab', { name: /もし売ったら/ }).click();
-    const live = page.locator('[aria-live="polite"]:visible').filter({ has: page.getByTestId('sale-summary') });
-    await expect(live).toHaveCount(1);
+    await checkbox(page, /世界革新/).check();
+    const live = saleBar(page);
+    await expect(live).toHaveAttribute('aria-live', 'polite');
     await expect(live).toHaveAttribute('aria-atomic', 'true');
-    const initial = await bounds(live);
-    expect(initial.bottom).toBe((await bounds(page.getByRole('navigation'))).top);
-    const check = async (count: number) => {
-      await expect(live).toContainText(`${count}件選択`);
-      expect(await bounds(live)).toEqual(initial);
-    };
-    await check(0);
-    await page.getByRole('checkbox', { name: /世界革新/ }).check();
-    await check(1);
     await expect(live).toContainText('1,234,500,001');
     await expect(live).toContainText('戻る税金');
-    await page.getByRole('checkbox', { name: /架空商事 特定/ }).check();
-    await check(2);
+    const initial = await bounds(live);
+    expect(initial.bottom).toBe((await bounds(page.getByRole('navigation'))).top);
+    await checkbox(page, /架空商事 特定/).check();
+    await expect(live).toContainText('選んだ2件');
+    expect(await bounds(live)).toEqual(initial);
     const search = page.getByRole('searchbox');
     await search.fill('存在しない');
     await expect(page.getByRole('checkbox')).toHaveCount(0);
-    await check(2);
-    await page.getByRole('button', { name: '選択解除' }).click();
-    await check(0);
+    await expect(live).toContainText('選んだ2件');
+    await page.getByRole('button', { name: '試算をリセット' }).click();
+    await expect(live).toHaveCount(0);
     await search.clear();
-    await page.getByRole('checkbox', { name: /架空銀行0 / }).check();
+    await checkbox(page, /架空銀行0 /).check();
     await expect(live).toContainText('増える税金');
-    await check(1);
+    expect(await bounds(live)).toEqual(initial);
     await page.getByRole('main').evaluate(el => el.scrollTop = el.scrollHeight);
-    const last = await bounds(page.getByTestId('sale-rows').getByRole('listitem').last());
-    const tax = await bounds(page.getByTestId('page-skeleton-note-text'));
-    expect(last.top).toBeGreaterThanOrEqual(0);
+    const last = await bounds(page.getByTestId('list-row-button').last());
+    const tax = await bounds(page.getByTestId('performance-tax'));
     expect(last.bottom).toBeLessThanOrEqual(tax.top);
     expect(tax.bottom).toBeLessThanOrEqual(initial.top);
-    await check(1);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
-    await expect(page.getByRole('main').getByTestId('sale-summary')).toBeVisible();
+    await expect(page.getByRole('main').getByTestId('sale-bar')).toBeVisible();
     await cdp.send('Page.setFontSizes', { fontSizes: { standard: 16 } });
     await expect.poll(() => bounds(live)).toEqual(initial);
-    await page.getByRole('tab', { name: /銘柄ごと/ }).click();
-    await expect(live).toHaveCount(0);
   });
 
-  test('文字を倍にしても長い名前と金額が収まり、結果は一覧の下に続く', async ({ page }) => {
+  test('文字を倍にしても長い名前と金額が収まり、試算は一覧の下に続く', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
@@ -591,26 +570,24 @@ test.describe('スマホの損益', () => {
         return rect.left >= 0 && rect.right <= window.innerWidth;
       }))).toBe(true);
     };
-    const row = page.getByTestId('performance-rows').getByRole('button', { name: /世界革新/ });
+    const row = page.getByTestId('list-row-button').filter({ hasText: fundName });
     await fits(row);
     await row.click();
     await fits(page.getByRole('dialog'));
     await page.keyboard.press('Escape');
-    await page.getByRole('tab', { name: /もし売ったら/ }).click();
-    const item = page.getByRole('listitem').filter({ hasText: fundName });
-    await item.getByRole('checkbox').check();
-    await fits(item);
-    const result = page.getByTestId('sale-summary');
+    await checkbox(page, /世界革新/).check();
+    await fits(page.getByTestId('performance-workspace'));
+    const result = saleBar(page);
     await fits(result);
-    expect((await bounds(result)).top).toBeGreaterThanOrEqual((await bounds(page.getByTestId('sale-rows'))).bottom);
+    expect((await bounds(result)).top).toBeGreaterThanOrEqual((await bounds(page.getByTestId('performance-rows'))).bottom);
   });
 
-  test('データがないときはどちらのタブも試算を表示しない', async ({ page }) => {
+  test('データがないときはどのタブもCSVの取込を案内する', async ({ page }) => {
     await openReport(page, []);
-    for (const name of [/銘柄ごと/, /もし売ったら/]) {
+    for (const name of [/すべて/, /国内株式/, /投資信託/]) {
       await page.getByRole('tab', { name }).click();
-      await expect(page.getByRole('tabpanel').getByRole('link', { name: /CSV/ })).toBeVisible();
-      await expect(page.getByTestId('sale-summary')).toHaveCount(0);
+      await expect(page.getByTestId('performance-workspace').getByRole('link', { name: /CSV/ })).toBeVisible();
+      await expect(saleBar(page)).toHaveCount(0);
     }
   });
 });

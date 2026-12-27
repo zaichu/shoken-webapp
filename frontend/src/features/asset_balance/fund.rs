@@ -65,11 +65,6 @@ impl AssetKind {
         let values = Self::ALL.map(Self::value);
         crate::ui::underline_tabs::url_tab_index(&values).map(|index| Self::ALL[index])
     }
-
-    /// 選んでいるタブを URL の `?tab=` に載せる。履歴は積まない
-    pub(crate) fn sync_kind_url(self) {
-        crate::app::replace_url(&crate::urls::asset_balance_tab_href(self.value()));
-    }
 }
 
 /// 一覧行
@@ -170,17 +165,22 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
     }
 }
 
-/// ファンドの絞り込み条件。口座・分配金コースは複数選択
-#[derive(Clone, Debug, Default)]
+/// 資産管理と損益の絞り込み条件。文字のほかは複数選択
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AssetSearch {
     pub text: String,
     pub accounts: Vec<String>,
     pub courses: Vec<String>,
+    /// 保有中・売却済みなどの状況。損益だけが使う
+    pub statuses: Vec<String>,
 }
 
 impl AssetSearch {
     pub(crate) fn is_empty(&self) -> bool {
-        self.text.trim().is_empty() && self.accounts.is_empty() && self.courses.is_empty()
+        self.text.trim().is_empty()
+            && self.accounts.is_empty()
+            && self.courses.is_empty()
+            && self.statuses.is_empty()
     }
 }
 

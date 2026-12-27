@@ -1,141 +1,302 @@
-use crate::features::asset_balance::{self, SortOrder, SortTarget};
+use crate::features::asset_balance::{self, AssetKind, AssetSearch, SortOrder, SortTarget};
 use crate::support::list_search::{self, FilterConfig};
-use crate::ui::labels;
-use rust_decimal::Decimal;
+use crate::ui::{badge, labels};
+use rust_decimal::{Decimal, RoundingStrategy};
+use serde::{Deserialize, Serialize};
 use shared::security_performance::{
-    Holding, Pnl, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    self, AccountPerformance, Holding, SecurityKind, SecurityPerformance,
+    SecurityPerformanceResponse,
 };
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
     Code,
     Name,
-    Purchase,
-    Sales,
-    Dividends,
+    Account,
+    Quantity,
+    Price,
     PriceDate,
-    Market,
+    Unrealized,
+    Realized,
+    Dividends,
     Total,
 }
 
 impl Column {
-    pub fn table_label(self) -> &'static str {
-        match self {
-            Self::Sales => labels::SALE_VALUE,
-            Self::Dividends => labels::DIVIDEND_AMOUNT,
-            _ => self.label(),
+    pub const ALL: [Self; 10] = [
+        Self::Code,
+        Self::Name,
+        Self::Account,
+        Self::Quantity,
+        Self::Price,
+        Self::PriceDate,
+        Self::Unrealized,
+        Self::Realized,
+        Self::Dividends,
+        Self::Total,
+    ];
+
+    /// 表の見出し。2つ目は2行目に出す補足
+    pub const fn heading(self, kind: AssetKind) -> (&'static str, &'static str) {
+        match (self, kind) {
+            (Self::Code, _) => (labels::CODE_COLUMN, ""),
+            (Self::Name, AssetKind::Fund) => (labels::FUND_NAME, ""),
+            (Self::Quantity, AssetKind::Fund) => (labels::FUND_SHARES, ""),
+            (Self::Price, AssetKind::Stock) => (labels::STOCK_PRICE, ""),
+            (Self::Price, AssetKind::Fund) => (labels::BASE_PRICE_SHORT, labels::PER_10K_UNIT),
+            (Self::PriceDate, AssetKind::Stock) => (labels::STOCK_PRICE_DATE, ""),
+            (Self::PriceDate, AssetKind::Fund) => (labels::BASE_PRICE_DATE, ""),
+            (Self::Dividends, AssetKind::Stock) => (labels::DIVIDEND_TOTAL, ""),
+            (Self::Dividends, AssetKind::Fund) => (labels::DISTRIBUTION_TOTAL, ""),
+            (Self::Price, AssetKind::All) => labels::PRICE_LINES,
+            (Self::Dividends, AssetKind::All) => labels::PAYOUT_TOTAL_LINES,
+            (Self::Realized, _) => (labels::REALIZED_PROFIT_LOSS, labels::AFTER_TAX_SUB),
+            _ => (self.common_label(), ""),
         }
     }
 
-    pub const ALL: [Self; 8] = [
-        Self::Code,
-        Self::Name,
-        Self::Purchase,
-        Self::Sales,
-        Self::Dividends,
-        Self::PriceDate,
-        Self::Market,
-        Self::Total,
-    ];
+    const fn common_label(self) -> &'static str {
+        match self {
+            Self::Code => labels::SECURITY_CODE,
+            Self::Name => labels::SECURITY_NAME,
+            Self::Account => labels::ACCOUNT,
+            Self::Quantity => labels::QUANTITY,
+            Self::Price => labels::PRICE,
+            Self::PriceDate => labels::PRICE_DATE,
+            Self::Unrealized => labels::VALUATION_PROFIT_LOSS,
+            Self::Realized => labels::REALIZED_AFTER_TAX,
+            Self::Dividends => labels::PAYOUT_TOTAL,
+            Self::Total => labels::PERFORMANCE_TOTAL,
+        }
+    }
 }
 
 impl SortTarget for Column {
     fn label(self) -> &'static str {
-        match self {
-            Self::Code => labels::SECURITY_CODE,
-            Self::Name => labels::SECURITY_NAME,
-            Self::Purchase => labels::PURCHASE_AMOUNT,
-            Self::Sales => labels::RECEIVED_SALES,
-            Self::Dividends => labels::RECEIVED_DIVIDEND_AFTER_TAX,
-            Self::PriceDate => labels::STOCK_PRICE_DATE,
-            Self::Market => labels::MARKET_VALUE,
-            Self::Total => labels::PERFORMANCE_TOTAL,
-        }
+        self.common_label()
     }
 
     fn value(self) -> &'static str {
         match self {
             Self::Code => "code",
             Self::Name => "name",
-            Self::Purchase => "purchase",
-            Self::Sales => "sales",
-            Self::Dividends => "dividends",
+            Self::Account => "account",
+            Self::Quantity => "quantity",
+            Self::Price => "price",
             Self::PriceDate => "price_date",
-            Self::Market => "market",
+            Self::Unrealized => "unrealized",
+            Self::Realized => "realized",
+            Self::Dividends => "dividends",
             Self::Total => "total",
         }
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Row {
-    pub code: Option<String>,
-    pub name: String,
-    pub href: Option<String>,
-    pub held: bool,
-    pub sold: bool,
-    pub key: SecurityKey,
-    pub pnl: Pnl,
-    pub price_as_of: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SecurityKey {
+/// 一覧の行を見分ける鍵。取り直した後も同じ行を選んだままにする
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct RowKey {
     pub domestic: bool,
     instrument: String,
+    account: Option<String>,
 }
 
-impl From<&SecurityPerformance> for SecurityKey {
-    fn from(security: &SecurityPerformance) -> Self {
-        Self {
-            domestic: security.kind == SecurityKind::DomesticStock,
-            instrument: security
-                .security_code
-                .as_ref()
-                .filter(|code| !code.is_empty())
-                .unwrap_or(&security.security_name)
-                .clone(),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Held,
+    Sold,
+    DividendsOnly,
+}
+
+impl Status {
+    pub const ALL: [Self; 3] = [Self::Held, Self::Sold, Self::DividendsOnly];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Held => labels::HELD,
+            Self::Sold => labels::SOLD,
+            Self::DividendsOnly => labels::DIVIDENDS_ONLY,
         }
     }
+}
+
+/// 1行 = 銘柄 × 口座
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub key: RowKey,
+    pub code: Option<String>,
+    pub name: String,
+    pub account: String,
+    pub status: Status,
+    pub holdings: Vec<Holding>,
+    pub unrealized: Option<Decimal>,
+    /// 税引後。売ったことがなければ無い
+    pub realized: Option<Decimal>,
+    /// 元本の払い戻し(特別分配金)を除いた受け取り
+    pub dividends: Decimal,
+    pub returned: Decimal,
+    /// 評価損益 + 実現損益 + 配当。どれかが分からなければ無い
+    pub total: Option<Decimal>,
+    unknown_return: bool,
+}
+
+fn yen(value: Decimal) -> Decimal {
+    value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
 }
 
 impl Row {
-    pub fn price_date(&self) -> Option<&str> {
-        self.pnl.market.and(self.price_as_of.as_deref())
-    }
-}
-
-fn oldest_price<'a>(holdings: impl Iterator<Item = &'a Holding>) -> Option<String> {
-    holdings
-        .filter(|h| h.market_value.is_some())
-        .map(|h| h.price_as_of.as_ref())
-        .min()
-        .flatten()
-        .cloned()
-}
-
-impl From<&SecurityPerformance> for Row {
-    fn from(s: &SecurityPerformance) -> Self {
-        let held = !s.holdings.is_empty();
-        let code = s.security_code.clone().filter(|c| !c.is_empty());
-        let href = if held && s.kind == SecurityKind::DomesticStock {
-            code.as_deref().map(asset_balance::holding_stock_href)
+    fn new(source: &AccountPerformance, held_elsewhere: bool) -> Self {
+        let performance = &source.performance;
+        let holdings = performance.holdings.clone();
+        let code = performance.security_code.clone().filter(|c| !c.is_empty());
+        let status = if !holdings.is_empty() || (source.account.is_none() && held_elsewhere) {
+            Status::Held
+        } else if performance.gross_sales.is_some() {
+            Status::Sold
         } else {
-            None
+            Status::DividendsOnly
         };
+        let unknown_return = performance.kind == SecurityKind::MutualFund
+            && !performance.net_dividends.is_zero()
+            && performance.return_of_capital.is_none();
+        let returned = yen(performance.return_of_capital.unwrap_or_default());
+        // 行ごとに円へ丸めてから足し、行の横の足し算と縦の合計のどちらも表示どおりに合わせる。
+        let unrealized = holdings
+            .iter()
+            .map(|h| Some(yen(h.market_value?) - yen(h.purchase_amount)))
+            .sum::<Option<Decimal>>()
+            .filter(|_| !holdings.is_empty());
+        let realized = performance
+            .gross_sales
+            .map(|_| yen(performance.realized_pnl - performance.sale_taxes));
+        let dividends = yen(performance.net_dividends) - returned;
+        let total = (!unknown_return && (holdings.is_empty() || unrealized.is_some()))
+            .then(|| unrealized.unwrap_or_default() + realized.unwrap_or_default() + dividends);
         Self {
+            key: RowKey {
+                domestic: performance.kind == SecurityKind::DomesticStock,
+                instrument: self::instrument(performance).to_owned(),
+                account: source.account.as_ref().map(|a| a.as_str().to_owned()),
+            },
+            name: shared::normalize::normalize_display_name(&performance.security_name),
+            account: source
+                .account
+                .as_ref()
+                .map_or(labels::ACCOUNT_UNDECIDED, |account| {
+                    badge::account_display_name(account.as_str())
+                })
+                .to_owned(),
             code,
-            name: shared::normalize::normalize_display_name(&s.security_name),
-            href,
-            held,
-            sold: !held && s.gross_sales.is_some(),
-            key: SecurityKey::from(s),
-            pnl: s.pnl(),
-            price_as_of: oldest_price(s.holdings.iter()),
+            status,
+            holdings,
+            unrealized,
+            realized,
+            dividends,
+            returned,
+            total,
+            unknown_return,
         }
     }
+
+    pub const fn kind(&self) -> AssetKind {
+        if self.key.domestic {
+            AssetKind::Stock
+        } else {
+            AssetKind::Fund
+        }
+    }
+
+    pub fn href(&self) -> Option<String> {
+        self.code
+            .as_deref()
+            .filter(|_| self.key.domestic)
+            .map(asset_balance::holding_stock_href)
+    }
+
+    /// 売却の試算に入れられるか。価格が分からない保有は選べない
+    pub const fn selectable(&self) -> bool {
+        self.unrealized.is_some()
+    }
+
+    /// 保有の数量。取り込んだ後に売った保有は、今の数量が分からない
+    pub fn quantity(&self) -> Option<Decimal> {
+        (!self.holdings.is_empty() && !self.holdings.iter().any(|h| h.is_stale))
+            .then(|| self.holdings.iter().map(|h| h.shares).sum())
+    }
+
+    pub fn price(&self) -> Option<Decimal> {
+        self.holdings
+            .first()
+            .filter(|_| self.unrealized.is_some())
+            .and_then(|h| h.unit_price)
+    }
+
+    pub fn price_date(&self) -> Option<&str> {
+        self.holdings
+            .iter()
+            .filter(|h| h.market_value.is_some())
+            .map(|h| h.price_as_of.as_deref())
+            .min()
+            .flatten()
+    }
+
+    pub fn market(&self) -> Option<Decimal> {
+        self.holdings
+            .iter()
+            .map(|h| h.market_value)
+            .sum::<Option<Decimal>>()
+            .filter(|_| !self.holdings.is_empty())
+    }
+
+    pub fn purchase(&self) -> Option<Decimal> {
+        self.quantity()
+            .map(|_| self.holdings.iter().map(|h| h.purchase_amount).sum())
+    }
+
+    /// 通算を出せない理由
+    pub fn missing_reason(&self) -> Option<&'static str> {
+        if self.holdings.iter().any(|h| h.is_stale) {
+            Some(labels::HOLDING_OUTDATED)
+        } else if !self.holdings.is_empty() && self.unrealized.is_none() {
+            Some(labels::NO_PRICE)
+        } else if self.unknown_return {
+            Some(labels::RETURN_UNKNOWN)
+        } else {
+            None
+        }
+    }
+
+    fn is_specific_loss(&self) -> bool {
+        self.unrealized.is_some_and(|pnl| pnl < Decimal::ZERO)
+            && self.holdings.iter().all(|h| h.account.is_specific())
+    }
+}
+
+fn instrument(performance: &SecurityPerformance) -> &str {
+    performance
+        .security_code
+        .as_deref()
+        .filter(|code| !code.is_empty())
+        .unwrap_or(&performance.security_name)
+}
+
+pub fn account_rows(report: &SecurityPerformanceResponse) -> Vec<Row> {
+    let held: HashSet<_> = report
+        .account_rows
+        .iter()
+        .filter(|row| !row.performance.holdings.is_empty())
+        .map(|row| instrument(&row.performance))
+        .collect();
+    report
+        .account_rows
+        .iter()
+        .map(|row| Row::new(row, held.contains(instrument(&row.performance))))
+        .collect()
+}
+
+pub fn in_kind(row: &Row, kind: AssetKind) -> bool {
+    kind == AssetKind::All || row.kind() == kind
 }
 
 fn compare<T: Ord>(a: Option<T>, b: Option<T>, order: SortOrder) -> Ordering {
@@ -146,240 +307,142 @@ fn compare<T: Ord>(a: Option<T>, b: Option<T>, order: SortOrder) -> Ordering {
     }
 }
 
-fn filter_securities<'a, T>(
-    data: &'a [T],
-    query: &str,
-    name: fn(&T) -> &str,
-    code: fn(&T) -> &str,
-) -> Vec<&'a T> {
+/// 条件に合う行を並べる。値の無い行は昇降どちらでも末尾
+pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder) -> Vec<Row> {
     let config = FilterConfig {
         string_fields: None,
-        partial_string_fields: Some(vec![name, code]),
+        partial_string_fields: Some(vec![
+            |row: &Row| &row.name,
+            |row: &Row| row.code.as_deref().unwrap_or_default(),
+            |row: &Row| &row.account,
+        ]),
         date_field: None,
         date_matches: vec![],
         amount_fields: None,
     };
-    list_search::filter_by_config(data, query, &config)
-}
-
-pub fn rows(data: &[Row], query: &str, status: &str, key: Column, order: SortOrder) -> Vec<Row> {
-    let mut rows: Vec<_> = filter_securities(
-        data,
-        query,
-        |r| &r.name,
-        |r| r.code.as_deref().unwrap_or_default(),
-    )
-    .into_iter()
-    .filter(|r| match status {
-        "held" => r.held,
-        "sold" => r.sold,
-        _ => true,
-    })
-    .cloned()
-    .collect();
+    let chosen = |list: &[String], value: &str| list.is_empty() || list.iter().any(|v| v == value);
+    let mut rows: Vec<_> = list_search::filter_by_config(data, &search.text, &config)
+        .into_iter()
+        .filter(|row| chosen(&search.accounts, &row.account))
+        .filter(|row| chosen(&search.statuses, row.status.label()))
+        .cloned()
+        .collect();
     rows.sort_by(|a, b| match key {
         Column::Code => compare(a.code.as_ref(), b.code.as_ref(), order),
         Column::Name => compare(Some(&a.name), Some(&b.name), order),
-        Column::Purchase => compare(a.pnl.purchase, b.pnl.purchase, order),
-        Column::Dividends => compare(Some(a.pnl.dividends), Some(b.pnl.dividends), order),
-        Column::Sales => compare(Some(a.pnl.sales), Some(b.pnl.sales), order),
+        Column::Account => compare(Some(&a.account), Some(&b.account), order),
+        Column::Quantity => compare(a.quantity(), b.quantity(), order),
+        Column::Price => compare(a.price(), b.price(), order),
         Column::PriceDate => compare(a.price_date(), b.price_date(), order),
-        Column::Market => compare(a.pnl.market, b.pnl.market, order),
-        Column::Total => compare(a.pnl.total(), b.pnl.total(), order),
+        Column::Unrealized => compare(a.unrealized, b.unrealized, order),
+        Column::Realized => compare(a.realized, b.realized, order),
+        Column::Dividends => compare(Some(a.dividends), Some(b.dividends), order),
+        Column::Total => compare(a.total, b.total, order),
     });
     rows
 }
 
-pub fn first_month(data: &SecurityPerformanceResponse) -> Option<(i32, u32)> {
-    [
-        data.first_trade_date.as_deref(),
-        data.first_dividend_date.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(shared::format::date_parts)
-    .min()
-    .map(|(year, month, _)| (year, month))
+/// 一覧に出ている値だけを足した合計。1件も値が無い列は無い
+#[derive(Clone, Debug, PartialEq)]
+pub struct Totals {
+    pub count: usize,
+    pub unrealized: Option<Decimal>,
+    pub realized: Option<Decimal>,
+    pub dividends: Decimal,
+    pub total: Option<Decimal>,
+    /// 通算を出せず、通算の合計に入れていない件数
+    pub excluded: usize,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SaleColumn {
-    Name,
-    Account,
-    PriceDate,
-    Market,
-    Pnl,
-}
-
-impl SaleColumn {
-    pub const ALL: [Self; 5] = [
-        Self::Name,
-        Self::Account,
-        Self::PriceDate,
-        Self::Market,
-        Self::Pnl,
-    ];
-}
-
-impl SortTarget for SaleColumn {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Name => labels::SECURITY_NAME,
-            Self::Account => labels::ACCOUNT,
-            Self::PriceDate => labels::STOCK_PRICE_DATE,
-            Self::Market => labels::MARKET_VALUE,
-            Self::Pnl => labels::PNL_BEFORE_TAX,
-        }
-    }
-
-    fn value(self) -> &'static str {
-        match self {
-            Self::Name => "name",
-            Self::Account => "account",
-            Self::PriceDate => "price_date",
-            Self::Market => "market",
-            Self::Pnl => "pnl",
-        }
+pub fn totals(rows: &[Row]) -> Totals {
+    let sum = |value: fn(&Row) -> Option<Decimal>| {
+        rows.iter()
+            .filter_map(value)
+            .reduce(|total, value| total + value)
+    };
+    Totals {
+        count: rows.len(),
+        unrealized: sum(|r| r.unrealized),
+        realized: sum(|r| r.realized),
+        dividends: rows.iter().map(|r| r.dividends).sum(),
+        total: sum(|r| r.total),
+        excluded: rows.iter().filter(|r| r.total.is_none()).count(),
     }
 }
 
-pub type PositionKey = (SecurityKey, shared::value::Account);
-
-#[derive(Clone)]
-pub struct Position {
-    pub key: PositionKey,
-    kind: SecurityKind,
-    code: Option<String>,
-    pub name: String,
-    pub holding: Holding,
-}
-
-impl Position {
-    pub fn price_date(&self) -> Option<&str> {
-        self.holding
-            .market_value
-            .and(self.holding.price_as_of.as_deref())
-    }
-
-    pub const fn selectable(&self) -> bool {
-        self.holding.market_value.is_some()
-    }
-}
-
-pub fn positions(data: &SecurityPerformanceResponse) -> Vec<Position> {
-    data.securities
-        .iter()
-        .flat_map(|s| {
-            s.holdings.iter().map(move |holding| Position {
-                key: (SecurityKey::from(s), holding.account.clone()),
-                kind: s.kind,
-                code: s.security_code.clone(),
-                name: shared::normalize::normalize_display_name(&s.security_name),
-                holding: holding.clone(),
-            })
-        })
+pub fn specific_losses(rows: &[Row]) -> HashSet<RowKey> {
+    rows.iter()
+        .filter(|row| row.is_specific_loss())
+        .map(|row| row.key.clone())
         .collect()
 }
 
-pub fn visible_positions(
-    positions: &[Position],
-    query: &str,
-    key: SaleColumn,
-    order: SortOrder,
-) -> Vec<usize> {
-    let indexed: Vec<_> = positions.iter().enumerate().collect();
-    let mut visible = filter_securities(
-        &indexed,
-        query,
-        |(_, p)| &p.name,
-        |(_, p)| p.code.as_deref().unwrap_or_default(),
-    );
-    visible.sort_by(|(_, a), (_, b)| match key {
-        SaleColumn::Name => compare(Some(&a.name), Some(&b.name), order),
-        SaleColumn::Account => compare(
-            Some(a.holding.account.as_str()),
-            Some(b.holding.account.as_str()),
-            order,
-        ),
-        SaleColumn::PriceDate => compare(a.price_date(), b.price_date(), order),
-        SaleColumn::Market => compare(a.holding.market_value, b.holding.market_value, order),
-        SaleColumn::Pnl => compare(
-            a.holding.unrealized_pnl(),
-            b.holding.unrealized_pnl(),
-            order,
-        ),
-    });
-    visible.into_iter().map(|(index, _)| *index).collect()
-}
-
-pub fn refreshed_selection(
-    previous: &[PositionKey],
-    selected: &HashSet<usize>,
-    positions: &[Position],
-) -> HashSet<usize> {
-    let keys: HashSet<_> = selected.iter().filter_map(|&i| previous.get(i)).collect();
-    positions
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.selectable() && keys.contains(&p.key))
-        .map(|(i, _)| i)
-        .collect()
-}
-
-pub fn losses(positions: &[Position]) -> HashSet<usize> {
-    positions
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| {
-            p.selectable()
-                && p.holding.account.is_specific()
-                && p.holding
-                    .unrealized_pnl()
-                    .is_some_and(|pnl| pnl < Decimal::ZERO)
-        })
-        .map(|(i, _)| i)
-        .collect()
+/// 全部選んであれば外し、そうでなければ選ぶ。ほかの選択は変えない
+pub fn toggle(selected: &mut HashSet<RowKey>, keys: HashSet<RowKey>) {
+    if keys.is_subset(selected) {
+        selected.retain(|key| !keys.contains(key));
+    } else {
+        selected.extend(keys);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sale {
     pub count: usize,
     pub value: Decimal,
-    pub price_as_of: Option<String>,
-    pub pnl: Decimal,
+    /// 戻るときは負
     pub tax: Option<Decimal>,
+    /// 受渡が翌年になるときの年
+    pub next_tax_year: Option<i32>,
     pub proceeds: Option<Decimal>,
+    /// 選んだ行の通算損益から、増減する税金を引いた額
+    pub total: Option<Decimal>,
 }
 
+/// 選んだ行を全部売った場合。1件も選んでいなければ無い
 pub fn sale(
-    data: &SecurityPerformanceResponse,
-    sale_date: &str,
+    report: &SecurityPerformanceResponse,
+    date: &str,
     after_close: bool,
-    positions: &[Position],
-    selected: &HashSet<usize>,
-) -> Sale {
-    let chosen = selected
+    rows: &[Row],
+    selected: &HashSet<RowKey>,
+) -> Option<Sale> {
+    let chosen: Vec<_> = rows
         .iter()
-        .filter_map(|&i| positions.get(i))
-        .filter(|p| p.selectable());
-    let holdings = chosen.clone().map(|p| &p.holding);
-    let value = holdings.clone().filter_map(|h| h.market_value).sum();
-    let pnl = holdings.clone().filter_map(Holding::unrealized_pnl).sum();
-    let price_as_of = if selected.is_empty() {
-        oldest_price(positions.iter().map(|p| &p.holding))
-    } else {
-        oldest_price(holdings)
-    };
-    let tax =
-        data.current_year_tax_change(sale_date, after_close, chosen.map(|p| (p.kind, &p.holding)));
-    Sale {
-        count: selected.len(),
-        value,
-        price_as_of,
-        pnl,
-        tax,
-        proceeds: tax.map(|tax| value - tax),
+        .filter(|row| row.selectable() && selected.contains(&row.key))
+        .collect();
+    if chosen.is_empty() {
+        return None;
     }
+    let holdings = || {
+        chosen.iter().flat_map(|row| {
+            let kind = if row.key.domestic {
+                SecurityKind::DomesticStock
+            } else {
+                SecurityKind::MutualFund
+            };
+            row.holdings.iter().map(move |holding| (kind, holding))
+        })
+    };
+    let value = chosen.iter().filter_map(|row| row.market()).sum();
+    let tax = report.current_year_tax_change(date, after_close, holdings());
+    let this_year = shared::format::date_parts(date).map(|(year, _, _)| year);
+    let next_tax_year = tax.and_then(|_| {
+        holdings()
+            .filter(|(_, holding)| holding.account.is_specific())
+            .filter_map(|(kind, _)| security_performance::settlement_year(date, after_close, kind))
+            .max()
+            .filter(|&year| this_year.is_some_and(|this_year| year > this_year))
+    });
+    let total: Option<Decimal> = chosen.iter().map(|row| row.total).sum();
+    Some(Sale {
+        count: chosen.len(),
+        value,
+        tax,
+        next_tax_year,
+        proceeds: tax.map(|tax| value - tax),
+        total: total.zip(tax).map(|(total, tax)| total - tax),
+    })
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ const fn tab_id(kind: AssetKind) -> &'static str {
 #[component]
 pub(crate) fn AssetKindTabs(
     kind: RwSignal<AssetKind>,
+    pick: Callback<AssetKind>,
     motion: SwipeMotion,
     counts: Memo<[Option<usize>; 3]>,
     #[prop(optional)] suffix: Option<&'static str>,
@@ -55,8 +56,6 @@ pub(crate) fn AssetKindTabs(
                 .enumerate()
                 .map(|(index, item)| {
                     let selected = move || kind.get() == item;
-                    let keyed = kind;
-                    let clicked = kind;
                     let guard = motion;
                     view! {
                         <TabButton
@@ -72,19 +71,16 @@ pub(crate) fn AssetKindTabs(
                                 {
                                     return;
                                 }
-                                clicked.set(item);
-                                item.sync_kind_url();
+                                pick.run(item);
                             }
                             on_keydown=move |event| {
                                 let current = AssetKind::ALL
                                     .iter()
-                                    .position(|candidate| *candidate == keyed.get_untracked())
+                                    .position(|candidate| *candidate == kind.get_untracked())
                                     .unwrap_or(0);
                                 if let Some(next) = underline_tabs::next_tab_index(3, current, &event.key()) {
                                     event.prevent_default();
-                                    let kind = AssetKind::ALL[next];
-                                    keyed.set(kind);
-                                    kind.sync_kind_url();
+                                    pick.run(AssetKind::ALL[next]);
                                     underline_tabs::focus_tab_by_id_after_paint(format!(
                                         "{}{}",
                                         tab_id(AssetKind::ALL[next]),

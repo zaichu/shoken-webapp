@@ -158,6 +158,12 @@ pub struct SettlementTax {
     pub dividends: Decimal,
 }
 
+impl SettlementTax {
+    pub fn amount(&self) -> Decimal {
+        tax::tax_amount(self.realized_pnl + self.dividends)
+    }
+}
+
 impl SecurityPerformanceResponse {
     pub fn current_year_tax(&self) -> Decimal {
         tax::tax_amount(
@@ -479,6 +485,21 @@ mod tests {
             response.current_year_tax_change("2026-12-29", false, selected[1..].iter().copied()),
             Some(dec!(0))
         );
+    }
+
+    #[test]
+    fn estimated_tax_offsets_losses_against_dividends() {
+        let tax = |realized_pnl, dividends| {
+            SettlementTax {
+                year: 2026,
+                realized_pnl,
+                dividends,
+            }
+            .amount()
+        };
+        assert_eq!(tax(dec!(300000), dec!(100000)), dec!(81260));
+        assert_eq!(tax(dec!(-300000), dec!(400000)), dec!(20315));
+        assert_eq!(tax(dec!(-300000), dec!(100000)), dec!(0));
     }
 
     #[test]

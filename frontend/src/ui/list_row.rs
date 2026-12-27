@@ -1,6 +1,7 @@
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::button::{Button, ButtonVariant};
-use crate::ui::summary::SummaryTone;
+use crate::ui::summary::{MetricRow, SummaryTone};
+use crate::ui::total_row;
 use leptos::prelude::*;
 
 fn row_body(
@@ -68,6 +69,33 @@ pub fn ListRowButton(
             on_click=on_click
         >
             {tappable_row(row_body(name, primary, meta, Some(secondary)))}
+        </Button>
+    }
+}
+
+/// 押すと詳細が開き、下にラベル付きの金額を並べる行
+#[component]
+pub fn ListRowButtonWithItems(
+    name: impl IntoView + 'static,
+    primary: impl IntoView + 'static,
+    meta: impl IntoView + 'static,
+    items: Vec<MetricRow>,
+    on_click: impl Fn(leptos::ev::MouseEvent) + 'static,
+) -> impl IntoView {
+    let body = view! {
+        <div>
+            {row_body(name, primary, meta, None::<()>)}
+            {total_row::metric_list("list-row-items", items)}
+        </div>
+    };
+    view! {
+        <Button
+            variant=ButtonVariant::RowButton
+            testid="list-row-button"
+            aria_haspopup="dialog"
+            on_click=on_click
+        >
+            {tappable_row(body)}
         </Button>
     }
 }

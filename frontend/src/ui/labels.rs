@@ -554,41 +554,58 @@ pub const ADMIN_FILTER_APPLY: &str = "この条件で絞る";
 pub const SORT_BY: &str = "並べ替え";
 /// 税引前の金額の頭に付ける短い表記(行の補助の金額用)
 pub const BEFORE_TAX: &str = "税引前";
-pub const RECEIVED_DIVIDEND_AFTER_TAX: &str = "配当金(税引後)";
 pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const PERFORMANCE_TITLE: &str = "損益";
-pub const BY_SECURITY: &str = "銘柄ごと";
-pub const SIMULATE_SALE: &str = "もし売ったら";
-pub const PERFORMANCE_TOTAL: &str = "トータル損益";
-pub const PURCHASE_AMOUNT: &str = "購入金額";
-pub const SUBTRACT_PREFIX: &str = "− ";
-pub const ADD_PREFIX: &str = "＋ ";
-pub const RECEIVED_SALES: &str = "売却額(税引後)";
-pub const DIVIDENDS_ONLY: &str = "配当のみ";
-pub const PICK_LOSSES: &str = "損の出ている分を選ぶ";
-pub const UNSELECT: &str = "選択解除";
+pub const PERFORMANCE_TOTAL: &str = "通算損益";
+pub const DIVIDEND_TOTAL: &str = "配当金合計";
+pub const DISTRIBUTION_TOTAL: &str = "分配金合計";
+pub const PAYOUT_TOTAL: &str = "配当・分配金合計";
+pub const PRICE: &str = "株価・基準価額";
+/// 表の見出しは2行に分け、列の幅を詰める
+pub const PRICE_LINES: (&str, &str) = ("株価・", BASE_PRICE_SHORT);
+pub const PAYOUT_TOTAL_LINES: (&str, &str) = ("配当・分配金", "合計");
+pub const PRICE_DATE: &str = "価格の日付";
+pub const STOCK_PRICE_DATE: &str = "株価の日付";
+pub const BASE_PRICE_SHORT: &str = "基準価額";
+pub const BASE_PRICE_DATE: &str = "基準価額の日付";
+pub const RETURN_OF_CAPITAL: &str = "特別分配金(元本の払い戻し)";
+pub const ACCOUNT_UNDECIDED: &str = "口座未確定";
 pub const HOLDING_STATUS: &str = "保有状況";
 pub const HELD: &str = "保有中";
 pub const SOLD: &str = "売却済み";
-pub const STOCK_PRICE_DATE: &str = "株価の日付";
-pub const SALE_VALUE: &str = "売却額";
-pub const PNL_BEFORE_TAX: &str = "損益(税引前)";
+pub const DIVIDENDS_ONLY: &str = "配当のみ";
+pub const NO_PRICE: &str = "価格なし";
+pub const HOLDING_OUTDATED: &str = "保有CSVが古い";
+pub const RETURN_UNKNOWN: &str = "分配金の内訳が不明";
+pub const SELECT_SPECIFIC_LOSSES: &str = "特定口座の評価損を選択";
+pub const UNSELECT_SPECIFIC_LOSSES: &str = "特定の評価損だけ外す";
+pub const SELECT_HOLDING: &str = "選択";
+pub const RESET_SALE: &str = "試算をリセット";
+pub const SALE_VALUE: &str = "売却見込額";
 pub const TAX_INCREASE: &str = "増える税金";
 pub const TAX_DECREASE: &str = "戻る税金";
-pub const NET_PROCEEDS: &str = "手元に残る";
+pub const NET_PROCEEDS: &str = "手取り";
+pub const TOTAL_WITH_TAX: &str = "税金も入れた通算損益";
+pub const REALIZED_BEFORE_TAX: &str = "実現損益(税引前)";
 pub const TAXED_DIVIDENDS: &str = "課税された配当";
-pub const SELECT_LOSSES: &str = "損の出ているものを選ぶ";
-pub const CLEAR_SELECTION: &str = "選択を外す";
-pub const SELECT_HOLDING: &str = "選択";
+pub const ESTIMATED_TAX: &str = "税額見込";
 
-pub fn selected_count(count: usize) -> String {
-    format!("{count}件選択")
+pub fn sale_title(count: usize) -> String {
+    format!("選んだ{count}件を売った場合")
+}
+
+pub fn tax_in_year(label: &str, year: Option<i32>) -> String {
+    year.map_or_else(|| label.to_owned(), |year| format!("{label}({year}年)"))
+}
+
+pub fn total_excluding(count: usize) -> String {
+    format!("通算は{count}件を除く")
 }
 
 pub fn settlement_tax_title(year: i32) -> String {
-    format!("{year}年の税金")
+    format!("{year}年の税金(株式と投信)")
 }
 
 pub fn price_as_of(date: Option<&str>) -> String {
@@ -600,9 +617,6 @@ pub fn price_as_of(date: Option<&str>) -> String {
     })
 }
 
-pub fn performance_period(year: i32, month: u32) -> String {
-    format!("{year}/{month:02} 〜")
-}
 /// CSV管理の画面名
 pub const CSV_MANAGE_TITLE: &str = "CSV管理";
 /// すべて(期間なし・選択なしの状態)

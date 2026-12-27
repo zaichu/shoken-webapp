@@ -94,42 +94,79 @@ const ACCOUNTS = [
 
 const DIVIDEND_PRODUCTS = ['国内株式', '特別利益分配金', '中間分配金'];
 
+function performanceHolding(account, shares, unitPrice, gain, priceAsOf = '2026-12-09', perUnits = 1) {
+  const market = unitPrice === null ? null : (shares * unitPrice) / perUnits;
+  return {
+    account,
+    shares,
+    unit_price: unitPrice,
+    market_value: market,
+    purchase_amount: (market ?? 100000) - gain,
+    price_as_of: unitPrice === null ? null : priceAsOf,
+  };
+}
+
+// 売却済み・価格なし・同じ銘柄の複数口座・口座未確定の配当・桁の多い投信を混ぜる
 export function securityPerformance() {
-  const securities = STOCK_NAMES.map((security_name, index) => ({
+  const row = (account, fields) => ({
     kind: 'domestic_stock',
-    security_code: String(9901 + index),
-    security_name,
-    net_dividends: index % 5 === 0 ? 0 : 1000 * (index + 1),
-    gross_sales: index % 3 === 0 ? null : 200000,
-    realized_pnl: index % 3 === 0 ? 0 : 2000 * (index - 8),
+    account,
+    net_dividends: 0,
+    return_of_capital: 0,
+    gross_sales: null,
+    realized_pnl: 0,
     sale_taxes: 0,
-    holdings: index % 7 === 5 ? [] : [{
-      account: ACCOUNTS[index % ACCOUNTS.length],
-      shares: 100 * (index + 1),
-      market_value: index === 3 ? null : 100000 * (index + 1),
-      purchase_amount: 100000 * (index + 1) - 3000 * (index - 8),
-      price_as_of: index === 3 ? null : index === 35 ? '2026-11-30' : '2026-12-09',
-    }],
-  }));
-  securities[0].holdings.push({
-    account: 'NISA成長投資枠', shares: 200, market_value: 200000, purchase_amount: 248000, price_as_of: '2026-12-08',
+    holdings: [],
+    ...fields,
   });
-  securities.push({
+  const stocks = STOCK_NAMES.map((security_name, index) => {
+    const account = ACCOUNTS[index % 5];
+    return row(account, {
+      security_code: String(9901 + index),
+      security_name,
+      net_dividends: index % 5 === 0 ? 0 : 1000 * (index + 1),
+      gross_sales: index % 3 === 0 ? null : 200000,
+      realized_pnl: index % 3 === 0 ? 0 : 2000 * (index - 8),
+      holdings: index % 7 === 5
+        ? []
+        : [performanceHolding(account, 100 * (index + 1), index === 3 ? null : 1000 + index * 12.5,
+          3000 * (index - 8), index === 35 ? '2026-11-30' : undefined)],
+    });
+  });
+  const first = { security_code: '9901', security_name: STOCK_NAMES[0] };
+  const funds = FUND_NAMES.slice(0, 5).map((security_name, index) => row(ACCOUNTS[index % 4], {
     kind: 'mutual_fund',
     security_code: null,
-    security_name: FUND_NAMES[0],
-    net_dividends: 130000,
-    gross_sales: 500000,
-    realized_pnl: 200000,
-    sale_taxes: 30000,
-    holdings: [{ account: '特定', shares: 1000000000, market_value: 1234500000, purchase_amount: 1234560000, price_as_of: '2026-12-08' }],
-  });
+    security_name,
+    net_dividends: index === 1 ? 5000 : 0,
+    return_of_capital: index === 1 ? 2000 : 0,
+    holdings: [performanceHolding(ACCOUNTS[index % 4], 100000 * (index + 1), 18200 + index * 1200,
+      4000 * (index - 2), '2026-12-08', 10000)],
+  }));
   return {
-    securities,
+    securities: [],
+    account_rows: [
+      ...stocks,
+      row('NISA成長投資枠', { ...first, holdings: [performanceHolding('NISA成長投資枠', 200, 1000, -48000)] }),
+      row(null, { ...first, net_dividends: 2400 }),
+      ...funds,
+      row('特定', {
+        kind: 'mutual_fund',
+        security_code: null,
+        security_name: FUND_NAMES[5],
+        net_dividends: 130000,
+        gross_sales: 500000,
+        realized_pnl: 200000,
+        sale_taxes: 30000,
+        holdings: [performanceHolding('特定', 1000000000, 12345, -60000, '2026-12-08', 10000)],
+      }),
+    ],
     first_trade_date: '2021-01-15',
     first_dividend_date: '2020-12-01',
     current_year_taxable_realized_pnl: 320000,
     current_year_taxable_dividends: 80000,
+    next_year_taxable_realized_pnl: 0,
+    next_year_taxable_dividends: 0,
   };
 }
 

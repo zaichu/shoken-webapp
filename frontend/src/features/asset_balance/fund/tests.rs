@@ -94,6 +94,7 @@ fn text_only_search_keeps_text_and_drops_conditions() {
         text: "インデックス".to_string(),
         accounts: vec!["特定".to_string()],
         courses: vec!["再投資型".to_string()],
+        ..AssetSearch::default()
     };
     let text_only = text_only_search(&search);
     assert_eq!(text_only.text, "インデックス");
