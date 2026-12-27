@@ -35,7 +35,7 @@ for (const [name, width] of [['PC', 1280], ['スマホ', 390]] as const) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/assetbalance');
     await page.getByRole('tab', { name: /国内株式/ }).click();
-    const target = page.getByText('架空銘柄40', { exact: true }).locator('visible=true');
+    const target = page.getByText(/架空銘柄40$/).locator('visible=true');
     await target.scrollIntoViewIfNeeded();
     const before = await scrollTop(page);
     expect(before).toBeGreaterThan(500);
