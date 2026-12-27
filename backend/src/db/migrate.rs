@@ -188,6 +188,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0142_fund_csv_latest",
         include_str!("../../migrations/0142_fund_csv_latest.sql"),
     ),
+    (
+        "0143_asset_balance_csv_price",
+        include_str!("../../migrations/0143_asset_balance_csv_price.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

@@ -61,8 +61,12 @@ dividend_per_share_cache.security_code ─┘
 
 ## 個人値と共有値の合成（#1337 の教訓）
 
-`asset_balances` は本人 CSV の現在値を `csv_current_price` / `csv_daily_change` に持ち、
-`asset_balances_view` が共有の確定値（`security_prices.price_as_of IS NOT NULL`）を優先する。
+`asset_balances` は本人の CSV の現在値と前日比を `csv_current_price` / `csv_daily_change` に持つ。
+`asset_balances_view` は取込日（`created_at` の日本時間の日付）以降の共有終値を優先する。
+取込日より古い終値は、CSV の現在値がない場合と、現在値・前日比がともに一致する場合だけ使う。
+これにより分割当日の株数に分割前の株価を掛けず、休場日や寄り付き前には一致する終値の日付を残せる。
+CSV の値を使う行は、終値の日付が確定していないため `price_as_of` と `prev_close` を NULL にする。
+
 **CSV 取込は共有表へ書かない。** 以前、個人 CSV の価格が共有の確定価格を上書きする不具合があり
 （#1337 / PR #1342）、この分離で直した。表を分割したこと自体が防止策なのではなく、
 ビューの優先順位と `apply_close_price` の `price_as_of` ガードが防止策である。

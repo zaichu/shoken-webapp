@@ -15,7 +15,7 @@
 | shares | numeric |  | false |  |  |  |
 | average_purchase_price | numeric |  | false |  |  |  |
 | total_purchase_amount | numeric |  | false |  |  |  |
-| csv_current_price | numeric | 0 | false |  |  | CSV 由来の現在値(共有の確定値があるときはそちらを使う) |
+| csv_current_price | numeric | 0 | false |  |  | CSV 由来の現在値 |
 | csv_daily_change | numeric | 0 | false |  |  | CSV 由来の前日比 |
 | created_at | timestamp with time zone | now() | false |  |  |  |
 | account | varchar(100) |  | false |  |  |  |
