@@ -96,8 +96,15 @@
       }
     }
 
-    :is(.receipt-compact-list, .asset-compact-list) .list-row-secondary .pnl-pair {
-      @apply flex-wrap;
+    :is(.receipt-compact-list, .asset-compact-list) {
+      .list-row-main,
+      .list-row-sub {
+        @apply flex-col items-stretch gap-0;
+      }
+
+      .list-row-secondary .pnl-pair {
+        @apply flex-wrap;
+      }
     }
   }
 
