@@ -15,7 +15,7 @@ pub fn ListTotal(
 ) -> impl IntoView {
     let chars = items
         .iter()
-        .flat_map(|item| [&item.value, &item.note])
+        .map(|item| &item.value)
         .chain([&value])
         .map(|text| text.chars().count())
         .sum::<usize>();

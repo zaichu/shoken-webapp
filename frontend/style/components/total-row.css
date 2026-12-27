@@ -63,28 +63,19 @@
     }
   }
 
-  /* 一覧の行と同じく、両端は端に、間は中央にそろえる。桁が増えても折り返さずに文字を縮める */
+  /* 一覧の行と同じ列の幅で、すべて右にそろえる。桁が増えても折り返さずに文字を縮める */
   @media (20rem <= width < 64rem) {
     .list-total-row {
-      @apply flex-row items-end justify-between gap-2;
+      @apply flex-row justify-between gap-1.5 text-right;
     }
 
+    .list-total-main,
     .list-total-items > div {
-      @apply text-center;
       flex: 1 0 20%;
     }
 
     .list-total-items dt {
       @apply whitespace-nowrap;
-    }
-
-    .list-total-items > :first-child {
-      @apply text-left;
-    }
-
-    .list-total-main {
-      @apply text-right;
-      flex: 1 0 20%;
     }
 
     .list-total-label .total-note {
@@ -93,12 +84,11 @@
 
     .list-total-value,
     .list-total-items dd {
-      --fitted-total: min(0.875rem, calc((100cqi - 1.5rem) / (var(--chars) * 0.6)));
+      --fitted-total: min(0.875rem, calc((100cqi - 1.125rem) / (var(--chars) * 0.6)));
     }
 
     .list-total-items .metric-note {
-      --fitted-note: min(0.75rem, 1em);
-      font-size: var(--fitted-note);
+      @apply ml-0 block leading-tight;
     }
   }
 

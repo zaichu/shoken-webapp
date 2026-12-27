@@ -30,7 +30,7 @@
   }
 
   .list-row-primary {
-    @apply shrink-0 whitespace-nowrap text-right text-base font-bold tabular-nums;
+    @apply shrink-0 whitespace-nowrap text-right text-sm font-bold tabular-nums;
   }
 
   .list-row-sub {
