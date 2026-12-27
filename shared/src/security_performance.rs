@@ -74,6 +74,7 @@ pub struct AccountPerformance {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SecurityPerformanceResponse {
+    #[serde(default)]
     pub securities: Vec<SecurityPerformance>,
     #[serde(default)]
     pub account_rows: Vec<AccountPerformance>,
@@ -484,6 +485,25 @@ mod tests {
         assert_eq!(
             response.current_year_tax_change("2026-12-29", false, selected[1..].iter().copied()),
             Some(dec!(0))
+        );
+    }
+
+    #[test]
+    fn response_without_security_totals_keeps_account_rows() {
+        let response: SecurityPerformanceResponse = serde_json::from_value(serde_json::json!({
+            "account_rows": [{
+                "account": "特定", "kind": "domestic_stock", "security_code": "9901",
+                "security_name": "架空工業", "net_dividends": 100, "return_of_capital": 0,
+                "gross_sales": null, "realized_pnl": 0, "sale_taxes": 0, "holdings": []
+            }],
+            "current_year_taxable_realized_pnl": 0,
+            "current_year_taxable_dividends": 100
+        }))
+        .unwrap();
+        assert_eq!(response.securities, []);
+        assert_eq!(
+            response.account_rows[0].performance.net_dividends,
+            dec!(100)
         );
     }
 

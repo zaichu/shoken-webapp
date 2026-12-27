@@ -5461,7 +5461,6 @@
       "SecurityPerformanceResponse": {
         "type": "object",
         "required": [
-          "securities",
           "current_year_taxable_realized_pnl",
           "current_year_taxable_dividends"
         ],
