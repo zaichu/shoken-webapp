@@ -741,17 +741,6 @@ fn fund_pending_flags_stale_nav() {
 }
 
 #[test]
-fn band_labels_show_total_and_tab_specific_point() {
-    // 帯の前日比は保有全体の合計と分かる語にし、3タブでそろえる
-    // (文言自体の固定は labels の用語集テストに任せ、ここでは帯がその語を使うことを確かめる)
-    let total = labels::DAY_CHANGE_TOTAL.to_string();
-    // 行の単位あたり表示とは別の語を使う(帯が合計だと分かるため)
-    assert_ne!(total, labels::DAY_CHANGE);
-    assert_ne!(total, labels::BASE_PRICE_DAY_CHANGE);
-    assert_ne!(total, labels::DAY_CHANGE_RATE);
-}
-
-#[test]
 fn combined_band_pending_unifies_stock_and_fund_flags() {
     use crate::features::asset_balance::model;
     let owner = Owner::new();

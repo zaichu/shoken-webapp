@@ -585,17 +585,15 @@ impl ReceiptsTab {
         self.kind().summary_primary_label
     }
 
-    /// 表の見出し。金額の列は、税引前か税引後かを2行目に添える
-    pub(crate) fn header_lines(self, header: &'static str) -> (&'static str, &'static str) {
-        let gross = match self {
-            Self::Dividend => labels::DIVIDEND_AND_DISTRIBUTION,
-            Self::DomesticStock | Self::MutualFund => labels::REALIZED_PROFIT_LOSS,
-        };
-        match header {
-            labels::DIVIDEND_AMOUNT | labels::REALIZED_PROFIT_LOSS => (gross, labels::TAX_SUB),
-            labels::AFTER_TAX => (gross, labels::AFTER_TAX_SUB),
-            labels::SECURITY_CODE => (labels::CODE_COLUMN, ""),
-            _ => (header, ""),
+    /// 表の見出し。金額の列は、税引前か税引後かを添える
+    pub(crate) fn heading(self, header: &'static str) -> &'static str {
+        match (header, self) {
+            (labels::DIVIDEND_AMOUNT, _) => labels::DIVIDEND_AND_DISTRIBUTION_BEFORE_TAX,
+            (labels::REALIZED_PROFIT_LOSS, _) => labels::REALIZED_BEFORE_TAX,
+            (labels::AFTER_TAX, Self::Dividend) => labels::DIVIDEND_AND_DISTRIBUTION_AFTER_TAX,
+            (labels::AFTER_TAX, _) => labels::REALIZED_AFTER_TAX,
+            (labels::SECURITY_CODE, _) => labels::CODE_COLUMN,
+            _ => header,
         }
     }
 

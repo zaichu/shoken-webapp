@@ -203,8 +203,7 @@ test('マイナスの損益は符号と色を保つ', async ({ page }) => {
   await expect(dialog).toContainText('税引前');
   await expect(dialog).toContainText('税額');
   await expect(dialog).toContainText('税引後');
-  await expect(dialog).toContainText('売却額(合計)');
-  await expect(dialog).toContainText('売却額(合計)');
+  await expect(dialog).toContainText('売却額');
   await expect(dialog).toContainText('¥55,000');
   await dialog.getByTestId('detail-dialog-close').click();
 });

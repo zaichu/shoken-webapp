@@ -38,44 +38,37 @@ impl Column {
         Self::Total,
     ];
 
-    /// 表の見出し。2つ目は2行目に出す補足
-    pub const fn heading(self, kind: AssetKind) -> (&'static str, &'static str) {
+    pub const fn heading(self, kind: AssetKind) -> &'static str {
         match (self, kind) {
-            (Self::Code, _) => (labels::CODE_COLUMN, ""),
-            (Self::Name, AssetKind::Fund) => (labels::FUND_NAME, ""),
-            (Self::Quantity, AssetKind::Fund) => (labels::FUND_SHARES, ""),
-            (Self::Price, AssetKind::Stock) => (labels::STOCK_PRICE, ""),
-            (Self::Price, AssetKind::Fund) => (labels::BASE_PRICE_SHORT, labels::PER_10K_UNIT),
-            (Self::PriceDate, AssetKind::Stock) => (labels::STOCK_PRICE_DATE, ""),
-            (Self::PriceDate, AssetKind::Fund) => (labels::BASE_PRICE_DATE, ""),
-            (Self::Dividends, AssetKind::Stock) => (labels::DIVIDEND_TOTAL, ""),
-            (Self::Dividends, AssetKind::Fund) => (labels::DISTRIBUTION_TOTAL, ""),
-            (Self::Price, AssetKind::All) => labels::PRICE_LINES,
-            (Self::Dividends, AssetKind::All) => labels::PAYOUT_TOTAL_LINES,
-            (Self::Realized, _) => (labels::REALIZED_PROFIT_LOSS, labels::AFTER_TAX_SUB),
-            _ => (self.common_label(), ""),
-        }
-    }
-
-    const fn common_label(self) -> &'static str {
-        match self {
-            Self::Code => labels::SECURITY_CODE,
-            Self::Name => labels::SECURITY_NAME,
-            Self::Account => labels::ACCOUNT,
-            Self::Quantity => labels::QUANTITY,
-            Self::Price => labels::PRICE,
-            Self::PriceDate => labels::PRICE_DATE,
-            Self::Unrealized => labels::VALUATION_PROFIT_LOSS,
-            Self::Realized => labels::REALIZED_AFTER_TAX,
-            Self::Dividends => labels::PAYOUT_TOTAL,
-            Self::Total => labels::PERFORMANCE_TOTAL,
+            (Self::Code, _) => labels::CODE_COLUMN,
+            (Self::Name, AssetKind::Fund) => labels::FUND_NAME,
+            (Self::Quantity, AssetKind::Fund) => labels::FUND_SHARES,
+            (Self::Price, AssetKind::Stock) => labels::STOCK_PRICE,
+            (Self::Price, AssetKind::Fund) => labels::BASE_PRICE_SHORT,
+            (Self::PriceDate, AssetKind::Stock) => labels::STOCK_PRICE_DATE,
+            (Self::PriceDate, AssetKind::Fund) => labels::BASE_PRICE_DATE,
+            (Self::Dividends, AssetKind::Stock) => labels::DIVIDEND_AMOUNT,
+            (Self::Dividends, AssetKind::Fund) => labels::DISTRIBUTION_AMOUNT,
+            (Self::Name, _) => labels::SECURITY_NAME,
+            (Self::Account, _) => labels::ACCOUNT,
+            (Self::Quantity, _) => labels::QUANTITY,
+            (Self::Price, _) => labels::PRICE,
+            (Self::PriceDate, _) => labels::PRICE_DATE,
+            (Self::Unrealized, _) => labels::VALUATION_PROFIT_LOSS,
+            (Self::Realized, _) => labels::REALIZED_AFTER_TAX,
+            (Self::Dividends, _) => labels::DIVIDEND_AND_DISTRIBUTION,
+            (Self::Total, _) => labels::PERFORMANCE_TOTAL,
         }
     }
 }
 
 impl SortTarget for Column {
     fn label(self) -> &'static str {
-        self.common_label()
+        self.heading(AssetKind::All)
+    }
+
+    fn label_in(self, tab: AssetKind) -> &'static str {
+        self.heading(tab)
     }
 
     fn value(self) -> &'static str {

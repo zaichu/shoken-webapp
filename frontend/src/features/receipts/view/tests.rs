@@ -948,7 +948,7 @@ fn single_specific_row_keeps_band_group_and_row_after_tax_equal() {
     assert_eq!(detail_value(&card, "税引後").0, "+¥3,985");
     let (left, right) = receipt_detail_cells(ReceiptsTab::DomesticStock, &card);
     assert_eq!(left[0].label, "約定日");
-    assert_eq!(left[2].label, "売却額(合計)");
+    assert_eq!(left[2].label, "売却額");
     assert_eq!(right[0].label, "税引前");
     assert_eq!(right[0].value, "+¥5,000");
     assert_eq!(right[2].label, "税引後");

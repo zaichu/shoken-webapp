@@ -170,7 +170,9 @@ fn undated_price_leaves_the_row_without_a_date() {
 fn each_sort_option_can_be_identified_by_its_value_and_label() {
     for texts in [
         Column::ALL.map(Column::value),
-        Column::ALL.map(Column::label),
+        Column::ALL.map(|column| column.label_in(AssetKind::All)),
+        Column::ALL.map(|column| column.label_in(AssetKind::Stock)),
+        Column::ALL.map(|column| column.label_in(AssetKind::Fund)),
     ] {
         assert_eq!(HashSet::from(texts).len(), Column::ALL.len());
     }

@@ -238,7 +238,7 @@ test('国内株式では行にコードと金額が出て、詳細で口座と�
   await card.getByTestId('receipt-row-button').click();
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('売却額(合計)');
+  await expect(dialog).toContainText('売却額');
   await expect(dialog).toContainText('特定');
   await expect(dialog).toContainText('¥55,000');
   await dialog.getByTestId('detail-dialog-close').click();
@@ -262,7 +262,7 @@ test('投資信託タブでもファンド名が出る', async ({ page }) => {
   await card.getByTestId('receipt-row-button').click();
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('解約額(合計)');
+  await expect(dialog).toContainText('解約額');
   await expect(dialog).toContainText(FUND.account);
   await dialog.getByTestId('detail-dialog-close').click();
 });
@@ -413,7 +413,7 @@ test('全件削除はカード内の「すべて削除…」ボタンから確�
   // 確認モーダルに種類と件数が出る
   const modal = page.getByRole('dialog');
   await expect(modal).toBeVisible();
-  await expect(modal).toContainText('取引明細(配当金)を削除しますか?');
+  await expect(modal).toContainText('取引明細(配当・分配金)を削除しますか?');
   await expect(modal).toContainText('元に戻せません');
   await expect(modal).toContainText('3件');
 
