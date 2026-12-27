@@ -60,6 +60,7 @@ pub(super) fn cards(
                 view! {
                     <ListTotal
                         count=totals.count
+                        name=labels::PERFORMANCE_TOTAL
                         value=super::signed(totals.total)
                         tone=asset_balance::valuation_tone(totals.total)
                         note=note

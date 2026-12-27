@@ -81,7 +81,7 @@ test('絞り込み中は合計が絞り込んだ行の集計になる', async ({
   await expect(kpi).toContainText('¥160,000');
   await expect(kpi).toContainText('+¥10,000');
   await expect(kpi).not.toContainText('¥420,000');
-  await expect(kpi).toContainText('1件の合計');
+  await expect(kpi).toContainText('1件の');
 
   await page.getByTestId('asset-search-clear').click();
 
@@ -157,7 +157,7 @@ test('「すべて」タブの帯は株と投信の絞り込んだ行の集計�
   await expect(band).not.toContainText('一部更新待ち');
 
   await search.fill('価格待ち');
-  await expect(band).toContainText('1件の合計');
+  await expect(band).toContainText('1件の');
   await expect(band).not.toContainText('¥370,000');
   await expect(band).toContainText('一部更新待ち');
 

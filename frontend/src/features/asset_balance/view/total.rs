@@ -150,7 +150,7 @@ impl AssetTotal {
             MetricRow::new(labels::ACQUISITION_YIELD, self.forecast.yield_text.clone()),
         ];
         view! {
-            <ListTotal count=self.count value=self.market_text() note=self.note() items=items />
+            <ListTotal count=self.count name=labels::MARKET_VALUE value=self.market_text() note=self.note() items=items />
         }
     }
 }

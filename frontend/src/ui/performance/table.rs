@@ -36,21 +36,21 @@ fn total_row(kind: AssetKind, totals: &Totals, sizing: bool) -> impl IntoView + 
         .iter()
         .any(|amount| super::signed(*amount).chars().count() > LONG_AMOUNT);
     let [unrealized, realized, dividends, total] = amounts;
-    let note = if totals.excluded > 0 && !sizing {
-        labels::total_excluding(totals.excluded)
-    } else {
-        String::new()
-    };
+    let note = (totals.excluded > 0 && !sizing).then(|| {
+        view! {
+            <span class="performance-total-note">{labels::total_excluding(totals.excluded)}</span>
+        }
+    });
     // 選択の列と、金額より左の列をまたぐ
     let span = 1 + self::columns(kind)
         .take_while(|column| *column != Column::Unrealized)
         .count();
     view! {
-        <TableTotalRow count=totals.count spans=vec![("", span)] note=note long_amounts=long>
+        <TableTotalRow count=totals.count spans=vec![("", span)] long_amounts=long>
             <td class="col-num">{super::delta(unrealized)}</td>
             <td class="col-num">{super::delta(realized)}</td>
             <td class="col-num">{super::delta(dividends)}</td>
-            <td class="col-num">{super::delta(total)}{asset_balance::detail_mark_space()}</td>
+            <td class="col-num">{super::delta(total)}{asset_balance::detail_mark_space()}{note}</td>
         </TableTotalRow>
     }
 }

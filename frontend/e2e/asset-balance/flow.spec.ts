@@ -182,7 +182,7 @@ test('資産管理データが2件あるときサマリーと検索入力が表�
   await gotoAssetBalancePage(page);
 
   await expect(listTotal(page)).toBeVisible();
-  await expect(listTotal(page)).toContainText('2件の合計');
+  await expect(listTotal(page)).toContainText('2件の');
   // 全件削除は一覧には置かず CSV 管理ページへ誘導する
   await expect(page.getByRole('link', { name: 'CSV管理' })).toBeVisible();
   await expect(page.getByTestId('asset-search-input-pc')).toBeVisible();
