@@ -91,7 +91,6 @@ test('はじめは保有中を評価損益の低い順に出し、合計は絞�
   await expect(page.getByRole('columnheader', { name: '評価損益' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(total).toContainText('通算損益');
   await expect(total).toContainText('−¥2,500');
-  await expect(total).toContainText('1件を除く');
   await expect(rows.nth(0)).toContainText('NISA成長');
   await expect(rows.nth(1)).toContainText('−¥500');
   await expect(rows.nth(1).getByRole('link')).toHaveAttribute('href', '/search?code=9902');

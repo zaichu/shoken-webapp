@@ -4,7 +4,7 @@ use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::summary::{MetricRow, SummaryTone};
 use leptos::prelude::*;
 
-/// 主役の金額を大きく出し、内訳を添える
+/// 主役の金額と内訳を同じ大きさで横に並べる
 #[component]
 pub fn ListTotal(
     name: &'static str,
@@ -13,18 +13,26 @@ pub fn ListTotal(
     #[prop(optional, into)] note: String,
     items: Vec<MetricRow>,
 ) -> impl IntoView {
+    let chars = items
+        .iter()
+        .map(|item| &item.value)
+        .chain([&value])
+        .map(|text| text.chars().count())
+        .sum::<usize>();
     view! {
         <section class="list-total" data-testid="list-total" aria-label=name>
-            <div class="list-total-main">
-                <span class="list-total-label">
-                    {name}
-                    {(!note.is_empty()).then(|| view! { <span class="total-note">{note}</span> })}
-                </span>
-                <span class="list-total-value">
-                    <Amount kind=self::amount_kind(tone) text=value tone=tone />
-                </span>
+            <div class="list-total-row" style:--chars=chars.to_string()>
+                <div class="list-total-main">
+                    <span class="list-total-label">
+                        {name}
+                        {(!note.is_empty()).then(|| view! { <span class="total-note">{note}</span> })}
+                    </span>
+                    <span class="list-total-value">
+                        <Amount kind=self::amount_kind(tone) text=value tone=tone />
+                    </span>
+                </div>
+                {self::metric_list("list-total-items", items)}
             </div>
-            {self::metric_list("list-total-items", items)}
         </section>
     }
 }
@@ -53,6 +61,7 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                                 tone=item.tone
                             />
                             {(!item.note.is_empty()).then(|| view! {
+                                " "
                                 <span class="metric-note">
                                     <Amount kind=self::amount_kind(item.note_tone) text=item.note tone=item.note_tone />
                                 </span>
