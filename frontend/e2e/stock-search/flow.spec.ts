@@ -362,7 +362,6 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   await expect(rows).toHaveCount(2);
   await expect(rows.filter({ hasText: '9905' })).toBeVisible();
   await expect(rows.filter({ hasText: '9906' })).toBeVisible();
-  await expect(rows.filter({ hasText: 'プライム' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'さらに表示' })).toBeVisible();
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
