@@ -168,7 +168,7 @@ test('スマホの行は名前と評価額・損益を出し配当の内訳は�
   await expect(row).toBeVisible();
 
   await expect(row.locator('.list-row-name')).toContainText('架空自動車');
-  await expect(row.locator('.list-row-meta')).toContainText('9904');
+  await expect(row.locator('.list-row-name')).toContainText('9904');
   await expect(row.locator('.list-row-meta')).toContainText('100株');
   // 行に配当の内訳は出さず、中央ダイアログで確かめる
   await expect(row).not.toContainText('1株 ¥90');

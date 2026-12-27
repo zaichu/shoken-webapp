@@ -5,7 +5,7 @@ use crate::features::asset_balance::model::ValuationInput;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
-use crate::ui::list_row::ListRowButton;
+use crate::ui::list_row::{self, ListRowButton};
 use leptos::prelude::*;
 
 #[component]
@@ -48,7 +48,7 @@ pub fn HoldingsList(
                             <ListRowButton
                                 testid="asset-row-button"
                                 on_click=move |_| selected.set(Some(open_row.clone()))
-                                name=move || name.clone()
+                                name=list_row::security_name(Some(code), name)
                                 primary=move || view! {
                                     <Amount
                                         kind=AmountKind::Plain
@@ -56,16 +56,14 @@ pub fn HoldingsList(
                                     />
                                 }
                                 meta=move || view! {
-                                    {code.clone()}
                                     {account
                                         .clone()
                                         .map(|account| {
                                             view! {
-                                                " · "
                                                 <AccountBadge label=account />
+                                                {" · "}
                                             }
                                         })}
-                                    {" · "}
                                     <Amount kind=AmountKind::Plain text=shares_text.clone() />
                                 }
                                 secondary=move || view! {

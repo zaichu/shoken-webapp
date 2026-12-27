@@ -12,7 +12,7 @@ use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::labels;
-use crate::ui::list_row::ListRowButton;
+use crate::ui::list_row::{self, ListRowButton};
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
 
@@ -223,19 +223,11 @@ pub fn AssetMergedList(
                             <ListRowButton
                                 testid="asset-row-button"
                                 on_click=move |_| selected.set(Some(key.clone()))
-                                name=move || name.clone()
+                                name=list_row::security_name(code, name)
                                 primary=move || view! {
                                     <Amount kind=AmountKind::Plain text=market_text.clone() />
                                 }
                                 meta=move || view! {
-                                    {code
-                                        .clone()
-                                        .map(|code| {
-                                            view! {
-                                                {code}
-                                                {" · "}
-                                            }
-                                        })}
                                     {account
                                         .clone()
                                         .map(|account| {

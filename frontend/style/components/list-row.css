@@ -21,6 +21,10 @@
     @apply min-w-0 flex-1 break-words text-base font-bold text-text-deep;
   }
 
+  .list-row-code {
+    @apply mr-2 text-label font-normal text-text-muted;
+  }
+
   .receipt-compact-list .list-row-name {
     @apply truncate;
   }

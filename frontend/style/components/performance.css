@@ -53,11 +53,6 @@
     @apply min-w-0 flex-1 pl-0;
   }
 
-  .performance-card .list-row-name,
-  .performance-card .list-row-primary {
-    @apply text-lg;
-  }
-
   .list-row-items {
     @apply mt-2.5 flex flex-wrap justify-between gap-x-3 gap-y-1;
   }
@@ -79,7 +74,7 @@
   }
 
   .list-row-items dd {
-    @apply mt-0.5 whitespace-nowrap text-base;
+    @apply mt-0.5 whitespace-nowrap text-sm;
   }
 
   .performance-reason {

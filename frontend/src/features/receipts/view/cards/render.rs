@@ -4,7 +4,7 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::list_row::{GroupSummary, ListGroupHeader, ListRowButtonWithoutSecondary};
+use crate::ui::list_row::{self, GroupSummary, ListGroupHeader, ListRowButtonWithoutSecondary};
 use leptos::prelude::*;
 
 use super::super::amounts::AmountDisplay;
@@ -21,11 +21,15 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
         ..
     } = card;
     let (hero_value, hero_tone) = data::compact_value(&details, labels::AFTER_TAX);
-    let row_name = name.clone();
+    let row_code = code
+        .as_deref()
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .map(str::to_owned);
+    let row_name = list_row::security_name(row_code, name.clone());
     let short_date = format::format_short_date(&date.replace('/', "-"));
     let sheet_open = RwSignal::new(false);
     let account_for_meta = account.clone();
-    let code_for_meta = code.clone();
     let short_date_for_meta = short_date.clone();
     let sheet_card = CardRowData {
         name,
@@ -52,15 +56,6 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                 }
                 meta=move || view! {
                     {short_date_for_meta.clone()}
-                    {code_for_meta
-                        .clone()
-                        .and_then(|code| {
-                            let trimmed = code.trim().to_string();
-                            (!trimmed.is_empty()).then_some(trimmed)
-                        })
-                        .map(|trimmed| {
-                            view! { {" · "} <span class="receipt-compact-code">{trimmed}</span> }
-                        })}
                     {" · "}
                     <AccountBadge label=account_for_meta.clone() />
                 }
