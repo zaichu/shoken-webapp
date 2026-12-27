@@ -2,7 +2,6 @@ use super::RowCheckbox;
 use crate::features::asset_balance::AssetKind;
 use crate::features::performance::{Row, RowKey};
 use crate::ui::badge::AccountBadge;
-use crate::ui::labels;
 use crate::ui::list_row::{self, ListRowButtonWithItems};
 use leptos::prelude::*;
 use std::collections::HashSet;
@@ -21,17 +20,12 @@ fn card(
         {has_quantity.then(|| view! { " · "{super::quantity(&row)} })}
         {row.missing_reason().map(|reason| view! { " · "{reason} })}
     };
-    let primary = view! {
-        <span class="sr-only">{labels::PERFORMANCE_TOTAL}</span>
-        {super::delta(row.total)}
-    };
     let key = row.key.clone();
     view! {
         <li class="list-row-item performance-card" class:row-picked=move || selected.with(|keys| keys.contains(&picked))>
             <label class="performance-card-check"><RowCheckbox row=row.clone() selected=selected /></label>
             <ListRowButtonWithItems
                 name=list_row::security_name(row.code, row.name)
-                primary=primary
                 meta=meta
                 items=items
                 on_click=move |_| open.set(Some(key.clone()))

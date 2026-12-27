@@ -81,18 +81,20 @@ pub fn ListRowButton(
     }
 }
 
-/// 押すと詳細が開き、下にラベル付きの金額を並べる行
+/// 押すと詳細が開き、見出しの下にラベル付きの金額を並べる行
 #[component]
 pub fn ListRowButtonWithItems(
     name: impl IntoView + 'static,
-    primary: impl IntoView + 'static,
     meta: impl IntoView + 'static,
     items: Vec<MetricRow>,
     on_click: impl Fn(leptos::ev::MouseEvent) + 'static,
 ) -> impl IntoView {
     let body = view! {
         <div>
-            {row_body(name, primary, meta, None::<()>)}
+            <div class="list-row-heading">
+                <span class="list-row-name">{name}</span>
+                <span class="list-row-meta">{meta}</span>
+            </div>
             {total_row::metric_list("list-row-items", items)}
         </div>
     };
