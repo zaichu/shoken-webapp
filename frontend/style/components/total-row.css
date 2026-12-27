@@ -34,7 +34,7 @@
   }
 
   .metric-note {
-    @apply ml-1 text-xs font-normal;
+    @apply text-xs font-normal;
   }
 
   @media (width < 64rem) {
@@ -88,7 +88,7 @@
     }
 
     .list-total-items .metric-note {
-      @apply ml-0 block leading-tight;
+      @apply block leading-tight;
     }
   }
 

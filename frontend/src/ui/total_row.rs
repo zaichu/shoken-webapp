@@ -61,6 +61,7 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                                 tone=item.tone
                             />
                             {(!item.note.is_empty()).then(|| view! {
+                                " "
                                 <span class="metric-note">
                                     <Amount kind=self::amount_kind(item.note_tone) text=item.note tone=item.note_tone />
                                 </span>
