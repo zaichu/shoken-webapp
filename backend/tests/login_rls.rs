@@ -303,6 +303,21 @@ async fn auth_paths_use_limited_functions() {
         "public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)",
         "public.auth_lookup_user_id_by_session_with_idle_timeout(bytea, timestamptz)",
         "public.auth_session_last_used_at(bytea)",
+    ] {
+        let executable = db::query_scalar::<bool>(
+            "SELECT has_function_privilege('app_restricted', $1, 'EXECUTE')
+                 OR has_function_privilege('app_worker', $1, 'EXECUTE')",
+            vec![Bind::from(signature)],
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            !executable,
+            "旧認証関数 {signature} はアプリから実行できないはず"
+        );
+    }
+    for signature in [
         "public.auth_delete_session_by_token(bytea)",
         "public.auth_rotate_session(uuid, bytea, bytea)",
         "public.auth_upsert_user(text, text, text, text)",
@@ -364,7 +379,7 @@ async fn auth_paths_use_limited_functions() {
         assert!(!exists, "{signature} は存在しないはず");
     }
     let volatile = db::query_scalar::<String>(
-        "SELECT provolatile::text FROM pg_proc WHERE oid = 'public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)'::regprocedure",
+        "SELECT provolatile::text FROM pg_proc WHERE oid = 'public.auth_session_user_by_token_v2(bytea)'::regprocedure",
         vec![],
     )
     .fetch_one(&pool)
@@ -375,7 +390,7 @@ async fn auth_paths_use_limited_functions() {
         "最終利用時刻を更新する照会関数は VOLATILE のはず"
     );
     let config = db::query(
-        "SELECT unnest(proconfig) FROM pg_proc WHERE oid = 'public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)'::regprocedure",
+        "SELECT unnest(proconfig) FROM pg_proc WHERE oid = 'public.auth_session_user_by_token_v2(bytea)'::regprocedure",
         vec![],
     )
     .fetch_all::<(String,), _>(&pool)
@@ -673,14 +688,9 @@ async fn auth_paths_use_limited_functions() {
         .await
         .unwrap();
     assert_eq!(role, "app_restricted");
-    let idle_cutoff = time::OffsetDateTime::now_utc() - time::Duration::minutes(30);
     let restricted_user = db::query_as::<backend::models::user::User>(
-        "SELECT * FROM auth_session_user_by_token_with_idle_timeout($1, $2, $3)",
-        vec![
-            Bind::Bytes(token_c.hash()),
-            Bind::from(idle_cutoff),
-            Bind::from(true),
-        ],
+        "SELECT * FROM auth_session_user_by_token_v2($1)",
+        vec![Bind::Bytes(token_c.hash())],
     )
     .fetch_optional(&mut tx)
     .await
@@ -688,8 +698,8 @@ async fn auth_paths_use_limited_functions() {
     .expect("本人のセッションがあるはず");
     assert_eq!(restricted_user.id, id_c);
     let restricted_id = db::query_scalar::<Option<UserId>>(
-        "SELECT auth_lookup_user_id_by_session_with_idle_timeout($1, $2)",
-        vec![Bind::Bytes(token_c.hash()), Bind::from(idle_cutoff)],
+        "SELECT auth_lookup_user_id_by_session_v2($1)",
+        vec![Bind::Bytes(token_c.hash())],
     )
     .fetch_one(&mut tx)
     .await

@@ -192,6 +192,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0143_asset_balance_csv_price",
         include_str!("../../migrations/0143_asset_balance_csv_price.sql"),
     ),
+    (
+        "0144_revoke_legacy_session_execute",
+        include_str!("../../migrations/0144_revoke_legacy_session_execute.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版
