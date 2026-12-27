@@ -59,11 +59,6 @@ pub(crate) fn detail_mark() -> impl IntoView {
     }
 }
 
-/// 合計の行の末尾の空き。詳細を開けないので「›」は出さず、数字の右端だけ明細の行とそろえる
-pub(crate) fn detail_mark_space() -> impl IntoView {
-    view! { <span aria-hidden="true" class="total-mark-space">{" ›"}</span> }
-}
-
 #[cfg(test)]
 mod tests {
     use super::is_row_dialog_key;

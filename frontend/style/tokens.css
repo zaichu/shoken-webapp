@@ -15,9 +15,6 @@
   --color-surface-raised: #f8f9fb;
   --color-segment: #e9ebef;
   --color-row-group: #eef2f8;
-  --color-total-row: #cfddf6;
-  --color-total-positive: #096b41;
-  --color-total-negative: #ad2f26;
 
   /* ブランド色はヘッダーと主操作、アクセント色は選択状態とリンクに使う */
   --color-brand: #0f2a4a;

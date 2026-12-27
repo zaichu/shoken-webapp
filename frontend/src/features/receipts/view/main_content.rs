@@ -177,11 +177,6 @@ fn ReceiptsList(
         let filtering = search.with(filter::ReceiptSearch::has_any_filter);
         tab_state.with(|state| match state {
             TabState::Ready(data) => filtered_rows.with(|rows| ReceiptTotal {
-                count: if filtering {
-                    rows.len()
-                } else {
-                    data.total.unwrap_or(data.rows.len())
-                },
                 amounts: summary::header_summary(tab, rows, data.summary.as_ref(), filtering),
             }),
             _ => ReceiptTotal::default(),

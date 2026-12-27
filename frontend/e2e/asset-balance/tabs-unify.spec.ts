@@ -135,7 +135,7 @@ async function columnDecimals(page: Page, columnName: string): Promise<number[]>
   );
   return table.evaluate(
     (element, columnIndex) =>
-      Array.from(element.querySelectorAll('tbody tr:not([data-testid="list-total"])')).map((row) => {
+      Array.from(element.querySelectorAll('tbody tr')).map((row) => {
         const cell = row.children[columnIndex];
         return cell?.textContent?.trim() ?? '';
       }),

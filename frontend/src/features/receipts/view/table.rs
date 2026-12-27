@@ -13,7 +13,7 @@ use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::{MetricRow, SummaryTone};
-use crate::ui::total_row::{LabelSpans, ListTotal, TableTotalRow, TotalDetails};
+use crate::ui::total_row::{ListTotal, TotalDetails};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -53,7 +53,6 @@ fn compact_tiers(
 /// 一覧の先頭に出す合計。税引前・税額・税引後の順
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReceiptTotal {
-    pub count: usize,
     pub amounts: [Decimal; 3],
 }
 
@@ -69,21 +68,6 @@ fn amount_cell((text, tone, kind): &AmountDisplay, class: &str) -> impl IntoView
     }
 }
 
-fn table_total(tab: ReceiptsTab, total: ReceiptTotal, spans: LabelSpans) -> impl IntoView {
-    const LONGEST_LARGE_AMOUNT: usize = 12;
-    let amounts = amounts::subtotal_display(tab, total.amounts);
-    let long_amounts = amounts
-        .iter()
-        .any(|(text, _, _)| text.chars().count() > LONGEST_LARGE_AMOUNT);
-    let cells = amounts
-        .each_ref()
-        .map(|amount| self::amount_cell(amount, ""))
-        .collect_view();
-    view! {
-        <TableTotalRow count=total.count spans=spans long_amounts=long_amounts>{cells}</TableTotalRow>
-    }
-}
-
 fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
     let [gross, tax, net] = amounts::subtotal_display(tab, total.amounts);
     let items = [(labels::BEFORE_TAX, gross), (labels::TAX, tax)]
@@ -93,7 +77,7 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
             ..MetricRow::new(label, text)
         })
         .collect();
-    view! { <ListTotal count=total.count name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
+    view! { <ListTotal name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
 }
 
 #[component]
@@ -171,12 +155,12 @@ pub fn ReceiptTable(
         view! {
             <div class="receipt-list-surface" data-testid="receipt-table-card">
                 <ReceiptTableBody>
+                    {move || self::list_total(tab, total.get())}
                     <div class="hidden lg:block print:block">
                         <div class="">
                             <table class="receipts-table">
                                 <thead>{header}</thead>
                                 <tbody>
-                                    {move || self::table_total(tab, total.get(), group_label_spans.to_vec())}
                                     {move || details.get().map(|items| self::details_row(&items, &group_label_spans))}
                                     {table_groups}
                                 </tbody>
@@ -184,7 +168,6 @@ pub fn ReceiptTable(
                         </div>
                     </div>
                     <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
-                        {move || self::list_total(tab, total.get())}
                         {move || details.get().map(|items| view! { <TotalDetails items=items /> })}
                         <div>{card_groups}</div>
                     </div>
@@ -194,7 +177,7 @@ pub fn ReceiptTable(
     }
 }
 
-/// 合計の行のすぐ下に、表の幅いっぱいで出す
+/// 見出しの位置が動かないよう、表の中の1行目に幅いっぱいで出す
 fn details_row(items: &[MetricRow], spans: &[(&'static str, usize)]) -> impl IntoView + use<> {
     let amount_columns = 3;
     view! {

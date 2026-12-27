@@ -345,7 +345,6 @@ pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder
 /// 一覧に出ている値だけを足した合計。1件も値が無い列は無い
 #[derive(Clone, Debug, PartialEq)]
 pub struct Totals {
-    pub count: usize,
     pub unrealized: Option<Decimal>,
     pub realized: Option<Decimal>,
     pub dividends: Decimal,
@@ -361,7 +360,6 @@ pub fn totals(rows: &[Row]) -> Totals {
             .reduce(|total, value| total + value)
     };
     Totals {
-        count: rows.len(),
         unrealized: sum(|r| r.unrealized),
         realized: sum(|r| r.realized),
         dividends: rows.iter().map(|r| r.dividends).sum(),

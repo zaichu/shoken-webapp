@@ -94,7 +94,6 @@ pub(super) fn FundContent(
                 view! {
                     <FundHoldingsTable
                         views=views
-                        total=total
                         dividends=dividends
                         sort_key=sort_key
                         sort_order=sort_order

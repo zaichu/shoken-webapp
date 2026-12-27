@@ -1,10 +1,9 @@
 use super::RowCheckbox;
-use crate::features::asset_balance::{self, AssetKind};
-use crate::features::performance::{Row, RowKey, Totals};
+use crate::features::asset_balance::AssetKind;
+use crate::features::performance::{Row, RowKey};
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowButtonWithItems;
-use crate::ui::total_row::ListTotal;
 use leptos::prelude::*;
 use std::collections::HashSet;
 
@@ -45,29 +44,11 @@ fn card(
 pub(super) fn cards(
     kind: AssetKind,
     rows: Memo<Vec<Row>>,
-    totals: Memo<Totals>,
     selected: RwSignal<HashSet<RowKey>>,
     open: RwSignal<Option<RowKey>>,
 ) -> impl IntoView {
     view! {
         <div class="performance-cards lg:hidden">
-            {move || totals.with(|totals| {
-                let note = if totals.excluded > 0 {
-                    labels::total_excluding(totals.excluded)
-                } else {
-                    String::new()
-                };
-                view! {
-                    <ListTotal
-                        count=totals.count
-                        name=labels::PERFORMANCE_TOTAL
-                        value=super::signed(totals.total)
-                        tone=asset_balance::valuation_tone(totals.total)
-                        note=note
-                        items=super::breakdown(kind, totals.unrealized, totals.realized, totals.dividends)
-                    />
-                }
-            })}
             <ul class="compact-list">
                 {move || rows.get().into_iter().map(|row| self::card(kind, row, selected, open)).collect_view()}
             </ul>
