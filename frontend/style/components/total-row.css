@@ -118,6 +118,28 @@
     }
   }
 
+  /* 狭い画面では、桁の少ない列だけ率が横に残らないよう、すべて下に置く */
+  @container (width < 21rem) {
+    .list-total-items .metric-note {
+      @apply max-lg:block;
+    }
+  }
+
+  @container (width < 20rem) {
+    .list-total-items dt {
+      @apply tracking-tighter;
+    }
+
+    .list-total-row {
+      @apply max-lg:gap-2;
+    }
+
+    .list-total-main::before,
+    .list-total-items > div + div::before {
+      @apply max-lg:-left-1;
+    }
+  }
+
   /* どの項目も同じ幅・同じ大きさ。桁が変わっても位置が動かない */
   @media (width >= 64rem) {
     .list-total {
