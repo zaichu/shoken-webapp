@@ -5,7 +5,7 @@
     @apply overflow-clip bg-surface lg:rounded-lg lg:border lg:border-border;
   }
 
-  /* 資産管理・取引明細・ホームの配当入金で共通の2行の行。
+  /* 資産管理・ホームの配当入金で共通の2行の行。
      1行目=名前(左)・主役の金額(右、折り返さない・桁そろえ)。
      2行目=左に小さく補助色で日付・コード・口座など、右に補助の金額。
      PCの表は変えない(スマホのリスト専用) */
@@ -23,6 +23,15 @@
 
   .list-row-code {
     @apply mr-2 text-label font-normal text-text-muted;
+  }
+
+  .receipt-compact-list .list-row-action {
+    @apply min-h-11;
+  }
+
+  .receipt-compact-list .list-row-meta {
+    @apply flex-none text-label tabular-nums;
+    width: 2.6rem;
   }
 
   .receipt-compact-list .list-row-name {

@@ -96,6 +96,27 @@ pub fn ListRowButtonWithItems(
 }
 
 #[component]
+pub fn ListRowButtonWithDate(
+    date: String,
+    name: impl IntoView + 'static,
+    primary: impl IntoView + 'static,
+    testid: &'static str,
+    on_click: impl Fn(leptos::ev::MouseEvent) + 'static,
+) -> impl IntoView {
+    view! {
+        <Button variant=ButtonVariant::RowButton testid=testid aria_haspopup="dialog" on_click=on_click>
+            <span class="list-row-main">
+                <span class="flex min-w-0 flex-1 items-baseline">
+                    <span class="list-row-meta">{date}</span>
+                    <span class="list-row-name">{name}</span>
+                </span>
+                <span class="list-row-primary">{primary}</span>
+            </span>
+        </Button>
+    }
+}
+
+#[component]
 pub fn ListRowButtonWithoutSecondary(
     name: impl IntoView + 'static,
     primary: impl IntoView + 'static,

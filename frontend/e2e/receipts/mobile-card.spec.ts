@@ -254,7 +254,7 @@ test('国内株式は月単位でまとめ、日ごとの見出しは出さな�
   ]);
 });
 
-test('長い口座名は省略せず折り返して全文を出す', async ({ page }) => {
+test('長い口座名は詳細ダイアログで折り返して全文を出す', async ({ page }) => {
   const longAccount =
     'SBI証券 東京本店第一営業部 特定口座(新NISA成長投資枠・つみたて投資枠・iDeCo・ジュニアNISA兼用) 管理番号1234567890';
   await mockApi(page);
@@ -270,15 +270,12 @@ test('長い口座名は省略せず折り返して全文を出す', async ({ pa
   await page.goto('/receipts');
   await page.getByRole('tab', { name: '国内株式' }).click();
 
-  const meta = page
-    .getByTestId('receipt-card-list')
-    .getByTestId('receipt-card')
-    .first()
-    .locator('.list-row-meta');
-  await expect(meta).toContainText(longAccount);
-
-  // 1行目から溢れた分は折り返して出す
-  const metrics = await meta.evaluate((el) => {
+  const row = page.getByTestId('receipt-row-button').first();
+  await expect(row).not.toContainText(longAccount);
+  await row.click();
+  const account = page.getByTestId('receipt-detail-dialog').getByText(longAccount);
+  await expect(account).toBeVisible();
+  const metrics = await account.evaluate((el) => {
     const range = document.createRange();
     range.selectNodeContents(el);
     return {
