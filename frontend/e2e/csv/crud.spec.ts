@@ -27,7 +27,7 @@ async function expectCsv(request: Request, filePath: string) {
 
 const SCENARIOS = [
   {
-    row: 'dividend', label: '配当金', api: 'dividend',
+    row: 'dividend', label: '配当・分配金', api: 'dividend',
     listPath: /\/api\/v1\/dividends(?:\?.*)?$/,
     base: 3, inserted: 5, skipped: 0, total: 8,
   },

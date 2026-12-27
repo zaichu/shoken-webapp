@@ -77,7 +77,7 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
             ..MetricRow::new(label, text)
         })
         .collect();
-    view! { <ListTotal name=labels::AFTER_TAX_TOTAL value=net.0 tone=net.1 items=items /> }
+    view! { <ListTotal name=labels::AFTER_TAX value=net.0 tone=net.1 items=items /> }
 }
 
 #[component]
@@ -207,7 +207,7 @@ fn header_row(
             {order.iter().zip(tiers).map(|(&index, tier)| {
                 let column = &columns[index];
                 let align = column.align.class();
-                let (text, tax_basis) = tab.header_lines(column.header);
+                let text = tab.heading(column.header);
                 let extra_class = match column.card_role {
                     CardRole::Name => " receipt-instrument-col",
                     CardRole::Account => " receipt-account-col",
@@ -234,11 +234,7 @@ fn header_row(
                             }
                                 .into_any()
                         } else {
-                            view! {
-                                {text}
-                                {(!tax_basis.is_empty()).then(|| view! { <br />{tax_basis} })}
-                            }
-                                .into_any()
+                            text.into_any()
                         }}
                     </th>
                 }

@@ -188,7 +188,7 @@ mod tests {
         let kinds = CsvKind::ALL;
         assert_eq!(kinds[0].page_label(), "資産管理(国内株式)");
         assert_eq!(kinds[1].page_label(), "資産管理(投資信託)");
-        assert_eq!(kinds[2].page_label(), "取引明細(配当金)");
+        assert_eq!(kinds[2].page_label(), "取引明細(配当・分配金)");
         assert_eq!(kinds[3].page_label(), "取引明細(国内株式)");
         assert_eq!(kinds[4].page_label(), "取引明細(投資信託)");
     }

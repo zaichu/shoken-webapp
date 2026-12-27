@@ -130,11 +130,11 @@ fn CsvKindRow(
     };
     view! {
         <tr class=row_class data-kind=kind.key()>
-            <td class="px-4 py-3 @max-4xl:pb-0 @max-xs:col-span-2 @max-xs:text-balance">
+            <td class="px-4 py-3 @max-4xl:pr-0 @max-4xl:pb-0 @max-xs:col-span-2 @max-xs:text-balance">
                 <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
             <td
-                class="px-4 py-3 text-right text-text-muted wrap-anywhere @max-4xl:pr-2 @max-4xl:pb-0 @max-xs:pt-0 @max-xs:pr-0 @max-xs:text-left"
+                class="px-4 py-3 text-right text-text-muted wrap-anywhere @max-4xl:pl-0 @max-4xl:pr-2 @max-4xl:pb-0 @max-xs:pt-0 @max-xs:pr-0 @max-xs:text-left"
                 data-testid="saved-count"
             >
                 {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}

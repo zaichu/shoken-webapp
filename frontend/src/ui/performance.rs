@@ -5,7 +5,7 @@ mod table;
 pub(crate) use sale::SaleBar;
 
 use crate::features::asset_balance::{
-    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind,
+    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind, ListSort,
 };
 use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
 use crate::ui::amount::{Amount, AmountKind};
@@ -71,7 +71,7 @@ fn total(kind: AssetKind, totals: &Totals) -> impl IntoView + use<> {
 }
 
 const fn income_label(kind: AssetKind) -> &'static str {
-    performance::Column::Dividends.heading(kind).0
+    performance::Column::Dividends.heading(kind)
 }
 
 fn quantity(row: &Row) -> String {
@@ -180,7 +180,7 @@ fn detail(kind: AssetKind, row: &Row, open: RwSignal<Option<RowKey>>) -> impl In
     let decimals = PriceDecimals::of(std::slice::from_ref(row));
     let mut left = vec![
         DetailCell::plain(
-            performance::Column::Quantity.heading(row_kind).0,
+            performance::Column::Quantity.heading(row_kind),
             self::quantity(row),
         ),
         DetailCell::plain(labels::TOTAL_ACQUISITION, amount(row.purchase())),
@@ -282,7 +282,7 @@ pub(crate) fn PerformanceList(
                 conditions=&[ConditionKind::Status, ConditionKind::Account]
                 account_options=accounts
                 status_options=statuses
-                sort=view.sort
+                sort=ListSort { kind, ..view.sort }
                 action=move || self::losses_button(rows, selected)
             />
         </SkeletonSearch>

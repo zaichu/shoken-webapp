@@ -557,7 +557,7 @@ for (const width of [1280, 390]) {
         {
           url: '/',
           band: HOME_BAND,
-          labels: ['評価額', '評価損益', '前日比(合計)', '年間予想配当(税引前)', '取得総額'],
+          labels: ['評価額', '評価損益', '前日比', '年間予想配当(税引前)', '取得総額'],
         },
       ];
       for (const { url, band, labels } of cases) {
@@ -581,7 +581,7 @@ for (const width of [1280, 390]) {
 async function expectTotalFits(page: Page) {
   const total = listTotal(page);
   await expect(total).toHaveCount(1);
-  await expect(total).toContainText(/通算損益|合計|評価額/);
+  await expect(total).toContainText(/通算損益|税引後|評価額/);
   const outside = await total.evaluate((element) => {
     const cells = [...element.querySelectorAll('dd, .list-total-value')].filter(
       (cell) => cell.getBoundingClientRect().width > 0,

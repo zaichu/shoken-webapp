@@ -123,10 +123,8 @@ pub(super) fn table(
                 <th scope="col"><span class="sr-only">{labels::SELECT_HOLDING}</span></th>
                 {self::columns(kind)
                     .map(|column| {
-                        let (label, sub) = column.heading(kind);
-                        let sub = (!sub.is_empty()).then_some(sub);
                         asset_balance::column_header(
-                            label, sub, None, column, view.sort.key, view.sort.order, self::column_class(column),
+                            column.heading(kind), None, None, column, view.sort.key, view.sort.order, self::column_class(column),
                         )
                     })
                     .collect_view()}

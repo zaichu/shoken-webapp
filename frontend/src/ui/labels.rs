@@ -10,8 +10,6 @@ pub const MARKET_VALUE: &str = "評価額";
 pub const VALUATION_PROFIT_LOSS: &str = "評価損益";
 /// 前日比(前営業日との差。表の行では単位あたり=株は1株・投信は1万口あたり)
 pub const DAY_CHANGE: &str = "前日比";
-/// 前日比(合計)。集計帯の前日比は保有全体の合計のため、行と区別してこの語を使う
-pub const DAY_CHANGE_TOTAL: &str = "前日比(合計)";
 /// 1株あたりの単位注記。国内株式の表の見出しで改行して添える
 pub const PER_SHARE_UNIT: &str = "(1株あたり)";
 /// 前日比(騰落率%)。株と投信が混ざる「すべて」タブの行に出す
@@ -30,13 +28,13 @@ pub const NET_ACQUISITION_YIELD: &str = "取得額利回り(税引後)";
 pub const GROSS_ACQUISITION_YIELD: &str = "取得額利回り(税引前)";
 /// 税区分の2行目(列見出しの下に添える)
 pub const TAX_SUB: &str = "(税引前)";
-pub const AFTER_TAX_SUB: &str = "(税引後)";
 /// 1株配当
 pub const PER_SHARE_DIVIDEND: &str = "1株配当";
 /// 配当金(取引明細の配当金タブ・列見出し)
 pub const DIVIDEND_AMOUNT: &str = "配当金";
 /// 取引明細のタブ。株の配当と投信の分配金の両方が入る
 pub const DIVIDEND_AND_DISTRIBUTION: &str = "配当・分配金";
+pub const DIVIDEND_AND_DISTRIBUTION_BEFORE_TAX: &str = "配当・分配金(税引前)";
 pub const DIVIDEND_AND_DISTRIBUTION_AFTER_TAX: &str = "配当・分配金(税引後)";
 /// 入金日(配当の入金日)
 pub const PAYMENT_DATE: &str = "入金日";
@@ -46,16 +44,16 @@ pub const TRADE_DATE: &str = "約定日";
 pub const FUND_NAME: &str = "ファンド名";
 /// 売却単価
 pub const SELLING_UNIT_PRICE: &str = "売却単価";
-/// 売却額(合計)
-pub const SELLING_AMOUNT: &str = "売却額(合計)";
+/// 売却額
+pub const SELLING_AMOUNT: &str = "売却額";
 /// 取得価額(取引明細・保存ファイルの列名。資産の取得単価と同じ意味で、
 /// 画面の表示は取得単価に統一したため値は AVERAGE_PRICE と同じ。新規コードは
 /// AVERAGE_PRICE を使う)
 pub const ACQUISITION_PRICE: &str = "取得単価";
 /// 解約単価
 pub const REDEMPTION_UNIT_PRICE: &str = "解約単価";
-/// 解約額(合計)
-pub const REDEMPTION_AMOUNT: &str = "解約額(合計)";
+/// 解約額
+pub const REDEMPTION_AMOUNT: &str = "解約額";
 /// 数量
 pub const QUANTITY: &str = "数量";
 /// 税額
@@ -470,7 +468,7 @@ pub const OPERATION_LOG_EMPTY: &str = "削除・ログアウトの記録はま�
 pub const OPERATION_LOG_CSV_DELETE: &str = "CSVデータの削除";
 pub const OPERATION_LOG_LOGOUT_ALL: &str = "全端末のログアウト";
 pub const OPERATION_LOG_DEVICE_REVOKE: &str = "端末の解除";
-pub const OPERATION_LOG_TARGET_DIVIDENDS: &str = "配当金";
+pub const OPERATION_LOG_TARGET_DIVIDENDS: &str = "配当・分配金";
 pub const OPERATION_LOG_TARGET_DOMESTIC_STOCKS: &str = "国内株式";
 pub const OPERATION_LOG_TARGET_MUTUAL_FUNDS: &str = "投資信託";
 pub const OPERATION_LOG_TARGET_ASSET_BALANCES: &str = "保有銘柄";
@@ -552,17 +550,11 @@ pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const PERFORMANCE_TITLE: &str = "損益";
 pub const PERFORMANCE_TOTAL: &str = "通算損益";
-pub const AFTER_TAX_TOTAL: &str = "税引後合計";
-pub const DIVIDEND_TOTAL: &str = "配当金合計";
-pub const DISTRIBUTION_TOTAL: &str = "分配金合計";
-pub const PAYOUT_TOTAL: &str = "配当・分配金合計";
-pub const PRICE: &str = "株価・基準価額";
-/// 表の見出しは2行に分け、列の幅を詰める
-pub const PRICE_LINES: (&str, &str) = ("株価・", BASE_PRICE_SHORT);
-pub const PAYOUT_TOTAL_LINES: (&str, &str) = ("配当・分配金", "合計");
+pub const DISTRIBUTION_AMOUNT: &str = "分配金";
+pub const PRICE: &str = "価格";
+pub const BASE_PRICE_SHORT: &str = "基準価額";
 pub const PRICE_DATE: &str = "価格の日付";
 pub const STOCK_PRICE_DATE: &str = "株価の日付";
-pub const BASE_PRICE_SHORT: &str = "基準価額";
 pub const BASE_PRICE_DATE: &str = "基準価額の日付";
 pub const RETURN_OF_CAPITAL: &str = "特別分配金(元本の払い戻し)";
 pub const ACCOUNT_UNDECIDED: &str = "口座未確定";
@@ -763,13 +755,13 @@ pub const SETTINGS_IDLE_15: &str = "15分";
 pub const SETTINGS_IDLE_30: &str = "30分";
 /// 設定: 自動ログアウトの選択肢(60分)
 pub const SETTINGS_IDLE_60: &str = "60分";
-/// 設定: 取引明細(配当金)の削除の行名
-pub const SETTINGS_DELETE_DIVIDEND: &str = "取引明細：配当金を削除";
-/// 設定: 取引明細(配当金)の削除の説明
+/// 設定: 取引明細(配当・分配金)の削除の行名
+pub const SETTINGS_DELETE_DIVIDEND: &str = "取引明細：配当・分配金を削除";
+/// 設定: 取引明細(配当・分配金)の削除の説明
 pub const SETTINGS_DELETE_DIVIDEND_NOTE: &str =
-    "取り込んだ配当金データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(配当金)の削除ボタンの文言
-pub const SETTINGS_DELETE_DIVIDEND_ACTION: &str = "配当金データを削除する（確認あり）";
+    "取り込んだ配当・分配金データ。アカウントは残ります。取り消せません";
+/// 設定: 取引明細(配当・分配金)の削除ボタンの文言
+pub const SETTINGS_DELETE_DIVIDEND_ACTION: &str = "配当・分配金データを削除する（確認あり）";
 /// 設定: 取引明細(国内株式)の削除の行名
 pub const SETTINGS_DELETE_STOCK: &str = "取引明細：国内株式を削除";
 /// 設定: 取引明細(国内株式)の削除の説明
@@ -1219,8 +1211,8 @@ pub const USER_MENU_LOGOUT: &str = "ログアウト";
 pub const CSV_PAGE_ASSET_STOCK: &str = "資産管理(国内株式)";
 /// CSV管理: 種類名(資産管理・投資信託)
 pub const CSV_PAGE_ASSET_FUND: &str = "資産管理(投資信託)";
-/// CSV管理: 種類名(取引明細・配当金)
-pub const CSV_PAGE_DIVIDEND: &str = "取引明細(配当金)";
+/// CSV管理: 種類名(取引明細・配当・分配金)
+pub const CSV_PAGE_DIVIDEND: &str = "取引明細(配当・分配金)";
 /// CSV管理: 種類名(取引明細・国内株式)
 pub const CSV_PAGE_DOMESTIC_STOCK: &str = "取引明細(国内株式)";
 /// CSV管理: 種類名(取引明細・投資信託)
