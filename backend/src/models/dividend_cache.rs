@@ -30,11 +30,6 @@ pub struct DividendCache {
     /// TTL期限。この時刻を過ぎると再取得対象（NULL かつ pending 以外 = 即再取得対象）
     #[serde(with = "time::serde::rfc3339::option")]
     pub stale_at: Option<OffsetDateTime>,
-    pub provider: String,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339")]
-    pub updated_at: OffsetDateTime,
     #[serde(skip_serializing)]
     pub result_dividend_2q: Option<Decimal>,
     #[serde(skip_serializing)]
@@ -59,9 +54,6 @@ impl crate::db::FromRow for DividendCache {
             status: row.try_get("status")?,
             fetched_at: row.try_get("fetched_at")?,
             stale_at: row.try_get("stale_at")?,
-            provider: row.try_get("provider")?,
-            created_at: row.try_get("created_at")?,
-            updated_at: row.try_get("updated_at")?,
             result_dividend_2q: row
                 .try_get::<_, Option<crate::db::Numeric>>("result_dividend_2q")
                 .map_or(None, |opt| opt.map(|n| n.0)),
