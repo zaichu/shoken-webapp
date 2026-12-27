@@ -66,12 +66,24 @@
   /* 一覧の行と同じ列の幅で、すべて右にそろえる。桁が増えても折り返さずに文字を縮める */
   @media (20rem <= width < 64rem) {
     .list-total-row {
-      @apply flex-row justify-between gap-1.5 text-right;
+      @apply flex-row justify-between gap-3 text-right;
     }
 
     .list-total-main,
     .list-total-items > div {
       flex: 1 0 20%;
+    }
+
+    /* 線は列の間に置き、下の行とそろう数字の位置を動かさない */
+    .list-total-main,
+    .list-total-items > div + div {
+      @apply relative;
+    }
+
+    .list-total-main::before,
+    .list-total-items > div + div::before {
+      @apply absolute inset-y-0.5 -left-1.5 border-l border-border;
+      content: "";
     }
 
     .list-total-items dt {
@@ -84,7 +96,7 @@
 
     .list-total-value,
     .list-total-items dd {
-      --fitted-total: min(0.875rem, calc((100cqi - 1.125rem) / (var(--chars) * 0.6)));
+      --fitted-total: min(0.875rem, calc((100cqi - 2.25rem) / (var(--chars) * 0.63)));
     }
 
     .list-total-items .metric-note {
