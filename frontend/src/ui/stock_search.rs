@@ -550,7 +550,7 @@ pub fn CandidatesTable(
                 </tbody>
             </table>
         </div>
-        <div class="asset-list-surface -mx-4 lg:hidden">
+        <div class="asset-list-surface -mx-(--page-gutter) lg:hidden">
             <ul class="asset-compact-list" data-testid="stock-candidates-list">
                 {rows
                     .into_iter()

@@ -23,8 +23,10 @@
   /* 共通ページ枠の内側の余白。上部ヘッダーと同じ枠で本文を中央寄せする(最大幅は --container-page) */
   .page-gutter {
     @apply mx-auto w-full;
+    --page-gutter: clamp(1rem, 3.5vw, 3rem);
+
     max-width: var(--container-page);
-    padding-inline: clamp(1rem, 3.5vw, 3rem);
+    padding-inline: var(--page-gutter);
   }
 
   /* 頁枠は本文の高さまで伸ばし、本文はページ全体(main.app-scroll)で流す。
