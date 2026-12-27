@@ -86,7 +86,7 @@ async function mockApi(page: Page, domestic = [DOMESTIC]) {
 }
 
 for (const standard of [16, 32]) {
-  test(`大きな損失でも月小計と各明細の金額が切れず、銘柄名や矢印と重ならない（${standard}px）`, async ({ page }) => {
+  test(`大きな損失でも月小計と各明細の金額が切れず、銘柄名と重ならない（${standard}px）`, async ({ page }) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Page.setFontSizes', { fontSizes: { standard } });
     const losses = [-123_456_789, -1_000_000_000];
@@ -116,7 +116,7 @@ for (const standard of [16, 32]) {
           const range = document.createRange();
           range.selectNodeContents(el);
           const text = range.getBoundingClientRect();
-          const neighbors = el.closest('button')!.querySelectorAll('.list-row-name, [aria-hidden="true"]');
+          const neighbors = el.closest('button')!.querySelectorAll('.list-row-name');
           return [...neighbors].some((neighbor) => {
             const box = neighbor.getBoundingClientRect();
             return box.left < text.right && box.right > text.left &&

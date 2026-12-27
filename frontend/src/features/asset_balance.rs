@@ -41,5 +41,5 @@ pub(crate) use store::{
 pub(crate) use view::{
     AssetBalanceCompositionPage, AssetBalanceHoldingPage, AssetBalancePage, AssetBalanceState,
     AssetFundHoldingPage, AssetKindTabs, AssetSearchControls, ConditionKind, DetailRow, ListSort,
-    column_header, detail_mark, use_asset_balance_state,
+    column_header, detail_hint, use_asset_balance_state,
 };

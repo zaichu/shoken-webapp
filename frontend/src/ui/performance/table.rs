@@ -51,8 +51,7 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
         .map(|(column, text)| {
             let content = match column {
                 Column::Account => view! { <AccountBadge label=text /> }.into_any(),
-                Column::Total => view! { <Amount text=text class="font-bold".to_string() />{asset_balance::detail_mark()} }.into_any(),
-                Column::Unrealized | Column::Realized | Column::Dividends => {
+                Column::Unrealized | Column::Realized | Column::Dividends | Column::Total => {
                     view! { <Amount text=text class="font-bold".to_string() /> }.into_any()
                 }
                 _ => text.into_any(),
@@ -105,7 +104,7 @@ fn desktop_row(
             <td class="col-num">{super::delta(row.unrealized)}</td>
             <td class="col-num">{super::delta(row.realized)}</td>
             <td class="col-num">{super::delta(Some(row.dividends))}</td>
-            <td class="col-num">{super::delta(row.total)}{asset_balance::detail_mark()}</td>
+            <td class="col-num">{super::delta(row.total)}{asset_balance::detail_hint()}</td>
         </DetailRow>
     }
 }

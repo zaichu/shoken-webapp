@@ -35,21 +35,6 @@ pub fn security_name(code: Option<String>, name: String) -> impl IntoView {
     }
 }
 
-fn row_chevron() -> impl IntoView {
-    view! {
-        <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
-    }
-}
-
-fn tappable_row(body: impl IntoView) -> impl IntoView {
-    view! {
-        <span class="list-row-tappable">
-            {body}
-            {row_chevron()}
-        </span>
-    }
-}
-
 #[component]
 pub fn ListRow(
     name: impl IntoView + 'static,
@@ -76,7 +61,7 @@ pub fn ListRowButton(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {tappable_row(row_body(name, primary, meta, Some(secondary)))}
+            {row_body(name, primary, meta, Some(secondary))}
         </Button>
     }
 }
@@ -105,7 +90,7 @@ pub fn ListRowButtonWithItems(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {tappable_row(body)}
+            {body}
         </Button>
     }
 }
@@ -125,7 +110,7 @@ pub fn ListRowButtonWithoutSecondary(
             aria_haspopup="dialog"
             on_click=on_click
         >
-            {tappable_row(row_body(name, primary, meta, None::<()>))}
+            {row_body(name, primary, meta, None::<()>)}
         </Button>
     }
 }
@@ -152,7 +137,7 @@ pub fn ListRowLink(
     };
     view! {
         <a class="list-row-action" href=href>
-            {tappable_row(body)}
+            {body}
         </a>
     }
 }

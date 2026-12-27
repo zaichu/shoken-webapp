@@ -2,6 +2,7 @@ use super::RowCheckbox;
 use crate::features::asset_balance::AssetKind;
 use crate::features::performance::{Row, RowKey};
 use crate::ui::badge::AccountBadge;
+use crate::ui::labels;
 use crate::ui::list_row::{self, ListRowButtonWithItems};
 use leptos::prelude::*;
 use std::collections::HashSet;
@@ -13,7 +14,8 @@ fn card(
     open: RwSignal<Option<RowKey>>,
 ) -> impl IntoView {
     let picked = row.key.clone();
-    let items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
+    let mut items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
+    items.push(super::delta_metric(labels::PERFORMANCE_TOTAL, row.total));
     let has_quantity = row.quantity().is_some();
     let meta = view! {
         <AccountBadge label=row.account.clone() />

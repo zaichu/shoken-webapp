@@ -24,7 +24,7 @@ mod total;
 mod tests;
 
 pub use composition_page::AssetBalanceCompositionPage;
-pub(crate) use detail_row::{DetailRow, detail_mark};
+pub(crate) use detail_row::{DetailRow, detail_hint};
 pub use fund_detail_page::AssetFundHoldingPage;
 pub(crate) use holding_detail_page::AssetBalanceHoldingPage;
 pub(crate) use kind_tabs::AssetKindTabs;

@@ -163,7 +163,7 @@ fn AssetHoldingRow(
                     holdings::format_dividend_yield(&dividend),
                     balance_format::rate_tone(dividend.yield_value),
                 )}
-                {detail_row::detail_mark()}
+                {detail_row::detail_hint()}
             </td>
         </DetailRow>
     }
