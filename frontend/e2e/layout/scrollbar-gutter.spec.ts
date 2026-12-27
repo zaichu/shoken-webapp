@@ -5,7 +5,7 @@ import { expect, test, json, paginated, mockSession } from '../support/test';
 // 見出し・タブ・帯・表が左右にずれるため、.app-scroll に scrollbar-gutter: stable を置く。
 // 縦にスクロールするのは .app-scroll だけにする。行内の sr-only(absolute配置)が
 // 窓のスクロール領域を延ばして右端に2本目の帯を出さないよう、.app-scroll を
-// relative にして基準を main に留め、窓(html・body)は clip する。
+// relative にして基準を main に留め、body は clip する。
 
 const STOCKS = Array.from({ length: 32 }, (_, i) => ({
   id: `asset-balance-${i + 1}`,
@@ -71,6 +71,12 @@ test('スクロールバーの有無で行が違っても本文の左端が動�
     () => getComputedStyle(document.documentElement).scrollbarGutter,
   );
   expect(rootGutter, '窓側にガターを取らない').toBe('auto');
+
+  // html の縦を hidden・clip にすると、スマホの引っ張って更新が効かなくなる
+  const rootOverflow = await page.evaluate(
+    () => getComputedStyle(document.documentElement).overflowY,
+  );
+  expect(rootOverflow, '引っ張って更新を止めない').toBe('auto');
 
   // 窓のスクロール領域は画面に収まる。プログラムから動かしても窓は動かない
   const windowStill = await page.evaluate(() => {

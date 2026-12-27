@@ -76,4 +76,9 @@
   body {
     overflow: clip;
   }
+
+  /* ブラウザは html の縦を止めると、引っ張って更新も止める。中身は画面に収まるので窓は動かない */
+  html {
+    overflow: clip auto;
+  }
 }
