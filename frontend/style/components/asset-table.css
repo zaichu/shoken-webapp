@@ -53,6 +53,15 @@
     max-width: 16.5em;
   }
 
+  /* 銘柄検索は列が少ないので、残り幅をすべて銘柄名に渡す */
+  .stock-candidates td.asset-name-cell {
+    @apply w-full max-w-0;
+  }
+
+  .stock-candidates th.col-num {
+    @apply min-w-28;
+  }
+
   /* 絞り込んでも見出しと数値の位置を保つ。銘柄名には残り幅を使う */
   @media screen and (width >= 64rem) {
     #assetbalance-stock-list th:nth-child(3),

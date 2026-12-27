@@ -340,7 +340,6 @@ pub fn HoldingAccountsLabel(#[prop(into)] text: String) -> impl IntoView {
 pub struct CandidateRow {
     pub code: String,
     pub name: String,
-    pub market: String,
     pub price_text: String,
     pub day_change_text: String,
     pub day_change_tone: SummaryTone,
@@ -473,15 +472,12 @@ fn CandidateTableItem(
             <td class="col-text">
                 <HighlightedText parts=code_parts />
             </td>
-            <td class="asset-name-cell asset-name-cell-narrow col-text" title=row.name>
-                <a
-                    href=href
-                    class="inline-block min-h-6 underline-offset-2 hover:underline"
-                >
+            <td class="asset-name-cell col-text" title=row.name>
+                <a href=href class="block min-h-6 w-fit max-w-full truncate leading-6 underline-offset-2 hover:underline">
                     <HighlightedText parts=name_parts />
                 </a>
             </td>
-            <td class="col-text">{text_or_missing(row.market)}</td>
+            <td class="col-text">{row.held.then(|| view! { <HeldBadge /> })}</td>
             <td class="col-num">
                 <Amount text=row.price_text />
             </td>
@@ -493,7 +489,6 @@ fn CandidateTableItem(
                     class="font-bold"
                 />
             </td>
-            <td class="col-text">{row.held.then(|| view! { <HeldBadge /> })}</td>
         </tr>
     }
 }
@@ -509,14 +504,12 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
         <li class="list-row-item" data-testid="stock-candidate-row">
             <a class="list-row-action" href=candidate_href(&row.code)>
                     <ListRow
-                        name=view! { <HighlightedText parts=name_parts /> }
-                        primary=view! { <Amount text=row.price_text /> }
-                        meta=view! {
-                            <HighlightedText parts=code_parts />
-                            {" · "}
-                            {text_or_missing(row.market)}
-                            {row.held.then(|| view! { {" · "} <HeldBadge /> })}
+                        name=view! {
+                            <span class="list-row-code"><HighlightedText parts=code_parts /></span>
+                            <HighlightedText parts=name_parts />
                         }
+                        primary=view! { <Amount text=row.price_text /> }
+                        meta=row.held.then(|| view! { <HeldBadge /> })
                         secondary=view! {
                             <Amount kind=AmountKind::Delta text=row.day_change_text tone=row.day_change_tone />
                         }
@@ -538,16 +531,15 @@ pub fn CandidatesTable(
     let table_rows = rows.clone();
     view! {
         <CandidatesCount total=total />
-        <div class="hidden lg:block" data-testid="stock-candidates-table">
-            <table class="asset-table">
+        <div class="asset-list-surface hidden lg:block" data-testid="stock-candidates-table">
+            <table class="asset-table stock-candidates">
                 <thead>
                     <tr>
                         <th scope="col" class="col-text">{labels::CODE_COLUMN}</th>
                         <th scope="col" class="col-text">{labels::SECURITY_NAME}</th>
-                        <th scope="col" class="col-text">{labels::STOCK_SEARCH_META_MARKET}</th>
+                        <th scope="col" class="col-text">{labels::STOCK_SEARCH_HELD_COLUMN}</th>
                         <th scope="col" class="col-num">{labels::CURRENT_PRICE}</th>
                         <th scope="col" class="col-num">{labels::DAY_CHANGE}</th>
-                        <th scope="col" class="col-text">{labels::STOCK_SEARCH_HELD_COLUMN}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -558,7 +550,7 @@ pub fn CandidatesTable(
                 </tbody>
             </table>
         </div>
-        <div class="lg:hidden">
+        <div class="asset-list-surface page-bleed lg:hidden">
             <ul class="asset-compact-list" data-testid="stock-candidates-list">
                 {rows
                     .into_iter()

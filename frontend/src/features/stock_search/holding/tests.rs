@@ -579,7 +579,6 @@ fn held_rows_sort_by_market_value_and_mark_held() {
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].row.code, "9902");
     assert!(rows.iter().all(|item| item.row.held));
-    assert_eq!(rows[0].row.market, String::new());
 }
 
 #[test]

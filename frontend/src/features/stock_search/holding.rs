@@ -450,7 +450,6 @@ pub(crate) fn candidate_table_rows(
             let row = crate::ui::stock_search::CandidateRow {
                 code: stock.code.clone(),
                 name: name.clone(),
-                market: stock.market_category.clone(),
                 price_text,
                 day_change_text,
                 day_change_tone: tone,
@@ -465,7 +464,7 @@ pub(crate) fn candidate_table_rows(
         .collect()
 }
 
-/// 入力の前に出す保有の表の行。評価額の大きい順で市場は銘柄マスタに無いため「—」にする
+/// 入力の前に出す保有の表の行。評価額の大きい順
 pub(crate) fn held_table_rows(
     groups: &[HoldingGroup],
 ) -> Vec<crate::ui::stock_search::CandidateTableRow> {
@@ -476,7 +475,6 @@ pub(crate) fn held_table_rows(
             let row = crate::ui::stock_search::CandidateRow {
                 code: group.code.clone(),
                 name: group.name.clone(),
-                market: String::new(),
                 price_text: shared::format::format_currency(group.current_price),
                 day_change_text: asset_balance::format_signed_row_valuation_amount(change),
                 day_change_tone: asset_balance::valuation_tone(change),
