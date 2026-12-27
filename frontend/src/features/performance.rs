@@ -63,7 +63,7 @@ impl ListView {
             search: RwSignal::new(search),
             sort: ListSort {
                 options: &Column::ALL,
-                key: RwSignal::new(key.unwrap_or(Column::Total)),
+                key: RwSignal::new(key.unwrap_or(Column::Unrealized)),
                 order: RwSignal::new(order.unwrap_or(SortOrder::Asc)),
             },
             selected: RwSignal::new(selected),
