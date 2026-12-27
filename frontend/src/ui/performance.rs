@@ -5,7 +5,7 @@ mod table;
 pub(crate) use sale::SaleBar;
 
 use crate::features::asset_balance::{
-    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind,
+    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind, ListSort,
 };
 use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
 use crate::ui::amount::{Amount, AmountKind};
@@ -282,7 +282,7 @@ pub(crate) fn PerformanceList(
                 conditions=&[ConditionKind::Status, ConditionKind::Account]
                 account_options=accounts
                 status_options=statuses
-                sort=view.sort
+                sort=ListSort { kind, ..view.sort }
                 action=move || self::losses_button(rows, selected)
             />
         </SkeletonSearch>

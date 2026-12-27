@@ -2,6 +2,7 @@
 
 pub mod donut;
 
+use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
@@ -18,6 +19,10 @@ use std::collections::HashMap;
 /// 一覧の並べ替え対象。`label` は画面の表示、`value` は選択欄と保存に使う
 pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
     fn label(self) -> &'static str;
+    /// タブで呼び名が変わる列は、その表の見出しと同じ名前を返す
+    fn label_in(self, _tab: AssetKind) -> &'static str {
+        self.label()
+    }
     fn value(self) -> &'static str;
 }
 

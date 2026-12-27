@@ -7,6 +7,7 @@ use super::tab_frame::AssetTabFrame;
 use super::total;
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance;
+use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::holdings;
@@ -147,7 +148,7 @@ pub(super) fn StockContent(
                 conditions=&[ConditionKind::Account]
                 account_options=account_options
                 course_options=course_options
-                sort=ListSort { options: &SortKey::ALL, key: sort_key, order: sort_order }
+                sort=ListSort { kind: AssetKind::Stock, options: &SortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
         <HoldingDialog selected dividends />
