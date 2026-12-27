@@ -2,6 +2,8 @@
 @font-face {
   font-family: 'Noto Sans JP';
   src: url('/fonts/NotoSansJP-400-700-extra.woff2') format('woff2');
+  /* 未収録の「✕」(U+2715) は追加分を取得せず、端末のフォントで描く。 */
+  unicode-range: U+0000-2714, U+2716-10FFFF;
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
