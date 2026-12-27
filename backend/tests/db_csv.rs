@@ -1397,3 +1397,71 @@ async fn csv_import_perf_10k_reports_timing() {
         eprintln!("plan(insert): {line}");
     }
 }
+
+/// 楽天証券が出力する文字コード・題名の行・合計の行・「-」・重複した約定を、そのまま取り込めること
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn rakuten_shaped_files_import_all_rows_and_amounts() {
+    macro_rules! upload {
+        ($pool:expr, $user:expr, $domain:ty, $file:literal) => {{
+            let bytes = include_bytes!(concat!("fixtures/rakuten/", $file));
+            let limit = RowLimit::new(i64::MAX);
+            let result = <$domain>::upload_csv($pool, $user, bytes, limit)
+                .await
+                .unwrap();
+            assert_eq!(result.errors, [], $file);
+            result.inserted
+        }};
+    }
+    let (pool, _node) = start_test_pool().await;
+    let user = create_test_user(&pool).await;
+    let inserted = [
+        upload!(
+            &pool,
+            user,
+            dividend_svc::DividendDomain,
+            "dividendlist.csv"
+        ),
+        upload!(
+            &pool,
+            user,
+            domestic_stock_svc::DomesticStockDomain,
+            "realized_pl_jp.csv"
+        ),
+        upload!(
+            &pool,
+            user,
+            mutualfund_svc::MutualfundDomain,
+            "realized_pl_invst.csv"
+        ),
+        upload!(
+            &pool,
+            user,
+            asset_balance_svc::AssetBalanceDomain,
+            "assetbalance_jp.csv"
+        ),
+        upload!(
+            &pool,
+            user,
+            fund_balance::FundBalanceDomain,
+            "assetbalance_invst.csv"
+        ),
+    ];
+    assert_eq!(inserted, [4, 3, 2, 2, 4]);
+
+    let amounts = db::query(
+        "SELECT ARRAY[ \
+            (SELECT SUM(net_amount_received) FROM dividends WHERE user_id = $1), \
+            (SELECT SUM(realized_profit_and_loss) FROM domestic_stocks WHERE user_id = $1), \
+            (SELECT SUM(realized_profit_and_loss) FROM mutualfunds WHERE user_id = $1), \
+            (SELECT SUM(shares * current_price) FROM asset_balances_view WHERE user_id = $1), \
+            (SELECT SUM(market_value) FROM fund_balances_view WHERE user_id = $1), \
+            (SELECT COUNT(*) FROM fund_balances_view WHERE user_id = $1 AND NOT nav_is_latest) \
+         ]::bigint[]",
+        vec![Bind::from(user)],
+    )
+    .fetch_one::<(Vec<i64>,), _>(&pool)
+    .await
+    .unwrap();
+    assert_eq!(amounts.0, [10_572, 17_100, 65_000, 337_500, 3_030_000, 0]);
+}
