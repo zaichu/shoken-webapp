@@ -109,7 +109,7 @@ async fn candidate_search_matches_partial_names_and_code_prefixes() {
         "INSERT INTO stock (date, code, name, market_category)
          SELECT CURRENT_DATE, code, name, 'プライム' FROM (VALUES
             ('9930', '東西テストＡ%_'), ('9932', '南北テストＡXY'), ('9999', '架空工業'),
-            ('8993', '中部食品')
+            ('8993', '中部食品'), ('AA01', 'ＡＢ12工業')
          ) AS fixtures(code, name)
          UNION ALL
          SELECT CURRENT_DATE, code::text, '架空候補', 'スタンダード'
@@ -128,6 +128,8 @@ async fn candidate_search_matches_partial_names_and_code_prefixes() {
             3,
         ),
         ("993", "", vec!["9930", "9931", "9932"], 3),
+        ("ab12", "", vec!["AB12", "AA01", "AB99"], 3),
+        ("ａＢ12", "", vec!["AA01", "AB99"], 2),
         ("A%25_", "", vec!["9930"], 1),
         ("99%25", "", vec![], 0),
         ("9998", "", vec![], 0),
@@ -203,6 +205,8 @@ async fn test_search_stock() {
     for (uri, expected) in [
         ("/api/v1/stocks?query=AB12", ("AB12", "架空エービー")),
         ("/api/v1/stocks?query=ab12", ("AB12", "架空エービー")),
+        ("/api/v1/stocks?query=ａＢ12", ("AB99", "株式会社ＡＢ12")),
+        ("/api/v1/stocks?query=b12", ("AB99", "株式会社ＡＢ12")),
     ] {
         let response = call(app.clone(), "GET", uri, None).await;
         assert_eq!(response.status(), StatusCode::OK);
