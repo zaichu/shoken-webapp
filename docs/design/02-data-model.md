@@ -1,195 +1,63 @@
 # データモデル
 
+利用者ごとに保存するデータと、全員で共有する市場データを分けている。
+どの表に何が入るかを以下に示す。表を分ける理由と残高の計算方法は [DB 設計](../db-design.md) にまとめた。
+
 | 用語 | 意味 |
 | --- | --- |
-| DB | DBはデータを永続保存する場所。 |
-| ER図 | ER図は、保存する表と表の関係を示す図。 |
-| PK・FK | PK（主キー）は行を一意に識別する列、FK（外部キー）は別の表の行を参照する制約。 |
-| UUID | UUIDは識別子に使う型で、値の例は載せない。 |
-| varchar・text・citext・numeric・integer・date・timestamptz・bytea | 図の型は、`varchar`・`text` が文字列、`citext` が大小文字を区別せず比較する文字列、`numeric` が数値、`integer` が整数、`date` が日付、`timestamptz` がタイムゾーン付き日時、`bytea` がバイナリ列を意味する。 |
-| CSV | CSVはカンマで項目を区切るファイル形式。 |
-| 取引明細・保有残高 | 取引明細は取引・配当などの過去の事実、保有残高は現在の保有状態を表す。 |
-| セッション・Cookie | セッションはログイン状態の識別用で、DBにはCookie（ブラウザが保持・送信する値）そのものではなく照合用のハッシュを保存する。 |
-| ハッシュ | ハッシュは元の値から計算する照合用の値。 |
-| マイグレーション | マイグレーションとは、DBの構造変更を順番に適用するSQLファイルのこと。 |
-
-この資料は `0000`〜`0017` のマイグレーションを順番に適用した定義を対象とし、読みやすさのため列を絞っている。全列は [自動生成したDB資料](../db/README.md) を参照。
-適用対象の登録は [backend/src/db/migrate.rs:15](../../backend/src/db/migrate.rs#L15) にある。
+| 主キー | 表の中で1行を特定する列または列の組み合わせ |
+| 外部キー | 別の表の行を参照する制約 |
+| ビュー | 表を読み出すときに値を組み合わせて結果を返す仕組み |
 
 ## 個人に属するデータ
 
-この図で分かること: どの表がユーザーに属し、どの列で所有者を結ぶか。
-`||--o{` は「子の1行には必ず親が1行、親の1行には子が0行以上」を意味する。線はすべて実際の外部キーで、ユーザー削除時は子も削除される。
+[外部キーの一覧と ER 図](../db/README.md#relations)の各線は、子の表の `user_id` から `users.id` への参照を表す。
+1人の利用者に対して各表の行は0件以上あり、利用者を削除すると対応する行も削除される。
 
-```mermaid
-erDiagram
-    users ||--o{ sessions : user_id
-    users ||--o{ dividends : user_id
-    users ||--o{ domestic_stocks : user_id
-    users ||--o{ mutualfunds : user_id
-    users ||--o{ asset_balances : user_id
-    users ||--o{ fund_balances : user_id
-    users ||--o{ csv_import_history : user_id
-    users {
-        uuid id PK
-    }
-    sessions {
-        uuid id PK
-        uuid user_id FK
-        bytea token_hash
-        timestamptz expires_at
-    }
-    dividends {
-        uuid id PK
-        uuid user_id FK
-        date settlement_date
-        varchar security_code
-    }
-    domestic_stocks {
-        uuid id PK
-        uuid user_id FK
-        date trade_date
-        text content_hash
-        integer occurrence_index
-    }
-    mutualfunds {
-        uuid id PK
-        uuid user_id FK
-        date trade_date
-        varchar fund_name
-    }
-    asset_balances {
-        uuid id PK
-        uuid user_id FK
-        varchar security_code
-        varchar account
-    }
-    fund_balances {
-        uuid id PK
-        uuid user_id FK
-        varchar fund_name
-        varchar account
-    }
-    csv_import_history {
-        uuid user_id PK,FK
-        text kind PK
-        timestamptz last_imported_at
-    }
-```
-
-根拠:
-
-- [backend/migrations/0101_users_and_auth.sql:5](../../backend/migrations/0101_users_and_auth.sql#L5)、[backend/migrations/0101_users_and_auth.sql:30](../../backend/migrations/0101_users_and_auth.sql#L30)、[同:38](../../backend/migrations/0101_users_and_auth.sql#L38): ユーザーとセッションの列・制約。
-- [backend/migrations/0102_transactions.sql:4](../../backend/migrations/0102_transactions.sql#L4)、[同:20](../../backend/migrations/0102_transactions.sql#L20): 配当明細と所有者。
-- [backend/migrations/0102_transactions.sql:41](../../backend/migrations/0102_transactions.sql#L41)、[同:61](../../backend/migrations/0102_transactions.sql#L61): 国内株式取引と所有者。
-- [backend/migrations/0102_transactions.sql:81](../../backend/migrations/0102_transactions.sql#L81)、[同:100](../../backend/migrations/0102_transactions.sql#L100): 投資信託取引と所有者。
-- [backend/migrations/0104_holdings.sql:5](../../backend/migrations/0104_holdings.sql#L5)、[同:19](../../backend/migrations/0104_holdings.sql#L19)、[backend/migrations/0104_holdings.sql:17](../../backend/migrations/0104_holdings.sql#L17): 国内株式残高と後から追加された口座区分。
-- [backend/migrations/0104_holdings.sql:67](../../backend/migrations/0104_holdings.sql#L67)、[同:88](../../backend/migrations/0104_holdings.sql#L88): 投資信託残高と所有者。
-- [backend/migrations/0102_transactions.sql:120](../../backend/migrations/0102_transactions.sql#L120): ユーザー・CSV種類の複合主キーと所有者。
-
-セッションのハッシュ計算・保存は [backend/src/services/auth.rs:28](../../backend/src/services/auth.rs#L28)、[同:153](../../backend/src/services/auth.rs#L153) を参照。
-
-| 表 | 主な役割・1行の単位 |
+| 表 | 1行に保存するもの |
 | --- | --- |
-| `users` | Google認証のユーザー |
-| `sessions` | ユーザーに対応するログインセッションと有効期限 |
-| `dividends` | 配当・分配金の受取明細 |
-| `domestic_stocks` | 国内株式の売買明細。同内容の複数行は `content_hash` と `occurrence_index` で区別 |
-| `mutualfunds` | 投資信託の取引明細 |
-| `asset_balances` | ユーザー・銘柄コード・口座区分ごとの国内株式残高 |
-| `fund_balances` | CSVで受け取った投資信託残高。ファンド名・口座・分配金コースなどを持つ |
-| `csv_import_history` | ユーザー・CSV種類ごとの最終取り込み成功時刻。全取込の履歴一覧ではない |
-
-`asset_balances` の一意性は [0104_holdings.sql:24](../../backend/migrations/0104_holdings.sql#L24) にある。`fund_balances` に同じ形の複合一意制約はないため、同じキー構造として扱わない。
+| [users](../db/public.users.md) | Google 認証の利用者と通知設定、最終ログイン日時、休眠警告日時 |
+| [sessions](../db/public.sessions.md) | ログインセッションのトークンのハッシュ、有効期限、最終利用日時 |
+| [login_events](../db/public.login_events.md) | ログインの結果と端末・地域の情報 |
+| [admin_login_views](../db/public.admin_login_views.md) | ログイン一覧を閲覧した管理者と閲覧日時 |
+| [login_notify_tokens](../db/public.login_notify_tokens.md) | 通知メールから全端末をログアウトする使い捨てトークンのハッシュと利用状況 |
+| [operation_logs](../db/public.operation_logs.md) | 操作の種類、対象、影響した件数と日時 |
+| [dividends](../db/public.dividends.md) | 配当・分配金の受取明細 |
+| [domestic_stocks](../db/public.domestic_stocks.md) | 国内株式の売買明細 |
+| [mutualfunds](../db/public.mutualfunds.md) | 投資信託の取引明細 |
+| [asset_balances](../db/public.asset_balances.md) | 銘柄コード・口座区分ごとの国内株式残高 |
+| [fund_balances](../db/public.fund_balances.md) | ファンド名・口座・分配金コースなどを含む投資信託の残高明細 |
+| [csv_import_history](../db/public.csv_import_history.md) | CSV 種類ごとの最終取込成功日時。同じ種類の取込に成功するたびに更新する |
 
 ## 全ユーザーで共有するデータ
 
-マスタは参照の基礎となる一覧、キャッシュは外部から取得した値を再利用する保存領域。
+共有表は `user_id` を持たず、共有表同士の外部キーもない。
 
-この図で分かること: ユーザーIDを持たない共有表と、それぞれの主キー。
-これらの表同士に外部キーはないため、ER図に関係線は描かない。銘柄コードが似ていても参照制約を意味しない。
-
-```mermaid
-erDiagram
-    stock {
-        varchar code PK
-        citext name
-        date date
-    }
-    security_prices {
-        varchar security_code PK
-        numeric current_price
-        numeric prev_close
-        date price_as_of
-    }
-    dividend_per_share_cache {
-        varchar security_code PK
-        numeric dividend_per_share
-        varchar status
-        timestamptz stale_at
-    }
-    market_data_provider_rate_control {
-        varchar provider PK
-        timestamptz next_available_at
-    }
-    fund_codes {
-        text normalized_name PK
-        varchar association_fund_cd
-    }
-    fund_prices {
-        varchar association_fund_cd PK
-        numeric nav
-        date price_as_of
-        text fetch_error
-    }
-```
-
-根拠:
-
-- [backend/migrations/0103_shared_masters_and_caches.sql:7](../../backend/migrations/0103_shared_masters_and_caches.sql#L7)、[backend/migrations/0103_shared_masters_and_caches.sql:27](../../backend/migrations/0103_shared_masters_and_caches.sql#L27): 銘柄マスタと共有株価。
-- [backend/migrations/0103_shared_masters_and_caches.sql:336](../../backend/migrations/0103_shared_masters_and_caches.sql#L336)、[backend/migrations/0103_shared_masters_and_caches.sql:358](../../backend/migrations/0103_shared_masters_and_caches.sql#L358): 1株配当とAPI呼出間隔。
-- [backend/migrations/0103_shared_masters_and_caches.sql:68](../../backend/migrations/0103_shared_masters_and_caches.sql#L68)、[同:313](../../backend/migrations/0103_shared_masters_and_caches.sql#L313)、[backend/migrations/0103_shared_masters_and_caches.sql:319](../../backend/migrations/0103_shared_masters_and_caches.sql#L319): ファンド名対応表、共有基準価額、取得失敗の列。
-
-| 表 | 主な役割 |
-| --- | --- |
-| `stock` | J-Quantsから更新する上場銘柄マスタ |
-| `security_prices` | Yahooから取得する銘柄ごとの株価・前日終値・基準日 |
-| `dividend_per_share_cache` | J-Quantsから取得する1株配当と取得状態・再取得時刻 |
-| `market_data_provider_rate_control` | 外部API提供元ごとの次回呼出可能時刻 |
-| `fund_codes` | 正規化したファンド名から投信協会コードへの対応表 |
-| `fund_prices` | 投信協会コードごとの共有基準価額と取得失敗情報 |
-
-株価取得先は [backend/src/services/stock_price.rs:13](../../backend/src/services/stock_price.rs#L13)、配当の取得経路は [backend/src/worker_entry.rs:294](../../backend/src/worker_entry.rs#L294)、マスタ更新は [同:285](../../backend/src/worker_entry.rs#L285) を参照。
-マスタと価格・配当キャッシュを分ける理由は [db-design.md](../db-design.md) と [ADR 0002](../adr/0002-separate-stock-master-and-caches.md) の説明に従う。
+| 表 | 主キー | 保存するもの |
+| --- | --- | --- |
+| [stock](../db/public.stock.md) | `code` | 上場銘柄の名称・市場区分・業種など |
+| [security_prices](../db/public.security_prices.md) | `security_code` | 株価・前日終値・基準日と直近の分割・併合の日付と比率 |
+| [dividend_per_share_cache](../db/public.dividend_per_share_cache.md) | `security_code` | 1株配当、中間・期末の内訳、取得状態と再取得時刻 |
+| [fund_codes](../db/public.fund_codes.md) | `normalized_name` | 正規化したファンド名に対応する投信協会コードと元の名称 |
+| [fund_prices](../db/public.fund_prices.md) | `association_fund_cd` | 基準価額・前日比・基準日と取得失敗情報 |
+| [market_data_provider_rate_control](../db/public.market_data_provider_rate_control.md) | `provider` | 外部 API や銘柄マスタを次に取得できる時刻 |
 
 ## 保存した値を画面用に組み合わせる
 
-ビューは、表を組み合わせて読み取り時に結果を作るDBの仕組み。LEFT JOINは、右側の一致行がなくても左側の行を残す結合。
-
-この図で分かること: 国内株式と投資信託で、どの表から画面用の値を作るか。
-矢印は読み取りビューの参照関係であり、外部キーではない。
+図の矢印は残高ビューが読み取る表を示す。どちらも `LEFT JOIN` を使い、共有データに一致する行がなくても本人の保有行を返す。
 
 ```mermaid
 flowchart LR
-    A["asset_balances / 個人のCSV値"] -->|保有行| AV["asset_balances_view"]
-    S["security_prices / 共有株価"] -->|security_codeでLEFT JOIN| AV
-    F["fund_balances / 個人のCSV値"] -->|保有行| FV["fund_balances_view"]
-    C["fund_codes / 名前とコードの対応"] -->|正規化した名前でLEFT JOIN| FV
-    P["fund_prices / 共有基準価額"] -->|投信協会コードでLEFT JOIN| FV
+    A["asset_balances"] -->|保有行| AV["asset_balances_view"]
+    S["security_prices"] -->|銘柄コード| AV
+    F["fund_balances"] -->|保有行| FV["fund_balances_view"]
+    C["fund_codes"] -->|正規化したファンド名| FV
+    P["fund_prices"] -->|投信協会コード| FV
 ```
 
-根拠:
-
-- [0104_holdings.sql](../../backend/migrations/0104_holdings.sql) の `asset_balances_view` は銘柄コード、`fund_balances_view` は正規化したファンド名と投信協会コードで結合する。
-
-国内株式は[残高ビュー](../../backend/migrations/0143_asset_balance_csv_price.sql)で共有終値の基準日とCSVの取込日（日本時間）を比べ、[現在値と前日比の採用元](../db-design.md)を決める。投資信託は共有値の基準日とCSVの取込時刻などで採用元を決め、`price_source`（採用元）と `nav_is_latest`（前日比を最新として表示できるか）も返す。
-投資信託の評価額・損益の保存と再計算は [DB 設計の原則](../db-design.md#設計原則)を参照。
+[国内株式のビュー定義](../db/public.asset_balances_view.md)と[投資信託のビュー定義](../db/public.fund_balances_view.md)で結合条件と出力列を確認できる。
+共有値と CSV のどちらを使うかは [DB 設計の残高ビューの章](../db-design.md#残高ビュー) を参照。
 
 ## 未確認
 
-- 本番DBに適用済みのマイグレーションと実際の行数・内容。本資料はSQL定義の確認であり、実データの照会は行っていない。
-- DB提供サービス側の権限・外部公開の実設定。SQL定義から本番設定を推測しない。
-
-## 文書との食い違い
-
-- [DB 設計](../db-design.md)の主なテーブル一覧にない投資信託関連の表・ビューと `csv_import_history` も図に含めた。
+[ランナー](../../backend/src/db/migrate.rs)に登録されたマイグレーションを基にしている。本番 DB の適用状況、行数、データ内容、提供サービス側の権限設定は確認していない。
