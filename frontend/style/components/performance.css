@@ -55,7 +55,7 @@
   }
 
   .performance-card-check {
-    @apply absolute top-0 left-0 flex size-12 cursor-pointer items-center justify-center;
+    @apply absolute top-0 left-0 flex size-12 cursor-pointer items-center pl-4;
   }
 
   .performance-card .list-row-heading {
