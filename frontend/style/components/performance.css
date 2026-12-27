@@ -53,8 +53,22 @@
     @apply min-w-0 flex-1 pl-0;
   }
 
+  /* 入りきらないときは、銘柄名を折り返す前に口座と数量を次の行へ送る */
+  .list-row-heading {
+    @apply flex flex-wrap items-baseline gap-x-2.5;
+  }
+
+  .list-row-heading > .list-row-name,
+  .list-row-heading > .list-row-meta {
+    @apply max-w-full flex-none;
+  }
+
+  .list-row-heading > .list-row-meta {
+    @apply text-label;
+  }
+
   .list-row-items {
-    @apply mt-2.5 flex flex-wrap justify-between gap-x-3 gap-y-1;
+    @apply mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1;
   }
 
   .list-row-items > div {
