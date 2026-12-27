@@ -77,7 +77,7 @@
   }
 
   .list-row-items {
-    @apply mt-2 flex flex-wrap justify-between gap-x-1.5 gap-y-1;
+    @apply mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1;
   }
 
   .list-row-items > div {
@@ -147,7 +147,7 @@
   }
 
   .sale-bar-items {
-    @apply order-last col-span-full flex flex-wrap items-end justify-between gap-x-1.5 gap-y-1;
+    @apply order-last col-span-full flex flex-wrap items-end justify-between gap-x-3 gap-y-1;
   }
 
   .sale-bar-items dt {
@@ -177,7 +177,7 @@
     }
 
     .sale-bar-items dd {
-      --fitted-sale: min(0.875rem, calc((100cqi - 1.125rem) / (var(--chars) * 0.6)));
+      --fitted-sale: min(0.875rem, calc((100cqi - 2.25rem) / (var(--chars) * 0.63)));
       font-size: var(--fitted-sale);
       line-height: 1.25rem;
     }
