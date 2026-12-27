@@ -32,7 +32,7 @@
   }
 
   .csv-kind-row {
-    @apply @max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)_6rem_4rem] @max-4xl:items-center @max-xs:grid-cols-[minmax(0,1fr)_4rem];
+    @apply @max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)_5.5rem_4rem] @max-4xl:items-center @max-xs:grid-cols-[minmax(0,1fr)_4rem];
   }
 
   .csv-kind-actions {
