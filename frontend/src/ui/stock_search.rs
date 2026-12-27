@@ -508,7 +508,6 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
     view! {
         <li class="list-row-item" data-testid="stock-candidate-row">
             <a class="list-row-action" href=candidate_href(&row.code)>
-                <div class="list-row-tappable">
                     <ListRow
                         name=view! { <HighlightedText parts=name_parts /> }
                         primary=view! { <Amount text=row.price_text /> }
@@ -522,8 +521,6 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
                             <Amount kind=AmountKind::Delta text=row.day_change_text tone=row.day_change_tone />
                         }
                     />
-                    <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>
-                </div>
             </a>
         </li>
     }

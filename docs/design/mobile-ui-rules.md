@@ -48,7 +48,7 @@
 | タブの切り替え | 種別の下線タブはスマホ幅で横スワイプでも切り替える(横が縦の2倍以上かつ約60px以上。端20px・ダイアログや開閉ボタンの操作中は無視) | `ui/underline_tabs.rs` `SwipeArea` |
 | 一覧の見出し行 | 置かない。区切りが必要な一覧(取引明細)だけグループ行(月ごと)を置く。日ごとのグループは作らない | グループ行の共通部品 |
 | 行 | 全一覧で `ListRow`。行の器は左右16px・上下12px・下に区切り線。口座は `AccountBadge`、日付は2段目の先頭に `M/D`。右端に矢印などの印は付けない。スマホでは行をカードで包まない | `ui/list_row.rs` `ListRow`・`ListRowButton`・`ListRowLink`・`ListRowStatic`・`ListGroupHeader`、`ui/badge.rs` `AccountBadge`、行の器 |
-| 行を押したとき | 保有している物(銘柄・ファンド)は詳細画面へ移る。1回の出来事(入金・売買)はダイアログで開く。その場で展開はしない。全部見えている行(ログイン履歴など)は押せなくてよい | `<a>` + 行の器 / `ui/detail_dialog.rs` `DetailDialog` |
+| 行を押したとき | 保有している物(銘柄・ファンド)は詳細画面へ移る。1回の出来事(入金・売買)はダイアログで開く。その場で展開はしない。全部見えている行(ログイン履歴など)は押せなくてよい。行の右端に「›」は付けない(PC の表も同じ) | `<a>` + 行の器 / `ui/detail_dialog.rs` `DetailDialog` |
 | リンクとボタン | 3種類だけ: 上バーの枠つき小ボタン、本文内の移動リンク(下線なし・強調色の文字に「→」)、戻る。下線付きリンクは外部サイトへのリンクだけ | `page-secondary-link-sm`、`more-link`(`ui/more_link.rs` `MoreLink`)、`page-back-link`、`ui/security_link.rs` |
 | 数字 | 金額・率は `Amount` と `format.rs` を通す。表示値がプラスなら緑、マイナスなら赤、0 は色なしとし、税額・配当・利回りも同じにする。画面ごとの例外は作らず、色判定は `Amount` に集約する。符号は色だけに頼らず +/− も表示する。予想額(年間予想配当など)は符号のない通常値で表示する。▲▼は使わない。帯の内訳(PCの横並び・スマホの縦リスト)も同じ決まりで出す。日付は `format_iso_date`("YYYY/MM/DD")か `format_short_date`("M/D")。一覧の月の見出しは YYYY年M月 | `ui/amount.rs` `Amount`、`ui/format.rs` |
 | 余白 | 文字の左端は画面端から16px。帯・タブ・行は端まで敷き、中の文字だけ16px。`page-gutter` の中にさらに `page-gutter` や余白つきのカードを重ねない | `PageFrame`(`page-gutter`)/`content-gutter` |

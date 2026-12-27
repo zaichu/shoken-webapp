@@ -41,16 +41,25 @@
     visibility: collapse;
   }
 
+  /* 金額の4列に幅を使うため、チェックは見出しの行に置く */
   .performance-card {
-    @apply flex items-stretch;
+    @apply relative;
+  }
+
+  .performance-card.row-picked {
+    box-shadow: inset 3px 0 0 var(--color-accent);
+  }
+
+  .performance-card.row-picked > :first-child {
+    box-shadow: none;
   }
 
   .performance-card-check {
-    @apply flex w-13 shrink-0 cursor-pointer items-center justify-center;
+    @apply absolute top-0 left-0 flex size-12 cursor-pointer items-center justify-center;
   }
 
-  .performance-card .list-row-action {
-    @apply min-w-0 flex-1 pl-0;
+  .performance-card .list-row-heading {
+    @apply pl-8;
   }
 
   /* 入りきらないときは、銘柄名を折り返す前に口座と数量を次の行へ送る */
@@ -68,19 +77,24 @@
   }
 
   .list-row-items {
-    @apply mt-2 flex flex-wrap justify-between gap-x-3 gap-y-1;
+    @apply mt-2 flex flex-wrap justify-between gap-x-1.5 gap-y-1;
   }
 
   .list-row-items > div {
-    flex: 1 0 28%;
+    flex: 1 0 20%;
   }
 
-  .list-row-items > :nth-child(2) {
+  .list-row-items > :nth-child(2),
+  .list-row-items > :nth-child(3) {
     @apply text-center;
   }
 
-  .list-row-items > :nth-child(3) {
+  .list-row-items > :nth-child(4) {
     @apply text-right;
+  }
+
+  .list-row-items > :nth-child(4) dd {
+    @apply font-bold;
   }
 
   .list-row-items dt {
@@ -99,7 +113,7 @@
     @apply border-accent text-accent-text disabled:border-border disabled:text-text-muted;
   }
 
-  /* 文字を拡大して3つが横に並ばないときは、左にそろえて縦に並べる */
+  /* 文字を拡大して4つが横に並ばないときは、左にそろえて縦に並べる */
   @media (width < 20rem) {
     .performance-card .list-row-items > div {
       @apply w-full flex-none text-left;

@@ -51,12 +51,9 @@ pub(crate) fn DetailRow(
     }
 }
 
-/// 行の最後のセルの末尾に置く「›」と、その読み上げ用の文言
-pub(crate) fn detail_mark() -> impl IntoView {
-    view! {
-        <span aria-hidden="true" class="text-text-muted">{" ›"}</span>
-        <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span>
-    }
+/// 行の最後のセルの末尾に置く、詳細が開くことの読み上げ用の文言
+pub(crate) fn detail_hint() -> impl IntoView {
+    view! { <span class="sr-only">{labels::ASSET_TABLE_ROW_DETAIL}</span> }
 }
 
 #[cfg(test)]

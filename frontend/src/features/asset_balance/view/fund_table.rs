@@ -170,7 +170,7 @@ fn FundHoldingRow(
                     }
                         .into_any()
                 }}
-                {detail_row::detail_mark()}
+                {detail_row::detail_hint()}
             </td>
         </DetailRow>
     }

@@ -49,11 +49,6 @@
     @apply shrink-0 whitespace-nowrap text-right tabular-nums text-text-soft;
   }
 
-  .list-row-tappable {
-    @apply grid min-w-0 items-center gap-2;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
   .compact-list .list-row-sub {
     @apply flex-wrap gap-y-0;
   }
@@ -101,30 +96,8 @@
       }
     }
 
-    :is(.receipt-compact-list, .asset-compact-list) .list-row-tappable {
-      @apply gap-y-0.5;
-
-      .list-row,
-      .list-row-main {
-        display: contents;
-      }
-
-      & > [aria-hidden] {
-        @apply col-start-2 row-start-1;
-      }
-
-      .list-row-primary,
-      .list-row-sub {
-        @apply col-span-full;
-      }
-
-      .list-row-sub {
-        @apply flex-col items-stretch gap-0;
-      }
-
-      .list-row-secondary .pnl-pair {
-        @apply flex-wrap;
-      }
+    :is(.receipt-compact-list, .asset-compact-list) .list-row-secondary .pnl-pair {
+      @apply flex-wrap;
     }
   }
 
