@@ -2,7 +2,7 @@
 
 ## Description
 
-保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先
+保有残高と共有株価の合成。取込日より古い共有終値は、CSVの現在値がないか現在値と前日比が一致する場合のみ使う
 
 <details>
 <summary><strong>Table Definition</strong></summary>
@@ -29,7 +29,7 @@ CREATE VIEW asset_balances_view AS (
             sp.split_denominator,
             ((((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date < sp.split_date) AND (sp.price_as_of >= sp.split_date) AND (sp.split_numerator > (0)::numeric) AND (sp.split_denominator > (0)::numeric)) AS apply_split
            FROM (asset_balances ab
-             LEFT JOIN security_prices sp ON (((sp.security_code)::text = (ab.security_code)::text)))
+             LEFT JOIN security_prices sp ON ((((sp.security_code)::text = (ab.security_code)::text) AND (sp.price_as_of IS NOT NULL) AND ((sp.price_as_of >= ((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date) OR (ab.csv_current_price <= (0)::numeric) OR ((sp.current_price = ab.csv_current_price) AND ((sp.current_price - sp.prev_close) = ab.csv_daily_change))))))
         )
  SELECT id,
     user_id,
@@ -44,10 +44,7 @@ CREATE VIEW asset_balances_view AS (
             ELSE average_purchase_price
         END AS average_purchase_price,
     total_purchase_amount,
-        CASE
-            WHEN (price_as_of IS NOT NULL) THEN current_price
-            ELSE csv_current_price
-        END AS current_price,
+    COALESCE(current_price, csv_current_price) AS current_price,
         CASE
             WHEN (price_as_of IS NOT NULL) THEN COALESCE((current_price - prev_close), (0)::numeric)
             ELSE csv_daily_change

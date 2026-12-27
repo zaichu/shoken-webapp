@@ -110,8 +110,6 @@ impl CsvImport for AssetBalanceDomain {
 
 // priced_* は価格あり(current_price > 0)行だけの集計。
 // 含み損益の分子・分母から価格なし行を外し、frontend の個別カード計算と同じ対象行にする
-// 価格は security_prices 由来のため、評価額は shares × current_price、
-// 前日比の合計は保有数量で重み付けした daily_change × shares の合計
 // has_missing_daily_change は前日終値が取れない行(共有価格あり・prev_close なし)の有無。
 // 前日比は合計で 0 として扱われるため、合計自体は正しいが「除いた」注記の判定に使う
 const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(shares * current_price), 0) AS total_market_value, \
@@ -134,7 +132,6 @@ impl Search for AssetBalanceDomain {
     const COLUMNS: &'static str = "id, user_id, security_code, security_name, account, shares, \
         average_purchase_price, total_purchase_amount, current_price, \
         daily_change, price_as_of, prev_close, created_at";
-    /// 価格列は共有の security_prices から読むため JOIN 済みビューを使う
     const FROM: &'static str = "asset_balances_view";
     const ORDER_BY: &'static str = " ORDER BY security_code ASC, id ASC";
     /// asset_balances には snapshot 日付がないため、date 系パラメータは解釈しない
@@ -204,8 +201,6 @@ pub async fn bulk_create(
     items: &[CreateAssetBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    // 個人 CSV の現在値・前日比は csv_* 列へ保存する。共有 security_prices 側の確定値は
-    // ビューで優先採用されるため、CSV 再取込では共有行に触れない
     let columns = self::bulk_columns(items, user_id);
     let columns_sql = bulk::columns_sql(&columns);
     let unnest_sql = bulk::unnest_params_sql(&columns);

@@ -182,7 +182,7 @@ flowchart LR
 
 - [0104_holdings.sql](../../backend/migrations/0104_holdings.sql) の `asset_balances_view` は銘柄コード、`fund_balances_view` は正規化したファンド名と投信協会コードで結合する。
 
-国内株式は共有価格に基準日があれば共有値を使い、それ以外は本人のCSV値を使う。投資信託は共有値の基準日とCSVの取込時刻などで採用元を決め、`price_source`（採用元）と `nav_is_latest`（前日比を最新として表示できるか）も返す。
+国内株式は[残高ビュー](../../backend/migrations/0143_asset_balance_csv_price.sql)で共有終値の基準日とCSVの取込日（日本時間）を比べ、[現在値と前日比の採用元](../db-design.md)を決める。投資信託は共有値の基準日とCSVの取込時刻などで採用元を決め、`price_source`（採用元）と `nav_is_latest`（前日比を最新として表示できるか）も返す。
 投資信託の評価額・損益の保存と再計算は [DB 設計の原則](../db-design.md#設計原則)を参照。
 
 ## 未確認

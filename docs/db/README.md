@@ -26,7 +26,7 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.asset_balances](public.asset_balances.md) | 12 | 国内株式の保有残高(現在値) | BASE TABLE |
 | [public.fund_balances](public.fund_balances.md) | 20 | 投資信託の保有残高(現在値) | BASE TABLE |
 | [public.operation_logs](public.operation_logs.md) | 6 | 重要な操作の記録。金額・銘柄・IP の生の値は保存しない | BASE TABLE |
-| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成(読み取りビュー)。current_price / daily_change は共有の確定値を優先 | VIEW |
+| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成。取込日より古い共有終値は、CSVの現在値がないか現在値と前日比が一致する場合のみ使う | VIEW |
 | [public.fund_balances_view](public.fund_balances_view.md) | 22 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
 
 ## Relations

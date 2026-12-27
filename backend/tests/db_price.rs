@@ -3,7 +3,6 @@ use backend::{
     models::common::SearchQueryParams,
     models::fund_balance::{FundBalance, FundBalanceSearchQueryParams},
     services::asset_balance as asset_balance_svc,
-    services::csv::pipeline::CsvImport,
     services::dividend_cache,
     services::domain::bulk::RowLimit,
     services::domain::search::search as domain_search,
@@ -15,8 +14,7 @@ use backend::{
 };
 use rust_decimal_macros::dec;
 use shared::dividend_per_share::DividendCacheStatus;
-use shared::domain::{AssetBalance, AssetBalanceSummary};
-use shared::value::{SecurityCode, UserId};
+use shared::value::SecurityCode;
 use time::format_description::well_known::Rfc3339;
 use time::macros::{date, datetime};
 use time::{Date, OffsetDateTime};
@@ -76,32 +74,6 @@ async fn stock_summary_counts_available_daily_changes_before_pagination() {
     }
 }
 
-async fn upload_stock_csv(pool: &Db, user: UserId, rows: &[&str]) {
-    let csv = common::asset_balance_csv(rows);
-    asset_balance_svc::AssetBalanceDomain::upload_csv(
-        pool,
-        user,
-        csv.as_bytes(),
-        RowLimit::new(10),
-    )
-    .await
-    .unwrap();
-}
-
-async fn stock_valuation_at_import(
-    pool: &Db,
-    user: UserId,
-    at: OffsetDateTime,
-) -> (Vec<AssetBalance>, AssetBalanceSummary) {
-    common::set_asset_imported_at(pool, user, at).await;
-    let mut params = common::default_asset_balance_search_params();
-    params.search.include_summary = Some(true);
-    let result = domain_search::<asset_balance_svc::AssetBalanceDomain>(pool, user, params)
-        .await
-        .unwrap();
-    (result.data, result.summary.unwrap())
-}
-
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
 async fn split_day_csv_uses_post_split_price_until_close_is_updated() {
@@ -120,7 +92,7 @@ async fn split_day_csv_uses_post_split_price_until_close_is_updated() {
     )
     .await
     .unwrap();
-    self::upload_stock_csv(
+    common::upload_stock_csv(
         &pool,
         user,
         &["0091,架空分割銘柄,200,0,200,0,50,10000,50,0,10000,0.00"],
@@ -130,7 +102,7 @@ async fn split_day_csv_uses_post_split_price_until_close_is_updated() {
         datetime!(2026-12-29 08:00 +09),
         datetime!(2026-12-29 12:00 +09),
     ] {
-        let (rows, summary) = self::stock_valuation_at_import(&pool, user, at).await;
+        let (rows, summary) = common::stock_valuation_at_import(&pool, user, at).await;
         let row = &rows[0];
         assert_eq!((row.shares, row.current_price), (dec!(200), dec!(50)));
         assert_eq!(row.shares * row.current_price, dec!(10000));
@@ -168,7 +140,7 @@ async fn split_day_csv_uses_post_split_price_until_close_is_updated() {
         datetime!(2026-12-29 17:00 +09),
         datetime!(2026-12-29 23:59 +09),
     ] {
-        let (rows, summary) = self::stock_valuation_at_import(&pool, user, at).await;
+        let (rows, summary) = common::stock_valuation_at_import(&pool, user, at).await;
         let row = &rows[0];
         assert_eq!(
             (row.shares, row.average_purchase_price),
@@ -203,7 +175,7 @@ async fn stock_csv_keeps_confirmed_close_on_holidays_and_before_open() {
         .await
         .unwrap();
     }
-    self::upload_stock_csv(
+    common::upload_stock_csv(
         &pool,
         user,
         &[
@@ -218,7 +190,7 @@ async fn stock_csv_keeps_confirmed_close_on_holidays_and_before_open() {
         datetime!(2026-01-12 19:00 +09),
         datetime!(2026-01-13 08:00 +09),
     ] {
-        let (rows, summary) = self::stock_valuation_at_import(&pool, user, at).await;
+        let (rows, summary) = common::stock_valuation_at_import(&pool, user, at).await;
         assert_eq!(rows.len(), 2);
         for row in rows {
             assert_eq!((row.current_price, row.daily_change), (dec!(110), dec!(10)));
@@ -234,17 +206,25 @@ async fn stock_csv_keeps_confirmed_close_on_holidays_and_before_open() {
         assert!(!summary.has_missing_daily_change);
         assert_eq!(summary.daily_change_count, Some(2));
     }
-    self::upload_stock_csv(
+    common::upload_stock_csv(
         &pool,
         user,
-        &["0091,架空水産,100,0,100,0,100,10000,110,0,11000,10.00"],
+        &[
+            "0091,架空水産,100,0,100,0,100,10000,110,0,11000,10.00",
+            "0092,架空工業,100,0,100,0,100,10000,108,-2,10800,8.00",
+        ],
     )
     .await;
     let (rows, summary) =
-        self::stock_valuation_at_import(&pool, user, datetime!(2026-01-13 12:00 +09)).await;
+        common::stock_valuation_at_import(&pool, user, datetime!(2026-01-13 12:00 +09)).await;
     assert_eq!(rows[0].daily_change, dec!(0));
     assert_eq!(rows[0].price_as_of, None);
-    assert_eq!(summary.total_daily_change, dec!(0));
+    assert_eq!(
+        (rows[1].current_price, rows[1].daily_change),
+        (dec!(108), dec!(-2))
+    );
+    assert_eq!((rows[1].price_as_of, rows[1].prev_close), (None, None));
+    assert_eq!(summary.total_daily_change, dec!(-200));
 }
 
 #[tokio::test]

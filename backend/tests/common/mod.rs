@@ -13,7 +13,9 @@ use backend::test_constants::POSTGRES_TAG;
 use backend::{
     config::Config,
     db::{self, Bind, Db, Executor, connect_pool_lazy, run_migrations},
-    models::asset_balance::{AssetBalanceSearchQueryParams, CreateAssetBalanceRequest},
+    models::asset_balance::{
+        AssetBalance, AssetBalanceSearchQueryParams, AssetBalanceSummary, CreateAssetBalanceRequest,
+    },
     models::common::{PaginationParams, SearchQueryParams},
     models::dividend::{CreateDividendRequest, DividendSearchQueryParams},
     models::domestic_stock::{CreateDomesticStockRequest, DomesticStockSearchQueryParams},
@@ -22,6 +24,8 @@ use backend::{
     models::user::GoogleUserInfo,
     services::asset_balance as asset_balance_svc,
     services::auth::{self as auth_svc, SessionToken},
+    services::csv::pipeline::CsvImport,
+    services::domain::bulk::RowLimit,
     services::domain::search::search as domain_search,
     services::stock_master,
     state::{AppState, Secrets},
@@ -146,6 +150,32 @@ pub async fn set_asset_imported_at(pool: &Db, user: UserId, at: OffsetDateTime) 
     .execute(pool)
     .await
     .unwrap();
+}
+
+pub async fn upload_stock_csv(pool: &Db, user: UserId, rows: &[&str]) {
+    let csv = asset_balance_csv(rows);
+    asset_balance_svc::AssetBalanceDomain::upload_csv(
+        pool,
+        user,
+        csv.as_bytes(),
+        RowLimit::new(10),
+    )
+    .await
+    .expect("残高CSVの取り込みに失敗");
+}
+
+pub async fn stock_valuation_at_import(
+    pool: &Db,
+    user: UserId,
+    at: OffsetDateTime,
+) -> (Vec<AssetBalance>, AssetBalanceSummary) {
+    set_asset_imported_at(pool, user, at).await;
+    let mut params = default_asset_balance_search_params();
+    params.search.include_summary = Some(true);
+    let result = domain_search::<asset_balance_svc::AssetBalanceDomain>(pool, user, params)
+        .await
+        .expect("保有残高の取得に失敗");
+    (result.data, result.summary.expect("集計が必要"))
 }
 
 pub fn make_dividend_item(security_code: &str) -> CreateDividendRequest {
