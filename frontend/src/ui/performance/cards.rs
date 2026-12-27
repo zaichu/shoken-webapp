@@ -3,7 +3,7 @@ use crate::features::asset_balance::AssetKind;
 use crate::features::performance::{Row, RowKey};
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
-use crate::ui::list_row::ListRowButtonWithItems;
+use crate::ui::list_row::{self, ListRowButtonWithItems};
 use leptos::prelude::*;
 use std::collections::HashSet;
 
@@ -17,7 +17,6 @@ fn card(
     let items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
     let has_quantity = row.quantity().is_some();
     let meta = view! {
-        {row.code.clone().map(|code| view! { {code}" · " })}
         <AccountBadge label=row.account.clone() />
         {has_quantity.then(|| view! { " · "{super::quantity(&row)} })}
         {row.missing_reason().map(|reason| view! { " · "{reason} })}
@@ -31,7 +30,7 @@ fn card(
         <li class="list-row-item performance-card" class:row-picked=move || selected.with(|keys| keys.contains(&picked))>
             <label class="performance-card-check"><RowCheckbox row=row.clone() selected=selected /></label>
             <ListRowButtonWithItems
-                name=row.name
+                name=list_row::security_name(row.code, row.name)
                 primary=primary
                 meta=meta
                 items=items

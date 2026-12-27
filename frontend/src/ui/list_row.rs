@@ -27,6 +27,14 @@ fn row_body(
     }
 }
 
+/// 銘柄の行の見出し。PC の表の列と同じく、コード・銘柄名の順に並べる
+pub fn security_name(code: Option<String>, name: String) -> impl IntoView {
+    view! {
+        {code.map(|code| view! { <span class="list-row-code">{code}</span> })}
+        {name}
+    }
+}
+
 fn row_chevron() -> impl IntoView {
     view! {
         <span aria-hidden="true" class="shrink-0 text-text-muted">"›"</span>

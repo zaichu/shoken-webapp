@@ -10,7 +10,7 @@ use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
 use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
 use crate::ui::labels;
-use crate::ui::list_row::ListRowButtonWithoutSecondary;
+use crate::ui::list_row::{self, ListRowButtonWithoutSecondary};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use shared::value::RecordId;
@@ -112,7 +112,7 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
     let account_for_meta = texts.account.clone();
     let net_for_row = texts.net_signed.clone();
     let net_tone = texts.net_tone;
-    let code_for_meta = code.clone();
+    let row_code = (code != labels::MISSING).then(|| code.clone());
     let date_for_meta = date.clone();
     let id = row.id;
     let dialog_id = id.clone();
@@ -136,7 +136,7 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
             <ListRowButtonWithoutSecondary
                 testid="home-dividend-button"
                 on_click=move |_| selected.set(Some(id.clone()))
-                name=move || row_name.clone()
+                name=list_row::security_name(row_code, row_name)
                 primary=move || view! {
                     <Amount
                         kind=AmountKind::Delta
@@ -146,8 +146,6 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
                 }
                 meta=move || view! {
                     {date_for_meta.clone()}
-                    {" · "}
-                    {code_for_meta.clone()}
                     {" · "}
                     <AccountBadge label=account_for_meta.clone() />
                 }

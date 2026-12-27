@@ -136,11 +136,11 @@ test('スマホ幅では明細が2行の行表示になりテーブルは隠れ�
   await expect(page.getByText('金額は税引後')).toHaveCount(0);
   // 先頭は入金日順で架空電信電話
   const card = cardList.getByTestId('receipt-card').first();
-  await expect(card.locator('.list-row-name')).toHaveText('架空電信電話');
+  await expect(card.locator('.list-row-name')).toContainText('架空電信電話');
   await expect(card.locator('.list-row-primary')).toHaveText('+¥1,594');
   const meta = card.locator('.list-row-meta');
   await expect(meta).toContainText('3/15');
-  await expect(meta).toContainText('9910');
+  await expect(card.locator('.list-row-name')).toContainText('9910');
   await expect(meta).toContainText('楽天証券');
   await expect(card.locator('.list-row-secondary')).toHaveCount(0);
   // 行を押すと詳細ダイアログが開く。閉じると押した行に戻る
@@ -223,7 +223,7 @@ test('国内株式タブでも2行の行にコード・口座・金額が出る'
     .getByTestId('receipt-card-list')
     .getByTestId('receipt-card')
     .first();
-  await expect(card.locator('.list-row-meta')).toContainText('9905');
+  await expect(card.locator('.list-row-name')).toContainText('9905');
   await expect(card.locator('.list-row-meta')).toContainText('特定');
   await expect(card.locator('.list-row-primary')).toContainText('+¥3,985');
   await expect(card.locator('.list-row-secondary')).toHaveCount(0);
@@ -328,7 +328,7 @@ test('検索欄で銘柄コードで絞り込んでも残る行は同じ書式',
   await expect(cardList.getByTestId('receipt-card')).toHaveCount(1);
 
   const card = cardList.getByTestId('receipt-card').first();
-  await expect(card.locator('.list-row-meta')).toContainText('9910');
+  await expect(card.locator('.list-row-name')).toContainText('9910');
   await expect(card.locator('.list-row-meta')).toContainText('楽天証券');
 });
 
