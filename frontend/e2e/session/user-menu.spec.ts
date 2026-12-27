@@ -563,13 +563,13 @@ test('設定ページにアカウント・表示・データ・セキュリテ�
 
   // 危険な操作セクション
   await expect(page.getByRole('heading', { name: '危険な操作' })).toBeVisible();
-  await expect(page.getByText('取引明細：配当金を削除', { exact: true })).toBeVisible();
+  await expect(page.getByText('取引明細：配当・分配金を削除', { exact: true })).toBeVisible();
   await expect(page.getByText('取引明細：国内株式を削除', { exact: true })).toBeVisible();
   await expect(page.getByText('取引明細：投資信託を削除', { exact: true })).toBeVisible();
   await expect(page.getByText('資産管理データを削除', { exact: true })).toBeVisible();
   await expect(page.getByText('アカウントを削除', { exact: true })).toBeVisible();
 
-  await expect(page.getByRole('link', { name: '配当金データを削除' })).toHaveAttribute('href', '/csv');
+  await expect(page.getByRole('link', { name: '配当・分配金データを削除' })).toHaveAttribute('href', '/csv');
   await expect(page.getByRole('link', { name: '国内株式データを削除' })).toHaveAttribute('href', '/csv');
   await expect(page.getByRole('link', { name: '投資信託データを削除' })).toHaveAttribute('href', '/csv');
   await expect(page.getByRole('link', { name: '資産管理データを削除' })).toHaveAttribute('href', '/csv');

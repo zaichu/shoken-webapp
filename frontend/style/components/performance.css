@@ -27,7 +27,7 @@
   }
 
   .performance-table td.asset-name-cell {
-    @apply max-w-0 min-w-24;
+    @apply max-w-0 min-w-22;
     width: auto;
   }
 

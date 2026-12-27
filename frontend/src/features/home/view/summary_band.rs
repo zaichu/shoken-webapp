@@ -168,7 +168,7 @@ fn BandTiles(
             tone: daily_tone,
             note: daily_rate_text,
             note_tone: asset_balance::rate_tone(daily_rate_value),
-            ..MetricRow::new(labels::DAY_CHANGE_TOTAL, daily_text)
+            ..MetricRow::new(labels::DAY_CHANGE, daily_text)
         },
         MetricRow {
             note: estimate_pending_text,

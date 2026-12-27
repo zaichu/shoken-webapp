@@ -12,7 +12,7 @@ export type CsvKindParam =
 const KIND_LABELS: Record<CsvKindParam, string> = {
   assetbalance: '資産管理(国内株式)',
   fundbalance: '資産管理(投資信託)',
-  dividend: '取引明細(配当金)',
+  dividend: '取引明細(配当・分配金)',
   domesticstock: '取引明細(国内株式)',
   mutualfund: '取引明細(投資信託)',
 };

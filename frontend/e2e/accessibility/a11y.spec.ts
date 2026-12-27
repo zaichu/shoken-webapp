@@ -588,7 +588,7 @@ async function assertTargetSize(
       },
     ],
     [
-      '取引明細(配当金)',
+      '取引明細(配当・分配金)',
       async () => {
         await page.goto('/receipts');
         await expect(

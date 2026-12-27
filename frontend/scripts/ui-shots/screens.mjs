@@ -489,7 +489,7 @@ async function installMocks(context, { anonymous, admin }) {
           },
           {
             kind: 'dividend',
-            label: '取引明細(配当金)',
+            label: '取引明細(配当・分配金)',
             count: 64,
             latest_imported_at: '2026-10-29T09:44:00Z',
           },

@@ -38,22 +38,18 @@ impl Column {
         Self::Total,
     ];
 
-    /// 表の見出し。2つ目は2行目に出す補足
-    pub const fn heading(self, kind: AssetKind) -> (&'static str, &'static str) {
+    pub const fn heading(self, kind: AssetKind) -> &'static str {
         match (self, kind) {
-            (Self::Code, _) => (labels::CODE_COLUMN, ""),
-            (Self::Name, AssetKind::Fund) => (labels::FUND_NAME, ""),
-            (Self::Quantity, AssetKind::Fund) => (labels::FUND_SHARES, ""),
-            (Self::Price, AssetKind::Stock) => (labels::STOCK_PRICE, ""),
-            (Self::Price, AssetKind::Fund) => (labels::BASE_PRICE_SHORT, labels::PER_10K_UNIT),
-            (Self::PriceDate, AssetKind::Stock) => (labels::STOCK_PRICE_DATE, ""),
-            (Self::PriceDate, AssetKind::Fund) => (labels::BASE_PRICE_DATE, ""),
-            (Self::Dividends, AssetKind::Stock) => (labels::DIVIDEND_TOTAL, ""),
-            (Self::Dividends, AssetKind::Fund) => (labels::DISTRIBUTION_TOTAL, ""),
-            (Self::Price, AssetKind::All) => labels::PRICE_LINES,
-            (Self::Dividends, AssetKind::All) => labels::PAYOUT_TOTAL_LINES,
-            (Self::Realized, _) => (labels::REALIZED_PROFIT_LOSS, labels::AFTER_TAX_SUB),
-            _ => (self.common_label(), ""),
+            (Self::Code, _) => labels::CODE_COLUMN,
+            (Self::Name, AssetKind::Fund) => labels::FUND_NAME,
+            (Self::Quantity, AssetKind::Fund) => labels::FUND_SHARES,
+            (Self::Price, AssetKind::Stock) => labels::STOCK_PRICE,
+            (Self::Price, AssetKind::Fund) => labels::BASE_PRICE_SHORT,
+            (Self::PriceDate, AssetKind::Stock) => labels::STOCK_PRICE_DATE,
+            (Self::PriceDate, AssetKind::Fund) => labels::BASE_PRICE_DATE,
+            (Self::Dividends, AssetKind::Stock) => labels::DIVIDEND_AMOUNT,
+            (Self::Dividends, AssetKind::Fund) => labels::DISTRIBUTION_AMOUNT,
+            _ => self.common_label(),
         }
     }
 
@@ -67,7 +63,7 @@ impl Column {
             Self::PriceDate => labels::PRICE_DATE,
             Self::Unrealized => labels::VALUATION_PROFIT_LOSS,
             Self::Realized => labels::REALIZED_AFTER_TAX,
-            Self::Dividends => labels::PAYOUT_TOTAL,
+            Self::Dividends => labels::DIVIDEND_AND_DISTRIBUTION,
             Self::Total => labels::PERFORMANCE_TOTAL,
         }
     }
