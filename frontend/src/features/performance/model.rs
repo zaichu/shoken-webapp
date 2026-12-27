@@ -349,8 +349,6 @@ pub struct Totals {
     pub realized: Option<Decimal>,
     pub dividends: Decimal,
     pub total: Option<Decimal>,
-    /// 通算を出せず、通算の合計に入れていない件数
-    pub excluded: usize,
 }
 
 pub fn totals(rows: &[Row]) -> Totals {
@@ -364,7 +362,6 @@ pub fn totals(rows: &[Row]) -> Totals {
         realized: sum(|r| r.realized),
         dividends: rows.iter().map(|r| r.dividends).sum(),
         total: sum(|r| r.total),
-        excluded: rows.iter().filter(|r| r.total.is_none()).count(),
     }
 }
 

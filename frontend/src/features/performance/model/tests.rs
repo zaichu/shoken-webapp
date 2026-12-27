@@ -77,7 +77,6 @@ fn totals_match_the_sum_of_the_rows_and_leave_out_unknown_ones() {
     assert_eq!(all.realized, Some(500.into()));
     assert_eq!(all.dividends, 700.into());
     assert_eq!(all.total, Some((-1800).into()));
-    assert_eq!(all.excluded, 1);
     let fund = totals(&rows[FUND..=FUND]);
     assert_eq!(
         (fund.unrealized, fund.realized, fund.total),

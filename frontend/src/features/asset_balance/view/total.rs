@@ -32,6 +32,19 @@ pub(super) fn filtered_total(
     })
 }
 
+/// 配当と利回りの組。どちらも同じ「無配」や「—」になるときは1つだけ出す
+fn dividend_item(forecast: &DividendForecast) -> MetricRow {
+    let note = if forecast.annual == forecast.yield_text {
+        String::new()
+    } else {
+        forecast.yield_text.clone()
+    };
+    MetricRow {
+        note,
+        ..MetricRow::new(labels::ANNUAL_DIVIDEND_AND_YIELD, forecast.annual.clone())
+    }
+}
+
 impl AssetTotal {
     const fn note(&self) -> &'static str {
         if self.has_pending {
@@ -60,14 +73,36 @@ impl AssetTotal {
                     balance_format::format_signed_valuation_amount(profit),
                 )
             },
-            MetricRow::new(
-                labels::ANNUAL_EXPECTED_DIVIDEND,
-                self.forecast.annual.clone(),
-            ),
-            MetricRow::new(labels::ACQUISITION_YIELD, self.forecast.yield_text.clone()),
+            self::dividend_item(&self.forecast),
         ];
         view! {
             <ListTotal name=labels::MARKET_VALUE value=self.market_text() note=self.note() items=items />
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DividendForecast;
+    use crate::ui::labels;
+
+    fn value_and_note(annual: &str, yield_text: &str) -> (String, String) {
+        let item = super::dividend_item(&DividendForecast {
+            annual: annual.to_owned(),
+            yield_text: yield_text.to_owned(),
+        });
+        (item.value, item.note)
+    }
+
+    #[test]
+    fn dividend_and_yield_are_shown_together_without_repeating_the_same_word() {
+        assert_eq!(
+            value_and_note("¥114,000", "0.23%"),
+            ("¥114,000".to_owned(), "0.23%".to_owned())
+        );
+        assert_eq!(
+            value_and_note(labels::NO_DIVIDEND, labels::NO_DIVIDEND),
+            (labels::NO_DIVIDEND.to_owned(), String::new())
+        );
     }
 }

@@ -60,17 +60,11 @@ fn breakdown(
 }
 
 fn total(kind: AssetKind, totals: &Totals) -> impl IntoView + use<> {
-    let note = if totals.excluded > 0 {
-        labels::total_excluding(totals.excluded)
-    } else {
-        String::new()
-    };
     view! {
         <ListTotal
             name=labels::PERFORMANCE_TOTAL
             value=self::signed(totals.total)
             tone=asset_balance::valuation_tone(totals.total)
-            note=note
             items=self::breakdown(kind, totals.unrealized, totals.realized, totals.dividends)
         />
     }

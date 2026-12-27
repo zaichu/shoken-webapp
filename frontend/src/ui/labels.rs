@@ -20,6 +20,8 @@ pub const DAY_CHANGE_RATE: &str = "前日比(%)";
 pub const TOTAL_ACQUISITION: &str = "取得総額";
 /// 年間予想配当(税引前)(1株配当(会社予想)×保有数。ホーム・資産管理・銘柄検索で共通)
 pub const ANNUAL_EXPECTED_DIVIDEND: &str = "年間予想配当(税引前)";
+/// 資産管理の合計だけで使う、年間予想配当(税引前)と取得額利回りの短い呼び名
+pub const ANNUAL_DIVIDEND_AND_YIELD: &str = "予想配当 / 利回り";
 /// 年間予想配当の列見出しの1行目。税区分は TAX_SUB を2行目に添える
 pub const ANNUAL_DIVIDEND_HEAD: &str = "年間予想配当";
 /// 取得額利回り(資産管理・銘柄検索で共通)
@@ -590,10 +592,6 @@ pub fn sale_title(count: usize) -> String {
 
 pub fn tax_in_year(label: &str, year: Option<i32>) -> String {
     year.map_or_else(|| label.to_owned(), |year| format!("{label}({year}年)"))
-}
-
-pub fn total_excluding(count: usize) -> String {
-    format!("{count}件を除く")
 }
 
 pub fn settlement_tax_title(year: i32) -> String {
