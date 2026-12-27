@@ -125,9 +125,9 @@ jobs:
       - name: Make PR diff
         run: |
           if [ "${{ matrix.crate }}" = frontend ]; then
-            git diff --relative ${{ github.event.pull_request.base.sha }}...HEAD -- frontend > mutants.diff
+            git diff --relative ${{ github.event.pull_request.base.sha }}...HEAD -- src > mutants.diff
           else
-            git diff ${{ github.event.pull_request.base.sha }}...HEAD -- "${{ matrix.crate }}/src" > mutants.diff
+            git diff ${{ github.event.pull_request.base.sha }}...HEAD -- src > mutants.diff
           fi
 
       # 差分に mutant 対象がない場合でも件数が step summary と outputs に残る。
