@@ -1387,12 +1387,50 @@ fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
 }
 
 #[test]
+fn dividend_unit_uses_product_even_with_a_security_code() {
+    let ReceiptItem::Dividend(mut row) = receipts::dividends().remove(0) else {
+        unreachable!()
+    };
+    row.product = labels::MUTUAL_FUND.into();
+    row.unit_price = dec!(40);
+    row.shares = dec!(1_500_000);
+    row.dividends_before_tax = dec!(6000);
+    row.taxes = dec!(1218);
+    row.net_amount_received = dec!(4782);
+    let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(row));
+    let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
+    assert!(left[2].label.contains("1万口"));
+    assert_eq!(left[2].value, "¥40");
+    assert_eq!(right[2].value, "+¥4,782");
+}
+
+#[test]
+fn dividend_unit_zero_is_missing_only_with_a_payment() {
+    let ReceiptItem::Dividend(mut row) = receipts::dividends().remove(0) else {
+        unreachable!()
+    };
+    row.unit_price = Decimal::ZERO;
+    for (gross, tax, expected) in [
+        (dec!(1000), dec!(203), labels::MISSING),
+        (dec!(0), dec!(0), "¥0"),
+    ] {
+        row.dividends_before_tax = gross;
+        row.taxes = tax;
+        row.net_amount_received = gross - tax;
+        let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(row.clone()));
+        let (left, _) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
+        assert_eq!(left[2].label, labels::PER_SHARE_DIVIDEND);
+        assert_eq!(left[2].value, expected);
+    }
+}
+
+#[test]
 fn receipt_detail_cells_dividend() {
     let row = receipts::dividends().remove(0);
     let card = card_for(ReceiptsTab::Dividend, &row);
     let (left, right) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
     let (qty, _) = detail_value(&card, labels::QUANTITY);
-    let (per_share, _) = detail_value(&card, labels::PER_SHARE_DIVIDEND);
+    let (per_share, _) = detail_value(&card, labels::UNIT_PRICE);
 
     assert_eq!(
         left,

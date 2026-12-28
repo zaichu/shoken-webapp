@@ -30,6 +30,8 @@ pub const GROSS_ACQUISITION_YIELD: &str = "取得額利回り(税引前)";
 pub const TAX_SUB: &str = "(税引前)";
 /// 1株配当
 pub const PER_SHARE_DIVIDEND: &str = "1株配当";
+pub const DISTRIBUTION_PER_10K: &str = "分配金(1万口)";
+pub const DIVIDEND_UNIT_PRICE: &str = "単価(株式は1株・投信は1万口)";
 /// 配当金(取引明細の配当金タブ・列見出し)
 pub const DIVIDEND_AMOUNT: &str = "配当金";
 /// 取引明細のタブ。株の配当と投信の分配金の両方が入る

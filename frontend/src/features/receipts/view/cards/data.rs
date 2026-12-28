@@ -88,14 +88,21 @@ pub(crate) fn receipt_detail_cells(
         format::format_iso_date(&card.date.replace('/', "-")),
     );
     let (left, gross_label) = match tab {
-        ReceiptsTab::Dividend => (
-            vec![
-                date,
-                plain(labels::QUANTITY),
-                plain(labels::PER_SHARE_DIVIDEND),
-            ],
-            labels::DIVIDEND_AMOUNT,
-        ),
+        ReceiptsTab::Dividend => {
+            let unit_label = if value(labels::PRODUCT).0.trim() == labels::MUTUAL_FUND {
+                labels::DISTRIBUTION_PER_10K
+            } else {
+                labels::PER_SHARE_DIVIDEND
+            };
+            (
+                vec![
+                    date,
+                    plain(labels::QUANTITY),
+                    DetailCell::plain(unit_label, value(labels::UNIT_PRICE).0),
+                ],
+                labels::DIVIDEND_AMOUNT,
+            )
+        }
         ReceiptsTab::DomesticStock | ReceiptsTab::MutualFund => {
             let cost_label = if tab == ReceiptsTab::MutualFund {
                 labels::AVERAGE_PRICE_PER_10K
