@@ -5,6 +5,8 @@ enum FilterField {
 }
 
 impl FilterField {
+    const ALL: [Self; 2] = [Self::Email, Self::Place];
+
     const fn label(self) -> &'static str {
         match self {
             Self::Email => labels::ADMIN_LOGIN_EMAIL,
@@ -112,7 +114,7 @@ fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
 }
 
 #[component]
-fn AdminDialogFields(draft: RwSignal<ListQuery>) -> impl IntoView {
+fn AdminDialogSort(draft: RwSignal<ListQuery>) -> impl IntoView {
     let target = SortSelect {
         testid: "admin-login-dialog-sort-target",
         value: Signal::derive(move || draft.with(|query| query.sort_by.to_string())),
@@ -215,6 +217,7 @@ impl AdminLogins {
                 }
                 Err(error) => {
                     if is_first {
+                        self.entries.set(Vec::new());
                         self.initial.set(Some(Err(error.user_message())));
                     } else {
                         self.more_error.set(Some(error.user_message()));
@@ -228,7 +231,13 @@ impl AdminLogins {
     }
 
     fn load_first(self) {
+        self.entries.set(Vec::new());
         self.query.update(|query| query.page = 1);
+        self.fetch_page(self.query.get_untracked(), true);
+    }
+
+    fn sort(self, column: &'static str) {
+        self.query.update(|query| query.select_sort(column));
         self.fetch_page(self.query.get_untracked(), true);
     }
 
@@ -252,6 +261,12 @@ impl AdminLogins {
 
     fn first_page_loaded(self) -> bool {
         self.initial.with(|state| matches!(state, Some(Ok(()))))
+    }
+
+    fn no_records(self) -> bool {
+        self.first_page_loaded()
+            && self.total.get() == Some(0)
+            && self.query.with(ListQuery::has_no_condition)
     }
 
     fn has_more(self) -> bool {
@@ -293,7 +308,7 @@ pub fn AdminLoginsPage() -> impl IntoView {
 /// 適用中のメール・場所の札。PC・スマホ共通
 #[component]
 fn FilterTags(logins: AdminLogins) -> impl IntoView {
-    [FilterField::Email, FilterField::Place].map(|field| {
+    FilterField::ALL.map(|field| {
         let value = Memo::new(move |_| logins.query.with(|query| query.filter(field).to_string()));
         view! {
             <SearchTag
@@ -309,16 +324,12 @@ fn FilterTags(logins: AdminLogins) -> impl IntoView {
 
 #[component]
 fn AdminSearchCount(logins: AdminLogins, testid: &'static str) -> impl IntoView {
-    move || {
-        logins.first_page_loaded().then(|| {
-            view! {
-                <SearchCount
-                    filtered=move || logins.entries.with(Vec::len)
-                    total=move || logins.total_count()
-                    testid=testid
-                />
-            }
-        })
+    view! {
+        <span class="flex" role="status">
+            <Show when=move || logins.first_page_loaded()>
+                <SearchCount total=move || logins.total_count() testid=testid />
+            </Show>
+        </span>
     }
 }
 
@@ -328,13 +339,13 @@ fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
     let panel_open = RwSignal::new(Option::<FilterField>::None);
     let email_ref = NodeRef::<leptos::html::Button>::new();
     let place_ref = NodeRef::<leptos::html::Button>::new();
-    let close_panel = move |field: FilterField| {
+    let trigger = move |field| match field {
+        FilterField::Email => email_ref,
+        FilterField::Place => place_ref,
+    };
+    let close_panel = move |field| {
         panel_open.set(None);
-        let trigger = match field {
-            FilterField::Email => email_ref,
-            FilterField::Place => place_ref,
-        };
-        if let Some(button) = trigger.get() {
+        if let Some(button) = trigger(field).get() {
             let _ = button.focus();
         }
     };
@@ -350,11 +361,11 @@ fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
                 />
             </SearchBox>
             <AddConditionRow show_label=true>
-                {[(FilterField::Email, email_ref), (FilterField::Place, place_ref)].map(|(field, node_ref)| view! {
+                {FilterField::ALL.map(|field| view! {
                     <AddConditionButton
                         label=field.label()
                         expanded=move || panel_open.get() == Some(field)
-                        node_ref=node_ref
+                        node_ref=trigger(field)
                         on_click=move || panel_open.set(Some(field))
                     />
                 })}
@@ -370,13 +381,13 @@ fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
                     }
                 })}
                 <ConditionRowEnd>
-                    <span role="status" aria-live="polite">
-                        <AdminSearchCount logins=logins testid="admin-login-search-count-pc" />
-                    </span>
-                    <SearchClearButton
-                        disabled=move || query.with(ListQuery::has_no_condition)
-                        on_clear=move || logins.clear_conditions()
-                    />
+                    <AdminSearchCount logins=logins testid="admin-login-search-count-pc" />
+                    <Show when=move || !logins.no_records()>
+                        <SearchClearButton
+                            disabled=move || query.with(ListQuery::has_no_condition)
+                            on_clear=move || logins.clear_conditions()
+                        />
+                    </Show>
                 </ConditionRowEnd>
             </AddConditionRow>
         </admin_logins_ui::AdminPcSearchArea>
@@ -444,8 +455,16 @@ fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
                         on_close=move || dialog_open.set(false)
                         on_search=do_search
                         on_clear=move || draft.update(ListQuery::clear_conditions)
+                        hide_clear=move || logins.no_records() && draft.with(ListQuery::has_no_condition)
                         testid="admin-login-search-sheet"
-                        sort=move || view! { <AdminDialogFields draft=draft /> }
+                        extra=move || FilterField::ALL.map(|field| view! {
+                            <SearchDialogTextField
+                                label=field.label()
+                                value=move || draft.with(|query| query.filter(field).to_string())
+                                on_input=move |value| draft.update(|query| query.set_filter(field, value))
+                            />
+                        })
+                        sort=move || view! { <AdminDialogSort draft=draft /> }
                     />
                 }
             })
@@ -455,36 +474,29 @@ fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
 
 #[component]
 fn AdminLoginList(logins: AdminLogins) -> impl IntoView {
+    let status = move || match logins.initial.get() {
+        None => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
+        Some(Err(message)) => {
+            view! { <ListLoadError message=message on_retry=move || logins.load_first() /> }
+                .into_any()
+        }
+        Some(Ok(())) if logins.no_records() => {
+            view! { <EmptyState title=labels::LOGIN_HISTORY_EMPTY /> }.into_any()
+        }
+        Some(Ok(())) => view! {
+            <AssetFilteredEmpty
+                title=labels::ADMIN_LOGIN_EMPTY
+                in_gutter=true
+                on_clear=move || logins.clear_conditions()
+            />
+        }
+        .into_any(),
+    };
     view! {
         <div aria-busy=move || logins.initial.with(Option::is_none).to_string()>
-            {move || match logins.initial.get() {
-                None => view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any(),
-                Some(Err(message)) => {
-                    view! { <ListLoadError message=message on_retry=move || logins.load_first() /> }
-                        .into_any()
-                }
-                Some(Ok(())) => {
-                    let entries = logins.entries.get();
-                    if entries.is_empty() {
-                        view! {
-                            <EmptyState title=labels::ADMIN_LOGIN_EMPTY.to_string()>
-                                <div>
-                                    <Button
-                                        variant=ButtonVariant::Secondary(ButtonSize::Sm)
-                                        testid="admin-login-empty-clear"
-                                        on_click=move |_| logins.clear_conditions()
-                                    >
-                                        {labels::SEARCH_CLEAR_ALL}
-                                    </Button>
-                                </div>
-                            </EmptyState>
-                        }
-                            .into_any()
-                    } else {
-                        view! { <LoginEntries entries=entries logins=logins /> }.into_any()
-                    }
-                }
-            }}
+            <Show when=move || !logins.entries.with(Vec::is_empty) fallback=move || status>
+                <LoginEntries logins=logins />
+            </Show>
         </div>
         {move || {
             logins
@@ -516,19 +528,18 @@ fn AdminLoginList(logins: AdminLogins) -> impl IntoView {
 }
 
 #[component]
-fn LoginEntries(entries: Vec<AdminLoginEntry>, logins: AdminLogins) -> impl IntoView {
+fn LoginEntries(logins: AdminLogins) -> impl IntoView {
     let query = logins.query;
-    let mobile = entries.clone();
     view! {
         <div class="table-card hidden lg:block">
             <table class="asset-table login-history-table table-fixed" data-testid="admin-login-table">
                 <thead><tr>
                     {SORT_COLUMNS.map(|(column, label)| view! {
-                        <th scope="col" aria-sort=move || query.with(|query| (query.sort_by == column).then_some(if query.descending { "descending" } else { "ascending" }))>
+                        <th scope="col" class="col-text" aria-sort=move || query.with(|query| (query.sort_by == column).then_some(if query.descending { "descending" } else { "ascending" }))>
                             <SortColumnButton label=label
                                 active=Signal::derive(move || query.with(|query| query.sort_by == column))
                                 descending=Signal::derive(move || query.with(|query| query.descending))
-                                on_click=move || logins.change_query(|query| query.select_sort(column)) />
+                                on_click=move || logins.sort(column) />
                         </th>
                         // 注意は結果から派生するため並べ替えは結果の列に寄せる
                         {(column == "result").then(|| view! {
@@ -537,7 +548,7 @@ fn LoginEntries(entries: Vec<AdminLoginEntry>, logins: AdminLogins) -> impl Into
                     })}
                     <th scope="col">{labels::LOGIN_HISTORY_COL_AGENT}</th>
                 </tr></thead>
-                <tbody>{entries.into_iter().map(|entry| {
+                <tbody>{move || logins.entries.get().into_iter().map(|entry| {
                     let email_for_copy = entry.email.clone();
                     let email_aria = labels::copy_aria_label(&entry.email);
                     view! {
@@ -581,7 +592,7 @@ fn LoginEntries(entries: Vec<AdminLoginEntry>, logins: AdminLogins) -> impl Into
             </table>
         </div>
         <ul class="asset-compact-list admin-login-list lg:hidden" data-testid="admin-login-list">
-            {mobile.into_iter().map(|entry| {
+            {move || logins.entries.get().into_iter().map(|entry| {
                 view! {
                 <li class="list-row-item">
                     <ListRowStatic
@@ -609,6 +620,7 @@ use crate::features::settings::ResultBadge;
 use crate::session::{self, SessionStore};
 use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
+use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
@@ -618,7 +630,9 @@ use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionPanel, ConditionRowEnd, SearchBox,
     SearchClearButton, SearchCount, SearchTag, SearchTextInput, SortColumnButton,
 };
-use crate::ui::search_dialog::{SearchDialog, SearchDialogSortSection, SortSelect};
+use crate::ui::search_dialog::{
+    SearchDialog, SearchDialogSortSection, SearchDialogTextField, SortSelect,
+};
 use crate::ui::search_entry::{MobileSearchEntryShell, ShowMoreButton};
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use leptos::prelude::*;

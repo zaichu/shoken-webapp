@@ -173,8 +173,6 @@ pub const PENDING_UPDATE: &str = "更新待ち";
 pub const NO_MATCH_TITLE: &str = "条件に合う保有がありません";
 pub const PERFORMANCE_NO_MATCH_TITLE: &str = "条件に合う銘柄がありません";
 pub const RECEIPT_NO_MATCH_TITLE: &str = "条件に合う明細がありません";
-/// 検索条件の解除(操作のボタン)
-pub const CLEAR_SEARCH_CONDITIONS: &str = "検索条件を解除";
 /// ログインが要る画面に出す案内の見出し
 pub const LOGIN_REQUIRED_TITLE: &str = "ログインしてください";
 /// Googleアカウントでのログイン操作

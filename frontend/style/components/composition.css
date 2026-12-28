@@ -47,8 +47,7 @@
     @apply border-b-border;
   }
 
-  .comp-list .list-row-action,
-  .comp-list .list-row-action-static {
+  .comp-list .list-row-action {
     @apply px-0;
   }
 

@@ -68,15 +68,16 @@ pub fn AssetEmptyPanel() -> impl IntoView {
 #[component]
 pub fn AssetFilteredEmpty(
     title: &'static str,
+    #[prop(optional)] in_gutter: bool,
     on_clear: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     view! {
-        <div class="asset-panel-padded mx-4 mt-3 lg:mx-0">
+        <div class="asset-panel-padded mt-3 lg:mx-0" class:mx-4=!in_gutter>
             <div>
                 <EmptyState title=title />
                 <div class="mt-3">
-                    <Button variant=ButtonVariant::Secondary(ButtonSize::Md) on_click=move |_| on_clear()>
-                        {labels::CLEAR_SEARCH_CONDITIONS}
+                    <Button variant=ButtonVariant::Secondary(ButtonSize::Md) testid="filtered-empty-clear" on_click=move |_| on_clear()>
+                        {labels::SEARCH_CLEAR_ALL}
                     </Button>
                 </div>
             </div>
