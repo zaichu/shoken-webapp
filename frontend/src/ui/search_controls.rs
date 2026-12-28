@@ -3,11 +3,10 @@
 //! 口座・分配金コースの選択肢)だけを各ページが渡す
 
 use crate::support::list_search::SearchOption;
-use crate::ui::button::{Button, ButtonSize, ButtonVariant};
+use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::dialog;
 use crate::ui::focus;
 use crate::ui::labels;
-use crate::ui::state::{Spinner, SpinnerSize};
 use leptos::ev;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -146,55 +145,6 @@ pub fn SearchTextInput(
                 }
             }
         />
-    }
-}
-
-/// 検索欄の実行ボタン。入力が空のあいだは押せない(薄い色)になり、
-/// 文字が入ると主の色になる
-#[component]
-pub fn SearchSubmitButton(
-    disabled: impl Fn() -> bool + Copy + 'static + Send + Sync,
-    loading: impl Fn() -> bool + Copy + 'static + Send + Sync,
-    /// 実行中でないときの読み上げ用の名前
-    #[prop(into, optional)]
-    label: Option<String>,
-    /// 実行中のときの読み上げ用の名前
-    #[prop(into, optional)]
-    loading_label: Option<String>,
-    #[prop(optional)] testid: Option<&'static str>,
-) -> impl IntoView {
-    let label = label.unwrap_or_else(|| labels::SEARCH.to_string());
-    let loading_label = loading_label.unwrap_or_else(|| labels::SEARCH_LOADING.to_string());
-    view! {
-        <Button
-            variant=ButtonVariant::Primary(ButtonSize::Sm)
-            class="h-11 shrink-0 lg:h-9"
-            submit=true
-            disabled=Signal::derive(disabled)
-            testid=testid.unwrap_or("")
-            aria_label=move || {
-                if loading() {
-                    loading_label.clone()
-                } else {
-                    label.clone()
-                }
-            }
-            attr:data-loading=move || loading().then_some("true")
-            // 送信はフォームの submit が行う(ボタン自身では検索しない)
-            on_click=move |_| {}
-        >
-            {move || {
-                if loading() {
-                    view! {
-                        <Spinner size=SpinnerSize::Sm class="mr-2" />
-                        {labels::SEARCH_LOADING}
-                    }
-                        .into_any()
-                } else {
-                    labels::SEARCH.into_any()
-                }
-            }}
-        </Button>
     }
 }
 

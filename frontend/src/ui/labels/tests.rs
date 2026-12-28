@@ -417,7 +417,6 @@ fn glossary_builds_counts_and_placeholders() {
     assert_eq!(group_count("2026年10月", 3), "2026年10月 · 3件");
     assert_eq!(composition_others(3), "ほか3件");
     assert_eq!(composition_others(67), "ほか67件");
-    assert_eq!(stock_links_more(8), "その他のサイト(8)");
 }
 
 #[test]

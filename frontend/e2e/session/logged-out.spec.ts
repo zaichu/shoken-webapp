@@ -104,17 +104,11 @@ test('資産管理と取引明細で同じ名前の検索欄を使う', async ({
   await expect(search).toHaveAccessibleName(name!);
 });
 
-test('検索ボタンは入力が空のあいだ押せず、文字が入ると押せる', async ({ page }) => {
+test('未ログインでも入力が空のときはEnterで検索しない', async ({ page }) => {
   await mockAnonymous(page);
-
   await page.goto('/search');
-
-  const button = page.getByRole('button', { name: '銘柄を検索' });
-  await expect(button).toBeDisabled();
-
-  await page
-    .getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' })
-    .fill('9905');
-
-  await expect(button).toBeEnabled();
+  const input = page.getByRole('searchbox');
+  await input.press('Enter');
+  await expect(page).toHaveURL('/search');
+  await expect(input).toBeFocused();
 });

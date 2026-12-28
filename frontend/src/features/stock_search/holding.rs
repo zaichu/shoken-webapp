@@ -4,6 +4,7 @@ use crate::features::asset_balance::{HoldingGroup, HoldingView, ValuationInput};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::format;
 use crate::ui::labels;
+use crate::ui::stock_search::StockPrice;
 use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
 use shared::normalize;
@@ -45,61 +46,34 @@ pub(crate) fn stock_link_urls(code: &str) -> Vec<(&'static str, String)> {
         .collect()
 }
 
-/// 銘柄カードの表示名。全角英数字を半角にそろえる
+/// 銘柄の表示名。全角英数字を半角にそろえる
 pub(crate) fn stock_display_name(stock: &Stock) -> String {
     normalize::normalize_display_name(&stock.name)
 }
 
-/// 結果の見出しに出す株価。資産管理と同じ書式(現在値・前日比・株価の日付)で作る。
-/// 値がないときは MISSING・取得不能で出し、呼び出し側は有無で分けずそのまま出す
-pub(crate) struct StockPriceDisplay {
-    pub(crate) current: String,
-    pub(crate) day_change: String,
-    pub(crate) day_tone: SummaryTone,
-    pub(crate) as_of: String,
-}
-
-pub(crate) fn stock_price_display(stock: &Stock) -> StockPriceDisplay {
-    let current_value = stock.price_as_of.as_ref().and(stock.current_price);
-    let day_value = if stock.price_as_of.is_some() && stock.prev_close.is_none() {
-        None
-    } else {
-        match (stock.current_price, stock.prev_close) {
-            (Some(current), Some(prev)) => Some(current - prev),
-            _ => None,
-        }
-    };
-    StockPriceDisplay {
-        current: current_value.map_or_else(
-            || labels::MISSING.to_string(),
-            shared::format::format_currency,
-        ),
-        day_change: asset_balance::format_signed_row_valuation_amount(day_value),
-        day_tone: asset_balance::valuation_tone(day_value),
+pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
+    let current = stock.price_as_of.as_ref().and(stock.current_price)?;
+    let day_change = stock.prev_close.map(|prev| current - prev);
+    Some(StockPrice {
+        current: shared::format::format_currency(current),
+        day_change: asset_balance::format_signed_row_valuation_amount(day_change),
+        day_tone: asset_balance::valuation_tone(day_change),
         as_of: labels::stock_price_short_value(stock.price_as_of.as_deref()),
-    }
+    })
 }
 
-/// 銘柄カードの4項目(市場・業種33・業種17・規模)。器(`ui::stock_search::StockInfoCard`)へ渡す
-pub(crate) fn stock_meta(stock: &Stock) -> [(&'static str, String); 4] {
+pub(crate) fn stock_meta(stock: &Stock) -> String {
     [
-        (
-            labels::STOCK_SEARCH_META_MARKET,
-            stock.market_category.clone(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_INDUSTRY_33,
-            stock.industry_category_33.clone().unwrap_or_default(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_INDUSTRY_17,
-            stock.industry_category_17.clone().unwrap_or_default(),
-        ),
-        (
-            labels::STOCK_SEARCH_META_SIZE,
-            stock.size_category.clone().unwrap_or_default(),
-        ),
+        Some(stock.market_category.as_str()),
+        stock.industry_category_33.as_deref(),
+        stock.size_category.as_deref(),
     ]
+    .into_iter()
+    .flatten()
+    .map(str::trim)
+    .filter(|value| !value.is_empty())
+    .collect::<Vec<_>>()
+    .join(labels::STOCK_META_SEPARATOR)
 }
 
 /// 保有情報の組み立てに要るもの。合計と口座ごとのタイル文言、複数口座かの別れ。
@@ -267,9 +241,7 @@ const fn plain_row(label: String, value: String) -> HoldingRow {
     }
 }
 
-/// 合計・口座ごとのタイル文言を1種類の行の形に直す。現在値の日付は括弧をやめ
-/// ラベルの横に短く添え、年間予想配当は1行の見出しにまとめる
-pub(crate) fn holding_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
+pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
     let mut rows = vec![
         plain_row(labels::MARKET_VALUE.to_string(), data.market.clone()),
         HoldingRow {
@@ -281,7 +253,7 @@ pub(crate) fn holding_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
             rate_tone: data.pnl_rate_tone,
         },
     ];
-    if data.show_common {
+    if show_price {
         rows.push(HoldingRow {
             label: labels::CURRENT_PRICE.to_string(),
             label_note: data.price_as_of.clone(),

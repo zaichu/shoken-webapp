@@ -96,18 +96,12 @@
     @apply flex min-h-11 w-full items-center gap-2 bg-surface-raised px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink;
   }
 
-  .stock-links {
-    @apply grid grid-cols-2 gap-2 lg:grid-cols-4;
-  }
-
-  @container (width < 15rem) {
-    .stock-links {
-      @apply grid-cols-1;
-    }
+  .stock-meta {
+    @apply mt-1.5 text-sm text-text-soft;
   }
 
   .stock-link-button {
-    @apply inline-flex items-center justify-between gap-1 wrap-anywhere rounded-md border border-border-subtle bg-surface px-3 py-2 text-sm font-bold text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken max-sm:min-h-11 max-sm:px-2 max-sm:text-xs;
+    @apply inline-flex min-h-11 items-center justify-center wrap-anywhere rounded-lg border border-border-strong py-2 text-center text-label text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken;
   }
 
   /* 小さな札は Badge 部品の種別で表す。角丸・余白・文字の太さの差は
@@ -130,14 +124,6 @@
 
   .badge-danger {
     @apply rounded border border-negative-border bg-negative-soft px-1.5 py-0.5 font-bold text-negative-vivid;
-  }
-
-  .badge-code {
-    @apply shrink-0 rounded-full bg-info-soft px-2 py-0.5 font-bold tabular-nums text-info;
-  }
-
-  .badge-code-flush {
-    @apply shrink-0 font-bold tabular-nums text-info;
   }
 
   .security-code-link {
