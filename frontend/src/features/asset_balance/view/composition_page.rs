@@ -11,8 +11,7 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{
-    CompositionBasis, CompositionCell, CompositionEntry, CompositionGroup, CompositionRow,
-    FundAccount,
+    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow, FundAccount,
 };
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::{self, DividendMaps};
@@ -47,24 +46,17 @@ fn basis_cells(
     funds: &[FundView],
     basis: CompositionBasis,
     dividends: &DividendMaps,
-) -> Vec<CompositionCell> {
+) -> Vec<(Option<f64>, Option<labels::UnavailableKind>)> {
     use labels::UnavailableKind::{NoDividend, OutOfScope, Pending, Unavailable};
     let mut cells: Vec<_> = views
         .iter()
         .map(|view| match basis {
             CompositionBasis::MarketValue => {
-                let valuation = model::holding_valuation(&ValuationInput::from(view));
-                CompositionCell {
-                    amount: valuation
-                        .market_value
-                        .as_ref()
-                        .map(balance_format::dec_to_f64),
-                    weight: valuation
-                        .unrounded_market
-                        .as_ref()
-                        .map(balance_format::dec_to_f64),
-                    missing: None,
-                }
+                let value = model::holding_valuation(&ValuationInput::from(view))
+                    .market_value
+                    .as_ref()
+                    .map(balance_format::dec_to_f64);
+                (value, None)
             }
             CompositionBasis::Dividend => {
                 let dividend = holdings::view_dividend(view, dividends);
@@ -78,13 +70,13 @@ fn basis_cells(
                 } else {
                     Some(Unavailable)
                 };
-                CompositionCell::new(dividend.annual, cause)
+                (dividend.annual, cause)
             }
         })
         .collect();
     match basis {
         CompositionBasis::MarketValue => cells.extend(funds.iter().map(|view| {
-            CompositionCell::new(
+            (
                 view.market_value.as_ref().map(balance_format::dec_to_f64),
                 None,
             )
@@ -98,9 +90,9 @@ fn basis_cells(
             );
             cells.extend(distributions.map(|amount| {
                 if amount.is_zero() {
-                    CompositionCell::new(None, Some(OutOfScope))
+                    (None, Some(OutOfScope))
                 } else {
-                    CompositionCell::new(Some(balance_format::dec_to_f64(&amount)), None)
+                    (Some(balance_format::dec_to_f64(&amount)), None)
                 }
             }));
         }
@@ -237,10 +229,19 @@ fn CompositionContent(
         Callback::new(move |next| group.set(next)),
         move || basis.get(),
     );
-    let sources = StoredValue::new(portfolio::composition_sources(&views, &funds));
+    let dividend_funds = portfolio::dividend_funds(&funds);
     let cells = Memo::new(move |_| {
         let basis = basis.get();
-        dividends.with(|maps| self::basis_cells(&views, &funds, basis, maps))
+        let funds = match basis {
+            CompositionBasis::MarketValue => &funds,
+            CompositionBasis::Dividend => &dividend_funds,
+        };
+        let sources = portfolio::composition_sources(&views, funds);
+        let (values, causes) = dividends
+            .with(|maps| self::basis_cells(&views, funds, basis, maps))
+            .into_iter()
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        (sources, values, causes)
     });
     let tabs: Children = Box::new(move || {
         view! {
@@ -268,10 +269,8 @@ fn CompositionContent(
                         <SwipeSlide index current motion>
                             <div class="comp-content">
                                 {move || {
-                                    let entries = cells.with(|cells| {
-                                        sources.with_value(|sources| {
-                                            portfolio::grouped_entries(sources, group, cells)
-                                        })
+                                    let entries = cells.with(|(sources, values, causes)| {
+                                        portfolio::composition_entries_with_causes(sources, group, values, causes)
                                     });
                                     view! { <CompositionResult entries group basis=basis.get() saved /> }
                                 }}
@@ -372,11 +371,16 @@ fn CompositionResult(
     basis: CompositionBasis,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
-    let weights: Vec<_> = entries.iter().map(|entry| entry.weight).collect();
-    let (total, percentages) = portfolio::composition_percentages(&weights);
+    let entries = if group == CompositionGroup::Holding && basis == CompositionBasis::Dividend {
+        portfolio::merge_dividend_courses(entries)
+    } else {
+        entries
+    };
+    let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
+    let (total, percentages) = portfolio::composition_percentages(&values);
     let rows = portfolio::composition_rows(group, &entries, &percentages);
-    let amount = format::f64_to_decimal(entries.iter().filter_map(|e| e.value).map(f64::abs).sum())
-        .filter(|_| basis != CompositionBasis::MarketValue || weights.iter().any(Option::is_some));
+    let amount = format::f64_to_decimal(total)
+        .filter(|_| basis != CompositionBasis::MarketValue || values.iter().any(Option::is_some));
     let center = match group {
         CompositionGroup::Holding => labels::composition_total(rows.len()),
         CompositionGroup::Product => labels::composition_kinds(rows.len()),
@@ -519,13 +523,14 @@ fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl
 #[cfg(test)]
 mod tests {
     use super::{basis_cells, missing_primary_text, missing_secondary_text};
-    use crate::features::asset_balance::fund::FundView;
+    use crate::features::asset_balance::fund::{FundCourses, FundView};
     use crate::features::asset_balance::holdings::HoldingView;
-    use crate::features::asset_balance::portfolio::{
-        self, CompositionBasis, CompositionCell, CompositionGroup,
-    };
+    use crate::features::asset_balance::portfolio::CompositionBasis;
+    use crate::features::asset_balance::view::{asset_columns, summary};
+    use crate::features::asset_balance::{model, portfolio};
     use crate::features::dividend_per_share;
     use crate::features::dividend_per_share::DividendMaps;
+    use crate::testing::asset_balance;
     use crate::ui::labels::UnavailableKind;
     use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
@@ -552,6 +557,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
+            multiple_courses: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
@@ -585,6 +591,56 @@ mod tests {
     }
 
     #[test]
+    fn unpriced_course_is_excluded_only_from_valuation() {
+        let mut priced = asset_balance::fund_row("1200", "200", None);
+        priced.dividends_course = Some("受取型".into());
+        let mut missing = asset_balance::fund_row("0", "-1000", None);
+        missing.fund_name.clone_from(&priced.fund_name);
+        missing.dividends_course = Some("再投資型".into());
+        missing.base_price = Decimal::ZERO;
+        let rows = [missing, priced];
+        let courses = FundCourses::new(&rows);
+        let views = courses.views(&rows);
+        let mut maps = maps_with(&[("1234", 2.4)], &[]);
+        let key = dividend_per_share::fund_distribution_key(&views[0].name, "特定").unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(160));
+
+        let row = asset_columns::unified_from_fund(&views[0], &maps);
+        assert_eq!(
+            (row.current_price, row.market, row.profit),
+            (None, None, None)
+        );
+        assert_eq!(row.fund_annual, None);
+        assert_eq!(
+            asset_columns::unified_from_fund(&views[1], &maps).fund_annual,
+            None
+        );
+        let totals = model::fund_summary(&[&rows[0], &rows[1]], None);
+        assert_eq!(totals.market, Some(dec!(1200)));
+        assert_eq!(totals.profit, Some(dec!(200)));
+        assert_eq!(totals.profit_rate(), Some(20.0));
+        let amount = courses.distributions(&rows, &maps).unwrap();
+        assert_eq!(amount, dec!(160));
+        assert_eq!(
+            summary::fund_forecast(amount, totals.purchase),
+            summary::DividendForecast::new(Some(160.0), Some(8.0))
+        );
+        assert_eq!(courses.distributions(&rows[1..], &maps), None);
+
+        let market = basis_cells(&[], &views, CompositionBasis::MarketValue, &maps);
+        assert_eq!(market, [(None, None), (Some(1200.0), None)]);
+        let funds = portfolio::dividend_funds(&views);
+        let stocks = [holding("1234", dec!(1000))];
+        let cells = basis_cells(&stocks, &funds, CompositionBasis::Dividend, &maps);
+        let values = cells.iter().map(|cell| cell.0).collect::<Vec<_>>();
+        assert_eq!(values, [Some(240.0), Some(160.0)]);
+        assert_eq!(
+            portfolio::composition_percentages(&values),
+            (400.0, vec![Some(60.0), Some(40.0)])
+        );
+    }
+
+    #[test]
     fn dividend_basis_counts_matching_distributions_once_across_courses_and_accounts() {
         let mut funds = [
             fund("架空投信"),
@@ -604,14 +660,8 @@ mod tests {
                 .insert(key, amount.into());
         }
         let cells = basis_cells(&[], &funds, CompositionBasis::Dividend, &maps);
-        assert_eq!(
-            cells.iter().filter_map(|cell| cell.amount).sum::<f64>(),
-            2000.0
-        );
-        assert_eq!(
-            cells[3],
-            CompositionCell::new(None, Some(UnavailableKind::OutOfScope))
-        );
+        assert_eq!(cells.iter().filter_map(|cell| cell.0).sum::<f64>(), 2000.0);
+        assert_eq!(cells[3], (None, Some(UnavailableKind::OutOfScope)));
     }
 
     #[test]
@@ -640,24 +690,12 @@ mod tests {
         };
         let cells = basis_cells(&views, &funds, CompositionBasis::Dividend, &maps);
         assert_eq!(cells.len(), 5);
-        assert!(cells[0].amount.is_some());
-        assert_eq!(cells[0].missing, None);
-        assert_eq!(
-            cells[1],
-            CompositionCell::new(None, Some(UnavailableKind::Unavailable))
-        );
-        assert_eq!(
-            cells[2],
-            CompositionCell::new(None, Some(UnavailableKind::Pending))
-        );
-        assert_eq!(
-            cells[3],
-            CompositionCell::new(Some(0.0), Some(UnavailableKind::NoDividend))
-        );
-        assert_eq!(
-            cells[4],
-            CompositionCell::new(None, Some(UnavailableKind::OutOfScope))
-        );
+        assert!(cells[0].0.is_some());
+        assert_eq!(cells[0].1, None);
+        assert_eq!(cells[1], (None, Some(UnavailableKind::Unavailable)));
+        assert_eq!(cells[2], (None, Some(UnavailableKind::Pending)));
+        assert_eq!(cells[3], (Some(0.0), Some(UnavailableKind::NoDividend)));
+        assert_eq!(cells[4], (None, Some(UnavailableKind::OutOfScope)));
         // 無配の表示は金額も割合も無配の状態を残す
         assert_eq!(
             missing_primary_text(Some(UnavailableKind::NoDividend)),
@@ -674,32 +712,6 @@ mod tests {
     }
 
     #[test]
-    fn market_composition_sums_yen_but_weights_by_unrounded_values() {
-        let mut views = [holding("9911", dec!(100.5)), holding("9912", dec!(100.5))];
-        views[0].shares = dec!(3);
-        views[1].shares = dec!(5);
-        let cells = basis_cells(
-            &views,
-            &[],
-            CompositionBasis::MarketValue,
-            &DividendMaps::default(),
-        );
-        let sources = portfolio::composition_sources(&views, &[]);
-        for group in CompositionGroup::ALL {
-            let entries = portfolio::grouped_entries(&sources, group, &cells);
-            assert_eq!(entries.iter().filter_map(|e| e.value).sum::<f64>(), 805.0);
-            let weights: Vec<_> = entries.iter().map(|e| e.weight).collect();
-            let (total, rates) = portfolio::composition_percentages(&weights);
-            assert_eq!(total, 804.0);
-            if group == CompositionGroup::Holding {
-                let rows = portfolio::composition_rows(group, &entries, &rates);
-                assert_eq!(rows[0].display_percentage, 62.5);
-                assert_eq!(rows[1].display_percentage, 37.5);
-            }
-        }
-    }
-
-    #[test]
     fn market_basis_skips_unpriced_holdings() {
         let views = vec![holding("9904", dec!(2600)), holding("9914", dec!(0))];
         let mut missing = fund("未公表");
@@ -711,10 +723,10 @@ mod tests {
             CompositionBasis::MarketValue,
             &maps_with(&[], &[]),
         );
-        assert!(cells[0].amount.is_some());
-        assert_eq!(cells[0].missing, None);
-        assert_eq!(cells[1], CompositionCell::new(None, None));
-        assert_eq!(cells[2], CompositionCell::new(None, None));
+        assert!(cells[0].0.is_some());
+        assert_eq!(cells[0].1, None);
+        assert_eq!(cells[1], (None, None));
+        assert_eq!(cells[2], (None, None));
     }
 
     #[test]
@@ -728,13 +740,7 @@ mod tests {
             CompositionBasis::Dividend,
             &DividendMaps::default(),
         );
-        assert_eq!(
-            cells[0],
-            CompositionCell::new(None, Some(UnavailableKind::Pending))
-        );
-        assert_eq!(
-            cells[1],
-            CompositionCell::new(None, Some(UnavailableKind::OutOfScope))
-        );
+        assert_eq!(cells[0], (None, Some(UnavailableKind::Pending)));
+        assert_eq!(cells[1], (None, Some(UnavailableKind::OutOfScope)));
     }
 }

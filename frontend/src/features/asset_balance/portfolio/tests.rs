@@ -168,6 +168,7 @@ fn composition_fund(name: &str, account: &str, course: Option<&str>) -> FundView
         name: name.to_string(),
         account: account.to_string(),
         course: course.map(str::to_string),
+        multiple_courses: false,
         shares: dec!(10000),
         average_purchase_price: dec!(10000),
         purchase: dec!(100_000),
@@ -366,6 +367,68 @@ fn composition_entries_merge_accounts_for_holding_and_holdings_for_account() {
     assert_eq!(account[0].value, Some(900.0));
     assert_eq!(account[0].holdings, 3);
     assert_eq!(account[1].name, "NISA");
+}
+
+#[test]
+fn dividend_sources_merge_courses_before_assigning_account_links() {
+    let mut funds = [
+        composition_fund("架空Ａ", "特定", Some("受取型")),
+        composition_fund("架空A", "特定", Some("再投資型")),
+        composition_fund("架空A", "NISA", Some("受取型")),
+        composition_fund("架空B", "特定", Some("再投資型")),
+    ];
+    let sources = composition_sources(&[], &super::dividend_funds(&funds));
+    funds.reverse();
+    assert_eq!(
+        sources,
+        composition_sources(&[], &super::dividend_funds(&funds))
+    );
+    assert_eq!(sources.len(), 3);
+    assert_eq!(sources[0].name, sources[1].name);
+    assert!(sources[0].href.is_some());
+    assert!(sources[1].href.is_none());
+    assert_eq!(sources[2], composition_sources(&[], &funds[..1])[0]);
+    let entries = composition_entries(
+        &sources,
+        CompositionGroup::Holding,
+        &[Some(400.0), Some(1600.0), Some(1000.0)],
+    );
+    let merged = super::merge_dividend_courses(entries);
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0].value, Some(2000.0));
+    assert_eq!(merged[0].fund_accounts.len(), 2);
+    assert!(merged[0].href.is_none());
+}
+
+#[test]
+fn merging_courses_keeps_rounding_of_other_holdings() {
+    let mut funds = vec![
+        composition_fund("架空A", "NISA", Some("受取型")),
+        composition_fund("架空A", "特定", Some("再投資型")),
+    ];
+    funds.extend((0..28).map(|i| composition_fund(&format!("架空B{i}"), "特定", Some("受取型"))));
+    funds.push(composition_fund("架空C", "特定", None));
+    funds.push(composition_fund("架空D", "特定", None));
+    let mut amounts = vec![Some(1280.0); 30];
+    amounts.extend([Some(1600.0), Some(1000.0)]);
+    let entries = composition_entries(
+        &composition_sources(&[], &funds),
+        CompositionGroup::Holding,
+        &amounts,
+    );
+    let merged = super::merge_dividend_courses(entries.clone());
+    for entry in entries.iter().filter(|entry| entry.name != "架空A") {
+        assert!(merged.contains(entry));
+    }
+    assert!(
+        (merged
+            .iter()
+            .map(|entry| entry.display_percentage)
+            .sum::<f64>()
+            - 100.0)
+            .abs()
+            < 1e-9
+    );
 }
 
 #[test]

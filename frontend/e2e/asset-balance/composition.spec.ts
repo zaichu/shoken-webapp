@@ -263,6 +263,37 @@ test.describe('スマホの構成比', () => {
     }
   });
 
+  test('年間予想配当はコースの取得順によらず銘柄をまとめ、口座ごとに一度だけ表示する', async ({ page }) => {
+    const funds = [
+      groupFund('a', '架空投信', '特定', 12000),
+      { ...groupFund('b', '架空投信', '特定', 12000), dividends_course: '受取型' },
+      groupFund('c', '架空投信', 'NISA', 10000),
+    ];
+    await setupAssetBalanceMocks(page, [], [], funds);
+    await page.route('**/api/v1/dividends**', route => {
+      const date = new URL(route.request().url()).searchParams.get('date_to');
+      const rows = [funds[0], funds[2]].map(({ id, account, fund_name, created_at }, i) => ({
+        id, account, created_at, settlement_date: date, product: '投資信託', security_name: fund_name,
+        security_code: '', shares: 10000, unit_price: i ? 400 : 1600,
+        dividends_before_tax: i ? 400 : 1600, taxes: 0, net_amount_received: i ? 400 : 1600,
+      }));
+      return route.fulfill(json(paginated(rows)));
+    });
+    const row = page.getByTestId('comp-row').filter({ hasText: '架空投信' });
+    for (const order of [funds, [...funds].reverse()]) {
+      await page.route('**/api/v1/fund-balances**', route => route.fulfill(json(paginated(order))));
+      await page.goto('/assetbalance/composition?basis=dividend');
+      await expect(row).toHaveCount(1);
+      await expect(row.getByRole('button')).toContainText('2,000');
+      await row.getByRole('button').click();
+      await expect(row.getByRole('link')).toHaveCount(1);
+      await expect(row.getByRole('link')).toHaveAttribute('href', '/assetbalance/funds/c');
+      await expect(row).toContainText(/NISA.*400.*特定.*1,600/);
+      await row.getByRole('button').click();
+      await expect(row.getByRole('link')).toBeHidden();
+    }
+  });
+
   test('複数口座の投信を開くと割合を保ったまま口座ごとの金額から詳細へ進める', async ({ page }) => {
     const funds = [
       groupFund('specific', '架空投信', '特定', 300_000),

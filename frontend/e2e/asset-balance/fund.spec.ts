@@ -140,6 +140,37 @@ test('同名投信の分配金を口座別に表示し、絞り込み後の合�
   await expect(summary).toContainText('2,000');
 });
 
+test('同じ口座の複数コースにまたがる分配金は全コースの合計だけに出す', async ({ page }) => {
+  await setupMocks(page);
+  const funds = FUND_ROWS.map(({ id, dividends_course }, index) => ({
+    ...FUND_ROWS[0], id, dividends_course, total_purchase_amount: index === 0 ? 10001 : 10003,
+  }));
+  await page.route(ROUTES.fundBalances, route => route.fulfill(json(paginated(funds))));
+  await page.route(/\/api\/v1\/dividends\?/, route => {
+    const date = new URL(route.request().url()).searchParams.get('date_to');
+    return route.fulfill(json(paginated([1000, 600].map(amount => ({
+      id: String(amount), settlement_date: date, product: '投資信託', account: '特定・一般',
+      security_name: funds[0].fund_name, security_code: '', shares: 10000, unit_price: amount,
+      dividends_before_tax: amount, taxes: 0, net_amount_received: amount, created_at: funds[0].created_at,
+    })))));
+  });
+  const rows = page.getByTestId('asset-fund-table').locator('tbody tr');
+  const total = listTotal(page);
+  for (const fund of funds) {
+    await page.goto('/assetbalance?tab=fund');
+    await expect(total).toContainText('1,600');
+    await expect(total).toContainText('8.00%');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('td:last-child')).toHaveText([/—/, /—/]);
+    await page.getByTestId('asset-condition-course').click();
+    await page.getByRole('button', { name: fund.dividends_course }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.locator('td:last-child')).toContainText('—');
+    await expect(total).toContainText('—');
+    await expect(total).not.toContainText('1,600');
+  }
+});
+
 test('評価損益の設定を両タブに反映し、手動の並べ替えをタブごとに保持する', async ({ page }) => {
   await setupMocks(page);
   await page.route(ROUTES.fundBalances, (route) =>

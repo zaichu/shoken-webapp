@@ -5,9 +5,12 @@ use super::model;
 use super::portfolio;
 use super::portfolio::{SortOrder, SortTarget};
 use crate::api::dto::{FundBalance, FundPriceSource};
+use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::support::csv_flow::CsvChunking;
 use crate::ui::labels;
 use rust_decimal::Decimal;
+use shared::value::Account;
+use std::collections::{HashMap, HashSet};
 
 pub const FUND_LIST_PATH: &str = "/api/v1/fund-balances";
 pub const FUND_PREVIEW_PATH: &str = "/api/v1/fund-balance-import-validations";
@@ -70,6 +73,70 @@ impl AssetKind {
 /// 一覧行
 pub(crate) type FundBalanceRow = FundBalance;
 
+pub(super) struct FundCourses {
+    by_account: HashMap<(String, Account), HashSet<Option<String>>>,
+    total_rows: usize,
+}
+
+impl FundCourses {
+    pub(super) fn new(rows: &[FundBalanceRow]) -> Self {
+        let mut courses = Self {
+            by_account: HashMap::new(),
+            total_rows: rows.len(),
+        };
+        for row in rows {
+            if let Some(key) =
+                dividend_per_share::fund_distribution_key(&row.fund_name, row.account.as_str())
+            {
+                courses
+                    .by_account
+                    .entry(key)
+                    .or_default()
+                    .insert(row.dividends_course.clone());
+            }
+        }
+        courses
+    }
+
+    pub(super) fn view(&self, row: &FundBalanceRow) -> FundView {
+        let mut view = self::fund_view(row);
+        view.multiple_courses =
+            dividend_per_share::fund_distribution_key(&view.name, &view.account)
+                .and_then(|key| self.by_account.get(&key))
+                .is_some_and(|courses| courses.len() > 1);
+        view
+    }
+
+    pub(super) fn views(&self, rows: &[FundBalanceRow]) -> Vec<FundView> {
+        rows.iter().map(|row| self.view(row)).collect()
+    }
+
+    fn is_partial(&self, selected: &[FundBalanceRow]) -> bool {
+        selected.len() < self.total_rows
+            && Self::new(selected).by_account.iter().any(|(key, courses)| {
+                self.by_account
+                    .get(key)
+                    .is_some_and(|all| courses.len() < all.len())
+            })
+    }
+
+    pub(super) fn distributions(
+        &self,
+        selected: &[FundBalanceRow],
+        maps: &DividendMaps,
+    ) -> Option<Decimal> {
+        if self.is_partial(selected) {
+            return None;
+        }
+        Some(dividend_per_share::filtered_fund_distributions(
+            selected
+                .iter()
+                .map(|row| (row.fund_name.as_str(), row.account.as_str())),
+            maps,
+        ))
+    }
+}
+
 /// 一覧・詳細に渡す1行分の表示用データ
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FundView {
@@ -77,6 +144,7 @@ pub(crate) struct FundView {
     pub name: String,
     pub account: String,
     pub course: Option<String>,
+    pub multiple_courses: bool,
     pub shares: Decimal,
     pub average_purchase_price: Decimal,
     pub purchase: Decimal,
@@ -94,6 +162,13 @@ pub(crate) struct FundView {
 }
 
 impl FundView {
+    pub(super) fn distribution(&self, maps: &DividendMaps) -> Option<f64> {
+        if self.multiple_courses {
+            return None;
+        }
+        dividend_per_share::fund_distribution_for(&self.name, &self.account, maps)
+    }
+
     /// 「更新待ち」の行。前日比は最新の基準価額の日の変動でないため出さない
     pub(crate) const fn nav_pending(&self) -> bool {
         self.base_price.is_some() && !self.is_nav_latest
@@ -150,6 +225,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         name: row.fund_name.clone(),
         account: row.account.as_str().to_string(),
         course: row.dividends_course.clone(),
+        multiple_courses: false,
         shares: row.shares,
         average_purchase_price: row.average_purchase_price,
         purchase: row.total_purchase_amount,

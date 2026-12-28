@@ -4,7 +4,7 @@ use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::features::dividend_per_share::{self, DividendMaps};
+use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
@@ -17,7 +17,7 @@ use crate::urls;
 use leptos::prelude::*;
 
 fn distribution(view: &FundView, maps: &DividendMaps) -> String {
-    dividend_per_share::fund_distribution_for(&view.name, &view.account, maps)
+    view.distribution(maps)
         .map_or_else(|| labels::MISSING.to_string(), format::format_currency)
 }
 
@@ -317,6 +317,7 @@ mod tests {
             name: "架空ファンド".to_string(),
             account: "特定".to_string(),
             course: Some("受取型".to_string()),
+            multiple_courses: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),

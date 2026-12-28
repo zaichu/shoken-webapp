@@ -38,6 +38,33 @@ fn saved_row(
     .unwrap()
 }
 
+#[test]
+fn distributions_require_all_courses_of_each_selected_account() {
+    let rows = [
+        saved_row("Aファンド", "特定", Some("再投資型"), "12000", "1997"),
+        saved_row("Aファンド", "特定", Some("受取型"), "12000", "1999"),
+        saved_row("Aファンド", "NISA", Some("受取型"), "10000", "100"),
+    ];
+    let mut maps = DividendMaps::default();
+    for (account, amount) in [("特定・一般", 1600), ("NISA", 400)] {
+        let key = dividend_per_share::fund_distribution_key("Aファンド", account).unwrap();
+        maps.fund_distributions
+            .by_account
+            .insert(key, amount.into());
+    }
+    let courses = FundCourses::new(&rows);
+    assert_eq!(
+        rows.each_ref()
+            .map(|row| courses.view(row).distribution(&maps)),
+        [None, None, Some(400.0)]
+    );
+    assert_eq!(courses.distributions(&rows, &maps), Some(dec!(2000)));
+    assert_eq!(courses.distributions(&rows[..2], &maps), Some(dec!(1600)));
+    assert_eq!(courses.distributions(&rows[2..], &maps), Some(dec!(400)));
+    assert_eq!(courses.distributions(&rows[..1], &maps), None);
+    assert_eq!(courses.distributions(&rows[1..], &maps), None);
+}
+
 fn rows() -> Vec<FundBalanceRow> {
     vec![
         saved_row("Aファンド", "特定", Some("受取型"), "100", "10"),

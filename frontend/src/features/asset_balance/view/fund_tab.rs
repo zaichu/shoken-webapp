@@ -9,7 +9,7 @@ use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetSearch, FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::store::ResolvedFundBalance;
-use crate::features::dividend_per_share::{self, DividendMaps};
+use crate::features::dividend_per_share::DividendMaps;
 use leptos::prelude::*;
 
 fn sorted_fund_views(views: &[FundView], key: FundSortKey, order: SortOrder) -> Vec<FundView> {
@@ -26,8 +26,9 @@ pub(super) fn FundContent(
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
     let total_count = resolved.rows.len();
-    let all_views = resolved.rows.iter().map(fund::fund_view);
-    let all = StoredValue::new(all_views.collect::<Vec<_>>());
+    let courses = fund::FundCourses::new(&resolved.rows);
+    let all = StoredValue::new(courses.views(&resolved.rows));
+    let courses = StoredValue::new(courses);
     let account_rows = resolved.rows.clone();
     let account_options = Memo::new(move |_| fund::fund_accounts(&account_rows));
     let course_rows = resolved.rows.clone();
@@ -41,9 +42,8 @@ pub(super) fn FundContent(
                 .collect::<Vec<_>>()
         })
     });
-    let filtered = Memo::new(move |_| {
-        matched.with(|rows| rows.iter().map(fund::fund_view).collect::<Vec<_>>())
-    });
+    let filtered =
+        Memo::new(move |_| courses.with_value(|courses| matched.with(|rows| courses.views(rows))));
     let sorted = Memo::new(move |_| {
         filtered.with(|views| sorted_fund_views(views, sort_key.get(), sort_order.get()))
     });
@@ -73,18 +73,13 @@ pub(super) fn FundContent(
         }
     });
     let forecast = Memo::new(move |_| {
-        let purchase = summary.get().purchase;
-        let distributions = filtered.with(|views| {
-            dividends.with(|maps| {
-                dividend_per_share::filtered_fund_distributions(
-                    views
-                        .iter()
-                        .map(|view| (view.name.as_str(), view.account.as_str())),
-                    maps,
-                )
-            })
+        let distributions = courses.with_value(|courses| {
+            matched.with(|rows| dividends.with(|maps| courses.distributions(rows, maps)))
         });
-        summary::fund_forecast(distributions, purchase)
+        distributions.map_or_else(
+            || summary::DividendForecast::new(None, None),
+            |amount| summary::fund_forecast(amount, summary.get().purchase),
+        )
     });
     let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {

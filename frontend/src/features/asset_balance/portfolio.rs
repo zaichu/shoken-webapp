@@ -293,29 +293,40 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
         .collect()
 }
 
+pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
+    let mut sorted: Vec<_> = funds
+        .iter()
+        .map(|view| {
+            (
+                shared::normalize::normalize_display_name(view.name.trim()),
+                crate::features::dividend_per_share::account_name(&view.account),
+                view,
+            )
+        })
+        .collect();
+    sorted.sort_by(|a, b| (&a.0, &a.1, &a.2.name).cmp(&(&b.0, &b.1, &b.2.name)));
+    let mut result = Vec::new();
+    for fund in sorted.chunk_by(|a, b| a.0 == b.0) {
+        let first = fund[0].2;
+        for account in fund.chunk_by(|a, b| a.1 == b.1) {
+            let mut view = account[0].2.clone();
+            view.name.clone_from(&first.name);
+            if account.iter().any(|(_, _, row)| row.course != view.course) {
+                view.course = Some(labels::FUND_COURSE_TOTAL.to_string());
+                view.id = None;
+            }
+            result.push(view);
+        }
+    }
+    result
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct FundAccount {
     pub account: String,
     pub href: Option<String>,
     pub value: Option<f64>,
     pub missing: Option<UnavailableKind>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CompositionCell {
-    pub amount: Option<f64>,
-    pub weight: Option<f64>,
-    pub missing: Option<UnavailableKind>,
-}
-
-impl CompositionCell {
-    pub const fn new(value: Option<f64>, missing: Option<UnavailableKind>) -> Self {
-        Self {
-            amount: value,
-            weight: value,
-            missing,
-        }
-    }
 }
 
 /// 構成比の区分1行。`value` は基準の金額で、算出不可は `None`(一覧の末尾に置く)。
@@ -326,11 +337,11 @@ pub struct CompositionEntry {
     pub name: String,
     pub sub: String,
     pub value: Option<f64>,
-    pub weight: Option<f64>,
     pub missing: Option<UnavailableKind>,
     pub holdings: usize,
     pub href: Option<String>,
     pub fund_accounts: Vec<FundAccount>,
+    display_percentage: f64,
 }
 
 /// 算出不可の区分が混ざるときの理由のまとめ方。対象外だけの集まりは
@@ -355,7 +366,7 @@ pub fn combine_missing_causes(causes: &[UnavailableKind]) -> UnavailableKind {
 
 /// 区分を金額の降順に並べる。算出不可は末尾、同値は入力順を保つ
 fn sort_composition_entries(entries: &mut [CompositionEntry]) {
-    entries.sort_by(|a, b| match (b.weight, a.weight) {
+    entries.sort_by(|a, b| match (b.value, a.value) {
         (Some(rhs), Some(lhs)) => rhs.total_cmp(&lhs),
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Less,
@@ -363,42 +374,34 @@ fn sort_composition_entries(entries: &mut [CompositionEntry]) {
     });
 }
 
+/// 保有行を区分にまとめる。テスト用の旧入口。表示は
+/// `composition_entries_with_causes` を使う
 #[cfg(test)]
 pub fn composition_entries(
     sources: &[CompositionSource],
     group: CompositionGroup,
     basis: &[Option<f64>],
 ) -> Vec<CompositionEntry> {
-    composition_entries_with_causes(sources, group, basis, &[])
+    composition_entries_with_causes(sources, group, basis, &vec![None; basis.len()])
 }
 
-#[cfg(test)]
+/// `composition_entries` に行ごとの算出不可の理由を添える版。区分の理由は
+/// 行の理由を `combine_missing_causes` でまとめる。値がある区分の理由は `None`
 pub fn composition_entries_with_causes(
     sources: &[CompositionSource],
     group: CompositionGroup,
     basis: &[Option<f64>],
     causes: &[Option<UnavailableKind>],
 ) -> Vec<CompositionEntry> {
-    let cells = basis
-        .iter()
-        .enumerate()
-        .map(|(i, value)| CompositionCell::new(*value, causes.get(i).copied().flatten()))
-        .collect::<Vec<_>>();
-    grouped_entries(sources, group, &cells)
-}
-
-pub fn grouped_entries(
-    sources: &[CompositionSource],
-    group: CompositionGroup,
-    cells: &[CompositionCell],
-) -> Vec<CompositionEntry> {
     let mut entries: Vec<CompositionEntry> = Vec::new();
     let mut positions: HashMap<(String, String), usize> = HashMap::new();
     let mut member_causes: Vec<Vec<UnavailableKind>> = Vec::new();
-    for (source, cell) in sources.iter().zip(cells) {
-        let weight = cell.weight.filter(|value| *value != 0.0);
-        let value = weight.and(cell.amount);
-        let cause = cell.missing;
+    for ((source, value), cause) in sources
+        .iter()
+        .zip(basis.iter().copied())
+        .zip(causes.iter().copied().chain(std::iter::repeat(None)))
+    {
+        let value = value.filter(|value| *value != 0.0);
         let account_label = || {
             source.account.as_deref().map_or_else(
                 || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
@@ -437,11 +440,11 @@ pub fn grouped_entries(
                 name,
                 sub,
                 value: None,
-                weight: None,
                 missing: None,
                 holdings: 0,
                 href: source.href.clone(),
                 fund_accounts: Vec::new(),
+                display_percentage: 0.0,
             });
             member_causes.push(Vec::new());
         }
@@ -454,9 +457,10 @@ pub fn grouped_entries(
                 missing: cause,
             });
         }
-        if let (Some(value), Some(weight)) = (value, weight) {
-            *entry.value.get_or_insert(0.0) += value;
-            *entry.weight.get_or_insert(0.0) += weight;
+        if entry.holdings == 0 {
+            entry.value = value;
+        } else if let Some(value) = value {
+            entry.value = Some(entry.value.unwrap_or(0.0) + value);
         }
         if let Some(cause) = cause.filter(|_| value.is_none()) {
             member_causes[position].push(cause);
@@ -472,7 +476,45 @@ pub fn grouped_entries(
         }
     }
     sort_composition_entries(&mut entries);
+    // コースをまとめた後に端数を配り直すと、無関係な銘柄の表示も0.1ポイント動く。
+    let amounts: Vec<_> = entries
+        .iter()
+        .map(|entry| entry.value.unwrap_or_default())
+        .collect();
+    let rounded = model::largest_remainder_percents(&amounts, 1);
+    for (entry, percentage) in entries.iter_mut().zip(rounded) {
+        entry.display_percentage = percentage;
+    }
     entries
+}
+
+pub(super) fn merge_dividend_courses(entries: Vec<CompositionEntry>) -> Vec<CompositionEntry> {
+    let mut merged: Vec<CompositionEntry> = Vec::new();
+    let mut positions = HashMap::new();
+    for entry in entries {
+        if entry.fund_accounts.is_empty() {
+            merged.push(entry);
+            continue;
+        }
+        let index = *positions.entry(entry.name.clone()).or_insert(merged.len());
+        if index == merged.len() {
+            merged.push(entry);
+            continue;
+        }
+        let fund = &mut merged[index];
+        fund.sub = labels::FUND_COURSE_TOTAL.to_string();
+        fund.href = None;
+        if let Some(value) = entry.value {
+            fund.value = Some(fund.value.unwrap_or_default() + value);
+            fund.missing = None;
+        }
+        fund.display_percentage += entry.display_percentage;
+        fund.holdings += entry.holdings;
+        fund.fund_accounts.extend(entry.fund_accounts);
+        fund.fund_accounts.sort_by(|a, b| a.account.cmp(&b.account));
+    }
+    sort_composition_entries(&mut merged);
+    merged
 }
 
 /// 基準の合計と区分ごとの未丸め構成比。基準が0の区分は `None`、
@@ -573,37 +615,29 @@ pub fn composition_rows(
     entries: &[CompositionEntry],
     percentages: &[Option<f64>],
 ) -> Vec<CompositionRow> {
-    let values: Vec<f64> = entries
-        .iter()
-        .map(|entry| entry.weight.unwrap_or(0.0))
-        .collect();
-    let display_percentages = model::largest_remainder_percents(&values, 1);
     entries
         .iter()
         .zip(percentages.iter().copied())
-        .zip(display_percentages)
         .enumerate()
-        .map(
-            |(index, ((entry, percentage), display_percentage))| CompositionRow {
-                name: entry.name.clone(),
-                sub: entry.sub.clone(),
-                value: entry.value,
-                missing: entry.missing,
-                percentage: percentage.unwrap_or(0.0),
-                display_percentage,
-                computable: percentage.is_some(),
-                color: match group {
-                    CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
-                    CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
-                    CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
-                    CompositionGroup::Product | CompositionGroup::Account => {
-                        composition_color(&entry.color_key)
-                    }
-                },
-                holdings: entry.holdings,
-                href: entry.href.clone(),
+        .map(|(index, (entry, percentage))| CompositionRow {
+            name: entry.name.clone(),
+            sub: entry.sub.clone(),
+            value: entry.value,
+            missing: entry.missing,
+            percentage: percentage.unwrap_or(0.0),
+            display_percentage: entry.display_percentage,
+            computable: percentage.is_some(),
+            color: match group {
+                CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
+                CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
+                CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
+                CompositionGroup::Product | CompositionGroup::Account => {
+                    composition_color(&entry.color_key)
+                }
             },
-        )
+            holdings: entry.holdings,
+            href: entry.href.clone(),
+        })
         .collect()
 }
 

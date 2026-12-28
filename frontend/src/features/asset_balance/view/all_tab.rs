@@ -15,7 +15,7 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::asset_balance::search;
 use crate::features::asset_balance::store::ResolvedFundBalance;
-use crate::features::dividend_per_share::{self, DividendMaps};
+use crate::features::dividend_per_share::DividendMaps;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::value::Account;
@@ -53,6 +53,7 @@ fn matching_rows(
 
 fn unified_rows(
     matched: &MatchedRows,
+    courses: &fund::FundCourses,
     dividends: &DividendMaps,
     stock_date_rep: Option<&str>,
 ) -> Vec<UnifiedRow> {
@@ -66,7 +67,7 @@ fn unified_rows(
         matched
             .funds
             .iter()
-            .map(|row| asset_columns::unified_from_fund(&fund::fund_view(row), dividends)),
+            .map(|row| asset_columns::unified_from_fund(&courses.view(row), dividends)),
     );
     rows
 }
@@ -83,16 +84,13 @@ fn matched_has_pending(matched: &MatchedRows) -> bool {
 
 fn matched_forecast(
     matched: &MatchedRows,
+    courses: &fund::FundCourses,
     dividends: &DividendMaps,
     purchase: Decimal,
 ) -> DividendForecast {
-    let distributions = dividend_per_share::filtered_fund_distributions(
-        matched
-            .funds
-            .iter()
-            .map(|row| (row.fund_name.as_str(), row.account.as_str())),
-        dividends,
-    );
+    let Some(distributions) = courses.distributions(&matched.funds, dividends) else {
+        return DividendForecast::new(None, None);
+    };
     let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
     let stock_total = summary::stock_kpi(&views, dividends).total_annual_dividends;
     let no_dividend = stock_total.is_none()
@@ -128,12 +126,16 @@ pub(super) fn AllContent(
     let course_options = Memo::new(|_| Vec::<String>::new());
     let stock_rows_for_match = stock_rows.clone();
     let fund_rows_for_match = fund_resolved.rows.clone();
+    let courses = StoredValue::new(fund::FundCourses::new(&fund_rows_for_match));
     let matched = Memo::new(move |_| {
         self::matching_rows(&stock_rows_for_match, &fund_rows_for_match, &search.get())
     });
     let filtered = Memo::new(move |_| {
         dividends.with(|maps| {
-            matched.with(|matched| unified_rows(matched, maps, stock_date_rep.as_deref()))
+            courses.with_value(|courses| {
+                matched
+                    .with(|matched| unified_rows(matched, courses, maps, stock_date_rep.as_deref()))
+            })
         })
     });
     let sorted = Memo::new(move |_| {
@@ -173,8 +175,11 @@ pub(super) fn AllContent(
     });
     let forecast = Memo::new(move |_| {
         let purchase = summary.get().purchase;
-        dividends
-            .with(|maps| matched.with(|matched| self::matched_forecast(matched, maps, purchase)))
+        courses.with_value(|courses| {
+            dividends.with(|maps| {
+                matched.with(|matched| self::matched_forecast(matched, courses, maps, purchase))
+            })
+        })
     });
     let selected = RwSignal::new(None);
     let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
