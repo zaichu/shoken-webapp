@@ -163,6 +163,22 @@ fn stock_yen_rounding_subtracts_cost_from_exported_market() {
 }
 
 #[test]
+fn stock_yen_rounding_exports_each_profit_with_fractional_costs() {
+    let stocks = [(3, 300.5), (5, 500.5)].map(|(shares, cost)| {
+        balance(&json!({
+            "current_price": 100.5, "shares": shares, "total_purchase_amount": cost
+        }))
+    });
+    let csv = asset_balances_csv(&stocks, &[]);
+    let profits: Vec<_> = csv
+        .lines()
+        .skip(1)
+        .map(|line| line.split(',').nth(8).unwrap())
+        .collect();
+    assert_eq!(profits, ["3", "2"]);
+}
+
+#[test]
 fn asset_balances_csv_combines_funds_and_the_same_stock_in_different_accounts() {
     let taxable = balance(&json!({"account": "特定"}));
     let nisa = balance(&json!({"account": "NISA成長投資枠"}));

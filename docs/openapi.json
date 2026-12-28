@@ -3466,17 +3466,17 @@
             "type": "number",
             "format": "double"
           },
-          "total_purchase_amount": {
-            "type": "number",
-            "format": "double"
-          },
-          "unrounded_market_value": {
+          "total_profit_loss": {
             "type": [
               "number",
               "null"
             ],
             "format": "double",
-            "description": "損益率・前日比率・構成比に使う、円未満を丸める前の評価額合計"
+            "description": "取得総額に端数があると合計同士の差と一致しないため、行ごとに円にした評価損益を合算する"
+          },
+          "total_purchase_amount": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -4811,17 +4811,17 @@
                 "type": "number",
                 "format": "double"
               },
-              "total_purchase_amount": {
-                "type": "number",
-                "format": "double"
-              },
-              "unrounded_market_value": {
+              "total_profit_loss": {
                 "type": [
                   "number",
                   "null"
                 ],
                 "format": "double",
-                "description": "損益率・前日比率・構成比に使う、円未満を丸める前の評価額合計"
+                "description": "取得総額に端数があると合計同士の差と一致しないため、行ごとに円にした評価損益を合算する"
+              },
+              "total_purchase_amount": {
+                "type": "number",
+                "format": "double"
               }
             }
           },

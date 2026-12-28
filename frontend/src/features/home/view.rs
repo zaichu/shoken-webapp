@@ -32,19 +32,15 @@ pub(crate) fn stocks_of(assets: Option<&Fetched<LoadedAssetBalances>>) -> Option
         .map(|loaded| loaded.rows.as_slice())
 }
 
-pub(crate) fn stock_market(assets: Option<&Fetched<LoadedAssetBalances>>) -> (f64, f64) {
-    assets.and_then(Fetched::loaded).map_or_default(|loaded| {
-        let summary = loaded
-            .summary
-            .clone()
-            .unwrap_or_else(|| model::stock_summary_from_rows(&loaded.rows));
-        (
-            asset_balance::dec_to_f64(&summary.total_market_value),
-            asset_balance::dec_to_f64(
-                &summary
-                    .unrounded_market_value
-                    .unwrap_or(summary.total_market_value),
-            ),
+pub(crate) fn stock_market(assets: Option<&Fetched<LoadedAssetBalances>>) -> f64 {
+    assets.and_then(Fetched::loaded).map_or(0.0, |loaded| {
+        loaded.summary.as_ref().map_or_else(
+            || {
+                asset_balance::dec_to_f64(
+                    &asset_balance::stock_summary_from_rows(&loaded.rows).total_market_value,
+                )
+            },
+            |summary| asset_balance::dec_to_f64(&summary.total_market_value),
         )
     })
 }

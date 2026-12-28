@@ -238,7 +238,7 @@ fn grouped_valuation_adds_each_accounts_yen_amount() {
     let group = &group_holdings_by_code(&views)[0];
     assert_eq!(group.market_value(), Some(dec!(805)));
     assert_eq!(group.valuation().profit_loss.amount, Some(dec!(5)));
-    assert_eq!(group.valuation().profit_loss.rate, Some(0.5));
+    assert_eq!(group.valuation().profit_loss.rate, Some(0.625));
 }
 
 #[test]

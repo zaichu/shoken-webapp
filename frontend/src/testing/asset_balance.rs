@@ -73,7 +73,7 @@ pub(crate) fn balance_page(
             priced_market_value: rust_decimal_macros::dec!(0),
             priced_purchase_amount: total_purchase_amount,
             has_missing_daily_change: false,
-            unrounded_market_value: None,
+            total_profit_loss: None,
             daily_change_count: None,
         }),
         facets: None,

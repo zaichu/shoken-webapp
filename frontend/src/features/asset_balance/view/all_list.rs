@@ -395,14 +395,14 @@ mod tests {
 
         // 評価額がない行も出さない
         let row = UnifiedRow {
-            unrounded_market: None,
+            market: None,
             ..asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default())
         };
         assert_eq!(asset_columns::unified_day_change_rate(&row), None);
 
         // 前日の評価額が0以下の行も出さない
         let row = UnifiedRow {
-            unrounded_market: Some(dec!(100)),
+            market: Some(dec!(100)),
             day_change_total: Some(dec!(100)),
             ..asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default())
         };

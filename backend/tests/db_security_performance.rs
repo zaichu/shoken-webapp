@@ -53,7 +53,7 @@ async fn get_json(
 async fn stock_yen_rounding_before_aggregation() -> TestResult {
     let (pool, _node) = common::start_test_pool().await;
     let (app, user, session) = common::csv_test_app(&pool).await;
-    let stocks = [("9911", 3), ("9912", 5)].map(|(code, shares)| {
+    let mut rows = [("9911", 3), ("9912", 5)].map(|(code, shares)| {
         let mut row = common::make_asset_item(code);
         row.shares = shares.into();
         row.current_price = dec!(100.5);
@@ -61,7 +61,7 @@ async fn stock_yen_rounding_before_aggregation() -> TestResult {
         row.total_purchase_amount = row.shares * row.average_purchase_price;
         row
     });
-    asset_balance::bulk_create(&pool, user, &stocks, RowLimit::new(100)).await?;
+    asset_balance::bulk_create(&pool, user, &rows, RowLimit::new(100)).await?;
     let stocks = get_json(
         &app,
         session,
@@ -70,6 +70,23 @@ async fn stock_yen_rounding_before_aggregation() -> TestResult {
     )
     .await?;
     let performance = get_json(&app, session, "security-performance", StatusCode::OK).await?;
+    for row in &mut rows {
+        row.total_purchase_amount += dec!(0.5);
+    }
+    asset_balance::bulk_create(&pool, user, &rows, RowLimit::new(100)).await?;
+    let fractional = get_json(
+        &app,
+        session,
+        "asset-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let fractional: shared::domain::AssetBalanceSummary =
+        serde_json::from_value(fractional["summary"].clone())?;
+    assert_eq!(fractional.total_market_value, dec!(805));
+    assert_eq!(fractional.priced_purchase_amount, dec!(801));
+    assert_eq!(fractional.total_profit_loss, Some(dec!(5)));
+
     let mut loss = common::make_asset_item("9913");
     loss.shares = dec!(3);
     loss.current_price = dec!(100.5);
@@ -90,6 +107,7 @@ async fn stock_yen_rounding_before_aggregation() -> TestResult {
         negative.priced_market_value - negative.priced_purchase_amount,
         dec!(-1)
     );
+    assert_eq!(negative.total_profit_loss, Some(dec!(-1)));
     let loss_report: SecurityPerformanceResponse = serde_json::from_value(loss_report)?;
     assert_eq!(
         loss_report.account_rows[0].performance.holdings[0].unrealized_pnl(),
@@ -98,7 +116,7 @@ async fn stock_yen_rounding_before_aggregation() -> TestResult {
     let summary: shared::domain::AssetBalanceSummary =
         serde_json::from_value(stocks["summary"].clone())?;
     assert_eq!(summary.total_market_value, dec!(805));
-    assert_eq!(summary.unrounded_market_value, Some(dec!(804)));
+    assert_eq!(summary.total_profit_loss, Some(dec!(5)));
     assert_eq!(
         summary.priced_market_value - summary.priced_purchase_amount,
         dec!(5)

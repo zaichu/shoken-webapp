@@ -4,6 +4,10 @@ pub fn yen(value: Decimal) -> Decimal {
     value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
 }
 
+pub fn stock_profit(market_yen: Decimal, purchase: Decimal) -> Decimal {
+    yen(market_yen - purchase)
+}
+
 #[cfg(feature = "typed")]
 pub const STOCK_MARKET_YEN_SQL: &str = "ROUND(shares * current_price)";
 

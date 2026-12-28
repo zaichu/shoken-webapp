@@ -49,7 +49,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         loaded
                             .summary
                             .clone()
-                            .unwrap_or_else(|| model::stock_summary_from_rows(&loaded.rows))
+                            .unwrap_or_else(|| asset_balance::stock_summary_from_rows(&loaded.rows))
                     });
                     let fund_summary = funds.as_ref().and_then(Fetched::loaded).map(|loaded| {
                         loaded
@@ -133,13 +133,7 @@ fn BandTiles(
     } else {
         asset_balance::format_signed_row_valuation_amount(daily_value)
     };
-    let daily_rate_value = summary::daily_rate(
-        merged
-            .as_ref()
-            .and_then(|s| s.unrounded_market_value)
-            .or(market_value),
-        daily_value,
-    );
+    let daily_rate_value = summary::daily_rate(market_value, daily_value);
     let daily_rate_text = if loading {
         String::new()
     } else {

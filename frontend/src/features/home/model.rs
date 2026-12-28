@@ -26,48 +26,22 @@ pub(crate) fn merged_asset_summary(
     let pick = |f: &dyn Fn(&AssetBalanceSummary) -> Decimal| stock.map_or_default(f);
     let fund_market = fund.map_or_default(|s| s.total_market_value);
     let fund_purchase = fund.map_or_default(|s| s.total_purchase_amount);
+    let priced_fund_purchase = fund
+        .and_then(|s| s.priced_purchase_amount)
+        .unwrap_or_default();
     let fund_daily = fund.map_or_default(|s| s.total_daily_change);
     Some(AssetBalanceSummary {
         total_market_value: pick(&|s| s.total_market_value) + fund_market,
-        unrounded_market_value: stock
-            .and_then(|s| s.unrounded_market_value)
-            .map(|raw| raw + fund_market),
+        total_profit_loss: stock
+            .and_then(|s| s.total_profit_loss)
+            .map(|profit| profit + fund_market - priced_fund_purchase),
         total_purchase_amount: pick(&|s| s.total_purchase_amount) + fund_purchase,
         total_daily_change: pick(&|s| s.total_daily_change) + fund_daily,
         priced_market_value: pick(&|s| s.priced_market_value) + fund_market,
-        priced_purchase_amount: pick(&|s| s.priced_purchase_amount)
-            + fund
-                .and_then(|s| s.priced_purchase_amount)
-                .unwrap_or_default(),
+        priced_purchase_amount: pick(&|s| s.priced_purchase_amount) + priced_fund_purchase,
         has_missing_daily_change: stock.is_some_and(|s| s.has_missing_daily_change),
         daily_change_count: stock.and_then(|s| s.daily_change_count),
     })
-}
-
-/// 集計が欠けたときの行からの合成。価格なし行は評価額に算入しない(API の集計と同じ扱い)
-pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSummary {
-    let mut summary = AssetBalanceSummary::default();
-    let mut daily_change_count = 0;
-    for row in rows {
-        let shares = row.shares;
-        summary.total_purchase_amount += row.total_purchase_amount;
-        let Some(price) = shared::price::available(row.current_price) else {
-            continue;
-        };
-        if let Some(change) = asset_balance::day_change(row) {
-            summary.total_daily_change += change * shares;
-            daily_change_count += 1;
-        } else {
-            summary.has_missing_daily_change = true;
-        }
-        let market = shares * price;
-        *summary.unrounded_market_value.get_or_insert(Decimal::ZERO) += market;
-        summary.total_market_value += shared::price::yen(market);
-        summary.priced_purchase_amount += row.total_purchase_amount;
-    }
-    summary.daily_change_count = Some(daily_change_count);
-    summary.priced_market_value = summary.total_market_value;
-    summary
 }
 
 pub(crate) fn fund_summary_from_rows(rows: &[FundBalance]) -> FundBalanceSummary {
@@ -362,7 +336,6 @@ pub(crate) struct CompositionSlice {
 pub(crate) struct ProductCompositionSlice {
     pub(crate) label: String,
     pub(crate) amount: f64,
-    pub(crate) weight: f64,
     pub(crate) item_count: usize,
 }
 
@@ -371,25 +344,22 @@ pub(crate) fn product_slices(
     stocks: &[AssetBalance],
     funds: &[FundBalance],
     stock_market: f64,
-    stock_weight: f64,
     fund_market: f64,
 ) -> Vec<ProductCompositionSlice> {
     let mut slices = vec![
         ProductCompositionSlice {
             label: labels::DOMESTIC_STOCK.to_string(),
             amount: stock_market,
-            weight: stock_weight,
             item_count: stocks.len(),
         },
         ProductCompositionSlice {
             label: labels::MUTUAL_FUND.to_string(),
             amount: fund_market,
-            weight: fund_market,
             item_count: funds.len(),
         },
     ];
-    slices.retain(|slice| slice.weight > 0.0);
-    slices.sort_by(|a, b| b.weight.total_cmp(&a.weight));
+    slices.retain(|slice| slice.amount > 0.0);
+    slices.sort_by(|a, b| b.amount.total_cmp(&a.amount));
     slices
 }
 

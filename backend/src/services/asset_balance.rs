@@ -113,7 +113,7 @@ fn summary_sql() -> String {
     let daily = format!("{priced} AND (price_as_of IS NULL OR prev_close IS NOT NULL)");
     let market = shared::price::STOCK_MARKET_YEN_SQL;
     format!("SELECT COALESCE(SUM({market}) FILTER (WHERE {priced}), 0) AS total_market_value,
-     COALESCE(SUM(shares * current_price) FILTER (WHERE {priced}), 0) AS unrounded_market_value,
+     SUM(ROUND({market} - total_purchase_amount)) FILTER (WHERE {priced}) AS total_profit_loss,
      COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount,
      COALESCE(SUM(daily_change * shares) FILTER (WHERE {daily}), 0) AS total_daily_change,
      COUNT(*) FILTER (WHERE {daily}) AS daily_change_count,

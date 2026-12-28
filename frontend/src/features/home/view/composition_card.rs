@@ -59,29 +59,28 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                     }
                         .into_any();
                 }
-                let (stock_market, stock_weight) = stock_market(assets.as_ref());
+                let stock_market = stock_market(assets.as_ref());
                 let fund_market = fund_market(funds.as_ref());
                 let products = model::product_slices(
                     stocks_of(assets.as_ref()).unwrap_or_default(),
                     funds_of(funds.as_ref()).unwrap_or_default(),
                     stock_market,
-                    stock_weight,
                     fund_market,
                 );
                 let accounts =
                     funds_of(funds.as_ref()).map_or_else(Vec::new, model::account_slices);
-                let total_weight: f64 = products.iter().map(|s| s.weight).sum();
+                let product_total: f64 = products.iter().map(|s| s.amount).sum();
                 view! {
-                    {if total_weight <= 0.0 {
+                    {if product_total <= 0.0 {
                         view! { <EmptyPanel title=labels::HOME_NO_MARKET_VALUE /> }
                             .into_any()
                     } else {
-                        view! { <ProductDonut products=products total_weight /> }.into_any()
+                        view! { <ProductDonut products=products /> }.into_any()
                     }}
                     {if accounts.is_empty() {
                         ().into_any()
                     } else {
-                        view! { <AccountFundBar accounts=accounts total=total_weight /> }.into_any()
+                        view! { <AccountFundBar accounts=accounts total=product_total /> }.into_any()
                     }}
                 }
                     .into_any()
@@ -91,12 +90,12 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
 }
 
 #[component]
-fn ProductDonut(products: Vec<ProductCompositionSlice>, total_weight: f64) -> impl IntoView {
+fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
     let product_total: f64 = products.iter().map(|slice| slice.amount).sum();
     let rows = products
         .iter()
         .map(|slice| {
-            let pct = slice.weight / total_weight * 100.0;
+            let pct = slice.amount / product_total * 100.0;
             view! {
                 <CompositionRow
                     label=slice.label.clone()
@@ -111,7 +110,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>, total_weight: f64) -> im
     let bar = products
         .iter()
         .map(|slice| {
-            let width = slice.weight / total_weight * 100.0;
+            let width = slice.amount / product_total * 100.0;
             let class = product_chart_swatch(&slice.label);
             view! {
                 <span

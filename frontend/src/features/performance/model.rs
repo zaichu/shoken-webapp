@@ -146,12 +146,7 @@ impl Row {
         includes_today: Option<bool>,
     ) -> Self {
         let performance = &source.performance;
-        let mut holdings = performance.holdings.clone();
-        if performance.kind == SecurityKind::DomesticStock {
-            for holding in &mut holdings {
-                holding.market_value = holding.market_value.map(price::yen);
-            }
-        }
+        let holdings = performance.holdings.clone();
         let code = performance.security_code.clone().filter(|c| !c.is_empty());
         let status = if !holdings.is_empty() || (source.account.is_none() && held_elsewhere) {
             Status::Held
@@ -182,7 +177,9 @@ impl Row {
         let current_unrealized = holdings
             .iter()
             .map(|h| match performance.kind {
-                SecurityKind::DomesticStock => h.unrealized_pnl(),
+                SecurityKind::DomesticStock => {
+                    Some(price::stock_profit(h.market_value?, h.purchase_amount))
+                }
                 SecurityKind::MutualFund => {
                     Some(price::yen(h.market_value?) - price::yen(h.purchase_amount))
                 }
