@@ -144,7 +144,12 @@
   }
 
   .bottom-nav-link {
-    @apply flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+    @apply relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+  }
+
+  .bottom-nav-link + .bottom-nav-link::before {
+    @apply absolute inset-y-3 left-0 border-l border-border;
+    content: "";
   }
 
   .bottom-nav-link[aria-current] {
