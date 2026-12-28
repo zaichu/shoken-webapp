@@ -15,7 +15,7 @@ use leptos::prelude::*;
 #[derive(Clone)]
 enum SearchResult {
     Stock(Stock),
-    Candidates(StockCandidates),
+    Candidates(String, StockCandidates),
 }
 
 #[derive(Clone)]
@@ -78,15 +78,22 @@ impl StockSearch {
     pub fn stock_data(&self) -> Option<Stock> {
         match self.result()?.ok()? {
             SearchResult::Stock(stock) => Some(stock),
-            SearchResult::Candidates(_) => None,
+            SearchResult::Candidates(..) => None,
         }
     }
 
     fn candidates(&self) -> Option<StockCandidates> {
         match self.result()?.ok()? {
             SearchResult::Stock(_) => None,
-            SearchResult::Candidates(candidates) => Some(candidates),
+            SearchResult::Candidates(_, candidates) => Some(candidates),
         }
+    }
+
+    fn candidate_query(&self) -> Option<String> {
+        self.response.with(|response| match response {
+            Some(Ok(SearchResult::Candidates(query, _))) => Some(query.clone()),
+            _ => None,
+        })
     }
 
     fn result(&self) -> Option<Result<SearchResult, ApiError>> {
@@ -161,10 +168,9 @@ impl StockSearch {
         if self.pending.get_untracked() {
             return None;
         }
-        let last_request = self.last_request.get_untracked();
         search_state::fresh_first_candidate_code(
             false,
-            last_request.as_ref().map(SearchRequest::query),
+            untrack(|| self.candidate_query()).as_deref(),
             &self.stock_code.get_untracked(),
             self.first_candidate_code(),
         )
@@ -199,7 +205,12 @@ impl StockSearch {
                                 && saved.query == *query
                                 && saved.limit == *limit
                         })
-                        .map(|saved| Ok(SearchResult::Candidates(saved.candidates.clone())))
+                        .map(|saved| {
+                            Ok(SearchResult::Candidates(
+                                saved.query.clone(),
+                                saved.candidates.clone(),
+                            ))
+                        })
                 });
                 self.response.set(prior);
             }
@@ -228,7 +239,7 @@ impl StockSearch {
             self.last_request.get_untracked()
         {
             self.saved.set_value(match &result {
-                Ok(SearchResult::Candidates(candidates)) if candidates.items.len() > 1 => {
+                Ok(SearchResult::Candidates(_, candidates)) if candidates.items.len() > 1 => {
                     Some(SavedCandidates {
                         generation,
                         query,
@@ -319,7 +330,7 @@ async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchRe
                 ],
             )
             .await
-            .map(SearchResult::Candidates),
+            .map(|candidates| SearchResult::Candidates(query, candidates)),
     }
 }
 
@@ -344,7 +355,7 @@ async fn fetch_search(request: SearchRequest) -> Result<SearchResult, ApiError> 
                     ],
                 )
                 .await
-                .map(SearchResult::Candidates)
+                .map(|candidates| SearchResult::Candidates(query, candidates))
         }
     }
 }

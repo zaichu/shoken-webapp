@@ -141,7 +141,12 @@ fn late_responses_cannot_finish_a_new_search_or_restore_cleared_candidates() {
         search.clear_search();
         search.search_live("架空".to_string());
         let latest = search.request_id.get_untracked();
-        let candidates = || Ok(SearchResult::Candidates(self::candidates_with(&["9906"])));
+        let candidates = || {
+            Ok(SearchResult::Candidates(
+                "架空".into(),
+                self::candidates_with(&["9906"]),
+            ))
+        };
         search.finish_search(first, generation, candidates());
         assert!(search.pending.get_untracked());
         assert!(search.candidates().is_none());
@@ -170,11 +175,14 @@ fn candidate_response_keeps_items_and_total_without_selecting_a_stock() {
             let candidate_count = items.len();
             let search = self::search_with(
                 session,
-                Ok(SearchResult::Candidates(StockCandidates {
-                    items,
-                    total: if candidate_count == 0 { 0 } else { 25 },
-                    truncated: candidate_count > 0,
-                })),
+                Ok(SearchResult::Candidates(
+                    "架空".into(),
+                    StockCandidates {
+                        items,
+                        total: if candidate_count == 0 { 0 } else { 25 },
+                        truncated: candidate_count > 0,
+                    },
+                )),
             );
             let candidates = search.candidates().unwrap();
             assert_eq!(candidates.items.len(), candidate_count);
@@ -256,7 +264,12 @@ fn only_the_latest_candidates_with_matching_query_limit_and_generation_are_resto
             assert!(search.is_confirm_pending());
             search
         };
-        let result = |code| Ok(SearchResult::Candidates(candidates_with(&["9905", code])));
+        let result = |code| {
+            Ok(SearchResult::Candidates(
+                "架空".into(),
+                candidates_with(&["9905", code]),
+            ))
+        };
         let first = new_search();
         first.search_live("架空".to_string());
         first.finish_search(first.request_id.get_untracked(), generation, result("9906"));

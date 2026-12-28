@@ -344,6 +344,14 @@ fn SearchPageBody(
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
     let on_enter_callback = Callback::new(move |()| on_enter());
+    let candidate_query = Memo::new(move |_| stock_search.candidate_query());
+    let stale = Memo::new(move |_| {
+        candidate_query.with(|query| {
+            query
+                .as_ref()
+                .is_some_and(|query| stock_search.stock_code.with(|input| input.trim() != query))
+        })
+    });
     let status_message = Memo::new(move |_| {
         search_status_message(
             stock_search.candidates().as_ref(),
@@ -381,7 +389,7 @@ fn SearchPageBody(
             on_composing=on_composing
         />
         <p class="sr-only" role="status" data-testid="stock-search-status">
-            {move || status_message.get().unwrap_or_default()}
+            {move || status_message.get().filter(|_| !stale.get())}
         </p>
         <Show when=move || has_invalid>
             <Alert variant=AlertVariant::Warning>{labels::STOCK_SEARCH_INVALID}</Alert>
@@ -407,7 +415,8 @@ fn SearchPageBody(
                     <CandidatesBody
                         candidates=candidates
                         views=held
-                        query=stock_search.stock_code.get()
+                        query=candidate_query.get().unwrap_or_default()
+                        stale=stale
                         stock_search=stock_search
                         on_select=on_select
                         on_more=on_more
@@ -476,15 +485,26 @@ fn CandidatesBody(
     candidates: crate::api::dto::StockCandidates,
     views: Vec<HoldingView>,
     query: String,
+    stale: Memo<bool>,
     stock_search: super::StockSearch,
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
     let has_more = super::holding::has_more_candidates(&candidates);
+    let dimmed = RwSignal::new(false);
+    Effect::new(move |_| {
+        dimmed.set(false);
+        stale
+            .get()
+            .then(|| gloo_timers::callback::Timeout::new(450, move || dimmed.set(true)))
+    });
     view! {
         <div
             class="contents"
+            class:stock-candidates-dimmed=move || dimmed.get()
+            inert=move || stale.get()
+            aria-hidden=move || stale.get().then_some("true")
             on:click=move |event| {
                 let href = event
                     .target()

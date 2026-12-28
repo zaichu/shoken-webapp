@@ -516,6 +516,62 @@ test('変換中は候補を保ち、1文字で変換を終えると消え、Ente
   await expect(more).toBeVisible();
 });
 
+for (const width of [411, 1280]) {
+  test(`入力変更後は新しい応答が届くまで前の候補を開けない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 890 });
+    await setupHoldingMocks(page, []);
+    const bank = { ...MOCK_STOCK_3, name: '架空銀行' };
+    const response = Promise.withResolvers<void>();
+    await page.route(ROUTES.candidates, async route => {
+      const query = new URL(route.request().url()).searchParams.get('query');
+      if (query === '銀行') await response.promise;
+      const items = query === '銀行' ? [bank] : [MOCK_STOCK, bank];
+      await route.fulfill({ json: { items, total: items.length, truncated: false } });
+    });
+    await page.clock.install();
+    await page.goto('/search');
+    const input = page.getByRole('searchbox');
+    await input.fill('架空');
+    const link = page.getByRole('link', { name: /架空ゲーム/ });
+    await expect(link).toBeVisible();
+    const box = (await link.boundingBox())!;
+    await page.clock.pauseAt(new Date(Date.now() + 1000));
+    const sent = page.waitForRequest(ROUTES.candidates);
+    await input.fill('銀行');
+    await page.clock.fastForward(533);
+    await sent;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(input).toHaveValue('銀行');
+    await expect(link).toHaveCount(0);
+    await expect(page.getByTestId('stock-search-status')).toBeEmpty();
+    response.resolve();
+    await expect(page.getByRole('link', { name: /架空銀行/ })).toBeVisible();
+    await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toHaveCount(1);
+  });
+}
+
+test('入力直後は古い候補を読み上げず上下キーとEnterで新しい検索を確定する', async ({ page }) => {
+  await setupHoldingMocks(page, []);
+  await page.route(ROUTES.candidates, route => {
+    const query = new URL(route.request().url()).searchParams.get('query');
+    const items = query === '架空' ? [MOCK_STOCK, MOCK_STOCK_2] : [MOCK_STOCK_3];
+    return route.fulfill({ json: { items, total: items.length, truncated: false } });
+  });
+  await page.clock.install();
+  await page.goto('/search?query=架空');
+  const link = page.getByRole('link', { name: /架空ゲーム/ });
+  await expect(link).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  const input = page.getByRole('searchbox');
+  await input.fill('精密');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await expect(input).toBeFocused();
+  await expect(link).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/search?code=9907');
+});
+
 test('入力を変えた直後のさらに表示は検索語を戻さず新しい検索を妨げない', async ({ page }) => {
   await setupHoldingMocks(page, []);
   await page.route(ROUTES.candidates, (route) => {
@@ -529,10 +585,11 @@ test('入力を変えた直後のさらに表示は検索語を戻さず新し�
   await page.goto('/search?query=' + encodeURIComponent('架空'));
   const more = page.getByTestId('stock-candidates-show-more');
   await expect(more).toBeVisible();
+  const box = (await more.boundingBox())!;
   await page.clock.pauseAt(new Date(Date.now() + 1000));
   const input = page.getByRole('searchbox');
   await input.fill('精密');
-  await more.click();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(input).toHaveValue('精密');
   await page.clock.fastForward(500);
   await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toHaveText([/9907/]);
