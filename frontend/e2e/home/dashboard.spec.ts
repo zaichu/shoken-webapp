@@ -282,6 +282,7 @@ test('最近の配当の再取得で行が移っても開いた入金の詳細�
   await page.goBack();
   await list.getByTestId('home-dividend-button').first().click();
   const dialog = page.getByTestId('home-dividend-dialog');
+  await expect(dialog.getByRole('link')).toHaveCount(1);
   await expect(dialog).toContainText('架空銘柄0');
   refresh.resolve();
   await expect(list).toContainText('架空工業');

@@ -189,10 +189,7 @@ impl ReceiptSortOrder {
     }
 
     pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::Newest => labels::SORT_NEWEST_FIRST,
-            Self::Oldest => labels::SORT_OLDEST_FIRST,
-        }
+        labels::SortKind::Date.order_label(matches!(self, Self::Newest))
     }
 
     pub(crate) const fn value(self) -> &'static str {

@@ -102,15 +102,13 @@ const SORT_COLUMNS: [(&str, &str); 4] = [
     ("place", labels::LOGIN_HISTORY_COL_PLACE),
 ];
 
-/// 並べ替え対象ごとの順序の言葉。日時は新しい順・古い順、
-/// 文字の列はあいうえお順・逆順にし、ほかの画面と同じ考え方にそろえる
 fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
-    match (sort_by == "occurred_at", descending) {
-        (true, true) => labels::SORT_NEWEST_FIRST,
-        (true, false) => labels::SORT_OLDEST_FIRST,
-        (false, true) => labels::SORT_ALPHA_LAST,
-        (false, false) => labels::SORT_ALPHA_FIRST,
-    }
+    let kind = if sort_by == "occurred_at" {
+        labels::SortKind::Date
+    } else {
+        labels::SortKind::Text
+    };
+    kind.order_label(descending)
 }
 
 #[component]

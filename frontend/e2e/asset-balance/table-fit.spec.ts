@@ -110,28 +110,33 @@ for (const width of [1024, 1280, 1440, 1920]) {
   });
 }
 
-test('1024pxで投信を1件に絞っても列が動かない', async ({ page }) => {
-  await setupMocks(page);
-  const rows = [...FUND_ROWS, {
-    ...FUND_ROWS[0], id: 'fund-2', fund_name: '架空インデックスファンドB号',
-    account: '一般', shares: 22000, base_price: 9610, market_value: 21142,
-    total_purchase_amount: 20020, profit_loss: 1122, profit_loss_rate: 5.6,
-  }];
-  await page.route('**/api/v1/fund-balances*', route => route.fulfill(json(paginated(rows))));
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto('/assetbalance?tab=fund');
-  const table = page.getByTestId('asset-fund-table');
-  const positions = () => table.getByRole('columnheader').evaluateAll(
-    headers => headers.map(header => header.getBoundingClientRect().left),
-  );
-  await expect(table.locator('tbody tr')).toHaveCount(2);
-  await page.evaluate(() => document.fonts.ready);
-  const before = await positions();
-  await page.getByRole('searchbox').fill('B号');
-  await expect(table.locator('tbody tr')).toHaveCount(1);
-  const after = await positions();
-  expect(Math.max(...before.map((left, i) => Math.abs(left - after[i])))).toBeLessThan(1);
-});
+for (const [kind, width, query] of [['stock', 1280, '9902'], ['fund', 1024, 'B号']] as const) {
+  test(`${width}pxで${kind}を1件に絞っても列が動かず、0件なら表と合計が消える`, async ({ page }) => {
+    await setupMocks(page);
+    const rows = [...FUND_ROWS, {
+      ...FUND_ROWS[0], id: 'fund-2', fund_name: '架空インデックスファンドB号',
+      account: '一般', shares: 22000, base_price: 9610, market_value: 21142,
+      total_purchase_amount: 20020, profit_loss: 1122, profit_loss_rate: 5.6,
+    }];
+    await page.route('**/api/v1/fund-balances*', route => route.fulfill(json(paginated(rows))));
+    await page.setViewportSize({ width, height: 768 });
+    await page.goto('/assetbalance?tab=' + kind);
+    const table = page.getByRole('table');
+    const positions = () => table.getByRole('columnheader').evaluateAll(
+      headers => headers.map(header => header.getBoundingClientRect().left),
+    );
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    const before = await positions();
+    await page.getByRole('searchbox').fill(query);
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+    const after = await positions();
+    expect(Math.max(...before.map((left, i) => Math.abs(left - after[i])))).toBeLessThan(1);
+    await page.getByRole('searchbox').fill('該当なし');
+    await expect(page.getByRole('columnheader')).toHaveCount(0);
+    await expect(page.getByTestId('list-total')).toHaveCount(0);
+  });
+}
 
 test('A4縦で国内株式の年間予想配当と取得額利回りが印字幅に収まる', async ({ page }) => {
   await setupMocks(page);

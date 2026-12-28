@@ -199,10 +199,20 @@ fn use_holding_group(
 ) -> Memo<Option<HoldingGroup>> {
     Memo::new(move |_| {
         session.user.get()?;
+        let input = stock_search.stock_code.get();
+        let selected = stock_search.last_request.with(|request| match request {
+            Some(super::SearchRequest::Selection { code, query, .. }) if query == &input => {
+                Some(code.clone())
+            }
+            _ => None,
+        });
         let code = super::holding::select_holding_code(
-            stock_search.stock_data().map(|stock| stock.code),
+            stock_search
+                .stock_data()
+                .map(|stock| stock.code)
+                .or(selected),
             super::url_stock_code(),
-            &stock_search.stock_code.get(),
+            &input,
         );
         if code.is_empty() {
             return None;
@@ -557,7 +567,7 @@ fn DetailSidebar(
                 let items = stock_search.saved_candidates(query, *limit)?;
                 (
                     labels::STOCK_RESULTS,
-                    super::holding::side_candidate_rows(&items.items, &held),
+                    super::holding::candidate_table_rows(&items.items, &held, ""),
                     items.total,
                 )
             }

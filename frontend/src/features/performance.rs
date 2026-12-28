@@ -38,7 +38,17 @@ struct SavedView {
 }
 
 impl ListView {
-    fn restore() -> Self {
+    fn switch_sort(self, kind: AssetKind) {
+        let current = self.sort.key.get_untracked();
+        let (key, order) =
+            Column::valid_sort(kind, Some(current), Some(self.sort.order.get_untracked()));
+        if key != current {
+            self.sort.key.set(key);
+            self.sort.order.set(order);
+        }
+    }
+
+    fn restore(kind: AssetKind) -> Self {
         let saved =
             app::list_state().and_then(|state| serde_json::from_str::<SavedView>(&state).ok());
         let key = saved.as_ref().and_then(|saved| {
@@ -59,13 +69,14 @@ impl ListView {
             },
             |saved| (saved.search, saved.selected),
         );
+        let (key, order) = Column::valid_sort(kind, key, order);
         let view = Self {
             search: RwSignal::new(search),
             sort: ListSort {
                 kind: AssetKind::All,
                 options: &Column::ALL,
-                key: RwSignal::new(key.unwrap_or(Column::Unrealized)),
-                order: RwSignal::new(order.unwrap_or(SortOrder::Asc)),
+                key: RwSignal::new(key),
+                order: RwSignal::new(order),
             },
             selected: RwSignal::new(selected),
         };
@@ -133,7 +144,8 @@ fn period_display(
 
 #[component]
 pub fn PerformancePage() -> impl IntoView {
-    let view = ListView::restore();
+    let kind = RwSignal::new(AssetKind::url_kind().unwrap_or_default());
+    let view = ListView::restore(kind.get_untracked());
     let requested = Memo::new(move |_| view.search.with(|s| s.period.query.clone()));
     let (state, retry, after_close) = store::load(requested);
     let period = Memo::new(move |_| {
@@ -175,11 +187,11 @@ pub fn PerformancePage() -> impl IntoView {
             _ => None,
         })
     });
-    let kind = RwSignal::new(AssetKind::url_kind().unwrap_or_default());
     let pick = Callback::new(move |next: AssetKind| {
         if next != kind.get_untracked() {
             // タブごとに出る口座が違うため、資産管理と同じく口座の条件は持ち越さない
             view.search.update(|search| search.accounts.clear());
+            view.switch_sort(next);
         }
         kind.set(next);
         app::replace_url(&format!("/performance?tab={}", next.value()));

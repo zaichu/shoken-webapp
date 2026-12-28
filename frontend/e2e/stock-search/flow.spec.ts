@@ -798,6 +798,10 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
+
+  await page.goto('/search?code=9905&query=架空');
+  await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+  await expect(page.getByTestId('holding-rows').first()).toBeVisible();
 });
 
 test('複数候補を残して保有一覧の取得失敗を表示し、再試行で価格が戻る', async ({ page }) => {

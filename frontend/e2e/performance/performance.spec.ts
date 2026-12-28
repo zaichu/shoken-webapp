@@ -119,6 +119,18 @@ for (const width of [1024, 1280, 1920]) {
   });
 }
 
+test('PCで行の金額は詳細を開き、コードは銘柄へ移る', async ({ page }) => {
+  await openReport(page);
+  const row = tableRows(page).filter({ hasText: sold.security_name });
+  await row.getByRole('cell').last().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await row.getByRole('link', { name: sold.security_code }).click();
+  await expect(page).toHaveURL('/search?code=' + sold.security_code);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('はじめは今年の売却と保有を評価損益の低い順に出し、合計は絞り込んだ行の和になる', async ({ page }) => {
   await openReport(page);
   const rows = tableRows(page);
@@ -130,7 +142,7 @@ test('はじめは今年の売却と保有を評価損益の低い順に出し�
   await expect(total).toContainText('¥2,031');
   await expect(rows.nth(0)).toContainText('NISA成長');
   await expect(rows.nth(1)).toContainText('+¥500');
-  await expect(rows.nth(1).getByRole('link')).toHaveAttribute('href', '/search?code=9902');
+  await expect(rows.nth(1).getByRole('link', { name: specific.security_name })).toHaveAttribute('href', '/search?code=9902');
   await expect(rows.nth(3)).toContainText('価格なし');
   await page.getByRole('columnheader', { name: '確定損益' }).getByRole('button').click();
   await expect(rows.first()).toContainText('架空工業');
@@ -939,6 +951,26 @@ test('異なる期間の取得に失敗したときは以前の合計を表示�
   await retry.click();
   await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeVisible();
   await expect(tableRows(page)).toHaveCount(2);
+});
+
+test('コード順で投信へ移るとコードの選択肢が消え、既定の並びに戻る', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openReport(page);
+  const entry = page.getByTestId('asset-search-sheet-entry');
+  const target = page.getByTestId('asset-dialog-sort-target');
+  const order = page.getByTestId('asset-dialog-sort-order');
+  await entry.click();
+  const initial = [await target.inputValue(), await order.inputValue()];
+  const count = await target.locator('option').count();
+  await target.selectOption('code');
+  await order.selectOption('desc');
+  await page.getByRole('button', { name: 'この条件で表示' }).click();
+  await page.getByRole('tab', { name: /投資信託/ }).click();
+  await entry.click();
+  await expect(target.locator('option')).toHaveCount(count - 1);
+  await expect(target.locator('option[value="code"]')).toHaveCount(0);
+  await expect(target).toHaveValue(initial[0]);
+  await expect(order).toHaveValue(initial[1]);
 });
 
 test('スマホで年月に絞り、確定損益で並べ替え、条件クリアで全期間に戻す', async ({ page }) => {

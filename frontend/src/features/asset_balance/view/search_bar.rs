@@ -550,7 +550,12 @@ fn DialogSortSection<K: SortTarget>(sort: ListSort<K>, period: RwSignal<Period>)
         testid: "asset-dialog-sort-order",
         value: Signal::derive(move || sort.order.get().value().to_string()),
         options: [SortOrder::Desc, SortOrder::Asc]
-            .map(|order| (order.value(), order.label().into()))
+            .map(|order| {
+                (
+                    order.value(),
+                    Signal::derive(move || order.label(sort.key.get())),
+                )
+            })
             .into(),
         on_change: Callback::new(move |next: String| {
             if let Some(order) = SortOrder::from_value(&next) {

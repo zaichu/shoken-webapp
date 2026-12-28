@@ -57,13 +57,18 @@ pub(crate) fn stock_display_name(stock: &Stock) -> String {
     normalize::normalize_display_name(&stock.name)
 }
 
-pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
+fn stock_quote(stock: &Stock) -> Option<(Decimal, Option<Decimal>)> {
     let current = stock
         .price_as_of
         .as_ref()
         .and(stock.current_price)
         .and_then(shared::price::available)?;
     let day_change = stock.prev_close.map(|prev| current - prev);
+    Some((current, day_change))
+}
+
+pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
+    let (current, day_change) = stock_quote(stock)?;
     Some(StockPrice {
         current: shared::format::format_currency(current),
         day_change: asset_balance::format_signed_row_valuation_amount(day_change),
@@ -440,88 +445,72 @@ pub(crate) fn price_for_code(
         .map(|view| (view.current_price, view.day_change))
 }
 
-/// 候補の表の1行。保有があれば現在値・前日比と保有の印を付け、無ければ「—」にする
+struct Candidate<'a> {
+    code: &'a str,
+    name: String,
+    price: Option<Decimal>,
+    change: Option<Decimal>,
+    held: bool,
+}
+
+fn table_rows(
+    rows: Vec<Candidate<'_>>,
+    query: &str,
+) -> Vec<crate::ui::stock_search::CandidateTableRow> {
+    let decimals = format::price_decimals(rows.iter().filter_map(|row| row.price));
+    rows.into_iter()
+        .map(|item| crate::ui::stock_search::CandidateTableRow {
+            name_parts: highlight_parts(&item.name, query),
+            code_parts: highlight_parts(item.code, query),
+            row: crate::ui::stock_search::CandidateRow {
+                code: item.code.to_owned(),
+                name: item.name,
+                price_text: format::format_optional_price(item.price, decimals),
+                day_change_text: asset_balance::format_signed_row_valuation_amount(item.change),
+                day_change_tone: asset_balance::valuation_tone(item.change),
+                held: item.held,
+            },
+        })
+        .collect()
+}
+
 pub(crate) fn candidate_table_rows(
     candidates: &[Stock],
     views: &[HoldingView],
     query: &str,
 ) -> Vec<crate::ui::stock_search::CandidateTableRow> {
-    candidates
+    let rows = candidates
         .iter()
         .map(|stock| {
-            let name = stock_display_name(stock);
-            let held_price = price_for_code(views, &stock.code);
-            let (price_text, day_change_text, tone) = held_price.map_or_else(
-                || {
-                    (
-                        labels::MISSING.to_string(),
-                        labels::MISSING.to_string(),
-                        SummaryTone::Neutral,
-                    )
-                },
-                |(price, change)| {
-                    (
-                        format::format_current_price(price),
-                        asset_balance::format_signed_row_valuation_amount(change),
-                        asset_balance::valuation_tone(change),
-                    )
-                },
-            );
-            let row = crate::ui::stock_search::CandidateRow {
-                code: stock.code.clone(),
-                name: name.clone(),
-                price_text,
-                day_change_text,
-                day_change_tone: tone,
-                held: held_price.is_some(),
-            };
-            crate::ui::stock_search::CandidateTableRow {
-                row,
-                name_parts: highlight_parts(&name, query),
-                code_parts: highlight_parts(&stock.code, query),
+            let held = price_for_code(views, &stock.code);
+            let quote = stock_quote(stock).filter(|_| query.is_empty()).or(held);
+            Candidate {
+                code: &stock.code,
+                name: stock_display_name(stock),
+                price: quote.and_then(|(price, _)| shared::price::available(price)),
+                change: quote.and_then(|(_, change)| change),
+                held: held.is_some(),
             }
         })
-        .collect()
-}
-
-pub(crate) fn side_candidate_rows(
-    candidates: &[Stock],
-    views: &[HoldingView],
-) -> Vec<crate::ui::stock_search::CandidateTableRow> {
-    let mut rows = candidate_table_rows(candidates, views, "");
-    for (item, stock) in rows.iter_mut().zip(candidates) {
-        if let Some(price) = stock_price_display(stock) {
-            item.row.price_text = price.current;
-            item.row.day_change_text = price.day_change;
-            item.row.day_change_tone = price.day_tone;
-        }
-    }
-    rows
+        .collect();
+    table_rows(rows, query)
 }
 
 /// 入力の前に出す保有の表の行。評価額の大きい順
 pub(crate) fn held_table_rows(
     groups: &[HoldingGroup],
 ) -> Vec<crate::ui::stock_search::CandidateTableRow> {
-    groups
+    let rows = groups
         .iter()
-        .map(|group| {
-            let change = group.rows.first().and_then(|row| row.day_change);
-            let row = crate::ui::stock_search::CandidateRow {
-                code: group.code.clone(),
-                name: group.name.clone(),
-                price_text: format::format_current_price(group.current_price),
-                day_change_text: asset_balance::format_signed_row_valuation_amount(change),
-                day_change_tone: asset_balance::valuation_tone(change),
-                held: true,
-            };
-            crate::ui::stock_search::CandidateTableRow {
-                row,
-                name_parts: vec![(group.name.clone(), false)],
-                code_parts: vec![(group.code.clone(), false)],
-            }
+        .map(|group| Candidate {
+            code: &group.code,
+            name: group.name.clone(),
+            price: shared::price::available(group.current_price),
+            change: group.rows.first().and_then(|row| row.day_change),
+            held: true,
         })
-        .collect()
+        .collect();
+    table_rows(rows, "")
 }
 
 #[cfg(test)]

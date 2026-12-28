@@ -93,7 +93,7 @@ impl AssetSort {
     ];
 
     pub(crate) fn label(self) -> String {
-        format!("{}({})", self.key.label(), self.order.label())
+        format!("{}({})", self.key.label(), self.order.label(self.key))
     }
 
     pub(crate) fn value(self) -> String {

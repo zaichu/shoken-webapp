@@ -107,7 +107,7 @@ pub(super) fn FundHoldingsTable(
             {move || {
                 selected.get().map(|dialog| {
                     let (left, right) =
-                        dividends.with(|maps| asset_columns::fund_detail_cells(&dialog, maps));
+                        dividends.with(|maps| asset_columns::fund_detail_cells(&dialog, dialog.distribution(maps)));
                     let name = dialog.name.clone();
                     let account = dialog.account.clone();
                     view! {
@@ -245,7 +245,7 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let open = RwSignal::new(false);
                     let dialog_data = Memo::new(move |_| {
                         let (left, right) =
-                            dividends.with(|maps| asset_columns::fund_detail_cells(&dialog_view, maps));
+                            dividends.with(|maps| asset_columns::fund_detail_cells(&dialog_view, dialog_view.distribution(maps)));
                         (
                             dialog_view.name.clone(),
                             dialog_view.account.clone(),
@@ -305,7 +305,6 @@ mod tests {
     use super::super::asset_columns;
     use crate::api::dto::FundPriceSource;
     use crate::features::asset_balance::fund::FundView;
-    use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::amount::AmountKind;
     use crate::ui::labels;
     use crate::ui::summary::SummaryTone;
@@ -337,8 +336,7 @@ mod tests {
 
     #[test]
     fn fund_dialog_preserves_order() {
-        let (left, right) =
-            asset_columns::fund_detail_cells(&sample_fund(), &DividendMaps::default());
+        let (left, right) = asset_columns::fund_detail_cells(&sample_fund(), None);
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
@@ -365,7 +363,7 @@ mod tests {
     #[test]
     fn fund_dialog_uses_row_basis() {
         let view = sample_fund();
-        let (left, right) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
+        let (left, right) = asset_columns::fund_detail_cells(&view, None);
         assert!(left[0].value.contains("11,000") || left[0].value.contains("11000"));
         assert!(right[2].value.contains("110,000") || right[2].value.contains("110000"));
         let sub = right[2].sub.as_ref().expect("評価額の内訳");
@@ -377,13 +375,13 @@ mod tests {
     fn fund_dialog_month_change_uses_delta_sign() {
         let mut view = sample_fund();
         view.base_price_month_change = Some(dec!(-30));
-        let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
+        let (left, _) = asset_columns::fund_detail_cells(&view, None);
         let month = &left[1];
         assert_eq!(month.kind, AmountKind::Delta);
         assert_eq!(month.tone, SummaryTone::Loss);
         assert!(month.value.starts_with('-'));
         view.base_price_month_change = Some(dec!(20));
-        let (left, _) = asset_columns::fund_detail_cells(&view, &DividendMaps::default());
+        let (left, _) = asset_columns::fund_detail_cells(&view, None);
         let month = &left[1];
         assert_eq!(month.tone, SummaryTone::Gain);
         assert!(month.value.starts_with('+'));

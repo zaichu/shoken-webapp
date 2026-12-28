@@ -4,14 +4,8 @@ use crate::features::performance::{Column, ListView, Row, RowKey};
 use crate::ui::amount::Amount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
-use crate::ui::security_link::TableNameLink;
+use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
-
-fn columns(kind: AssetKind) -> impl Iterator<Item = Column> {
-    Column::ALL
-        .into_iter()
-        .filter(move |column| *column != Column::Code || kind != AssetKind::Fund)
-}
 
 const fn column_class(column: Column) -> &'static str {
     match column {
@@ -31,7 +25,9 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
             .max_by_key(|text| text.chars().count())
             .unwrap_or_default()
     };
-    let cells = self::columns(kind)
+    let cells = Column::for_kind(kind)
+        .iter()
+        .copied()
         .filter(|column| *column != Column::Name)
         .map(|column| {
             let text = match column {
@@ -65,7 +61,7 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
             view! { <td class=self::column_class(column)>{content}</td> }.into_any()
         })
         .collect();
-    let name_at = usize::from(kind != AssetKind::Fund);
+    let name_at = usize::from(Column::for_kind(kind).contains(&Column::Code));
     cells.insert(name_at, view! { <td></td> }.into_any());
     view! { <tr><td></td>{cells}</tr> }
 }
@@ -91,8 +87,11 @@ fn desktop_row(
             <td class="col-text performance-check">
                 <label>{super::checkbox(&row, picked, view)}</label>
             </td>
-            {(kind != AssetKind::Fund).then(|| view! {
-                <td class="col-text">{row.code.clone().unwrap_or_else(|| labels::MISSING.to_owned())}</td>
+            {Column::for_kind(kind).contains(&Column::Code).then(|| view! {
+                <td class="col-text">{row.code.clone().map_or_else(
+                    || labels::MISSING.into_any(),
+                    |code| view! { <TableSecurityCode code=code /> }.into_any(),
+                )}</td>
             })}
             <td class="col-text asset-name-cell" title=row.name.clone()>
                 <TableNameLink href=row.href() name=row.name.clone() />
@@ -123,7 +122,7 @@ pub(super) fn table(
         <table class="asset-table performance-table max-lg:hidden">
             <thead><tr>
                 <th scope="col"><span class="sr-only">{labels::SELECT_HOLDING}</span></th>
-                {move || self::columns(kind)
+                {move || Column::for_kind(kind).iter().copied()
                     .map(|column| {
                         asset_balance::column_header(
                             if column == Column::Total {total_label.get()} else {column.heading(kind)}, None, None, column, view.sort.key, view.sort.order, self::column_class(column),
