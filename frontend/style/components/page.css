@@ -134,19 +134,17 @@
     @apply inline-flex min-h-11 items-center text-sm font-bold text-info underline underline-offset-2 hover:text-info-deep;
   }
 
-  /* ページ名の右の低頻度リンク。スマホは紺のヘッダー内で白抜き枠線、
-     タップ領域 44px を確保する */
   .page-secondary-link-sm {
-    @apply inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-md border border-brand-border bg-transparent px-3 text-label text-text-inverse no-underline transition-colors hover:bg-brand-deep lg:min-h-8 lg:border-border-link lg:bg-surface lg:text-text-deep lg:hover:bg-surface-sunken;
+    @apply inline-flex min-h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-border-link bg-surface px-3 text-label text-text-deep no-underline transition-colors hover:bg-surface-sunken;
   }
 
   .app-bottom-nav {
-    @apply flex border-t border-ink/10 bg-surface;
+    @apply flex flex-wrap border-t border-ink/10 bg-surface;
     padding-bottom: env(safe-area-inset-bottom);
   }
 
   .bottom-nav-link {
-    @apply flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+    @apply flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
   }
 
   .bottom-nav-link[aria-current] {

@@ -42,7 +42,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::session::{Generation, SessionStore};
 use crate::ui::asset_balance::{
-    AssetPageLinks, AssetWorkspaceError, AssetWorkspacePartialError, AssetWorkspaceWarning,
+    AssetWorkspaceError, AssetWorkspacePartialError, AssetWorkspaceWarning,
 };
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
@@ -351,17 +351,14 @@ pub fn AssetBalancePage() -> impl IntoView {
         }
         .into_any()
     });
-    let csv_link: Children = Box::new(move || {
+    let composition_link: Children = Box::new(move || {
         view! {
-            <AssetPageLinks>
-                <a class="page-secondary-link-sm max-lg:hidden" href="/assetbalance/composition">{labels::COMPOSITION_VIEW_LINK}</a>
-                <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a>
-            </AssetPageLinks>
+            <a class="page-secondary-link-sm max-lg:hidden" href="/assetbalance/composition">{labels::COMPOSITION_VIEW_LINK}</a>
         }
         .into_any()
     });
     view! {
-        <PageFrame title=labels::ASSET_BALANCE_TITLE full_bleed=true links=csv_link>
+        <PageFrame title=labels::ASSET_BALANCE_TITLE full_bleed=true links=composition_link>
         <div
             class="flex flex-1 flex-col min-h-0 lg:flex-none"
             data-testid="assetbalance-workspace"

@@ -7,12 +7,6 @@ use crate::ui::labels;
 use crate::ui::state::{Alert, AlertVariant, BannerPad, ErrorBanner};
 use leptos::prelude::*;
 
-/// 一覧の上の CSV・構成比への入口。`PageFrame` の links に渡す
-#[component]
-pub fn AssetPageLinks(children: Children) -> impl IntoView {
-    view! { <span class="flex items-center gap-2">{children()}</span> }
-}
-
 /// 一覧(全面)の帯の知らせ。全面のため左右に溝を空ける
 #[component]
 pub fn AssetWorkspaceError(message: String) -> impl IntoView {
@@ -152,10 +146,4 @@ pub fn FundDetailMeta(children: Children) -> impl IntoView {
 #[component]
 pub fn FundDetailBody(children: Children) -> impl IntoView {
     view! { <div class="p-4">{children()}</div> }
-}
-
-/// スマホの件数の横の入口の並び
-#[component]
-pub fn AssetSearchLinks(children: Children) -> impl IntoView {
-    view! { <span class="ml-auto flex flex-wrap items-center gap-x-4">{children()}</span> }
 }

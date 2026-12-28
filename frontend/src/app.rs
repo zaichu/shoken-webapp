@@ -188,6 +188,14 @@ pub(crate) fn pathname_of(path: &str) -> &str {
     path.split(['?', '#']).next().unwrap_or(path)
 }
 
+pub(crate) fn nav_path(url: &str) -> &str {
+    let path = pathname_of(url);
+    match route_for_path(path) {
+        Route::Csv => "/csv",
+        _ => path,
+    }
+}
+
 // 同一オリジンのルート相対リンクだけをアプリ内遷移にする(外部・mailto 等は素通し)
 fn spa_path(href: &str) -> Option<String> {
     if !href.starts_with('/') || href.starts_with("//") {

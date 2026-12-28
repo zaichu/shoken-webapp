@@ -695,7 +695,7 @@ test.describe('CSV 最新取得', () => {
     expect(calls.list).toEqual([]);
     // 資産管理の予想分配金は取引明細と同じ API を商品指定で使う。
     await page.route(/\/dividends\?.*product=/, route => route.fulfill(json(paginated([]))));
-    await page.getByRole('link', { name: '資産管理に戻る' }).click();
+    await page.getByRole('navigation').getByRole('link', { name: '資産管理' }).click();
     await expect.poll(() => calls.list.slice().sort()).toEqual(['assetbalance', 'fundbalance']);
     release();
     await expect(page.getByText('架空同期銘柄').first()).toBeVisible();

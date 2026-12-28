@@ -15,6 +15,7 @@ pub const NAV_ITEMS: &[(&str, &str)] = &[
     ("/receipts", labels::RECEIPTS_TITLE),
     ("/performance", labels::PERFORMANCE_TITLE),
     ("/search", labels::STOCK_SEARCH_TITLE),
+    ("/csv", labels::CSV_MANAGE_TITLE),
 ];
 
 const FOOTER_LINKS: &[(&str, &str)] = &[
@@ -33,7 +34,7 @@ const FOOTER_LINKS: &[(&str, &str)] = &[
 ];
 
 fn is_nav_active(path: &str, to: &str) -> bool {
-    let path = app::pathname_of(path);
+    let path = app::nav_path(path);
     if to == "/" {
         return path == "/";
     }
@@ -70,6 +71,7 @@ pub fn NavLink(
 /// 下部ナビの線画アイコン。24px・stroke 2・currentColor で描く
 fn nav_icon_inner(to: &str) -> &'static str {
     match to {
+        "/csv" => r#"<path d="M5 3h9l5 5v13H5zM14 3v5h5M12 18v-6m-3 3 3-3 3 3"/>"#,
         "/performance" => r#"<path d="M3 18l6-7 4 4 8-10M14 5h7v7"/>"#,
         "/" => {
             "<path d=\"M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/><polyline points=\"9 22 9 12 15 12 15 22\"/>"
