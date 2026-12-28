@@ -76,7 +76,7 @@ const boxes = (items: Locator) => items.evaluateAll((nodes) => nodes.map((node) 
   return { x, y, width, height };
 }));
 
-test('1024pxで8桁の評価損益と確定損益が同じ行に収まる', async ({ page }) => {
+test('1024pxで価格と日付の見出しがそろい、8桁の評価損益と確定損益が同じ行に収まる', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await openReport(page, [
     ...securities,
@@ -86,7 +86,10 @@ test('1024pxで8桁の評価損益と確定損益が同じ行に収まる', asyn
       holdings: [holding('特定', 3500, 20123.45, 31975300)],
     },
   ]);
-  await page.getByRole('columnheader').getByRole('button', { name: '評価損益' }).click();
+  const headers = page.getByRole('columnheader');
+  await headers.getByRole('button', { name: '評価損益' }).click();
+  const [price, date] = await boxes(headers.getByRole('button', { name: /^価格/ }));
+  expect(date).toMatchObject({ y: price.y, height: price.height });
   const total = tableRows(page).first().locator('td').last();
   await expect(total).toContainText('12,225,678');
   await expectAmountFits(total.locator('.numerals'));
