@@ -183,9 +183,7 @@ async function gotoFilteredEmptyAssetBalance(page: Page) {
   await expectAssetDataLoaded(page);
   // どの銘柄にも一致しない文字列で 0 件にする
   await page.getByTestId('asset-search-input-pc').fill('9999');
-  await expect(
-    page.getByRole('button', { name: '検索条件を解除' }),
-  ).toBeVisible();
+  await expect(page.getByTestId('filtered-empty-clear')).toBeVisible();
 }
 
 async function expectReceiptsErrorLayout(page: Page, width: number) {
@@ -294,7 +292,7 @@ test('資産管理で該当銘柄がないとき絞り込みを解除できる',
   await page.setViewportSize({ width: 1440, height: 900 });
   await gotoFilteredEmptyAssetBalance(page);
   await expect(page.getByTestId('asset-compact-row')).toHaveCount(0);
-  await page.getByRole('button', { name: '検索条件を解除' }).click();
+  await page.getByTestId('filtered-empty-clear').click();
   await expectAssetDataLoaded(page);
 });
 

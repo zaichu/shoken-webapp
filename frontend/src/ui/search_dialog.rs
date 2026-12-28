@@ -2,7 +2,7 @@ use crate::support::list_search::SearchOption;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
 use crate::ui::labels;
-use crate::ui::search_controls::ConditionFields;
+use crate::ui::search_controls::{ConditionFields, SearchBox, SearchTextInput};
 use crate::ui::select::Select;
 use leptos::prelude::*;
 
@@ -11,6 +11,7 @@ pub fn SearchDialog(
     on_close: impl Fn() + Clone + Send + 'static,
     on_search: impl Fn() + Clone + Send + 'static,
     on_clear: impl Fn() + Clone + Send + 'static,
+    #[prop(optional, into)] hide_clear: Signal<bool>,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(optional, into)] period: ViewFnOnce,
     #[prop(optional, into)] account: ViewFnOnce,
@@ -43,6 +44,7 @@ pub fn SearchDialog(
                     variant=ButtonVariant::Ghost
                     class="min-h-11"
                     testid="search-dialog-clear"
+                    attr:hidden=move || hide_clear.get()
                     on_click=move |_| on_clear()
                 >
                     {labels::SEARCH_CLEAR_ALL}
@@ -50,6 +52,7 @@ pub fn SearchDialog(
                 <Button
                     variant=ButtonVariant::Primary(ButtonSize::Md)
                     testid="search-dialog-search"
+                    class="ml-auto"
                     on_click=move |_| on_search()
                 >
                     {labels::APPLY_CONDITIONS}
@@ -65,6 +68,22 @@ pub fn SearchDialogPeriod(children: Children) -> impl IntoView {
         <div class="search-dialog-period" role="group" aria-label=labels::PERIOD data-testid="receipts-dialog-period">
             <p>{labels::PERIOD}</p>
             {children()}
+        </div>
+    }
+}
+
+#[component]
+pub fn SearchDialogTextField(
+    label: &'static str,
+    value: impl Fn() -> String + Copy + Send + Sync + 'static,
+    on_input: impl Fn(String) + Copy + Send + Sync + 'static,
+) -> impl IntoView {
+    view! {
+        <div class="search-dialog-row gap-4 py-1.5">
+            <div class="w-12 shrink-0">{label}</div>
+            <SearchBox>
+                <SearchTextInput placeholder=labels::search_placeholder(label) value=value on_input=on_input />
+            </SearchBox>
         </div>
     }
 }

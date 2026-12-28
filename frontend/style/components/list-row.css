@@ -186,7 +186,11 @@
 
   .list-row-action,
   .list-row-action-static {
-    @apply block w-full px-4 py-3 no-underline text-text-deep;
+    @apply block w-full py-3 no-underline text-text-deep;
+  }
+
+  .list-row-action {
+    @apply px-4;
   }
 
   .list-row-action:hover,
@@ -203,11 +207,6 @@
   .operation-log-list .list-row-item,
   .login-history-compact .list-row-item {
     @apply border-b-ink/10;
-  }
-
-  .operation-log-list .list-row-action-static,
-  .login-history-compact .list-row-action-static {
-    @apply px-0;
   }
 
   /* 一覧のグループ見出しの正本。月の見出しなどは `ListGroupHeader` と
