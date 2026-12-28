@@ -110,8 +110,10 @@ pub fn SearchDialogSortSection(target: SortSelect, order: SortSelect) -> impl In
     view! {
         <div class="search-dialog-row" role="group" aria-label=labels::SORT_BY>
             <span>{labels::SORT_BY}</span>
-            <SortSelectField label=labels::SORT_TARGET select=target />
-            <SortSelectField label=labels::SORT_ORDER_LABEL select=order />
+            <div class="search-dialog-sort-fields">
+                <SortSelectField label=labels::SORT_TARGET select=target />
+                <SortSelectField label=labels::SORT_ORDER_LABEL select=order />
+            </div>
         </div>
     }
 }
