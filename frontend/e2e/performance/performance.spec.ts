@@ -258,6 +258,20 @@ const securities = [
   })),
 ];
 
+test('一覧を読み進めた後も矢印キーで戻ったタブが画面内に見える', async ({ page }) => {
+  await openReport(page, securities);
+  await page.getByTestId('performance-rows').waitFor();
+  const all = page.getByRole('tab', { name: /すべて/ });
+  await all.focus();
+  await page.keyboard.press('PageDown');
+  await expect(all).not.toBeInViewport();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: /国内株式/ })).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(all).toBeFocused();
+  await expect(all).toBeInViewport();
+});
+
 test('タブのクリックと矢印キーで各一覧の続きを表示し、並べ替えたら先頭に戻す', async ({ page }) => {
   await openReport(page, securities);
   const all = page.getByRole('tab', { name: /すべて/ });

@@ -45,7 +45,7 @@ impl Column {
             (Self::Name, AssetKind::Fund) => labels::FUND_NAME,
             (Self::Quantity, AssetKind::Fund) => labels::FUND_SHARES,
             (Self::Price, AssetKind::Stock) => labels::STOCK_PRICE,
-            (Self::Price, AssetKind::Fund) => labels::BASE_PRICE_SHORT,
+            (Self::Price, AssetKind::Fund) => labels::BASE_PRICE_PER_10K,
             (Self::PriceDate, AssetKind::Stock) => labels::STOCK_PRICE_DATE,
             (Self::PriceDate, AssetKind::Fund) => labels::BASE_PRICE_DATE,
             (Self::Dividends, AssetKind::Stock) => labels::DIVIDEND_AMOUNT,
@@ -69,10 +69,10 @@ impl SortTarget for Column {
     }
 
     fn label_in(self, tab: AssetKind, period: bool) -> &'static str {
-        if self == Self::Total && period {
-            labels::CONFIRMED_PROFIT_LOSS
-        } else {
-            self.heading(tab)
+        match (self, tab) {
+            (Self::Total, _) if period => labels::CONFIRMED_PROFIT_LOSS,
+            (Self::Price, AssetKind::Fund) => labels::BASE_PRICE_SHORT,
+            _ => self.heading(tab),
         }
     }
 

@@ -148,7 +148,7 @@ pub fn PerformancePage() -> impl IntoView {
     let period = Memo::new(move |_| {
         state.with(|state| match state {
             store::State::Ready(_, _, period) => period.clone(),
-            _ => String::new(),
+            _ => requested.get(),
         })
     });
     let years = year_options(state);

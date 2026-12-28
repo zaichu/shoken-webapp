@@ -78,6 +78,51 @@ async function openReceiptsFromHome(page: Page) {
   await expect(page.getByTestId('receipt-card')).toHaveCount(40);
 }
 
+async function openDetailAfterBack(page: Page) {
+  await page.locator('nav a[href="/performance"]:visible').click();
+  await expect(page).toHaveURL('/performance');
+  await page.goBack();
+  const row = page.getByTestId('receipt-row-button').first();
+  await row.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  return row;
+}
+
+test('戻った一覧で詳細を閉じても進む操作で損益に移れる', async ({ page }) => {
+  await openReceiptsFromHome(page);
+  await openDetailAfterBack(page);
+  await page.getByTestId('detail-dialog-close').click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.goForward();
+  await expect(page).toHaveURL('/performance');
+});
+
+test('進む先があっても戻る1回で詳細だけを閉じ、次の戻るでホームへ移る', async ({ page }) => {
+  await openReceiptsFromHome(page);
+  const row = await openDetailAfterBack(page);
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(row).toBeFocused();
+  await expect(page).toHaveURL('/receipts');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await page.goForward();
+  await expect(page).toHaveURL('/performance');
+});
+
+test('直前が別文書なら戻る1回で詳細を閉じ、次の戻るで別文書に戻る', async ({ page }) => {
+  await mockLongList(page);
+  await page.goto('/');
+  await page.goto('/receipts');
+  await openDetailAfterBack(page);
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page).toHaveURL('/receipts');
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+});
+
 test('PCの条件の小窓も戻る1回で閉じる', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openReceiptsFromHome(page);

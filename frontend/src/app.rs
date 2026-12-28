@@ -18,6 +18,7 @@ use crate::ui::state::{ListLoadError, Loading};
 use crate::urls;
 use leptos::ev;
 use leptos::prelude::*;
+use rust_decimal::prelude::ToPrimitive;
 use wasm_bindgen::JsCast;
 
 pub(crate) fn current_location() -> String {
@@ -386,6 +387,22 @@ struct Dialog {
     url: String,
     close: Option<Box<dyn Fn()>>,
     list_state: Option<String>,
+    previous: Option<web_sys::NavigationHistoryEntry>,
+}
+
+// pushState は進む先を消す。同じ文書内なら「戻る」の直後に元の履歴へ進める。
+fn previous_dialog_entry() -> Option<web_sys::NavigationHistoryEntry> {
+    let navigation = web_sys::window()?.navigation();
+    if navigation.is_undefined() || !navigation.can_go_forward() {
+        return None;
+    }
+    let index = navigation.current_entry()?.index().to_u32()?;
+    navigation
+        .entries()
+        .get(index.checked_sub(1)?)
+        .dyn_into::<web_sys::NavigationHistoryEntry>()
+        .ok()
+        .filter(web_sys::NavigationHistoryEntry::same_document)
 }
 
 pub(crate) fn use_dialog_history(on_close: impl Fn() + 'static) {
@@ -396,7 +413,8 @@ pub(crate) fn use_dialog_history(on_close: impl Fn() + 'static) {
         return;
     };
     let mut entry = HistoryEntry::current();
-    if !entry.dialog {
+    let previous = self::previous_dialog_entry();
+    if !entry.dialog && previous.is_none() {
         entry.save_scroll(&history);
         entry.dialog = true;
         if history
@@ -410,11 +428,16 @@ pub(crate) fn use_dialog_history(on_close: impl Fn() + 'static) {
         url: self::current_location(),
         close: Some(Box::new(on_close)),
         list_state: None,
+        previous,
     }));
     on_cleanup(move || {
         path.dialog.update_value(|dialog| {
-            if let Some(dialog) = dialog {
-                dialog.close = None;
+            if let Some(active) = dialog {
+                if active.previous.is_some() {
+                    *dialog = None;
+                } else {
+                    active.close = None;
+                }
             }
         });
         // データ更新で同じ詳細が作り直される場合は、履歴を戻さない。
@@ -581,6 +604,14 @@ fn intercept_link_clicks(path: CurrentPath) {
 fn follow_browser_history(path: CurrentPath) {
     HistoryEntry::current().skip_closed_dialog();
     let handle = window_event_listener(ev::popstate, move |_| {
+        if let Some(previous) = path
+            .dialog
+            .with_value(|dialog| dialog.as_ref()?.previous.clone())
+            && web_sys::window().and_then(|w| w.navigation().current_entry()) == Some(previous)
+            && self::browser_history().is_some_and(|history| history.forward().is_ok())
+        {
+            return;
+        }
         let entry = HistoryEntry::current();
         if entry.skip_closed_dialog() {
             return;

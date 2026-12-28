@@ -16,6 +16,7 @@ fn columns(kind: AssetKind) -> impl Iterator<Item = Column> {
 const fn column_class(column: Column) -> &'static str {
     match column {
         Column::Name => "col-text performance-name",
+        Column::Price => "col-num performance-price",
         Column::Code | Column::Account => "col-text",
         _ => "col-num",
     }

@@ -527,6 +527,7 @@ pub const PERFORMANCE_TOTAL: &str = "通算損益";
 pub const DISTRIBUTION_AMOUNT: &str = "分配金";
 pub const PRICE: &str = "価格";
 pub const BASE_PRICE_SHORT: &str = "基準価額";
+pub const BASE_PRICE_PER_10K: &str = "基準価額(1万口)";
 pub const PRICE_DATE: &str = "価格の日付";
 pub const STOCK_PRICE_DATE: &str = "株価の日付";
 pub const BASE_PRICE_DATE: &str = "基準価額の日付";
