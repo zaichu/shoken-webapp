@@ -9,6 +9,7 @@ use crate::api::ApiError;
 use crate::api::dto::{AssetBalance, Dividend, DomesticStock, FundBalance, Mutualfund};
 use crate::features::asset_balance;
 use crate::features::asset_balance::ValuationInput;
+use crate::features::receipts;
 use crate::support::pagination;
 use crate::support::pagination::ListPage;
 use crate::ui::labels;
@@ -207,7 +208,7 @@ fn dividends_csv(rows: &[Dividend]) -> String {
         labels::ACCOUNT,
         labels::SECURITY_CODE,
         labels::SECURITY_NAME,
-        labels::PER_SHARE_DIVIDEND,
+        labels::DIVIDEND_UNIT_PRICE,
         labels::QUANTITY,
         labels::DIVIDEND_AMOUNT,
         labels::TAX,
@@ -220,7 +221,8 @@ fn dividends_csv(rows: &[Dividend]) -> String {
             csv_text(row.account.as_str()),
             csv_text(&row.security_code),
             csv_text(&row.security_name),
-            num(row.unit_price),
+            receipts::dividend_unit_price(row.unit_price, row.dividends_before_tax)
+                .map_or_default(num),
             num(row.shares),
             num(row.dividends_before_tax),
             num(row.taxes),

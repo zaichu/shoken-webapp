@@ -20,6 +20,18 @@ pub use store::{ReceiptsStore, use_receipts_data};
 // CSV 最新取得(自動取り込み)がタブごとの取り込み設定を使う
 pub(crate) use csv::chunking_for;
 
+pub(crate) const fn dividend_unit_price(
+    unit_price: Decimal,
+    dividends_before_tax: Decimal,
+) -> Option<Decimal> {
+    // 取込時に「-」も0になるため、税引前金額がある行だけ単価の欠測とみなす。
+    if unit_price.is_zero() && !dividends_before_tax.is_zero() {
+        None
+    } else {
+        Some(unit_price)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ReceiptsTab {
     Dividend,

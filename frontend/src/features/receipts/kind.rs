@@ -192,6 +192,7 @@ pub(crate) struct DividendView<'a> {
 
 impl DividendView<'_> {
     fn cells(&self) -> Vec<ReceiptCell> {
+        let unit_price = super::dividend_unit_price(self.unit_price, self.dividends_before_tax);
         vec![
             ReceiptCell::Text(format::format_iso_date(self.date)),
             ReceiptCell::SecurityCode(self.code.to_string()),
@@ -201,7 +202,10 @@ impl DividendView<'_> {
             },
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(self.product.to_string()),
-            ReceiptCell::Text(format_currency_with_options(self.unit_price, "¥", 0, 2)),
+            ReceiptCell::Text(unit_price.map_or_else(
+                || labels::MISSING.to_string(),
+                |price| format_currency_with_options(price, "¥", 0, 2),
+            )),
             ReceiptCell::Text(format_number(self.shares, 2)),
             // 明細の行は1円単位。表示単位は合計欄だけに使う
             ReceiptCell::Text(format_row_amount(self.dividends_before_tax)),
