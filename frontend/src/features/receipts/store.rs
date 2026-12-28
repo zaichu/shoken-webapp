@@ -270,7 +270,7 @@ pub(crate) fn settle_tab_result(
     match result {
         Ok(data) => Ok(TabState::Ready(data)),
         Err(error) if current_ready => Err(error.message()),
-        Err(error) => Ok(TabState::Failed(error.message())),
+        Err(error) => Ok(TabState::Failed(error.user_message())),
     }
 }
 

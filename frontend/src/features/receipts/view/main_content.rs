@@ -8,8 +8,7 @@ use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchB
 use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
 use crate::ui::asset_balance::AssetFilteredEmpty;
-use crate::ui::button::{ButtonSize, ButtonVariant, LinkButton};
-use crate::ui::empty_state::{EmptyState, EmptyStateIcon};
+use crate::ui::empty_state::CsvEmptyState;
 use crate::ui::labels;
 use crate::ui::page_skeleton::SkeletonSearch;
 use crate::ui::state::{
@@ -110,15 +109,16 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
                 ().into_any()
             }
         }}
-        // 読み込み中や空でも操作できるよう、検索欄は固定で置く
-        <SkeletonSearch>
-            <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
-                <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count />
-            </div>
-            <div class="receipts-mobile-search">
-                <ReceiptsMobileSearchEntry store=store count=count />
-            </div>
-        </SkeletonSearch>
+        <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
+            <SkeletonSearch>
+                <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
+                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count />
+                </div>
+                <div class="receipts-mobile-search">
+                    <ReceiptsMobileSearchEntry store=store count=count />
+                </div>
+            </SkeletonSearch>
+        </Show>
         <ReceiptsList
             store=store
             tab=tab
@@ -221,14 +221,7 @@ fn ReceiptsList(
                 .into_any()
             }
             TabState::Ready(_) if is_empty.get() => view! {
-                <EmptyState title=labels::NO_DATA icon=EmptyStateIcon::Tray>
-                    <LinkButton
-                        variant=ButtonVariant::Primary(ButtonSize::Md)
-                        href="/csv"
-                    >
-                        {labels::CSV_IMPORT}
-                    </LinkButton>
-                </EmptyState>
+                <CsvEmptyState title=labels::NO_DATA />
             }
             .into_any(),
             TabState::Ready(_) => view! {

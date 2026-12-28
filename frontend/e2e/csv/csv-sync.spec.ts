@@ -319,15 +319,16 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
     count = 2;
     await openCsvDelete(page, kind);
     const dialog = page.getByRole('dialog');
-    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    const confirm = dialog.getByRole('button', { name: /削除/ });
     await expect(confirm).toBeEnabled();
-    await expect(confirm).toContainText('2件');
+    await expect(dialog.getByText(/2件/)).toHaveCount(1);
     await expect(dialog).toContainText(/10\/21.*10\/22/);
     await dialog.getByRole('button', { name: 'キャンセル' }).click();
     failed = true;
     await openCsvDelete(page, kind);
     await expect(dialog.getByRole('alert')).toBeVisible();
     await expect(confirm).toBeDisabled();
+    await expect(dialog).not.toContainText(/\d+件/);
     expect(deletes).toBe(0);
   });
 
@@ -349,9 +350,10 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
     expect(calls.list).toEqual([]);
     await openCsvDelete(page, kind);
     const dialog = page.getByRole('dialog');
-    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    const confirm = dialog.getByRole('button', { name: /削除/ });
     await expect.poll(() => requests).toBe(2);
     await expect(confirm).toBeDisabled();
+    await expect(dialog).not.toContainText(/\d+件/);
     await dialog.getByRole('button', { name: 'キャンセル' }).click();
     await openCsvDelete(page, kind);
     await expect(savedCount(page, kind)).toContainText('0件');
@@ -359,6 +361,7 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
     release();
     await (await late).finished();
     await expect(confirm).toBeDisabled();
+    await expect(dialog).toContainText('0件');
     await expect(savedCount(page, kind)).toContainText('0件');
     expect(calls.list).toEqual([]);
   });
@@ -711,7 +714,7 @@ test.describe('CSV 最新取得', () => {
     await page.goto('/csv');
     await openCsvDelete(page, 'assetbalance');
     const dialog = page.getByRole('dialog');
-    const confirm = dialog.getByRole('button', { name: /件を削除/ });
+    const confirm = dialog.getByRole('button', { name: /削除/ });
     await expect(confirm).toBeEnabled();
     await csvRow(page, 'assetbalance').getByTestId('csv-file-input').setInputFiles({
       name: 'balance.csv', mimeType: 'text/csv', buffer: Buffer.from(SYNC_KINDS[0].csv),
@@ -751,7 +754,7 @@ test.describe('CSV 最新取得', () => {
     });
     await page.goto('/csv');
     await openCsvDelete(page, 'assetbalance');
-    await page.getByRole('dialog').getByRole('button', { name: /1件を削除/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /削除/ }).click();
     await expect.poll(() => deletes).toBe(1);
     const fetch = page.getByTestId('csv-fetch-button');
     const file = csvRow(page, 'assetbalance').getByTestId('csv-file-input');
@@ -763,7 +766,7 @@ test.describe('CSV 最新取得', () => {
     expect(deletes).toBe(1);
     expect(refreshed).toBe(false);
     await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
-    await expect(page.getByRole('dialog').getByRole('button', { name: /件を削除/ })).toBeDisabled();
+    await expect(page.getByRole('dialog').getByRole('button', { name: /削除/ })).toBeDisabled();
     await expect(fetch).toBeEnabled();
     await expect(file).toBeEnabled();
   });

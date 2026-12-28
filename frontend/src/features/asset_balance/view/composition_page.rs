@@ -20,7 +20,7 @@ use crate::ui::amount::Amount;
 use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
 use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
-use crate::ui::empty_state::EmptyPanel;
+use crate::ui::empty_state::EmptyState;
 use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
@@ -158,7 +158,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                                 .map(fund::fund_view)
                                 .collect();
                             if views.is_empty() && fund_views.is_empty() {
-                                return view! { <EmptyPanel title=labels::NO_DATA /> }
+                                return view! { <EmptyState title=labels::NO_DATA /> }
                                     .into_any();
                             }
                             view! {
@@ -391,7 +391,7 @@ fn CompositionResult(
             <Amount text=balance_format::format_valuation_amount(amount) />
         </SkeletonNote>
         {if total <= 0.0 {
-            view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
+            view! { <EmptyState title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
         } else {
             view! {
                 <div class="comp-body">

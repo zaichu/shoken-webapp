@@ -14,15 +14,10 @@ pub(crate) fn CsvDeleteConfirm(
     on_confirm: Callback<()>,
     on_cancel: Callback<()>,
 ) -> impl IntoView {
-    let current = Memo::new(move |_| stat.get().and_then(Result::ok));
-    let count = Memo::new(move |_| {
-        current.with(|stat| {
-            stat.as_ref()
-                .and_then(|stat| usize::try_from(stat.count).ok())
-                .unwrap_or_default()
-        })
+    let ready = Memo::new(move |_| {
+        !csv_sync.importing(kind)
+            && stat.with(|result| matches!(result, Some(Ok(row)) if row.count > 0))
     });
-    let ready = Memo::new(move |_| !csv_sync.importing(kind) && count.get() > 0);
     let error = Memo::new(move |_| {
         csv_sync
             .csv_meta(kind)
@@ -41,21 +36,24 @@ pub(crate) fn CsvDeleteConfirm(
     };
     view! {
         {move || {
-            let count = count.get();
-            let range = current.get().and_then(|stat| {
-                let date = if kind.receipts_tab().is_some() {
-                    format::format_iso_date
-                } else {
-                    format::format_price_date
-                };
-                Some(labels::receipt_period_short(&date(stat.date_from.as_deref()?), &date(stat.date_to.as_deref()?)))
-            });
+            let (description, count) = match stat.get() {
+                None => (labels::CSV_DELETE_CHECKING.to_string(), None),
+                Some(Err(_)) => (labels::CSV_DELETE_COUNT_FAILED.to_string(), None),
+                Some(Ok(row)) => {
+                    let range = self::date_range(kind, &row);
+                    (
+                        labels::csv_manage_delete_confirm_description(kind.page_label(), range.as_deref()),
+                        usize::try_from(row.count).ok(),
+                    )
+                }
+            };
             view! {
                 <ConfirmDeleteModal
                     title=labels::csv_manage_delete_confirm_title(kind.page_label())
-                    description=labels::csv_manage_delete_confirm_description(kind.page_label(), range.as_deref(), count)
+                    description=description
+                    warning=|| view! { <strong>{labels::CSV_DELETE_WARNING}</strong> }
                     item_count=count
-                    confirm_label=labels::csv_manage_delete_confirm_button(count)
+                    confirm_label=labels::DELETE_CONFIRM.to_string()
                     loading=deleting
                     confirm_ready=ready
                     error=error
@@ -65,4 +63,16 @@ pub(crate) fn CsvDeleteConfirm(
             }
         }}
     }
+}
+
+fn date_range(kind: CsvKind, stat: &CsvKindStat) -> Option<String> {
+    let date = if kind.receipts_tab().is_some() {
+        format::format_iso_date
+    } else {
+        format::format_price_date
+    };
+    Some(labels::receipt_period_short(
+        &date(stat.date_from.as_deref()?),
+        &date(stat.date_to.as_deref()?),
+    ))
 }

@@ -91,7 +91,7 @@ src/
 | 用途 | 正本 | 呼び出し側に残すもの |
 | --- | --- | --- |
 | 一覧の全件取得 | `support/pagination.rs` の `fetch_all_pages`。ページ結合・終了・切り詰め判定は `collect_list_pages`、上限は `LIST_PER_PAGE` / `LIST_MAX_PAGES` | `ListEndpoint` の行・集計型と PATH。ホームの集計のみ取得は同じ PATH を使い、`per_page=1`・年指定を維持する |
-| CSV の状態・通信 | `support/csv_flow.rs` の `CsvTabState` と preview/upload/delete 関数 | `features/csv_sync` の世代確認・ファイル保持・一覧の無効化。エラー文言は `ApiError::message()`、銘柄検索の案内文は `user_message()` |
+| CSV の状態・通信 | `support/csv_flow.rs` の `CsvTabState` と preview/upload/delete 関数 | `features/csv_sync` の世代確認・ファイル保持・一覧の無効化。一覧の初回取得失敗は `ApiError::user_message()`、操作の失敗は `message()` |
 | 金額・数値の書式 | Decimal は `shared::format`、表示要素は `ui/amount.rs` の `Amount` | `asset_balance/format.rs` の f64 変換・巨大値・非有限値の扱い。f64 の丸めは `ui/format.rs` の `intl_fixed` に一本化し、Decimal の丸めと混ぜない |
 | URL と画面遷移 | `app.rs` の `CurrentPath`・`current_location`・`pathname_of`・`navigate` | `ui/site.rs` は現在パスを読んでナビを表示する。OAuth の外部遷移は `SessionStore::login` / `redirect_to`、通常のリンクは `<a>` と App のクリック処理を使う |
 
@@ -151,7 +151,7 @@ src/
 | `Switch`(同) | ON/OFF の切替 | `role="switch"` と `aria-checked` で状態を伝える |
 | `Card`(`ui/card.rs`) | カード状の面 | Panel・Collapsible・Item・Group・Sunken・GroupLabel |
 | `DisclosureToggle` / `ChevronIcon` / `DisclosureHint`(`ui/disclosure.rs`) | 開閉トリガーと回る山形 | GroupCard・HeaderFlat・SummaryBand。`hint=true` で末尾に「開く/閉じる」 |
-| `EmptyState`(`ui/empty_state.rs`) | データが空の画面 | `icon`・`as_h1`・children(次の行動)を持つ |
+| `EmptyState`(`ui/empty_state.rs`) | データが空の画面 | `icon`・`framed`・children(次の行動)を持つ |
 | `Badge` / `AccountBadge`(`ui/badge.rs`) | 押せない小さなバッジ | Positive・Info・Accent・Danger・AccountSpecific・AccountGeneral・AccountNisa・AccountOldNisa・Count |
 | `Segmented`(`ui/segmented.rs`) | 少数択一の横並び | 選択肢は `ButtonVariant::Segmented`(`segment-option`) |
 | `ListRow`・`ListRowButton`・`ListRowLink`・`ListRowStatic`・`ListGroupHeader`(`ui/list_row.rs`) | 一覧の2行の行とグループ見出し | 行全体がボタンなら `ButtonVariant::RowButton`、遷移なら `ListRowLink` |

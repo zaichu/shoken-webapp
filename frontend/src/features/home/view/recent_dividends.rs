@@ -6,7 +6,7 @@ use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::{self, DetailCell, DetailDialog, ToneText};
-use crate::ui::empty_state::EmptyPanel;
+use crate::ui::empty_state::EmptyState;
 use crate::ui::format;
 use crate::ui::home::{HomeCardError, HomeCardHead, HomeCardSkeleton, HomeListCard};
 use crate::ui::labels;
@@ -191,7 +191,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
                 None => view! { <HomeCardSkeleton /> }.into_any(),
                 Some(Fetched::Failed) => view! { <HomeCardError message=labels::HOME_RECENT_FETCH_FAILED.to_string() /> }.into_any(),
                 Some(Fetched::Loaded(rows)) if rows.is_empty() => {
-                    view! { <EmptyPanel title=labels::HOME_NO_RECENT /> }
+                    view! { <EmptyState title=labels::HOME_NO_RECENT /> }
                         .into_any()
                 }
                 Some(Fetched::Loaded(rows)) => view! {

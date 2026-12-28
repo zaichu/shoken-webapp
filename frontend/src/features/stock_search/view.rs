@@ -493,15 +493,29 @@ fn SearchPageBody(
         }
         .into_any(),
         SearchBody::Found(stock) => stock_detail(stock, holding_group.get(), dividends).into_any(),
-        SearchBody::NotFound => view! {
-            {holding_group.get().map(|group| view! {
-                <HoldingSection group=group dividends=dividends show_price=true />
-            })}
-            <div tabindex="-1" data-testid="stock-search-result-heading">
-                <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
-            </div>
+        SearchBody::NotFound => {
+            let group = holding_group.get();
+            let empty =
+                view! { <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE /> };
+            if let Some(group) = group {
+                view! {
+                    <stock_search::StockHeading
+                        code=group.code.clone()
+                        name=group.name.clone()
+                        meta=String::new()
+                        price=None
+                    />
+                    <HoldingSection group=group dividends=dividends show_price=true />
+                    {empty}
+                }
+                .into_any()
+            } else {
+                view! {
+                    <div tabindex="-1" data-testid="stock-search-result-heading">{empty}</div>
+                }
+                .into_any()
+            }
         }
-        .into_any(),
         SearchBody::HeldList(views) => view! { <HeldInitialBody views=views /> }.into_any(),
         SearchBody::Empty => view! {
             <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />

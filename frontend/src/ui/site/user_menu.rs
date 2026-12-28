@@ -3,10 +3,8 @@ use crate::session::SessionStore;
 use crate::ui::avatar;
 use crate::ui::avatar::UserAvatar;
 use crate::ui::button::{Button, ButtonVariant};
-use crate::ui::focus;
 use crate::ui::labels;
 use crate::ui::popup_menu::PopupMenu;
-use leptos::ev;
 use leptos::prelude::*;
 
 const SETTINGS_ICON: &str = r#"<circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>"#;
@@ -22,20 +20,11 @@ pub(super) fn UserMenu(
 ) -> impl IntoView {
     let menu_open = RwSignal::new(false);
     let menu = PopupMenu::new();
-    // 項目でない所を押してフォーカスが外れても、矢印キーは直前の項目から続ける
-    let last_index = StoredValue::new(0);
     let close = move || {
         menu_open.set(false);
         menu.focus_trigger();
     };
-    menu.close_on_outside_or_escape(menu_open.into(), move || menu_open.set(false));
-    menu.focus_first_item_on_open(menu_open.into());
-    let on_key_down = window_event_listener(ev::keydown, move |ev| {
-        if menu_open.get_untracked() {
-            self::move_focus_by_key(&menu.items(), last_index, &ev);
-        }
-    });
-    on_cleanup(move || on_key_down.remove());
+    menu.bind(menu_open.into(), move || menu_open.set(false));
 
     let given_name = user.name.clone().filter(|name| !name.is_empty());
     let display_name = given_name.clone().unwrap_or_else(|| user.email.clone());
@@ -63,7 +52,6 @@ pub(super) fn UserMenu(
                     class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright/50 focus-visible:ring-offset-2 max-sm:h-11 max-sm:w-auto max-sm:gap-2 max-sm:pr-3"
                     node_ref=menu.trigger
                     on:click=move |_| {
-                        last_index.set_value(0);
                         menu_open.update(bool::toggle);
                     }
                 >
@@ -110,41 +98,6 @@ pub(super) fn UserMenu(
                 </Show>
             </div>
         </div>
-    }
-}
-
-fn move_focus_by_key(
-    items: &[web_sys::HtmlElement],
-    last_index: StoredValue<usize>,
-    event: &web_sys::KeyboardEvent,
-) {
-    let focused = focus::active_element().and_then(|active| {
-        items
-            .iter()
-            .position(|item| focus::same_element(item, &active))
-    });
-    if let Some(next) =
-        self::next_menu_index(&event.key(), focused, last_index.get_value(), items.len())
-    {
-        event.prevent_default();
-        last_index.set_value(next);
-        let _ = items[next].focus();
-    }
-}
-
-/// 移動先の項目。ブラウザの動きに任せるキーは None
-pub(super) fn next_menu_index(
-    key: &str,
-    focused: Option<usize>,
-    last_index: usize,
-    len: usize,
-) -> Option<usize> {
-    let end = len.checked_sub(1)?;
-    let current = focused.unwrap_or(last_index);
-    match key {
-        "ArrowDown" => Some((current + 1).min(end)),
-        "ArrowUp" => Some(current.saturating_sub(1)),
-        _ => None,
     }
 }
 

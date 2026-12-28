@@ -500,22 +500,22 @@ const DANGER_CSV_ROWS: [(&str, &str, &str); 4] = [
     (
         labels::SETTINGS_DELETE_DIVIDEND,
         labels::SETTINGS_DELETE_DIVIDEND_NOTE,
-        labels::SETTINGS_DELETE_DIVIDEND_ACTION,
+        labels::DIVIDEND_AND_DISTRIBUTION,
     ),
     (
         labels::SETTINGS_DELETE_STOCK,
         labels::SETTINGS_DELETE_STOCK_NOTE,
-        labels::SETTINGS_DELETE_STOCK_ACTION,
+        labels::DOMESTIC_STOCK,
     ),
     (
         labels::SETTINGS_DELETE_FUND,
         labels::SETTINGS_DELETE_FUND_NOTE,
-        labels::SETTINGS_DELETE_FUND_ACTION,
+        labels::MUTUAL_FUND,
     ),
     (
         labels::SETTINGS_DELETE_ASSETS,
         labels::SETTINGS_DELETE_ASSETS_NOTE,
-        labels::SETTINGS_DELETE_ASSETS_ACTION,
+        labels::ASSET_BALANCE_TITLE,
     ),
 ];
 
@@ -540,7 +540,7 @@ fn SectionDanger() -> impl IntoView {
             <settings_ui::SettingsPanel tone=settings_ui::SettingsSectionTone::Danger>
                 <SectionHeading id="danger-heading" tone=SectionHeadingTone::Danger>{labels::SETTINGS_DANGER_SECTION}</SectionHeading>
                 <settings_ui::SettingsDangerRows>
-                    {DANGER_CSV_ROWS.iter().map(|(title, note, action)| {
+                    {DANGER_CSV_ROWS.iter().map(|(title, note, target)| {
                         view! {
                             <settings_ui::SettingsDangerRow title=*title note=*note>
                                 <LinkButton
@@ -548,7 +548,7 @@ fn SectionDanger() -> impl IntoView {
                                     href="/csv"
                                     class="no-print"
                                 >
-                                    {*action}
+                                    {labels::settings_delete_csv_action(target)}
                                 </LinkButton>
                             </settings_ui::SettingsDangerRow>
                         }

@@ -77,7 +77,7 @@ test('別タブの同じ利用者なら残高の削除確認を保ち、別の�
   await page.goto('/csv');
   await openCsvDelete(page, 'assetbalance');
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: /件を削除/ })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /削除/ })).toBeEnabled();
   const other = await context.newPage();
   await other.goto('/settings');
   await expect(other.getByText(MOCK_USER.email)).toBeVisible();
@@ -106,7 +106,7 @@ test('ログイン通知前の残高削除は画面の利用者を送り、不�
     expect(route.request().headers()['x-expected-user-id']).toBeUndefined();
     return route.fulfill(json(OTHER_USER));
   });
-  await page.getByRole('dialog').getByRole('button', { name: /件を削除/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: /削除/ }).click();
   await expect.poll(() => deletes.length).toBe(1);
   expect(deletes).toEqual([MOCK_USER.id]);
   await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();

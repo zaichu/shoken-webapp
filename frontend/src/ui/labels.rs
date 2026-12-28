@@ -413,22 +413,14 @@ pub fn csv_manage_delete_confirm_title(kind: &str) -> String {
 pub fn csv_manage_menu_button_label(kind: &str) -> String {
     format!("{kind}の{CSV_MANAGE_MENU_BUTTON_LABEL}")
 }
-/// CSV管理: 削除確認モーダルの説明(件数付き)。range は保存データの期間
-pub fn csv_manage_delete_confirm_description(
-    kind: &str,
-    range: Option<&str>,
-    total: usize,
-) -> String {
+pub const CSV_DELETE_CHECKING: &str = "削除する件数を確認中です。";
+pub const CSV_DELETE_COUNT_FAILED: &str = "削除する件数を確認できませんでした。";
+pub const CSV_DELETE_WARNING: &str = "元に戻せません。";
+pub const DELETE_CONFIRM: &str = "削除する";
+
+pub fn csv_manage_delete_confirm_description(kind: &str, range: Option<&str>) -> String {
     let range = range.map_or_default(|range| format!("({range})"));
-    format!(
-        "{kind}の保存済み {}{}を削除します。元に戻せません",
-        count(total),
-        range
-    )
-}
-/// CSV管理: 削除確認モーダルの実行ボタン
-pub fn csv_manage_delete_confirm_button(total: usize) -> String {
-    format!("{}を削除する", count(total))
+    format!("{kind}の保存済みデータ{range}を削除します。")
 }
 
 /// ログイン履歴: 設定内の履歴セクションの見出し
@@ -494,6 +486,7 @@ pub const DEVICE_LAST_USED: &str = "最終利用";
 pub const DEVICE_CURRENT: &str = "この端末";
 /// 登録した端末: 1台の解除操作
 pub const DEVICE_REVOKE: &str = "解除";
+pub const DEVICE_REVOKE_TITLE: &str = "登録した端末の解除";
 /// 登録した端末: 確認ダイアログの実行ボタン
 pub const DEVICE_REVOKE_CONFIRM: &str = "解除する";
 
@@ -725,31 +718,27 @@ pub const SETTINGS_IDLE_15: &str = "15分";
 pub const SETTINGS_IDLE_30: &str = "30分";
 /// 設定: 自動ログアウトの選択肢(60分)
 pub const SETTINGS_IDLE_60: &str = "60分";
+pub fn settings_delete_csv_action(target: &str) -> String {
+    format!("{CSV_MANAGE_TITLE}で{target}データを削除する")
+}
+
 /// 設定: 取引明細(配当・分配金)の削除の行名
 pub const SETTINGS_DELETE_DIVIDEND: &str = "取引明細：配当・分配金を削除";
 /// 設定: 取引明細(配当・分配金)の削除の説明
 pub const SETTINGS_DELETE_DIVIDEND_NOTE: &str =
     "取り込んだ配当・分配金データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(配当・分配金)の削除ボタンの文言
-pub const SETTINGS_DELETE_DIVIDEND_ACTION: &str = "配当・分配金データを削除する（確認あり）";
 /// 設定: 取引明細(国内株式)の削除の行名
 pub const SETTINGS_DELETE_STOCK: &str = "取引明細：国内株式を削除";
 /// 設定: 取引明細(国内株式)の削除の説明
 pub const SETTINGS_DELETE_STOCK_NOTE: &str =
     "取り込んだ国内株式売買データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(国内株式)の削除ボタンの文言
-pub const SETTINGS_DELETE_STOCK_ACTION: &str = "国内株式データを削除する（確認あり）";
 /// 設定: 取引明細(投資信託)の削除の行名
 pub const SETTINGS_DELETE_FUND: &str = "取引明細：投資信託を削除";
 /// 設定: 取引明細(投資信託)の削除の説明
 pub const SETTINGS_DELETE_FUND_NOTE: &str =
     "取り込んだ投資信託売買データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(投資信託)の削除ボタンの文言
-pub const SETTINGS_DELETE_FUND_ACTION: &str = "投資信託データを削除する（確認あり）";
 /// 設定: 資産管理データの削除の行名
 pub const SETTINGS_DELETE_ASSETS: &str = "資産管理データを削除";
-/// 設定: 資産管理データの削除ボタンの文言
-pub const SETTINGS_DELETE_ASSETS_ACTION: &str = "資産管理データを削除する（確認あり）";
 /// 設定: 資産管理データの削除の説明
 pub const SETTINGS_DELETE_ASSETS_NOTE: &str =
     "保存済みの保有銘柄データ。アカウントは残ります。取り消せません";
@@ -795,9 +784,8 @@ pub fn back_to(title: &str) -> String {
 }
 /// 資産管理: 空状態の見出し
 pub const ASSET_EMPTY_TITLE: &str = "資産管理データがありません";
-/// 資産管理: 空状態の説明
-pub const ASSET_EMPTY_DESCRIPTION: &str =
-    "CSVファイルをインポートするか、データを登録してください。";
+pub const PERFORMANCE_EMPTY_TITLE: &str = "損益データがありません";
+pub const CSV_EMPTY_DESCRIPTION: &str = "CSVファイルを取り込むか、データを登録してください。";
 /// 資産管理: ファンドが無いときの空表示
 pub const ASSET_FUND_NOT_FOUND: &str = "ファンドが見つかりません";
 /// 資産管理: 銘柄が無いときの空表示
@@ -1164,8 +1152,6 @@ pub const ACCOUNT_DELETE_TITLE: &str = "アカウント削除の確認";
 /// アカウント削除: 確認ダイアログの説明
 pub const ACCOUNT_DELETE_DESCRIPTION: &str =
     "アカウントを削除すると、資産管理・配当金・取引履歴などすべてのデータが削除されます。";
-/// アカウント削除: 確認ダイアログの実行ボタン
-pub const ACCOUNT_DELETE_CONFIRM: &str = "削除する";
 /// 名前の無い利用者の表示名
 pub const USER_FALLBACK: &str = "ユーザー";
 /// 利用者メニューの読み上げ名

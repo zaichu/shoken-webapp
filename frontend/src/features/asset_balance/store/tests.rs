@@ -189,7 +189,7 @@ fn fund_refresh_failure_keeps_the_loaded_balance() {
         super::set_slot_error(
             funds,
             generation,
-            "取得失敗".to_string(),
+            &ApiError::http(500),
             ops,
             BalanceKind::Fund,
         );

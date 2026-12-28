@@ -27,11 +27,10 @@ impl PopupMenu {
         }
     }
 
-    pub(crate) fn close_on_outside_or_escape(
-        self,
-        is_open: Signal<bool>,
-        close: impl Fn() + Copy + 'static,
-    ) {
+    pub(crate) fn bind(self, is_open: Signal<bool>, close: impl Fn() + Copy + 'static) {
+        // フォーカスが項目の外へ移った場合も、矢印キーは直前の項目から続ける
+        let last_index = StoredValue::new(0);
+        self.focus_first_item_on_open(is_open, last_index);
         let close_if_outside = move |target| {
             if is_open.get_untracked() && !self.contains(target) {
                 close();
@@ -42,9 +41,16 @@ impl PopupMenu {
         let on_focus_in =
             window_event_listener(ev::focusin, move |ev| close_if_outside(ev.target()));
         let on_key_down = window_event_listener(ev::keydown, move |ev| {
-            if is_open.get_untracked() && ev.key() == "Escape" {
-                close();
-                self.focus_trigger();
+            if !is_open.get_untracked() {
+                return;
+            }
+            match ev.key().as_str() {
+                "Escape" => {
+                    close();
+                    self.focus_trigger();
+                }
+                "ArrowDown" | "ArrowUp" => self::move_focus_by_key(&self.items(), last_index, &ev),
+                _ => {}
             }
         });
         on_cleanup(move || {
@@ -56,11 +62,12 @@ impl PopupMenu {
 
     /// 開いたら最初の項目へフォーカスを移す。
     /// 描画を待つ間に利用者が別の場所へ移したフォーカスは奪わない
-    pub(crate) fn focus_first_item_on_open(self, is_open: Signal<bool>) {
+    fn focus_first_item_on_open(self, is_open: Signal<bool>, last_index: StoredValue<usize>) {
         Effect::new(move |_| {
             if !is_open.get() {
                 return;
             }
+            last_index.set_value(0);
             gloo_timers::callback::Timeout::new(0, move || {
                 if is_open.try_get_untracked() == Some(true)
                     && self.is_trigger_active()
@@ -74,7 +81,7 @@ impl PopupMenu {
     }
 
     /// ボタンを除いた、選べる項目
-    pub(crate) fn items(self) -> Vec<web_sys::HtmlElement> {
+    fn items(self) -> Vec<web_sys::HtmlElement> {
         let (Some(container), Some(trigger)) = (
             self.container.try_get_untracked().flatten(),
             self.trigger.try_get_untracked().flatten(),
@@ -102,3 +109,41 @@ impl PopupMenu {
             .is_some_and(|(trigger, active)| focus::same_element(&trigger, &active))
     }
 }
+
+fn move_focus_by_key(
+    items: &[web_sys::HtmlElement],
+    last_index: StoredValue<usize>,
+    event: &web_sys::KeyboardEvent,
+) {
+    let focused = focus::active_element().and_then(|active| {
+        items
+            .iter()
+            .position(|item| focus::same_element(item, &active))
+    });
+    if let Some(next) =
+        self::next_menu_index(&event.key(), focused, last_index.get_value(), items.len())
+    {
+        event.prevent_default();
+        last_index.set_value(next);
+        let _ = items[next].focus();
+    }
+}
+
+/// 移動先の項目。ブラウザの動きに任せるキーは None
+fn next_menu_index(
+    key: &str,
+    focused: Option<usize>,
+    last_index: usize,
+    len: usize,
+) -> Option<usize> {
+    let end = len.checked_sub(1)?;
+    let current = focused.unwrap_or(last_index).min(end);
+    match key {
+        "ArrowDown" => Some((current + 1).min(end)),
+        "ArrowUp" => Some(current.saturating_sub(1)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

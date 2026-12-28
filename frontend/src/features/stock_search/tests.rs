@@ -254,7 +254,10 @@ fn stock_data_and_error_message_follow_result_and_generation() {
             }),
         );
         assert!(err.stock_data().is_none());
-        assert_eq!(err.error_message().as_deref(), Some("取得失敗"));
+        assert_eq!(
+            err.error_message(),
+            Some(ApiError::http(400).user_message())
+        );
         assert!(!err.is_not_found());
         err.fetch_generation.set(generation.next());
         assert!(err.error_message().is_none());

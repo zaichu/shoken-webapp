@@ -498,7 +498,7 @@ for (const action of ['取込', '削除']) {
         return route.fulfill(json({}));
       });
       await openCsvDelete(page, 'dividend');
-      await page.getByRole('dialog').getByRole('button', { name: /件を削除/ }).click();
+      await page.getByRole('dialog').getByRole('button', { name: /削除/ }).click();
     }
     await expect(savedCount(page, 'dividend')).toContainText(action === '取込' ? '3件' : '0件');
     await expectInvalidated(page);

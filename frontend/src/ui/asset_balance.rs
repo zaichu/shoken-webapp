@@ -1,7 +1,7 @@
 //! 資産管理の見た目。余白は features/ ではなくこの中の部品が持つ。
 
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::empty_state::{EmptyPanel, EmptyState};
+use crate::ui::empty_state::EmptyState;
 use crate::ui::home::{HomePartialError, HomeStatusNote};
 use crate::ui::labels;
 use crate::ui::state::{Alert, AlertVariant, BannerPad, ErrorBanner};
@@ -45,43 +45,20 @@ pub fn AssetPageError(message: String) -> impl IntoView {
     view! { <ErrorBanner message=message pad=BannerPad::Flat /> }
 }
 
-/// 一覧が空のとき。CSV 取り込みへの入口を持つ
-#[component]
-pub fn AssetEmptyPanel() -> impl IntoView {
-    view! {
-        <EmptyPanel
-            title=labels::ASSET_EMPTY_TITLE
-            description=labels::ASSET_EMPTY_DESCRIPTION
-            class="lg:px-0"
-        >
-            <a
-                href="/csv"
-                class="mt-4 inline-flex items-center justify-center rounded-md border border-border-strong bg-surface px-4 py-2 text-body font-bold text-text no-underline hover:border-border-bold hover:bg-surface-sunken"
-            >
-                {labels::CSV_IMPORT}
-            </a>
-        </EmptyPanel>
-    }
-}
-
 /// 絞り込みで全行が消えたとき。解除操作は呼び出し側が渡す
 #[component]
 pub fn AssetFilteredEmpty(
     title: &'static str,
-    #[prop(optional)] in_gutter: bool,
     on_clear: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     view! {
-        <div class="asset-panel-padded mt-3 lg:mx-0" class:mx-4=!in_gutter>
+        <EmptyState title=title framed=true>
             <div>
-                <EmptyState title=title />
-                <div class="mt-3">
-                    <Button variant=ButtonVariant::Secondary(ButtonSize::Md) testid="filtered-empty-clear" on_click=move |_| on_clear()>
-                        {labels::SEARCH_CLEAR_ALL}
-                    </Button>
-                </div>
+                <Button variant=ButtonVariant::Secondary(ButtonSize::Md) testid="filtered-empty-clear" on_click=move |_| on_clear()>
+                    {labels::SEARCH_CLEAR_ALL}
+                </Button>
             </div>
-        </div>
+        </EmptyState>
     }
 }
 

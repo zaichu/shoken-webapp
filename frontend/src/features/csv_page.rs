@@ -5,11 +5,10 @@ use crate::api;
 use crate::features::csv_sync;
 use crate::features::csv_sync::{CsvKind, CsvSyncBody, CsvSyncStore};
 use crate::session;
-use crate::ui::csv_page::{
-    CsvDeleteConfirm, CsvKindRowData, CsvKindTable, CsvManageFetchCard, CsvManageStack,
-};
+use crate::ui::csv_page::{CsvDeleteConfirm, CsvKindTable, CsvManageFetchCard, CsvManageStack};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
+use crate::ui::state::ListLoadError;
 use leptos::prelude::*;
 use shared::csv_kind_stats::CsvKindStat;
 
@@ -42,8 +41,8 @@ fn use_csv_stats(
     csv_sync: CsvSyncStore,
     delete_target: RwSignal<Option<(CsvKind, session::Generation)>>,
     delete_stat: RwSignal<Option<Result<CsvKindStat, String>>>,
-) -> (Memo<Vec<CsvKindRowData>>, impl Fn() + Copy) {
-    let rows = Memo::new(move |_| csv_sync.rows());
+) -> (ReadSignal<Option<Result<(), String>>>, impl Fn() + Copy) {
+    let stats = RwSignal::new(None);
     let request_id = RwSignal::new(0_u64);
     let refresh_stats = move || {
         let id = request_id.get_untracked() + 1;
@@ -51,6 +50,9 @@ fn use_csv_stats(
         let generation = session.generation.get_untracked();
         let revision = csv_sync.stats_revision();
         let target = delete_target.get_untracked();
+        if target.is_none() {
+            stats.set(None);
+        }
         delete_stat.set(None);
         leptos::task::spawn_local(async move {
             let result = api::fetch_csv_kind_stats().await;
@@ -75,8 +77,15 @@ fn use_csv_stats(
                     });
                 delete_stat.set(Some(stat));
             }
-            if let Ok(response) = result {
-                csv_sync.apply_stats(&response);
+            match result {
+                Ok(response) => {
+                    csv_sync.apply_stats(&response);
+                    stats.set(Some(Ok(())));
+                }
+                Err(error) if stats.with_untracked(Option::is_none) => {
+                    stats.set(Some(Err(error.user_message())));
+                }
+                Err(_) => {}
             }
         });
     };
@@ -93,7 +102,7 @@ fn use_csv_stats(
         (finished, pending)
     });
 
-    (rows, refresh_stats)
+    (stats.read_only(), refresh_stats)
 }
 
 #[component]
@@ -104,7 +113,8 @@ pub(crate) fn CsvPage() -> impl IntoView {
 
     let delete_target = RwSignal::new(None::<(CsvKind, session::Generation)>);
     let delete_stat = RwSignal::new(None::<Result<CsvKindStat, String>>);
-    let (rows, refresh_stats) = self::use_csv_stats(session, csv_sync, delete_target, delete_stat);
+    let rows = Memo::new(move |_| csv_sync.rows());
+    let (stats, refresh_stats) = self::use_csv_stats(session, csv_sync, delete_target, delete_stat);
     let open_delete = Callback::new(move |kind| {
         if let Some(generation) = csv_sync.prepare_delete(kind) {
             delete_target.set(Some((kind, generation)));
@@ -148,7 +158,12 @@ pub(crate) fn CsvPage() -> impl IntoView {
                 <CsvSyncBody />
 
                 {/* 種類ごとのテーブル */}
-                <section class="rounded-lg border border-border bg-surface-sunken">
+                <section class="rounded-lg border border-border bg-surface-sunken"
+                    aria-busy=move || stats.with(Option::is_none).to_string()
+                >
+                    {move || stats.get().and_then(Result::err).map(|message| view! {
+                        <ListLoadError message=message on_retry=refresh_stats />
+                    })}
                     <CsvKindTable
                         rows=rows
                         csv_sync=csv_sync

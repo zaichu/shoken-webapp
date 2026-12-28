@@ -103,7 +103,7 @@ test.describe('取引明細 CSV 取込・削除', () => {
       expect(deletes).toBe(0);
 
       await openCsvDelete(page, row);
-      await modal.getByRole('button', { name: `${total}件を削除する` }).click();
+      await modal.getByRole('button', { name: /削除/ }).click();
       await expect(modal).toBeHidden();
       await expect(count).toContainText('0件');
       expect(deletes).toBe(1);
@@ -134,7 +134,7 @@ test.describe('取引明細 CSV 取込・削除', () => {
     const modal = page.getByRole('dialog');
     await expect(modal).toBeVisible();
     // 開いた時点で件数を取り直すため、確定は件数が確定してから押せる
-    const confirmButton = modal.getByRole('button', { name: '350件を削除する' });
+    const confirmButton = modal.getByRole('button', { name: /削除/ });
     await expect(confirmButton).toBeEnabled();
     await page.keyboard.press('Tab');
     await expect(confirmButton).toBeFocused();
@@ -191,7 +191,7 @@ test.describe('取引明細 CSV 取込・削除', () => {
     await expect(menu).toBeFocused();
 
     await openCsvDelete(page, 'dividend');
-    await page.getByRole('dialog').getByRole('button', { name: '3件を削除する' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /削除/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(savedCount(page, 'dividend')).toContainText('0');
     await expect(menu).toBeFocused();

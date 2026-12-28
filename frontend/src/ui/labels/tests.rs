@@ -573,25 +573,6 @@ fn operation_log_count_shows_what_was_affected() {
 }
 
 #[test]
-fn danger_buttons_tell_what_will_be_deleted() {
-    let actions = [
-        SETTINGS_DELETE_DIVIDEND_ACTION,
-        SETTINGS_DELETE_STOCK_ACTION,
-        SETTINGS_DELETE_FUND_ACTION,
-        SETTINGS_DELETE_ASSETS_ACTION,
-        SETTINGS_DELETE_ACCOUNT_ACTION,
-    ];
-    for action in actions {
-        assert!(action.contains("削除"));
-        assert!(action.contains("（確認あり）"));
-    }
-    let mut sorted = actions.to_vec();
-    sorted.sort_unstable();
-    sorted.dedup();
-    assert_eq!(sorted.len(), actions.len());
-}
-
-#[test]
 fn partial_error_lists_missing_summaries() {
     assert_eq!(home_partial_error(&[]), HOME_PARTIAL_ERROR);
     let single = home_partial_error(&[DOMESTIC_STOCK]);

@@ -5,7 +5,7 @@ use crate::features::asset_balance;
 use crate::session;
 use crate::ui::amount::Amount;
 use crate::ui::badge;
-use crate::ui::empty_state::EmptyPanel;
+use crate::ui::empty_state::EmptyState;
 use crate::ui::format;
 use crate::ui::home::{
     HomeCardError, HomeCardHead, HomeCardSkeleton, HomeCompositionAccounts, HomeCompositionNote,
@@ -50,12 +50,12 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                     && funds_of(funds.as_ref()).is_none_or(<[_]>::is_empty);
                 if matches!((&assets, &funds), (Some(_), Some(_))) && empty_holdings {
                     return view! {
-                        <EmptyPanel title=labels::HOME_NO_HOLDINGS>
+                        <EmptyState title=labels::HOME_NO_HOLDINGS>
                             <MoreLink
                                 href="/csv".to_string()
                                 label=labels::CSV_MANAGE_LINK
                             />
-                        </EmptyPanel>
+                        </EmptyState>
                     }
                         .into_any();
                 }
@@ -72,7 +72,7 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                 let product_total: f64 = products.iter().map(|s| s.amount).sum();
                 view! {
                     {if product_total <= 0.0 {
-                        view! { <EmptyPanel title=labels::HOME_NO_MARKET_VALUE /> }
+                        view! { <EmptyState title=labels::HOME_NO_MARKET_VALUE /> }
                             .into_any()
                     } else {
                         view! { <ProductDonut products=products /> }.into_any()

@@ -116,7 +116,6 @@ pub fn BalanceError(
 pub fn EmptySearch(title: &'static str) -> impl IntoView {
     view! {
         <empty_state::EmptyState
-            class="py-10"
             title=title
             icon=EmptyStateIcon::Search
         />
