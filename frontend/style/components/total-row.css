@@ -126,6 +126,15 @@
       .list-total-items .metric-note {
         @apply block;
       }
+
+      .list-total-row:has(.list-total-items > :nth-child(3)) {
+        @apply flex-wrap gap-1 overflow-clip;
+
+        .list-total-main::before,
+        .list-total-items > div + div::before {
+          @apply -left-0.5;
+        }
+      }
     }
 
     @container (width < 20rem) {
