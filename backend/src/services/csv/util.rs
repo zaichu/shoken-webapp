@@ -32,15 +32,15 @@ impl std::fmt::Display for RowNumber {
     }
 }
 
-/// CSV セルのパース失敗。Display は従来の文言を維持する
+/// CSV セルのパース失敗
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum CellError {
     #[error("必須列 '{0}' が空または存在しません")]
     MissingRequired(String),
-    #[error("数値のパースに失敗しました: '{0}'")]
-    InvalidNumber(String),
-    #[error("日付のパースに失敗しました: '{0}'")]
-    InvalidDate(String),
+    #[error("数値ではありません")]
+    InvalidNumber,
+    #[error("日付の形式が不正です")]
+    InvalidDate,
 }
 
 const fn cell_error(row_num: RowNumber, message: String) -> CsvRowError {
@@ -80,7 +80,7 @@ pub fn parse_number(s: &str) -> Result<Decimal, CellError> {
         (false, s)
     };
     let s = s.replace(',', "");
-    let value = Decimal::from_str(&s).map_err(|_| CellError::InvalidNumber(s.clone()))?;
+    let value = Decimal::from_str(&s).map_err(|_| CellError::InvalidNumber)?;
     // trailing zero を除去して表記差（"1" vs "1.0"）がハッシュに影響しないよう正規化する
     Ok(if negative { -value } else { value }.normalize())
 }
@@ -100,7 +100,7 @@ pub fn parse_date(s: &str) -> Result<Date, CellError> {
     ) {
         return Ok(d);
     }
-    Err(CellError::InvalidDate(s.to_string()))
+    Err(CellError::InvalidDate)
 }
 
 /// ヘッダー名→列番号の共有索引。
@@ -499,26 +499,18 @@ mod tests {
     }
 
     #[test]
-    fn test_cell_error_display() {
-        for (error, expected) in [
-            (
-                CellError::MissingRequired(csv_columns::SECURITY_CODE.to_string()),
-                format!(
-                    "必須列 '{}' が空または存在しません",
-                    csv_columns::SECURITY_CODE
-                ),
-            ),
-            (
-                CellError::InvalidNumber("abc".to_string()),
-                "数値のパースに失敗しました: 'abc'".to_string(),
-            ),
-            (
-                CellError::InvalidDate("2024-13-40".to_string()),
-                "日付のパースに失敗しました: '2024-13-40'".to_string(),
-            ),
+    fn cell_errors_keep_the_reason_without_echoing_the_input() {
+        let input = "架空の入力値";
+        for (error, reason) in [
+            (parse_number(input).unwrap_err(), "数値"),
+            (parse_date(input).unwrap_err(), "日付"),
         ] {
-            assert_eq!(error.to_string(), expected);
+            assert!(error.to_string().contains(reason));
+            assert!(!error.to_string().contains(input));
+            assert!(!format!("{error:?}").contains(input));
         }
+        let missing = CellError::MissingRequired(csv_columns::SECURITY_CODE.to_string());
+        assert!(missing.to_string().contains(csv_columns::SECURITY_CODE));
     }
 
     #[test]

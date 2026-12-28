@@ -392,7 +392,7 @@ fn transform_dividend_row(
     if !received_currency.contains('円') {
         return Err(CsvRowError {
             row: row_num.get(),
-            message: format!("受取通貨: 円のみ取り込めます（{received_currency}）"),
+            message: "受取通貨: 円のみ取り込めます".to_string(),
         });
     }
 
@@ -751,7 +751,7 @@ mod tests {
 
         let preview = preview_from_lines(&[
             HEADER,
-            "\"2025/12/09\",\"外国株式\",\"特定・一般\",\"AAPL\",\"アップル\",\"米ドル\",\"200.00\",\"10\",\"1,000\",\"100\",\"900\"",
+            "\"2025/12/09\",\"外国株式\",\"特定・一般\",\"9909\",\"架空商事\",\"架空通貨\",\"200.00\",\"10\",\"1,000\",\"100\",\"900\"",
         ]);
         assert_eq!(
             (
@@ -759,16 +759,18 @@ mod tests {
                 preview.valid_rows,
                 preview.errors.len(),
                 preview.errors[0].row,
-                preview.errors[0].message.contains("米ドル"),
+                preview.errors[0].message.contains("受取通貨"),
             ),
             (1, 0, 1, 1, true)
         );
+
+        assert!(!preview.errors[0].message.contains("架空通貨"));
 
         // 通貨混合では円の行だけが残り、外貨行は合計の対象に混ざらない
         let preview = preview_from_lines(&[
             HEADER,
             "\"2025/12/09\",\"国内株式\",\"特定・一般\",\"9908\",\"架空リース\",\"円\",\"90.00\",\"200\",\"18,000\",\"3,656\",\"14,344\"",
-            "\"2025/12/09\",\"外国株式\",\"特定・一般\",\"AAPL\",\"アップル\",\"米ドル\",\"200.00\",\"10\",\"1,000\",\"100\",\"900\"",
+            "\"2025/12/09\",\"外国株式\",\"特定・一般\",\"9909\",\"架空商事\",\"架空通貨\",\"200.00\",\"10\",\"1,000\",\"100\",\"900\"",
         ]);
         assert_eq!(
             (
