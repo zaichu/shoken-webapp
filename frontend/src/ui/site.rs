@@ -264,8 +264,8 @@ pub fn SiteFooter(#[prop(optional)] compact: bool) -> impl IntoView {
         )
     } else {
         (
-            "mt-auto border-t border-border-subtle bg-surface py-4",
-            "page-gutter flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-label text-text-subtle",
+            "mt-auto border-t border-border-subtle bg-surface sm:py-4",
+            "page-gutter flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-eyebrow text-text-subtle max-sm:px-2 sm:gap-x-6 sm:text-label",
         )
     };
     view! {
@@ -287,7 +287,7 @@ pub fn SiteFooter(#[prop(optional)] compact: bool) -> impl IntoView {
                         }
                     })
                     .collect_view()}
-                {(!compact).then(|| view! { <span>{format!("© 2026 {}", labels::APP_NAME)}</span> })}
+                {(!compact).then(|| view! { <span class="max-sm:hidden">{format!("© 2026 {}", labels::APP_NAME)}</span> })}
             </div>
         </footer>
     }
