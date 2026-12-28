@@ -816,16 +816,13 @@ pub fn SwipeSlide(
 /// 帯(`tabs`)は面の外に1つだけ置き、集計から一覧までを1枚の面として滑らせる
 #[component]
 pub fn SwipeArea(
-    /// 中身のスクロール面の data-testid(資産管理・取引明細で既存の値をそのまま渡す)
-    #[prop(into)]
-    testid: String,
+    #[prop(into)] testid: String,
     #[prop(into)] count: Signal<usize>,
     #[prop(into)] current: Signal<usize>,
     on_select: Callback<usize>,
     motion: SwipeMotion,
     /// 帯(資産管理・取引明細のタブ行)。PCでは呼び出し側の行を使い、ここはスマホだけ出す
     tabs: Children,
-    #[prop(optional)] page_scroll: bool,
     children: Children,
 ) -> impl IntoView {
     let track = NodeRef::<leptos::html::Div>::new();
@@ -847,8 +844,7 @@ pub fn SwipeArea(
     let on_touchcancel = move |event: web_sys::TouchEvent| controller.touch_end(&event, true);
     view! {
         <div
-            class="content-gutter tab-swipe-area flex-1 min-h-0 lg:flex-none lg:overflow-visible"
-            class:overflow-y-auto=!page_scroll
+            class="content-gutter tab-swipe-area flex-1 min-h-0 lg:flex-none"
             data-testid=testid
             data-settling=move || motion.settling.get().to_string()
             node_ref=area

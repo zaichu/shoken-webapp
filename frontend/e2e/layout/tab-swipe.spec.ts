@@ -589,6 +589,25 @@ test.describe('下線タブの横スワイプ', () => {
     );
   });
 
+  test('スワイプ中は表示中の面と隣の面で合計の縦位置がそろう', async ({ page }) => {
+    await setupAssetMocks(page);
+    await page.goto('/assetbalance?tab=fund');
+    await expect(listTotal(page)).toBeVisible();
+
+    const stage = 'assetbalance-main-stage';
+    await touchStart(page, stage, 90, 400);
+    await touchMove(page, stage, 200, 400);
+    await waitForDrag(page, stage);
+
+    const totals = listTotal(page);
+    await expect(totals).toHaveCount(2);
+    const [stock, fund] = await totals.evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().top),
+    );
+    expect(Math.abs(stock - fund)).toBeLessThanOrEqual(1);
+    await touchEnd(page, stage, 200, 400);
+  });
+
   test('切り替わらない接触では追従しない', async ({ page }) => {
     await setupAssetMocks(page);
     await page.goto('/assetbalance?tab=stock');

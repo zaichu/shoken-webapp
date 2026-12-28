@@ -112,6 +112,7 @@
     /* スライドに will-change: transform を置かない。置くと fixed の
        検索ダイアログがスライド内に閉じ込められ、中央に出なくなる */
     .tab-swipe-slide {
+      display: flow-root;
       position: absolute;
       top: 0;
       left: 0;
