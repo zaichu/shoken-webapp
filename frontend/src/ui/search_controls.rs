@@ -155,10 +155,10 @@ pub fn SearchTextInput(
     }
 }
 
-/// 絞り込み中の件数と全件数
+/// 全件数。絞り込み前の総数も分かる一覧では該当数を併記する
 #[component]
 pub fn SearchCount(
-    filtered: impl Fn() -> usize + Copy + 'static + Send + Sync,
+    #[prop(optional, into)] filtered: Option<Signal<usize>>,
     total: impl Fn() -> usize + Copy + 'static + Send + Sync,
     #[prop(optional)] testid: Option<&'static str>,
     /// 件数の右に添える補足(同じ文字の大きさ・色)。空なら出さない
@@ -167,10 +167,10 @@ pub fn SearchCount(
 ) -> impl IntoView {
     view! {
         <span class="receipts-search-count" data-testid=move || testid.unwrap_or("")>
-            <b data-total=move || labels::count(total())>
-                <span>{move || labels::count(filtered())}</span>
+            <b data-total=move || filtered.map(|_| labels::count(total()))>
+                <span>{move || labels::count(filtered.map_or_else(total, |count| count.get()))}</span>
             </b>
-            {move || format!(" / {}", labels::count(total()))}
+            {filtered.map(|_| move || format!(" / {}", labels::count(total())))}
             {(!note.is_empty()).then(|| view! {
                 {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}
                 {note}
