@@ -196,6 +196,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0144_revoke_legacy_session_execute",
         include_str!("../../migrations/0144_revoke_legacy_session_execute.sql"),
     ),
+    (
+        "0145_drop_unused_functions",
+        include_str!("../../migrations/0145_drop_unused_functions.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版
