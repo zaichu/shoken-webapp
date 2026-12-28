@@ -227,6 +227,49 @@ async function expectInvalidated(page: Page) {
   await expect(page.getByTestId('performance-workspace').getByRole('link', { name: /CSV/ })).toBeVisible();
 }
 
+test('損益の取得中に往復すると通信は1回で、完了後の再訪では最新を取得する', async ({ page }) => {
+  await mockSession(page);
+  await page.route(/\/api\/v1\/(asset-balances|fund-balances)\?/, route => route.fulfill(json(paginated([]))));
+  const pending = Promise.withResolvers<void>();
+  let requests = 0;
+  await page.route(endpoint, async route => {
+    const first = ++requests === 1;
+    await pending.promise;
+    await route.fulfill(json(first ? report : { ...report, account_rows: [unpriced] }));
+  });
+  const started = page.waitForRequest(endpoint);
+  await page.goto('/performance');
+  await started;
+  await navigate(page, 'assetbalance');
+  await navigate(page, 'performance');
+  await expect(page.getByTestId('list-skeleton').first()).toBeVisible();
+  pending.resolve();
+  const rows = page.getByTestId('performance-rows');
+  await expect(rows).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(rows).toContainText('架空商事');
+  await navigate(page, 'assetbalance');
+  await navigate(page, 'performance');
+  await expect(rows).not.toContainText('架空商事');
+  await expect(rows).toContainText('架空投信');
+  expect(requests).toBe(2);
+});
+
+test('別画面で完了した損益は戻った直後から再取得中も表示する', async ({ page }) => {
+  await mockSession(page);
+  await page.goto('/assetbalance');
+  const release = await holdRefresh(page, report);
+  await navigate(page, 'assetbalance');
+  const response = page.waitForResponse(endpoint);
+  release();
+  await (await response).finished();
+  const refresh = await holdRefresh(page, { ...report, account_rows: [unpriced] });
+  const rows = page.getByTestId('performance-rows');
+  await expect(rows).toContainText('架空商事');
+  refresh();
+  await expect(rows).not.toContainText('架空商事');
+});
+
 test('ホームから損益と資産管理を往復しても再取得中の枠を一度も出さず、同じ行を保つ', async ({ page }) => {
   await mockSession(page);
   await page.route(/\/api\/v1\/(asset-balances|fund-balances|dividends)\?/, route =>
@@ -362,17 +405,67 @@ test('資産管理で現在値が更新されたら古い損益を捨てる', as
   await expect(page.getByTestId('performance-rows')).toContainText('+¥4,000');
 });
 
+async function expectLateReportIgnored(page: Page, release: () => void) {
+  await expectInvalidated(page);
+  const response = page.waitForResponse(endpoint);
+  release();
+  await (await response).finished();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.getByTestId('performance-rows')).toHaveCount(0);
+}
+
+test('残高の取り込み前に始めた損益が後から届いても取り込み後の結果を保つ', async ({ page }) => {
+  await mockSession(page);
+  let saved = 0;
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: saved }) });
+  await page.goto('/csv');
+  const release = await holdRefresh(page, report);
+  await navigate(page, 'csv');
+  await page.route('**/api/v1/asset-balance-import-validations', route =>
+    route.fulfill(json({ total_rows: 3, valid_rows: 3, errors: [], rows: [] })));
+  await page.route('**/api/v1/asset-balance-imports', route => {
+    saved = 3;
+    return route.fulfill(json({ inserted: saved, skipped: 0, errors: [] }));
+  });
+  await importCsvFile(page, 'assetbalance', 'e2e/fixtures/csv/assetbalance-base.csv');
+  await expect(savedCount(page, 'assetbalance')).toContainText('3件');
+  await expectLateReportIgnored(page, release);
+});
+
 test('別タブで利用者が変わったら前の損益を表示しない', async ({ page, context }) => {
   await mockSession(context);
   await page.route(endpoint, route => route.fulfill(json(report)));
   await page.goto('/performance');
   await page.getByTestId('performance-rows').waitFor();
   await navigate(page, 'assetbalance');
+  const release = await holdRefresh(page, report);
+  await navigate(page, 'assetbalance');
   await mockSession(context, { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' });
   const other = await context.newPage();
   await other.goto('/settings');
   await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
-  await expectInvalidated(page);
+  await expectLateReportIgnored(page, release);
+});
+
+test('損益の取得と自動再試行が時間切れになっても再読み込みできる', async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await mockSession(page);
+  let requests = 0;
+  await page.route(endpoint, async route => {
+    if (++requests === 3) await route.fulfill(json(report));
+  });
+  await page.goto('/performance');
+  for (const attempt of [1, 2]) {
+    await expect.poll(() => requests).toBe(attempt);
+    const aborted = page.waitForEvent('requestfailed', request => request.url().endsWith('/security-performance'));
+    await page.clock.fastForward(10_000);
+    await aborted;
+    if (attempt === 1) await page.clock.fastForward(1_000);
+  }
+  await page.getByRole('button', { name: '再読み込み' }).click();
+  await expect(page.getByTestId('performance-rows')).toBeVisible();
+  expect(requests).toBe(3);
 });
 
 test('初回失敗から再試行でき、日付変更時の再取得が失敗しても一覧を残す', async ({ page }) => {

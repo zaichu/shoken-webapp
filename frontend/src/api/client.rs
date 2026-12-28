@@ -1,9 +1,7 @@
 use crate::{session, ui::labels};
-use gloo_timers::future::TimeoutFuture;
+use gloo_timers::{callback::Timeout, future::TimeoutFuture};
 use serde::{Serialize, de::DeserializeOwned};
-use std::cell::Cell;
 use std::fmt;
-use std::rc::Rc;
 
 const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const DEFAULT_MAX_RETRIES: u32 = 3;
@@ -263,12 +261,7 @@ impl ApiClient {
         };
         let controller = web_sys::AbortController::new().map_err(|_| ApiError::Network)?;
         let signal = controller.signal();
-        let timed_out = Rc::new(Cell::new(false));
-        let timer_flag = Rc::clone(&timed_out);
-        let timeout_ms = self.timeout_ms;
-        leptos::task::spawn_local(async move {
-            TimeoutFuture::new(timeout_ms_u32(timeout_ms)).await;
-            timer_flag.set(true);
+        let _timeout = Timeout::new(timeout_ms_u32(self.timeout_ms), move || {
             controller.abort();
         });
 
@@ -290,7 +283,7 @@ impl ApiClient {
             RequestBody::Form(form) => builder.body(form).map_err(|_| ApiError::Network)?,
         };
         let response = request.send().await.map_err(|_| {
-            if timed_out.get() {
+            if signal.aborted() {
                 ApiError::Timeout
             } else {
                 ApiError::Network
