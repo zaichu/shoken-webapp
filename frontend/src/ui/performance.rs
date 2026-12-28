@@ -121,6 +121,19 @@ fn price(row: &Row, decimals: PriceDecimals) -> String {
     )
 }
 
+fn reveal_selected_row(input: &web_sys::HtmlInputElement) {
+    if input.checked()
+        && let Ok(Some(row)) = input.closest("li, tr")
+        && let Ok(Some(main)) = row.closest("main")
+        && let Ok(Some(bar)) = document().query_selector("#bottom-dock .sale-bar")
+    {
+        let hidden = row.get_bounding_client_rect().bottom() - bar.get_bounding_client_rect().top();
+        if hidden > 0.0 {
+            main.scroll_by_with_x_and_y(0.0, hidden.ceil());
+        }
+    }
+}
+
 fn checkbox(row: &Row, picked: RwSignal<bool>, view: ListView) -> impl IntoView + use<> {
     let key = row.key.clone();
     view! {
@@ -131,8 +144,10 @@ fn checkbox(row: &Row, picked: RwSignal<bool>, view: ListView) -> impl IntoView 
             class="size-5 shrink-0 accent-accent disabled:cursor-not-allowed"
             prop:checked=picked
             on:change=move |event| {
-                if event_target_checked(&event) {
+                let input = event_target::<web_sys::HtmlInputElement>(&event);
+                if input.checked() {
                     view.selected.write().insert(key.clone());
+                    request_animation_frame(move || self::reveal_selected_row(&input));
                 } else {
                     view.selected.write().remove(&key);
                 }

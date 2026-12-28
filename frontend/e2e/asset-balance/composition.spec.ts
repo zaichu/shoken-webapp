@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, paginated } from '../support/test';
+import { listTotal } from '../support/layout';
 
 function holding(index: number, purchase: number) {
   return {
@@ -226,6 +227,66 @@ test.describe('スマホの構成比', () => {
       .click();
     await expect(list.getByTestId('comp-row')).toHaveCount(2);
     await expect(list.getByTestId('comp-row').nth(0)).toContainText('100.0%');
+  });
+
+  test('保有投信の分配金を含めた予想配当が資産管理と全区分で一致する', async ({ page }) => {
+    await setupAssetBalanceMocks(page, GROUP_HOLDINGS, [
+      dividendItem('9904', 500), dividendItem('9914', 120),
+    ], GROUP_FUNDS);
+    await page.route('**/api/v1/dividends**', (route) => {
+      const distribution = {
+        id: 'held',
+        settlement_date: new URL(route.request().url()).searchParams.get('date_to'),
+        product: '投資信託',
+        account: GROUP_FUNDS[0].account,
+        security_name: GROUP_FUNDS[0].fund_name,
+        security_code: '',
+        shares: 1,
+        unit_price: 2000,
+        dividends_before_tax: 2000,
+        taxes: 0,
+        net_amount_received: 2000,
+        created_at: GROUP_FUNDS[0].created_at,
+      };
+      return route.fulfill(json(paginated([
+        distribution,
+        { ...distribution, id: 'other', account: 'NISA' },
+      ])));
+    });
+    await page.goto('/assetbalance');
+    await expect(listTotal(page)).toContainText('114,000');
+    await page.getByTestId('asset-composition-link').click();
+    await page.getByTestId('comp-basis').getByRole('button', { name: /予想配当/ }).click();
+    for (const name of ['銘柄別', '商品別', '口座別']) {
+      await page.getByRole('tab', { name }).click();
+      await expect(page.getByTestId('page-skeleton-note-text')).toContainText('114,000');
+    }
+  });
+
+  test('複数口座の投信を開くと割合を保ったまま口座ごとの金額から詳細へ進める', async ({ page }) => {
+    const funds = [
+      groupFund('specific', '架空投信', '特定', 300_000),
+      groupFund('nisa', '架空投信', 'NISA', 100_000),
+    ];
+    await setupAssetBalanceMocks(page, GROUP_HOLDINGS, GROUP_DIVIDENDS, funds);
+    await page.goto('/assetbalance/composition');
+    const row = page.getByTestId('comp-row').filter({ hasText: '架空投信' });
+    const bar = row.locator('.comp-bar-fill');
+    const width = await bar.evaluate(el => el.getBoundingClientRect().width);
+    await row.click();
+    const links = row.getByRole('link');
+    await expect(links).toHaveCount(2);
+    expect(await bar.evaluate(el => el.getBoundingClientRect().width)).toBeCloseTo(width);
+    for (const fund of funds) {
+      const link = links.filter({ hasText: fund.account });
+      await expect(link).toContainText(fund.market_value.toLocaleString('ja-JP'));
+      await expect(link).toHaveAttribute('href', `/assetbalance/funds/${fund.id}`);
+    }
+    await row.getByRole('button').click();
+    await expect(links).toHaveCount(0);
+    await row.getByRole('button').click();
+    await links.filter({ hasText: 'NISA' }).click();
+    await expect(page).toHaveURL('/assetbalance/funds/nisa');
   });
 
   test('小さい区分も個別の切れと行で出す', async ({ page }) => {

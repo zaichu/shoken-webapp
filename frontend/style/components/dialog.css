@@ -175,6 +175,28 @@
     field-sizing: content;
   }
 
+  .search-dialog-sort-fields {
+    @apply contents;
+  }
+
+  @media (20rem <= width < 24rem) {
+    .search-dialog-row[role="group"] {
+      @apply flex-wrap;
+    }
+
+    .search-dialog-row[role="group"] > span {
+      @apply static py-1.5;
+    }
+
+    .search-dialog-sort-fields {
+      @apply flex min-w-0 flex-auto;
+    }
+
+    .search-dialog-sort-fields > .search-dialog-select {
+      field-sizing: content;
+    }
+  }
+
   @media (width < 23rem) {
     .search-dialog-row {
       @apply text-label;

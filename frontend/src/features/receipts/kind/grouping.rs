@@ -12,6 +12,7 @@ use crate::support::list_search::support;
 
 use super::ReceiptRow;
 
+#[derive(PartialEq)]
 pub(crate) struct TableGroup {
     pub(crate) label: String,
     pub(crate) summary_values: [Decimal; 3],

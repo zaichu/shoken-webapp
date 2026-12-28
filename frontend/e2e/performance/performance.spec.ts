@@ -665,8 +665,50 @@ const bounds = (item: Locator) => item.evaluate(node => {
   return { top, bottom, height };
 });
 
+for (const width of [411, 1280]) {
+  test(`試算で選択行が隠れる分だけスクロールする（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openReport(page, securities);
+    const main = page.getByRole('main');
+    const check = checkbox(page, /架空銀行15 /);
+    const row = page.getByRole(width < 1024 ? 'listitem' : 'row').filter({ has: check });
+    const scrollTop = () => main.evaluate(el => el.scrollTop);
+    for (const gap of [200, 10]) {
+      const delta = (await bounds(row)).bottom - (await bounds(main)).bottom + gap;
+      await main.evaluate((el, dy) => el.scrollBy(0, dy), delta);
+      const before = await scrollTop();
+      const bottom = (await bounds(row)).bottom;
+      await check.check();
+      const top = (await bounds(saleBar(page))).top;
+      const hidden = Math.max(0, Math.ceil(bottom - top));
+      expect(hidden > 0).toBe(gap === 10);
+      await expect.poll(scrollTop).toBe(before + hidden);
+      expect((await bounds(row)).bottom).toBeLessThanOrEqual(top);
+      await check.uncheck();
+      await expect(saleBar(page)).toBeHidden();
+    }
+  });
+}
+
 test.describe('スマホの損益', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('試算をリセットは上下44pxの範囲で押せて試算欄からはみ出さない', async ({ page }) => {
+    await openReport(page, securities);
+    await lossesButton(page).click();
+    const bar = saleBar(page);
+    const reset = bar.getByRole('button');
+    const { x, y, width, height } = (await boxes(reset))[0];
+    const center = { x: x + width / 2, y: y + height / 2 };
+    const area = await bounds(bar);
+    expect(center.y - 22).toBeGreaterThanOrEqual(area.top);
+    expect(center.y + 22).toBeLessThanOrEqual(area.bottom);
+    expect(await reset.evaluate((button, { x, y }) =>
+      Array.from({ length: 44 }, (_, i) => document.elementFromPoint(x, y - 21.5 + i))
+        .filter(hit => button.contains(hit)).length, center)).toBe(44);
+    await page.mouse.click(center.x, center.y - 20);
+    await expect(bar).toBeHidden();
+  });
 
   test('行の種類を問わず内訳を開閉して同じ行に戻り、内訳の和が通算になる', async ({ page }) => {
     await openReport(page, securities);

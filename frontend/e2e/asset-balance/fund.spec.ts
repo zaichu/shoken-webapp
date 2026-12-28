@@ -201,6 +201,28 @@ test('PC: 「条件を足す」の小窓はどのボタンでもその行のす�
   }
 });
 
+test('320pxでも投信の基準価額と並べ替えの見出しが重ならない', async ({ page }) => {
+  await setupMocks(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/assetbalance');
+  await page.getByTestId('asset-kind-tab-fund-mobile').click();
+  await page.getByTestId('asset-search-sheet-entry').click();
+  const target = page.getByTestId('asset-dialog-sort-target');
+  await target.selectOption('base_price');
+  await page.evaluate(() => document.fonts.ready);
+  const { available, required } = await target.evaluate(el => {
+    const label = el.closest('[role="group"]')!.querySelector('span')!.getBoundingClientRect();
+    const field = el.getBoundingClientRect();
+    const left = label.bottom <= field.top ? field.left : Math.max(label.right, field.left);
+    el.style.flex = 'none';
+    el.style.fieldSizing = 'content';
+    const required = el.getBoundingClientRect().width;
+    el.removeAttribute('style');
+    return { available: field.right - left, required };
+  });
+  expect(available).toBeGreaterThanOrEqual(required);
+});
+
 test('スマホ: 条件・並べ替えダイアログは中央に小さく出る', async ({ page }) => {
   await setupMocks(page);
   await page.setViewportSize({ width: 390, height: 844 });

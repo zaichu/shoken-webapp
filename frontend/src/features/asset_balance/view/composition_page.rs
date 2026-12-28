@@ -10,14 +10,15 @@ use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{
-    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow,
+    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow, FundAccount,
 };
 use crate::features::asset_balance::store;
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::session;
 use crate::ui::amount::Amount;
 use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
+use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::EmptyPanel;
 use crate::ui::format;
 use crate::ui::labels;
@@ -36,9 +37,6 @@ const BASIS_OPTIONS: &[(&str, &str)] = &[
     ("dividend", labels::ANNUAL_EXPECTED_DIVIDEND),
 ];
 
-/// 行ごとの基準金額と算出不可の理由。投資信託の年間配当は
-/// 1株配当の見積もりが無いため対象外にする。欠測・取得中・無配は
-/// 株式の配当見積もりの状態で区別する
 fn basis_cells(
     views: &[HoldingView],
     funds: &[FundView],
@@ -46,7 +44,7 @@ fn basis_cells(
     dividends: &DividendMaps,
 ) -> Vec<(Option<f64>, Option<labels::UnavailableKind>)> {
     use labels::UnavailableKind::{NoDividend, OutOfScope, Pending, Unavailable};
-    views
+    let mut cells: Vec<_> = views
         .iter()
         .map(|view| match basis {
             CompositionBasis::MarketValue => {
@@ -75,14 +73,29 @@ fn basis_cells(
                 (dividend.annual, cause)
             }
         })
-        .chain(funds.iter().map(|view| match basis {
-            CompositionBasis::MarketValue => {
-                let cause = view.market_value.is_zero().then_some(Unavailable);
-                (Some(balance_format::dec_to_f64(&view.market_value)), cause)
-            }
-            CompositionBasis::Dividend => (None, Some(OutOfScope)),
-        }))
-        .collect()
+        .collect();
+    match basis {
+        CompositionBasis::MarketValue => cells.extend(funds.iter().map(|view| {
+            let cause = view.market_value.is_zero().then_some(Unavailable);
+            (Some(balance_format::dec_to_f64(&view.market_value)), cause)
+        })),
+        CompositionBasis::Dividend => {
+            let distributions = dividend_per_share::fund_distributions_by_holding(
+                funds
+                    .iter()
+                    .map(|view| (view.name.as_str(), view.account.as_str())),
+                dividends,
+            );
+            cells.extend(distributions.map(|amount| {
+                if amount.is_zero() {
+                    (None, Some(OutOfScope))
+                } else {
+                    (Some(balance_format::dec_to_f64(&amount)), None)
+                }
+            }));
+        }
+    }
+    cells
 }
 
 /// 算出不可の区分の金額欄の表示。無配は無配と出し、取得中は取得中と出す
@@ -351,7 +364,11 @@ fn CompositionResult(
                     <ul class="asset-compact-list comp-list" data-testid="asset-composition-list">
                         {rows
                             .into_iter()
-                            .map(|row| view! { <CompositionListItem row /> })
+                            .zip(entries)
+                            .enumerate()
+                            .map(|(index, (row, entry))| view! {
+                                <CompositionListItem row index accounts=entry.fund_accounts />
+                            })
                             .collect_view()}
                     </ul>
                 </div>
@@ -361,15 +378,23 @@ fn CompositionResult(
     }
 }
 
-#[component]
-fn CompositionListItem(row: CompositionRow) -> impl IntoView {
-    let amount = row.value.map_or_else(
-        || self::missing_primary_text(row.missing).into_any(),
+fn row_amount(value: Option<f64>, missing: Option<UnavailableKind>) -> impl IntoView {
+    value.map_or_else(
+        || self::missing_primary_text(missing).into_any(),
         |value| {
             let text = balance_format::format_row_valuation_amount(format::f64_to_decimal(value));
             view! { <Amount text /> }.into_any()
         },
-    );
+    )
+}
+
+#[component]
+fn CompositionListItem(
+    row: CompositionRow,
+    index: usize,
+    accounts: Vec<FundAccount>,
+) -> impl IntoView {
+    let amount = self::row_amount(row.value, row.missing);
     let rate = self::rate_text(&row);
     let rate = if row.computable {
         view! { <Amount text=rate /> }.into_any()
@@ -377,8 +402,18 @@ fn CompositionListItem(row: CompositionRow) -> impl IntoView {
         rate.into_any()
     };
     let fill = portfolio::composition_fill_class(row.color);
+    let expanded = (accounts.len() > 1).then(|| RwSignal::new(false));
+    let meta = match expanded {
+        Some(expanded) => view! {
+            <span class="comp-account-meta">
+                <span>{row.sub}{labels::TAG_SEPARATOR}{labels::composition_accounts(accounts.len())}</span>
+                <DisclosureHint expanded />
+            </span>
+        }.into_any(),
+        None => row.sub.into_any(),
+    };
     let body = view! {
-        <ListRow name=row.name primary=amount meta=row.sub secondary=rate />
+        <ListRow name=row.name primary=amount meta secondary=rate />
         <div class="comp-bar" aria-hidden="true">
             <span
                 class=format!("comp-bar-fill {fill}")
@@ -388,9 +423,26 @@ fn CompositionListItem(row: CompositionRow) -> impl IntoView {
     };
     view! {
         <li class="list-row-item" data-testid="comp-row">
-            {match row.href {
-                Some(href) => view! { <a href=href class="list-row-action">{body}</a> }.into_any(),
-                None => view! { <div class="list-row-action-static">{body}</div> }.into_any(),
+            {match (expanded, row.href) {
+                (Some(expanded), _) => {
+                    let id = format!("comp-accounts-{index}");
+                    view! {
+                        <DisclosureToggle style=DisclosureStyle::ListRow expanded controls=id.clone()
+                            on_toggle=move || expanded.update(|open| *open = !*open)>
+                            {body}
+                        </DisclosureToggle>
+                        <div id=id hidden=move || !expanded.get() class="bg-surface">
+                            {accounts.into_iter().map(|account| view! {
+                                <a href=account.href class="comp-account-link">
+                                    <span>{account.account}</span>
+                                    {self::row_amount(account.value, account.missing)}
+                                </a>
+                            }).collect_view()}
+                        </div>
+                    }.into_any()
+                }
+                (_, Some(href)) => view! { <a href=href class="list-row-action">{body}</a> }.into_any(),
+                _ => view! { <div class="list-row-action-static">{body}</div> }.into_any(),
             }}
         </li>
     }
@@ -402,6 +454,7 @@ mod tests {
     use crate::features::asset_balance::fund::FundView;
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::asset_balance::portfolio::CompositionBasis;
+    use crate::features::dividend_per_share;
     use crate::features::dividend_per_share::DividendMaps;
     use crate::ui::labels::UnavailableKind;
     use rust_decimal::Decimal;
@@ -459,6 +512,30 @@ mod tests {
             responded: true,
             ..DividendMaps::default()
         }
+    }
+
+    #[test]
+    fn dividend_basis_counts_matching_distributions_once_across_courses_and_accounts() {
+        let mut funds = [
+            fund("架空投信"),
+            fund("架空投信"),
+            fund("架空投信"),
+            fund("架空投信"),
+        ];
+        funds[0].course = Some("再投資型".into());
+        funds[1].course = Some("受取型".into());
+        funds[2].account = "一般".into();
+        funds[3].account = "旧NISA".into();
+        let mut maps = DividendMaps::default();
+        for (account, amount) in [("特定・一般", 1500), ("一般", 500), ("NISA", 3000)] {
+            let key = dividend_per_share::fund_distribution_key("架空投信", account).unwrap();
+            maps.fund_distributions
+                .by_account
+                .insert(key, amount.into());
+        }
+        let cells = basis_cells(&[], &funds, CompositionBasis::Dividend, &maps);
+        assert_eq!(cells.iter().filter_map(|cell| cell.0).sum::<f64>(), 2000.0);
+        assert_eq!(cells[3], (None, Some(UnavailableKind::OutOfScope)));
     }
 
     #[test]
