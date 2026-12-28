@@ -59,6 +59,17 @@ pub struct SecurityPerformance {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct PeriodPerformance {
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub realized_pnl_after_tax: Option<Decimal>,
+    #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
+    pub net_dividends: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub return_of_capital: Option<Decimal>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct AccountPerformance {
     /// どの口座か決められない配当は None
     #[cfg_attr(feature = "utoipa", schema(value_type = Option<String>))]
@@ -67,6 +78,8 @@ pub struct AccountPerformance {
         deserialize_with = "crate::value::unchecked::optional_account"
     )]
     pub account: Option<Account>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub period: Option<PeriodPerformance>,
     #[serde(flatten)]
     pub performance: SecurityPerformance,
 }
@@ -76,6 +89,10 @@ pub struct AccountPerformance {
 pub struct SecurityPerformanceResponse {
     #[serde(default)]
     pub account_rows: Vec<AccountPerformance>,
+    #[serde(default)]
+    pub available_years: Vec<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected_year_tax: Option<SettlementTax>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub current_year_taxable_realized_pnl: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -84,10 +101,13 @@ pub struct SecurityPerformanceResponse {
     pub next_year_taxable_dividends: Option<Decimal>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SettlementTax {
     pub year: i32,
+    #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub realized_pnl: Decimal,
+    #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub dividends: Decimal,
 }
 
@@ -199,6 +219,8 @@ mod tests {
     fn yearly_tax_offsets_dividends_and_never_refunds_more_than_the_tax() {
         let response = SecurityPerformanceResponse {
             account_rows: vec![],
+            available_years: vec![],
+            selected_year_tax: None,
             current_year_taxable_realized_pnl: dec!(-1000),
             current_year_taxable_dividends: dec!(2000),
             next_year_taxable_realized_pnl: Some(dec!(0)),

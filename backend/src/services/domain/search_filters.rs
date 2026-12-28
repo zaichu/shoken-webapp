@@ -176,7 +176,7 @@ fn push_date_bound(
 }
 
 /// date_column（呼び出し側が渡す固定文字列のみ）を使って date 条件を WHERE 句へ push する
-fn push_date_axis_filters(
+pub(crate) fn push_date_axis_filters(
     qb: &mut QueryBuilder,
     date_column: &'static str,
     filter: &DateAxisFilter,

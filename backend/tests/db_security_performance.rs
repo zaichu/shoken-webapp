@@ -16,6 +16,7 @@ use backend::{
 };
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
+use serde_json::Value;
 use shared::security_performance::{
     AccountPerformance, Holding, SecurityKind, SecurityPerformanceResponse,
 };
@@ -25,6 +26,234 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 mod common;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+async fn get_json(
+    app: &axum::Router,
+    session: backend::services::auth::SessionToken,
+    path: &str,
+    status: StatusCode,
+) -> TestResult<Value> {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/{path}"))
+                .header("cookie", format!("__Host-session_token={session}"))
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(response.status(), status, "{path}");
+    let bytes = body::to_bytes(response.into_body(), 100_000).await?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_period_rejects_invalid_dates() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, _, session) = common::csv_test_app(&pool).await;
+    for query in [
+        "year=10000",
+        "year_month=2023-13",
+        "date=2023-02-29",
+        "date_from=bad",
+        "date_to=2023-01-32",
+    ] {
+        get_json(
+            &app,
+            session,
+            &format!("security-performance?{query}"),
+            StatusCode::BAD_REQUEST,
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+async fn seed_period(pool: &db::Db, user: UserId) -> TestResult {
+    let limit = RowLimit::new(10);
+    let mut gain = common::make_domestic_stock_item("9901");
+    gain.trade_date = macros::date!(2022 - 12 - 29);
+    gain.settlement_date = macros::date!(2023 - 01 - 04);
+    gain.realized_profit_and_loss = dec!(100000);
+    let mut zero = gain.clone();
+    zero.trade_date = macros::date!(2023 - 01 - 05);
+    zero.settlement_date = macros::date!(2023 - 01 - 10);
+    zero.account = "NISA".parse()?;
+    zero.realized_profit_and_loss = dec!(0);
+    domestic_stock::bulk_create(pool, user, &[gain, zero], limit).await?;
+    let mut asset = common::make_asset_item("9901");
+    asset.account = "一般".parse()?;
+    asset_balance::bulk_create(pool, user, &[asset], limit).await?;
+    let mut loss = common::make_mutualfund_item("架空投信");
+    loss.trade_date = macros::date!(2023 - 01 - 05);
+    loss.settlement_date = macros::date!(2023 - 01 - 11);
+    loss.realized_profit_and_loss = dec!(-50000);
+    let mut earlier = loss.clone();
+    earlier.trade_date = macros::date!(2022 - 12 - 20);
+    earlier.settlement_date = macros::date!(2022 - 12 - 23);
+    earlier.realized_profit_and_loss = dec!(1000);
+    mutualfund::bulk_create(pool, user, &[loss, earlier], limit).await?;
+    let mut receipt = common::make_dividend_item("9901");
+    receipt.account = "特定・一般".parse()?;
+    receipt.settlement_date = macros::date!(2023 - 01 - 06);
+    let mut capital = common::make_dividend_item("");
+    capital.product = "投資信託".into();
+    capital.security_name = "架空投信".into();
+    capital.settlement_date = macros::date!(2023 - 01 - 05);
+    capital.taxes = dec!(0);
+    capital.net_amount_received = dec!(1000);
+    let mut old = common::make_dividend_item("9902");
+    old.settlement_date = macros::date!(2021 - 12 - 01);
+    let mut earlier_capital = capital.clone();
+    earlier_capital.settlement_date = old.settlement_date;
+    dividend::bulk_create(pool, user, &[receipt, capital, old, earlier_capital], limit).await?;
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_period_preserves_history_and_uses_settlement_year_for_tax() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    seed_period(&pool, user).await?;
+    let other = common::create_test_user(&pool).await;
+    dividend::bulk_create(
+        &pool,
+        other,
+        &[common::make_dividend_item("9903")],
+        RowLimit::new(1),
+    )
+    .await?;
+    let all = get_json(&app, session, "security-performance", StatusCode::OK).await?;
+    assert_eq!(
+        all["available_years"],
+        serde_json::json!([2023, 2022, 2021])
+    );
+    assert!(all["selected_year_tax"].is_null());
+    for query in ["year=2023", "date_from=2023-01-01&date_to=2023-12-31"] {
+        let data = get_json(
+            &app,
+            session,
+            &format!("security-performance?{query}"),
+            StatusCode::OK,
+        )
+        .await?;
+        let mut report: SecurityPerformanceResponse = serde_json::from_value(data).unwrap();
+        let tax = report.selected_year_tax.take().unwrap();
+        assert_eq!(tax.year, 2023);
+        assert_eq!(tax.realized_pnl, dec!(50000));
+        assert_eq!(tax.dividends, dec!(999));
+        let period = |account: Option<&str>| {
+            report
+                .account_rows
+                .iter()
+                .find(|r| {
+                    r.performance.security_code.as_deref() == Some("9901")
+                        && r.account.as_ref().map(Account::as_str) == account
+                })
+                .unwrap()
+                .period
+                .as_ref()
+        };
+        assert_eq!(
+            period(Some("NISA")).unwrap().realized_pnl_after_tax,
+            Some(dec!(0))
+        );
+        assert!(period(Some("特定")).is_none());
+        assert!(period(Some("一般")).is_none());
+        assert_eq!(period(None).unwrap().net_dividends, dec!(797));
+        assert!(period(None).unwrap().realized_pnl_after_tax.is_none());
+        let fund = report
+            .account_rows
+            .iter()
+            .find(|r| r.performance.kind == SecurityKind::MutualFund)
+            .unwrap()
+            .period
+            .as_ref()
+            .unwrap();
+        assert_eq!(fund.realized_pnl_after_tax, Some(dec!(-39842)));
+        assert_eq!(fund.net_dividends, dec!(1000));
+        assert_eq!(fund.return_of_capital, Some(dec!(1000)));
+        for row in &mut report.account_rows {
+            row.period = None;
+        }
+        assert_eq!(serde_json::to_value(report).unwrap(), all);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn performance_period_matches_all_three_transaction_summaries() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    seed_period(&pool, user).await?;
+    for query in [
+        "year=2022",
+        "year=2023",
+        "year_month=2023-1",
+        "date=2023-01-05",
+        "date_from=2022-12-29&date_to=2023-01-05",
+        "date_to=2021-12-01",
+        "date_from=2023-01-06",
+    ] {
+        let data = get_json(
+            &app,
+            session,
+            &format!("security-performance?{query}"),
+            StatusCode::OK,
+        )
+        .await?;
+        let rows = data["account_rows"].as_array().unwrap();
+        for (path, kind, field, total) in [
+            (
+                "domestic-stock-transactions",
+                Some("domestic_stock"),
+                "realized_pnl_after_tax",
+                "total_realized_profit_and_loss_after_tax",
+            ),
+            (
+                "mutual-fund-transactions",
+                Some("mutual_fund"),
+                "realized_pnl_after_tax",
+                "total_realized_profit_and_loss_after_tax",
+            ),
+            (
+                "dividends",
+                None,
+                "net_dividends",
+                "total_net_amount_received",
+            ),
+        ] {
+            let detail = get_json(
+                &app,
+                session,
+                &format!("{path}?{query}&include_summary=true"),
+                StatusCode::OK,
+            )
+            .await?;
+            let sum: Decimal = rows
+                .iter()
+                .filter(|r| kind.is_none_or(|k| r["kind"] == k))
+                .filter_map(|row| {
+                    serde_json::from_value::<Option<Decimal>>(row["period"][field].clone()).unwrap()
+                })
+                .sum();
+            assert_eq!(
+                sum,
+                serde_json::from_value::<Decimal>(detail["summary"][total].clone()).unwrap(),
+                "{path}?{query}"
+            );
+        }
+        assert_eq!(
+            data["selected_year_tax"].is_object(),
+            query.starts_with("year=")
+        );
+    }
+    Ok(())
+}
 
 async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiError> {
     use backend::services::{csv::pipeline::CsvImport, fund_balance::FundBalanceDomain};

@@ -1,7 +1,10 @@
-use crate::db::{Db, DbError, FromRow, Numeric, QueryBuilder, Row};
+use crate::db::{Bind, Db, DbError, FromRow, Numeric, QueryBuilder, Row};
 use crate::errors::ApiError;
-use crate::services::domain::search;
-use shared::security_performance::{AccountPerformance, SecurityPerformanceResponse};
+use crate::models::common::SearchQueryParams;
+use crate::services::domain::{search, search_filters};
+use shared::security_performance::{
+    AccountPerformance, SecurityPerformanceResponse, SettlementTax,
+};
 use shared::tax;
 use shared::value::UserId;
 use tokio_postgres::types::Json;
@@ -12,6 +15,10 @@ impl FromRow for SecurityPerformanceResponse {
             account_rows: row
                 .try_get::<_, Json<Vec<AccountPerformance>>>("account_rows")?
                 .0,
+            available_years: row.try_get("available_years")?,
+            selected_year_tax: row
+                .try_get::<_, Option<Json<SettlementTax>>>("selected_year_tax")?
+                .map(|tax| tax.0),
             current_year_taxable_realized_pnl: row.try_get::<_, Numeric>("taxable_pnl")?.0,
             current_year_taxable_dividends: row.try_get::<_, Numeric>("taxable_dividends")?.0,
             next_year_taxable_realized_pnl: Some(row.try_get::<_, Numeric>("next_taxable_pnl")?.0),
@@ -23,9 +30,40 @@ impl FromRow for SecurityPerformanceResponse {
 }
 
 pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceResponse, ApiError> {
+    list_for_period(pool, user_id, &SearchQueryParams::default()).await
+}
+
+fn calendar_year(period: &search_filters::DateAxisFilter) -> Option<i32> {
+    if period.date_eq.is_some() || period.year_month_range.is_some() {
+        return None;
+    }
+    if let Some((start, end)) = period.year_range {
+        let last_day = end.previous_day()?;
+        return (period.date_from.is_none_or(|from| from <= start)
+            && period.date_to.is_none_or(|to| to >= last_day))
+        .then_some(start.year());
+    }
+    let (start, end) = (period.date_from?, period.date_to?);
+    (start.ordinal() == 1
+        && start.year() == end.year()
+        && end.month() == time::Month::December
+        && end.day() == 31)
+        .then_some(start.year())
+}
+
+pub async fn list_for_period(
+    pool: &Db,
+    user_id: UserId,
+    params: &SearchQueryParams,
+) -> Result<SecurityPerformanceResponse, ApiError> {
+    let period = search_filters::DateAxisFilter::try_from(params)?;
     let mut qb = QueryBuilder::new("");
     search::push_taxed_trades(&mut qb, user_id);
-    qb.push(", sales AS (
+    qb.push(", this_year AS (
+        SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year, ")
+        .push_bind(Bind::opt(calendar_year(&period)))
+        .push("::int AS selected_year
+    ), sales AS (
         SELECT kind, COALESCE(security_code, fund_name_normalize(fund_name)) AS key,
                COALESCE(security_name, fund_name) AS security_name,
                regexp_replace(account, '口座$', '') AS account_key, trade_date, tax_date, tax_group,
@@ -73,14 +111,17 @@ pub async fn list(pool: &Db, user_id: UserId) -> Result<SecurityPerformanceRespo
                CASE WHEN base_price > 0 THEN market_value END
         FROM fund_balances_view WHERE user_id = ")
         .push_bind(user_id)
-        .push(AGGREGATES);
+        .push(POSITIONS)
+        .push_bind(period != search_filters::DateAxisFilter::default());
+    search_filters::push_date_axis_filters(&mut qb, "recorded_on", &period);
+    qb.push(AGGREGATES);
     Ok(qb
         .build_query_as::<SecurityPerformanceResponse>()
         .fetch_one_with_user(pool, user_id)
         .await?)
 }
 
-const AGGREGATES: &str = "
+const POSITIONS: &str = "
     ), latest_sales AS (
         SELECT kind, key, account_key, MAX(trade_date) AS sold_on
         FROM sales GROUP BY kind, key, account_key
@@ -111,14 +152,10 @@ const AGGREGATES: &str = "
               UNION SELECT kind, key, account_key FROM per_account) accounts
         WHERE account_key IN ('特定', '一般')
         GROUP BY kind, key HAVING COUNT(*) = 1
-    ), history AS (
-        SELECT kind, key, account_key,
-               MAX(recorded_on) AS recorded_on,
-               (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,
-               SUM(net_dividends) AS net_dividends,
-               CASE WHEN COUNT(returned) = COUNT(*) THEN SUM(returned) END AS return_of_capital,
-               SUM(gross_sales) AS gross_sales,
-               SUM(realized_profit_and_loss) AS realized_pnl, SUM(taxes) AS sale_taxes
+    ), records AS (
+        SELECT *, ";
+
+const AGGREGATES: &str = " AS in_period
         FROM (
             SELECT kind, key, account_key, security_name, trade_date AS recorded_on, 0 AS net_dividends,
                    gross_sales, realized_profit_and_loss, taxes, 0 AS returned FROM sales
@@ -129,7 +166,23 @@ const AGGREGATES: &str = "
                    CASE WHEN kind = 'mutual_fund' THEN dividends_before_tax - taxable_amount ELSE 0 END
             FROM estimated_receipts LEFT JOIN taxable_accounts USING (kind, key)
             WHERE kind IS NOT NULL
-        ) records
+        ) transactions
+    ), history AS (
+        SELECT kind, key, account_key,
+               MAX(recorded_on) AS recorded_on,
+               (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,
+               SUM(net_dividends) AS net_dividends,
+               CASE WHEN COUNT(returned) = COUNT(*) THEN SUM(returned) END AS return_of_capital,
+               SUM(gross_sales) AS gross_sales,
+               SUM(realized_profit_and_loss) AS realized_pnl, SUM(taxes) AS sale_taxes,
+               CASE WHEN BOOL_OR(in_period) THEN json_build_object(
+                   'realized_pnl_after_tax', SUM(realized_profit_and_loss - taxes)
+                       FILTER (WHERE in_period AND gross_sales IS NOT NULL),
+                   'net_dividends', SUM(net_dividends) FILTER (WHERE in_period),
+                   'return_of_capital', CASE WHEN NOT BOOL_OR(returned IS NULL) FILTER (WHERE in_period)
+                       THEN SUM(returned) FILTER (WHERE in_period) END
+               ) END AS period
+        FROM records
         GROUP BY kind, key, account_key, CASE WHEN kind = 'domestic_stock' AND key = '' THEN security_name END
     ), performance AS (
         SELECT NULLIF(account_key, '') AS account, kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
@@ -138,13 +191,11 @@ const AGGREGATES: &str = "
                    ORDER BY p.security_name DESC NULLS LAST, h.recorded_on DESC, h.security_name
                ) AS security_name,
                COALESCE(net_dividends, 0) AS net_dividends,
-               return_of_capital,
+               return_of_capital, period,
                gross_sales, COALESCE(realized_pnl, 0) AS realized_pnl,
                COALESCE(sale_taxes, 0) AS sale_taxes,
                COALESCE(holdings, '[]') AS holdings
         FROM history h FULL JOIN positions p USING (kind, key, account_key)
-    ), this_year AS (
-        SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year
     ), yearly_sales AS (
         SELECT EXTRACT(YEAR FROM tax_date) AS tax_year, SUM(realized_profit_and_loss) AS pnl
         FROM sales WHERE tax_group = 'specific' GROUP BY tax_year
@@ -155,8 +206,47 @@ const AGGREGATES: &str = "
     )
     SELECT COALESCE((SELECT json_agg(p ORDER BY kind, security_code, security_name, account)
                      FROM performance p), '[]') AS account_rows,
+           ARRAY(SELECT EXTRACT(YEAR FROM trade_date)::int FROM sales
+                 UNION SELECT EXTRACT(YEAR FROM settlement_date)::int FROM estimated_receipts WHERE kind IS NOT NULL
+                 ORDER BY 1 DESC) AS available_years,
+           CASE WHEN selected_year IS NOT NULL THEN json_build_object(
+               'year', selected_year,
+               'realized_pnl', COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = selected_year), 0),
+               'dividends', COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = selected_year), 0)
+           ) END AS selected_year_tax,
            COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year), 0) AS taxable_pnl,
            COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year), 0) AS taxable_dividends,
            COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year + 1), 0) AS next_taxable_pnl,
            COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year + 1), 0) AS next_taxable_dividends
     FROM this_year";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Query;
+
+    #[test]
+    fn tax_year_requires_a_complete_calendar_year() {
+        for (query, expected) in [
+            ("year=2024", Some(2024)),
+            ("date_from=2024-01-01&date_to=2024-12-31", Some(2024)),
+            (
+                "year=2024&date_from=2024-01-01&date_to=2024-12-31",
+                Some(2024),
+            ),
+            ("year=2024&date_from=2024-01-02", None),
+            ("year=2024&date_to=2024-12-30", None),
+            ("year=2024&date=2024-02-29", None),
+            ("year=2024&year_month=2024-02", None),
+            ("date_from=2024-01-02&date_to=2024-12-31", None),
+            ("date_from=2024-01-01&date_to=2025-12-31", None),
+            ("date_from=2024-01-01&date_to=2024-11-30", None),
+            ("date_from=2024-01-01&date_to=2024-12-30", None),
+        ] {
+            let uri = format!("/?{query}").parse().unwrap();
+            let Query(params) = Query::<SearchQueryParams>::try_from_uri(&uri).unwrap();
+            let period = search_filters::DateAxisFilter::try_from(&params).unwrap();
+            assert_eq!(calendar_year(&period), expected, "{query}");
+        }
+    }
+}
