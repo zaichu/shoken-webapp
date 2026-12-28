@@ -724,7 +724,7 @@ pub fn App() -> impl IntoView {
                 class:public-screen=public_screen
             >
                 <CurrentPage path=path route=route session=session />
-                {move || (!public_screen()).then(|| view! { <SiteFooter /> })}
+                {move || view! { <SiteFooter compact=public_screen() /> }}
             </main>
             <div id="bottom-dock"></div>
             {move || show_bottom_nav().then(|| view! { <BottomNav class="lg:hidden" /> })}

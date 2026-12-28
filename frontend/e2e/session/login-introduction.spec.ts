@@ -5,7 +5,7 @@ async function mockAnonymous(page: Page) {
   await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(json({}, 401)));
 }
 
-test('未ログインのホームに紹介と2つのログイン操作が表示される', async ({ page }) => {
+test('未ログインのホームにログイン操作が1つ表示される', async ({ page }) => {
   await mockAnonymous(page);
 
   await page.goto('/');
@@ -13,10 +13,7 @@ test('未ログインのホームに紹介と2つのログイン操作が表示�
   await expect(page.getByRole('heading', { name: '資産と損益を、ひと目で。' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'ホーム', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'ログイン', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: '保有資産を一覧で' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '取引明細を月ごとに' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: '配当と評価損益を追う' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Googleでログイン' })).toHaveCount(1);
 });
 
 for (const [width, variant, theme, colorScheme] of [
@@ -34,18 +31,29 @@ for (const [width, variant, theme, colorScheme] of [
     await mockAnonymous(page);
     await page.goto('/');
 
-    const images = page.locator('.home-introduction picture img');
-    const names = [`home-${variant}`, 'holdings', 'transactions', `dividends-${variant}`];
+    const image = page.locator('picture img');
     const resolvedTheme = theme === 'system' ? colorScheme : theme;
     const suffix = resolvedTheme === 'dark' ? '-dark' : '';
     await expect(page.locator('html')).toHaveAttribute('data-theme', resolvedTheme);
-    await expect(images).toHaveCount(names.length);
-    for (const [index, name] of names.entries()) {
-      const image = images.nth(index);
-      await image.scrollIntoViewIfNeeded();
-      await expect.poll(() => image.evaluate((element: HTMLImageElement) =>
-        element.naturalWidth > 0 ? new URL(element.currentSrc).pathname : '',
-      )).toBe(`/images/login/${name}${suffix}.png`);
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) =>
+      element.naturalWidth > 0 ? new URL(element.currentSrc).pathname : '',
+    )).toBe(`/images/login/home-${variant}${suffix}.webp`);
+  });
+}
+
+for (const path of ['/', '/login']) {
+  test(`${path} で低い画面でもログインと規約リンクにスクロールなしで届く`, async ({ page }) => {
+    await mockAnonymous(page);
+    await page.goto(path);
+    const button = page.getByRole('button', { name: 'Googleでログイン' });
+    const links = page.locator('footer a');
+    await expect(links).toHaveCount(3);
+    for (const width of [320, 390, 411, 768, 1024, 1280, 1920]) {
+      await page.setViewportSize({ width, height: 640 });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      for (const link of await links.all()) {
+        await expect(link).toBeInViewport({ ratio: 1 });
+      }
     }
   });
 }
@@ -59,7 +67,7 @@ test('ホームのGoogleログイン操作でOAuth認証を開始する', async 
   await page.goto('/');
 
   const authorization = page.waitForRequest(/\/api\/v1\/oauth\/google\/authorize$/);
-  await page.getByRole('button', { name: 'Googleでログイン' }).first().click();
+  await page.getByRole('button', { name: 'Googleでログイン' }).click();
   await expect(await authorization).toBeTruthy();
 });
 

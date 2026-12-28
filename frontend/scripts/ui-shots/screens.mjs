@@ -57,8 +57,8 @@ function json(body, status = 200) {
 
 // 撮影用の投信分配金。直近1年の窓に必ず入るよう撮影日の相対で作り、
 // 保有ファンド名(FUND_NAMES)と突き合わせて表と帯の合計が一致することを確かめる
-function fundDistributionRows() {
-  const jst = new Date(Date.now() + 9 * 3600 * 1000);
+function fundDistributionRows(dateTo) {
+  const jst = new Date(dateTo ?? Date.now() + 9 * 3600 * 1000);
   const at = (monthsAgo) => {
     const d = new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth() - monthsAgo, 15));
     return d.toISOString().slice(0, 10);
@@ -386,7 +386,7 @@ async function installMocks(context, { anonymous, admin }) {
   await context.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.get('product') === '投資信託') {
-      const rows = fundDistributionRows();
+      const rows = fundDistributionRows(url.searchParams.get('date_to'));
       const sum = (key) => rows.reduce((total, row) => total + row[key], 0);
       return route.fulfill(
         json(
