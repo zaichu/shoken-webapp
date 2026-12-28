@@ -4,7 +4,7 @@ use crate::features::receipts::filter::ReceiptSortOrder;
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnTier;
 use crate::features::receipts::kind::TableGroup;
-use crate::features::receipts::{ReceiptCell, ReceiptRow, ReceiptsTab};
+use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::amount::Amount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
@@ -65,11 +65,9 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
 #[component]
 pub fn ReceiptTable(
     tab: ReceiptsTab,
-    rows: Vec<ReceiptRow>,
-    all_rows: Vec<ReceiptRow>,
+    groups: Memo<Vec<TableGroup>>,
     total: Memo<ReceiptTotal>,
     details: Memo<Option<Vec<MetricRow>>>,
-    query: String,
     sort_order: ReceiptSortOrder,
     on_sort: Callback<()>,
 ) -> impl IntoView {
@@ -104,7 +102,7 @@ pub fn ReceiptTable(
     });
 
     move || {
-        let groups = tab.table_groups(&rows, &all_rows, &query, sort_order);
+        let groups = groups.read();
         let (table_groups, card_groups): (Vec<_>, Vec<_>) = groups
             .iter()
             .map(|group| {

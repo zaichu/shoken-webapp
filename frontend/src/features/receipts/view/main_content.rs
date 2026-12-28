@@ -182,18 +182,32 @@ fn ReceiptsList(
             _ => ReceiptTotal::default(),
         })
     });
-    let all_rows = Memo::new(move |_| {
+    let query = Memo::new(move |_| match tab {
+        ReceiptsTab::DomesticStock => String::new(),
+        ReceiptsTab::Dividend | ReceiptsTab::MutualFund => {
+            search.with(|s| s.selected_queries.securities.clone())
+        }
+    });
+    let groups = Memo::new(move |_| {
         tab_state.with(|state| match state {
-            TabState::Ready(data) => data.rows.clone(),
+            TabState::Ready(data) => tab.table_groups(
+                &filtered_rows.read(),
+                &data.rows,
+                &query.read(),
+                store.sort_order.get(),
+            ),
             _ => Vec::new(),
         })
     });
     let filtered_empty = Memo::new(move |_| {
-        is_filtered_empty(all_rows.with(Vec::len), filtered_rows.with(Vec::len))
+        tab_state.with(|state| {
+            matches!(state, TabState::Ready(data) if is_filtered_empty(data.rows.len(), filtered_rows.with(Vec::len)))
+        })
     });
     let clear_filtered = move || {
-        let rows = all_rows.get_untracked();
-        let has_years = !filter::search_categories(tab, &rows).years.is_empty();
+        let has_years = tab_state.with_untracked(|state| {
+            matches!(state, TabState::Ready(data) if !filter::search_categories(tab, &data.rows).years.is_empty())
+        });
         search.update(|state| state.clear(has_years));
     };
 
@@ -228,23 +242,13 @@ fn ReceiptsList(
                                 />
                             }.into_any()
                         } else {
-                            let rows = filtered_rows.get();
-                            let all_rows = all_rows.get();
-                            let query = match tab {
-                                ReceiptsTab::DomesticStock => String::new(),
-                                ReceiptsTab::Dividend | ReceiptsTab::MutualFund => {
-                                    search.with(|s| s.selected_queries.securities.clone())
-                                }
-                            };
                             let sort_order = store.sort_order.get();
                             view! {
                                 <ReceiptTable
                                     tab=tab
-                                    rows=rows
-                                    all_rows=all_rows
+                                    groups=groups
                                     total=total
                                     details=details
-                                    query=query
                                     sort_order=sort_order
                                     on_sort=Callback::new(move |()| {
                                         store.sort_order.set(sort_order.reversed());

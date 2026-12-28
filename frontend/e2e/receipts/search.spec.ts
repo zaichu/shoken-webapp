@@ -215,6 +215,38 @@ test('PC: 年の選択では別の年の金額に一致しない', async ({ page
   await expect(page.getByRole('table')).toContainText('架空電信電話');
 });
 
+test('配当の対象とまとめ方が同じなら行を保ち、完全一致で月別と銘柄別を切り替える', async ({ page }) => {
+  await mockReceipts(page, DIVIDENDS.map(row => ({
+    ...row, security_code: '9904', security_name: '架空自動車',
+  })));
+  await page.goto('/receipts');
+  const input = page.getByRole('searchbox');
+  const groups = page.getByTestId('receipt-card-group');
+  const subtotals = groups.locator('.list-group-summary');
+  const table = page.getByRole('table');
+  const details = table.getByTestId('list-total-details').filter({ visible: true });
+  const headers = table.getByRole('row').filter({ has: page.locator('td.receipts-table-group') });
+  await input.fill('架');
+  await expect(headers).toContainText([/2024年3月.*2,391/, /2023年6月.*20,240/]);
+  const row = await table.getByRole('row').filter({ hasText: '9904' }).first().elementHandle();
+  const card = await page.getByTestId('receipt-card').first().elementHandle();
+  await input.fill('架空');
+  expect.soft(await row.evaluate(el => el.isConnected)).toBe(true);
+  expect.soft(await card.evaluate(el => el.isConnected)).toBe(true);
+
+  await input.fill('架空自動車');
+  await expect(headers).toHaveCount(1);
+  await expect(headers).toContainText(/架空自動車.*22,631/);
+  await expect(details).toBeVisible();
+  await expect(subtotals).toContainText('22,631');
+  await expect(listTotal(page)).toContainText('22,631');
+  await input.fill('架空');
+  await expect(details).toHaveCount(0);
+  await expect(headers).toContainText([/2024年3月.*2,391/, /2023年6月.*20,240/]);
+  await expect(subtotals).toContainText(['2,391', '20,240']);
+  await expect(listTotal(page)).toContainText('22,631');
+});
+
 test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で計算する', async ({ page }) => {
   await mockReceipts(page);
   const dividends = ['特定', 'NISA'].map((account, i) => ({
@@ -261,6 +293,9 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
   await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'NISA', exact: true }).click();
   await expect(summary.getByText(/^2(?:\.0+)?%$/).first()).toBeAttached();
+  await expect(listTotal(page)).toContainText('3,000');
+  const group = page.getByTestId('receipt-card-group');
+  await expect(group.locator('.list-group-header')).toContainText(/架空自動車.*3,000/);
 });
 
 test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ page }) => {
@@ -276,6 +311,13 @@ test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ p
   await expect(page.getByRole('button', { name: '期間 2023年6月 を解除' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
   await expect(page.getByRole('table')).toContainText('架空電信電話');
+  const group = page.getByTestId('receipt-card-group');
+  await expect(group.locator('.list-group-header')).toContainText(/2023年6月.*20,240/);
+  await expect(listTotal(page)).toContainText('20,240');
+  const card = await page.getByTestId('receipt-card').elementHandle();
+  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+  expect(await card.evaluate(el => el.isConnected)).toBe(true);
 });
 
 test('PC: 期間の小窓で「日」を選んで絞り込める', async ({ page }) => {
@@ -582,6 +624,12 @@ test('PC: 日付の見出しで古い順と新しい順を切り替えられる'
   await header.getByRole('button').click();
   await expect(header).toHaveAttribute('aria-sort', 'ascending');
   await expect(rows.first()).toContainText('架空電信電話');
+  const firstGroup = page.getByTestId('receipt-card-group').first();
+  await expect(firstGroup.locator('.list-group-header')).toContainText(/2023年6月.*20,240/);
+  await expect(listTotal(page)).toContainText('22,631');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('receipt-row-button').first().click();
+  await expect(page.getByTestId('receipt-detail-dialog')).toContainText(/9910.*20,240/);
 });
 
 test('スマホ: 並べ替えの順序で古い順にできる', async ({ page }) => {
