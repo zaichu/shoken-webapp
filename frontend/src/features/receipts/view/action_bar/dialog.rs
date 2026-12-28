@@ -1,10 +1,11 @@
 use super::condition::search_category_memos;
-use super::period::PeriodDraftContent;
 use super::search_row::{ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
+use crate::support::period::Period;
 use crate::ui::labels;
+use crate::ui::period::PeriodDraftContent;
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
@@ -22,6 +23,7 @@ pub(crate) fn clear_receipt_dialog_draft(draft: RwSignal<ReceiptSearch>, has_yea
 #[component]
 fn DialogConditionSection(
     draft: RwSignal<ReceiptSearch>,
+    period: RwSignal<Period>,
     years: Memo<Vec<SearchOption>>,
     products: Memo<Vec<SearchOption>>,
     accounts: Memo<Vec<SearchOption>>,
@@ -31,7 +33,7 @@ fn DialogConditionSection(
     let product_value = Memo::new(move |_| draft.with(|s| s.selected_queries.products.clone()));
     view! {
         <SearchDialogPeriod>
-            <PeriodDraftContent draft=draft years=years has_years=has_years />
+            <PeriodDraftContent draft=period years=years has_years=has_years />
         </SearchDialogPeriod>
         {move || {
             (!accounts.get().is_empty())
@@ -85,6 +87,7 @@ fn DialogConditionSection(
 #[component]
 fn ReceiptDialogFields(
     draft: RwSignal<ReceiptSearch>,
+    period: RwSignal<Period>,
     draft_order: RwSignal<ReceiptSortOrder>,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     years: Memo<Vec<SearchOption>>,
@@ -113,6 +116,7 @@ fn ReceiptDialogFields(
     view! {
         <DialogConditionSection
             draft=draft
+            period=period
             years=years
             products=products
             accounts=accounts
@@ -134,14 +138,20 @@ fn ReceiptSearchDialog(
     on_close: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let draft = RwSignal::new(search.get_untracked());
+    let period = RwSignal::new(search.with_untracked(|s| s.selected_queries.period.clone()));
     let draft_order = RwSignal::new(sort_order.get_untracked());
     let do_search = move || {
-        apply_receipt_sheet_draft(search, &draft.get_untracked());
+        let mut next = draft.get_untracked();
+        next.selected_queries.period = period.get_untracked();
+        apply_receipt_sheet_draft(search, &next);
         sort_order.set(draft_order.get_untracked());
         on_close();
     };
     let years_flag = has_years();
-    let do_clear = move || clear_receipt_dialog_draft(draft, years_flag);
+    let do_clear = move || {
+        clear_receipt_dialog_draft(draft, years_flag);
+        period.set(Period::new(years_flag));
+    };
     view! {
         <SearchDialog
             on_close=on_close
@@ -151,6 +161,7 @@ fn ReceiptSearchDialog(
         >
             <ReceiptDialogFields
                 draft=draft
+                period=period
                 draft_order=draft_order
                 tab=tab
                 years=years

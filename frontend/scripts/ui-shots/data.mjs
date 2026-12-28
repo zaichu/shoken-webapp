@@ -107,7 +107,7 @@ function performanceHolding(account, shares, unitPrice, gain, priceAsOf = '2026-
 }
 
 // 売却済み・価格なし・同じ銘柄の複数口座・口座未確定の配当・桁の多い投信を混ぜる
-export function securityPerformance() {
+export function securityPerformance(year) {
   const row = (account, fields) => ({
     kind: 'domestic_stock',
     account,
@@ -121,7 +121,12 @@ export function securityPerformance() {
   });
   const stocks = STOCK_NAMES.map((security_name, index) => {
     const account = ACCOUNTS[index % 5];
+    const realized = index === 1 ? -4000 : [5, 11, 14, 17].includes(index) ? 31000 : null;
+    const net = index % 5 && (index <= 18 || index === 32) ? 500 * (index + 1) : 0;
     return row(account, {
+      period: year === '2026' && (realized !== null || net) ? {
+        realized_pnl_after_tax: realized, net_dividends: net, return_of_capital: 0,
+      } : undefined,
       security_code: String(9901 + index),
       security_name,
       net_dividends: index % 5 === 0 ? 0 : 1000 * (index + 1),
@@ -147,7 +152,10 @@ export function securityPerformance() {
     account_rows: [
       ...stocks,
       row('NISA成長投資枠', { ...first, holdings: [performanceHolding('NISA成長投資枠', 200, 1000, -48000)] }),
-      row(null, { ...first, net_dividends: 2400 }),
+      row(null, {
+        ...first, net_dividends: 2400,
+        period: year === '2026' ? { realized_pnl_after_tax: null, net_dividends: 1500, return_of_capital: 0 } : undefined,
+      }),
       ...funds,
       row('特定', {
         kind: 'mutual_fund',
@@ -160,7 +168,9 @@ export function securityPerformance() {
         holdings: [performanceHolding('特定', 1000000000, 12345, -60000, '2026-12-08', 10000)],
       }),
     ],
-    current_year_taxable_realized_pnl: 320000,
+    available_years: [2026, 2025, 2024],
+    selected_year_tax: year === '2026' ? { year: 2026, realized_pnl: 141512, dividends: 80000 } : undefined,
+    current_year_taxable_realized_pnl: 141512,
     current_year_taxable_dividends: 80000,
     next_year_taxable_realized_pnl: 0,
     next_year_taxable_dividends: 0,

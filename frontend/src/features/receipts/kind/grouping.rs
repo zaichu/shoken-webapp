@@ -9,7 +9,6 @@ use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::support::list_search::group_key;
 use crate::support::list_search::group_key::GroupKeyRule;
 use crate::support::list_search::support;
-use crate::ui::labels;
 
 use super::ReceiptRow;
 
@@ -20,33 +19,7 @@ pub(crate) struct TableGroup {
     pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
 }
 
-// 検索語が銘柄名・口座などに一致したグループはキーが日付形にならない
-pub(crate) fn is_date_group_key(key: &str) -> bool {
-    (key.len() == 7 || key.len() == 10)
-        && key.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        })
-}
-
-pub(crate) fn group_label(key: &str) -> String {
-    if !is_date_group_key(key) {
-        return normalize_display_name(key);
-    }
-    let parts: Vec<_> = key.split('-').collect();
-    match parts.as_slice() {
-        [year, month, day] => labels::receipt_year_month_day_label(
-            year,
-            month.parse::<u32>().unwrap_or(0),
-            day.parse::<u32>().unwrap_or(0),
-        ),
-        [year, month] => labels::receipt_year_month_label(year, month.parse::<u32>().unwrap_or(0)),
-        _ => key.to_string(),
-    }
-}
+pub(crate) use crate::support::period::group_label;
 
 pub(super) fn sorted_rows(
     rows: &[ReceiptRow],

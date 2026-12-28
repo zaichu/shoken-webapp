@@ -459,7 +459,9 @@ pub(crate) struct CardFields {
     pub(crate) code: Option<usize>,
 }
 
-pub(crate) use grouping::{TableGroup, dividend_totals, group_label};
+#[cfg(test)]
+pub(crate) use grouping::group_label;
+pub(crate) use grouping::{TableGroup, dividend_totals};
 
 /// 保存済み行を `shared::summary` の日次集計にそのまま渡せるようにする。
 impl DomesticDailyRow for ReceiptItem {

@@ -5,7 +5,7 @@ mod table;
 pub(crate) use sale::SaleBar;
 
 use crate::features::asset_balance::{
-    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind, ListSort,
+    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind, ListSort, SortTarget,
 };
 use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
 use crate::ui::amount::{Amount, AmountKind};
@@ -15,8 +15,9 @@ use crate::ui::detail_dialog::{DetailCell, DetailDialog};
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::page_skeleton::SkeletonSearch;
+use crate::ui::period::PeriodFilter;
 use crate::ui::summary::MetricRow;
-use crate::ui::total_row::{self, ListTotal};
+use crate::ui::total_row::ListTotal;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::security_performance::SettlementTax;
@@ -37,7 +38,6 @@ fn delta_metric(label: &'static str, value: Option<Decimal>) -> MetricRow {
     }
 }
 
-/// 通算の内訳。左から足すと通算になる順
 fn breakdown(
     kind: AssetKind,
     unrealized: Option<Decimal>,
@@ -51,10 +51,16 @@ fn breakdown(
     ]
 }
 
-fn total(kind: AssetKind, totals: &Totals) -> impl IntoView + use<> {
+fn total(
+    kind: AssetKind,
+    totals: &Totals,
+    label: &'static str,
+    tax: Option<SettlementTax>,
+) -> impl IntoView + use<> {
     view! {
         <ListTotal
-            name=labels::PERFORMANCE_TOTAL
+            name=label
+            extra=tax.map(|tax| MetricRow::new(labels::ESTIMATED_TAX,asset_balance::format_row_valuation_amount(Some(tax.amount()))))
             value=self::signed(totals.total)
             tone=asset_balance::valuation_tone(totals.total)
             items=self::breakdown(kind, totals.unrealized, totals.realized, totals.dividends)
@@ -135,9 +141,10 @@ fn checkbox(row: &Row, picked: RwSignal<bool>, view: ListView) -> impl IntoView 
     }
 }
 
-/// 出ている一覧のうち、特定口座で評価損の行をまとめて選ぶ・外す
-fn losses_button(rows: Memo<Vec<Row>>, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView {
-    let losses = Memo::new(move |_| rows.with(|rows| performance::specific_losses(rows)));
+fn losses_button(
+    losses: Memo<HashSet<RowKey>>,
+    selected: RwSignal<HashSet<RowKey>>,
+) -> impl IntoView {
     let all_selected = Memo::new(move |_| {
         let losses = losses.read();
         !losses.is_empty() && losses.is_subset(&selected.read())
@@ -159,7 +166,12 @@ fn losses_button(rows: Memo<Vec<Row>>, selected: RwSignal<HashSet<RowKey>>) -> i
     }
 }
 
-fn detail(kind: AssetKind, row: &Row, open: RwSignal<Option<RowKey>>) -> impl IntoView + use<> {
+fn detail(
+    kind: AssetKind,
+    row: &Row,
+    label: &'static str,
+    open: RwSignal<Option<RowKey>>,
+) -> impl IntoView + use<> {
     let amount = asset_balance::format_row_valuation_amount;
     let row_kind = row.kind();
     let decimals = PriceDecimals::of(std::slice::from_ref(row));
@@ -198,7 +210,7 @@ fn detail(kind: AssetKind, row: &Row, open: RwSignal<Option<RowKey>>) -> impl In
         item(labels::VALUATION_PROFIT_LOSS, row.unrealized),
         item(labels::REALIZED_AFTER_TAX, row.realized),
         item(self::income_label(kind), Some(row.dividends)),
-        item(labels::PERFORMANCE_TOTAL, row.total).strong(),
+        item(label, row.total).strong(),
     ];
     let code = row.code.clone().unwrap_or_default();
     let link = if row.key.domestic {
@@ -220,21 +232,6 @@ fn detail(kind: AssetKind, row: &Row, open: RwSignal<Option<RowKey>>) -> impl In
     }
 }
 
-/// 株式と投信を合わせた今年の税金。一覧の絞り込みには左右されない
-fn tax_note(tax: SettlementTax) -> impl IntoView {
-    let items = vec![
-        self::delta_metric(labels::REALIZED_BEFORE_TAX, Some(tax.realized_pnl)),
-        self::delta_metric(labels::TAXED_DIVIDENDS, Some(tax.dividends)),
-        self::delta_metric(labels::ESTIMATED_TAX, Some(-tax.amount())),
-    ];
-    view! {
-        <section class="tax-note" data-testid="performance-tax">
-            <h2>{labels::settlement_tax_title(tax.year)}</h2>
-            {total_row::metric_list("tax-note-items", items)}
-        </section>
-    }
-}
-
 #[component]
 pub(crate) fn PerformanceList(
     kind: AssetKind,
@@ -242,7 +239,13 @@ pub(crate) fn PerformanceList(
     rows: Memo<Vec<Row>>,
     view: ListView,
     tax: Memo<Option<SettlementTax>>,
+    display: Memo<Vec<Row>>,
+    period: PeriodFilter,
+    losses: Memo<HashSet<RowKey>>,
 ) -> impl IntoView {
+    let total_label = Memo::new(move |_| {
+        performance::Column::Total.label_in(kind, !period.applied.read().is_empty())
+    });
     let search_count = RwSignal::new((0, 0));
     Effect::new(move |_| search_count.set((rows.with(Vec::len), all.with(Vec::len))));
     let accounts = Memo::new(move |_| {
@@ -256,7 +259,7 @@ pub(crate) fn PerformanceList(
     let open = RwSignal::new(None::<RowKey>);
     let opened = Memo::new(move |_| {
         let key = open.get()?;
-        all.with(|rows| rows.iter().find(|row| row.key == key).cloned())
+        rows.with(|rows| rows.iter().find(|row| row.key == key).cloned())
     });
     let selected = view.selected;
     let visible = Memo::new(move |_| {
@@ -283,8 +286,9 @@ pub(crate) fn PerformanceList(
                 conditions=&[ConditionKind::Status, ConditionKind::Account]
                 account_options=accounts
                 status_options=statuses
+                period=period
                 sort=ListSort { kind, ..view.sort }
-                action=move || self::losses_button(rows, selected)
+                action=move || self::losses_button(losses, selected)
             />
         </SkeletonSearch>
         <Show when=move || !empty.get() fallback=move || view! {
@@ -294,12 +298,11 @@ pub(crate) fn PerformanceList(
             />
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
-                {move || totals.with(|totals| self::total(kind, totals))}
-                {table::table(kind, all, visible, view, open)}
-                {cards::cards(kind, visible, view, open)}
+                {move || totals.with(|totals| self::total(kind, totals, total_label.get(), tax.get()))}
+                {table::table(kind, display, visible, view, open, total_label)}
+                {cards::cards(kind, visible, view, open, total_label)}
             </div>
         </Show>
-        {move || tax.get().map(self::tax_note)}
-        {move || opened.get().map(|row| self::detail(kind, &row, open))}
+        {move || opened.get().map(|row| self::detail(kind, &row, total_label.get(), open))}
     }
 }

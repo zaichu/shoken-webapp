@@ -5,17 +5,17 @@ use crate::app;
 use crate::features::asset_balance::{
     AssetKind, AssetKindTabs, AssetSearch, ListSort, SortOrder, SortTarget,
 };
+use crate::support::list_search::SearchOption;
 use crate::ui::asset_balance::AssetEmptyPanel;
-use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::performance::{PerformanceList, SaleBar};
+use crate::ui::period::PeriodFilter;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeSlide};
+use crate::ui::{format, labels};
 use leptos::prelude::*;
-pub(crate) use model::{
-    Column, Row, RowKey, Sale, Status, Totals, specific_losses, toggle, totals,
-};
+pub(crate) use model::{Column, Row, RowKey, Sale, Status, Totals, toggle, totals};
 use serde::{Deserialize, Serialize};
 use shared::security_performance::SettlementTax;
 use std::collections::HashSet;
@@ -51,10 +51,10 @@ impl ListView {
             .and_then(|saved| SortOrder::from_value(&saved.order));
         let (search, selected) = saved.map_or_else(
             || {
-                let search = AssetSearch {
-                    statuses: vec![Status::Held.label().to_owned()],
-                    ..AssetSearch::default()
-                };
+                let mut search = AssetSearch::default();
+                if let Some((year, _, _)) = format::today_jst() {
+                    search.period.select_year(year.to_string());
+                }
                 (search, HashSet::new())
             },
             |saved| (saved.search, saved.selected),
@@ -84,13 +84,51 @@ impl ListView {
     }
 }
 
+fn year_options(state: Memo<store::State>) -> Memo<Vec<SearchOption>> {
+    Memo::new(move |_| {
+        let mut years = state.with(|state| match state {
+            store::State::Ready(data, ..) => data.available_years.clone(),
+            _ => Vec::new(),
+        });
+        if let Some((year, _, _)) = format::today_jst() {
+            years.push(year);
+        }
+        years.sort_unstable_by(|a, b| b.cmp(a));
+        years.dedup();
+        years
+            .into_iter()
+            .map(|year| {
+                let value = year.to_string();
+                SearchOption {
+                    label: labels::receipt_year_label(&value),
+                    value,
+                }
+            })
+            .collect::<Vec<_>>()
+    })
+}
+
 #[component]
 pub fn PerformancePage() -> impl IntoView {
-    let (state, retry, after_close) = store::load();
     let view = ListView::restore();
+    let requested = Memo::new(move |_| view.search.with(|s| s.period.query.clone()));
+    let (state, retry, after_close) = store::load(requested);
+    let period = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(_, _, period) => period.clone(),
+            _ => String::new(),
+        })
+    });
+    let years = year_options(state);
+    let display = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(report, date, query) => model::period_rows(report, query, date),
+            _ => Vec::new(),
+        })
+    });
     let rows = Memo::new(move |_| {
         state.with(|state| match state {
-            store::State::Ready(data, _) => model::account_rows(data),
+            store::State::Ready(data, ..) => model::account_rows(data),
             _ => Vec::new(),
         })
     });
@@ -104,7 +142,7 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let sale = Memo::new(move |_| {
         state.with(|state| {
-            let store::State::Ready(report, date) = state else {
+            let store::State::Ready(report, date, _) = state else {
                 return None;
             };
             rows.with(|rows| {
@@ -115,7 +153,7 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let tax = Memo::new(move |_| {
         state.with(|state| match state {
-            store::State::Ready(report, date) => report.settlement_tax(date, after_close.get()),
+            store::State::Ready(report, _, query) if !query.is_empty() => report.selected_year_tax,
             _ => None,
         })
     });
@@ -147,16 +185,16 @@ pub fn PerformancePage() -> impl IntoView {
             </div>
             <SwipeArea testid="performance-workspace" count=AssetKind::ALL.len() current=current
                 on_select=on_select motion=motion tabs=tabs page_scroll=true>
-                <div aria-busy=move || matches!(state.get(), store::State::Loading).to_string()>
+                <div aria-busy=move || (matches!(state.get(), store::State::Loading) || ready.get() && period.get() != requested.get()).to_string()>
                     {AssetKind::ALL.into_iter().enumerate().map(|(index, kind)| view! {
                         <SwipeSlide index=index current=current motion=motion>
                             <Show when=move || counts.get()[index].is_some_and(|count| count > 0)
                                 fallback=move || match state.get() {
                                     store::State::Loading => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
-                                    store::State::Failed(message) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
+                                    store::State::Failed(message, _) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
                                     store::State::Ready(..) => view! { <AssetEmptyPanel /> }.into_any(),
                                 }>
-                                <KindList kind=kind all=rows view=view tax=tax />
+                                <KindList kind=kind all=rows display=display view=view tax=tax years=years period=period />
                             </Show>
                         </SwipeSlide>
                     }).collect_view()}
@@ -171,23 +209,39 @@ pub fn PerformancePage() -> impl IntoView {
 fn KindList(
     kind: AssetKind,
     all: Memo<Vec<Row>>,
+    display: Memo<Vec<Row>>,
+    years: Memo<Vec<SearchOption>>,
+    period: Memo<String>,
     view: ListView,
     tax: Memo<Option<SettlementTax>>,
 ) -> impl IntoView {
-    let all = Memo::new(move |_| {
-        all.with(|rows| {
-            rows.iter()
-                .filter(|row| model::in_kind(row, kind))
-                .cloned()
-                .collect::<Vec<_>>()
+    let in_tab = move |data: Memo<Vec<Row>>| {
+        Memo::new(move |_| {
+            data.with(|rows| {
+                rows.iter()
+                    .filter(|row| model::in_kind(row, kind))
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
         })
-    });
+    };
+    let all = in_tab(all);
+    let display = in_tab(display);
     let rows = Memo::new(move |_| {
-        all.with(|all| {
+        display.with(|rows| {
             view.search.with(|search| {
-                model::visible(all, search, view.sort.key.get(), view.sort.order.get())
+                model::visible(rows, search, view.sort.key.get(), view.sort.order.get())
             })
         })
     });
-    view! { <PerformanceList kind=kind all=all rows=rows view=view tax=tax /> }
+    let losses = Memo::new(move |_| {
+        all.with(|rows| {
+            view.search
+                .with(|search| model::specific_losses(rows, search))
+        })
+    });
+    view! {
+        <PerformanceList kind=kind all=all display=display rows=rows view=view tax=tax
+            period=PeriodFilter { years, applied: period } losses=losses />
+    }
 }

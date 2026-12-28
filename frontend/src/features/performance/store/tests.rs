@@ -14,9 +14,9 @@ fn report() -> Arc<SecurityPerformanceResponse> {
 
 #[test]
 fn cached_report_uses_the_sale_day_and_the_matching_tax_year() {
-    let cached = State::Ready(report(), "2026-12-28".into());
+    let cached = State::Ready(report(), "2026-12-28".into(), String::new());
     let tax = |today, closed| {
-        let State::Ready(data, sale_day) = cached.clone().for_date(today) else {
+        let State::Ready(data, sale_day, _) = cached.clone().for_date(today) else {
             panic!("取得済みの結果が消えた");
         };
         data.settlement_tax(&sale_day, closed).unwrap()
@@ -42,8 +42,8 @@ fn missing_year_totals_never_reuse_another_year() {
         (report(), "2027-12-31"),
         (report(), "2028-01-01"),
     ] {
-        let cached = State::Ready(data, "2026-12-31".into());
-        let State::Ready(data, sale_day) = cached.for_date(today) else {
+        let cached = State::Ready(data, "2026-12-31".into(), String::new());
+        let State::Ready(data, sale_day, _) = cached.for_date(today) else {
             panic!("取得済みの結果が消えた");
         };
         assert!(data.settlement_tax(&sale_day, false).is_none());
@@ -53,7 +53,10 @@ fn missing_year_totals_never_reuse_another_year() {
 #[test]
 fn cached_report_is_hidden_on_logout_and_generation_change() {
     let generation = Generation::default();
-    let result = (generation, State::Ready(report(), "2026-06-01".into()));
+    let result = (
+        generation,
+        State::Ready(report(), "2026-06-01".into(), String::new()),
+    );
     assert!(matches!(
         current_state(Some(generation), Some(&result)),
         State::Ready(..)
@@ -78,26 +81,35 @@ fn unchanged_and_failed_refresh_keep_the_report_but_new_day_replaces_it() {
                 .response
                 .with_untracked(|slot| current_state(Some(generation), slot.as_ref()))
         };
-        store.settle(generation, State::Ready(original.clone(), today.into()));
-        store.settle(generation, State::Ready(report(), today.into()));
-        store.settle(generation, State::Failed(String::new()));
-        assert!(matches!(current(), State::Ready(data, _) if Arc::ptr_eq(&original, &data)));
-        store.settle(generation, State::Ready(report(), "2026-06-02".into()));
-        assert!(matches!(current(), State::Ready(_, day) if day == "2026-06-02"));
+        store.settle(
+            generation,
+            State::Ready(original.clone(), today.into(), String::new()),
+        );
+        store.settle(
+            generation,
+            State::Ready(report(), today.into(), String::new()),
+        );
+        store.settle(generation, State::Failed(String::new(), String::new()));
+        assert!(matches!(current(), State::Ready(data, _, _) if Arc::ptr_eq(&original, &data)));
+        store.settle(
+            generation,
+            State::Ready(report(), "2026-06-02".into(), String::new()),
+        );
+        assert!(matches!(current(), State::Ready(_, day, _) if day == "2026-06-02"));
         store.invalidate();
         assert!(matches!(current(), State::Loading));
-        store.settle(generation, State::Failed(String::new()));
-        assert!(matches!(current(), State::Failed(_)));
+        store.settle(generation, State::Failed(String::new(), String::new()));
+        assert!(matches!(current(), State::Failed(..)));
     });
 }
 
 #[test]
 fn failure_only_reaches_the_requesting_session() {
     let generation = Generation::default();
-    let result = (generation, State::Failed(String::new()));
+    let result = (generation, State::Failed(String::new(), String::new()));
     assert!(matches!(
         current_state(Some(generation), Some(&result)),
-        State::Failed(_)
+        State::Failed(..)
     ));
     assert!(matches!(
         current_state(Some(generation.next()), Some(&result)),
@@ -122,7 +134,7 @@ fn invalidated_response_cannot_publish_or_clear_the_replacement() {
     with_store(|store, session| {
         let generation = session.generation.get_untracked();
         let day = "2026-06-01";
-        let begin = || store.begin(generation, day.into());
+        let begin = || store.begin(generation, day.into(), String::new());
         let old = begin().unwrap();
         store.invalidate();
         let new = begin().unwrap();
@@ -143,7 +155,7 @@ fn response_after_logout_is_discarded_even_before_invalidation() {
     with_store(|store, session| {
         let day = "2026-06-01";
         let generation = session.generation.get_untracked();
-        let request = store.begin(generation, day.into()).unwrap();
+        let request = store.begin(generation, day.into(), String::new()).unwrap();
         session.mark_unauthenticated();
         store.finish(&request, session, day, Ok((*report()).clone()));
         assert!(store.response.get_untracked().is_none());
@@ -155,7 +167,13 @@ fn response_after_logout_is_discarded_even_before_invalidation() {
 fn logout_and_late_unauthorized_response_do_not_affect_the_next_user() {
     with_store(|store, session| {
         let day = "2026-06-01";
-        let begin = || store.begin(session.generation.get_untracked(), day.into());
+        let begin = || {
+            store.begin(
+                session.generation.get_untracked(),
+                day.into(),
+                String::new(),
+            )
+        };
         let old = begin().unwrap();
         session.mark_unauthenticated();
         session
@@ -175,10 +193,57 @@ fn logout_and_late_unauthorized_response_do_not_affect_the_next_user() {
 fn midnight_discards_the_previous_days_response_before_the_clock_ticks() {
     with_store(|store, session| {
         let generation = session.generation.get_untracked();
-        let old = store.begin(generation, "2026-12-31".into()).unwrap();
+        let old = store
+            .begin(generation, "2026-12-31".into(), String::new())
+            .unwrap();
         store.finish(&old, session, "2027-01-01", Ok((*report()).clone()));
         assert!(store.response.get_untracked().is_none());
         assert!(store.pending.get_value().is_none());
-        assert!(store.begin(generation, "2027-01-01".into()).is_some());
+        assert!(
+            store
+                .begin(generation, "2027-01-01".into(), String::new())
+                .is_some()
+        );
     });
+}
+
+#[test]
+fn different_period_supersedes_pending_and_never_falls_back_on_failure() {
+    with_store(|store, session| {
+        let day = "2026-06-01";
+        let begin = |period: &str| {
+            store.begin(
+                session.generation.get_untracked(),
+                day.into(),
+                period.to_owned(),
+            )
+        };
+        let initial = begin("2026").unwrap();
+        store.finish(&initial, session, day, Ok((*report()).clone()));
+        let old = begin("2025").unwrap();
+        assert!(begin("2025").is_none());
+        let new = begin("2024").unwrap();
+        assert!(
+            matches!(store.response.get_untracked(), Some((_, State::Ready(_, _, p))) if p == "2026")
+        );
+        store.finish(&new, session, day, Err(ApiError::http(400)));
+        store.finish(&old, session, day, Ok((*report()).clone()));
+        assert!(
+            matches!(store.response.get_untracked(), Some((_, State::Failed(_, p))) if p == "2024")
+        );
+    });
+}
+
+#[test]
+fn api_uses_the_same_period_as_the_date_filter() {
+    assert_eq!(period_params(""), Vec::<(&str, &str)>::new());
+    assert_eq!(period_params("2026"), [("year", "2026")]);
+    assert_eq!(period_params("2026-12"), [("year_month", "2026-12")]);
+    assert_eq!(period_params("2026-12-01"), [("date", "2026-12-01")]);
+    assert_eq!(period_params("2026-12-01.."), [("date_from", "2026-12-01")]);
+    assert_eq!(period_params("..2026-12-31"), [("date_to", "2026-12-31")]);
+    assert_eq!(
+        period_params("2026-12-01..2026-12-31"),
+        [("date_from", "2026-12-01"), ("date_to", "2026-12-31")]
+    );
 }

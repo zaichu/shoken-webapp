@@ -67,8 +67,12 @@ impl SortTarget for Column {
         self.heading(AssetKind::All)
     }
 
-    fn label_in(self, tab: AssetKind) -> &'static str {
-        self.heading(tab)
+    fn label_in(self, tab: AssetKind, period: bool) -> &'static str {
+        if self == Self::Total && period {
+            labels::CONFIRMED_PROFIT_LOSS
+        } else {
+            self.heading(tab)
+        }
     }
 
     fn value(self) -> &'static str {
@@ -129,8 +133,8 @@ pub struct Row {
     /// 元本の払い戻し(特別分配金)を除いた受け取り
     pub dividends: Decimal,
     pub returned: Decimal,
-    /// 評価損益 + 実現損益 + 配当。どれかが分からなければ無い
     pub total: Option<Decimal>,
+    current_unrealized: Option<Decimal>,
     unknown_return: bool,
 }
 
@@ -139,7 +143,11 @@ fn yen(value: Decimal) -> Decimal {
 }
 
 impl Row {
-    fn new(source: &AccountPerformance, held_elsewhere: bool) -> Self {
+    fn new(
+        source: &AccountPerformance,
+        held_elsewhere: bool,
+        includes_today: Option<bool>,
+    ) -> Self {
         let performance = &source.performance;
         let holdings = performance.holdings.clone();
         let code = performance.security_code.clone().filter(|c| !c.is_empty());
@@ -150,22 +158,42 @@ impl Row {
         } else {
             Status::DividendsOnly
         };
-        let unknown_return = performance.kind == SecurityKind::MutualFund
-            && !performance.net_dividends.is_zero()
-            && performance.return_of_capital.is_none();
-        let returned = yen(performance.return_of_capital.unwrap_or_default());
+        let (realized, net, capital) = if includes_today.is_some() {
+            let period = source.period.as_ref();
+            (
+                period.and_then(|p| p.realized_pnl_after_tax),
+                period.map_or_default(|p| p.net_dividends),
+                period.and_then(|p| p.return_of_capital),
+            )
+        } else {
+            (
+                performance
+                    .gross_sales
+                    .map(|_| performance.realized_pnl - performance.sale_taxes),
+                performance.net_dividends,
+                performance.return_of_capital,
+            )
+        };
+        let unknown_return =
+            performance.kind == SecurityKind::MutualFund && !net.is_zero() && capital.is_none();
+        let returned = yen(capital.unwrap_or_default());
         // 行ごとに円へ丸めてから足し、行の横の足し算と縦の合計のどちらも表示どおりに合わせる。
-        let unrealized = holdings
+        let current_unrealized = holdings
             .iter()
             .map(|h| Some(yen(h.market_value?) - yen(h.purchase_amount)))
             .sum::<Option<Decimal>>()
             .filter(|_| !holdings.is_empty());
-        let realized = performance
-            .gross_sales
-            .map(|_| yen(performance.realized_pnl - performance.sale_taxes));
-        let dividends = yen(performance.net_dividends) - returned;
-        let total = (!unknown_return && (holdings.is_empty() || unrealized.is_some()))
-            .then(|| unrealized.unwrap_or_default() + realized.unwrap_or_default() + dividends);
+        let unrealized = current_unrealized.filter(|_| includes_today != Some(false));
+        let realized = realized.map(yen);
+        let dividends = yen(net) - returned;
+        let income = realized.unwrap_or_default() + dividends;
+        let total = if unknown_return {
+            None
+        } else if includes_today.is_some() || holdings.is_empty() {
+            Some(income)
+        } else {
+            unrealized.map(|pnl| pnl + income)
+        };
         Self {
             key: RowKey {
                 domestic: performance.kind == SecurityKind::DomesticStock,
@@ -183,6 +211,7 @@ impl Row {
             code,
             status,
             holdings,
+            current_unrealized,
             unrealized,
             realized,
             dividends,
@@ -209,7 +238,7 @@ impl Row {
 
     /// 売却の試算に入れられるか。価格が分からない保有は選べない
     pub const fn selectable(&self) -> bool {
-        self.unrealized.is_some()
+        self.current_unrealized.is_some()
     }
 
     /// 保有の数量。取り込んだ後に売った保有は、今の数量が分からない
@@ -221,7 +250,7 @@ impl Row {
     pub fn price(&self) -> Option<Decimal> {
         self.holdings
             .first()
-            .filter(|_| self.unrealized.is_some())
+            .filter(|_| self.current_unrealized.is_some())
             .and_then(|h| h.unit_price)
     }
 
@@ -247,11 +276,10 @@ impl Row {
             .map(|_| self.holdings.iter().map(|h| h.purchase_amount).sum())
     }
 
-    /// 通算を出せない理由
     pub fn missing_reason(&self) -> Option<&'static str> {
         if self.holdings.iter().any(|h| h.is_stale) {
             Some(labels::HOLDING_OUTDATED)
-        } else if !self.holdings.is_empty() && self.unrealized.is_none() {
+        } else if !self.holdings.is_empty() && self.current_unrealized.is_none() {
             Some(labels::NO_PRICE)
         } else if self.unknown_return {
             Some(labels::RETURN_UNKNOWN)
@@ -261,7 +289,8 @@ impl Row {
     }
 
     fn is_specific_loss(&self) -> bool {
-        self.unrealized.is_some_and(|pnl| pnl < Decimal::ZERO)
+        self.current_unrealized
+            .is_some_and(|pnl| pnl < Decimal::ZERO)
             && self.holdings.iter().all(|h| h.account.is_specific())
     }
 }
@@ -275,6 +304,15 @@ fn instrument(performance: &SecurityPerformance) -> &str {
 }
 
 pub fn account_rows(report: &SecurityPerformanceResponse) -> Vec<Row> {
+    period_rows(report, "", "")
+}
+
+pub fn period_rows(report: &SecurityPerformanceResponse, period: &str, today: &str) -> Vec<Row> {
+    let includes_today = (!period.is_empty()).then(|| {
+        list_search::DateMatch::ALL
+            .iter()
+            .any(|kind| kind.matches(today, period))
+    });
     let held: HashSet<_> = report
         .account_rows
         .iter()
@@ -284,7 +322,18 @@ pub fn account_rows(report: &SecurityPerformanceResponse) -> Vec<Row> {
     report
         .account_rows
         .iter()
-        .map(|row| Row::new(row, held.contains(instrument(&row.performance))))
+        .filter(|row| {
+            includes_today.is_none_or(|today| {
+                row.period.is_some() || (today && !row.performance.holdings.is_empty())
+            })
+        })
+        .map(|row| {
+            Row::new(
+                row,
+                held.contains(instrument(&row.performance)),
+                includes_today,
+            )
+        })
         .collect()
 }
 
@@ -300,8 +349,7 @@ fn compare<T: Ord>(a: Option<T>, b: Option<T>, order: SortOrder) -> Ordering {
     }
 }
 
-/// 条件に合う行を並べる。値の無い行は昇降どちらでも末尾
-pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder) -> Vec<Row> {
+fn matching<'a>(data: &'a [Row], search: &'a AssetSearch) -> impl Iterator<Item = &'a Row> {
     let config = FilterConfig {
         string_fields: None,
         partial_string_fields: Some(vec![
@@ -314,12 +362,15 @@ pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder
         amount_fields: None,
     };
     let chosen = |list: &[String], value: &str| list.is_empty() || list.iter().any(|v| v == value);
-    let mut rows: Vec<_> = list_search::filter_by_config(data, &search.text, &config)
+    list_search::filter_by_config(data, &search.text, &config)
         .into_iter()
-        .filter(|row| chosen(&search.accounts, &row.account))
-        .filter(|row| chosen(&search.statuses, row.status.label()))
-        .cloned()
-        .collect();
+        .filter(move |row| chosen(&search.accounts, &row.account))
+        .filter(move |row| chosen(&search.statuses, row.status.label()))
+}
+
+/// 条件に合う行を並べる。値の無い行は昇降どちらでも末尾
+pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder) -> Vec<Row> {
+    let mut rows: Vec<_> = matching(data, search).cloned().collect();
     rows.sort_by(|a, b| match key {
         Column::Code => compare(a.code.as_ref(), b.code.as_ref(), order),
         Column::Name => compare(Some(&a.name), Some(&b.name), order),
@@ -358,8 +409,8 @@ pub fn totals(rows: &[Row]) -> Totals {
     }
 }
 
-pub fn specific_losses(rows: &[Row]) -> HashSet<RowKey> {
-    rows.iter()
+pub fn specific_losses(rows: &[Row], search: &AssetSearch) -> HashSet<RowKey> {
+    matching(rows, search)
         .filter(|row| row.is_specific_loss())
         .map(|row| row.key.clone())
         .collect()

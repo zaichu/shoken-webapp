@@ -1,5 +1,6 @@
 use super::*;
 use crate::features::receipts::ReceiptItem;
+use crate::support::period::{DateInputs, DateSegment};
 use crate::testing::receipts;
 
 #[test]
@@ -167,21 +168,24 @@ fn categories_use_sorted_dates_and_tab_fields() {
 fn category_selections_quote_spaces_and_combine_with_year() {
     let mut state = ReceiptSearch::new(true);
     state.select_quick(SearchKey::Securities, "Alpha Fund A".into());
-    state.select_year("2024".into());
+    state.selected_queries.period.select_year("2024".into());
     assert_eq!(state.query, "\"Alpha Fund A\"");
     assert_eq!(
         state.filter_rows(ReceiptsTab::MutualFund, &receipts::funds()),
         receipts::funds()
     );
     state.select_quick(SearchKey::Securities, String::new());
-    assert_eq!(state.selected_queries.date, "2024");
+    assert_eq!(state.selected_queries.period.query, "2024");
     assert_eq!(state.query, "");
 }
 
 #[test]
 fn combined_query_uses_fixed_order_and_quotes_whitespace() {
     let queries = SelectedQueries {
-        date: " 2026-06 ".into(),
+        period: Period {
+            query: " 2026-06 ".into(),
+            ..Default::default()
+        },
         securities: "9911: ABCD".into(),
         years: "2025".into(),
         products: "国内 株式".into(),
@@ -204,8 +208,8 @@ fn combined_query_uses_fixed_order_and_quotes_whitespace() {
 #[test]
 fn date_and_year_queries_keep_search_keys_separate() {
     let mut state = ReceiptSearch::new(true);
-    state.select_year("2026".into());
-    assert_eq!(state.selected_queries.date, "2026");
+    state.selected_queries.period.select_year("2026".into());
+    assert_eq!(state.selected_queries.period.query, "2026");
     assert_eq!(state.selected_queries.years, "");
 
     state.select_quick(SearchKey::Years, "2025".into());
@@ -235,38 +239,36 @@ fn selected_period_only_matches_dates_while_free_text_still_matches_amounts() {
         "..2024-06-21",
         "2024-06-21..2024-06-21",
     ] {
-        state.set_date_query(period.into());
+        state.selected_queries.period.set_date_query(period.into());
         assert_eq!(state.filter_rows(tab, &rows), rows[..1], "{period}");
     }
-    state.set_date_query("2026-06-01..".into());
+    state
+        .selected_queries
+        .period
+        .set_date_query("2026-06-01..".into());
     assert_eq!(state.filter_rows(tab, &rows), rows[1..2]);
-}
-
-#[test]
-fn range_query_supports_empty_and_open_ranges() {
-    assert_eq!(build_range_query("", ""), "");
-    assert_eq!(build_range_query("2026-06-01", ""), "2026-06-01..");
-    assert_eq!(build_range_query("", "2026-06-30"), "..2026-06-30");
-    assert_eq!(
-        build_range_query("2026-06-01", "2026-06-30"),
-        "2026-06-01..2026-06-30"
-    );
 }
 
 #[test]
 fn quick_buttons_toggle_independently_of_date_condition() {
     let mut state = ReceiptSearch::new(true);
-    assert_eq!(state.date_segment, DateSegment::Year);
+    assert_eq!(
+        state.selected_queries.period.date_segment,
+        DateSegment::Year
+    );
 
     state.select_quick(SearchKey::Securities, "9911".into());
     state.select_quick(SearchKey::Products, "国内株式".into());
-    state.date_inputs.month_value = "2026-06".into();
-    state.set_date_query("2026-06".into());
+    state.selected_queries.period.date_inputs.month_value = "2026-06".into();
+    state
+        .selected_queries
+        .period
+        .set_date_query("2026-06".into());
     assert_eq!(state.query, "9911 国内株式");
 
     state.select_quick(SearchKey::Products, "国内株式".into());
     assert_eq!(state.query, "9911");
-    assert_eq!(state.selected_queries.date, "2026-06");
+    assert_eq!(state.selected_queries.period.query, "2026-06");
     assert_eq!(state.selected_queries.products, "");
 }
 
@@ -274,32 +276,56 @@ fn quick_buttons_toggle_independently_of_date_condition() {
 fn changing_date_segment_only_clears_date_state() {
     let mut state = ReceiptSearch::new(true);
     state.select_quick(SearchKey::Accounts, "特定".into());
-    state.select_year("2026".into());
-    assert_eq!(state.selected_queries.date, "2026");
+    state.selected_queries.period.select_year("2026".into());
+    assert_eq!(state.selected_queries.period.query, "2026");
 
-    state.change_date_segment(DateSegment::Month);
+    state
+        .selected_queries
+        .period
+        .change_date_segment(DateSegment::Month);
     assert_eq!(state.query, "特定");
-    assert_eq!(state.date_segment, DateSegment::Month);
-    assert_eq!(state.date_inputs, DateInputs::default());
+    assert_eq!(
+        state.selected_queries.period.date_segment,
+        DateSegment::Month
+    );
+    assert_eq!(
+        state.selected_queries.period.date_inputs,
+        DateInputs::default()
+    );
     assert_eq!(state.selected_queries.accounts, "特定");
 }
 
 #[test]
 fn range_inputs_and_clear_reset_search_state() {
     let mut state = ReceiptSearch::new(true);
-    state.change_date_segment(DateSegment::Range);
-    state.date_inputs.range_start = "2026-06-01".into();
-    state.update_range_query();
-    assert_eq!(state.selected_queries.date, "2026-06-01..");
-    state.date_inputs.range_end = "2026-06-30".into();
-    state.update_range_query();
-    assert_eq!(state.selected_queries.date, "2026-06-01..2026-06-30");
+    state
+        .selected_queries
+        .period
+        .change_date_segment(DateSegment::Range);
+    state.selected_queries.period.date_inputs.range_start = "2026-06-01".into();
+    state.selected_queries.period.update_range_query();
+    assert_eq!(state.selected_queries.period.query, "2026-06-01..");
+    state.selected_queries.period.date_inputs.range_end = "2026-06-30".into();
+    state.selected_queries.period.update_range_query();
+    assert_eq!(
+        state.selected_queries.period.query,
+        "2026-06-01..2026-06-30"
+    );
 
     state.clear(false);
     assert_eq!(state.query, "");
-    assert_eq!(state.selected_queries, SelectedQueries::default());
-    assert_eq!(state.date_inputs, DateInputs::default());
-    assert_eq!(state.date_segment, DateSegment::Month);
+    assert_eq!(
+        state.selected_queries,
+        ReceiptSearch::new(false).selected_queries
+    );
+    assert_eq!(
+        state.selected_queries.period.date_inputs,
+        DateInputs::default()
+    );
+    assert_eq!(
+        state.selected_queries.period.date_segment,
+        DateSegment::Month
+    );
 }
 
 #[test]
@@ -315,7 +341,10 @@ fn clear_keeps_year_segment_when_years_exist() {
     state.clear(has_years);
     assert_eq!(state.query, "");
     assert!(state.is_default());
-    assert_eq!(state.date_segment, DateSegment::Year);
+    assert_eq!(
+        state.selected_queries.period.date_segment,
+        DateSegment::Year
+    );
 }
 #[test]
 fn selected_queries_is_empty_only_when_all_fields_blank() {
@@ -347,69 +376,90 @@ fn default_search_state_is_default() {
 #[test]
 fn date_all_separates_no_period_from_the_year_segment() {
     let mut state = ReceiptSearch::new(true);
-    assert!(state.date_all, "初期状態は期間なしで絞り込まない");
+    assert!(
+        state.selected_queries.period.date_all,
+        "初期状態は期間なしで絞り込まない"
+    );
 
     // 既定のセグメントが年のまま「年」を選んでも「すべて」と区別できる
-    state.change_date_segment(DateSegment::Year);
-    assert!(!state.date_all);
+    state
+        .selected_queries
+        .period
+        .change_date_segment(DateSegment::Year);
+    assert!(!state.selected_queries.period.date_all);
 
     state.clear_key(SearchKey::Date, true);
-    assert!(state.date_all);
-    assert_eq!(state.date_segment, DateSegment::Year);
+    assert!(state.selected_queries.period.date_all);
+    assert_eq!(
+        state.selected_queries.period.date_segment,
+        DateSegment::Year
+    );
     assert_eq!(state.query, "");
 
-    state.select_year("2026".into());
-    assert!(!state.date_all);
-    assert_eq!(state.selected_queries.date, "2026");
+    state.selected_queries.period.select_year("2026".into());
+    assert!(!state.selected_queries.period.date_all);
+    assert_eq!(state.selected_queries.period.query, "2026");
 }
 
 #[test]
 fn set_date_updates_input_query_and_selected() {
     let mut state = ReceiptSearch::new(true);
-    state.date_inputs.date_value = "2026-06-15".into();
-    state.set_date_query("2026-06-15".into());
-    assert_eq!(state.date_inputs.date_value, "2026-06-15");
-    assert_eq!(state.selected_queries.date, "2026-06-15");
+    state.selected_queries.period.date_inputs.date_value = "2026-06-15".into();
+    state
+        .selected_queries
+        .period
+        .set_date_query("2026-06-15".into());
+    assert_eq!(
+        state.selected_queries.period.date_inputs.date_value,
+        "2026-06-15"
+    );
+    assert_eq!(state.selected_queries.period.query, "2026-06-15");
     assert_eq!(state.query, "");
 }
 
 #[test]
 fn month_segment_keeps_selected_month_when_year_changes() {
     let mut state = ReceiptSearch::new(true);
-    state.change_date_segment(DateSegment::Month);
-    state.select_year("2023".into());
-    state.date_inputs.month_value = "2023-06".into();
-    state.set_date_query("2023-06".into());
-    state.date_inputs.month_value = "06".to_string();
-    assert_eq!(state.selected_queries.date, "2023-06");
+    state
+        .selected_queries
+        .period
+        .change_date_segment(DateSegment::Month);
+    state.selected_queries.period.select_year("2023".into());
+    state.selected_queries.period.date_inputs.month_value = "2023-06".into();
+    state
+        .selected_queries
+        .period
+        .set_date_query("2023-06".into());
+    state.selected_queries.period.date_inputs.month_value = "06".to_string();
+    assert_eq!(state.selected_queries.period.query, "2023-06");
 
-    state.select_year("2024".into());
-    assert_eq!(state.selected_queries.date, "2024-06");
-    assert_eq!(state.date_inputs.month_value, "06");
+    state.selected_queries.period.select_year("2024".into());
+    assert_eq!(state.selected_queries.period.query, "2024-06");
+    assert_eq!(state.selected_queries.period.date_inputs.month_value, "06");
 
     // 年を外すと月だけでは期間を作れないので日付条件は空になる
-    state.select_year(String::new());
-    assert_eq!(state.selected_queries.date, "");
-    assert_eq!(state.date_inputs.month_value, "06");
+    state.selected_queries.period.select_year(String::new());
+    assert_eq!(state.selected_queries.period.query, "");
+    assert_eq!(state.selected_queries.period.date_inputs.month_value, "06");
 }
 
 #[test]
 fn year_segment_ignores_leftover_month_input() {
     let mut state = ReceiptSearch::new(true);
-    state.date_inputs.month_value = "06".to_string();
-    state.select_year("2024".into());
-    assert_eq!(state.selected_queries.date, "2024");
+    state.selected_queries.period.date_inputs.month_value = "06".to_string();
+    state.selected_queries.period.select_year("2024".into());
+    assert_eq!(state.selected_queries.period.query, "2024");
 }
 
 #[test]
 fn year_chip_selection_replaces_previous_year() {
     let mut state = ReceiptSearch::new(true);
-    state.select_year("2025".into());
-    assert_eq!(state.date_inputs.year_value, "2025");
-    assert_eq!(state.selected_queries.date, "2025");
-    state.select_year("2026".into());
-    assert_eq!(state.date_inputs.year_value, "2026");
-    assert_eq!(state.selected_queries.date, "2026");
+    state.selected_queries.period.select_year("2025".into());
+    assert_eq!(state.selected_queries.period.date_inputs.year_value, "2025");
+    assert_eq!(state.selected_queries.period.query, "2025");
+    state.selected_queries.period.select_year("2026".into());
+    assert_eq!(state.selected_queries.period.date_inputs.year_value, "2026");
+    assert_eq!(state.selected_queries.period.query, "2026");
 }
 
 #[test]

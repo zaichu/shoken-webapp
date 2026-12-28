@@ -1,34 +1,18 @@
 use super::condition::{ConditionControls, ConditionKind, SearchCategories, search_category_memos};
-use super::period::PeriodDraftContent;
 use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount, SecuritiesInput};
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
-use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::labels;
+use crate::support::period::Period;
+use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, ConditionRowEnd,
     SearchBox,
 };
 use leptos::prelude::*;
 
-pub(crate) fn apply_period_draft(
-    search: RwSignal<ReceiptSearch>,
-    draft: &ReceiptSearch,
-    has_years: bool,
-) {
-    search.update(|s| {
-        if draft.date_all {
-            s.clear_key(SearchKey::Date, has_years);
-        } else {
-            s.date_segment = draft.date_segment;
-            s.date_inputs = draft.date_inputs.clone();
-            s.date_all = false;
-            s.selected_queries
-                .date
-                .clone_from(&draft.selected_queries.date);
-        }
-    });
+pub(crate) fn apply_period_draft(search: RwSignal<ReceiptSearch>, period: Period) {
+    search.update(|s| s.selected_queries.period = period);
 }
 
 #[component]
@@ -61,15 +45,8 @@ fn ConditionPopover(
     years: Memo<Vec<SearchOption>>,
     products: Memo<Vec<SearchOption>>,
     accounts: Memo<Vec<SearchOption>>,
-    has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
     on_close: impl Fn(ConditionKind) + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let draft = RwSignal::new(search.get_untracked());
-
-    let apply_period = move |_| {
-        apply_period_draft(search, &draft.get_untracked(), has_years());
-        on_close(kind);
-    };
     let select_option = move |key: SearchKey, value: String| {
         search.update(|s| s.select_quick(key, value));
         on_close(kind);
@@ -77,36 +54,29 @@ fn ConditionPopover(
     let selected_accounts = single_selected(search, |s| s.selected_queries.accounts.clone());
     let selected_products = single_selected(search, |s| s.selected_queries.products.clone());
 
-    view! {
-        <ConditionPanel title=kind.title() on_close=move || on_close(kind)>
-            {match kind {
-                ConditionKind::Period => view! {
-                    <PeriodDraftContent draft=draft years=years has_years=has_years />
-                    <div class="condition-panel-actions">
-                        <Button variant=ButtonVariant::Primary(ButtonSize::Md) on_click=apply_period>
-                            {labels::RECEIPT_APPLY_PERIOD}
-                        </Button>
-                    </div>
-                }
-                    .into_any(),
-                ConditionKind::Account => view! {
-                    <ConditionOptionList
-                        options=accounts
-                        selected=selected_accounts
-                        on_toggle=move |value| select_option(SearchKey::Accounts, value)
-                    />
-                }
-                    .into_any(),
-                ConditionKind::Product => view! {
-                    <ConditionOptionList
-                        options=products
-                        selected=selected_products
-                        on_toggle=move |value| select_option(SearchKey::Products, value)
-                    />
-                }
-                    .into_any(),
-            }}
-        </ConditionPanel>
+    let close = move || on_close(kind);
+    match kind {
+        ConditionKind::Period => view! {
+            <PeriodPopover
+                period=search.with_untracked(|s| s.selected_queries.period.clone())
+                years=years
+                on_apply=move |period| apply_period_draft(search, period)
+                on_close=close
+            />
+        }
+        .into_any(),
+        ConditionKind::Account | ConditionKind::Product => {
+            let (options, selected, key) = if kind == ConditionKind::Account {
+                (accounts, selected_accounts, SearchKey::Accounts)
+            } else {
+                (products, selected_products, SearchKey::Products)
+            };
+            view! {
+                <ConditionPanel title=kind.title() on_close=close>
+                    <ConditionOptionList options=options selected=selected on_toggle=move |value| select_option(key, value) />
+                </ConditionPanel>
+            }.into_any()
+        }
     }
 }
 
@@ -184,7 +154,6 @@ pub fn ReceiptsSearchBar(
                                 years=years
                                 products=products
                                 accounts=accounts
-                                has_years=has_years
                                 on_close=on_close
                             />
                         }

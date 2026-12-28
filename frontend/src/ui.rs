@@ -26,6 +26,7 @@ pub(crate) mod not_found;
 pub(crate) mod page_frame;
 pub(crate) mod page_skeleton;
 pub(crate) mod performance;
+pub(crate) mod period;
 pub(crate) mod popup_menu;
 pub(crate) mod receipts;
 pub(crate) mod search_controls;

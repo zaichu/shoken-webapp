@@ -541,6 +541,7 @@ pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const PERFORMANCE_TITLE: &str = "損益";
+pub const CONFIRMED_PROFIT_LOSS: &str = "確定損益";
 pub const PERFORMANCE_TOTAL: &str = "通算損益";
 pub const DISTRIBUTION_AMOUNT: &str = "分配金";
 pub const PRICE: &str = "価格";
@@ -567,8 +568,7 @@ pub const TAX_DECREASE: &str = "戻る税金";
 pub const NET_PROCEEDS: &str = "手取り";
 pub const TOTAL_WITH_TAX: &str = "税金も入れた通算損益";
 pub const REALIZED_BEFORE_TAX: &str = "実現損益(税引前)";
-pub const TAXED_DIVIDENDS: &str = "課税された配当";
-pub const ESTIMATED_TAX: &str = "税額見込";
+pub const ESTIMATED_TAX: &str = "税金の見込";
 
 pub fn sale_title(count: usize) -> String {
     format!("選んだ{count}件を売った場合")
@@ -576,10 +576,6 @@ pub fn sale_title(count: usize) -> String {
 
 pub fn tax_in_year(label: &str, year: Option<i32>) -> String {
     year.map_or_else(|| label.to_owned(), |year| format!("{label}({year}年)"))
-}
-
-pub fn settlement_tax_title(year: i32) -> String {
-    format!("{year}年の税金(株式と投信)")
 }
 
 pub fn price_as_of(date: Option<&str>) -> String {

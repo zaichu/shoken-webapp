@@ -714,11 +714,11 @@ fn table_groups_keep_cells_in_date_order() {
 
 #[test]
 fn group_label_formats_iso_keys_only() {
-    assert!(kind::grouping::is_date_group_key("2026-06"));
-    assert!(kind::grouping::is_date_group_key("2024-03-05"));
-    assert!(!kind::grouping::is_date_group_key("架空電信電話"));
-    assert!(!kind::grouping::is_date_group_key("SBI証券"));
-    assert!(!kind::grouping::is_date_group_key("2026-6"));
+    assert!(crate::support::period::is_date_group_key("2026-06"));
+    assert!(crate::support::period::is_date_group_key("2024-03-05"));
+    assert!(!crate::support::period::is_date_group_key("架空電信電話"));
+    assert!(!crate::support::period::is_date_group_key("SBI証券"));
+    assert!(!crate::support::period::is_date_group_key("2026-6"));
     assert_eq!(kind::group_label("2026-06"), "2026年6月");
     assert_eq!(kind::group_label("2024-03-05"), "2024年3月5日");
     assert_eq!(kind::group_label("特定"), "特定");
@@ -902,7 +902,10 @@ fn condition_count_covers_structured_filters_only() {
     search.select_quick(SearchKey::Products, "国内株式".to_string());
     search.select_quick(SearchKey::Accounts, "特定".to_string());
     assert_eq!(condition_count(&search), 2);
-    search.set_date_query("2024".to_string());
+    search
+        .selected_queries
+        .period
+        .set_date_query("2024".to_string());
     assert_eq!(condition_count(&search), 3);
     search.clear_key(SearchKey::Accounts, false);
     assert_eq!(condition_count(&search), 2);
@@ -1187,22 +1190,32 @@ fn detail_dialog_keeps_aux_amounts_removed_from_row() {
 #[test]
 fn period_draft_apply_carries_segment_and_inputs_to_search() {
     use super::action_bar::popover::apply_period_draft;
-    use crate::features::receipts::filter::{DateSegment, ReceiptSearch};
+    use crate::features::receipts::filter::ReceiptSearch;
+    use crate::support::period::DateSegment;
     let owner = Owner::new();
     owner.with(|| {
         let search = RwSignal::new(ReceiptSearch::new(true));
         let mut draft = ReceiptSearch::new(true);
-        draft.change_date_segment(DateSegment::Month);
-        draft.select_year("2024".to_string());
-        draft.date_inputs.month_value = "06".to_string();
-        draft.set_date_query("2024-06".to_string());
-        apply_period_draft(search, &draft, true);
+        draft
+            .selected_queries
+            .period
+            .change_date_segment(DateSegment::Month);
+        draft
+            .selected_queries
+            .period
+            .select_year("2024".to_string());
+        draft.selected_queries.period.date_inputs.month_value = "06".to_string();
+        draft
+            .selected_queries
+            .period
+            .set_date_query("2024-06".to_string());
+        apply_period_draft(search, draft.selected_queries.period);
         search.with(|s| {
-            assert!(!s.date_all);
-            assert_eq!(s.date_segment, DateSegment::Month);
-            assert_eq!(s.date_inputs.year_value, "2024");
-            assert_eq!(s.date_inputs.month_value, "06");
-            assert_eq!(s.selected_queries.date, "2024-06");
+            assert!(!s.selected_queries.period.date_all);
+            assert_eq!(s.selected_queries.period.date_segment, DateSegment::Month);
+            assert_eq!(s.selected_queries.period.date_inputs.year_value, "2024");
+            assert_eq!(s.selected_queries.period.date_inputs.month_value, "06");
+            assert_eq!(s.selected_queries.period.query, "2024-06");
             assert_eq!(s.query, "");
         });
     });
@@ -1216,16 +1229,19 @@ fn period_draft_apply_with_all_clears_date_condition() {
     owner.with(|| {
         let search = RwSignal::new({
             let mut initial = ReceiptSearch::new(true);
-            initial.set_date_query("2024".to_string());
+            initial
+                .selected_queries
+                .period
+                .set_date_query("2024".to_string());
             initial
         });
         let mut draft = ReceiptSearch::new(true);
         draft.clear_key(SearchKey::Date, true);
-        assert!(draft.date_all);
-        apply_period_draft(search, &draft, true);
+        assert!(draft.selected_queries.period.date_all);
+        apply_period_draft(search, draft.selected_queries.period);
         search.with(|s| {
-            assert!(s.date_all);
-            assert_eq!(s.selected_queries.date, "");
+            assert!(s.selected_queries.period.date_all);
+            assert_eq!(s.selected_queries.period.query, "");
             assert!(!s.query.contains("2024"));
         });
     });
@@ -1233,21 +1249,21 @@ fn period_draft_apply_with_all_clears_date_condition() {
 
 #[test]
 fn date_tag_text_splits_range_ends_into_parts() {
-    use super::action_bar::search_row::date_tag_text;
-    let full = date_tag_text("2024..2025");
+    use crate::support::period;
+    let full = period::date_tag_text("2024..2025");
     assert!(full.contains("2024"));
     assert!(full.contains("2025"));
-    let until = date_tag_text("..2025");
+    let until = period::date_tag_text("..2025");
     assert!(!until.contains("2024"));
     assert!(until.contains("2025"));
-    let from = date_tag_text("2024..");
+    let from = period::date_tag_text("2024..");
     assert!(from.contains("2024"));
     assert!(!from.contains("2025"));
     assert_ne!(full, until);
     assert_ne!(full, from);
     assert_ne!(until, from);
-    assert!(date_tag_text("2024").contains("2024"));
-    assert_eq!(date_tag_text(""), "");
+    assert!(period::date_tag_text("2024").contains("2024"));
+    assert_eq!(period::date_tag_text(""), "");
 }
 
 #[test]
