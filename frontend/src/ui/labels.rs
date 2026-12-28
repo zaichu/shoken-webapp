@@ -487,8 +487,16 @@ pub const DEVICE_CURRENT: &str = "この端末";
 /// 登録した端末: 1台の解除操作
 pub const DEVICE_REVOKE: &str = "解除";
 /// 登録した端末: 確認ダイアログの実行ボタン
-pub fn device_revoke_confirm_button(place: &str) -> String {
-    format!("{place}を解除する")
+pub const DEVICE_REVOKE_CONFIRM: &str = "解除する";
+
+pub fn device_revoke_description(datetime: &str, current: bool, description: &str) -> String {
+    if current {
+        format!(
+            "{DEVICE_LAST_USED} {datetime} · {description}。{DEVICE_CURRENT}からログアウトします。"
+        )
+    } else {
+        format!("{DEVICE_LAST_USED} {datetime} · {description}")
+    }
 }
 /// 登録した端末: すべての端末のログアウト操作
 pub const DEVICE_LOGOUT_ALL: &str = "すべての端末をログアウト";

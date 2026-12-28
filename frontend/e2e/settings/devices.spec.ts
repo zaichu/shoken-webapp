@@ -2,13 +2,12 @@ import type { Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
 
 const devices = [
-  { id: 'device-current', region: 'Tokyo', is_current: true },
-  { id: 'device-other', region: 'Osaka', is_current: false },
+  { id: 'device-current', browser: 'chrome', last_used_at: '2026-10-31T00:12:00Z', is_current: true },
+  { id: 'device-other', browser: 'firefox', last_used_at: '2026-10-24T13:20:00Z', is_current: false },
 ].map((device) => ({
   ...device,
-  last_used_at: '2026-10-31T00:12:00Z',
+  region: 'Tokyo',
   country: 'JP',
-  browser: 'chrome',
   os: 'windows',
 }));
 
@@ -59,6 +58,23 @@ async function expectCannotClose(page: Page) {
   await dialog.click({ position: { x: 5, y: 5 } });
   await expect(dialog).toBeVisible();
 }
+
+test('同じ地域の端末は最終利用とブラウザで識別でき、使用中の端末だけログアウトを知らせる', async ({ page }) => {
+  await openDevices(page);
+  const dialog = page.getByRole('dialog');
+  for (const [i, time, browser] of [[0, '10/31 09:12', 'Chrome'], [1, '10/24 22:20', 'Firefox']] as const) {
+    await page.getByTestId('device-revoke').nth(i).click();
+    const text = await dialog.innerText();
+    expect.soft(text).toContain(time);
+    expect.soft(text).toContain(browser);
+    expect.soft(text).toContain('Windows');
+    expect.soft(text.includes('ログアウト')).toBe(i === 0);
+    expect.soft(text).not.toMatch(/削除|復元/);
+    await dialog.getByRole('button', { name: 'キャンセル' }).click();
+  }
+  await page.getByTestId('device-logout-all').click();
+  await expect(dialog).not.toContainText(/削除|復元/);
+});
 
 test('端末の解除は実行中に閉じられず、成功すると閉じて一覧を取り直す', async ({ page }) => {
   const { warnings, removeDevice } = await openDevices(page);
