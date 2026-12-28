@@ -28,6 +28,12 @@
     @apply shrink-0 whitespace-nowrap px-1 text-label tabular-nums text-text-soft;
   }
 
+  .stock-candidates-dimmed .asset-list-surface,
+  .stock-candidates-dimmed button,
+  .stock-candidates-dimmed .receipts-search-count {
+    @apply opacity-30;
+  }
+
   .receipts-search-count b {
     @apply inline-grid text-left lg:text-right;
   }

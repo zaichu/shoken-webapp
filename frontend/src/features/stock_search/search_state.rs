@@ -144,14 +144,14 @@ pub(crate) fn resolve_submit_target(
 
 pub(crate) fn fresh_first_candidate_code(
     is_pending: bool,
-    last_request_query: Option<&str>,
+    candidate_query: Option<&str>,
     current_input: &str,
     first_candidate: Option<String>,
 ) -> Option<String> {
     if is_pending {
         return None;
     }
-    let query = last_request_query?;
+    let query = candidate_query?;
     if query.trim() != current_input.trim() {
         return None;
     }
