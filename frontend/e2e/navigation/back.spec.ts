@@ -107,6 +107,9 @@ for (const [name, open] of [
     await open(row);
     await expect(page).toHaveURL('/search?code=9936');
     await expect(back(page)).toHaveText('銘柄検索に戻る');
+    await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+    expect(await scrollTop(page)).toBe(0);
+    await expect(back(page)).toBeInViewport();
 
     delay = 2000;
     await back(page).click();

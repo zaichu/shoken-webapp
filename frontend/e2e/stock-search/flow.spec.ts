@@ -179,14 +179,24 @@ async function setupHoldingMocks(page: Page, rows: ReturnType<typeof holdingRow>
   );
 }
 
-test('持っている銘柄は結果の下に保有情報と資産管理への戻りが出る', async ({ page }) => {
+test('銘柄を直接開くと保有情報が届いても検索欄が動かず戻るリンクは出ない', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+  const balances = Promise.withResolvers<void>();
+  await page.route(ASSET_ROUTES.assetBalances, async route => {
+    await balances.promise;
+    await route.fallback();
+  });
 
   await page.goto('/search?code=9905');
   await expect(page.getByText('架空ゲーム')).toBeVisible();
+  const input = page.getByRole('searchbox');
+  const top = () => input.evaluate(el => el.getBoundingClientRect().top);
+  const before = await top();
+  balances.resolve();
 
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '資産管理に戻る' })).toBeVisible();
+  expect(await top()).toBe(before);
+  await expect(page.getByRole('link', { name: '資産管理に戻る' })).toHaveCount(0);
   const section = page.getByLabel('保有情報', { exact: true });
   await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価額' }).first()).toBeVisible();
   await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価損益' }).first()).toBeVisible();
@@ -623,6 +633,33 @@ test('続きはさらに表示で足せて件数はN件の形で出る', async (
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('3件');
   await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
 });
+
+for (const width of [1280, 390]) {
+  test(`さらに表示で追加分の先頭に移り、Tabで候補をたどれる（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 600 });
+    await setupHoldingMocks(page, []);
+    const items = Array.from({ length: 36 }, (_, i) => ({
+      ...MOCK_STOCK, code: String(9901 + i), name: `架空工業${i + 1}`,
+    }));
+    await page.route(ROUTES.candidates, route => {
+      const limit = Number(new URL(route.request().url()).searchParams.get('limit'));
+      return route.fulfill({ json: {
+        items: items.slice(0, limit), total: items.length, truncated: limit < items.length,
+      } });
+    });
+    await page.goto('/search');
+    await page.getByRole('searchbox').fill('架空');
+    const more = page.getByRole('button', { name: 'さらに表示' });
+    await more.press('Enter');
+    const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+    await expect(rows).toHaveCount(items.length);
+    const first = rows.nth(20);
+    await expect(width === 390 ? first.getByRole('link') : first).toBeFocused();
+    await expect(first).toBeInViewport();
+    await page.keyboard.press('Tab');
+    await expect(rows.nth(width === 390 ? 21 : 20).getByRole('link')).toBeFocused();
+  });
+}
 
 test('存在しないコードの自由入力は候補検索に切り替わる', async ({ page }) => {
   await mockSession(page);

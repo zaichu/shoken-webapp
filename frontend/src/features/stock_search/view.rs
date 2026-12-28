@@ -230,10 +230,6 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
         ev.prevent_default();
         submit();
     };
-    let on_select = move |code: String| {
-        cancel_live();
-        open_code(stock_search, code);
-    };
     let on_more = move || {
         let input = stock_search.stock_code.get_untracked();
         let query = input.trim();
@@ -245,7 +241,6 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
     };
 
     watch_live_search(stock_search, is_composing, live_version);
-    let has_holding = Memo::new(move |_| holding_group.get().is_some());
 
     // 保有一覧の取得失敗は非保有と区別し、再試行できるようにする
     let balance_error = Memo::new(move |_| {
@@ -258,14 +253,7 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
     watch_single_candidate(stock_search);
     watch_returnable_candidates(stock_search);
 
-    let url = use_context::<crate::app::CurrentPath>().map(|current| current.url);
-    let back = Memo::new(move |_| {
-        // 来た画面は履歴にあり変化を追えないため、URL の変化で読み直す
-        if let Some(url) = url {
-            url.track();
-        }
-        has_holding.get() || crate::app::back_origin().is_some()
-    });
+    let back = crate::app::back_origin().is_some();
 
     view! {
         <PageFrame title=labels::STOCK_SEARCH_TITLE back=back>
@@ -275,7 +263,6 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
                 on_submit=on_submit
                 on_enter=submit
                 on_composing=on_composing
-                on_select=on_select
                 on_more=on_more
                 has_invalid=has_invalid
                 holding_group=holding_group
@@ -295,6 +282,21 @@ fn watch_result_focus(
     status_message: Memo<Option<String>>,
     body: Memo<SearchBody>,
 ) {
+    Effect::new(move |previous: Option<usize>| {
+        let count = body.with(|body| match body {
+            SearchBody::Candidates { candidates, .. } => candidates.items.len(),
+            _ => 0,
+        });
+        if let Some(index) = previous
+            && index > 0
+            && index < count
+            && matches!(stock_search.last_request.get_untracked(),
+                Some(super::SearchRequest::Live(_, limit)) if limit > super::holding::CANDIDATE_PAGE_SIZE)
+        {
+            focus_added_candidate(index);
+        }
+        count
+    });
     Effect::new(move |_| {
         let last_request = stock_search.last_request.get();
         if matches!(last_request, Some(super::SearchRequest::Query(_, _)))
@@ -325,6 +327,25 @@ fn watch_result_focus(
     });
 }
 
+fn focus_added_candidate(index: usize) {
+    let document = document();
+    if document
+        .active_element()
+        .is_some_and(|active| active.tag_name() != "BODY")
+    {
+        return;
+    }
+    let selector = "tr[data-testid=stock-candidate-row], li[data-testid=stock-candidate-row] a";
+    if let Ok(rows) = document.query_selector_all(selector)
+        && let Some(row) = (0..rows.length())
+            .filter_map(|i| rows.item(i)?.dyn_into::<web_sys::HtmlElement>().ok())
+            .filter(|row| row.offset_width() > 0)
+            .nth(index)
+    {
+        let _ = row.focus();
+    }
+}
+
 /// 検索欄(本文直上)・結果・保有情報をまとめた本文
 #[component]
 fn SearchPageBody(
@@ -333,7 +354,6 @@ fn SearchPageBody(
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + Copy + 'static,
     on_enter: impl Fn() + Copy + Send + Sync + 'static,
     on_composing: Callback<bool>,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
     has_invalid: bool,
     holding_group: Memo<Option<HoldingGroup>>,
@@ -418,7 +438,6 @@ fn SearchPageBody(
                         query=candidate_query.get().unwrap_or_default()
                         stale=stale
                         stock_search=stock_search
-                        on_select=on_select
                         on_more=on_more
                     />
                 }
@@ -445,7 +464,7 @@ fn SearchPageBody(
                 }
                 .into_any(),
                 SearchBody::HeldList(views) => {
-                    view! { <HeldInitialBody views=views on_select=on_select /> }.into_any()
+                    view! { <HeldInitialBody views=views /> }.into_any()
                 }
                 SearchBody::Empty => view! {
                     <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
@@ -487,7 +506,6 @@ fn CandidatesBody(
     query: String,
     stale: Memo<bool>,
     stock_search: super::StockSearch,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
@@ -522,7 +540,6 @@ fn CandidatesBody(
                 total=candidates.total
                 truncated=has_more
                 loading=stock_search.pending.into()
-                on_select=on_select
                 on_more=on_more
             />
         </div>
@@ -530,10 +547,7 @@ fn CandidatesBody(
 }
 
 #[component]
-fn HeldInitialBody(
-    views: Vec<HoldingView>,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
-) -> impl IntoView {
+fn HeldInitialBody(views: Vec<HoldingView>) -> impl IntoView {
     let groups = super::holding::held_groups_by_market_value(&views);
     let total = groups.len() as u64;
     let rows = super::holding::held_table_rows(&groups);
@@ -543,7 +557,6 @@ fn HeldInitialBody(
             total=total
             truncated=false
             loading=Signal::derive(|| false)
-            on_select=on_select
             on_more=move || {}
         />
     }
