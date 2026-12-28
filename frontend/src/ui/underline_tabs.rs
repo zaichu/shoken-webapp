@@ -821,8 +821,8 @@ pub fn SwipeArea(
     #[prop(into)] current: Signal<usize>,
     on_select: Callback<usize>,
     motion: SwipeMotion,
-    /// 帯(資産管理・取引明細のタブ行)。PCでは呼び出し側の行を使い、ここはスマホだけ出す
     tabs: Children,
+    #[prop(optional)] tabs_on_desktop: bool,
     children: Children,
 ) -> impl IntoView {
     let track = NodeRef::<leptos::html::Div>::new();
@@ -853,7 +853,9 @@ pub fn SwipeArea(
             on:touchend=on_touchend
             on:touchcancel=on_touchcancel
         >
-            <div class="tab-swipe-tabs lg:hidden">{tabs()}</div>
+            <div class=if tabs_on_desktop { "tab-swipe-tabs" } else { "tab-swipe-tabs lg:hidden" }>
+                {tabs()}
+            </div>
             <div class="tab-swipe-track" node_ref=track>
                 {children()}
             </div>

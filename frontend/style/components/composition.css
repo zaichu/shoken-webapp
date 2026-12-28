@@ -5,6 +5,10 @@
   }
 
   @media (width < 64rem) {
+    .comp-content {
+      padding-inline: var(--page-gutter);
+    }
+
     .comp-tab-row {
       margin-inline: calc(var(--space-page) * -1);
     }
@@ -35,7 +39,7 @@
   }
 
   /* 本文の余白の内側にあるので、注記の左右の余白は要らない */
-  .comp-basis-row ~ .page-skeleton-note {
+  .comp-content .page-skeleton-note {
     @apply px-0;
   }
 
@@ -62,7 +66,8 @@
     @apply block h-auto w-full;
   }
 
-  .comp-donut circle {
+  .comp-donut circle,
+  .comp-donut path {
     fill: none;
     stroke-width: 30;
   }
