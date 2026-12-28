@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated } from '../support/test';
+import { listTotal } from '../support/layout';
 import {
   csvRow,
   importCsvFile,
@@ -126,6 +127,41 @@ test('取引明細1種は選んだらそのまま保存し行の状態が更新�
 
   await expect(rowStatus(page, 'dividend')).toContainText('最終取り込み', { timeout: 10000 });
   await expect(savedCount(page, 'dividend')).toContainText('2件');
+});
+
+test('配当の取り込み後に同じ件数でも見出し・小計・合計と明細を更新する', async ({ page }) => {
+  await mockSessionAndLists(page, { dividend: 1 });
+  const original = {
+    id: 'dividend-1', account: '特定', product: '国内株式', security_code: '9908',
+    security_name: '架空リース', settlement_date: '2025-09-09', created_at: '2025-09-09T00:00:00Z',
+    unit_price: 10, shares: 200, dividends_before_tax: 2000, taxes: 400, net_amount_received: 1600,
+  };
+  let dividend = original;
+  await page.route(/\/dividends(?:\?.*)?$/, route => route.fulfill(json(paginated([dividend]))));
+  await mockPreview(page, /\/dividend-import-validations$/, { total_rows: 1, valid_rows: 1 });
+  await page.route(/\/dividend-imports$/, route => {
+    dividend = {
+      ...original, settlement_date: '2025-12-09', unit_price: 90,
+      dividends_before_tax: 18000, taxes: 3656, net_amount_received: 14344,
+    };
+    return route.fulfill(json({ inserted: 1, skipped: 0, errors: [] }));
+  });
+  await page.goto('/receipts');
+  const nav = page.getByRole('navigation', { name: 'メインナビゲーション' });
+  const group = page.getByTestId('receipt-card-group');
+  const header = group.locator('.list-group-header');
+  await expect(header).toContainText(/2025年9月.*1,600/);
+  await nav.getByRole('link', { name: 'CSV管理' }).click();
+  await expect(savedCount(page, 'dividend')).toContainText('1件');
+  const refresh = page.waitForResponse(/\/csv-kinds\/stats$/);
+  await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
+  await refresh;
+  await nav.getByRole('link', { name: '取引明細' }).click();
+  await expect(header).toContainText(/2025年12月.*14,344/);
+  await expect(listTotal(page)).toContainText('14,344');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await group.getByTestId('receipt-row-button').click();
+  await expect(page.getByTestId('receipt-detail-dialog')).toContainText(/18,000.*3,656.*14,344/);
 });
 
 test('明細の初回保存後に統計の再取得が失敗しても旧件数を出さず削除確認を開ける', async ({ page }) => {
