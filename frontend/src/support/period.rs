@@ -1,0 +1,151 @@
+use crate::ui::labels;
+use serde::{Deserialize, Serialize};
+use shared::normalize::normalize_display_name;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum DateSegment {
+    Year,
+    Month,
+    Date,
+    Range,
+}
+
+impl DateSegment {
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Year => labels::PERIOD_YEAR,
+            Self::Month => labels::PERIOD_YEAR_MONTH,
+            Self::Date => labels::PERIOD_DAY,
+            Self::Range => labels::PERIOD_RANGE,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DateInputs {
+    pub year_value: String,
+    pub month_value: String,
+    pub date_value: String,
+    pub range_start: String,
+    pub range_end: String,
+}
+
+fn build_range_query(start: &str, end: &str) -> String {
+    if start.is_empty() && end.is_empty() {
+        String::new()
+    } else {
+        format!("{start}..{end}")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Period {
+    pub query: String,
+    pub date_segment: DateSegment,
+    pub date_inputs: DateInputs,
+    pub date_all: bool,
+}
+
+impl Default for Period {
+    fn default() -> Self {
+        Self::new(true)
+    }
+}
+
+impl Period {
+    pub fn new(has_years: bool) -> Self {
+        Self {
+            query: String::new(),
+            date_segment: if has_years {
+                DateSegment::Year
+            } else {
+                DateSegment::Month
+            },
+            date_inputs: DateInputs::default(),
+            date_all: true,
+        }
+    }
+
+    pub fn change_date_segment(&mut self, segment: DateSegment) {
+        self.date_all = false;
+        if self.date_segment == segment {
+            return;
+        }
+        self.date_segment = segment;
+        self.date_inputs = DateInputs::default();
+        self.query.clear();
+    }
+
+    pub fn select_year(&mut self, value: String) {
+        self.date_all = false;
+        self.date_inputs.year_value.clone_from(&value);
+        // 年月ピッカーでは選択中の月を保ったまま年だけ差し替える。
+        // 年未選択なら月だけでは期間を作れないので日付条件は空にする
+        let month = self.date_inputs.month_value.clone();
+        if self.date_segment == DateSegment::Month && !value.is_empty() && !month.is_empty() {
+            self.set_date_query(format!("{value}-{month}"));
+        } else {
+            self.set_date_query(value);
+        }
+    }
+
+    pub fn set_date_query(&mut self, value: String) {
+        self.date_all = false;
+        self.query = value;
+    }
+
+    pub fn update_range_query(&mut self) {
+        self.date_all = false;
+        self.query = build_range_query(&self.date_inputs.range_start, &self.date_inputs.range_end);
+    }
+}
+pub(crate) fn date_tag_text(value: &str) -> String {
+    if let Some((start, end)) = value.split_once("..") {
+        let (start, end) = (date_part_text(start), date_part_text(end));
+        return match (start.is_empty(), end.is_empty()) {
+            (true, _) => labels::receipt_range_until(&end),
+            (_, true) => labels::receipt_range_from(&start),
+            (false, false) => labels::receipt_range_between(&start, &end),
+        };
+    }
+    date_part_text(value)
+}
+
+fn date_part_text(value: &str) -> String {
+    if value.len() == 4 {
+        labels::receipt_year_label(value)
+    } else {
+        group_label(value)
+    }
+}
+
+// 検索語が銘柄名・口座などに一致したグループはキーが日付形にならない
+pub(crate) fn is_date_group_key(key: &str) -> bool {
+    (key.len() == 7 || key.len() == 10)
+        && key.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        })
+}
+
+pub(crate) fn group_label(key: &str) -> String {
+    if !is_date_group_key(key) {
+        return normalize_display_name(key);
+    }
+    let parts: Vec<_> = key.split('-').collect();
+    match parts.as_slice() {
+        [year, month, day] => labels::receipt_year_month_day_label(
+            year,
+            month.parse::<u32>().unwrap_or(0),
+            day.parse::<u32>().unwrap_or(0),
+        ),
+        [year, month] => labels::receipt_year_month_label(year, month.parse::<u32>().unwrap_or(0)),
+        _ => key.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests;

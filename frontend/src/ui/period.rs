@@ -1,17 +1,48 @@
-use crate::features::receipts::filter::{DateSegment, ReceiptSearch, SearchKey};
 use crate::support::list_search::SearchOption;
+use crate::support::period::{DateSegment, Period};
+use crate::ui::button::ButtonSize;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::labels;
 use crate::ui::receipts::{
     PeriodDateField, PeriodFlatOptions, PeriodNativeSelect, PeriodOptionWrap, PeriodRangeField,
     PeriodRangeWrap, PeriodYearMonthRow,
 };
+use crate::ui::search_controls::ConditionPanel;
 use crate::ui::segmented::Segmented;
 use leptos::prelude::*;
 
+#[derive(Clone, Copy)]
+pub(crate) struct PeriodFilter {
+    pub years: Memo<Vec<SearchOption>>,
+    pub applied: Memo<String>,
+}
+
+#[component]
+pub(crate) fn PeriodPopover(
+    period: Period,
+    years: Memo<Vec<SearchOption>>,
+    on_apply: impl Fn(Period) + 'static + Send + Sync,
+    on_close: impl Fn() + Copy + 'static + Send + Sync,
+) -> impl IntoView {
+    let draft = RwSignal::new(period);
+    view! {
+        <ConditionPanel title=labels::pick_title(labels::PERIOD) on_close=on_close>
+            <PeriodDraftContent draft=draft years=years has_years=move || !years.read().is_empty() />
+            <div class="condition-panel-actions">
+                <Button variant=ButtonVariant::Primary(ButtonSize::Md) on_click=move |_| {
+                    on_apply(draft.get_untracked());
+                    on_close();
+                }>
+                    {labels::RECEIPT_APPLY_PERIOD}
+                </Button>
+            </div>
+        </ConditionPanel>
+    }
+}
+
 #[component]
 pub(crate) fn PeriodDraftContent(
-    draft: RwSignal<ReceiptSearch>,
+    draft: RwSignal<Period>,
     years: Memo<Vec<SearchOption>>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
@@ -34,7 +65,7 @@ pub(crate) fn PeriodDraftContent(
 
 #[component]
 fn PeriodSegmentButtons(
-    draft: RwSignal<ReceiptSearch>,
+    draft: RwSignal<Period>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     const OPTIONS: [(&str, &str); 5] = [
@@ -60,7 +91,7 @@ fn PeriodSegmentButtons(
             on_change=move |option: String| {
                 draft.update(|s| {
                     if option == labels::ALL {
-                        s.clear_key(SearchKey::Date, has_years());
+                        *s = Period::new(has_years());
                     } else if option == labels::PERIOD_YEAR {
                         s.change_date_segment(DateSegment::Year);
                     } else if option == labels::PERIOD_YEAR_MONTH {
@@ -77,7 +108,7 @@ fn PeriodSegmentButtons(
 }
 
 #[component]
-fn YearPicker(search: RwSignal<ReceiptSearch>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
+fn YearPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
     view! {
         <PeriodOptionWrap>
             {move || {
@@ -108,7 +139,7 @@ fn YearPicker(search: RwSignal<ReceiptSearch>, years: Memo<Vec<SearchOption>>) -
 }
 
 #[component]
-fn MonthPicker(search: RwSignal<ReceiptSearch>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
+fn MonthPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
     view! {
         <PeriodOptionWrap>
             {move || {
@@ -123,7 +154,7 @@ fn MonthPicker(search: RwSignal<ReceiptSearch>, years: Memo<Vec<SearchOption>>) 
 }
 
 #[component]
-fn MonthButtonsWithoutYears(search: RwSignal<ReceiptSearch>) -> impl IntoView {
+fn MonthButtonsWithoutYears(search: RwSignal<Period>) -> impl IntoView {
     let months = (1..=12).map(|m| format!("{m:02}")).collect::<Vec<_>>();
     let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
     view! {
@@ -156,10 +187,7 @@ fn MonthButtonsWithoutYears(search: RwSignal<ReceiptSearch>) -> impl IntoView {
 }
 
 #[component]
-fn MonthYearSelects(
-    search: RwSignal<ReceiptSearch>,
-    years: Memo<Vec<SearchOption>>,
-) -> impl IntoView {
+fn MonthYearSelects(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
     let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
     let selected_year = Memo::new(move |_| search.with(|s| s.date_inputs.year_value.clone()));
     view! {
@@ -207,7 +235,7 @@ fn MonthYearSelects(
 }
 
 #[component]
-fn DatePicker(search: RwSignal<ReceiptSearch>) -> impl IntoView {
+fn DatePicker(search: RwSignal<Period>) -> impl IntoView {
     let selected_date = Memo::new(move |_| search.with(|s| s.date_inputs.date_value.clone()));
 
     view! {
@@ -225,7 +253,7 @@ fn DatePicker(search: RwSignal<ReceiptSearch>) -> impl IntoView {
 }
 
 #[component]
-fn RangePicker(search: RwSignal<ReceiptSearch>) -> impl IntoView {
+fn RangePicker(search: RwSignal<Period>) -> impl IntoView {
     let range_start = Memo::new(move |_| search.with(|s| s.date_inputs.range_start.clone()));
     let range_end = Memo::new(move |_| search.with(|s| s.date_inputs.range_end.clone()));
 

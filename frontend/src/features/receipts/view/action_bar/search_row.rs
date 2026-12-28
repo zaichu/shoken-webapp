@@ -1,38 +1,19 @@
 use super::condition::condition_count;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
-use crate::features::receipts::kind;
+use crate::support::period;
 use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::search_controls::{SearchClearButton, SearchCount, SearchTag, SearchTextInput};
 use leptos::prelude::*;
-
-pub(crate) fn date_tag_text(value: &str) -> String {
-    if let Some((start, end)) = value.split_once("..") {
-        let (start, end) = (date_part_text(start), date_part_text(end));
-        return match (start.is_empty(), end.is_empty()) {
-            (true, _) => labels::receipt_range_until(&end),
-            (_, true) => labels::receipt_range_from(&start),
-            (false, false) => labels::receipt_range_between(&start, &end),
-        };
-    }
-    date_part_text(value)
-}
-
-fn date_part_text(value: &str) -> String {
-    if value.len() == 4 {
-        labels::receipt_year_label(value)
-    } else {
-        kind::group_label(value)
-    }
-}
 
 #[component]
 pub(crate) fn ConditionTags(
     search: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let date_value =
-        Memo::new(move |_| date_tag_text(&search.with(|s| s.selected_queries.date.clone())));
+    let date_value = Memo::new(move |_| {
+        search.with(|s| period::date_tag_text(&s.selected_queries.period.query))
+    });
     let products_value = Memo::new(move |_| search.with(|s| s.selected_queries.products.clone()));
     let accounts_value = Memo::new(move |_| {
         search.with(|s| {

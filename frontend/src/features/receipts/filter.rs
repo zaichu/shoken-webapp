@@ -1,6 +1,7 @@
 use crate::features::receipts::{ReceiptRow, ReceiptsTab};
 use crate::support::list_search;
 use crate::support::list_search::{DateMatch, SearchOption};
+use crate::support::period::Period;
 use crate::ui::badge;
 use crate::ui::labels;
 use shared::normalize;
@@ -20,7 +21,7 @@ pub struct SelectedQueries {
     pub years: String,
     pub products: String,
     pub accounts: String,
-    pub date: String,
+    pub period: Period,
 }
 
 impl SelectedQueries {
@@ -30,7 +31,7 @@ impl SelectedQueries {
             SearchKey::Years => &self.years,
             SearchKey::Products => &self.products,
             SearchKey::Accounts => &self.accounts,
-            SearchKey::Date => &self.date,
+            SearchKey::Date => &self.period.query,
         }
     }
 
@@ -40,7 +41,7 @@ impl SelectedQueries {
             SearchKey::Years => self.years = value,
             SearchKey::Products => self.products = value,
             SearchKey::Accounts => self.accounts = value,
-            SearchKey::Date => self.date = value,
+            SearchKey::Date => self.period.set_date_query(value),
         }
     }
 
@@ -49,43 +50,7 @@ impl SelectedQueries {
             && self.years.is_empty()
             && self.products.is_empty()
             && self.accounts.is_empty()
-            && self.date.is_empty()
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DateSegment {
-    Year,
-    Month,
-    Date,
-    Range,
-}
-
-impl DateSegment {
-    pub const fn value(self) -> &'static str {
-        match self {
-            Self::Year => labels::PERIOD_YEAR,
-            Self::Month => labels::PERIOD_YEAR_MONTH,
-            Self::Date => labels::PERIOD_DAY,
-            Self::Range => labels::PERIOD_RANGE,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DateInputs {
-    pub year_value: String,
-    pub month_value: String,
-    pub date_value: String,
-    pub range_start: String,
-    pub range_end: String,
-}
-
-fn build_range_query(start: &str, end: &str) -> String {
-    if start.is_empty() && end.is_empty() {
-        String::new()
-    } else {
-        format!("{start}..{end}")
+            && self.period.query.is_empty()
     }
 }
 
@@ -112,23 +77,10 @@ fn build_combined_query(queries: &SelectedQueries) -> String {
     .join(" ")
 }
 
-const fn initial_date_segment(has_years: bool) -> DateSegment {
-    if has_years {
-        DateSegment::Year
-    } else {
-        DateSegment::Month
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceiptSearch {
     pub query: String,
     pub selected_queries: SelectedQueries,
-    pub date_segment: DateSegment,
-    pub date_inputs: DateInputs,
-    /// 期間なしで絞り込む「すべて」の状態。date_segment には最後に使った種別を残し、
-    /// 「すべて」と「年」のどちらを選んだかを一意に保つ
-    pub date_all: bool,
 }
 
 impl Default for ReceiptSearch {
@@ -141,10 +93,10 @@ impl ReceiptSearch {
     pub fn new(has_years: bool) -> Self {
         Self {
             query: String::new(),
-            selected_queries: SelectedQueries::default(),
-            date_segment: initial_date_segment(has_years),
-            date_inputs: DateInputs::default(),
-            date_all: true,
+            selected_queries: SelectedQueries {
+                period: Period::new(has_years),
+                ..Default::default()
+            },
         }
     }
 
@@ -171,39 +123,15 @@ impl ReceiptSearch {
         self.rebuild_query();
     }
 
-    pub fn change_date_segment(&mut self, segment: DateSegment) {
-        self.date_all = false;
-        if self.date_segment == segment {
-            return;
-        }
-        self.date_segment = segment;
-        self.date_inputs = DateInputs::default();
-        self.selected_queries.date.clear();
-    }
-
-    pub fn select_year(&mut self, value: String) {
-        self.date_all = false;
-        self.date_inputs.year_value.clone_from(&value);
-        // 年月ピッカーでは選択中の月を保ったまま年だけ差し替える。
-        // 年未選択なら月だけでは期間を作れないので日付条件は空にする
-        let month = self.date_inputs.month_value.clone();
-        if self.date_segment == DateSegment::Month && !value.is_empty() && !month.is_empty() {
-            self.set_date_query(format!("{value}-{month}"));
-        } else {
-            self.set_date_query(value);
-        }
-    }
-
     pub fn clear(&mut self, has_years: bool) {
         *self = Self::new(has_years);
     }
 
     pub fn clear_key(&mut self, key: SearchKey, has_years: bool) {
-        self.selected_queries.set(key, String::new());
         if key == SearchKey::Date {
-            self.date_segment = initial_date_segment(has_years);
-            self.date_inputs = DateInputs::default();
-            self.date_all = true;
+            self.selected_queries.period = Period::new(has_years);
+        } else {
+            self.selected_queries.set(key, String::new());
         }
         self.rebuild_query();
     }
@@ -211,17 +139,6 @@ impl ReceiptSearch {
     pub fn set_securities_query(&mut self, query: String) {
         self.selected_queries.set(SearchKey::Securities, query);
         self.rebuild_query();
-    }
-
-    pub fn set_date_query(&mut self, value: String) {
-        self.date_all = false;
-        self.selected_queries.date = value;
-    }
-
-    pub fn update_range_query(&mut self) {
-        self.date_all = false;
-        self.selected_queries.date =
-            build_range_query(&self.date_inputs.range_start, &self.date_inputs.range_end);
     }
 
     pub(crate) fn rebuild_query(&mut self) {
