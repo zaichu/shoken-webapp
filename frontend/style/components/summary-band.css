@@ -19,7 +19,7 @@
   }
 
   .holding-rows .summary-item {
-    @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 border-b border-border py-2;
+    @apply min-h-11 flex-row flex-wrap items-baseline justify-between gap-x-3 py-2 lg:border-b lg:border-border;
   }
 
   .holding-rows .summary-item:nth-last-child(2):nth-child(odd) {

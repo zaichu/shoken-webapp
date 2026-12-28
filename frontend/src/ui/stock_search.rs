@@ -11,47 +11,65 @@ use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
-pub(crate) const STOCK_LINKS: &[(&str, &str)] = &[
+pub type StockLinkGroup = (&'static str, Vec<(&'static str, String)>);
+type LinkTemplate = (&'static str, &'static str);
+
+pub(crate) const STOCK_LINKS: [(&str, &[LinkTemplate]); 3] = [
     (
-        labels::STOCK_LINK_RAKUTEN,
-        "https://www.rakuten-sec.co.jp/web/market/search/quote.html?ric={code}.T",
+        labels::STOCK_BROKERS,
+        &[
+            (
+                labels::STOCK_LINK_RAKUTEN,
+                "https://www.rakuten-sec.co.jp/web/market/search/quote.html?ric={code}.T",
+            ),
+            (
+                labels::STOCK_LINK_SBI,
+                "https://site3.sbisec.co.jp/ETGate/?_ControlID=WPLETsiR001Control&_DataStoreID=DSWPLETsiR001Control&_PageID=WPLETsiR001Ilst10&_ActionID=getDetailOfStockPriceJP&s_rkbn=1&i_stock_sec=%94%43%93%56%93%B0&i_dom_flg=1&i_exchange_code=JPN&i_output_type=0&stock_sec_code_mul={code}",
+            ),
+        ],
     ),
     (
-        labels::STOCK_LINK_KABUTAN,
-        "https://kabutan.jp/stock/?code={code}",
+        labels::STOCK_NEWS,
+        &[
+            (
+                labels::STOCK_LINK_YAHOO,
+                "https://finance.yahoo.co.jp/quote/{code}",
+            ),
+            (
+                labels::STOCK_LINK_KABUTAN,
+                "https://kabutan.jp/stock/?code={code}",
+            ),
+            (
+                labels::STOCK_LINK_MINKABU,
+                "https://minkabu.jp/stock/{code}/",
+            ),
+            (
+                labels::STOCK_LINK_NIKKEI,
+                "https://www.nikkei.com/nkd/company/?scode={code}",
+            ),
+        ],
     ),
     (
-        labels::STOCK_LINK_YAHOO,
-        "https://finance.yahoo.co.jp/quote/{code}",
-    ),
-    (
-        labels::STOCK_LINK_SBI,
-        "https://site3.sbisec.co.jp/ETGate/?_ControlID=WPLETsiR001Control&_DataStoreID=DSWPLETsiR001Control&_PageID=WPLETsiR001Ilst10&_ActionID=getDetailOfStockPriceJP&s_rkbn=1&i_stock_sec=%94%43%93%56%93%B0&i_dom_flg=1&i_exchange_code=JPN&i_output_type=0&stock_sec_code_mul={code}",
-    ),
-    (
-        labels::STOCK_LINK_NIKKEI,
-        "https://www.nikkei.com/nkd/company/?scode={code}",
-    ),
-    (
-        labels::STOCK_LINK_BUFFETT,
-        "https://www.buffett-code.com/company/{code}",
-    ),
-    (
-        labels::STOCK_LINK_MINKABU,
-        "https://minkabu.jp/stock/{code}/",
-    ),
-    (labels::STOCK_LINK_IR_BANK, "https://irbank.net/{code}"),
-    (
-        labels::STOCK_LINK_SCOUTER,
-        "https://monex.ifis.co.jp/index.php?sa=report_index&bcode={code}",
-    ),
-    (
-        labels::STOCK_LINK_ZAIMANI,
-        "https://zaimani.com/search/?_sf_s={code}",
-    ),
-    (
-        labels::STOCK_LINK_JPX,
-        "https://jpx-explorer.com/ja-JP/{code}-TSE",
+        labels::STOCK_ANALYSIS,
+        &[
+            (
+                labels::STOCK_LINK_BUFFETT,
+                "https://www.buffett-code.com/company/{code}",
+            ),
+            (labels::STOCK_LINK_IR_BANK, "https://irbank.net/{code}"),
+            (
+                labels::STOCK_LINK_SCOUTER,
+                "https://monex.ifis.co.jp/index.php?sa=report_index&bcode={code}",
+            ),
+            (
+                labels::STOCK_LINK_ZAIMANI,
+                "https://zaimani.com/search/?_sf_s={code}",
+            ),
+            (
+                labels::STOCK_LINK_JPX,
+                "https://jpx-explorer.com/ja-JP/{code}-TSE",
+            ),
+        ],
     ),
 ];
 
@@ -141,7 +159,7 @@ pub fn StockHeading(
     price: Option<StockPrice>,
 ) -> impl IntoView {
     view! {
-        <div class="mb-5 border-b border-border pt-2 pb-4 lg:mb-0 lg:flex lg:items-end lg:justify-between lg:gap-4 lg:pt-0">
+        <div class="border-b border-border pt-2 pb-3.5 lg:pb-4 lg:flex lg:items-end lg:justify-between lg:gap-4 lg:pt-0">
             <div class="min-w-0">
                 <h2
                     tabindex="-1"
@@ -171,7 +189,7 @@ pub fn StockHeading(
 fn stock_link(name: &'static str, href: String) -> impl IntoView {
     view! {
         <a
-            class="flex min-h-11 items-center justify-between gap-1 border-b border-border lg:min-h-8.5 lg:justify-start lg:gap-1.5 lg:border-0 text-body text-info underline-offset-2 hover:text-info-deep hover:underline"
+            class="flex min-h-11 items-center gap-1.5 lg:min-h-8.5 text-body text-info underline-offset-2 hover:text-info-deep hover:underline"
             href=href
             target="_blank"
             rel="noopener noreferrer"
@@ -195,64 +213,29 @@ fn stock_link(name: &'static str, href: String) -> impl IntoView {
 }
 
 #[component]
-pub fn StockInfoLinks(links: Vec<(&'static str, String)>, pc: bool) -> impl IntoView {
-    if !pc {
-        return view! {
-            <section>
-                <h2 class="mb-1 text-heading font-bold text-text-deep">{labels::STOCK_LINKS_TITLE}</h2>
-                <div class="grid grid-cols-2 gap-x-6" data-testid="stock-links">
-                    {links.into_iter().map(|(name, href)| stock_link(name, href)).collect_view()}
-                </div>
-            </section>
-        }.into_any();
-    }
-    let groups: [(&str, &[&str]); 3] = [
-        (
-            labels::STOCK_BROKERS,
-            &[labels::STOCK_LINK_RAKUTEN, labels::STOCK_LINK_SBI],
-        ),
-        (
-            labels::STOCK_NEWS,
-            &[
-                labels::STOCK_LINK_YAHOO,
-                labels::STOCK_LINK_KABUTAN,
-                labels::STOCK_LINK_MINKABU,
-                labels::STOCK_LINK_NIKKEI,
-            ],
-        ),
-        (
-            labels::STOCK_ANALYSIS,
-            &[
-                labels::STOCK_LINK_BUFFETT,
-                labels::STOCK_LINK_IR_BANK,
-                labels::STOCK_LINK_SCOUTER,
-                labels::STOCK_LINK_ZAIMANI,
-                labels::STOCK_LINK_JPX,
-            ],
-        ),
-    ];
+pub fn StockInfoLinks(links: Vec<StockLinkGroup>) -> impl IntoView {
     view! {
-        <section class="stock-columns pt-5" aria-label=labels::STOCK_LINKS_TITLE data-testid="stock-links">
-            {groups.into_iter().map(|(title, names)| view! {
-                <div>
-                    <h2 class="mb-1.5 text-body font-bold">{title}</h2>
-                    <div class:stock-link-grid=(names.len() > 2)>
-                        {names.iter().filter_map(|name| {
-                            let (_, href) = links.iter().find(|(label, _)| label == name)?;
-                            Some(stock_link(name, href.clone()))
-                        }).collect_view()}
+        <section class="stock-columns lg:pt-5" aria-label=labels::STOCK_LINKS_TITLE data-testid="stock-links">
+            {links.into_iter().map(|(title, sites)| {
+                let grid = sites.len() > 2;
+                view! {
+                    <div>
+                        <h2 class="mb-1 text-body font-bold lg:mb-1.5">{title}</h2>
+                        <div class="max-lg:grid max-lg:grid-cols-2 max-lg:gap-x-4" class:stock-link-grid=grid>
+                            {sites.into_iter().map(|(name, href)| stock_link(name, href)).collect_view()}
+                        </div>
                     </div>
-                </div>
+                }
             }).collect_view()}
         </section>
-    }.into_any()
+    }
 }
 
 #[component]
 pub fn HoldingSection(children: Children) -> impl IntoView {
     view! {
-        <section aria-label=labels::STOCK_HOLDING_SECTION class="mb-7 lg:mb-0 lg:border-b lg:border-border lg:pt-5 lg:pb-5.5">
-            <h2 class="mb-3 text-heading font-bold text-text-deep lg:sr-only">
+        <section aria-label=labels::STOCK_HOLDING_SECTION class="border-b border-border lg:pt-5 lg:pb-5.5">
+            <h2 class="sr-only">
                 {labels::STOCK_HOLDING_SECTION}
             </h2>
             {children()}
@@ -264,18 +247,9 @@ pub fn HoldingSection(children: Children) -> impl IntoView {
 pub fn HoldingColumn(title: &'static str, children: Children) -> impl IntoView {
     view! {
         <div>
-            <h3 class="mb-1.5 text-body font-bold">{title}</h3>
+            <h3 class="mb-1 text-body font-bold lg:mb-1.5">{title}</h3>
             <dl class="holding-rows">{children()}</dl>
         </div>
-    }
-}
-
-#[component]
-pub fn HoldingTotalHeading() -> impl IntoView {
-    view! {
-        <h3 class="mb-2 text-body font-bold text-text-deep">
-            {labels::STOCK_HOLDING_TOTAL}
-        </h3>
     }
 }
 
@@ -330,7 +304,7 @@ pub fn HoldingAccount(
 
 #[component]
 pub fn HoldingAccountsLabel(#[prop(into)] text: String) -> impl IntoView {
-    view! { <p class="mb-2 text-body font-bold text-text-deep">{text}</p> }
+    view! { <p class="mb-2 text-body font-bold text-text-deep max-lg:border-t max-lg:border-border max-lg:py-3.5">{text}</p> }
 }
 
 /// 候補の1行。資産管理の表と同じ中身をPCとスマホで出し分ける

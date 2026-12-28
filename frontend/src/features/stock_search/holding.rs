@@ -39,10 +39,16 @@ pub(crate) fn find_holding_group(views: &[HoldingView], code: &str) -> Option<Ho
 }
 
 /// 表は表示側(`ui::stock_search`)に置き、ここではコードの埋め込みだけする
-pub(crate) fn stock_link_urls(code: &str) -> Vec<(&'static str, String)> {
+pub(crate) fn stock_link_urls(code: &str) -> Vec<crate::ui::stock_search::StockLinkGroup> {
     crate::ui::stock_search::STOCK_LINKS
-        .iter()
-        .map(|(name, template)| (*name, template.replace(&format!("{{{}}}", "code"), code)))
+        .into_iter()
+        .map(|(title, templates)| {
+            let links = templates
+                .iter()
+                .map(|(name, template)| (*name, template.replace(&format!("{{{}}}", "code"), code)))
+                .collect();
+            (title, links)
+        })
         .collect()
 }
 

@@ -481,15 +481,13 @@ fn SearchPageBody(
         }
         SearchBody::BalanceFailed { message, stock } => view! {
             <stock_search::BalanceError message=message on_retry=on_retry_balances />
-            {stock.map(|stock| stock_detail(stock, None, dividends, pc.get()))}
+            {stock.map(|stock| stock_detail(stock, None, dividends))}
         }
         .into_any(),
-        SearchBody::Found(stock) => {
-            stock_detail(stock, holding_group.get(), dividends, pc.get()).into_any()
-        }
+        SearchBody::Found(stock) => stock_detail(stock, holding_group.get(), dividends).into_any(),
         SearchBody::NotFound => view! {
             {holding_group.get().map(|group| view! {
-                <HoldingSection group=group dividends=dividends show_price=true pc=pc.get() />
+                <HoldingSection group=group dividends=dividends show_price=true />
             })}
             <div tabindex="-1" data-testid="stock-search-result-heading">
                 <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
@@ -670,7 +668,6 @@ fn stock_detail(
     stock: Stock,
     group: Option<HoldingGroup>,
     dividends: RwSignal<DividendMaps>,
-    pc: bool,
 ) -> impl IntoView {
     let links = super::holding::stock_link_urls(&stock.code);
     let price = super::holding::stock_price_display(&stock);
@@ -683,9 +680,9 @@ fn stock_detail(
             code=stock.code
         />
         {group.map(|group| view! {
-            <HoldingSection group=group dividends=dividends show_price=show_holding_price pc=pc />
+            <HoldingSection group=group dividends=dividends show_price=show_holding_price />
         })}
-        <stock_search::StockInfoLinks links=links pc=pc />
+        <stock_search::StockInfoLinks links=links />
     }
 }
 
@@ -694,31 +691,23 @@ fn HoldingSection(
     group: HoldingGroup,
     dividends: RwSignal<DividendMaps>,
     show_price: bool,
-    pc: bool,
 ) -> impl IntoView {
     let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {
         <stock_search::HoldingSection>
             {move || {
                 let data = super::holding::holding_section_data(&group, &dividends.get());
-                let totals = if pc {
-                    let columns = super::holding::holding_columns(&data.total, &group, show_price);
-                    view! {
-                        <div class="stock-columns" data-testid="holding-rows">
-                            {columns.into_iter().map(|(title, rows)| view! {
-                                <stock_search::HoldingColumn title=title>
-                                    {holding_items(rows)}
-                                </stock_search::HoldingColumn>
-                            }).collect_view()}
-                        </div>
-                    }.into_any()
-                } else {
-                    view! {
-                        {data.multi.then(|| view! { <stock_search::HoldingTotalHeading /> })}
-                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
-                    }.into_any()
+                let columns = super::holding::holding_columns(&data.total, &group, show_price);
+                let totals = view! {
+                    <div class="stock-columns" data-testid="holding-rows">
+                        {columns.into_iter().map(|(title, rows)| view! {
+                            <stock_search::HoldingColumn title=title>
+                                {holding_items(rows)}
+                            </stock_search::HoldingColumn>
+                        }).collect_view()}
+                    </div>
                 };
-                if data.multi {
+                let breakdown = data.multi.then(|| {
                     let count = data.accounts.len();
                     let accounts = data
                         .accounts
@@ -747,16 +736,13 @@ fn HoldingSection(
                         })
                         .collect_view();
                     view! {
-                        {totals}
                         <stock_search::HoldingAccountsLabel text=labels::stock_holding_accounts_label(
                             count,
                         ) />
                         <stock_search::HoldingAccounts>{accounts}</stock_search::HoldingAccounts>
                     }
-                        .into_any()
-                } else {
-                    totals
-                }
+                });
+                view! { {totals} {breakdown} }
             }}
         </stock_search::HoldingSection>
     }

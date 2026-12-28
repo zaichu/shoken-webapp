@@ -1,4 +1,18 @@
 @layer components {
+  @media (width < 64rem) {
+    .stock-columns > div {
+      @apply border-t border-border py-3.5 first:border-0;
+    }
+
+    .stock-columns .summary-item {
+      @apply min-h-8.5 gap-x-2 border-0 py-1.5;
+    }
+
+    .stock-columns .summary-value {
+      @apply max-w-full gap-x-1 text-body font-bold;
+    }
+  }
+
   @media (width >= 64rem) {
     .stock-split {
       @apply grid items-start gap-5;
