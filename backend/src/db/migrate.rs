@@ -200,6 +200,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0145_drop_unused_functions",
         include_str!("../../migrations/0145_drop_unused_functions.sql"),
     ),
+    (
+        "0146_fund_nav_date_once",
+        include_str!("../../migrations/0146_fund_nav_date_once.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版
