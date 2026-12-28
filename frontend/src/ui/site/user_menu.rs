@@ -28,7 +28,7 @@ pub(super) fn UserMenu(
         menu_open.set(false);
         menu.focus_trigger();
     };
-    menu.close_on_outside_press_or_escape(menu_open.into(), close);
+    menu.close_on_outside_or_escape(menu_open.into(), move || menu_open.set(false));
     menu.focus_first_item_on_open(menu_open.into());
     let on_key_down = window_event_listener(ev::keydown, move |ev| {
         if menu_open.get_untracked() {
@@ -53,7 +53,7 @@ pub(super) fn UserMenu(
                         {display_name.clone()}
                     </span>
                 })}
-            <div class="relative" node_ref=menu.container>
+            <div class="popup-menu" node_ref=menu.container>
                 <button
                     type="button"
                     aria-label=menu_label
@@ -78,7 +78,8 @@ pub(super) fn UserMenu(
                 <Show when=move || menu_open.get()>
                     <ul
                         id="user-menu"
-                        class="absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-lg border border-ink/10 bg-surface text-text-deep shadow-2xl"
+                        tabindex="-1"
+                        class="popup-menu-panel z-40 mt-2 w-72 overflow-hidden rounded-lg border border-ink/10 bg-surface text-text-deep shadow-2xl"
                         role="menu"
                         aria-label=labels::USER_MENU_LABEL
                     >
@@ -112,7 +113,6 @@ pub(super) fn UserMenu(
     }
 }
 
-/// 上下キーは端で止まり、Tab は端で反対側へ回る
 fn move_focus_by_key(
     items: &[web_sys::HtmlElement],
     last_index: StoredValue<usize>,
@@ -123,13 +123,9 @@ fn move_focus_by_key(
             .iter()
             .position(|item| focus::same_element(item, &active))
     });
-    if let Some(next) = self::next_menu_index(
-        &event.key(),
-        event.shift_key(),
-        focused,
-        last_index.get_value(),
-        items.len(),
-    ) {
+    if let Some(next) =
+        self::next_menu_index(&event.key(), focused, last_index.get_value(), items.len())
+    {
         event.prevent_default();
         last_index.set_value(next);
         let _ = items[next].focus();
@@ -139,7 +135,6 @@ fn move_focus_by_key(
 /// 移動先の項目。ブラウザの動きに任せるキーは None
 pub(super) fn next_menu_index(
     key: &str,
-    shift: bool,
     focused: Option<usize>,
     last_index: usize,
     len: usize,
@@ -149,8 +144,6 @@ pub(super) fn next_menu_index(
     match key {
         "ArrowDown" => Some((current + 1).min(end)),
         "ArrowUp" => Some(current.saturating_sub(1)),
-        "Tab" if shift && focused == Some(0) => Some(end),
-        "Tab" if !shift && focused == Some(end) => Some(0),
         _ => None,
     }
 }

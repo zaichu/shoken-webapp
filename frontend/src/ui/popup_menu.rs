@@ -1,4 +1,4 @@
-//! ボタンの下に開くメニューの、閉じ方とフォーカスの動き
+//! メニューの閉じ方とフォーカスの動き
 
 use crate::ui::focus;
 use leptos::ev;
@@ -27,18 +27,20 @@ impl PopupMenu {
         }
     }
 
-    /// 開いている間に外側を押すか Escape を押したら閉じる。
-    /// 別のメニューのボタンも外側なので、先にこちらが閉じてから向こうが開く
-    pub(crate) fn close_on_outside_press_or_escape(
+    pub(crate) fn close_on_outside_or_escape(
         self,
         is_open: Signal<bool>,
         close: impl Fn() + Copy + 'static,
     ) {
-        let on_pointer_down = window_event_listener(ev::pointerdown, move |ev| {
-            if is_open.get_untracked() && !self.contains(ev.target()) {
+        let close_if_outside = move |target| {
+            if is_open.get_untracked() && !self.contains(target) {
                 close();
             }
-        });
+        };
+        let on_pointer_down =
+            window_event_listener(ev::pointerdown, move |ev| close_if_outside(ev.target()));
+        let on_focus_in =
+            window_event_listener(ev::focusin, move |ev| close_if_outside(ev.target()));
         let on_key_down = window_event_listener(ev::keydown, move |ev| {
             if is_open.get_untracked() && ev.key() == "Escape" {
                 close();
@@ -47,6 +49,7 @@ impl PopupMenu {
         });
         on_cleanup(move || {
             on_pointer_down.remove();
+            on_focus_in.remove();
             on_key_down.remove();
         });
     }
