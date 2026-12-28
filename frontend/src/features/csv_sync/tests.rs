@@ -87,7 +87,7 @@ fn kind_table_wires_format_hint_of_each_kind() {
     for (kind, hint) in expected {
         assert_eq!(guard::inspect(kind, content), Some(SkipReason::Columns));
         assert!(
-            import::columns_failure_reason(kind, content).contains(hint),
+            import::columns_failure_reason(kind).contains(hint),
             "{kind:?}"
         );
     }

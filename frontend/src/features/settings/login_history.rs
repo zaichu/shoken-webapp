@@ -37,6 +37,14 @@ struct DeviceEntry {
     is_current: bool,
 }
 
+impl DeviceEntry {
+    fn description(&self) -> String {
+        let place = self::format_place(self.country.as_deref(), self.region.as_deref());
+        let agent = self::format_agent(self.browser.as_deref(), self.os.as_deref());
+        format!("{place} · {agent}")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct OperationLogEntry {
     occurred_at: String,
@@ -539,12 +547,10 @@ fn DeviceRows(
             {entries
                 .into_iter()
                 .map(|entry| {
-                    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
-                    let agent = self::format_agent(entry.browser.as_deref(), entry.os.as_deref());
                     view! {
                         <settings_ui::DeviceRow
                             datetime=self::format_datetime(&entry.last_used_at)
-                            description=format!("{place} · {agent}")
+                            description=entry.description()
                             current=entry.is_current
                         >
                             <Button
@@ -601,7 +607,11 @@ fn DeviceRevokeConfirm(
 ) -> impl IntoView {
     let session = session::use_session();
     let request = DeleteRequest::new();
-    let place = self::format_place(entry.country.as_deref(), entry.region.as_deref());
+    let description = labels::device_revoke_description(
+        &self::format_datetime(&entry.last_used_at),
+        entry.is_current,
+        &entry.description(),
+    );
     let confirm = move || {
         request.send(format!("/api/v1/devices/{}", entry.id), move || {
             on_close();
@@ -615,8 +625,9 @@ fn DeviceRevokeConfirm(
     view! {
         <ConfirmDeleteModal
             title=labels::REGISTERED_DEVICES_SECTION.to_string()
-            description=place.clone()
-            confirm_label=labels::device_revoke_confirm_button(&place)
+            description=description
+            warn_data_loss=false
+            confirm_label=labels::DEVICE_REVOKE_CONFIRM.to_string()
             loading=Memo::new(move |_| request.running.get())
             error=request.failed
             on_confirm=confirm
@@ -639,6 +650,7 @@ fn LogoutAllConfirm(on_close: impl Fn() + Copy + 'static) -> impl IntoView {
         <ConfirmDeleteModal
             title=labels::DEVICE_LOGOUT_ALL.to_string()
             description=labels::OPERATION_LOG_TARGET_SESSIONS.to_string()
+            warn_data_loss=false
             confirm_label=labels::DEVICE_LOGOUT_ALL.to_string()
             loading=Memo::new(move |_| request.running.get())
             error=request.failed

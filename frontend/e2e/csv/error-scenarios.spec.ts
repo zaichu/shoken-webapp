@@ -108,12 +108,11 @@ test('有効な行が0件のときは取り込まず理由を行に出す', asyn
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        total_rows: 2,
+        total_rows: 40,
         valid_rows: 0,
-        errors: [
-          { row: 1, message: '受取金額が数値ではありません' },
-          { row: 2, message: '受取日の形式が不正です' },
-        ],
+        errors: Array.from({ length: 40 }, (_, i) => ({
+          row: i + 1, message: '受取日の形式が不正です',
+        })),
         rows: [],
       }),
     }),
@@ -122,7 +121,12 @@ test('有効な行が0件のときは取り込まず理由を行に出す', asyn
   await page.goto('/csv');
   await importCsvFile(page, 'dividend', path.join(FIXTURE_DIR, 'dividend-base.csv'));
 
-  await expect(csvRow(page, 'dividend')).toContainText('取り込まなかった', { timeout: 10000 });
-  await expect(csvRow(page, 'dividend')).toContainText('取り込める行がありませんでした');
+  const row = csvRow(page, 'dividend');
+  await expect(rowStatus(page, 'dividend')).toHaveAttribute('data-status', 'skipped');
+  expect(await row.innerText()).toContain('40件');
+  await row.getByTestId('status-detail').click();
+  const detail = row.getByTestId('status-detail-content');
+  await expect(detail).toContainText(/40行目.*受取日の形式が不正です/);
+  expect(await detail.evaluate(el => el.clientHeight < el.scrollHeight)).toBe(true);
 });
 

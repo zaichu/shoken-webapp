@@ -256,22 +256,14 @@ pub const CSV_SKIP_HTML: &str = "CSV ではない内容(HTML)を受け取りま�
 pub const CSV_SKIP_MOJIBAKE: &str = "文字化けしています";
 /// 取り込まなかった理由: 必須列・見出しなし
 pub const CSV_SKIP_COLUMNS: &str = "必要な列が見つかりません";
-/// 必須列なしの失敗理由に添える受け取った CSV の先頭行
-pub fn csv_columns_first_line(line: &str) -> String {
-    format!("受け取った先頭行: 「{line}」")
-}
-/// 必須列なしの失敗理由(対応形式と先頭行を句点でつなぐ)
-pub fn csv_columns_failure(hint: &str, first_line: Option<&str>) -> String {
-    let base = format!("{CSV_SKIP_COLUMNS}。{hint}");
-    match first_line {
-        Some(line) => format!("{base}。{}", csv_columns_first_line(line)),
-        None => base,
-    }
+pub fn csv_columns_failure(hint: &str) -> String {
+    format!("{CSV_SKIP_COLUMNS}。{hint}")
 }
 /// 取り込まなかった理由: 検証で有効行0件
 pub const CSV_SKIP_NO_VALID: &str = "取り込める行がありませんでした";
-/// 取り込まなかった理由: 全件置換で行エラーあり
-pub const CSV_SKIP_ROW_ERRORS: &str = "エラーのある行が含まれます";
+pub fn csv_manage_status_rejected(errors: usize) -> String {
+    format!("取り込み中止({}のエラー)", count(errors))
+}
 /// 取り込まなかった理由: 確認で取り込まない選択
 pub const CSV_SKIP_DECLINED: &str = "確認で取り込みをやめました";
 /// 取り込まなかった理由: 保存済み件数を取れなかった
@@ -495,8 +487,16 @@ pub const DEVICE_CURRENT: &str = "この端末";
 /// 登録した端末: 1台の解除操作
 pub const DEVICE_REVOKE: &str = "解除";
 /// 登録した端末: 確認ダイアログの実行ボタン
-pub fn device_revoke_confirm_button(place: &str) -> String {
-    format!("{place}を解除する")
+pub const DEVICE_REVOKE_CONFIRM: &str = "解除する";
+
+pub fn device_revoke_description(datetime: &str, current: bool, description: &str) -> String {
+    if current {
+        format!(
+            "{DEVICE_LAST_USED} {datetime} · {description}。{DEVICE_CURRENT}からログアウトします。"
+        )
+    } else {
+        format!("{DEVICE_LAST_USED} {datetime} · {description}")
+    }
 }
 /// 登録した端末: すべての端末のログアウト操作
 pub const DEVICE_LOGOUT_ALL: &str = "すべての端末をログアウト";

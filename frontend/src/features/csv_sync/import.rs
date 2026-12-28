@@ -15,6 +15,7 @@ mod tests;
 enum Outcome {
     Imported(CsvUploadResponse),
     Skipped(SkipReason),
+    Rejected(Vec<shared::csv_import::CsvRowError>),
     Failed(String),
     /// 件数激減の確認に移す(検証を通った行数と保存済み件数)
     NeedsConfirm {
@@ -61,6 +62,7 @@ pub(crate) async fn process(
             Outcome::Skipped(reason) => {
                 store.set_kind(csv.kind, KindStatus::Skipped { reason });
             }
+            Outcome::Rejected(errors) => store.set_kind(csv.kind, KindStatus::Rejected { errors }),
             Outcome::Failed(message) => {
                 store.set_kind(csv.kind, KindStatus::Failed { reason: message });
             }
@@ -141,7 +143,7 @@ async fn import_with_file(
     if let Some(reason) = reason
         && reason == SkipReason::Columns
     {
-        return Outcome::Failed(columns_failure_reason(kind, content));
+        return Outcome::Failed(columns_failure_reason(kind));
     } else if let Some(reason) = reason {
         return Outcome::Skipped(reason);
     }
@@ -155,12 +157,11 @@ async fn import_with_file(
     if !alive() {
         return Outcome::Stale;
     }
+    if (plan.replace || preview.valid_rows == 0) && !preview.errors.is_empty() {
+        return Outcome::Rejected(preview.errors);
+    }
     if preview.valid_rows == 0 {
         return Outcome::Skipped(SkipReason::NoValidRows);
-    }
-    // 全件置換は行エラーのあるファイルで上書きすると保存済み分が消えるため中止する
-    if plan.replace && !preview.errors.is_empty() {
-        return Outcome::Skipped(SkipReason::RowErrors);
     }
     if plan.replace && !confirmed {
         match self::saved_total(kind).await {
@@ -229,17 +230,8 @@ pub(crate) fn with_csv_extension(file: &web_sys::File) -> web_sys::File {
     web_sys::File::new_with_blob_sequence(&parts, &name).unwrap_or_else(|_| file.clone())
 }
 
-/// 必須列なしの失敗理由。渡されたファイルの切り分けに使うため先頭行も添える
-pub(crate) fn columns_failure_reason(kind: CsvKind, content: &str) -> String {
-    labels::csv_columns_failure(
-        format_hint(kind),
-        guard::first_line_snippet(content).as_deref(),
-    )
-}
-
-/// 形式が合わないときに理由へ添える対応形式。成功前の案内には出さない
-const fn format_hint(kind: CsvKind) -> &'static str {
-    super::def(kind).format
+pub(crate) fn columns_failure_reason(kind: CsvKind) -> String {
+    labels::csv_columns_failure(super::def(kind).format)
 }
 
 /// 行で選んだ1件を同じ安全装置で取り込む。結果はその種類の状態に残す
@@ -266,6 +258,7 @@ pub(crate) async fn import_single_file(
     match outcome {
         Outcome::Imported(result) => self::record_import(store, kind, result, fetched_at),
         Outcome::Skipped(reason) => store.set_kind(kind, KindStatus::Skipped { reason }),
+        Outcome::Rejected(errors) => store.set_kind(kind, KindStatus::Rejected { errors }),
         Outcome::Failed(reason) => store.set_kind(kind, KindStatus::Failed { reason }),
         Outcome::NeedsConfirm {
             new_rows,

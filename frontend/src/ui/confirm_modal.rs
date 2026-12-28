@@ -10,6 +10,7 @@ use leptos::prelude::*;
 pub fn ConfirmDeleteModal(
     title: String,
     description: String,
+    #[prop(default = true)] warn_data_loss: bool,
     #[prop(into, optional)] item_count: Option<usize>,
     confirm_label: String,
     loading: Memo<bool>,
@@ -81,7 +82,7 @@ pub fn ConfirmDeleteModal(
                             {labels::DIALOG_CLOSE}
                         </Button>
                     </div>
-                    <ConfirmDescription description item_count loading error />
+                    <ConfirmDescription description warn_data_loss item_count loading error />
                     <ConfirmFooter
                         cancel_button_ref
                         confirm_label
@@ -99,6 +100,7 @@ pub fn ConfirmDeleteModal(
 #[component]
 fn ConfirmDescription(
     description: String,
+    warn_data_loss: bool,
     item_count: Option<usize>,
     loading: Memo<bool>,
     error: Option<Signal<Option<String>>>,
@@ -138,7 +140,7 @@ fn ConfirmDescription(
                         </p>
                     }
                 })}
-            <IrreversibleNotice />
+            {warn_data_loss.then(|| view! { <IrreversibleNotice /> })}
             {move || {
                 error
                     .and_then(|error| error.get())

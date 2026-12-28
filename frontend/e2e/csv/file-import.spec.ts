@@ -342,12 +342,26 @@ test('統計の応答待ちに別のCSVがスキップされても保存済み�
   await expect(savedCount(page, 'dividend')).toContainText('43件');
 });
 
+test('見出しがないCSVの先頭にある値を失敗理由に含めない', async ({ page }) => {
+  await mockSessionAndLists(page, { assetbalance: 12 });
+  await page.goto('/csv');
+  const row = csvRow(page, 'assetbalance');
+  await row.getByTestId('csv-file-input').setInputFiles({
+    name: 'balance.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('9901,架空非表示銘柄,100\n9902,架空商事,200'),
+  });
+  await row.getByTestId('status-detail').click();
+  const detail = row.getByTestId('status-detail-content');
+  await expect(detail).toBeVisible();
+  expect(await detail.innerText()).not.toContain('架空非表示銘柄');
+});
+
 test('全件置換で行エラーがあれば保存せず理由を行に出す', async ({ page }) => {
   await mockSessionAndLists(page, { assetbalance: 12 });
   await mockPreview(page, /\/api\/v1\/asset-balance-import-validations$/, {
-    total_rows: 2,
-    valid_rows: 1,
-    errors: [{ row: 2, message: '株数が不正です' }],
+    total_rows: 8,
+    valid_rows: 7,
+    errors: [{ row: 8, message: '保有数量が数値ではありません' }],
   });
   let uploaded = false;
   await page.route(/\/api\/v1\/asset-balance-imports$/, (route) => {
@@ -358,11 +372,18 @@ test('全件置換で行エラーがあれば保存せず理由を行に出す',
   await page.goto('/csv');
   await importCsvFile(page, 'assetbalance', path.join(fixtureDir(), 'assetbalance-base.csv'));
 
-  await expect(csvRow(page, 'assetbalance')).toContainText('取り込まなかった', {
-    timeout: 10000,
-  });
-  await expect(csvRow(page, 'assetbalance')).toContainText('エラーのある行が含まれます');
+  const row = csvRow(page, 'assetbalance');
+  await expect(rowStatus(page, 'assetbalance')).toHaveAttribute('data-status', 'skipped');
+  await expect(savedCount(page, 'assetbalance')).toContainText('12件');
   expect(uploaded).toBe(false);
+  const detail = row.getByTestId('status-detail-content');
+  await expect(detail).toBeHidden();
+  const toggle = row.getByTestId('status-detail');
+  expect(await toggle.count()).toBe(1);
+  await toggle.click();
+  await expect(detail).toContainText(/8行目.*保有数量が数値ではありません/);
+  await toggle.click();
+  await expect(detail).toBeHidden();
 });
 
 test('件数激減は確認を出してはい・いいえで分岐する', async ({ page }) => {
