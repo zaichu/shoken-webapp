@@ -148,18 +148,30 @@ pub fn StockHeading(
 #[component]
 pub fn StockInfoLinks(links: Vec<(&'static str, String)>) -> impl IntoView {
     view! {
-        <section class="@container">
-            <h2 class="mb-3 text-heading font-bold text-text-deep">{labels::STOCK_LINKS_TITLE}</h2>
-            <div class="grid grid-cols-2 gap-2 @xs:max-lg:grid-cols-3 lg:grid-cols-6" data-testid="stock-links">
+        <section>
+            <h2 class="mb-1 text-heading font-bold text-text-deep">{labels::STOCK_LINKS_TITLE}</h2>
+            <div class="grid grid-cols-2 gap-x-6 lg:grid-cols-4" data-testid="stock-links">
                 {links.into_iter().map(|(name, href)| view! {
                     <a
-                        class="stock-link-button"
+                        class="flex min-h-11 items-center justify-between gap-1 border-b border-border text-body text-info underline-offset-2 hover:text-info-deep hover:underline"
                         href=href
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label=labels::stock_search_new_tab(name)
                     >
-                        {name}
+                        <span class="min-w-0 wrap-anywhere">{name}</span>
+                        <svg
+                            aria-hidden="true"
+                            class="h-3.5 w-3.5 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M7 17 17 7M7 7h10v10" />
+                        </svg>
                     </a>
                 }).collect_view()}
             </div>

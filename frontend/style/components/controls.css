@@ -100,10 +100,6 @@
     @apply mt-1.5 text-sm text-text-soft;
   }
 
-  .stock-link-button {
-    @apply inline-flex min-h-11 items-center justify-center wrap-anywhere rounded-lg border border-border-strong py-2 text-center text-label text-text-deep transition-colors hover:border-text-deep hover:bg-surface-sunken;
-  }
-
   /* 小さな札は Badge 部品の種別で表す。角丸・余白・文字の太さの差は
      variant の定義に集め、呼び出し側にクラスを直書きしない */
   .badge {
