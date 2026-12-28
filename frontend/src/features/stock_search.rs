@@ -37,8 +37,10 @@ enum SearchRequest {
 impl SearchRequest {
     fn query(&self) -> &str {
         match self {
-            Self::Selection { code, .. } => code,
-            Self::Stock(query) | Self::Query(query, _) | Self::Live(query, _) => query,
+            Self::Selection { query, .. }
+            | Self::Stock(query)
+            | Self::Query(query, _)
+            | Self::Live(query, _) => query,
         }
     }
 }
@@ -285,7 +287,11 @@ impl StockSearch {
             }));
             if let SearchRequest::Selection { code, .. } = request {
                 let Some(stock) = candidates.items.iter().find(|item| item.code == code) else {
-                    self.search_by_code(code);
+                    let search = *self;
+                    leptos::task::spawn_local(async move {
+                        let result = self::fetch_exact_stock(&code).await;
+                        search.finish_search(id, generation, result);
+                    });
                     return;
                 };
                 result = Ok(SearchResult::Stock(stock.clone()));
@@ -363,11 +369,21 @@ fn is_exact_code_hit(query: &str, stock: &Stock) -> bool {
     stock.code == shared::normalize::normalize_security_code(query)
 }
 
+async fn fetch_exact_stock(query: &str) -> Result<SearchResult, ApiError> {
+    let stock = api::fetch_stock(query).await?;
+    if is_exact_code_hit(query, &stock) {
+        Ok(SearchResult::Stock(stock))
+    } else {
+        Err(ApiError::Http {
+            status: 404,
+            server_message: None,
+        })
+    }
+}
+
 async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchResult, ApiError> {
-    match api::fetch_stock(&query).await {
-        Ok(stock) if is_exact_code_hit(&query, &stock) => Ok(SearchResult::Stock(stock)),
-        Err(error) if !is_not_found(&error) => Err(error),
-        _ => ApiClient::read_client()
+    match self::fetch_exact_stock(&query).await {
+        Err(error) if is_not_found(&error) => ApiClient::read_client()
             .get_json::<StockCandidates>(
                 "/api/v1/stocks/search",
                 &[
@@ -377,6 +393,7 @@ async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchRe
             )
             .await
             .map(|candidates| SearchResult::Candidates(query, candidates)),
+        result => result,
     }
 }
 

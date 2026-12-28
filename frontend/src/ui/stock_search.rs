@@ -389,10 +389,6 @@ fn candidate_row_dialog_key(key: &str) -> bool {
     key == "Enter" || key == " "
 }
 
-fn candidate_href(code: &str) -> String {
-    format!("/search?code={}", urlencoding::encode(code))
-}
-
 #[component]
 fn HeldBadge() -> impl IntoView {
     view! { <Badge variant=BadgeVariant::Positive>{labels::DIVIDEND_HELD_BADGE}</Badge> }
@@ -463,7 +459,7 @@ fn CandidateTableItem(item: CandidateTableRow, href: String) -> impl IntoView {
 }
 
 #[component]
-fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
+fn CandidateListItem(item: CandidateTableRow, href: String) -> impl IntoView {
     let CandidateTableRow {
         row,
         name_parts,
@@ -471,7 +467,7 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
     } = item;
     view! {
         <li class="list-row-item" data-testid="stock-candidate-row">
-            <a class="list-row-action" href=candidate_href(&row.code)>
+            <a class="list-row-action" href=href>
                     <ListRow
                         name=view! {
                             <span class="list-row-code"><HighlightedText parts=code_parts /></span>
@@ -589,7 +585,10 @@ pub fn CandidatesTable(
             <ul class="asset-compact-list" data-testid="stock-candidates-list">
                 {rows
                     .into_iter()
-                    .map(|item| view! { <CandidateListItem item=item /> })
+                    .map(|item| {
+                        let href = detail_href(&item.row.code);
+                        view! { <CandidateListItem item=item href=href /> }
+                    })
                     .collect_view()}
             </ul>
         </div>

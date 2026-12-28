@@ -277,6 +277,34 @@ fn candidates_with(codes: &[&str]) -> StockCandidates {
 }
 
 #[test]
+fn selecting_a_result_keeps_the_search_term_separate_from_the_stock_code() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let search = StockSearch::new(session, "9905".into(), false);
+        let list = DetailList::candidates("架空", 20);
+        search.open_detail("9905".into(), list.clone());
+        search.finish_search(
+            search.request_id.get_untracked(),
+            generation,
+            Ok(SearchResult::Candidates(
+                "架空".into(),
+                candidates_with(&["9905", "9906"]),
+            )),
+        );
+        assert_eq!(search.stock_code.get_untracked(), "架空");
+        assert_eq!(search.stock_data().unwrap().code, "9905");
+        search.open_detail("9906".into(), list);
+        assert_eq!(search.stock_code.get_untracked(), "架空");
+        assert_eq!(search.stock_data().unwrap().code, "9906");
+        search.open_detail("9905".into(), DetailList::Holdings);
+        assert_eq!(search.stock_code.get_untracked(), "9905");
+    });
+}
+
+#[test]
 fn only_the_latest_candidates_with_matching_query_limit_and_generation_are_restored() {
     let _ = any_spawner::Executor::init_futures_executor();
     let owner = Owner::new();

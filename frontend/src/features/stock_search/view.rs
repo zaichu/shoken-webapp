@@ -146,19 +146,17 @@ fn watch_returnable_candidates(stock_search: super::StockSearch) {
 fn open_code(stock_search: super::StockSearch, code: String) {
     let input = stock_search.stock_code.get_untracked();
     let query = input.trim();
-    let list = if crate::ui::dialog::is_pc_width()
-        && shared::normalize::normalize_security_code(query) != code
-    {
-        super::DetailList::candidates(query, stock_search.candidate_limit.get_untracked())
-    } else {
+    let list = if shared::normalize::normalize_security_code(query) == code {
         super::DetailList::Holdings
+    } else {
+        super::DetailList::candidates(query, stock_search.candidate_limit.get_untracked())
     };
     let href = list.href(&code);
     if super::url_stock_code().is_empty() {
         crate::app::save_list_state(href.clone());
     }
     if !super::navigate_to_path(href, Some(crate::app::current_location())) {
-        stock_search.search_by_code(code);
+        stock_search.open_detail(code, list);
     }
 }
 
@@ -590,7 +588,13 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
                 }
                 // URLが変われば遷移先で取得し直す。変わらなければ
                 // 失敗したリクエストの種類(単数/候補)を保って再送する
-                if query == super::url_stock_code() || !super::navigate_to_search(query, None) {
+                let retry_selection = matches!(
+                    stock_search.last_request.get_untracked(),
+                    Some(super::SearchRequest::Selection { query: original, .. }) if original == query
+                );
+                if retry_selection || query == super::url_stock_code()
+                    || !super::navigate_to_search(query, None)
+                {
                     stock_search.retry_last();
                 }
             }
