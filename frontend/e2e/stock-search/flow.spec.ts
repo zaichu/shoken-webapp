@@ -949,17 +949,23 @@ test('持っている銘柄の現在値は見出しだけに出て保有情報�
   expect((await section.boundingBox())!.y).toBeLessThan((await links.boundingBox())!.y);
 });
 
-test('株価がなければ株価の行を省く', async ({ page }) => {
-  await setupHoldingMocks(page, []);
-  await page.route(ROUTES.stock, (route) =>
-    route.fulfill({
-      json: { ...MOCK_STOCK, current_price: null, prev_close: null, price_as_of: null },
-    }),
-  );
-  await page.goto('/search?code=9905');
-  await expect(page.getByRole('heading', { name: /9905.*架空ゲーム/ })).toBeVisible();
-  await expect(page.getByTestId('stock-price')).toHaveCount(0);
-});
+for (const held of [false, true]) {
+  test(`共有株価がないときは${held ? '保有情報にCSVの現在値を残す' : '株価の行を省く'}`, async ({ page }) => {
+    const rows = held ? [holdingRow('holding-1', '特定')] : [];
+    await setupHoldingMocks(page, rows);
+    await page.route(ROUTES.stock, (route) =>
+      route.fulfill({
+        json: { ...MOCK_STOCK, current_price: null, prev_close: null, price_as_of: null },
+      }),
+    );
+    await page.goto('/search?code=9905');
+    await expect(page.getByRole('heading', { name: /9905.*架空ゲーム/ })).toBeVisible();
+    await expect(page.getByTestId('stock-price')).toHaveCount(0);
+    if (held) {
+      await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
+    }
+  });
+}
 
 test('口座ごとは折りたたまれ開くと行の形で出る', async ({ page }) => {
   await setupHoldingMocks(page, [

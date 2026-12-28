@@ -535,14 +535,18 @@ fn stock_detail(
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
     let links = super::holding::stock_link_urls(&stock.code);
+    let price = super::holding::stock_price_display(&stock);
+    let show_holding_price = price.is_none();
     view! {
         <stock_search::StockHeading
             name=super::holding::stock_display_name(&stock)
             meta=super::holding::stock_meta(&stock)
-            price=super::holding::stock_price_display(&stock)
+            price=price
             code=stock.code
         />
-        {group.map(|group| view! { <HoldingSection group=group dividends=dividends /> })}
+        {group.map(|group| view! {
+            <HoldingSection group=group dividends=dividends show_price=show_holding_price />
+        })}
         <stock_search::StockInfoLinks links=links />
     }
 }
@@ -551,7 +555,7 @@ fn stock_detail(
 fn HoldingSection(
     group: HoldingGroup,
     dividends: RwSignal<DividendMaps>,
-    #[prop(optional)] show_price: bool,
+    show_price: bool,
 ) -> impl IntoView {
     let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {
