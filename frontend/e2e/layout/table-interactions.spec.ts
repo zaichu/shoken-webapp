@@ -92,5 +92,5 @@ test('銘柄検索で株価を選択しても候補にとどまり、Enter で�
   await selectText(page, row.locator('td').nth(3).locator('span'));
   await expect(row).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/search?code=9901');
+  await expect(page).toHaveURL('/search?code=9901&query=' + encodeURIComponent('架空'));
 });

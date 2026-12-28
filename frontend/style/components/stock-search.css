@@ -1,0 +1,136 @@
+@layer components {
+  @media (width < 64rem) {
+    .stock-columns > div {
+      @apply border-t border-border py-3.5 first:border-0;
+    }
+
+    .stock-columns .summary-item {
+      @apply min-h-8.5 gap-x-2 border-0 py-1.5;
+    }
+
+    .stock-columns .summary-value {
+      @apply max-w-full gap-x-1 text-body font-bold;
+    }
+  }
+
+  @media (width >= 64rem) {
+    .stock-split {
+      @apply grid items-start gap-5;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .stock-split:has(.stock-side) {
+      grid-template-columns: clamp(16.5rem, 26.8%, 21.75rem) minmax(0, 1fr);
+    }
+
+    .stock-side {
+      @apply sticky top-4 flex min-h-0 flex-col;
+      max-height: max(12rem, 100dvh - 13.25rem);
+    }
+
+    .stock-side-list {
+      @apply relative min-h-0 overflow-y-auto overscroll-contain;
+      overflow-anchor: none;
+    }
+
+    .stock-side-list .list-row-item {
+      @apply border-border last:border-b-0;
+    }
+
+    .stock-side-list .list-row-action {
+      @apply py-2;
+    }
+
+    .stock-side-list .list-row-action[aria-current] {
+      @apply bg-accent-softer;
+      box-shadow: inset 3px 0 var(--color-accent);
+    }
+
+    .stock-side-list .list-row-name {
+      @apply truncate text-sm;
+    }
+
+    .stock-side-list .list-row-main,
+    .stock-side-list .list-row-sub {
+      @apply items-center;
+    }
+
+    .stock-side-list .list-row-sub {
+      @apply text-cell leading-5;
+    }
+
+    .stock-detail {
+      @apply px-7 pt-5.5 pb-5;
+      container-type: inline-size;
+    }
+
+    .stock-columns {
+      @apply grid;
+      grid-template-columns: 1fr 1fr 1.12fr;
+    }
+
+    .stock-columns > div {
+      @apply min-w-0 border-l border-border px-6.5 first:border-0 first:pl-0 last:pr-0;
+    }
+
+    .stock-columns .holding-rows {
+      @apply block;
+    }
+
+    .stock-columns .summary-item {
+      @apply min-h-10 gap-x-2 border-0 py-2.25;
+    }
+
+    .stock-columns .summary-label {
+      @apply text-label;
+    }
+
+    .stock-columns .summary-value {
+      @apply max-w-full gap-x-1 text-body;
+    }
+
+    .stock-columns .summary-note {
+      @apply font-bold;
+    }
+
+    .stock-link-grid {
+      @apply grid justify-start gap-x-7;
+      grid-template-columns: auto auto;
+    }
+
+    @container (width < 53rem) {
+      .stock-columns > div {
+        @apply px-3.5;
+      }
+
+      .stock-columns .summary-label {
+        @apply text-cell;
+      }
+
+      .stock-columns .summary-value,
+      .stock-columns a {
+        @apply text-sm;
+      }
+
+      .stock-link-grid {
+        @apply gap-x-3;
+      }
+    }
+
+    @container (width < 43rem) {
+      .stock-link-grid {
+        @apply grid-cols-1;
+      }
+    }
+  }
+
+  @media (64rem <= width < 75rem) {
+    .stock-split {
+      @apply gap-4;
+    }
+
+    .stock-detail {
+      @apply px-5 pt-4.5;
+    }
+  }
+}

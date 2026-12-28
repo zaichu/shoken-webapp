@@ -579,14 +579,17 @@ fn held_rows_sort_by_market_value_and_mark_held() {
 
 #[test]
 fn stock_link_urls_embed_code_in_all_templates() {
-    let links = stock_link_urls("9921");
+    let links: Vec<_> = stock_link_urls("9921")
+        .into_iter()
+        .flat_map(|(_, sites)| sites)
+        .collect();
     assert_eq!(links.len(), 11);
     let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         &names[..3],
         &[
             labels::STOCK_LINK_RAKUTEN,
-            labels::STOCK_LINK_KABUTAN,
+            labels::STOCK_LINK_SBI,
             labels::STOCK_LINK_YAHOO,
         ]
     );

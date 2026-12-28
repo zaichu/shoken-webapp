@@ -3,6 +3,34 @@ use crate::api::dto::SessionUser;
 use crate::session::SessionStore;
 
 #[test]
+fn detail_urls_preserve_the_list_source_and_loaded_limit() {
+    let holdings = DetailList::Holdings;
+    assert_eq!(DetailList::from_path("/search?code=9905"), holdings);
+    assert_eq!(DetailList::from_path("/search?code=9905&query="), holdings);
+    assert_eq!(
+        DetailList::from_path("/search?code=9905&query=ABCD"),
+        DetailList::Results("ABCD".into(), 20)
+    );
+    assert_eq!(holdings.href("9905"), "/search?code=9905");
+    assert!(same_detail_list("/search?code=9905", "/search?code=9906"));
+    assert!(!same_detail_list("/search", "/search?code=9906"));
+
+    let results = DetailList::candidates("架空 + A&B", 40);
+    let path = results.href("9905");
+    assert_eq!(DetailList::from_path(&path), results);
+    assert!(same_detail_list(&path, &results.href("9906")));
+    assert!(!same_detail_list(&path, &holdings.href("9905")));
+    assert!(!same_detail_list(
+        &path,
+        &DetailList::candidates("架空", 40).href("9906")
+    ));
+    assert_eq!(
+        DetailList::from_path("/search?code=9905&query=99&limit=999"),
+        DetailList::Results("99".into(), 100)
+    );
+}
+
+#[test]
 fn submitted_codes_and_names_use_different_search_paths() {
     assert_eq!(super::search_path("9905"), "/search?code=9905");
     assert_eq!(
@@ -246,6 +274,34 @@ fn candidates_with(codes: &[&str]) -> StockCandidates {
         total: codes.len() as u64,
         truncated: false,
     }
+}
+
+#[test]
+fn selecting_a_result_keeps_the_search_term_separate_from_the_stock_code() {
+    let _ = any_spawner::Executor::init_futures_executor();
+    let owner = Owner::new();
+    owner.with(|| {
+        let session = SessionStore::new();
+        let generation = session.generation.get_untracked();
+        let search = StockSearch::new(session, "9905".into(), false);
+        let list = DetailList::candidates("架空", 20);
+        search.open_detail("9905".into(), list.clone());
+        search.finish_search(
+            search.request_id.get_untracked(),
+            generation,
+            Ok(SearchResult::Candidates(
+                "架空".into(),
+                candidates_with(&["9905", "9906"]),
+            )),
+        );
+        assert_eq!(search.stock_code.get_untracked(), "架空");
+        assert_eq!(search.stock_data().unwrap().code, "9905");
+        search.open_detail("9906".into(), list);
+        assert_eq!(search.stock_code.get_untracked(), "架空");
+        assert_eq!(search.stock_data().unwrap().code, "9906");
+        search.open_detail("9905".into(), DetailList::Holdings);
+        assert_eq!(search.stock_code.get_untracked(), "9905");
+    });
 }
 
 #[test]

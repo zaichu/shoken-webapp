@@ -1057,8 +1057,15 @@ pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
 pub const STOCK_SEARCH_SHOW_MORE: &str = "さらに表示";
 /// 銘柄検索: 候補の表の保有の列見出し
 pub const STOCK_SEARCH_HELD_COLUMN: &str = "保有";
+pub const STOCK_RESULTS: &str = "検索結果";
 pub const STOCK_META_SEPARATOR: &str = " · ";
 pub const STOCK_LINKS_TITLE: &str = "外部サイト";
+pub const STOCK_ACQUISITION: &str = "取得";
+pub const STOCK_VALUATION: &str = "評価";
+pub const STOCK_DIVIDEND: &str = "配当";
+pub const STOCK_BROKERS: &str = "証券会社";
+pub const STOCK_NEWS: &str = "株価・ニュース";
+pub const STOCK_ANALYSIS: &str = "業績・分析";
 /// 銘柄検索: 保有情報の区画見出し(持っている銘柄だけに出す)
 pub const STOCK_HOLDING_SECTION: &str = "保有情報";
 /// 銘柄検索: 口座が複数ある銘柄の合計の区画見出し

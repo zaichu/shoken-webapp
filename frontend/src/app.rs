@@ -59,6 +59,18 @@ pub(crate) struct CurrentPath {
 }
 
 impl CurrentPath {
+    fn switch_stock(self, path: &str) -> bool {
+        if self
+            .url
+            .with_untracked(|from| crate::features::stock_search::same_detail_list(from, path))
+            && crate::ui::dialog::is_pc_width()
+        {
+            self.url.set(path.to_string());
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn navigate(self, path: String) {
         self.dialog.set_value(None);
         self.url.set(path);
@@ -596,7 +608,9 @@ fn intercept_link_clicks(path: CurrentPath) {
         }
         let from_nav = anchor.closest("nav").ok().flatten().is_some();
         self::push_url(&to, (!from_nav).then(self::current_location));
-        self::show(path, &to);
+        if !path.switch_stock(&to) {
+            self::show(path, &to);
+        }
     });
     on_cleanup(move || drop(handle));
 }
@@ -628,7 +642,7 @@ fn follow_browser_history(path: CurrentPath) {
             return;
         }
         // #フラグメント遷移でも popstate は発火するので、パスが変わらない限り再描画しない
-        if same_route_path(&path.url.get_untracked(), &next) {
+        if same_route_path(&path.url.get_untracked(), &next) || path.switch_stock(&next) {
             return;
         }
         path.navigate(next.clone());

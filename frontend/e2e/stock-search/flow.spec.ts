@@ -188,7 +188,7 @@ test('銘柄を直接開くと保有情報が届いても検索欄が動かず�
   });
 
   await page.goto('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
   const input = page.getByRole('searchbox');
   const top = () => input.evaluate(el => el.getBoundingClientRect().top);
   const before = await top();
@@ -229,10 +229,12 @@ test('口座が複数の銘柄は合計と口座ごとの保有情報が出る',
   const toggles = section.getByTestId('holding-account-toggle');
   await expect(toggles).toHaveCount(2);
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'false');
-  await expect(section.getByText('取得単価').first()).not.toBeVisible();
+  await expect(section.getByTestId('holding-rows').first().getByText('取得単価')).toBeVisible();
+  const accountPrice = section.getByTestId('holding-account-details').first().getByText('取得単価');
+  await expect(accountPrice).not.toBeVisible();
   await toggles.first().click();
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
-  await expect(section.getByText('取得単価').first()).toBeVisible();
+  await expect(accountPrice).toBeVisible();
 });
 
 test('外部サイト全件に新しいタブで開くことを伝える名前がある', async ({ page }) => {
@@ -351,34 +353,38 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
   await first.click();
-  await expect(page).toHaveURL('/search?code=9905');
+  await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
 });
 
-test('入力中に候補が出てEnterで1件目を開ける', async ({ page }) => {
-  await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
-  await page.route(ROUTES.candidates, (route) => {
-    expect(new URL(route.request().url()).searchParams.get('query')).toBe('架空');
-    return route.fulfill({
-      json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
+for (const width of [1280, 390]) {
+  test(`入力中の候補をEnterで開いても検索語が残る（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
+    await page.route(ROUTES.candidates, (route) => {
+      expect(new URL(route.request().url()).searchParams.get('query')).toBe('架空');
+      return route.fulfill({
+        json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
+      });
     });
+
+    await page.goto('/search');
+    await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+
+    await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+    await expect(page.getByRole('searchbox')).toBeFocused();
+    const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
+
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
+    await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
+    await expect(page.getByRole('searchbox')).toHaveValue('架空');
   });
-
-  await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
-
-  await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
-  await expect(page.getByRole('searchbox')).toBeFocused();
-  const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
-  await expect(rows).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
-
-  await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
-});
+}
 
 for (const target of ['名前のリンク', 'コードの列'] as const) {
   test(`入力中の候補を${target}から開いて戻ると同じ候補に戻る`, async ({ page }) => {
@@ -400,7 +406,7 @@ for (const target of ['名前のリンク', 'コードの列'] as const) {
       ? page.getByRole('link', { name: /架空ゲーム/ }).first()
       : page.getByRole('cell', { name: '9905', exact: true })
     ).click();
-    await expect(page).toHaveURL('/search?code=9905');
+    await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
     await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
     holdings.length = 0;
     await page.goBack();
@@ -657,7 +663,11 @@ for (const width of [1280, 390]) {
     await expect(width === 390 ? first.getByRole('link') : first).toBeFocused();
     await expect(first).toBeInViewport();
     await page.keyboard.press('Tab');
-    await expect(rows.nth(width === 390 ? 21 : 20).getByRole('link')).toBeFocused();
+    const link = rows.nth(width === 390 ? 21 : 20).getByRole('link');
+    await expect(link).toBeFocused();
+    await link.press('Enter');
+    await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+    await expect(page.getByRole('searchbox')).toHaveValue('架空');
   });
 }
 
@@ -704,8 +714,8 @@ test('存在しないコードの自由入力は候補検索に切り替わる',
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
   await first.click();
-  await expect(page).toHaveURL('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  await expect(page).toHaveURL('/search?code=9905&query=9990');
+  await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
 });
 
 test('保有一覧の取得失敗は再試行できる', async ({ page }) => {

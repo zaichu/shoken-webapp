@@ -105,7 +105,9 @@ pub(crate) const fn should_focus_search_result(input: FocusResultInput) -> bool 
 pub(crate) const fn is_confirm_request(request: Option<&SearchRequest>) -> bool {
     matches!(
         request,
-        Some(SearchRequest::Stock(_) | SearchRequest::Query(_, _))
+        Some(
+            SearchRequest::Stock(_) | SearchRequest::Selection { .. } | SearchRequest::Query(_, _)
+        )
     )
 }
 

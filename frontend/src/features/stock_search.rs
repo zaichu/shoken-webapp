@@ -10,6 +10,7 @@ use crate::api::{ApiClient, ApiError, Stock};
 use crate::session;
 use crate::session::Generation;
 use crate::support::list_search;
+use crate::urls;
 use leptos::prelude::*;
 
 #[derive(Clone)]
@@ -20,8 +21,13 @@ enum SearchResult {
 
 #[derive(Clone)]
 enum SearchRequest {
-    /// ?code= や候補選択など、完全コードとしての取得
+    /// 完全コードとしての取得
     Stock(String),
+    Selection {
+        code: String,
+        query: String,
+        limit: u16,
+    },
     /// 確定の自由入力(Enter・URL)。内容で単数/候補を振り分ける。数値は候補の表示上限
     Query(String, u16),
     /// 入力中の逐次検索・さらに表示。候補だけを返し、1件でも結果へ飛ばさない
@@ -31,7 +37,10 @@ enum SearchRequest {
 impl SearchRequest {
     fn query(&self) -> &str {
         match self {
-            Self::Stock(query) | Self::Query(query, _) | Self::Live(query, _) => query,
+            Self::Selection { query, .. }
+            | Self::Stock(query)
+            | Self::Query(query, _)
+            | Self::Live(query, _) => query,
         }
     }
 }
@@ -121,7 +130,17 @@ impl StockSearch {
     }
 
     fn search_by_code(&self, code: String) {
+        self.candidate_limit.set(holding::CANDIDATE_PAGE_SIZE);
         self.dispatch_search(SearchRequest::Stock(code));
+    }
+
+    fn open_detail(&self, code: String, source: DetailList) {
+        match source {
+            DetailList::Holdings => self.search_by_code(code),
+            DetailList::Results(query, limit) => {
+                self.dispatch_search(SearchRequest::Selection { code, query, limit });
+            }
+        }
     }
 
     fn search_live(&self, query: String) {
@@ -188,36 +207,52 @@ impl StockSearch {
         }
     }
 
+    fn saved_candidates(&self, query: &str, limit: u16) -> Option<StockCandidates> {
+        let generation = self.session.generation.get_untracked();
+        self.saved.with_value(|saved| {
+            saved
+                .as_ref()
+                .filter(|saved| {
+                    saved.generation == generation && saved.query == query && saved.limit == limit
+                })
+                .map(|saved| saved.candidates.clone())
+        })
+    }
+
     fn dispatch_search(&self, request: SearchRequest) {
         let id = self.request_id.get_untracked() + 1;
         self.request_id.set(id);
         self.pending.set(true);
         let generation = self.session.generation.get_untracked();
         match &request {
-            SearchRequest::Live(_, _) => {}
-            SearchRequest::Stock(_) => self.response.set(None),
+            SearchRequest::Live(_, _) | SearchRequest::Selection { .. } => {}
+            SearchRequest::Stock(_) => {
+                if !matches!(
+                    self.last_request.get_untracked(),
+                    Some(SearchRequest::Stock(_))
+                ) {
+                    self.response.set(None);
+                }
+            }
             SearchRequest::Query(query, limit) => {
-                let prior = self.saved.with_value(|saved| {
-                    saved
-                        .as_ref()
-                        .filter(|saved| {
-                            saved.generation == generation
-                                && saved.query == *query
-                                && saved.limit == *limit
-                        })
-                        .map(|saved| {
-                            Ok(SearchResult::Candidates(
-                                saved.query.clone(),
-                                saved.candidates.clone(),
-                            ))
-                        })
-                });
-                self.response.set(prior);
+                self.response.set(
+                    self.saved_candidates(query, *limit)
+                        .filter(|items| items.items.len() > 1)
+                        .map(|items| Ok(SearchResult::Candidates(query.clone(), items))),
+                );
             }
         }
         self.last_request.set(Some(request.clone()));
         if self.stock_code.get_untracked() != request.query() {
             self.stock_code.set(request.query().to_string());
+        }
+        if let SearchRequest::Selection { code, query, limit } = &request
+            && let Some(stock) = self
+                .saved_candidates(query, *limit)
+                .and_then(|items| items.items.into_iter().find(|item| item.code == *code))
+        {
+            self.finish_search(id, generation, Ok(SearchResult::Stock(stock)));
+            return;
         }
         let search = *self;
         leptos::task::spawn_local(async move {
@@ -230,25 +265,37 @@ impl StockSearch {
         &self,
         id: u64,
         generation: Generation,
-        result: Result<SearchResult, ApiError>,
+        mut result: Result<SearchResult, ApiError>,
     ) {
         if self.request_id.try_get_untracked() != Some(id) || !self.session.is_current(generation) {
             return;
         }
-        if let Some(SearchRequest::Live(query, limit) | SearchRequest::Query(query, limit)) =
-            self.last_request.get_untracked()
+        if let Ok(SearchResult::Candidates(_, candidates)) = &result
+            && let Some(request) = self.last_request.get_untracked()
         {
-            self.saved.set_value(match &result {
-                Ok(SearchResult::Candidates(_, candidates)) if candidates.items.len() > 1 => {
-                    Some(SavedCandidates {
-                        generation,
-                        query,
-                        limit,
-                        candidates: candidates.clone(),
-                    })
-                }
-                _ => None,
-            });
+            let (query, limit) = match &request {
+                SearchRequest::Live(query, limit)
+                | SearchRequest::Query(query, limit)
+                | SearchRequest::Selection { query, limit, .. } => (query.clone(), *limit),
+                SearchRequest::Stock(code) => (code.clone(), holding::CANDIDATE_PAGE_SIZE),
+            };
+            self.saved.set_value(Some(SavedCandidates {
+                generation,
+                query,
+                limit,
+                candidates: candidates.clone(),
+            }));
+            if let SearchRequest::Selection { code, .. } = request {
+                let Some(stock) = candidates.items.iter().find(|item| item.code == code) else {
+                    let search = *self;
+                    leptos::task::spawn_local(async move {
+                        let result = self::fetch_exact_stock(&code).await;
+                        search.finish_search(id, generation, result);
+                    });
+                    return;
+                };
+                result = Ok(SearchResult::Stock(stock.clone()));
+            }
         }
         self.fetch_generation.set(generation);
         self.response.set(Some(result));
@@ -291,10 +338,15 @@ impl StockSearch {
     /// 検索をやめたら検索語を履歴から外し、詳細から戻ったときに保有一覧を出す。
     /// 銘柄コードは、打ち替えて検索したあと元の銘柄へ戻れるよう、欄が空のときだけ外す
     fn forget_search_in_history(is_empty: bool) {
-        if let Some(current) = use_context::<crate::app::CurrentPath>()
-            && (self::read_query_value("query").is_some()
-                || (is_empty && !self::url_stock_code().is_empty()))
-        {
+        let Some(current) = use_context::<crate::app::CurrentPath>() else {
+            return;
+        };
+        let forget = if self::url_stock_code().is_empty() {
+            self::read_query_value("query").is_some()
+        } else {
+            is_empty
+        };
+        if forget {
             current.replace("/search".to_string());
         }
     }
@@ -317,11 +369,21 @@ fn is_exact_code_hit(query: &str, stock: &Stock) -> bool {
     stock.code == shared::normalize::normalize_security_code(query)
 }
 
+async fn fetch_exact_stock(query: &str) -> Result<SearchResult, ApiError> {
+    let stock = api::fetch_stock(query).await?;
+    if is_exact_code_hit(query, &stock) {
+        Ok(SearchResult::Stock(stock))
+    } else {
+        Err(ApiError::Http {
+            status: 404,
+            server_message: None,
+        })
+    }
+}
+
 async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchResult, ApiError> {
-    match api::fetch_stock(&query).await {
-        Ok(stock) if is_exact_code_hit(&query, &stock) => Ok(SearchResult::Stock(stock)),
-        Err(error) if !is_not_found(&error) => Err(error),
-        _ => ApiClient::read_client()
+    match self::fetch_exact_stock(&query).await {
+        Err(error) if is_not_found(&error) => ApiClient::read_client()
             .get_json::<StockCandidates>(
                 "/api/v1/stocks/search",
                 &[
@@ -331,32 +393,30 @@ async fn fetch_exact_or_candidates(query: String, limit: u16) -> Result<SearchRe
             )
             .await
             .map(|candidates| SearchResult::Candidates(query, candidates)),
+        result => result,
     }
 }
 
 async fn fetch_search(request: SearchRequest) -> Result<SearchResult, ApiError> {
     match request {
-        // 明示的なコード指定(?code=・候補選択)は単数APIで直接引く。
-        // コード不一致・404は候補に切り替える。候補が空なら
-        // holding付きのNotFoundになり未収録の保有銘柄も辿れる
         SearchRequest::Stock(code) => {
             self::fetch_exact_or_candidates(code, holding::CANDIDATE_PAGE_SIZE).await
         }
         SearchRequest::Query(query, limit) if list_search::is_single_stock_query(&query) => {
             self::fetch_exact_or_candidates(query, limit).await
         }
-        SearchRequest::Query(query, limit) | SearchRequest::Live(query, limit) => {
-            ApiClient::read_client()
-                .get_json::<StockCandidates>(
-                    "/api/v1/stocks/search",
-                    &[
-                        ("query", query.as_str()),
-                        ("limit", limit.to_string().as_str()),
-                    ],
-                )
-                .await
-                .map(|candidates| SearchResult::Candidates(query, candidates))
-        }
+        SearchRequest::Selection { query, limit, .. }
+        | SearchRequest::Query(query, limit)
+        | SearchRequest::Live(query, limit) => ApiClient::read_client()
+            .get_json::<StockCandidates>(
+                "/api/v1/stocks/search",
+                &[
+                    ("query", query.as_str()),
+                    ("limit", limit.to_string().as_str()),
+                ],
+            )
+            .await
+            .map(|candidates| SearchResult::Candidates(query, candidates)),
     }
 }
 
@@ -377,16 +437,19 @@ pub fn use_stock_search() -> StockSearch {
     );
     if !initial.is_empty() {
         if initial_is_code {
-            stock_search.search_by_code(initial);
+            stock_search.open_detail(
+                initial,
+                DetailList::from_path(&crate::app::current_location()),
+            );
         } else {
-            stock_search.search_for(initial, self::read_candidate_limit());
+            stock_search.search_for(initial, candidate_limit(&crate::app::current_location()));
         }
     }
     stock_search
 }
 
-fn read_candidate_limit() -> u16 {
-    self::read_query_value("limit")
+fn candidate_limit(path: &str) -> u16 {
+    urls::tab_query_value(path, "limit")
         .and_then(|limit| limit.parse::<u16>().ok())
         .unwrap_or(holding::CANDIDATE_PAGE_SIZE)
         .clamp(holding::CANDIDATE_PAGE_SIZE, holding::CANDIDATE_LIMIT_MAX)
@@ -409,19 +472,48 @@ fn read_code_param() -> (String, bool) {
 }
 
 fn read_query_value(key: &str) -> Option<String> {
-    let window = web_sys::window()?;
-    let search = window.location().search().ok()?;
-    let query = search.strip_prefix('?')?;
-    for pair in query.split('&') {
-        let mut parts = pair.splitn(2, '=');
-        if parts.next() == Some(key) {
-            let raw = parts.next().unwrap_or("").replace('+', " ");
-            return urlencoding::decode(&raw)
-                .ok()
-                .map(std::borrow::Cow::into_owned);
+    urls::tab_query_value(&crate::app::current_location(), key)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum DetailList {
+    Holdings,
+    Results(String, u16),
+}
+
+impl DetailList {
+    fn candidates(query: &str, limit: u16) -> Self {
+        if query.is_empty() {
+            Self::Holdings
+        } else {
+            Self::Results(query.to_string(), limit)
         }
     }
-    None
+
+    fn from_path(path: &str) -> Self {
+        let query = urls::tab_query_value(path, "query").unwrap_or_default();
+        Self::candidates(query.trim(), candidate_limit(path))
+    }
+
+    fn href(&self, code: &str) -> String {
+        let mut path = format!("/search?code={}", urlencoding::encode(code));
+        if let Self::Results(query, limit) = self {
+            use std::fmt::Write;
+            let _ = write!(path, "&query={}", urlencoding::encode(query));
+            if *limit > holding::CANDIDATE_PAGE_SIZE {
+                let _ = write!(path, "&limit={limit}");
+            }
+        }
+        path
+    }
+}
+
+pub(crate) fn same_detail_list(from: &str, to: &str) -> bool {
+    [from, to].iter().all(|path| {
+        crate::app::pathname_of(path) == "/search"
+            && urls::tab_query_value(path, "code")
+                .is_some_and(|code| list_search::is_searchable_code(&code))
+    }) && DetailList::from_path(from) == DetailList::from_path(to)
 }
 
 pub(crate) fn url_stock_code() -> String {
@@ -474,10 +566,13 @@ fn returnable_path(
 }
 
 fn navigate_to_search(query: &str, origin: Option<String>) -> bool {
+    navigate_to_path(search_path(query), origin)
+}
+
+fn navigate_to_path(path: String, origin: Option<String>) -> bool {
     let Some(current) = use_context::<crate::app::CurrentPath>() else {
         return false;
     };
-    let path = search_path(query);
     if current.url.get_untracked() == path {
         return false;
     }
