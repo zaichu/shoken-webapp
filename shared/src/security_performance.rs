@@ -1,6 +1,6 @@
 use crate::value::Account;
 use crate::{format, tax};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,8 +75,6 @@ pub struct AccountPerformance {
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct SecurityPerformanceResponse {
     #[serde(default)]
-    pub securities: Vec<SecurityPerformance>,
-    #[serde(default)]
     pub account_rows: Vec<AccountPerformance>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub current_year_taxable_realized_pnl: Decimal,
@@ -84,72 +82,6 @@ pub struct SecurityPerformanceResponse {
     pub current_year_taxable_dividends: Decimal,
     pub next_year_taxable_realized_pnl: Option<Decimal>,
     pub next_year_taxable_dividends: Option<Decimal>,
-    #[cfg_attr(feature = "utoipa", schema(format = Date))]
-    pub first_dividend_date: Option<String>,
-    #[cfg_attr(feature = "utoipa", schema(format = Date))]
-    pub first_trade_date: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pnl {
-    pub purchase: Option<Decimal>,
-    pub unknown_purchase: bool,
-    pub sales: Decimal,
-    pub dividends: Decimal,
-    pub market: Option<Decimal>,
-}
-
-impl Pnl {
-    pub fn total(self) -> Option<Decimal> {
-        if self.unknown_purchase {
-            return None;
-        }
-        Some(self.sales + self.dividends + self.market? - self.purchase.unwrap_or_default())
-    }
-
-    pub fn sum(rows: impl Iterator<Item = Self> + Clone) -> Self {
-        let unknown_purchase = rows.clone().any(|p| p.unknown_purchase);
-        Self {
-            purchase: (!unknown_purchase).then(|| rows.clone().filter_map(|p| p.purchase).sum()),
-            unknown_purchase,
-            sales: rows.clone().map(|p| p.sales).sum(),
-            dividends: rows.clone().map(|p| p.dividends).sum(),
-            market: rows.map(|p| p.market).sum(),
-        }
-    }
-}
-
-fn yen(value: Decimal) -> Decimal {
-    value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-}
-
-impl SecurityPerformance {
-    pub fn pnl(&self) -> Pnl {
-        let gross = self.gross_sales.unwrap_or_default();
-        let unknown_return = self.kind == SecurityKind::MutualFund
-            && !self.net_dividends.is_zero()
-            && self.return_of_capital.is_none();
-        let unknown_purchase = unknown_return || self.holdings.iter().any(|h| h.is_stale);
-        let returned = self.return_of_capital.unwrap_or_default();
-        let receipts_only = self.gross_sales.is_none() && self.holdings.is_empty();
-        let purchase = (!unknown_purchase && !receipts_only).then(|| {
-            let held_cost: Decimal = self.holdings.iter().map(|h| h.purchase_amount).sum();
-            yen(gross - self.realized_pnl + held_cost + returned)
-        });
-        let market: Option<Decimal> = self.holdings.iter().map(|h| h.market_value).sum();
-        // 行ごとに表示額を確定し、集計でも丸め差が出ないようにする。
-        Pnl {
-            purchase,
-            unknown_purchase,
-            sales: yen(gross - self.sale_taxes),
-            dividends: yen(if receipts_only {
-                self.net_dividends - returned
-            } else {
-                self.net_dividends
-            }),
-            market: market.map(yen),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -263,172 +195,14 @@ mod tests {
         }
     }
 
-    fn security() -> SecurityPerformance {
-        SecurityPerformance {
-            kind: SecurityKind::DomesticStock,
-            security_code: Some("9901".into()),
-            security_name: "架空工業".into(),
-            net_dividends: dec!(800),
-            return_of_capital: None,
-            gross_sales: Some(dec!(120000)),
-            realized_pnl: dec!(20000),
-            sale_taxes: dec!(4063),
-            holdings: vec![],
-        }
-    }
-
-    fn assert_amounts(
-        pnl: Pnl,
-        purchase: Option<Decimal>,
-        sales: Decimal,
-        dividends: Decimal,
-        market: Decimal,
-        total: Decimal,
-    ) {
-        assert_eq!(pnl.purchase, purchase);
-        assert_eq!(pnl.sales, sales);
-        assert_eq!(pnl.dividends, dividends);
-        assert_eq!(pnl.market, Some(market));
-        assert_eq!(pnl.total(), Some(total));
-        assert_eq!(
-            sales + dividends + market - purchase.unwrap_or_default(),
-            total
-        );
-    }
-
-    #[test]
-    fn rows_and_summary_balance_to_the_yen_without_taxing_holdings() {
-        let sold = security().pnl();
-        assert_amounts(
-            sold,
-            Some(dec!(100000)),
-            dec!(115937),
-            dec!(800),
-            dec!(0),
-            dec!(16737),
-        );
-        let mut partial = security();
-        partial.holdings = vec![
-            holding("特定", Some(dec!(10000.25))),
-            holding("NISA", Some(dec!(-500.75))),
-        ];
-        let partial = partial.pnl();
-        assert_amounts(
-            partial,
-            Some(dec!(300000)),
-            dec!(115937),
-            dec!(800),
-            dec!(209500),
-            dec!(26237),
-        );
-        let fund = SecurityPerformance {
-            kind: SecurityKind::MutualFund,
-            security_code: None,
-            gross_sales: Some(dec!(90000)),
-            realized_pnl: dec!(-10000),
-            sale_taxes: dec!(-2031),
-            net_dividends: dec!(0),
-            holdings: vec![holding("特定", Some(dec!(-100.5)))],
-            ..security()
-        }
-        .pnl();
-        assert_amounts(
-            fund,
-            Some(dec!(200000)),
-            dec!(92031),
-            dec!(0),
-            dec!(99900),
-            dec!(-8069),
-        );
-        let receipt = SecurityPerformance {
-            gross_sales: None,
-            realized_pnl: dec!(0),
-            sale_taxes: dec!(0),
-            ..security()
-        }
-        .pnl();
-        assert_amounts(receipt, None, dec!(0), dec!(800), dec!(0), dec!(800));
-        let rows = [sold, partial, fund, receipt];
-        let band = Pnl::sum(rows.into_iter());
-        assert_amounts(
-            band,
-            Some(dec!(600000)),
-            dec!(323905),
-            dec!(2400),
-            dec!(309400),
-            dec!(35705),
-        );
-        assert_eq!(band.total(), rows.iter().map(|p| p.total()).sum());
-    }
-
-    #[test]
-    fn partial_sale_restores_capital_once_and_unknown_cost_propagates_to_totals() {
-        let mut fund = SecurityPerformance {
-            kind: SecurityKind::MutualFund,
-            net_dividends: dec!(50797),
-            return_of_capital: Some(dec!(50000)),
-            holdings: vec![holding("特定", Some(dec!(3000)))],
-            ..security()
-        };
-        let pnl = fund.pnl();
-        assert_eq!(pnl.purchase, Some(dec!(250000)));
-        assert_eq!(pnl.total(), Some(dec!(19734)));
-        let mut stale = fund.clone();
-        stale.holdings[0].is_stale = true;
-        stale.holdings[0].market_value = None;
-        assert_eq!(stale.pnl().dividends, dec!(50797));
-        fund.return_of_capital = None;
-        let total = Pnl::sum([fund.pnl(), security().pnl()].into_iter());
-        assert_eq!((total.purchase, total.total()), (None, None));
-        assert_eq!(total.dividends, dec!(51597));
-        assert_eq!(total.market, Some(dec!(103000)));
-    }
-
-    #[test]
-    fn stale_balance_after_sale_hides_purchase_in_row_and_summary() {
-        let holdings = serde_json::from_value(serde_json::json!([
-            {"account": "特定", "shares": 100, "purchase_amount": 100_000, "market_value": null, "is_stale": true},
-            {"account": "NISA", "shares": 10, "purchase_amount": 10000, "market_value": 12000}
-        ]))
-        .unwrap();
-        let row = SecurityPerformance {
-            gross_sales: Some(dec!(60000)),
-            realized_pnl: dec!(10000),
-            holdings,
-            ..security()
-        }
-        .pnl();
-        assert_eq!(row.purchase, None);
-        let summary = Pnl::sum([row, security().pnl()].into_iter());
-        assert_eq!(summary.purchase, None);
-    }
-
-    #[test]
-    fn missing_price_keeps_cost_and_cash_but_hides_market_and_total() {
-        let mut mixed = security();
-        mixed.holdings = vec![holding("特定", Some(dec!(1000))), holding("NISA", None)];
-        let row = mixed.pnl();
-        assert_eq!(row.purchase, Some(dec!(300000)));
-        assert_eq!(row.sales, dec!(115937));
-        let summary = Pnl::sum([row, security().pnl()].into_iter());
-        assert_eq!(summary.purchase, Some(dec!(400000)));
-        for amounts in [row, summary] {
-            assert_eq!(amounts.market, None);
-            assert_eq!(amounts.total(), None);
-        }
-    }
-
     #[test]
     fn yearly_tax_offsets_dividends_and_never_refunds_more_than_the_tax() {
         let response = SecurityPerformanceResponse {
-            securities: vec![],
             account_rows: vec![],
             current_year_taxable_realized_pnl: dec!(-1000),
             current_year_taxable_dividends: dec!(2000),
             next_year_taxable_realized_pnl: Some(dec!(0)),
             next_year_taxable_dividends: Some(dec!(0)),
-            first_dividend_date: None,
-            first_trade_date: None,
         };
         assert_eq!(response.current_year_tax(), dec!(203));
         let sale = |pnl| {
@@ -485,25 +259,6 @@ mod tests {
         assert_eq!(
             response.current_year_tax_change("2026-12-29", false, selected[1..].iter().copied()),
             Some(dec!(0))
-        );
-    }
-
-    #[test]
-    fn response_without_security_totals_keeps_account_rows() {
-        let response: SecurityPerformanceResponse = serde_json::from_value(serde_json::json!({
-            "account_rows": [{
-                "account": "特定", "kind": "domestic_stock", "security_code": "9901",
-                "security_name": "架空工業", "net_dividends": 100, "return_of_capital": 0,
-                "gross_sales": null, "realized_pnl": 0, "sale_taxes": 0, "holdings": []
-            }],
-            "current_year_taxable_realized_pnl": 0,
-            "current_year_taxable_dividends": 100
-        }))
-        .unwrap();
-        assert_eq!(response.securities, []);
-        assert_eq!(
-            response.account_rows[0].performance.net_dividends,
-            dec!(100)
         );
     }
 

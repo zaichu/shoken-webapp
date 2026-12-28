@@ -1,20 +1,14 @@
 use crate::db::{Db, DbError, FromRow, Numeric, QueryBuilder, Row};
 use crate::errors::ApiError;
 use crate::services::domain::search;
-use shared::security_performance::{
-    AccountPerformance, SecurityPerformance, SecurityPerformanceResponse,
-};
+use shared::security_performance::{AccountPerformance, SecurityPerformanceResponse};
 use shared::tax;
 use shared::value::UserId;
-use time::Date;
 use tokio_postgres::types::Json;
 
 impl FromRow for SecurityPerformanceResponse {
     fn from_row(row: &Row) -> Result<Self, DbError> {
         Ok(Self {
-            securities: row
-                .try_get::<_, Json<Vec<SecurityPerformance>>>("securities")?
-                .0,
             account_rows: row
                 .try_get::<_, Json<Vec<AccountPerformance>>>("account_rows")?
                 .0,
@@ -24,12 +18,6 @@ impl FromRow for SecurityPerformanceResponse {
             next_year_taxable_dividends: Some(
                 row.try_get::<_, Numeric>("next_taxable_dividends")?.0,
             ),
-            first_dividend_date: row
-                .try_get::<_, Option<Date>>("first_dividend_date")?
-                .map(|d| d.to_string()),
-            first_trade_date: row
-                .try_get::<_, Option<Date>>("first_trade_date")?
-                .map(|d| d.to_string()),
         })
     }
 }
@@ -108,7 +96,7 @@ const AGGREGATES: &str = "
         LEFT JOIN latest_sales USING (kind, key, account_key)
         GROUP BY kind, key, account, account_key
     ), positions AS (
-        SELECT kind, key, GROUPING(account_key) = 1 AS is_total, COALESCE(account_key, '') AS account_key,
+        SELECT kind, key, account_key,
                MAX(security_name) AS security_name,
                json_agg(json_build_object('account', account, 'shares', shares,
                          'purchase_amount', purchase_amount, 'is_stale', is_stale,
@@ -116,7 +104,7 @@ const AGGREGATES: &str = "
                          'market_value', CASE WHEN NOT is_stale THEN market_value END,
                          'price_as_of', price_as_of) ORDER BY account) AS holdings
         FROM per_account
-        GROUP BY GROUPING SETS ((kind, key), (kind, key, account_key))
+        GROUP BY kind, key, account_key
     ), taxable_accounts AS (
         SELECT kind, key, MIN(account_key) AS only_account
         FROM (SELECT kind, key, account_key FROM sales
@@ -124,7 +112,8 @@ const AGGREGATES: &str = "
         WHERE account_key IN ('特定', '一般')
         GROUP BY kind, key HAVING COUNT(*) = 1
     ), history AS (
-        SELECT kind, key, GROUPING(account_key) = 1 AS is_total, COALESCE(account_key, '') AS account_key,
+        SELECT kind, key, account_key,
+               MAX(recorded_on) AS recorded_on,
                (array_agg(security_name ORDER BY recorded_on DESC, security_name))[1] AS security_name,
                SUM(net_dividends) AS net_dividends,
                CASE WHEN COUNT(returned) = COUNT(*) THEN SUM(returned) END AS return_of_capital,
@@ -141,20 +130,19 @@ const AGGREGATES: &str = "
             FROM estimated_receipts LEFT JOIN taxable_accounts USING (kind, key)
             WHERE kind IS NOT NULL
         ) records
-        GROUP BY kind, key, CASE WHEN kind = 'domestic_stock' AND key = '' THEN security_name END,
-                 GROUPING SETS ((), (account_key))
+        GROUP BY kind, key, account_key, CASE WHEN kind = 'domestic_stock' AND key = '' THEN security_name END
     ), performance AS (
-        SELECT is_total, NULLIF(account_key, '') AS account, kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
+        SELECT NULLIF(account_key, '') AS account, kind, CASE WHEN kind = 'domestic_stock' THEN key END AS security_code,
                FIRST_VALUE(COALESCE(p.security_name, h.security_name)) OVER (
                    PARTITION BY kind, key, CASE WHEN key = '' THEN h.security_name END
-                   ORDER BY is_total DESC
+                   ORDER BY p.security_name DESC NULLS LAST, h.recorded_on DESC, h.security_name
                ) AS security_name,
                COALESCE(net_dividends, 0) AS net_dividends,
                return_of_capital,
                gross_sales, COALESCE(realized_pnl, 0) AS realized_pnl,
                COALESCE(sale_taxes, 0) AS sale_taxes,
                COALESCE(holdings, '[]') AS holdings
-        FROM history h FULL JOIN positions p USING (kind, key, is_total, account_key)
+        FROM history h FULL JOIN positions p USING (kind, key, account_key)
     ), this_year AS (
         SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year
     ), yearly_sales AS (
@@ -165,14 +153,10 @@ const AGGREGATES: &str = "
         FROM estimated_receipts
         GROUP BY tax_year
     )
-    SELECT COALESCE((SELECT json_agg(p ORDER BY kind, security_code, security_name)
-                     FROM performance p WHERE is_total), '[]') AS securities,
-           COALESCE((SELECT json_agg(p ORDER BY kind, security_code, security_name, account)
-                     FROM performance p WHERE NOT is_total), '[]') AS account_rows,
+    SELECT COALESCE((SELECT json_agg(p ORDER BY kind, security_code, security_name, account)
+                     FROM performance p), '[]') AS account_rows,
            COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year), 0) AS taxable_pnl,
            COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year), 0) AS taxable_dividends,
            COALESCE((SELECT pnl FROM yearly_sales WHERE tax_year = year + 1), 0) AS next_taxable_pnl,
-           COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year + 1), 0) AS next_taxable_dividends,
-           (SELECT MIN(settlement_date) FROM receipts) AS first_dividend_date,
-           (SELECT MIN(trade_date) FROM sales) AS first_trade_date
+           COALESCE((SELECT amount FROM yearly_dividends WHERE tax_year = year + 1), 0) AS next_taxable_dividends
     FROM this_year";

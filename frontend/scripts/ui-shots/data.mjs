@@ -144,7 +144,6 @@ export function securityPerformance() {
       4000 * (index - 2), '2026-12-08', 10000)],
   }));
   return {
-    securities: [],
     account_rows: [
       ...stocks,
       row('NISA成長投資枠', { ...first, holdings: [performanceHolding('NISA成長投資枠', 200, 1000, -48000)] }),
@@ -161,8 +160,6 @@ export function securityPerformance() {
         holdings: [performanceHolding('特定', 1000000000, 12345, -60000, '2026-12-08', 10000)],
       }),
     ],
-    first_trade_date: '2021-01-15',
-    first_dividend_date: '2020-12-01',
     current_year_taxable_realized_pnl: 320000,
     current_year_taxable_dividends: 80000,
     next_year_taxable_realized_pnl: 0,

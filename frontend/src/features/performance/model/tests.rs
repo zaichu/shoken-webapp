@@ -3,7 +3,6 @@ use super::*;
 fn report() -> SecurityPerformanceResponse {
     serde_json::from_str(
         r#"{
-        "securities": [],
         "account_rows": [
             {"account":"特定","security_code":"9901","security_name":"架空工業","kind":"domestic_stock",
              "net_dividends":100,"return_of_capital":0,"gross_sales":1200,"realized_pnl":500,"sale_taxes":100,"holdings":[]},
@@ -21,8 +20,7 @@ fn report() -> SecurityPerformanceResponse {
             {"account":null,"security_code":"9903","security_name":"架空水産","kind":"domestic_stock",
              "net_dividends":30,"return_of_capital":0,"gross_sales":null,"realized_pnl":0,"sale_taxes":0,"holdings":[]}
         ],
-        "current_year_taxable_realized_pnl":10000,"current_year_taxable_dividends":0,
-        "first_dividend_date":null,"first_trade_date":null
+        "current_year_taxable_realized_pnl":10000,"current_year_taxable_dividends":0
     }"#,
     )
     .unwrap()

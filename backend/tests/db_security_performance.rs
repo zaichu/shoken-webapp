@@ -17,54 +17,14 @@ use backend::{
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
 use shared::security_performance::{
-    Holding, Pnl, SecurityKind, SecurityPerformance, SecurityPerformanceResponse,
+    AccountPerformance, Holding, SecurityKind, SecurityPerformanceResponse,
 };
-use shared::value::UserId;
+use shared::value::{Account, UserId};
 use time::{Date, Month, OffsetDateTime, macros};
 use tower::ServiceExt;
 use uuid::Uuid;
 
 mod common;
-
-fn assert_accounts_add_up(data: &SecurityPerformanceResponse) {
-    for security in &data.securities {
-        let accounts: Vec<_> = data
-            .account_rows
-            .iter()
-            .map(|row| &row.performance)
-            .filter(|p| {
-                (p.kind, &p.security_code, &p.security_name)
-                    == (
-                        security.kind,
-                        &security.security_code,
-                        &security.security_name,
-                    )
-            })
-            .collect();
-        let sum = |value: fn(&SecurityPerformance) -> Decimal| -> Decimal {
-            accounts.iter().map(|p| value(p)).sum()
-        };
-        assert_eq!(sum(|p| p.net_dividends), security.net_dividends);
-        assert_eq!(sum(|p| p.realized_pnl), security.realized_pnl);
-        assert_eq!(sum(|p| p.sale_taxes), security.sale_taxes);
-        assert_eq!(
-            sum(|p| p.gross_sales.unwrap_or_default()),
-            security.gross_sales.unwrap_or_default()
-        );
-        assert_eq!(
-            sum(|p| p.return_of_capital.unwrap_or_default()),
-            security.return_of_capital.unwrap_or_default()
-        );
-        assert_eq!(
-            accounts.iter().map(|p| p.holdings.len()).sum::<usize>(),
-            security.holdings.len()
-        );
-        assert_eq!(
-            Pnl::sum(accounts.iter().map(|p| p.pnl())).total(),
-            security.pnl().total()
-        );
-    }
-}
 
 async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiError> {
     use backend::services::{csv::pipeline::CsvImport, fund_balance::FundBalanceDomain};
@@ -80,7 +40,6 @@ async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiE
 #[ignore = "requires Docker to run Postgres container"]
 async fn performance_return_of_capital_is_not_profit_held_or_sold() {
     let (pool, _node) = common::start_test_pool().await;
-    let mut totals = vec![];
     for sold in [false, true] {
         let user = common::create_test_user(&pool).await;
         let mut receipt = common::make_dividend_item("");
@@ -105,17 +64,25 @@ async fn performance_return_of_capital_is_not_profit_held_or_sold() {
             import_fund(&pool, user, "").await.unwrap();
         }
         let data = security_performance::list(&pool, user).await.unwrap();
-        let pnl = data.securities[0].pnl();
-        assert_eq!(pnl.purchase, Some(dec!(1000000)));
-        assert_eq!(pnl.dividends, dec!(50000));
-        totals.push(pnl.total());
+        assert_eq!(data.account_rows.len(), 1);
+        let fund = &data.account_rows[0].performance;
+        assert_eq!(fund.net_dividends, dec!(50000));
+        assert_eq!(fund.return_of_capital, Some(dec!(50000)));
+        assert_eq!(fund.realized_pnl, dec!(0));
+        if sold {
+            assert_eq!(fund.gross_sales, Some(dec!(950000)));
+            assert_eq!(fund.holdings, [] as [Holding; 0]);
+        } else {
+            assert_eq!(fund.gross_sales, None);
+            assert_eq!(fund.holdings[0].purchase_amount, dec!(950000));
+            assert_eq!(fund.holdings[0].unrealized_pnl(), Some(dec!(0)));
+        }
     }
-    assert_eq!(totals, [Some(dec!(0)); 2]);
 }
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn fund_distributions_use_the_same_ordinary_amount_for_profit_and_refunds() {
+async fn fund_distributions_use_the_same_ordinary_amount_for_capital_and_refunds() {
     let (pool, _node) = common::start_test_pool().await;
     let today = OffsetDateTime::now_utc()
         .to_offset(macros::offset!(+9))
@@ -132,10 +99,6 @@ async fn fund_distributions_use_the_same_ordinary_amount_for_profit_and_refunds(
         ("特定", dec!(10000), dec!(2031), Some(dec!(10000))),
     ] {
         let user = common::create_test_user(&pool).await;
-        import_fund(&pool, user, "").await.unwrap();
-        asset_balance::bulk_create(&pool, user, &[common::make_asset_item("9901")], limit)
-            .await
-            .unwrap();
         let mut receipt = common::make_dividend_item("");
         receipt.product = "投資信託".into();
         receipt.security_name = "架空投信".into();
@@ -149,25 +112,17 @@ async fn fund_distributions_use_the_same_ordinary_amount_for_profit_and_refunds(
             .unwrap();
 
         let data = security_performance::list(&pool, user).await.unwrap();
-        let fund = data
-            .securities
-            .iter()
-            .find(|s| s.kind == SecurityKind::MutualFund)
-            .unwrap();
-        let row = fund.pnl();
-        let total = Pnl::sum(data.securities.iter().map(SecurityPerformance::pnl));
+        assert_eq!(data.account_rows.len(), 1);
+        let row = &data.account_rows[0];
+        assert_eq!(row.account.as_ref().map(Account::as_str), Some(account));
+        let fund = &row.performance;
         assert_eq!(
             data.current_year_taxable_dividends,
             ordinary.unwrap_or_default(),
             "{account} {tax}"
         );
         assert_eq!(fund.return_of_capital, ordinary.map(|o| gross - o));
-        assert_eq!(row.purchase, ordinary.map(|o| dec!(950000) + gross - o));
-        assert_eq!(row.total(), ordinary.map(|o| o - tax));
-        assert_eq!(total.purchase, ordinary.map(|o| dec!(1050000) + gross - o));
-        assert_eq!(total.total(), ordinary.map(|o| dec!(10000) + o - tax));
-        assert_eq!(row.dividends, gross - tax);
-        assert_eq!(total.dividends, gross - tax);
+        assert_eq!(fund.net_dividends, gross - tax);
     }
 }
 
@@ -200,11 +155,27 @@ async fn uncertain_distributions_keep_cash_and_market_but_not_a_guessed_profit()
             .await
             .unwrap();
         let data = security_performance::list(&pool, user).await.unwrap();
-        let pnl = data.securities[0].pnl();
         assert_eq!(data.current_year_taxable_dividends, dec!(1000));
-        assert_eq!(pnl.dividends, dec!(797) + net);
-        assert_eq!(pnl.market, Some(dec!(950000)));
-        assert_eq!((pnl.purchase, pnl.total()), (None, None));
+        let rows = &data.account_rows;
+        assert_eq!(
+            rows.iter()
+                .map(|r| r.performance.net_dividends)
+                .sum::<Decimal>(),
+            dec!(797) + net
+        );
+        let uncertain = rows
+            .iter()
+            .find(|r| r.account.as_ref().map(Account::as_str) == Some(account))
+            .unwrap();
+        assert_eq!(uncertain.performance.return_of_capital, None);
+        let held = rows
+            .iter()
+            .find(|r| !r.performance.holdings.is_empty())
+            .unwrap();
+        assert_eq!(
+            held.performance.holdings[0].market_value,
+            Some(dec!(950000))
+        );
     }
 }
 
@@ -223,10 +194,10 @@ async fn sale_uses_the_account_and_balance_day_even_when_imports_are_out_of_orde
     domestic_stock::bulk_create(&pool, user, &[sale], limit)
         .await
         .unwrap();
-    for (day, shares, value, purchase) in [
-        ("2024/03/19", 100, None, None),
-        ("2024/03/20", 50, Some(dec!(60000)), Some(dec!(110000))),
-        ("2024/03/21", 100, Some(dec!(120000)), Some(dec!(160000))),
+    for (day, shares, value) in [
+        ("2024/03/19", 100, None),
+        ("2024/03/20", 50, Some(dec!(60000))),
+        ("2024/03/21", 100, Some(dec!(120000))),
     ] {
         let csv = format!(
             "■特定口座\n銘柄コード,銘柄名,保有数量[株],平均取得価額[円],取得総額[円],現在値[円],時価評価額[円],保有基準日\n\
@@ -239,18 +210,17 @@ async fn sale_uses_the_account_and_balance_day_even_when_imports_are_out_of_orde
             .await
             .unwrap();
         let data = security_performance::list(&pool, user).await.unwrap();
-        let stock = &data.securities[0];
-        assert_eq!(stock.holdings.len(), 2);
-        for holding in &stock.holdings {
-            let expected = if holding.account.is_specific() {
-                value
-            } else {
-                Some(dec!(12000))
-            };
-            assert_eq!(holding.market_value, expected, "{day}");
-        }
-        assert_eq!(stock.pnl().market, value.map(|v| v + dec!(12000)));
-        assert_eq!(stock.pnl().purchase, purchase, "{day}");
+        assert_eq!(data.account_rows.len(), 2);
+        let nisa = &data.account_rows[0].performance;
+        let specific = &data.account_rows[1].performance;
+        assert_eq!(nisa.holdings[0].market_value, Some(dec!(12000)));
+        assert_eq!(nisa.gross_sales, None);
+        assert_eq!(specific.gross_sales, Some(dec!(60000)));
+        assert_eq!(specific.realized_pnl, dec!(10000));
+        let holding = &specific.holdings[0];
+        assert_eq!(holding.market_value, value, "{day}");
+        assert_eq!(holding.is_stale, value.is_none());
+        assert_eq!(holding.purchase_amount, Decimal::from(shares * 1000));
     }
 }
 
@@ -284,9 +254,13 @@ async fn performance_sale_after_balance_invalidates_only_that_holding() {
         .await
         .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
-    let pnl = data.securities[0].pnl();
-    assert_eq!((pnl.market, pnl.total()), (None, None));
-    assert_eq!(data.securities[1].pnl().total(), Some(dec!(10000)));
+    let outdated = &data.account_rows[0].performance.holdings[0];
+    assert!(outdated.is_stale);
+    assert_eq!((outdated.market_value, outdated.unit_price), (None, None));
+    assert_eq!(
+        data.account_rows[1].performance.holdings[0].unrealized_pnl(),
+        Some(dec!(10000))
+    );
 }
 
 #[tokio::test]
@@ -298,7 +272,11 @@ async fn performance_csv_price_date_is_never_inferred_from_upload() {
     for date in ["2024/03/18", ""] {
         import_fund(&pool, user, date).await.unwrap();
         let data = security_performance::list(&pool, user).await.unwrap();
-        dates.push(data.securities[0].holdings[0].price_as_of.clone());
+        dates.push(
+            data.account_rows[0].performance.holdings[0]
+                .price_as_of
+                .clone(),
+        );
     }
     assert_eq!(dates, [Some("2024-03-18".into()), None]);
 }
@@ -324,15 +302,10 @@ async fn netting_follows_settlement_across_tabs_before_search() {
         .await
         .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(
-        data.securities
-            .iter()
-            .map(|s| s.sale_taxes)
-            .sum::<Decimal>(),
-        dec!(0)
-    );
-    assert_eq!(data.securities[0].sale_taxes, dec!(20315));
-    let refund = data.securities[1].sale_taxes;
+    assert_eq!(data.account_rows.len(), 2);
+    assert_eq!(data.account_rows[0].performance.sale_taxes, dec!(20315));
+    let refund = data.account_rows[1].performance.sale_taxes;
+    assert_eq!(refund, dec!(-20315));
     let mut other = common::make_mutualfund_item("架空投信乙");
     other.settlement_date += time::Duration::days(2);
     other.realized_profit_and_loss = dec!(100000);
@@ -407,8 +380,25 @@ async fn netting_general_sales_are_separate_from_specific_and_exempt_sales() {
         .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
     assert_eq!(data.current_year_taxable_realized_pnl, dec!(-100000));
-    assert_eq!(data.securities[1].sale_taxes, dec!(2031));
-    assert_eq!(data.securities[2].sale_taxes, dec!(-1016));
+    let taxes: Vec<_> = data
+        .account_rows
+        .iter()
+        .map(|row| {
+            (
+                row.account.as_ref().map(Account::as_str),
+                row.performance.sale_taxes,
+            )
+        })
+        .collect();
+    assert_eq!(
+        taxes,
+        [
+            (Some("特定"), dec!(0)),
+            (Some("NISA"), dec!(0)),
+            (Some("一般"), dec!(2031)),
+            (Some("一般"), dec!(-1016)),
+        ]
+    );
     let params = DomesticStockSearchQueryParams {
         account: Some("一般".into()),
         ..Default::default()
@@ -467,7 +457,10 @@ async fn netting_dividend_refund_cannot_exceed_domestic_withholding() {
             "{product} {account} {withheld}"
         );
         if product != "外国株式" {
-            assert_eq!(data.securities[0].net_dividends, dec!(10000) - withheld);
+            assert_eq!(
+                data.account_rows[0].performance.net_dividends,
+                dec!(10000) - withheld
+            );
         }
     }
 }
@@ -517,7 +510,7 @@ async fn next_year_totals_include_only_taxable_sales_and_receipts_settled_next_y
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
+async fn api_aggregates_sales_and_receipts_by_account_and_settlement_year() {
     let (pool, _node) = common::start_test_pool().await;
     let (app, user, session) = common::csv_test_app(&pool).await;
     let other = common::create_test_user(&pool).await;
@@ -540,6 +533,7 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     let mut nisa = loss.clone();
     nisa.account = "NISA".parse().unwrap();
     nisa.realized_profit_and_loss = dec!(1000);
+    nisa.security_name = "銘柄_9902旧".into();
     domestic_stock::bulk_create(&pool, other, &[gain.clone()], limit)
         .await
         .unwrap();
@@ -565,13 +559,14 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     exempt.account = "NISA".parse().unwrap();
     exempt.taxes = dec!(0);
     exempt.net_amount_received = dec!(1000);
+    exempt.security_name = "旧社名".into();
+    exempt.settlement_date = previous;
     let mut distribution = common::make_dividend_item("");
     distribution.product = "投資信託".into();
     distribution.security_name = "架空投信a".into();
     distribution.settlement_date = january;
     let mut older = stock.clone();
     older.settlement_date = previous - time::Duration::days(10);
-    let first_dividend = older.settlement_date;
     dividend::bulk_create(&pool, other, &[stock.clone()], limit)
         .await
         .unwrap();
@@ -591,37 +586,75 @@ async fn api_aggregates_sales_and_receipts_by_security_and_settlement_year() {
     assert_eq!(response.status(), StatusCode::OK);
     let bytes = body::to_bytes(response.into_body(), 100_000).await.unwrap();
     let data: SecurityPerformanceResponse = serde_json::from_slice(&bytes).unwrap();
-    assert_tax_and_dates(&data, previous, first_dividend);
-    assert_eq!(data.securities.len(), 4);
-    assert_accounts_add_up(&data);
-    let by_code = |code: &str| {
-        data.securities
-            .iter()
-            .find(|s| s.security_code.as_deref() == Some(code))
-            .unwrap()
-    };
-    assert_eq!(by_code("9901").kind, SecurityKind::DomesticStock);
-    assert_eq!(by_code("9901").net_dividends, dec!(2594));
-    let gain = by_code("9901").pnl();
-    assert_eq!(gain.purchase, Some(dec!(200000)));
-    assert_eq!(gain.sales, dec!(279685));
-    assert_eq!(gain.total(), Some(dec!(82279)));
-    let sold = by_code("9902");
-    assert_eq!(sold.holdings, [] as [Holding; 0]);
-    assert_eq!(sold.net_dividends, dec!(0));
-    assert_eq!(sold.pnl().purchase, Some(dec!(289000)));
-    assert_eq!(sold.pnl().sales, dec!(218283));
-    assert_eq!(sold.pnl().total(), Some(dec!(-70717)));
-    let fund = data
-        .securities
-        .iter()
-        .find(|s| s.kind == SecurityKind::MutualFund && s.net_dividends > dec!(0))
-        .unwrap();
-    assert_eq!(fund.security_code, None);
-    assert_eq!(fund.net_dividends, dec!(797));
-    assert_eq!(fund.pnl().purchase, Some(dec!(11990000)));
-    assert_eq!(fund.pnl().sales, dec!(11997969));
-    assert_eq!(fund.pnl().total(), Some(dec!(8766)));
+    assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
+    assert_eq!(data.current_year_taxable_dividends, dec!(1999));
+    assert_sales_and_receipts(&data);
+}
+
+fn assert_sales_and_receipts(data: &SecurityPerformanceResponse) {
+    let expected = [
+        ("NISA", Some("9901"), "銘柄_9901", 1000, None, 0, 0),
+        (
+            "特定",
+            Some("9901"),
+            "銘柄_9901",
+            1594,
+            Some(300_000),
+            100_000,
+            20315,
+        ),
+        ("NISA", Some("9902"), "銘柄_9902", 0, Some(100_000), 1000, 0),
+        (
+            "特定",
+            Some("9902"),
+            "銘柄_9902",
+            0,
+            Some(100_000),
+            -90000,
+            -18283,
+        ),
+        (
+            "特定",
+            None,
+            "架空投信A（愛称）",
+            0,
+            Some(12_000_000),
+            -50000,
+            0,
+        ),
+        (
+            "特定",
+            None,
+            "架空投信a",
+            797,
+            Some(12_000_000),
+            10000,
+            2031,
+        ),
+    ];
+    assert_eq!(data.account_rows.len(), expected.len());
+    for (row, (account, code, name, net, sales, pnl, taxes)) in
+        data.account_rows.iter().zip(expected)
+    {
+        let p = &row.performance;
+        assert_eq!(row.account.as_ref().map(Account::as_str), Some(account));
+        assert_eq!(
+            p.kind,
+            if code.is_some() {
+                SecurityKind::DomesticStock
+            } else {
+                SecurityKind::MutualFund
+            }
+        );
+        assert_eq!(p.security_code.as_deref(), code);
+        assert_eq!(p.security_name, name);
+        assert_eq!(p.net_dividends, Decimal::from(net));
+        assert_eq!(p.return_of_capital, Some(dec!(0)));
+        assert_eq!(p.gross_sales, sales.map(Decimal::from));
+        assert_eq!(p.realized_pnl, Decimal::from(pnl));
+        assert_eq!(p.sale_taxes, Decimal::from(taxes));
+        assert_eq!(p.holdings, [] as [Holding; 0]);
+    }
 }
 
 #[tokio::test]
@@ -658,12 +691,11 @@ async fn combined_dividends_join_the_only_taxable_account_or_stay_unassigned() {
     domestic_stock::bulk_create(&pool, user, &sales, limit)
         .await
         .unwrap();
-    let mut receipts = ["9901", "9902", "9903", "9904", "9905", "9906"].map(|code| {
+    let receipts = ["9901", "9902", "9903", "9904", "9905", "9906"].map(|code| {
         let mut item = common::make_dividend_item(code);
         item.account = "特定・一般".parse().unwrap();
         item
     });
-    receipts[5].security_name = "架空商事".into();
     let mut exempt = common::make_dividend_item("9901");
     exempt.account = "NISA成長投資枠".parse().unwrap();
     exempt.taxes = dec!(0);
@@ -678,34 +710,38 @@ async fn combined_dividends_join_the_only_taxable_account_or_stay_unassigned() {
     .unwrap();
 
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_accounts_add_up(&data);
     let rows: Vec<_> = data
         .account_rows
         .iter()
         .map(|row| {
             (
                 row.performance.security_code.as_deref().unwrap(),
-                row.account.as_ref().map(shared::value::Account::as_str),
+                row.performance.security_name.as_str(),
+                row.account.as_ref().map(Account::as_str),
                 row.performance.net_dividends,
                 row.performance.holdings.len(),
             )
         })
         .collect();
-    let mut expected = vec![
-        ("9901", Some("NISA成長投資枠"), dec!(1000), 1),
-        ("9901", Some("特定"), dec!(797), 1),
-        ("9902", Some("一般"), dec!(797), 1),
-        ("9903", Some("一般"), dec!(0), 0),
-        ("9903", Some("特定"), dec!(0), 1),
-        ("9903", None, dec!(797), 0),
-        ("9904", Some("旧NISA"), dec!(0), 1),
-        ("9904", None, dec!(797), 0),
-        ("9905", Some("特定"), dec!(797), 0),
-        ("9906", None, dec!(797), 0),
+    let expected = [
+        (
+            "9901",
+            "テスト銘柄9901",
+            Some("NISA成長投資枠"),
+            dec!(1000),
+            1,
+        ),
+        ("9901", "テスト銘柄9901", Some("特定"), dec!(797), 1),
+        ("9902", "テスト銘柄9902", Some("一般"), dec!(797), 1),
+        ("9903", "テスト銘柄9903", Some("一般"), dec!(0), 0),
+        ("9903", "テスト銘柄9903", Some("特定"), dec!(0), 1),
+        ("9903", "テスト銘柄9903", None, dec!(797), 0),
+        ("9904", "テスト銘柄9904", Some("旧NISA"), dec!(0), 1),
+        ("9904", "テスト銘柄9904", None, dec!(797), 0),
+        ("9905", "銘柄_9905", Some("特定"), dec!(797), 0),
+        ("9906", "銘柄_9906", None, dec!(797), 0),
     ];
-    assert_eq!(rows.len(), expected.len());
-    expected.retain(|row| !rows.contains(row));
-    assert_eq!(expected, []);
+    assert_eq!(rows, expected);
 }
 
 #[tokio::test]
@@ -714,39 +750,44 @@ async fn return_of_capital_stays_in_the_account_that_received_it() {
     let (pool, _node) = common::start_test_pool().await;
     let user = common::create_test_user(&pool).await;
     import_fund(&pool, user, "").await.unwrap();
-    let receipt = |account: &str, taxes| {
+    let receipt = |account: &str| {
         let mut item = common::make_dividend_item("");
         item.product = "投資信託".into();
         item.security_name = "架空投信".into();
         item.account = account.parse().unwrap();
         item.dividends_before_tax = dec!(10000);
-        item.taxes = taxes;
-        item.net_amount_received = dec!(10000) - taxes;
+        item.taxes = dec!(0);
+        item.net_amount_received = dec!(10000);
         item
     };
     dividend::bulk_create(
         &pool,
         user,
-        &[receipt("特定", dec!(0)), receipt("NISA成長投資枠", dec!(0))],
+        &[receipt("特定"), receipt("NISA成長投資枠")],
         RowLimit::new(10),
     )
     .await
     .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
-    let returned = |account: &str| {
-        let row = data
-            .account_rows
-            .iter()
-            .find(|row| row.account.as_ref().is_some_and(|a| a.as_str() == account))
-            .unwrap();
-        (
-            row.performance.return_of_capital,
-            row.performance.pnl().total(),
-        )
-    };
-    assert_eq!(returned("特定"), (Some(dec!(10000)), Some(dec!(0))));
-    assert_eq!(returned("NISA成長投資枠"), (None, None));
-    assert_eq!(data.securities[0].pnl().total(), None);
+    let rows: Vec<_> = data
+        .account_rows
+        .iter()
+        .map(|row| {
+            (
+                row.account.as_ref().map(Account::as_str),
+                row.performance.net_dividends,
+                row.performance.return_of_capital,
+                row.performance.holdings.len(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (Some("NISA成長投資枠"), dec!(10000), None, 0),
+            (Some("特定"), dec!(10000), Some(dec!(10000)), 1),
+        ]
+    );
 }
 
 #[tokio::test]
@@ -781,11 +822,20 @@ async fn domestic_dividends_without_codes_are_grouped_by_name() {
         let rows = security_performance::list(&pool, user)
             .await
             .unwrap()
-            .securities;
+            .account_rows;
         assert_eq!(rows.len(), 2, "{rows:?}");
-        assert_eq!(rows.iter().map(|s| s.net_dividends).sum::<Decimal>(), total);
+        assert_eq!(
+            rows.iter()
+                .map(|s| s.performance.net_dividends)
+                .sum::<Decimal>(),
+            total
+        );
         for (name, expected) in [("架空甲", expected_a), ("架空乙", dec!(16))] {
-            let row = rows.iter().find(|s| s.security_name == name).unwrap();
+            let row = rows
+                .iter()
+                .map(|r| &r.performance)
+                .find(|s| s.security_name == name)
+                .unwrap();
             assert_eq!(row.kind, SecurityKind::DomesticStock);
             assert_eq!(row.security_code.as_deref(), Some(""));
             assert_eq!(row.net_dividends, expected);
@@ -855,19 +905,21 @@ async fn same_day_sales_keep_their_net_pnl_when_ids_are_reversed() {
     for user in users {
         let data = security_performance::list(&pool, user).await.unwrap();
         assert_eq!(data.current_year_tax(), dec!(0));
-        assert_eq!(data.securities.len(), 4);
+        assert_eq!(data.account_rows.len(), 4);
         for (code, name, expected) in [
             ("9901", "架空投信A", dec!(7969)),
             ("9902", "架空投信B", dec!(-7969)),
         ] {
             let stock = data
-                .securities
+                .account_rows
                 .iter()
+                .map(|row| &row.performance)
                 .find(|s| s.security_code.as_deref() == Some(code))
                 .unwrap();
             let fund = data
-                .securities
+                .account_rows
                 .iter()
+                .map(|row| &row.performance)
                 .find(|s| s.security_name == name)
                 .unwrap();
             let stock_rows = search::search::<domestic_stock::DomesticStockDomain>(
@@ -894,8 +946,8 @@ async fn same_day_sales_keep_their_net_pnl_when_ids_are_reversed() {
             assert_eq!(fund_rows.total, 1);
             assert_eq!(
                 [
-                    stock.pnl().total().unwrap(),
-                    fund.pnl().total().unwrap(),
+                    stock.realized_pnl - stock.sale_taxes,
+                    fund.realized_pnl - fund.sale_taxes,
                     stock_rows.data[0].realized_profit_and_loss_after_tax,
                     fund_rows.data[0].realized_profit_and_loss_after_tax,
                 ],
@@ -955,9 +1007,7 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     .await
     .unwrap();
     let empty = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(empty.securities, [] as [SecurityPerformance; 0]);
-    assert_eq!(empty.first_dividend_date, None);
-    assert_eq!(empty.first_trade_date, None);
+    assert_eq!(empty.account_rows, [] as [AccountPerformance; 0]);
     assert_eq!(empty.current_year_tax(), dec!(0));
 
     let mut missing = asset.clone();
@@ -966,7 +1016,12 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     asset_balance::bulk_create(
         &pool,
         user,
-        &[asset, missing, common::make_asset_item("9902")],
+        &[
+            asset,
+            missing,
+            common::make_asset_item("9902"),
+            common::make_asset_item("9904"),
+        ],
         limit,
     )
     .await
@@ -981,7 +1036,8 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     db::query(
         "INSERT INTO security_prices (security_code, current_price, price_as_of,
           split_date, split_numerator, split_denominator)
-         VALUES ('9902', 650.25, '2025-03-01', '2025-02-10', 2, 1)",
+         VALUES ('9902', 650.25, '2025-03-01', '2025-02-10', 2, 1),
+                ('9904', 2500, '2025-03-01', '2025-02-10', 1, 2)",
         vec![],
     )
     .execute(&pool)
@@ -989,34 +1045,32 @@ async fn balances_use_adjusted_shares_keep_missing_prices_and_isolate_users() {
     .unwrap();
 
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(data.securities.len(), 2);
-    let mixed = &data.securities[0];
-    assert_eq!(mixed.holdings.len(), 2);
-    let by_account = |name: &str| {
-        mixed
-            .holdings
-            .iter()
-            .find(|h| h.account.as_str() == name)
-            .unwrap()
-    };
-    assert_eq!(by_account("特定").unrealized_pnl(), Some(dec!(10000)));
-    assert_eq!(by_account("特定").market_value, Some(dec!(110000)));
-    assert_eq!(by_account("特定").unit_price, Some(dec!(1100)));
-    assert_eq!(by_account("NISA").market_value, None);
-    assert_eq!(by_account("NISA").unit_price, None);
-    assert_eq!(by_account("NISA").unrealized_pnl(), None);
-    assert_eq!(by_account("特定").price_as_of, None);
-    assert_eq!(mixed.pnl().purchase, Some(dec!(200000)));
-    assert_eq!(mixed.pnl().total(), None);
-    let split = &data.securities[1];
+    let rows = &data.account_rows;
+    assert_eq!(rows.len(), 4);
+    let missing = &rows[0].performance.holdings[0];
+    assert_eq!(missing.account.as_str(), "NISA");
+    assert_eq!(missing.market_value, None);
+    assert_eq!(missing.unit_price, None);
+    assert_eq!(missing.unrealized_pnl(), None);
+    assert_eq!(missing.purchase_amount, dec!(100000));
+    let held = &rows[1].performance.holdings[0];
+    assert_eq!(held.account.as_str(), "特定");
+    assert_eq!(held.unrealized_pnl(), Some(dec!(10000)));
+    assert_eq!(held.market_value, Some(dec!(110000)));
+    assert_eq!(held.unit_price, Some(dec!(1100)));
+    assert_eq!(held.price_as_of, None);
+    let split = &rows[2].performance;
     assert_eq!(split.holdings[0].shares, dec!(200));
     assert_eq!(split.holdings[0].market_value, Some(dec!(130050)));
     assert_eq!(split.holdings[0].unit_price, Some(dec!(650.25)));
     assert_eq!(split.holdings[0].unrealized_pnl(), Some(dec!(30050)));
     assert_eq!(split.holdings[0].price_as_of.as_deref(), Some("2025-03-01"));
-    assert_eq!(split.pnl().sales, dec!(0));
-    assert_eq!(split.pnl().total(), Some(dec!(30050)));
+    assert_eq!(split.gross_sales, None);
     assert_eq!(split.net_dividends, dec!(0));
+    let merged = &rows[3].performance.holdings[0];
+    assert_eq!(merged.shares, dec!(50));
+    assert_eq!(merged.market_value, Some(dec!(125000)));
+    assert_eq!(merged.unrealized_pnl(), Some(dec!(25000)));
 }
 
 #[tokio::test]
@@ -1047,16 +1101,15 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
         .await;
     }
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(data.securities.len(), 1);
-    let fund = &data.securities[0];
+    assert_eq!(data.account_rows.len(), 1);
+    let fund = &data.account_rows[0].performance;
     assert_eq!(fund.holdings.len(), 1);
     assert_eq!(fund.net_dividends, dec!(797));
     assert_eq!(fund.holdings[0].shares, dec!(20000));
     assert_eq!(fund.holdings[0].market_value, Some(dec!(24000)));
     assert_eq!(fund.holdings[0].unrealized_pnl(), Some(dec!(4000)));
     assert_eq!(fund.holdings[0].price_as_of.as_deref(), Some("2025-03-01"));
-    assert_eq!(fund.pnl().purchase, Some(dec!(20000)));
-    assert_eq!(fund.pnl().total(), Some(dec!(4797)));
+    assert_eq!(fund.holdings[0].purchase_amount, dec!(20000));
 
     db::query(
         "UPDATE fund_balances SET base_price = 0 WHERE user_id = $1 AND fund_name = '架空投信A'",
@@ -1066,11 +1119,11 @@ async fn normalized_fund_holdings_share_one_account_without_multiplying_receipts
     .await
     .unwrap();
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(data.securities[0].holdings[0].unrealized_pnl(), None);
-    assert_eq!(data.securities[0].holdings[0].market_value, None);
-    assert_eq!(data.securities[0].holdings[0].unit_price, None);
-    assert_eq!(data.securities[0].pnl().purchase, Some(dec!(20000)));
-    assert_eq!(data.securities[0].pnl().total(), None);
+    let holding = &data.account_rows[0].performance.holdings[0];
+    assert_eq!(holding.unrealized_pnl(), None);
+    assert_eq!(holding.market_value, None);
+    assert_eq!(holding.unit_price, None);
+    assert_eq!(holding.purchase_amount, dec!(20000));
 }
 
 #[tokio::test]
@@ -1106,7 +1159,7 @@ async fn fund_market_value_and_pnl_follow_the_same_updated_price() {
     common::put_fund_price(&pool, "90000001", "11001", "1", today).await;
 
     let data = security_performance::list(&pool, user).await.unwrap();
-    let holding = &data.securities[0].holdings[0];
+    let holding = &data.account_rows[0].performance.holdings[0];
     assert_eq!(holding.price_as_of, Some(today.to_string()));
     assert_eq!(holding.market_value, Some(dec!(16501)));
     assert_eq!(holding.unit_price, Some(dec!(11001)));
@@ -1134,19 +1187,18 @@ async fn partial_sale_and_dividend_only_keep_distinct_purchase_amounts() {
         .unwrap();
 
     let data = security_performance::list(&pool, user).await.unwrap();
-    assert_eq!(data.securities.len(), 2);
-    let partial = data.securities[0].pnl();
-    assert_eq!(partial.purchase, Some(dec!(150000)));
-    assert_eq!(partial.sales, dec!(55000));
-    assert_eq!(partial.total(), Some(dec!(15000)));
-    let receipt = data.securities[1].pnl();
-    assert_eq!(receipt.purchase, None);
-    assert_eq!(receipt.total(), Some(dec!(797)));
-}
-
-fn assert_tax_and_dates(data: &SecurityPerformanceResponse, previous: Date, first_dividend: Date) {
-    assert_eq!(data.current_year_taxable_realized_pnl, dec!(20000));
-    assert_eq!(data.current_year_taxable_dividends, dec!(1999));
-    assert_eq!(data.first_trade_date, Some(previous.to_string()));
-    assert_eq!(data.first_dividend_date, Some(first_dividend.to_string()));
+    assert_eq!(data.account_rows.len(), 3);
+    let sold = &data.account_rows[0].performance;
+    assert_eq!(sold.gross_sales, Some(dec!(55000)));
+    assert_eq!(sold.realized_pnl, dec!(5000));
+    assert_eq!(sold.sale_taxes, dec!(0));
+    assert_eq!(sold.holdings, [] as [Holding; 0]);
+    let held = &data.account_rows[1].performance;
+    assert_eq!(held.gross_sales, None);
+    assert_eq!(held.holdings[0].purchase_amount, dec!(100000));
+    assert_eq!(held.holdings[0].unrealized_pnl(), Some(dec!(10000)));
+    let receipt = &data.account_rows[2].performance;
+    assert_eq!(receipt.gross_sales, None);
+    assert_eq!(receipt.holdings, [] as [Holding; 0]);
+    assert_eq!(receipt.net_dividends, dec!(797));
 }
