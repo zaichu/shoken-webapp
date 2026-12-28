@@ -967,6 +967,35 @@ test.describe('CSV 最新取得', () => {
     expect(calls.preview).toEqual([]);
   });
 
+  test('一括取得で中止した種類は行番号と理由だけを表示し、他の種類は保存する', async ({ page }) => {
+    let leaked = false;
+    page.on('console', message => {
+      if (message.text().includes(SECRET_MARK)) leaked = true;
+    });
+    await mockSession(page);
+    const calls = await mockSyncApis(page);
+    await mockExtension(page);
+    await page.route(/\/api\/v1\/asset-balance-import-validations$/, route =>
+      route.fulfill(json({
+        total_rows: 2, valid_rows: 1,
+        errors: [{ row: 2, message: '保有数量が不正です' }],
+        rows: [{ security_name: SECRET_MARK }],
+      })),
+    );
+    await page.goto('/csv');
+    const button = page.getByTestId('csv-fetch-button');
+    await button.click();
+    await emitAllCsvs(page);
+    await expect(button).not.toContainText('キャンセル');
+    expect(calls.import).toEqual(SYNC_KINDS.slice(1).map(({ kind }) => kind));
+    const row = csvRow(page, 'assetbalance');
+    await expect(row.getByTestId('status-detail')).toBeVisible();
+    await row.getByTestId('status-detail').click();
+    await expect(row.getByTestId('status-detail-content')).toContainText(/2行目.*保有数量が不正です/);
+    await expect(page.locator('body')).not.toContainText(SECRET_MARK);
+    expect(leaked).toBe(false);
+  });
+
   test('取得に失敗した種類は表の行にも「取得できず」と詳細を出す', async ({ page }) => {
     await mockSession(page);
     await mockSyncApis(page);

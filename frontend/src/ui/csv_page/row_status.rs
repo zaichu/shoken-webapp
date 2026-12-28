@@ -76,10 +76,19 @@ impl CsvRowStatus {
         }
     }
 
-    fn failed(text: impl Into<String>, detail: String) -> Self {
+    fn row_errors(
+        state: RowState,
+        text: String,
+        errors: &[shared::csv_import::CsvRowError],
+    ) -> Self {
+        let detail = errors
+            .iter()
+            .map(|error| labels::csv_row_error(error.row, &error.message))
+            .collect::<Vec<_>>()
+            .join("\n");
         Self {
             error_detail: Some(detail),
-            ..Self::new(RowState::Failed, text)
+            ..Self::new(state, text)
         }
     }
 
@@ -100,17 +109,20 @@ impl CsvRowStatus {
             KindStatus::Confirming => {
                 Self::new(RowState::Confirming, labels::CSV_STATUS_CONFIRMING)
             }
-            KindStatus::PartialFailure { errors } => Self::failed(
-                labels::csv_manage_status_partial_failure(errors.len()),
-                errors
-                    .iter()
-                    .map(|error| labels::csv_row_error(error.row, &error.message))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
+            KindStatus::Rejected { errors } => Self::row_errors(
+                RowState::Skipped,
+                labels::csv_manage_status_rejected(errors.len()),
+                errors,
             ),
-            KindStatus::Failed { reason } => {
-                Self::failed(labels::CSV_MANAGE_STATUS_FAILED, reason.clone())
-            }
+            KindStatus::PartialFailure { errors } => Self::row_errors(
+                RowState::Failed,
+                labels::csv_manage_status_partial_failure(errors.len()),
+                errors,
+            ),
+            KindStatus::Failed { reason } => Self {
+                error_detail: Some(reason.clone()),
+                ..Self::new(RowState::Failed, labels::CSV_MANAGE_STATUS_FAILED)
+            },
             KindStatus::Skipped { reason } => Self::new(
                 RowState::Skipped,
                 labels::csv_manage_status_skipped(reason.label()),

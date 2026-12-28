@@ -183,8 +183,6 @@ pub(crate) enum SkipReason {
     Columns,
     /// 検証で有効な行が0件
     NoValidRows,
-    /// 全件置換の対象で行エラーがある(そのまま置き換えると保存済み分が失われる)
-    RowErrors,
     /// 件数激減の確認で取り込まない選択をした
     Declined,
     /// 保存済み件数を取れず激減の判定ができなかった
@@ -199,7 +197,6 @@ impl SkipReason {
             Self::Mojibake => labels::CSV_SKIP_MOJIBAKE,
             Self::Columns => labels::CSV_SKIP_COLUMNS,
             Self::NoValidRows => labels::CSV_SKIP_NO_VALID,
-            Self::RowErrors => labels::CSV_SKIP_ROW_ERRORS,
             Self::Declined => labels::CSV_SKIP_DECLINED,
             Self::CountUnknown => labels::CSV_SKIP_COUNT_UNKNOWN,
         }
@@ -219,6 +216,9 @@ pub(crate) enum KindStatus {
     Saving,
     /// 件数激減の確認を出して回答を待っている
     Confirming,
+    Rejected {
+        errors: Vec<shared::csv_import::CsvRowError>,
+    },
     PartialFailure {
         errors: Vec<shared::csv_import::CsvRowError>,
     },

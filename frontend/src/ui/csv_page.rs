@@ -191,11 +191,11 @@ fn CsvStatusCell(status: CsvRowStatus, detail_open: KindFlag) -> impl IntoView {
                 .filter(|_| detail_open.get())
                 .map(|detail| view! {
                     <div
-                        class="csv-detail-reason"
+                        class="csv-detail-reason max-h-32 overflow-y-auto"
                         data-testid="status-detail-content"
-                        title=detail
+                        tabindex="0"
                     >
-                        {detail.clone()}
+                        {detail}
                     </div>
                 })
         }}
