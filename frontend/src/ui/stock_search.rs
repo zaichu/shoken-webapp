@@ -346,18 +346,22 @@ fn HeldBadge() -> impl IntoView {
 }
 
 #[component]
-fn CandidateTableItem(
-    item: CandidateTableRow,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
-) -> impl IntoView {
+fn CandidateTableItem(item: CandidateTableRow) -> impl IntoView {
     let CandidateTableRow {
         row,
         name_parts,
         code_parts,
     } = item;
     let href = candidate_href(&row.code);
-    let select_code = row.code.clone();
-    let key_code = row.code;
+    let link = NodeRef::<leptos::html::A>::new();
+    let open = move || {
+        // リンクのクリックが行へ伝わるので、行のハンドラを抜けてから開く。
+        queue_microtask(move || {
+            if let Some(link) = link.get_untracked() {
+                link.click();
+            }
+        });
+    };
     view! {
         <tr
             tabindex="0"
@@ -367,7 +371,7 @@ fn CandidateTableItem(
                 if candidate_row_inner_action(event.target()) {
                     return;
                 }
-                on_select(select_code.clone());
+                open();
             }
             on:keydown=move |event| {
                 if !candidate_row_dialog_key(&event.key()) {
@@ -377,14 +381,14 @@ fn CandidateTableItem(
                     return;
                 }
                 event.prevent_default();
-                on_select(key_code.clone());
+                open();
             }
         >
             <td class="col-text">
                 <HighlightedText parts=code_parts />
             </td>
             <td class="asset-name-cell col-text" title=row.name>
-                <a href=href class="block min-h-6 w-fit max-w-full truncate leading-6 underline-offset-2 hover:underline">
+                <a node_ref=link href=href class="block min-h-6 w-fit max-w-full truncate leading-6 underline-offset-2 hover:underline">
                     <HighlightedText parts=name_parts />
                 </a>
             </td>
@@ -436,7 +440,6 @@ pub fn CandidatesTable(
     total: u64,
     truncated: bool,
     loading: Signal<bool>,
-    on_select: impl Fn(String) + Copy + Send + Sync + 'static,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     let table_rows = rows.clone();
@@ -456,7 +459,7 @@ pub fn CandidatesTable(
                 <tbody>
                     {table_rows
                         .into_iter()
-                        .map(|item| view! { <CandidateTableItem item=item on_select=on_select /> })
+                        .map(|item| view! { <CandidateTableItem item=item /> })
                         .collect_view()}
                 </tbody>
             </table>
