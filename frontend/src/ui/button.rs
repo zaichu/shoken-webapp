@@ -255,7 +255,7 @@ pub fn TabButton(
             on:click=on_click
             on:keydown=on_keydown
         >
-            {children()}
+            <span class="page-tab-label">{children()}</span>
         </button>
     }
 }
