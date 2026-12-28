@@ -53,13 +53,14 @@ pub fn ReceiptsPage() -> impl IntoView {
             store.select_tab(tab);
             tab.sync_tab_url();
         }),
+        move || (store.search.get(), store.sort_order.get()),
     );
     let tabs_loading =
         Memo::new(move |_| store.auth_loading() || store.is_loading(active_tab.get()));
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {
-            <SkeletonTabs><ReceiptsTabNav store=store motion=motion suffix="-mobile" /></SkeletonTabs>
+            <SkeletonTabs><ReceiptsTabNav store=store motion=motion on_select suffix="-mobile" /></SkeletonTabs>
         }
             .into_any()
     });
@@ -78,7 +79,7 @@ pub fn ReceiptsPage() -> impl IntoView {
                 }
             >
                 <div class="content-gutter no-print max-lg:hidden">
-                    <SkeletonTabs><ReceiptsTabNav store=store motion=motion /></SkeletonTabs>
+                    <SkeletonTabs><ReceiptsTabNav store=store motion=motion on_select /></SkeletonTabs>
                 </div>
                 <SwipeArea
                     testid="receipts-workspace"

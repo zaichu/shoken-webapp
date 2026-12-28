@@ -166,7 +166,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
 }
 
 /// 資産管理と損益の絞り込み条件。文字のほかは複数選択
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct AssetSearch {
     pub text: String,
     pub accounts: Vec<String>,

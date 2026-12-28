@@ -194,11 +194,21 @@ pub fn PerformancePage() -> impl IntoView {
         app::replace_url(&format!("/performance?tab={}", next.value()));
     });
     let (motion, current, on_select) =
-        underline_tabs::tab_swipe(&AssetKind::ALL, kind.into(), pick);
+        underline_tabs::tab_swipe(&AssetKind::ALL, kind.into(), pick, move || {
+            let search = view.search.get();
+            (
+                search.text,
+                search.accounts,
+                search.statuses,
+                period.get(),
+                view.sort.key.get(),
+                view.sort.order.get(),
+            )
+        });
     let tabs: Children = Box::new(move || {
         view! {
             <SkeletonTabs>
-                <AssetKindTabs kind=kind pick=pick motion=motion counts=counts suffix="-mobile" />
+                <AssetKindTabs kind=kind on_select motion=motion counts=counts suffix="-mobile" />
             </SkeletonTabs>
         }
         .into_any()
@@ -207,7 +217,7 @@ pub fn PerformancePage() -> impl IntoView {
         <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true>
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
-                    <AssetKindTabs kind=kind pick=pick motion=motion counts=counts />
+                    <AssetKindTabs kind=kind on_select motion=motion counts=counts />
                 </SkeletonTabs>
             </div>
             <SwipeArea testid="performance-workspace" count=AssetKind::ALL.len() current=current

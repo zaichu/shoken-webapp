@@ -23,6 +23,7 @@ pub fn ReceiptsTabButton(
     store: ReceiptsStore,
     tab: ReceiptsTab,
     motion: SwipeMotion,
+    on_select: Callback<usize>,
     #[prop(optional)] suffix: Option<&'static str>,
 ) -> impl IntoView {
     let slug = tab.slug();
@@ -30,7 +31,6 @@ pub fn ReceiptsTabButton(
     let id = format!("tab-{slug}{suffix}");
     let selected = store;
     let keyed = store;
-    let clicked = store;
     let counted = store;
     let guard = motion;
     view! {
@@ -47,8 +47,7 @@ pub fn ReceiptsTabButton(
                 {
                     return;
                 }
-                clicked.select_tab(tab);
-                tab.sync_tab_url();
+                on_select.run(underline_tabs::tab_position(&ReceiptsTab::ALL, &tab));
             }
             on_keydown=move |event| {
                 let current = ReceiptsTab::ALL
@@ -57,9 +56,7 @@ pub fn ReceiptsTabButton(
                     .unwrap_or(0);
                 if let Some(next) = next_tab_index(current, &event.key()) {
                     event.prevent_default();
-                    let tab = ReceiptsTab::ALL[next];
-                    keyed.select_tab(tab);
-                    tab.sync_tab_url();
+                    on_select.run(next);
                     focus_tab(next, suffix);
                 }
             }
@@ -73,6 +70,7 @@ pub fn ReceiptsTabButton(
 pub fn ReceiptsTabNav(
     store: ReceiptsStore,
     motion: SwipeMotion,
+    on_select: Callback<usize>,
     #[prop(optional)] suffix: Option<&'static str>,
 ) -> impl IntoView {
     let active_tab = store.active_tab;
@@ -109,6 +107,7 @@ pub fn ReceiptsTabNav(
                                 store=store
                                 tab=tab
                                 motion=motion
+                                on_select
                                 suffix=suffix.unwrap_or("")
                             />
                         }

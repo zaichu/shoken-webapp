@@ -319,7 +319,7 @@ fn scroll_to_fragment(fragment: String) {
     .forget();
 }
 
-fn main_content() -> Option<web_sys::Element> {
+pub(crate) fn main_content() -> Option<web_sys::Element> {
     web_sys::window()?
         .document()?
         .get_element_by_id("main-content")
