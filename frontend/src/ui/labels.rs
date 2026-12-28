@@ -171,7 +171,7 @@ pub const MISSING: &str = "—";
 pub const PENDING_UPDATE: &str = "更新待ち";
 /// 条件に合う行が無いときの空状態の見出し
 pub const NO_MATCH_TITLE: &str = "条件に合う保有がありません";
-/// 取引明細の絞り込みで条件に合う行が無いときの空状態の見出し
+pub const PERFORMANCE_NO_MATCH_TITLE: &str = "条件に合う銘柄がありません";
 pub const RECEIPT_NO_MATCH_TITLE: &str = "条件に合う明細がありません";
 /// ログインが要る画面に出す案内の見出し
 pub const LOGIN_REQUIRED_TITLE: &str = "ログインしてください";
@@ -200,18 +200,27 @@ pub const DIALOG_CLOSE: &str = "閉じる";
 pub const SORT_TARGET: &str = "並べ替え対象";
 /// 並べ替えの順序の見出し
 pub const SORT_ORDER_LABEL: &str = "順序";
-/// 並べ替えの向き(シートの選択肢)
-pub const SORT_HIGH_TO_LOW: &str = "高い順";
-/// 並べ替えの向き(シートの選択肢)
-pub const SORT_LOW_TO_HIGH: &str = "低い順";
-/// 並べ替えの向き(取引明細の日付)
-pub const SORT_NEWEST_FIRST: &str = "新しい順";
-/// 並べ替えの向き(取引明細の日付)
-pub const SORT_OLDEST_FIRST: &str = "古い順";
-/// 並べ替えの向き(文字の列の選択肢)
-pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
-/// 並べ替えの向き(文字の列の選択肢)
-pub const SORT_ALPHA_LAST: &str = "逆順";
+
+#[derive(Clone, Copy)]
+pub(crate) enum SortKind {
+    Date,
+    Number,
+    Text,
+}
+
+impl SortKind {
+    pub(crate) const fn order_label(self, descending: bool) -> &'static str {
+        match (self, descending) {
+            (Self::Date, true) => "新しい順",
+            (Self::Date, false) => "古い順",
+            (Self::Number, true) => "高い順",
+            (Self::Number, false) => "低い順",
+            (Self::Text, true) => "降順",
+            (Self::Text, false) => "昇順",
+        }
+    }
+}
+
 pub const SECURITY_SEARCH_TARGET: &str = "銘柄名・コード";
 /// 拡張機能がログインを待っているときの案内
 pub const CSV_SYNC_LOGIN_WAIT: &str = "楽天証券のタブでログインしてください";

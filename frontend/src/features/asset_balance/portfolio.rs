@@ -23,6 +23,9 @@ pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
     fn label_in(self, _tab: AssetKind, _period: bool) -> &'static str {
         self.label()
     }
+    fn sort_kind(self) -> labels::SortKind {
+        labels::SortKind::Number
+    }
     fn value(self) -> &'static str;
 }
 
@@ -77,11 +80,8 @@ pub enum SortOrder {
 }
 
 impl SortOrder {
-    pub(crate) const fn label(self) -> &'static str {
-        match self {
-            Self::Desc => labels::SORT_HIGH_TO_LOW,
-            Self::Asc => labels::SORT_LOW_TO_HIGH,
-        }
+    pub(crate) fn label(self, target: impl SortTarget) -> &'static str {
+        target.sort_kind().order_label(self == Self::Desc)
     }
 
     /// localStorage への保存値

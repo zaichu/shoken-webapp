@@ -20,6 +20,16 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::detail_dialog::DetailDialog;
 use leptos::prelude::*;
 
+fn holding_rows(views: &[HoldingView], dividends: &DividendMaps) -> Vec<HoldingRow> {
+    views
+        .iter()
+        .map(|view| HoldingRow {
+            view: view.clone(),
+            dividend: holdings::view_dividend(view, dividends),
+        })
+        .collect()
+}
+
 /// 並べ替えた株式行。PC表とモバイル一覧で共有する
 fn sorted_rows(
     views: &[HoldingView],
@@ -27,13 +37,7 @@ fn sorted_rows(
     key: SortKey,
     order: SortOrder,
 ) -> Vec<HoldingRow> {
-    let rows: Vec<_> = views
-        .iter()
-        .map(|view| HoldingRow {
-            view: view.clone(),
-            dividend: holdings::view_dividend(view, dividends),
-        })
-        .collect();
+    let rows = holding_rows(views, dividends);
     let order = portfolio::sort_holdings(
         rows.iter().map(|row| SortInput {
             code: row.view.code.as_str(),
@@ -76,6 +80,8 @@ pub(super) fn StockContent(
         search_count.set((filtered_views.with(std::vec::Vec::len), total_count));
     });
     // 見出しの基準日と同じ代表を表の日付出し分けにも使う(絞り込み前の全行で決める)
+    let all_views = rows.iter().map(holdings::holding_view).collect::<Vec<_>>();
+    let all = Memo::new(move |_| dividends.with(|maps| holding_rows(&all_views, maps)));
     let date_rep = summary::stock_price_date_rep(&rows);
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
     let summary_fallback = fallback_totals.clone();
@@ -128,6 +134,7 @@ pub(super) fn StockContent(
                 view! {
                     <AssetHoldingsTable
                         rows=rows
+                        all
                         selected
                         price_date_rep=date_rep.clone()
                         sort_key=sort_key
@@ -166,13 +173,12 @@ fn HoldingDialog(
             view! {
                 <DetailDialog
                     name=row.view.name
-                    code=row.view.code.clone()
+                    code=row.view.code
                     account=row.view.account.unwrap_or_default()
                     left=left
                     right=right
                     on_close=move || selected.set(None)
                     testid="asset-holding-dialog"
-                    link_code=row.view.code
                 />
             }
         })

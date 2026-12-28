@@ -63,6 +63,19 @@ for (const [name, width] of [['PC', 1280], ['スマホ', 390]] as const) {
   });
 }
 
+test('左の一覧で銘柄を切り替えても開いたページに戻れる', async ({ page }) => {
+  await page.goto('/assetbalance?tab=stock');
+  await page.getByRole('link', { name: '9901' }).click();
+  const side = page.getByRole('complementary');
+  for (const code of ['9902', '9903']) {
+    await side.getByRole('link').filter({ hasText: code }).click();
+    await expect(page.getByTestId('stock-search-result-heading')).toContainText(code);
+    await expect(back(page)).toBeVisible();
+  }
+  await back(page).click();
+  await expect(page).toHaveURL('/assetbalance?tab=stock');
+});
+
 test('ホームから開いた銘柄はホームに戻る', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('home-pnl-card').getByRole('link', { name: /架空銘柄0/ }).click();

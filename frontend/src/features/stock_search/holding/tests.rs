@@ -441,6 +441,21 @@ fn select_holding_code_falls_back_to_url_only_for_matching_input() {
 }
 
 #[test]
+fn holding_average_weights_each_account_by_shares() {
+    let views = [
+        tile_row("特定", dec!(100), dec!(100_000)),
+        tile_row("一般", dec!(300), dec!(600_000)),
+    ];
+    let group = find_holding_group(&views, &views[0].code).unwrap();
+    let weighted = views
+        .iter()
+        .map(|row| row.average_price * row.shares)
+        .sum::<Decimal>()
+        / views.iter().map(|row| row.shares).sum::<Decimal>();
+    assert_eq!(group.average_price(), weighted);
+}
+
+#[test]
 fn find_holding_group_matches_code_and_rejects_empty() {
     let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let views = group.rows.clone();
@@ -575,6 +590,24 @@ fn held_rows_sort_by_market_value_and_mark_held() {
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].row.code, "9902");
     assert!(rows.iter().all(|item| item.row.held));
+
+    let integers = rows[0].row.price_text.clone();
+    let mut mixed = views;
+    mixed[0].current_price += dec!(0.25);
+    let groups = super::held_groups_by_market_value(&mixed);
+    let held = super::held_table_rows(&groups);
+    let candidates = groups
+        .iter()
+        .map(|group| stock(&group.code))
+        .collect::<Vec<_>>();
+    let found = super::candidate_table_rows(&candidates, &mixed, "99");
+    let fraction = |text: &str| text.split_once('.').map(|(_, digits)| digits.len());
+    assert!(fraction(&integers).is_none());
+    for rows in [held, found] {
+        let digits = fraction(&rows[0].row.price_text);
+        assert!(digits.is_some());
+        assert_eq!(digits, fraction(&rows[1].row.price_text));
+    }
 }
 
 #[test]

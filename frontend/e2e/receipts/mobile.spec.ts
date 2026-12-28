@@ -155,6 +155,7 @@ test('スマホでは配当の明細を1行で表示し、口座は詳細で確�
   await rowButton.click();
   const dialog = page.getByTestId('receipt-detail-dialog');
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('link')).toHaveCount(1);
   await expect(dialog).toContainText('9910');
   await expect(dialog).toContainText('楽天証券');
   await expect(dialog).toContainText('+¥1,594');

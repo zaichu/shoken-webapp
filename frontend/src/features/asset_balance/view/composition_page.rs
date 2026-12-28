@@ -606,15 +606,18 @@ mod tests {
         maps.fund_distributions.by_account.insert(key, dec!(160));
 
         let row = asset_columns::unified_from_fund(&views[0], &maps);
+        let asset_columns::HoldingSource::Fund(view, annual) = row.source else {
+            unreachable!()
+        };
         assert_eq!(
-            (row.current_price, row.market, row.profit),
+            (view.base_price, row.market, row.profit),
             (None, None, None)
         );
-        assert_eq!(row.fund_annual, None);
-        assert_eq!(
-            asset_columns::unified_from_fund(&views[1], &maps).fund_annual,
-            None
-        );
+        assert_eq!(annual, None);
+        assert!(matches!(
+            asset_columns::unified_from_fund(&views[1], &maps).source,
+            asset_columns::HoldingSource::Fund(_, None)
+        ));
         let totals = model::fund_summary(&[&rows[0], &rows[1]], None);
         assert_eq!(totals.market, Some(dec!(1200)));
         assert_eq!(totals.profit, Some(dec!(200)));

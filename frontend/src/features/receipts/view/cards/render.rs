@@ -35,6 +35,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                         <DetailDialog
                             name=card.name.clone()
                             code=card.code.clone().unwrap_or_default()
+                            product=data::compact_value(&card.details, labels::PRODUCT).0
                             account=card.account.clone()
                             left=left
                             right=right

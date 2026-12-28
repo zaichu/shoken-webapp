@@ -154,6 +154,7 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
                 <DetailDialog
                     name=dialog_name.clone()
                     code=dialog_code.clone()
+                    product=row.product.clone()
                     account=dialog_account.clone()
                     left=dialog_left.clone()
                     right=dialog_right.clone()

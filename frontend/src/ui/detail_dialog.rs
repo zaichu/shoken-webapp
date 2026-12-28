@@ -134,7 +134,7 @@ pub fn DetailDialog(
     #[prop(optional)] stacked: bool,
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
-    #[prop(into, optional)] link_code: String,
+    #[prop(into, optional)] product: String,
 ) -> impl IntoView {
     let panel_testid = testid.unwrap_or("detail-dialog");
     let dialog_title = name.clone();
@@ -145,7 +145,10 @@ pub fn DetailDialog(
     let account_text = account.clone();
     let code_view = (!code_text.trim().is_empty()).then(|| code_text.clone());
     let account_view = (!account_text.trim().is_empty()).then_some(account_text.clone());
-    let link_view = (!link_code.trim().is_empty()).then(|| link_code.clone());
+    let normalized = shared::normalize::normalize_security_code(&code);
+    let link_view = (product.trim() != labels::MUTUAL_FUND
+        && crate::support::list_search::is_searchable_code(&normalized))
+    .then_some(normalized);
     view! {
         <DialogShell title=dialog_title on_close=on_close testid=panel_testid>
             <div class="detail-dialog-head">

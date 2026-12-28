@@ -350,6 +350,7 @@ const RESTORE_WAIT_MS: f64 = 30_000.0;
 struct HistoryEntry {
     /// リンクを押した画面。ナビから開いた画面と URL を直接開いた画面では無い
     origin: Option<String>,
+    stock_switches: i32,
     /// 次の画面へ進んだときのスクロール位置
     scroll: i32,
     list_state: Option<String>,
@@ -366,6 +367,11 @@ impl HistoryEntry {
         };
         Self {
             origin: state.get(0).as_string(),
+            stock_switches: state
+                .get(4)
+                .as_string()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or_default(),
             list_state: state.get(2).as_string(),
             dialog: state.get(3).is_truthy(),
             scroll: state
@@ -377,11 +383,12 @@ impl HistoryEntry {
     }
 
     fn to_state(&self) -> js_sys::Array {
-        js_sys::Array::of4(
+        js_sys::Array::of5(
             &self.origin.as_deref().into(),
             &self.scroll.to_string().into(),
             &self.list_state.as_deref().into(),
             &self.dialog.into(),
+            &self.stock_switches.to_string().into(),
         )
     }
 
@@ -486,11 +493,28 @@ pub(crate) fn push_url(url: &str, origin: Option<String>) {
     let Some(history) = self::browser_history() else {
         return;
     };
+    let mut current = HistoryEntry::current();
+    // 左の一覧での切り替えは履歴に残し、画面内の「戻る」だけは元のページまで戻す。
+    let switching = origin
+        .as_deref()
+        .is_some_and(|from| crate::features::stock_search::same_detail_list(from, url))
+        && current
+            .origin
+            .as_deref()
+            .is_some_and(|from| pathname_of(from) != "/search");
     let next = HistoryEntry {
-        origin,
+        origin: if switching {
+            current.origin.clone()
+        } else {
+            origin
+        },
+        stock_switches: if switching {
+            current.stock_switches + 1
+        } else {
+            0
+        },
         ..HistoryEntry::default()
     };
-    let mut current = HistoryEntry::current();
     if current.dialog {
         let _ = history.replace_state_with_url(&next.to_state(), "", Some(url));
         return;
@@ -596,7 +620,7 @@ fn intercept_link_clicks(path: CurrentPath) {
         ev.prevent_default();
         if anchor.has_attribute("data-history-back") {
             if let Some(history) = self::browser_history() {
-                let _ = history.back();
+                let _ = history.go_with_delta(-1 - HistoryEntry::current().stock_switches);
             }
             return;
         }

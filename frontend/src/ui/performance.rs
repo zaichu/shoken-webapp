@@ -228,16 +228,11 @@ fn detail(
         item(label, row.total).strong(),
     ];
     let code = row.code.clone().unwrap_or_default();
-    let link = if row.key.domestic {
-        code.clone()
-    } else {
-        String::new()
-    };
     view! {
         <DetailDialog
             name=row.name.clone()
             code=code
-            link_code=link
+            product=row_kind.label()
             account=row.account.clone()
             left=left
             right=right
@@ -302,7 +297,7 @@ pub(crate) fn PerformanceList(
                 account_options=accounts
                 status_options=statuses
                 period=period
-                sort=ListSort { kind, ..view.sort }
+                sort=ListSort { kind, options: performance::Column::for_kind(kind), ..view.sort }
                 action=move || view! {
                     <Show when=move || !excludes_today.get()>
                         {self::losses_button(losses, selected)}
@@ -312,7 +307,7 @@ pub(crate) fn PerformanceList(
         </SkeletonSearch>
         <Show when=move || !empty.get() fallback=move || view! {
             <AssetFilteredEmpty
-                title=labels::RECEIPT_NO_MATCH_TITLE
+                title=labels::PERFORMANCE_NO_MATCH_TITLE
                 on_clear=move || view.search.set(AssetSearch::default())
             />
         }>

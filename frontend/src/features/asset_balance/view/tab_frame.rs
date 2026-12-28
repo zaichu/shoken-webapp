@@ -24,12 +24,13 @@ pub(super) fn AssetTabFrame(
         <section id=section_id>
             {(!empty).then(|| view! {
                 <SkeletonSearch>{children()}</SkeletonSearch>
-                <div class="asset-list-surface">
-                    {move || total.with(|total| total.as_ref().map(AssetTotal::view))}
-                    <div class="hidden lg:block print:block">{move || table.run()}</div>
-                    <div class="lg:hidden print:hidden">{move || list.run()}</div>
-                </div>
-                {move || no_match.get().then(|| view! { <EmptyFilteredSearch search=search /> })}
+                <Show when=move || !no_match.get() fallback=move || view! { <EmptyFilteredSearch search=search /> }>
+                    <div class="asset-list-surface">
+                        {move || total.with(|total| total.as_ref().map(AssetTotal::view))}
+                        <div class="hidden lg:block print:block">{let table = table.clone(); move || table.run()}</div>
+                        <div class="lg:hidden print:hidden">{let list = list.clone(); move || list.run()}</div>
+                    </div>
+                </Show>
             })}
         </section>
     }

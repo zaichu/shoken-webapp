@@ -15,7 +15,6 @@ use crate::ui::detail_dialog::{DetailCell, ToneText};
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::SummaryTone;
 use crate::urls;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -57,10 +56,7 @@ pub(crate) fn fund_base_price_decimals(views: &[FundView]) -> u32 {
 }
 
 pub(crate) fn merged_dividend_decimals(rows: &[UnifiedRow]) -> u32 {
-    format::unit_price_decimals(
-        rows.iter()
-            .filter_map(|row| row.dividend.as_ref()?.per_share),
-    )
+    format::unit_price_decimals(rows.iter().filter_map(|row| row.dividend()?.per_share))
 }
 
 pub(crate) fn stock_table_head(
@@ -165,6 +161,12 @@ pub(crate) fn merged_table_head(
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) enum HoldingSource {
+    Stock(HoldingRow),
+    Fund(FundView, Option<f64>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnifiedRow {
     pub id: Option<String>,
     pub name: String,
@@ -184,11 +186,16 @@ pub(crate) struct UnifiedRow {
     pub profit: Option<Decimal>,
     pub rate: Option<f64>,
     pub href: Option<String>,
-    pub dividend: Option<HoldingDividend>,
-    pub fund_annual: Option<f64>,
-    pub current_price: Option<Decimal>,
-    pub average_price: Option<Decimal>,
-    pub purchase: Option<Decimal>,
+    pub source: HoldingSource,
+}
+
+impl UnifiedRow {
+    pub const fn dividend(&self) -> Option<&HoldingDividend> {
+        match &self.source {
+            HoldingSource::Stock(row) => Some(&row.dividend),
+            HoldingSource::Fund(..) => None,
+        }
+    }
 }
 
 pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -> UnifiedRow {
@@ -212,11 +219,10 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         profit: valuation.profit_loss.amount,
         rate: valuation.profit_loss.rate,
         href: Some(holdings::holding_stock_href(&view.code)),
-        dividend: Some(holdings::view_dividend(view, dividends)),
-        fund_annual: None,
-        current_price: shared::price::available(view.current_price),
-        average_price: Some(view.average_price),
-        purchase: Some(view.purchase),
+        source: HoldingSource::Stock(HoldingRow {
+            view: view.clone(),
+            dividend: holdings::view_dividend(view, dividends),
+        }),
     }
 }
 
@@ -242,11 +248,7 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
         profit: view.profit_loss,
         rate: view.profit_loss_rate,
         href: view.id.as_ref().map(urls::fund_holding_href),
-        dividend: None,
-        fund_annual: view.distribution(maps),
-        current_price: view.base_price,
-        average_price: Some(view.average_purchase_price),
-        purchase: Some(view.purchase),
+        source: HoldingSource::Fund(view.clone(), view.distribution(maps)),
     }
 }
 
@@ -343,11 +345,9 @@ pub(crate) fn holding_detail_cells(
 
 pub(crate) fn fund_detail_cells(
     view: &FundView,
-    maps: &DividendMaps,
+    annual: Option<f64>,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let annual_text = view
-        .distribution(maps)
-        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
+    let annual_text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let base_text = format::format_optional_price(
         view.base_price,
         format::price_decimals(view.base_price.into_iter()),
@@ -399,104 +399,10 @@ pub(crate) fn fund_detail_cells(
 }
 
 pub(crate) fn unified_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    if row.kind == labels::MUTUAL_FUND {
-        unified_fund_detail_cells(row)
-    } else {
-        unified_stock_detail_cells(row)
+    match &row.source {
+        HoldingSource::Stock(stock) => holding_detail_cells(stock),
+        HoldingSource::Fund(fund, annual) => fund_detail_cells(fund, *annual),
     }
-}
-
-fn unified_stock_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let dividend = row.dividend.as_ref();
-    let dividend_text = |format_text: fn(&HoldingDividend) -> String| {
-        dividend.map_or_else(|| labels::FETCH_UNAVAILABLE.to_string(), format_text)
-    };
-    let left = vec![
-        unified_price_cell(labels::CURRENT_PRICE, row),
-        DetailCell::plain(
-            labels::AVERAGE_PRICE,
-            currency_or_missing(row.average_price),
-        ),
-        DetailCell::delta(
-            labels::ACQUISITION_YIELD,
-            (
-                dividend_text(holdings::format_dividend_yield),
-                balance_format::rate_tone(dividend.and_then(|dividend| dividend.yield_value)),
-            ),
-        ),
-        DetailCell::delta(
-            labels::PER_SHARE_DIVIDEND,
-            (
-                dividend_text(|dividend| {
-                    holdings::format_dividend_per_share(
-                        dividend,
-                        format::unit_price_decimals(dividend.per_share.into_iter()),
-                    )
-                }),
-                balance_format::rate_tone(dividend.and_then(|dividend| dividend.per_share)),
-            ),
-        ),
-    ];
-    let right = vec![
-        DetailCell::plain(labels::QUANTITY, row.quantity.clone()),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, currency_or_missing(row.purchase)),
-        self::market_cell(
-            row.market,
-            row.profit,
-            row.rate.map(|_| self::signed_rate(row.rate)),
-        ),
-        DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND,
-            dividend_text(holdings::format_dividend_annual),
-        ),
-        DetailCell::plain(
-            labels::STOCK_PRICE,
-            labels::stock_price_point_value(row.price_as_of.as_deref()),
-        ),
-    ];
-    (left, right)
-}
-
-fn unified_fund_detail_cells(row: &UnifiedRow) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let course_text = row
-        .course
-        .clone()
-        .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
-    let as_of = row.price_as_of.as_deref().map_or_else(
-        || labels::FETCH_UNAVAILABLE.to_string(),
-        format::format_iso_date,
-    );
-    let left = vec![
-        unified_price_cell(labels::BASE_PRICE, row),
-        DetailCell::plain(
-            labels::AVERAGE_PRICE_PER_10K,
-            currency_or_missing(row.average_price),
-        ),
-        DetailCell::plain(labels::DISTRIBUTION_COURSE, course_text),
-    ];
-    let right = vec![
-        DetailCell::plain(labels::FUND_SHARES, row.quantity.clone()),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, currency_or_missing(row.purchase)),
-        self::market_cell(
-            row.market,
-            row.profit,
-            row.rate.map(|_| self::signed_rate(row.rate)),
-        ),
-        DetailCell::plain(
-            labels::ANNUAL_EXPECTED_DIVIDEND,
-            row.fund_annual
-                .map_or_else(|| labels::MISSING.to_string(), format::format_currency),
-        ),
-        DetailCell::plain(labels::BASE_PRICE_AS_OF, as_of),
-    ];
-    (left, right)
-}
-
-fn currency_or_missing(value: Option<Decimal>) -> String {
-    value.map_or_else(
-        || labels::MISSING.to_string(),
-        shared::format::format_currency,
-    )
 }
 
 fn signed_rate(rate: Option<f64>) -> ToneText {
@@ -504,15 +410,6 @@ fn signed_rate(rate: Option<f64>) -> ToneText {
         balance_format::format_signed_valuation_rate(rate, 1),
         balance_format::rate_tone(rate),
     )
-}
-
-fn unified_price_cell(label: &'static str, row: &UnifiedRow) -> DetailCell {
-    let day_change = if row.nav_pending {
-        (labels::PENDING_UPDATE.to_string(), SummaryTone::Neutral)
-    } else {
-        self::signed_rate(unified_day_change_rate(row))
-    };
-    DetailCell::plain(label, currency_or_missing(row.current_price)).with_sub(day_change, None)
 }
 
 /// 評価額。損益が出せないときは損益も率も添えない

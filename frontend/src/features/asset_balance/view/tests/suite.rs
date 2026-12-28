@@ -17,7 +17,6 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session::{Generation, SessionStore};
 use crate::testing::asset_balance::*;
 use crate::ui::format;
-use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -353,9 +352,9 @@ fn sort_labels_distinguish_each_option() {
     for (index, label) in labels.iter().enumerate() {
         assert!(!labels[..index].contains(label), "{label}");
     }
-    assert_ne!(labels::SORT_HIGH_TO_LOW, labels::SORT_LOW_TO_HIGH);
-    assert_ne!(labels::SORT_HIGH_TO_LOW, "");
-    assert_ne!(labels::SORT_LOW_TO_HIGH, "");
+    for key in SortKey::ALL {
+        assert_ne!(SortOrder::Desc.label(key), SortOrder::Asc.label(key));
+    }
 }
 
 #[test]
@@ -615,7 +614,7 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
     assert_eq!(stock.sub, "9904");
 
     // 取得できない銘柄の1株配当は出さない
-    let dividend = stock.dividend.as_ref().expect("株式の行は1株配当を持つ");
+    let dividend = stock.dividend().expect("株式の行は1株配当を持つ");
     assert_eq!(dividend.per_share, None);
     assert_eq!(dividend.annual, None);
 
@@ -627,12 +626,12 @@ fn unified_row_carries_account_course_and_day_change_into_columns() {
         ..DividendMaps::default()
     };
     let stock = super::asset_columns::unified_from_stock(&holding_view(&balance_row(9904)), &maps);
-    let dividend = stock.dividend.as_ref().expect("株式の行は1株配当を持つ");
+    let dividend = stock.dividend().expect("株式の行は1株配当を持つ");
     assert_eq!(dividend.per_share, Some(50.0));
     assert_eq!(dividend.annual, Some(5000.0));
 
     // 投資信託の行は1株配当を持たない
-    assert!(fund.dividend.is_none());
+    assert!(fund.dividend().is_none());
 }
 
 fn fund_view_nav(

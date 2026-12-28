@@ -62,7 +62,6 @@ pub(super) fn AssetMergedTable(
                     let name = dialog.name.clone();
                     let code = dialog.code.clone().unwrap_or_default();
                     let account = dialog.account.clone().unwrap_or_default();
-                    let link_code = dialog.code.clone().unwrap_or_default();
                     view! {
                         <DetailDialog
                             name=name
@@ -72,7 +71,6 @@ pub(super) fn AssetMergedTable(
                             right=right
                             on_close=move || selected.set(None)
                             testid="asset-merged-dialog"
-                            link_code=link_code
                         />
                     }
                 })
@@ -137,8 +135,7 @@ fn AssetMergedRow(
             </td>
             <td class="col-num">
                 {row
-                    .dividend
-                    .as_ref().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::OutOfScope).to_string() /> }.into_any(), |dividend| {
+                    .dividend().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::OutOfScope).to_string() /> }.into_any(), |dividend| {
                         holdings::dividend_marker_text(dividend).map_or_else(
                             || view! {
                                 <Amount text=holdings::format_dividend_per_share(
@@ -263,13 +260,12 @@ pub fn AssetMergedList(
                                     view! {
                                         <DetailDialog
                                             name=dialog_row.name.clone()
-                                            code=code.clone()
+                                            code=code
                                             account=dialog_row.account.clone().unwrap_or_default()
                                             left=left
                                             right=right
                                             on_close=move || selected.set(None)
                                             testid="asset-merged-dialog"
-                                            link_code=code
                                         />
                                     }
                                 }
@@ -290,7 +286,6 @@ mod tests {
     use crate::features::asset_balance::fund::FundView;
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::dividend_per_share::DividendMaps;
-    use crate::ui::labels;
     use rust_decimal_macros::dec;
 
     fn sample_stock() -> HoldingView {
@@ -333,42 +328,23 @@ mod tests {
     }
 
     #[test]
-    fn merged_dialog_uses_row_basis_and_order() {
-        let stock = asset_columns::unified_from_stock(&sample_stock(), &DividendMaps::default());
-        let (left, right) = asset_columns::unified_detail_cells(&stock);
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
+    fn merged_dialog_matches_each_holding_dialog() {
+        let maps = DividendMaps::default();
+        let stock = sample_stock();
+        let holding = crate::features::asset_balance::holdings::HoldingRow {
+            dividend: crate::features::asset_balance::holdings::view_dividend(&stock, &maps),
+            view: stock.clone(),
+        };
         assert_eq!(
-            left_labels,
-            ["現在値", "取得単価", "取得額利回り", "1株配当"]
+            asset_columns::unified_detail_cells(&asset_columns::unified_from_stock(&stock, &maps)),
+            asset_columns::holding_detail_cells(&holding)
         );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
-        assert_eq!(
-            right_labels,
-            ["数量", "取得総額", "評価額", "年間予想配当(税引前)", "株価"]
-        );
-        assert!(right[2].value.contains("260,000") || right[2].value.contains("260000"));
 
-        let fund = asset_columns::unified_from_fund(&sample_fund(), &DividendMaps::default());
-        let (left, right) = asset_columns::unified_detail_cells(&fund);
-        let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
+        let mut fund = sample_fund();
+        fund.base_price_month_change = Some(dec!(-138));
         assert_eq!(
-            left_labels,
-            [
-                "基準価額(1万口あたり)",
-                "取得単価(1万口あたり)",
-                "分配金コース"
-            ]
-        );
-        let right_labels: Vec<&str> = right.iter().map(|cell| cell.label).collect();
-        assert_eq!(
-            right_labels,
-            [
-                "保有口数",
-                "取得総額",
-                "評価額",
-                labels::ANNUAL_EXPECTED_DIVIDEND,
-                labels::BASE_PRICE_AS_OF
-            ]
+            asset_columns::unified_detail_cells(&asset_columns::unified_from_fund(&fund, &maps)),
+            asset_columns::fund_detail_cells(&fund, fund.distribution(&maps))
         );
     }
 

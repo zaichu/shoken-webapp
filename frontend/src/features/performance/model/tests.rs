@@ -202,6 +202,28 @@ fn undated_price_leaves_the_row_without_a_date() {
 }
 
 #[test]
+fn switching_to_funds_replaces_only_an_unavailable_sort() {
+    let funds = Column::for_kind(AssetKind::Fund);
+    assert!(!funds.contains(&Column::Code));
+    assert_eq!(funds.len() + 1, Column::for_kind(AssetKind::Stock).len());
+    let default = Column::valid_sort(AssetKind::Fund, None, None);
+    assert!(funds.contains(&default.0));
+    for order in [SortOrder::Asc, SortOrder::Desc] {
+        for key in Column::ALL {
+            let sort = Column::valid_sort(AssetKind::Fund, Some(key), Some(order));
+            assert_eq!(
+                sort,
+                if key == Column::Code {
+                    default
+                } else {
+                    (key, order)
+                }
+            );
+        }
+    }
+}
+
+#[test]
 fn each_sort_option_can_be_identified_by_its_value_and_label() {
     for texts in [
         Column::ALL.map(Column::value),

@@ -39,6 +39,27 @@ impl Column {
         Self::Total,
     ];
 
+    pub const fn for_kind(kind: AssetKind) -> &'static [Self] {
+        if matches!(kind, AssetKind::Fund) {
+            Self::ALL.split_at(1).1
+        } else {
+            &Self::ALL
+        }
+    }
+
+    pub fn valid_sort(
+        kind: AssetKind,
+        key: Option<Self>,
+        order: Option<SortOrder>,
+    ) -> (Self, SortOrder) {
+        match key {
+            Some(key) if Self::for_kind(kind).contains(&key) => {
+                (key, order.unwrap_or(SortOrder::Asc))
+            }
+            _ => (Self::Unrealized, SortOrder::Asc),
+        }
+    }
+
     pub const fn heading(self, kind: AssetKind) -> &'static str {
         match (self, kind) {
             (Self::Code, _) => labels::CODE_COLUMN,
@@ -64,6 +85,14 @@ impl Column {
 }
 
 impl SortTarget for Column {
+    fn sort_kind(self) -> labels::SortKind {
+        match self {
+            Self::PriceDate => labels::SortKind::Date,
+            Self::Name | Self::Code | Self::Account => labels::SortKind::Text,
+            _ => labels::SortKind::Number,
+        }
+    }
+
     fn label(self) -> &'static str {
         self.heading(AssetKind::All)
     }
