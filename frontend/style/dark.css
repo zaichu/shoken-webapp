@@ -52,7 +52,6 @@
       --color-night-soft: #d4d4d8;
       /* 紺の面の上に置くブランド色(選択中の枠線・チェックの印)。文字色としては使わない */
       --color-brand-text: #a3bde3;
-      --color-brand-border: #56719a;
 
       --color-negative: #f0857a;
       --color-negative-vivid: #f0857a;

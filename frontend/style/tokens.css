@@ -19,7 +19,6 @@
   /* ブランド色はヘッダーと主操作、アクセント色は選択状態とリンクに使う */
   --color-brand: #0f2a4a;
   --color-brand-deep: #0b1f38;
-  --color-brand-border: #3b5675;
   --color-brand-muted: #c9d3e1;
   /* 面の上に置くブランド色の文字。ダークでは brand(紺塗りに使う)を残せないため別トークンにする */
   --color-brand-text: var(--color-brand);
@@ -50,7 +49,6 @@
   --color-text-quiet: #5f6b7a;
   --color-text-faint: #9ca3af;
   --color-text-inverse: var(--color-white);
-  --color-text-inverse-muted: var(--color-slate-300);
 
   --color-close: var(--color-gray-500);
   --color-close-hover: var(--color-gray-700);
@@ -176,27 +174,12 @@
   --container-wide: 1680px;
   /* 上部ヘッダーと本文の端をそろえる共通の本文幅(page-gutter / content-gutter) */
   --container-page: 90rem;
-  --container-intro: 72rem;
-  --container-intro-hero-image: 25.625rem;
-  --gutter-intro: clamp(1.5rem, 5vw, 4rem);
-  --space-intro-section: 4.5rem;
-  --space-intro-section-mobile: 2.75rem;
-  --space-intro-hero-top: 1.75rem;
-  --space-intro-hero-bottom: 3rem;
-  --space-intro-hero-top-mobile: 1.125rem;
-  --space-intro-hero-bottom-mobile: 1.625rem;
-  --space-intro-hero-gap: clamp(1.5rem, 4vw, 3.25rem);
-  --space-intro-hero-mobile-gap: 1.125rem;
-  --space-intro-feature-gap: clamp(1.5rem, 5vw, 4.5rem);
-  --space-intro-feature-mobile-gap: 1.125rem;
-  --space-intro-hero-frame: 0.625rem;
-  --text-intro-hero: clamp(1.75rem, 3.45vw, 2.875rem);
-  --text-intro-hero-narrow: 1.4375rem;
-  --text-intro-feature: clamp(1.5rem, 3vw, 2.5rem);
-  --text-login-brand: 1.625rem;
-  --text-login-brand-mobile: 1.375rem;
-  --space-login-brand-mark-mobile: 2.625rem;
-  --leading-intro: 1.7;
+  --text-intro-hero: clamp(1.875rem, 3.125vw, 3rem);
+  --text-intro-mobile: 1.75rem;
+  --gutter-intro: 5vw;
+  --space-intro-bottom: min(22vh, 11rem);
+  --color-google-text: #1f1f1f;
+  --color-google-border: #747775;
 
   /* stylelint-disable-next-line value-keyword-case -- 書体の固有名詞の表記のため */
   --font-sans: 'Noto Sans JP', 'Yu Gothic', 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;

@@ -12,6 +12,7 @@ unset NO_COLOR
 usage() {
   cat <<'EOF'
 使い:
+  frontend/scripts/ui-shots.sh --login-images
   frontend/scripts/ui-shots.sh <名前> <before|after> --pr <番号> [オプション]
   frontend/scripts/ui-shots.sh <名前> latest [オプション]
   frontend/scripts/ui-shots.sh --cleanup-pr <番号> [オプション]
@@ -42,6 +43,10 @@ SHOTS_BRANCH="screenshots"
 PUSH=1
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --login-images)
+      SIDE="login-images"
+      shift
+      ;;
     --cleanup-pr)
       CLEANUP_PR="$2"
       shift 2
@@ -101,13 +106,18 @@ if [ -n "$CLEANUP_PR" ]; then
     echo "--cleanup-pr と --no-push は同時に指定できません(削除の publish が目的なため)" >&2
     exit 2
   fi
+elif [ "$SIDE" = "login-images" ]; then
+  if [ -n "$NAME$PR_NUMBER$ONLY$VIEWPORTS" ]; then
+    usage >&2
+    exit 2
+  fi
 elif [ -z "$NAME" ] || [ -z "$SIDE" ]; then
   usage >&2
   exit 2
 fi
 
 case "$SIDE" in
-  "" | before | after | latest) ;;
+  "" | before | after | latest | login-images) ;;
   *)
     echo "第2引数は before / after / latest です: $SIDE" >&2
     exit 2
@@ -232,7 +242,7 @@ push_shots() {
 
 build_and_shoot() {
   echo "==> ビルド(${DIST_DIR})"
-  rm -rf "$DIST_DIR" "$SHOT_DIR"
+  rm -rf "$DIST_DIR"
   trunk build --release --dist "$DIST_DIR"
   node scripts/prepare-dist.mjs "$DIST_DIR" ''
 
@@ -266,6 +276,11 @@ build_and_shoot() {
 
   echo "==> 配信(ポート $PORT)"
   echo "==> 撮影"
+  if [ "$SIDE" = "login-images" ]; then
+    node scripts/ui-shots/login-images.mjs "$PORT"
+    exit 0
+  fi
+  rm -rf "$SHOT_DIR"
   mkdir -p "$SHOT_DIR"
   SHOOT_ARGS=(--port "$PORT" --out "$SHOT_DIR")
   if [ -n "$ONLY" ]; then
@@ -298,6 +313,9 @@ if [ -n "$CLEANUP_PR" ]; then
   exit 0
 fi
 
+if [ "$SIDE" = "login-images" ]; then
+  DIST_DIR="test-results/dist-login"
+fi
 build_and_shoot
 
 if [ "$PUSH" -eq 0 ]; then

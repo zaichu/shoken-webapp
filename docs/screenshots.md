@@ -11,6 +11,8 @@
 
 ## 撮り方(`frontend/scripts/ui-shots.sh`)
 
+ログイン画面用のホーム画像4枚（PC・スマホ × ライト・ダーク）は `env RUSTC_WRAPPER=sccache frontend/scripts/ui-shots.sh --login-images` で作り直せます。
+
 ```bash
 # PR の確認用(変更前・変更後)
 frontend/scripts/ui-shots.sh <名前> before --pr <番号>

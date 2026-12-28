@@ -467,11 +467,14 @@ export function stock(code) {
 // 保有銘柄の1株配当の見積もり
 export function dividendEstimates() {
   return {
-    items: STOCK_NAMES.map((_, index) => ({
-      security_code: String(9901 + index),
-      dividend_per_share: index === 0 ? 5600 : 0,
-      status: index === 0 ? 'ok' : 'zero',
-    })),
+    items: STOCK_NAMES.map((_, index) => {
+      const perShare = index === 34 ? 50 : index === 35 ? 40 : 0;
+      return {
+        security_code: String(9901 + index),
+        dividend_per_share: perShare,
+        status: perShare > 0 ? 'ok' : 'zero',
+      };
+    }),
   };
 }
 
