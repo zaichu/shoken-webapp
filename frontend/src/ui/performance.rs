@@ -5,7 +5,7 @@ mod table;
 pub(crate) use sale::SaleBar;
 
 use crate::features::asset_balance::{
-    self, AssetKind, AssetSearch, AssetSearchControls, ConditionKind, ListSort, SortTarget,
+    self, AssetKind, AssetSearch, AssetSearchControls, ListSort, SortTarget,
 };
 use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
 use crate::ui::amount::{Amount, AmountKind};
@@ -299,7 +299,6 @@ pub(crate) fn PerformanceList(
             <AssetSearchControls
                 search=view.search
                 search_count=search_count
-                conditions=&[ConditionKind::Status, ConditionKind::Account]
                 account_options=accounts
                 status_options=statuses
                 period=period

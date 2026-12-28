@@ -3,10 +3,7 @@ use crate::support::period::{DateSegment, Period};
 use crate::ui::button::ButtonSize;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::labels;
-use crate::ui::receipts::{
-    PeriodDateField, PeriodFlatOptions, PeriodNativeSelect, PeriodOptionWrap, PeriodRangeField,
-    PeriodRangeWrap, PeriodYearMonthRow,
-};
+use crate::ui::receipts::{PeriodDateField, PeriodNativeSelect};
 use crate::ui::search_controls::ConditionPanel;
 use crate::ui::segmented::Segmented;
 use leptos::prelude::*;
@@ -46,20 +43,21 @@ pub(crate) fn PeriodDraftContent(
     years: Memo<Vec<SearchOption>>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let segment = Memo::new(move |_| draft.with(|s| s.date_segment));
+    let segment = Memo::new(move |_| draft.with(|s| (!s.date_all).then_some(s.date_segment)));
     view! {
         <PeriodSegmentButtons draft=draft has_years=has_years />
-        {move || {
-            if draft.with(|s| s.date_all) {
-                return ().into_any();
-            }
-            match segment.get() {
-                DateSegment::Year => view! { <YearPicker search=draft years=years /> }.into_any(),
-                DateSegment::Month => view! { <MonthPicker search=draft years=years /> }.into_any(),
-                DateSegment::Date => view! { <DatePicker search=draft /> }.into_any(),
-                DateSegment::Range => view! { <RangePicker search=draft /> }.into_any(),
-            }
-        }}
+        <div class="period-inputs">
+            {move || match segment.get() {
+                None => ().into_any(),
+                Some(DateSegment::Year) => view! { <YearPicker search=draft years=years /> }.into_any(),
+                Some(DateSegment::Month) => view! {
+                    <YearPicker search=draft years=years />
+                    <MonthPicker search=draft />
+                }.into_any(),
+                Some(DateSegment::Date) => view! { <DatePicker search=draft /> }.into_any(),
+                Some(DateSegment::Range) => view! { <RangePicker search=draft /> }.into_any(),
+            }}
+        </div>
     }
 }
 
@@ -109,128 +107,54 @@ fn PeriodSegmentButtons(
 
 #[component]
 fn YearPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
-    view! {
-        <PeriodOptionWrap>
-            {move || {
-                let years = years.get();
-                if years.is_empty() {
-                    return view! { <span class="text-label text-text-muted">{labels::RECEIPT_NO_YEARS}</span> }.into_any();
-                }
-                view! {
-                    {years.iter().map(|y| {
-                        let y_value = y.value.clone();
-                        let y_label = y.label.clone();
-                        let y_value_for_selected = y_value.clone();
-                        let selected = Memo::new(move |_| search.with(|s| s.date_inputs.year_value.clone() == y_value_for_selected));
-                        view! {
-                            <Button
-                                variant=ButtonVariant::YearOption
-                                aria_pressed=Signal::derive(move || selected.get().to_string())
-                                on_click=move |_| search.update(|s| s.select_year(y_value.clone()))
-                            >
-                                {y_label}
-                            </Button>
-                        }
-                    }).collect_view()}
-                }.into_any()
-            }}
-        </PeriodOptionWrap>
-    }
-}
-
-#[component]
-fn MonthPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
-    view! {
-        <PeriodOptionWrap>
-            {move || {
-                if years.get().is_empty() {
-                    view! { <MonthButtonsWithoutYears search=search /> }.into_any()
-                } else {
-                    view! { <MonthYearSelects search=search years=years /> }.into_any()
-                }
-            }}
-        </PeriodOptionWrap>
-    }
-}
-
-#[component]
-fn MonthButtonsWithoutYears(search: RwSignal<Period>) -> impl IntoView {
-    let months = (1..=12).map(|m| format!("{m:02}")).collect::<Vec<_>>();
-    let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
-    view! {
-        <PeriodFlatOptions>
-            {months.iter().map(|m| {
-                let m_value = m.clone();
-                let m_label = labels::receipt_month_label(m_value.parse::<u32>().unwrap_or(0));
-                let m_value_for_selected = m_value.clone();
-                let is_selected = move || selected_month.get() == m_value_for_selected;
-                view! {
-                    <Button
-                        variant=ButtonVariant::YearOption
-                        aria_pressed=Signal::derive(move || is_selected().to_string())
-                        on_click=move |_| {
-                            search.update(|s| {
-                                s.date_inputs.month_value.clone_from(&m_value);
-                                let year = s.date_inputs.year_value.clone();
-                                if !year.is_empty() {
-                                    s.set_date_query(format!("{year}-{m_value}"));
-                                }
-                            });
-                        }
-                    >
-                        {m_label}
-                    </Button>
-                }
-            }).collect_view()}
-        </PeriodFlatOptions>
-    }
-}
-
-#[component]
-fn MonthYearSelects(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
-    let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
     let selected_year = Memo::new(move |_| search.with(|s| s.date_inputs.year_value.clone()));
-    view! {
-        <PeriodYearMonthRow>
+    move || {
+        let years = years.get();
+        if years.is_empty() {
+            return view! { <span class="text-label text-text-muted">{labels::RECEIPT_NO_YEARS}</span> }.into_any();
+        }
+        view! {
             <PeriodNativeSelect
-                aria_label=labels::PERIOD_YEAR.to_string()
+                aria_label=labels::PERIOD_YEAR
                 value=selected_year
-                on_change=move |value: String| search.update(|s| s.select_year(value))
+                on_change=move |value| search.update(|s| s.select_year(value))
             >
                 <option value="">{labels::RECEIPT_YEAR_SELECT}</option>
-                {move || {
-                    years
-                        .get()
-                        .into_iter()
-                        .map(|y| {
-                            view! { <option value={y.value}>{y.label}</option> }
-                        })
-                        .collect_view()
-                }}
-            </PeriodNativeSelect>
-            <PeriodNativeSelect
-                aria_label=labels::MONTH.to_string()
-                value=selected_month
-                on_change=move |month: String| {
-                    search.update(|s| {
-                        s.date_inputs.month_value.clone_from(&month);
-                        let year = s.date_inputs.year_value.clone();
-                        if year.is_empty() || month.is_empty() {
-                            s.set_date_query(year);
-                        } else {
-                            s.set_date_query(format!("{year}-{month}"));
-                        }
-                    });
-                }
-            >
-                <option value="">{labels::RECEIPT_MONTH_SELECT}</option>
-                {(1..=12).map(|m| {
-                    let m_str = format!("{m:02}");
-                    let m_label = labels::receipt_month_label(m);
-                    view! { <option value={m_str.clone()}>{m_label}</option> }
+                {years.into_iter().map(|y| view! {
+                    <option value=y.value>{y.label}</option>
                 }).collect_view()}
             </PeriodNativeSelect>
-        </PeriodYearMonthRow>
+        }
+        .into_any()
+    }
+}
+
+#[component]
+fn MonthPicker(search: RwSignal<Period>) -> impl IntoView {
+    let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
+    view! {
+        <PeriodNativeSelect
+            aria_label=labels::MONTH
+            value=selected_month
+            on_change=move |month: String| {
+                search.update(|s| {
+                    s.date_inputs.month_value.clone_from(&month);
+                    let year = s.date_inputs.year_value.clone();
+                    if year.is_empty() || month.is_empty() {
+                        s.set_date_query(year);
+                    } else {
+                        s.set_date_query(format!("{year}-{month}"));
+                    }
+                });
+            }
+        >
+            <option value="">{labels::RECEIPT_MONTH_SELECT}</option>
+            {(1..=12).map(|m| {
+                let m_str = format!("{m:02}");
+                let m_label = labels::receipt_month_label(m);
+                view! { <option value={m_str.clone()}>{m_label}</option> }
+            }).collect_view()}
+        </PeriodNativeSelect>
     }
 }
 
@@ -258,28 +182,26 @@ fn RangePicker(search: RwSignal<Period>) -> impl IntoView {
     let range_end = Memo::new(move |_| search.with(|s| s.date_inputs.range_end.clone()));
 
     view! {
-        <PeriodRangeWrap>
-            <PeriodRangeField
-                label=labels::START_DATE
-                value=range_start
-                on_input=move |value: String| {
-                    search.update(|s| {
-                        s.date_inputs.range_start = value;
-                        s.update_range_query();
-                    });
-                }
-            />
-            <span class="text-text-muted max-sm:hidden">{labels::RANGE_SEPARATOR}</span>
-            <PeriodRangeField
-                label=labels::END_DATE
-                value=range_end
-                on_input=move |value: String| {
-                    search.update(|s| {
-                        s.date_inputs.range_end = value;
-                        s.update_range_query();
-                    });
-                }
-            />
-        </PeriodRangeWrap>
+        <PeriodDateField
+            label=labels::START_DATE
+            value=range_start
+            on_input=move |value: String| {
+                search.update(|s| {
+                    s.date_inputs.range_start = value;
+                    s.update_range_query();
+                });
+            }
+        />
+        <span aria-hidden="true" class="text-text-muted">{labels::RANGE_SEPARATOR}</span>
+        <PeriodDateField
+            label=labels::END_DATE
+            value=range_end
+            on_input=move |value: String| {
+                search.update(|s| {
+                    s.date_inputs.range_end = value;
+                    s.update_range_query();
+                });
+            }
+        />
     }
 }

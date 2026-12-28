@@ -200,7 +200,7 @@ test('PC: 年の選択では別の年の金額に一致しない', async ({ page
   await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '年', exact: true }).click();
-  await dialog.getByRole('button', { name: '2024年', exact: true }).click();
+  await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 
   await expect(dialog).toBeHidden();
@@ -355,7 +355,7 @@ test('PC: 期間の小窓で「すべて」に戻すと期間の条件が外れ�
   await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '年', exact: true }).click();
-  await dialog.getByRole('button', { name: '2024年', exact: true }).click();
+  await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
@@ -538,6 +538,25 @@ test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、�
   await expect(sheet.getByLabel('終了日')).toHaveValue('2024-01-01');
 });
 
+test('期間の種類を切り替えても窓の上下端が動かない', async ({ page }) => {
+  await gotoReceipts(page, 360, 800);
+  await page.getByTestId('receipts-search-sheet-entry').click();
+  const dialog = page.getByRole('dialog');
+  const edges = () => dialog.evaluate(el => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return { top, bottom };
+  });
+  const options = dialog.getByRole('group', { name: '期間の種類' }).getByRole('button');
+  await expect(options.first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const initial = await edges();
+  for (const option of await options.all()) {
+    await option.click();
+    await expect(option).toHaveAttribute('aria-pressed', 'true');
+    expect(await edges()).toEqual(initial);
+  }
+});
+
 test('スマホ: ダイアログで期間を選べる', async ({ page }) => {
   await gotoReceipts(page, 390, 844);
 
@@ -546,7 +565,7 @@ test('スマホ: ダイアログで期間を選べる', async ({ page }) => {
   await expect(sheet).toBeVisible();
   const period = sheet.getByTestId('receipts-dialog-period');
   await period.getByRole('button', { name: '年', exact: true }).click();
-  await period.getByRole('button', { name: '2024年' }).click();
+  await period.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
   await sheet.getByTestId('search-dialog-search').click();
 
   await expect(sheet).toBeHidden();

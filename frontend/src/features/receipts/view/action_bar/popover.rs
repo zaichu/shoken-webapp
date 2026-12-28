@@ -6,8 +6,8 @@ use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
 use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
-    AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, ConditionRowEnd,
-    SearchBox,
+    AddConditionButton, AddConditionRow, ConditionFields, ConditionOptionList, ConditionPanel,
+    ConditionRowEnd, SearchBox,
 };
 use leptos::prelude::*;
 
@@ -100,22 +100,20 @@ fn ConditionButtons(
     products: Memo<Vec<SearchOption>>,
     controls: ConditionControls,
 ) -> impl IntoView {
+    let button = move |kind, node_ref| {
+        view! {
+            <ReceiptAddConditionButton kind=kind open=controls.open node_ref=node_ref />
+        }
+    };
+    let optional = move |kind, node_ref, options: Memo<Vec<SearchOption>>| {
+        move || (!options.read().is_empty()).then(|| button(kind, node_ref))
+    };
     view! {
-        <ReceiptAddConditionButton kind=ConditionKind::Period open=controls.open node_ref=controls.period_ref />
-        {move || {
-            (!accounts.get().is_empty()).then(|| {
-                view! {
-                    <ReceiptAddConditionButton kind=ConditionKind::Account open=controls.open node_ref=controls.account_ref />
-                }
-            })
-        }}
-        {move || {
-            (!products.get().is_empty()).then(|| {
-                view! {
-                    <ReceiptAddConditionButton kind=ConditionKind::Product open=controls.open node_ref=controls.product_ref />
-                }
-            })
-        }}
+        <ConditionFields
+            period=move || button(ConditionKind::Period, controls.period_ref)
+            account=move || optional(ConditionKind::Account, controls.account_ref, accounts)
+            extra=move || optional(ConditionKind::Product, controls.product_ref, products)
+        />
     }
 }
 

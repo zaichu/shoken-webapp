@@ -34,7 +34,6 @@ fn button_classes_preserves_variant_and_extra_input() {
         ButtonVariant::SearchClear,
         ButtonVariant::PageTab,
         ButtonVariant::Segmented,
-        ButtonVariant::YearOption,
         ButtonVariant::MenuItem,
         ButtonVariant::MenuItemDanger,
         ButtonVariant::RowButton,

@@ -71,9 +71,18 @@ impl Period {
         if self.date_segment == segment {
             return;
         }
+        let previous = self.date_segment;
         self.date_segment = segment;
-        self.date_inputs = DateInputs::default();
-        self.query.clear();
+        if matches!(
+            (previous, segment),
+            (DateSegment::Year, DateSegment::Month) | (DateSegment::Month, DateSegment::Year)
+        ) {
+            self.date_inputs.month_value.clear();
+            self.query.clone_from(&self.date_inputs.year_value);
+        } else {
+            self.date_inputs = DateInputs::default();
+            self.query.clear();
+        }
     }
 
     pub fn select_year(&mut self, value: String) {

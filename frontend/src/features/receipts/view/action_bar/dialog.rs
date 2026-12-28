@@ -21,79 +21,9 @@ pub(crate) fn clear_receipt_dialog_draft(draft: RwSignal<ReceiptSearch>, has_yea
 }
 
 #[component]
-fn DialogConditionSection(
-    draft: RwSignal<ReceiptSearch>,
-    period: RwSignal<Period>,
-    years: Memo<Vec<SearchOption>>,
-    products: Memo<Vec<SearchOption>>,
-    accounts: Memo<Vec<SearchOption>>,
-    has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    let account_value = Memo::new(move |_| draft.with(|s| s.selected_queries.accounts.clone()));
-    let product_value = Memo::new(move |_| draft.with(|s| s.selected_queries.products.clone()));
-    view! {
-        <SearchDialogPeriod>
-            <PeriodDraftContent draft=period years=years has_years=has_years />
-        </SearchDialogPeriod>
-        {move || {
-            (!accounts.get().is_empty())
-                .then(|| {
-                    view! {
-                        <SearchDialogSelectField
-                            label=labels::ACCOUNT
-                            testid="receipts-dialog-account"
-                            value=account_value
-                            options=accounts
-                            on_select=move |next: String| {
-                                draft.update(|s| {
-                                    if next.is_empty() {
-                                        s.clear_key(SearchKey::Accounts, has_years());
-                                    } else {
-                                        s.selected_queries.accounts = next;
-                                        s.rebuild_query();
-                                    }
-                                });
-                            }
-                        />
-                    }
-                })
-        }}
-        {move || {
-            (!products.get().is_empty())
-                .then(|| {
-                    view! {
-                        <SearchDialogSelectField
-                            label=labels::PRODUCT
-                            testid="receipts-dialog-product"
-                            value=product_value
-                            options=products
-                            on_select=move |next: String| {
-                                draft.update(|s| {
-                                    if next.is_empty() {
-                                        s.clear_key(SearchKey::Products, has_years());
-                                    } else {
-                                        s.selected_queries.products = next;
-                                        s.rebuild_query();
-                                    }
-                                });
-                            }
-                        />
-                    }
-                })
-        }}
-    }
-}
-
-#[component]
-fn ReceiptDialogFields(
-    draft: RwSignal<ReceiptSearch>,
-    period: RwSignal<Period>,
+fn ReceiptDialogSort(
     draft_order: RwSignal<ReceiptSortOrder>,
     #[prop(into)] tab: Signal<ReceiptsTab>,
-    years: Memo<Vec<SearchOption>>,
-    products: Memo<Vec<SearchOption>>,
-    accounts: Memo<Vec<SearchOption>>,
-    has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let target = SortSelect {
         testid: "receipts-dialog-sort-target",
@@ -113,17 +43,7 @@ fn ReceiptDialogFields(
             }
         }),
     };
-    view! {
-        <DialogConditionSection
-            draft=draft
-            period=period
-            years=years
-            products=products
-            accounts=accounts
-            has_years=has_years
-        />
-        <SearchDialogSortSection target=target order=order />
-    }
+    view! { <SearchDialogSortSection target=target order=order /> }
 }
 
 #[component]
@@ -152,24 +72,40 @@ fn ReceiptSearchDialog(
         clear_receipt_dialog_draft(draft, years_flag);
         period.set(Period::new(years_flag));
     };
+    let field = move |key: SearchKey, label, testid, options: Memo<Vec<SearchOption>>| {
+        let value = Memo::new(move |_| draft.with(|s| s.selected_queries.get(key).to_string()));
+        move || {
+            (!options.read().is_empty()).then(|| {
+                view! {
+                    <SearchDialogSelectField
+                        label=label
+                        testid=testid
+                        value=value
+                        options=options
+                        on_select=move |next| draft.update(|s| {
+                            s.selected_queries.set(key, next);
+                            s.rebuild_query();
+                        })
+                    />
+                }
+            })
+        }
+    };
     view! {
         <SearchDialog
             on_close=on_close
             on_search=do_search
             on_clear=do_clear
             testid="receipts-search-sheet"
-        >
-            <ReceiptDialogFields
-                draft=draft
-                period=period
-                draft_order=draft_order
-                tab=tab
-                years=years
-                products=products
-                accounts=accounts
-                has_years=has_years
-            />
-        </SearchDialog>
+            period=move || view! {
+                <SearchDialogPeriod>
+                    <PeriodDraftContent draft=period years=years has_years=has_years />
+                </SearchDialogPeriod>
+            }
+            account=move || field(SearchKey::Accounts, labels::ACCOUNT, "receipts-dialog-account", accounts)
+            extra=move || field(SearchKey::Products, labels::PRODUCT, "receipts-dialog-product", products)
+            sort=move || view! { <ReceiptDialogSort draft_order=draft_order tab=tab /> }
+        />
     }
 }
 

@@ -160,7 +160,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await search.getByRole('button', { name: '＋ 期間' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: '年', exact: true }).click();
-    await dialog.getByRole('button', { name: '2024年', exact: true }).click();
+    await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
     await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
     await expect(search).toContainText('1件 / 2件');
     expect(await layout()).toEqual(before);
