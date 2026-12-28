@@ -55,7 +55,7 @@ fn result(sale: &Sale, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView + u
         </dl>
         <Button
             variant=ButtonVariant::Ghost
-            class="sale-bar-reset"
+            class="hit-area-44-y"
             on_click=move |_| selected.set(HashSet::new())
         >
             {labels::RESET_SALE}
