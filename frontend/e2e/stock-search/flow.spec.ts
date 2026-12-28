@@ -229,10 +229,12 @@ test('口座が複数の銘柄は合計と口座ごとの保有情報が出る',
   const toggles = section.getByTestId('holding-account-toggle');
   await expect(toggles).toHaveCount(2);
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'false');
-  await expect(section.getByText('取得単価').first()).not.toBeVisible();
+  await expect(section.getByTestId('holding-rows').first().getByText('取得単価')).toBeVisible();
+  const accountPrice = section.getByTestId('holding-account-details').first().getByText('取得単価');
+  await expect(accountPrice).not.toBeVisible();
   await toggles.first().click();
   await expect(toggles.first()).toHaveAttribute('aria-expanded', 'true');
-  await expect(section.getByText('取得単価').first()).toBeVisible();
+  await expect(accountPrice).toBeVisible();
 });
 
 test('外部サイト全件に新しいタブで開くことを伝える名前がある', async ({ page }) => {

@@ -364,6 +364,7 @@ fn SearchPageBody(
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
     let on_enter_callback = Callback::new(move |()| on_enter());
+    let pc = stock_search::use_pc_width();
     let candidate_query = Memo::new(move |_| stock_search.candidate_query());
     let stale = Memo::new(move |_| {
         candidate_query.with(|query| {
@@ -448,11 +449,11 @@ fn SearchPageBody(
                 }
                 SearchBody::BalanceFailed { message, stock } => view! {
                     <stock_search::BalanceError message=message on_retry=on_retry_balances />
-                    {stock.map(|stock| stock_detail(stock, None, dividends))}
+                    {stock.map(|stock| stock_detail(stock, None, dividends, pc.get()))}
                 }
                 .into_any(),
                 SearchBody::Found(stock) => {
-                    stock_detail(stock, holding_group.get(), dividends).into_any()
+                    stock_detail(stock, holding_group.get(), dividends, pc.get()).into_any()
                 }
                 SearchBody::NotFound => view! {
                     {holding_group.get().map(|group| view! {
@@ -566,21 +567,24 @@ fn stock_detail(
     stock: Stock,
     group: Option<HoldingGroup>,
     dividends: RwSignal<DividendMaps>,
+    pc: bool,
 ) -> impl IntoView {
     let links = super::holding::stock_link_urls(&stock.code);
     let price = super::holding::stock_price_display(&stock);
     let show_holding_price = price.is_none();
     view! {
-        <stock_search::StockHeading
-            name=super::holding::stock_display_name(&stock)
-            meta=super::holding::stock_meta(&stock)
-            price=price
-            code=stock.code
-        />
-        {group.map(|group| view! {
-            <HoldingSection group=group dividends=dividends show_price=show_holding_price />
-        })}
-        <stock_search::StockInfoLinks links=links />
+        <stock_search::StockDetail>
+            <stock_search::StockHeading
+                name=super::holding::stock_display_name(&stock)
+                meta=super::holding::stock_meta(&stock)
+                price=price
+                code=stock.code
+            />
+            {group.map(|group| view! {
+                <HoldingSection group=group dividends=dividends show_price=show_holding_price pc=pc />
+            })}
+            <stock_search::StockInfoLinks links=links pc=pc />
+        </stock_search::StockDetail>
     }
 }
 
@@ -589,12 +593,30 @@ fn HoldingSection(
     group: HoldingGroup,
     dividends: RwSignal<DividendMaps>,
     show_price: bool,
+    #[prop(optional)] pc: bool,
 ) -> impl IntoView {
     let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {
         <stock_search::HoldingSection>
             {move || {
                 let data = super::holding::holding_section_data(&group, &dividends.get());
+                let totals = if pc {
+                    let columns = super::holding::holding_columns(&data.total, &group, show_price);
+                    view! {
+                        <div class="stock-columns" data-testid="holding-rows">
+                            {columns.into_iter().map(|(title, rows)| view! {
+                                <stock_search::HoldingColumn title=title>
+                                    {holding_items(rows)}
+                                </stock_search::HoldingColumn>
+                            }).collect_view()}
+                        </div>
+                    }.into_any()
+                } else {
+                    view! {
+                        {data.multi.then(|| view! { <stock_search::HoldingTotalHeading /> })}
+                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
+                    }.into_any()
+                };
                 if data.multi {
                     let count = data.accounts.len();
                     let accounts = data
@@ -624,8 +646,7 @@ fn HoldingSection(
                         })
                         .collect_view();
                     view! {
-                        <stock_search::HoldingTotalHeading />
-                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
+                        {totals}
                         <stock_search::HoldingAccountsLabel text=labels::stock_holding_accounts_label(
                             count,
                         ) />
@@ -633,10 +654,7 @@ fn HoldingSection(
                     }
                         .into_any()
                 } else {
-                    view! {
-                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
-                    }
-                        .into_any()
+                    totals
                 }
             }}
         </stock_search::HoldingSection>
@@ -647,25 +665,28 @@ fn HoldingSection(
 fn HoldingRows(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
     view! {
         <dl class="holding-rows" data-testid="holding-rows">
-            {rows
-                .into_iter()
-                .map(|row| {
-                    view! {
-                        <SummaryItem
-                            label=row.label
-                            label_note=row.label_note
-                            value=row.value
-                            size=SummarySize::Secondary
-                            note=row.rate
-                            note_tone=row.rate_tone
-                            note_class="pnl-rate"
-                            tone=row.tone
-                        />
-                    }
-                })
-                .collect_view()}
+            {holding_items(rows)}
         </dl>
     }
+}
+
+fn holding_items(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
+    rows.into_iter()
+        .map(|row| {
+            view! {
+                <SummaryItem
+                    label=row.label
+                    label_note=row.label_note
+                    value=row.value
+                    size=SummarySize::Secondary
+                    note=row.rate
+                    note_tone=row.rate_tone
+                    note_class="pnl-rate"
+                    tone=row.tone
+                />
+            }
+        })
+        .collect_view()
 }
 
 #[cfg(test)]

@@ -151,9 +151,7 @@ impl HoldingTilesData {
             current_price: format::format_current_price(input.current_price),
             price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
-            average_price: input.average_tile.map(|price| {
-                format::format_price(price, format::price_decimals(std::iter::once(price)))
-            }),
+            average_price: input.average_tile.map(average_price_text),
             purchase: shared::format::format_currency(input.purchase),
             no_dividend: asset_balance::is_no_dividend(&dividend),
             per_share: asset_balance::format_dividend_per_share(
@@ -245,7 +243,41 @@ const fn plain_row(label: String, value: String) -> HoldingRow {
     }
 }
 
-pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
+fn average_price_text(price: Decimal) -> String {
+    format::format_price(price, format::price_decimals(std::iter::once(price)))
+}
+
+pub(crate) fn holding_columns(
+    data: &HoldingTilesData,
+    group: &HoldingGroup,
+    show_price: bool,
+) -> [(&'static str, Vec<HoldingRow>); 3] {
+    let account = if group.rows.len() > 1 {
+        labels::STOCK_HOLDING_TOTAL
+    } else {
+        data.account.as_deref().unwrap_or(labels::MISSING)
+    };
+    let acquisition = vec![
+        plain_row(labels::ACCOUNT.to_string(), account.to_string()),
+        plain_row(
+            labels::AVERAGE_PRICE.to_string(),
+            average_price_text(group.average_price()),
+        ),
+        plain_row(labels::TOTAL_ACQUISITION.to_string(), data.purchase.clone()),
+    ];
+    let mut valuation = valuation_rows(data, show_price);
+    valuation.insert(
+        0,
+        plain_row(labels::QUANTITY.to_string(), data.quantity.clone()),
+    );
+    [
+        (labels::STOCK_ACQUISITION, acquisition),
+        (labels::STOCK_VALUATION, valuation),
+        (labels::STOCK_DIVIDEND, dividend_rows(data)),
+    ]
+}
+
+fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
     let mut rows = vec![
         plain_row(labels::MARKET_VALUE.to_string(), data.market.clone()),
         HoldingRow {
@@ -267,6 +299,11 @@ pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<Hol
             rate_tone: SummaryTone::Neutral,
         });
     }
+    rows
+}
+
+pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
+    let mut rows = valuation_rows(data, show_price);
     rows.push(plain_row(
         labels::QUANTITY.to_string(),
         data.quantity.clone(),
@@ -281,22 +318,23 @@ pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<Hol
     if let Some(account) = data.show_common.then(|| data.account.clone()).flatten() {
         rows.push(plain_row(labels::ACCOUNT.to_string(), account));
     }
-    if data.no_dividend {
+    rows.extend(dividend_rows(data));
+    rows
+}
+
+fn dividend_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
+    let mut rows = Vec::new();
+    if !data.no_dividend && data.show_common {
         rows.push(plain_row(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-            data.annual.clone(),
+            labels::PER_SHARE_DIVIDEND.to_string(),
+            data.per_share.clone(),
         ));
-    } else {
-        if data.show_common {
-            rows.push(plain_row(
-                labels::PER_SHARE_DIVIDEND.to_string(),
-                data.per_share.clone(),
-            ));
-        }
-        rows.push(plain_row(
-            labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
-            data.annual.clone(),
-        ));
+    }
+    rows.push(plain_row(
+        labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
+        data.annual.clone(),
+    ));
+    if !data.no_dividend {
         rows.push(plain_row(
             labels::ACQUISITION_YIELD.to_string(),
             data.yield_text.clone(),
