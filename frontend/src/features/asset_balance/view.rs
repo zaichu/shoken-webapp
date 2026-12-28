@@ -33,7 +33,7 @@ pub(crate) use sort_header::column_header;
 
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
-use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
+use crate::features::asset_balance::portfolio::{SortKey, SortOrder, SortTarget};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::{
     BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
@@ -323,30 +323,32 @@ pub fn AssetBalancePage() -> impl IntoView {
         fund::tab_totals(stock, fund)
     });
     let pick = Callback::new(move |kind: AssetKind| {
+        if state.kind.get_untracked() != kind {
+            state
+                .search
+                .update(|search| *search = fund::text_only_search(search));
+        }
         state.kind.set(kind);
         crate::app::replace_url(&crate::urls::asset_balance_tab_href(kind.value()));
     });
     let (motion, current_tab, on_select) =
-        underline_tabs::tab_swipe(&AssetKind::ALL, state.kind.into(), pick);
+        underline_tabs::tab_swipe(&AssetKind::ALL, state.kind.into(), pick, move || {
+            let sort = match state.kind.get() {
+                AssetKind::Stock => (state.sort_key.get().value(), state.sort_order.get()),
+                AssetKind::Fund => (
+                    state.fund_sort_key.get().value(),
+                    state.fund_sort_order.get(),
+                ),
+                AssetKind::All => (state.all_sort_key.get().value(), state.all_sort_order.get()),
+            };
+            (state.search.get(), sort)
+        });
     let content = KindContent::new(session, &state);
-    // 口座・コースの選択肢はタブごとに語彙が違うため、切替時は選択条件だけ消す
-    // (テキストは全タブ共通で引き継ぐ)
-    let prev_kind = RwSignal::new(state.kind.get_untracked());
-    Effect::new(move |_| {
-        let next = state.kind.get();
-        if prev_kind.get_untracked() == next {
-            return;
-        }
-        prev_kind.set(next);
-        state
-            .search
-            .update(|search| *search = fund::text_only_search(search));
-    });
     // 帯は面の外に1つだけ置く(全タブで同じ部品・同じ押せる高さ)
     let tabs: Children = Box::new(move || {
         view! {
             <SkeletonTabs>
-                <AssetKindTabs kind=state.kind pick=pick motion=motion counts=tab_counts suffix="-mobile" />
+                <AssetKindTabs kind=state.kind on_select motion=motion counts=tab_counts suffix="-mobile" />
             </SkeletonTabs>
         }
         .into_any()
@@ -366,7 +368,7 @@ pub fn AssetBalancePage() -> impl IntoView {
         >
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
-                    <AssetKindTabs kind=state.kind pick=pick motion=motion counts=tab_counts />
+                    <AssetKindTabs kind=state.kind on_select motion=motion counts=tab_counts />
                 </SkeletonTabs>
             </div>
             {/* 本文: スクロール可能。スマホ幅では横スワイプでタブを切り替える */}

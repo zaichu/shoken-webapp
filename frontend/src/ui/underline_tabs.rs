@@ -49,7 +49,7 @@ pub fn focus_tab_by_id(id: &str) {
         return;
     };
     if let Some(element) = element.dyn_ref::<web_sys::HtmlElement>() {
-        let _ = element.focus();
+        crate::ui::focus::focus_without_scroll(element);
     }
 }
 
@@ -345,18 +345,45 @@ impl Default for SwipeMotion {
     }
 }
 
-pub fn tab_swipe<T>(
+pub fn tab_swipe<T, C>(
     all: &'static [T],
     active: Signal<T>,
     on_pick: Callback<T>,
+    criteria: impl Fn() -> C + Send + Sync + 'static,
 ) -> (SwipeMotion, Signal<usize>, Callback<usize>)
 where
     T: Copy + PartialEq + Send + Sync + 'static,
+    C: Clone + PartialEq + Send + Sync + 'static,
 {
     let motion = SwipeMotion::new();
     let current = Signal::derive(move || tab_position(all, &active.get()));
+    let list = Memo::new(move |_| (current.get(), criteria()));
+    let positions = StoredValue::new(vec![None::<(C, i32)>; all.len()]);
+    Effect::watch(
+        move || list.get(),
+        move |(index, criteria), _, _| {
+            let top = positions.write_value()[*index]
+                .take()
+                .filter(|(saved, _)| saved == criteria)
+                .map_or(0, |(_, top)| top);
+            queue_microtask(move || {
+                if !positions.is_disposed()
+                    && let Some(main) = crate::app::main_content()
+                {
+                    main.set_scroll_top(top);
+                }
+            });
+        },
+        false,
+    );
     let on_select = Callback::new(move |next: usize| {
         if let Some(item) = all.get(next) {
+            let (index, criteria) = list.get_untracked();
+            if index != next
+                && let Some(main) = crate::app::main_content()
+            {
+                positions.write_value()[index] = Some((criteria, main.scroll_top()));
+            }
             on_pick.run(*item);
         }
     });

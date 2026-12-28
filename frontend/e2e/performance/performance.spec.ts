@@ -238,6 +238,54 @@ const securities = [
   })),
 ];
 
+test('タブのクリックと矢印キーで各一覧の続きを表示し、並べ替えたら先頭に戻す', async ({ page }) => {
+  await openReport(page, securities);
+  const all = page.getByRole('tab', { name: /すべて/ });
+  const stock = page.getByRole('tab', { name: /国内株式/ });
+  const main = page.getByRole('main');
+  const scroll = () => main.evaluate(el => el.scrollTop);
+  await page.getByTestId('performance-rows').waitFor();
+  await main.evaluate(el => el.scrollTop = 30);
+  await stock.click();
+  await expect.poll(scroll).toBe(0);
+  await main.evaluate(el => el.scrollTop = 400);
+  const stockTop = await scroll();
+  expect(stockTop).toBeGreaterThan(30);
+  await page.keyboard.press('ArrowLeft');
+  await expect(all).toBeFocused();
+  await expect.poll(scroll).toBe(30);
+  await stock.click();
+  await expect.poll(scroll).toBe(stockTop);
+  await page.getByRole('columnheader', { name: /評価損益/ }).getByRole('button').click();
+  await expect.poll(scroll).toBe(0);
+  await all.click();
+  await expect.poll(scroll).toBe(0);
+});
+
+test('別のタブで検索条件や期間が変わったら古い位置を使わない', async ({ page }) => {
+  await openReport(page, securities);
+  const stock = page.getByRole('tab', { name: /国内株式/ });
+  const main = page.getByRole('main');
+  const scroll = () => main.evaluate(el => el.scrollTop);
+  await page.getByTestId('performance-rows').waitFor();
+  for (const change of [
+    () => page.getByRole('searchbox').fill('架空銀行'),
+    () => page.getByRole('button', { name: '期間 2026年 を解除' }).click(),
+  ]) {
+    await stock.click();
+    await main.evaluate(el => el.scrollTop = 400);
+    expect(await scroll()).toBeGreaterThan(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.getByRole('tab', { name: /すべて/ })).toBeFocused();
+    await main.evaluate(el => el.scrollTop = 30);
+    await change();
+    await expect.poll(scroll).toBe(0);
+    await expect(page.getByTestId('performance-rows')).toBeVisible();
+    await stock.click();
+    await expect.poll(scroll).toBe(0);
+  }
+});
+
 async function holdRefresh(page: Page, next: typeof report) {
   const pending = Promise.withResolvers<void>();
   const started = Promise.withResolvers<void>();

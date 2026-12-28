@@ -191,6 +191,7 @@ fn CompositionContent(
         &CompositionGroup::ALL,
         group.into(),
         Callback::new(move |next| group.set(next)),
+        move || basis.get(),
     );
     let sources = StoredValue::new(portfolio::composition_sources(&views, &funds));
     let cells = Memo::new(move |_| {
@@ -203,7 +204,7 @@ fn CompositionContent(
     let tabs: Children = Box::new(move || {
         view! {
             <div class="comp-content">
-                <GroupTabs group current motion />
+                <GroupTabs group current motion on_select />
                 <div class="comp-basis-row">
                     <Segmented
                         options=BASIS_OPTIONS
@@ -269,6 +270,7 @@ fn GroupTabs(
     group: RwSignal<CompositionGroup>,
     current: Signal<usize>,
     motion: SwipeMotion,
+    on_select: Callback<usize>,
 ) -> impl IntoView {
     let list = NodeRef::<leptos::html::Div>::new();
     Effect::new(move || {
@@ -285,9 +287,8 @@ fn GroupTabs(
             &event.key(),
         ) {
             event.prevent_default();
-            let next = CompositionGroup::ALL[next];
-            group.set(next);
-            underline_tabs::focus_tab_by_id(&self::group_tab_id(next));
+            on_select.run(next);
+            underline_tabs::focus_tab_by_id(&self::group_tab_id(CompositionGroup::ALL[next]));
         }
     };
     view! {
@@ -302,13 +303,14 @@ fn GroupTabs(
             >
                 {CompositionGroup::ALL
                     .into_iter()
-                    .map(|item| {
+                    .enumerate()
+                    .map(|(index, item)| {
                         view! {
                             <TabButton
                                 id=self::group_tab_id(item)
                                 selected=move || group.get() == item
                                 testid=self::group_tab_id(item)
-                                on_click=move |_| group.set(item)
+                                on_click=move |_| on_select.run(index)
                                 on_keydown=on_keydown
                             >
                                 {item.label()}

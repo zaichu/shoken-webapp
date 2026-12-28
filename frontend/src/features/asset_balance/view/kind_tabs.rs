@@ -20,7 +20,7 @@ const fn tab_id(kind: AssetKind) -> &'static str {
 #[component]
 pub(crate) fn AssetKindTabs(
     kind: RwSignal<AssetKind>,
-    pick: Callback<AssetKind>,
+    on_select: Callback<usize>,
     motion: SwipeMotion,
     counts: Memo<[Option<usize>; 3]>,
     #[prop(optional)] suffix: Option<&'static str>,
@@ -71,7 +71,7 @@ pub(crate) fn AssetKindTabs(
                                 {
                                     return;
                                 }
-                                pick.run(item);
+                                on_select.run(index);
                             }
                             on_keydown=move |event| {
                                 let current = AssetKind::ALL
@@ -80,7 +80,7 @@ pub(crate) fn AssetKindTabs(
                                     .unwrap_or(0);
                                 if let Some(next) = underline_tabs::next_tab_index(3, current, &event.key()) {
                                     event.prevent_default();
-                                    pick.run(AssetKind::ALL[next]);
+                                    on_select.run(next);
                                     underline_tabs::focus_tab_by_id_after_paint(format!(
                                         "{}{}",
                                         tab_id(AssetKind::ALL[next]),

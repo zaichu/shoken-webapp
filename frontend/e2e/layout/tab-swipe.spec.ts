@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import { listTotal } from '../support/layout';
+import { securityPerformance } from '../../scripts/ui-shots/data.mjs';
 
 const STOCK_ROWS = [
   {
@@ -495,6 +496,34 @@ async function swipePanelGeometry(
 
 test.describe('下線タブの横スワイプ', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('損益で短い投信へスワイプして戻ると国内株式の同じ行が元の位置に戻る', async ({ page }) => {
+    await page.setViewportSize({ width: 411, height: 891 });
+    await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+    await mockSession(page);
+    await page.route('**/api/v1/security-performance*', route =>
+      route.fulfill(json(securityPerformance('2026'))));
+    await page.goto('/performance?tab=stock');
+    const stage = 'performance-workspace';
+    const main = page.getByRole('main');
+    const row = page.locator('[data-active="true"]').getByRole('listitem').filter({ hasText: '9919' });
+    const top = () => row.evaluate(el => el.getBoundingClientRect().top);
+    await row.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await main.evaluate(el => el.scrollTop = 1530);
+    await expect(row).toBeInViewport();
+    const before = await top();
+    await touchStart(page, stage, 340, 400);
+    await touchMove(page, stage, 100, 400);
+    await waitForDrag(page, stage);
+    expect(await top()).toBe(before);
+    await touchEnd(page, stage, 100, 400);
+    await expect(page.getByRole('tab', { name: /投資信託/ })).toHaveAttribute('aria-selected', 'true');
+    expect.soft(await main.evaluate(el => el.scrollTop)).toBe(0);
+    await swipe(page, stage, 80, 330, 400, 400);
+    await expect(page.getByRole('tab', { name: /国内株式/ })).toHaveAttribute('aria-selected', 'true');
+    expect(Math.abs(await top() - before)).toBeLessThanOrEqual(1);
+  });
 
   test('構成比の区分だけが指に追従し、配当の選択を保って左右に切り替わる', async ({ page }) => {
     await setupAssetMocks(page, [
