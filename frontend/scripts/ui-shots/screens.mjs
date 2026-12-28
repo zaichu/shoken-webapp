@@ -351,8 +351,8 @@ async function installMocks(context, { anonymous, admin }) {
   const domesticStocks = domesticStockTransactions();
   const mutualFunds = mutualFundTransactions();
 
-  await context.route('**/api/v1/security-performance', (route) =>
-    route.fulfill(json(securityPerformance())),
+  await context.route('**/api/v1/security-performance*', (route) =>
+    route.fulfill(json(securityPerformance(new URL(route.request().url()).searchParams.get('year')))),
   );
 
   await context.route(/\/api\/v1\/session$/, (route) =>

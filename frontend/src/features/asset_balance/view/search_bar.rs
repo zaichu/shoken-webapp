@@ -5,17 +5,19 @@ use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
 use crate::support::list_search::SearchOption;
+use crate::support::period::{self, Period};
 use crate::ui::asset_balance::AssetSearchLinks;
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
+use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, SearchBox,
     SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
-    SearchDialog, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
+    SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
 use leptos::prelude::*;
@@ -76,6 +78,7 @@ impl ConditionKind {
 #[derive(Clone, Copy)]
 struct Conditions {
     kinds: &'static [ConditionKind],
+    period: Option<PeriodFilter>,
     accounts: Memo<Vec<SearchOption>>,
     courses: Memo<Vec<SearchOption>>,
     statuses: Memo<Vec<SearchOption>>,
@@ -99,10 +102,17 @@ pub(crate) struct ListSort<K: SortTarget> {
     pub order: RwSignal<SortOrder>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Popover {
+    Period,
+    Filter(ConditionKind),
+}
+
 /// 小窓の開閉状態と、閉じた後にフォーカスを戻すトリガーのボタン
 #[derive(Clone, Copy)]
 struct ConditionControls {
-    open: RwSignal<Option<ConditionKind>>,
+    open: RwSignal<Option<Popover>>,
+    period_ref: NodeRef<leptos::html::Button>,
     account_ref: NodeRef<leptos::html::Button>,
     course_ref: NodeRef<leptos::html::Button>,
     status_ref: NodeRef<leptos::html::Button>,
@@ -112,6 +122,7 @@ impl ConditionControls {
     fn new() -> Self {
         Self {
             open: RwSignal::new(None),
+            period_ref: NodeRef::new(),
             account_ref: NodeRef::new(),
             course_ref: NodeRef::new(),
             status_ref: NodeRef::new(),
@@ -126,7 +137,7 @@ impl ConditionControls {
         }
     }
 
-    fn toggle(&self, kind: ConditionKind) {
+    fn toggle(&self, kind: Popover) {
         if self.open.get_untracked() == Some(kind) {
             self.open.set(None);
         } else {
@@ -135,9 +146,13 @@ impl ConditionControls {
     }
 
     /// Esc・背景クリック・閉じるのどれで閉じても、トリガーのボタンへフォーカスを戻す
-    fn finish(&self, kind: ConditionKind) {
+    fn finish(&self, kind: Popover) {
         self.open.set(None);
-        if let Some(button) = self.trigger(kind).get() {
+        let trigger = match kind {
+            Popover::Period => self.period_ref,
+            Popover::Filter(filter) => self.trigger(filter),
+        };
+        if let Some(button) = trigger.get() {
             let _ = button.focus();
         }
     }
@@ -197,7 +212,7 @@ fn search_options(
 
 /// 選んでいる条件の札。PC・スマホ共通
 #[component]
-fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
+fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) -> impl IntoView {
     let accounts_tag = Memo::new(move |_| {
         search.with(|s| {
             s.accounts
@@ -210,6 +225,12 @@ fn ConditionTags(search: RwSignal<AssetSearch>) -> impl IntoView {
     let courses_tag = Memo::new(move |_| search.with(|s| s.courses.join(labels::TAG_SEPARATOR)));
     let statuses_tag = Memo::new(move |_| search.with(|s| s.statuses.join(labels::TAG_SEPARATOR)));
     view! {
+        {period.map(|filter| view! {
+            <SearchTag label=labels::PERIOD
+                value=Memo::new(move |_| filter.applied.with(|query| period::date_tag_text(query)))
+                on_clear=move || search.update(|s| s.period = Period::default())
+            />
+        })}
         <SearchTag
             label=labels::HOLDING_STATUS
             value=statuses_tag
@@ -235,6 +256,7 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     search_count: RwSignal<(usize, usize)>,
     conditions: &'static [ConditionKind],
     account_options: Memo<Vec<String>>,
+    #[prop(optional)] period: Option<PeriodFilter>,
     #[prop(optional)] course_options: Option<Memo<Vec<String>>>,
     #[prop(optional)] status_options: Option<Memo<Vec<String>>>,
     sort: ListSort<K>,
@@ -244,6 +266,7 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
 ) -> impl IntoView {
     let conditions = Conditions {
         kinds: conditions,
+        period,
         accounts: search_options(Some(account_options), badge::account_display_name),
         courses: search_options(course_options, |value| value),
         statuses: search_options(status_options, |value| value),
@@ -284,10 +307,10 @@ fn AssetSearchBar(
         view! {
             <AddConditionButton
                 label=kind.label()
-                expanded=move || controls.open.get() == Some(kind)
+                expanded=move || controls.open.get() == Some(Popover::Filter(kind))
                 node_ref=node_ref
                 testid=kind.testid()
-                on_click=move || controls.toggle(kind)
+                on_click=move || controls.toggle(Popover::Filter(kind))
             />
         }
     };
@@ -296,7 +319,7 @@ fn AssetSearchBar(
         <div class="no-print" role="search" aria-label=labels::ASSET_SEARCH_REGION>
             // PC: タグ入力+条件を足す+件数を1つの段にまとめる(取引明細と同じ構造)
             <SearchBox class="hidden lg:flex">
-                <ConditionTags search=search />
+                <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
                     placeholder=labels::SECURITY_SEARCH_TARGET
                     testid="asset-search-input-pc"
@@ -306,19 +329,37 @@ fn AssetSearchBar(
             </SearchBox>
             <div class="hidden lg:block">
                 <AddConditionRow show_label=!conditions.kinds.is_empty()>
+                    {conditions.period.map(|_| view! {
+                        <AddConditionButton label=labels::PERIOD
+                            expanded=move || controls.open.get() == Some(Popover::Period)
+                            node_ref=controls.period_ref
+                            on_click=move || controls.toggle(Popover::Period)
+                        />
+                    })}
                     {conditions.kinds.iter().map(|kind| {
                         condition_button(*kind, controls.trigger(*kind))
                     }).collect_view()}
                     {action.map(|action| action.run())}
                     {move || {
-                        controls.open.get().map(|kind| {
-                            view! {
-                                <AssetConditionPopover
-                                    kind=kind
-                                    search=search
-                                    options=conditions.options(kind)
-                                    on_close=move || controls.finish(kind)
-                                />
+                        controls.open.get().and_then(|popup| {
+                            let close = move || controls.finish(popup);
+                            match popup {
+                                Popover::Period => conditions.period.map(|filter| view! {
+                                    <PeriodPopover
+                                        period=search.with_untracked(|s| s.period.clone())
+                                        years=filter.years
+                                        on_apply=move |period| search.update(|s| s.period = period)
+                                        on_close=close
+                                    />
+                                }.into_any()),
+                                Popover::Filter(kind) => Some(view! {
+                                    <AssetConditionPopover
+                                        kind=kind
+                                        search=search
+                                        options=conditions.options(kind)
+                                        on_close=close
+                                    />
+                                }.into_any()),
                             }
                         })
                     }}
@@ -355,12 +396,7 @@ pub(crate) fn apply_asset_sheet_draft(search: RwSignal<AssetSearch>, draft: &Ass
 
 /// ダイアログのクリアは下書きの検索条件だけを消し、並べ替えは保つ
 pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
-    draft.update(|s| {
-        s.text.clear();
-        s.accounts.clear();
-        s.courses.clear();
-        s.statuses.clear();
-    });
+    draft.set(AssetSearch::default());
 }
 
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
@@ -383,7 +419,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
             search_input_testid="asset-search-input-inline"
             open=open
         >
-            <ConditionTags search=search />
+            <ConditionTags search=search period=conditions.period />
             <SearchMetaRow>
                 <SearchCount
                     filtered=move || search_count.get().0
@@ -444,13 +480,16 @@ fn AssetSearchDialog<K: SortTarget>(
     sort: ListSort<K>,
 ) -> impl IntoView {
     let draft = RwSignal::new(search.get_untracked());
+    let period = RwSignal::new(search.with_untracked(|s| s.period.clone()));
     let draft_sort = ListSort {
         key: RwSignal::new(sort.key.get_untracked()),
         order: RwSignal::new(sort.order.get_untracked()),
         ..sort
     };
     let do_search = move || {
-        apply_asset_sheet_draft(search, &draft.get_untracked());
+        let mut next = draft.get_untracked();
+        next.period = period.get_untracked();
+        apply_asset_sheet_draft(search, &next);
         sort.key.set(draft_sort.key.get_untracked());
         sort.order.set(draft_sort.order.get_untracked());
         open.set(false);
@@ -459,11 +498,16 @@ fn AssetSearchDialog<K: SortTarget>(
         <SearchDialog
             on_close=move || open.set(false)
             on_search=do_search
-            on_clear=move || clear_asset_dialog_draft(draft)
+            on_clear=move || {clear_asset_dialog_draft(draft); period.set(Period::default());}
             testid="asset-search-sheet"
         >
+            {conditions.period.map(|filter| view! {
+                <SearchDialogPeriod>
+                    <PeriodDraftContent draft=period years=filter.years has_years=|| true />
+                </SearchDialogPeriod>
+            })}
             <DialogConditionSection draft=draft conditions=conditions />
-            <DialogSortSection sort=draft_sort />
+            <DialogSortSection sort=draft_sort period=period />
         </SearchDialog>
     }
 }
@@ -487,14 +531,21 @@ fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) 
 }
 
 #[component]
-fn DialogSortSection<K: SortTarget>(sort: ListSort<K>) -> impl IntoView {
+fn DialogSortSection<K: SortTarget>(sort: ListSort<K>, period: RwSignal<Period>) -> impl IntoView {
     let target = SortSelect {
         testid: "asset-dialog-sort-target",
         value: Signal::derive(move || sort.key.get().value().to_string()),
         options: sort
             .options
             .iter()
-            .map(|key| (key.value(), key.label_in(sort.kind).into()))
+            .map(|key| {
+                (
+                    key.value(),
+                    Signal::derive(move || {
+                        key.label_in(sort.kind, period.with(|p| !p.query.is_empty()))
+                    }),
+                )
+            })
             .collect(),
         on_change: Callback::new(move |next: String| {
             if let Some(key) = sort.options.iter().find(|key| key.value() == next) {

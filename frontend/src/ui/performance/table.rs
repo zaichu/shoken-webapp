@@ -35,8 +35,7 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
         .map(|column| {
             let text = match column {
                 Column::Code => longest(&|row| row.code.clone().unwrap_or_default()),
-                Column::Name => String::new(),
-                Column::Account => longest(&|row| row.account.clone()),
+                Column::Name | Column::Account => String::new(),
                 Column::Quantity => longest(&super::quantity),
                 Column::Price => longest(&|row| super::price(row, decimals)),
                 Column::PriceDate => longest(&self::price_date),
@@ -50,7 +49,13 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
     let mut cells: Vec<_> = cells
         .map(|(column, text)| {
             let content = match column {
-                Column::Account => view! { <AccountBadge label=text /> }.into_any(),
+                Column::Account => {
+                    asset_balance::all_account_options(rows.iter().map(|r| r.account.as_str()))
+                        .into_iter()
+                        .map(|account| view! { <div><AccountBadge label=account /></div> })
+                        .collect_view()
+                        .into_any()
+                }
                 Column::Unrealized | Column::Realized | Column::Dividends | Column::Total => {
                     view! { <Amount text=text class="font-bold".to_string() /> }.into_any()
                 }
@@ -110,16 +115,17 @@ pub(super) fn table(
     rows: Memo<Vec<(Row, RwSignal<bool>)>>,
     view: ListView,
     open: RwSignal<Option<RowKey>>,
+    total_label: Memo<&'static str>,
 ) -> impl IntoView {
     let decimals = Memo::new(move |_| all.with(|rows| PriceDecimals::of(rows)));
     view! {
         <table class="asset-table performance-table max-lg:hidden">
             <thead><tr>
                 <th scope="col"><span class="sr-only">{labels::SELECT_HOLDING}</span></th>
-                {self::columns(kind)
+                {move || self::columns(kind)
                     .map(|column| {
                         asset_balance::column_header(
-                            column.heading(kind), None, None, column, view.sort.key, view.sort.order, self::column_class(column),
+                            if column == Column::Total {total_label.get()} else {column.heading(kind)}, None, None, column, view.sort.key, view.sort.order, self::column_class(column),
                         )
                     })
                     .collect_view()}

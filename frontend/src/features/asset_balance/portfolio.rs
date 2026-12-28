@@ -20,7 +20,7 @@ use std::collections::HashMap;
 pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
     fn label(self) -> &'static str;
     /// タブで呼び名が変わる列は、その表の見出しと同じ名前を返す
-    fn label_in(self, _tab: AssetKind) -> &'static str {
+    fn label_in(self, _tab: AssetKind, _period: bool) -> &'static str {
         self.label()
     }
     fn value(self) -> &'static str;

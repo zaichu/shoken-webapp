@@ -50,6 +50,10 @@
       @apply contents;
     }
 
+    .list-total-extra {
+      @apply mt-2.5 flex flex-wrap items-baseline justify-end gap-x-3;
+    }
+
     /* 計算の順に読め、下の行の金額と縦にそろうよう、主役を最後に置く */
     .list-total-main {
       @apply order-last;
@@ -146,20 +150,24 @@
       @apply px-0 py-3;
     }
 
+    .list-total:has(.list-total-extra),
     .list-total-row {
       @apply grid auto-cols-fr grid-flow-col;
     }
 
+    .list-total:has(.list-total-extra) .list-total-row,
     .list-total-items {
       @apply contents;
     }
 
+    .list-total-extra,
     .list-total-main,
     .list-total-items > div {
       @apply px-5;
       container-type: inline-size;
     }
 
+    .list-total-extra,
     .list-total-items > div {
       @apply border-l border-border;
     }

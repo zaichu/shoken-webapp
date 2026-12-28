@@ -1,7 +1,6 @@
 use crate::features::asset_balance::AssetKind;
 use crate::features::performance::{ListView, Row, RowKey};
 use crate::ui::badge::AccountBadge;
-use crate::ui::labels;
 use crate::ui::list_row::{self, ListRowButtonWithItems};
 use leptos::prelude::*;
 
@@ -10,10 +9,11 @@ pub(super) fn cards(
     rows: Memo<Vec<(Row, RwSignal<bool>)>>,
     view: ListView,
     open: RwSignal<Option<RowKey>>,
+    total_label: Memo<&'static str>,
 ) -> impl IntoView {
     let card = move |(row, picked): (Row, RwSignal<bool>)| {
         let mut items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
-        items.push(super::delta_metric(labels::PERFORMANCE_TOTAL, row.total));
+        items.push(super::delta_metric(total_label.get(), row.total));
         let has_quantity = row.quantity().is_some();
         let meta = view! {
             <AccountBadge label=row.account.clone() />

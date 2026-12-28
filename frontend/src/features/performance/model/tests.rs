@@ -168,9 +168,9 @@ fn undated_price_leaves_the_row_without_a_date() {
 fn each_sort_option_can_be_identified_by_its_value_and_label() {
     for texts in [
         Column::ALL.map(Column::value),
-        Column::ALL.map(|column| column.label_in(AssetKind::All)),
-        Column::ALL.map(|column| column.label_in(AssetKind::Stock)),
-        Column::ALL.map(|column| column.label_in(AssetKind::Fund)),
+        Column::ALL.map(|column| column.label_in(AssetKind::All, false)),
+        Column::ALL.map(|column| column.label_in(AssetKind::Stock, false)),
+        Column::ALL.map(|column| column.label_in(AssetKind::Fund, false)),
     ] {
         assert_eq!(HashSet::from(texts).len(), Column::ALL.len());
     }
@@ -179,7 +179,7 @@ fn each_sort_option_can_be_identified_by_its_value_and_label() {
 #[test]
 fn losses_are_taken_only_from_specific_accounts_and_toggle_keeps_other_picks() {
     let rows = account_rows(&report());
-    let losses = specific_losses(&rows);
+    let losses = specific_losses(&rows, &AssetSearch::default());
     assert_eq!(losses, keys(&rows, &[SPECIFIC]));
     let mut selected = keys(&rows, &[NISA]);
     toggle(&mut selected, losses.clone());
@@ -259,5 +259,78 @@ fn taxable_fund_near_the_year_end_makes_the_tax_uncertain() {
     assert_eq!(
         sell(&data, "2026-12-28", false, &[SPECIFIC, FUND]).proceeds,
         Some(58703.into())
+    );
+}
+
+fn period_report() -> SecurityPerformanceResponse {
+    use shared::security_performance::PeriodPerformance;
+    let mut data = report();
+    let period = |pnl: Option<i32>, net: i32, capital: Option<i32>| {
+        Some(PeriodPerformance {
+            realized_pnl_after_tax: pnl.map(Into::into),
+            net_dividends: net.into(),
+            return_of_capital: capital.map(Into::into),
+        })
+    };
+    data.account_rows[SOLD].period = period(Some(0), 0, Some(0));
+    data.account_rows[SPECIFIC].period = period(Some(-200), 50, Some(0));
+    data.account_rows[UNDECIDED].period = period(None, 30, Some(0));
+    data.account_rows[FUND].period = period(None, 400, Some(100));
+    data
+}
+
+#[test]
+fn period_including_today_keeps_holdings_and_uses_only_settled_amounts() {
+    let data = period_report();
+    let rows = period_rows(&data, "2026-06-10..", "2026-06-10");
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[SOLD].realized, Some(Decimal::ZERO));
+    assert_eq!(rows[NISA].realized, None);
+    assert_eq!(rows[NISA].total, Some(Decimal::ZERO));
+    assert_eq!(rows[SPECIFIC].total, Some((-150).into()));
+    assert_eq!(rows[UNDECIDED].total, Some(30.into()));
+    assert_eq!(rows[FUND].returned, 100.into());
+    assert_eq!(rows[FUND].total, Some(300.into()));
+    let sum = totals(&rows);
+    assert_eq!(sum.unrealized, Some((-3000).into()));
+    assert_eq!(sum.realized, Some((-200).into()));
+    assert_eq!(sum.dividends, 380.into());
+    assert_eq!(sum.total, Some(180.into()));
+}
+
+#[test]
+fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
+    let mut data = period_report();
+    data.account_rows[FUND].performance.holdings[0].market_value = Some(40000.into());
+    let original = account_rows(&data);
+    data.account_rows[FUND]
+        .period
+        .as_mut()
+        .unwrap()
+        .return_of_capital = None;
+    let rows = period_rows(&data, "2025", "2026-06-10");
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().all(|row| row.unrealized.is_none()));
+    assert_eq!(totals(&rows).unrealized, None);
+    assert_eq!(rows[1].price(), Some(200.into()));
+    assert!(rows[1].selectable());
+    assert_eq!(rows[3].total, None);
+    assert_eq!(rows[3].missing_reason(), Some(labels::RETURN_UNKNOWN));
+    assert_eq!(totals(&rows).total, Some((-120).into()));
+    assert_eq!(
+        sell(&data, "2026-06-10", false, &[SPECIFIC]).total,
+        Some((-197).into())
+    );
+    assert_eq!(period_rows(&data, "", "2026-06-10"), original);
+}
+
+#[test]
+fn holding_elsewhere_does_not_count_as_activity_for_undecided_dividends() {
+    let rows = period_rows(&report(), "2026-06", "2026-06-10");
+    assert_eq!(rows.len(), 3);
+    assert!(rows.iter().all(|r| !r.holdings.is_empty()));
+    assert_eq!(
+        period_rows(&report(), "..2026-06-09", "2026-06-10"),
+        Vec::<Row>::new()
     );
 }

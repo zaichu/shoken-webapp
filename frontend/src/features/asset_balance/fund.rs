@@ -173,6 +173,8 @@ pub(crate) struct AssetSearch {
     pub courses: Vec<String>,
     /// 保有中・売却済みなどの状況。損益だけが使う
     pub statuses: Vec<String>,
+    #[serde(default)]
+    pub period: crate::support::period::Period,
 }
 
 impl AssetSearch {
@@ -181,6 +183,7 @@ impl AssetSearch {
             && self.accounts.is_empty()
             && self.courses.is_empty()
             && self.statuses.is_empty()
+            && self.period.query.is_empty()
     }
 }
 

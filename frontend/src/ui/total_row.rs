@@ -12,6 +12,7 @@ pub fn ListTotal(
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional, into)] note: String,
     items: Vec<MetricRow>,
+    #[prop(optional_no_strip)] extra: Option<MetricRow>,
 ) -> impl IntoView {
     let chars = items
         .iter()
@@ -33,6 +34,12 @@ pub fn ListTotal(
                 </div>
                 {self::metric_list("list-total-items", items)}
             </div>
+            {extra.map(|item| view! {
+                <div class="list-total-extra">
+                    <span class="list-total-label">{item.label}</span>
+                    <span class="list-total-value"><Amount text=item.value /></span>
+                </div>
+            })}
         </section>
     }
 }

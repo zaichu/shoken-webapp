@@ -116,22 +116,6 @@
     grid-area: 1 / 1;
   }
 
-  .tax-note {
-    @apply mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1 text-xs text-text-soft max-lg:mb-3 max-lg:px-4;
-  }
-
-  .tax-note > h2 {
-    @apply font-bold;
-  }
-
-  .tax-note-items {
-    @apply flex flex-wrap gap-x-5 gap-y-1;
-  }
-
-  .tax-note-items > div {
-    @apply flex flex-wrap items-baseline gap-x-1;
-  }
-
   /* 選んだ行と同じ系統の色にし、上の線と影で一覧から浮かせる */
   .sale-bar {
     @apply border-t-2 border-accent bg-accent-softer shadow-sheet-up;

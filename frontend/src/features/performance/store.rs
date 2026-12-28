@@ -10,17 +10,17 @@ use std::sync::Arc;
 #[derive(Clone, PartialEq)]
 pub enum State {
     Loading,
-    Failed(String),
-    Ready(Arc<SecurityPerformanceResponse>, String),
+    Failed(String, String),
+    Ready(Arc<SecurityPerformanceResponse>, String, String),
 }
 
 impl State {
     fn for_date(self, today: &str) -> Self {
-        let Self::Ready(mut data, fetched) = self else {
+        let Self::Ready(mut data, fetched, period) = self else {
             return self;
         };
         if fetched == today {
-            return Self::Ready(data, fetched);
+            return Self::Ready(data, fetched, period);
         }
         let year = |date: &str| shared::format::date_parts(date).map(|(year, _, _)| year);
         match (year(&fetched), year(today)) {
@@ -31,7 +31,7 @@ impl State {
                     data.next_year_taxable_realized_pnl,
                     data.next_year_taxable_dividends,
                 ) else {
-                    return Self::Ready(data, String::new());
+                    return Self::Ready(data, String::new(), period);
                 };
                 let report = Arc::make_mut(&mut data);
                 report.current_year_taxable_realized_pnl = pnl;
@@ -39,15 +39,16 @@ impl State {
                 report.next_year_taxable_realized_pnl = None;
                 report.next_year_taxable_dividends = None;
             }
-            _ => return Self::Ready(data, String::new()),
+            _ => return Self::Ready(data, String::new(), period),
         }
-        Self::Ready(data, today.to_owned())
+        Self::Ready(data, today.to_owned(), period)
     }
 }
 
 struct Request {
     generation: Generation,
     day: String,
+    period: String,
 }
 
 #[derive(Clone, Copy)]
@@ -78,18 +79,23 @@ impl PerformanceStore {
         self.invalidated.notify();
     }
 
-    fn begin(self, generation: Generation, day: String) -> Option<Arc<Request>> {
+    fn begin(self, generation: Generation, day: String, period: String) -> Option<Arc<Request>> {
         if self.pending.with_value(|slot| {
-            slot.as_ref()
-                .is_some_and(|req| req.generation == generation && req.day == day)
+            slot.as_ref().is_some_and(|req| {
+                req.generation == generation && req.day == day && req.period == period
+            })
         }) {
             return None;
         }
-        let request = Arc::new(Request { generation, day });
+        let request = Arc::new(Request {
+            generation,
+            day,
+            period,
+        });
         self.pending.set_value(Some(request.clone()));
         if self
             .response
-            .with_untracked(|slot| matches!(slot, Some((_, State::Failed(_)))))
+            .with_untracked(|slot| matches!(slot, Some((_, State::Failed(..)))))
         {
             self.response.set(None);
         }
@@ -114,12 +120,16 @@ impl PerformanceStore {
             return;
         }
         let state = match result {
-            Ok(report) => State::Ready(Arc::new(report), request.day.clone()),
+            Ok(report) => State::Ready(
+                Arc::new(report),
+                request.day.clone(),
+                request.period.clone(),
+            ),
             Err(error) if error.is_unauthorized() => {
                 session.mark_unauthenticated();
                 return;
             }
-            Err(error) => State::Failed(error.user_message()),
+            Err(error) => State::Failed(error.user_message(), request.period.clone()),
         };
         self.settle(request.generation, state);
     }
@@ -128,8 +138,8 @@ impl PerformanceStore {
         let current = self
             .response
             .with_untracked(|slot| current_state(Some(generation), slot.as_ref()));
-        if matches!(current, State::Ready(..))
-            && (matches!(state, State::Failed(_)) || state == current)
+        if state == current
+            || matches!((&current, &state), (State::Ready(_, _, previous),State::Failed(_, next)) if previous == next)
         {
             return;
         }
@@ -145,7 +155,22 @@ fn sale_time() -> (String, bool) {
     (date, time >= (15, 30))
 }
 
-pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
+fn period_params(query: &str) -> Vec<(&'static str, &str)> {
+    if let Some((from, to)) = query.split_once("..") {
+        return [("date_from", from), ("date_to", to)]
+            .into_iter()
+            .filter(|(_, value)| !value.is_empty())
+            .collect();
+    }
+    match query.len() {
+        0 => vec![],
+        4 => vec![("year", query)],
+        7 => vec![("year_month", query)],
+        _ => vec![("date", query)],
+    }
+}
+
+pub fn load(period: Memo<String>) -> (Memo<State>, Trigger, ReadSignal<bool>) {
     let session = session::use_session();
     let retry = Trigger::new();
     let pages = use_context::<PageStates>().unwrap_or_default();
@@ -177,12 +202,17 @@ pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
             return;
         };
         store.invalidated.track();
-        let Some(request) = store.begin(current, date.get()) else {
+        let Some(request) = store.begin(current, date.get(), period.get()) else {
             return;
         };
         let client = ApiClient::read_client();
         leptos::task::spawn_local(async move {
-            let result = client.get_json("/api/v1/security-performance", &[]).await;
+            let result = client
+                .get_json(
+                    "/api/v1/security-performance",
+                    &period_params(&request.period),
+                )
+                .await;
             store.finish(&request, session, &sale_time().0, result);
         });
     });
