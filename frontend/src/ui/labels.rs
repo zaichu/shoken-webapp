@@ -124,6 +124,7 @@ pub const PERIOD: &str = "期間";
 /// 分配金コース(投資信託の分配金の受取方法。金額の分配金と紛らわしいため
 /// 列見出し・絞り込み条件ともこの語に統一する)
 pub const DISTRIBUTION_COURSE: &str = "分配金コース";
+pub const FUND_COURSE_TOTAL: &str = "コース合計";
 /// 保有口数(投資信託の口数の列見出し)
 pub const FUND_SHARES: &str = "保有口数";
 /// 現在値

@@ -57,7 +57,11 @@
   }
 
   .comp-account-link {
-    @apply flex min-h-11 items-center justify-between gap-2 px-3 text-accent-text no-underline hover:underline;
+    @apply flex min-h-11 items-center justify-between gap-2 px-3;
+  }
+
+  .comp-account-link[href] {
+    @apply text-accent-text no-underline hover:underline;
   }
 
   .comp-donut-wrap {

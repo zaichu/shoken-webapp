@@ -229,13 +229,19 @@ fn CompositionContent(
         Callback::new(move |next| group.set(next)),
         move || basis.get(),
     );
-    let sources = StoredValue::new(portfolio::composition_sources(&views, &funds));
+    let dividend_funds = portfolio::dividend_funds(&funds);
     let cells = Memo::new(move |_| {
         let basis = basis.get();
-        dividends
-            .with(|maps| self::basis_cells(&views, &funds, basis, maps))
+        let funds = match basis {
+            CompositionBasis::MarketValue => &funds,
+            CompositionBasis::Dividend => &dividend_funds,
+        };
+        let sources = portfolio::composition_sources(&views, funds);
+        let (values, causes) = dividends
+            .with(|maps| self::basis_cells(&views, funds, basis, maps))
             .into_iter()
-            .unzip::<_, _, Vec<_>, Vec<_>>()
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        (sources, values, causes)
     });
     let tabs: Children = Box::new(move || {
         view! {
@@ -263,10 +269,8 @@ fn CompositionContent(
                         <SwipeSlide index current motion>
                             <div class="comp-content">
                                 {move || {
-                                    let entries = cells.with(|(values, causes)| {
-                                        sources.with_value(|sources| {
-                                            portfolio::composition_entries_with_causes(sources, group, values, causes)
-                                        })
+                                    let entries = cells.with(|(sources, values, causes)| {
+                                        portfolio::composition_entries_with_causes(sources, group, values, causes)
                                     });
                                     view! { <CompositionResult entries group basis=basis.get() saved /> }
                                 }}
@@ -367,6 +371,11 @@ fn CompositionResult(
     basis: CompositionBasis,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
+    let entries = if group == CompositionGroup::Holding && basis == CompositionBasis::Dividend {
+        portfolio::merge_dividend_courses(entries)
+    } else {
+        entries
+    };
     let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
     let (total, percentages) = portfolio::composition_percentages(&values);
     let rows = portfolio::composition_rows(group, &entries, &percentages);
@@ -543,6 +552,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
+            multiple_courses: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),

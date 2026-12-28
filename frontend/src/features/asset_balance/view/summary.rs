@@ -53,7 +53,7 @@ pub(crate) struct DividendForecast {
 }
 
 impl DividendForecast {
-    fn new(total: Option<f64>, yield_value: Option<f64>) -> Self {
+    pub(super) fn new(total: Option<f64>, yield_value: Option<f64>) -> Self {
         Self {
             annual: total.and_then(format::f64_to_decimal).map_or_else(
                 || labels::MISSING.to_string(),
