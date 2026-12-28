@@ -30,8 +30,7 @@ pub(super) fn CsvRowMenu(
 
     let menu = PopupMenu::new();
     let is_open = Signal::derive(move || menu_open.get());
-    menu.close_on_outside_or_escape(is_open, move || menu_open.set(false));
-    menu.focus_first_item_on_open(is_open);
+    menu.bind(is_open, move || menu_open.set(false));
     let close = move || {
         menu_open.set(false);
         menu.focus_trigger();

@@ -10,8 +10,8 @@ use leptos::prelude::*;
 pub fn ConfirmDeleteModal(
     title: String,
     description: String,
-    #[prop(default = true)] warn_data_loss: bool,
-    #[prop(into, optional)] item_count: Option<usize>,
+    #[prop(into, optional)] warning: Option<ViewFn>,
+    #[prop(optional_no_strip)] item_count: Option<usize>,
     confirm_label: String,
     loading: Memo<bool>,
     /// 実行の前提(件数の確定など)が整っているか。未整列の間は実行を押せない
@@ -76,13 +76,14 @@ pub fn ConfirmDeleteModal(
                         </h5>
                         <Button
                             variant=ButtonVariant::Secondary(ButtonSize::Xs)
+                            class="shrink-0 whitespace-nowrap"
                             disabled=move || loading.get()
                             on_click=move |_| try_cancel()
                         >
                             {labels::DIALOG_CLOSE}
                         </Button>
                     </div>
-                    <ConfirmDescription description warn_data_loss item_count loading error />
+                    <ConfirmDescription description warning item_count loading error />
                     <ConfirmFooter
                         cancel_button_ref
                         confirm_label
@@ -100,7 +101,7 @@ pub fn ConfirmDeleteModal(
 #[component]
 fn ConfirmDescription(
     description: String,
-    warn_data_loss: bool,
+    warning: Option<ViewFn>,
     item_count: Option<usize>,
     loading: Memo<bool>,
     error: Option<Signal<Option<String>>>,
@@ -140,7 +141,7 @@ fn ConfirmDescription(
                         </p>
                     }
                 })}
-            {warn_data_loss.then(|| view! { <IrreversibleNotice /> })}
+            {warning.map(|warning| view! { <IrreversibleNotice>{warning.run()}</IrreversibleNotice> })}
             {move || {
                 error
                     .and_then(|error| error.get())
@@ -161,7 +162,7 @@ fn ConfirmDescription(
 }
 
 #[component]
-fn IrreversibleNotice() -> impl IntoView {
+fn IrreversibleNotice(children: Children) -> impl IntoView {
     view! {
         <div class="mt-3 flex items-start gap-2 rounded-md bg-negative/10 px-3 py-2 text-body text-negative">
             <svg
@@ -178,10 +179,7 @@ fn IrreversibleNotice() -> impl IntoView {
                     d="M12 9v4m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"
                 />
             </svg>
-            <p>
-                <strong>{labels::CONFIRM_IRREVERSIBLE}</strong>
-                {labels::CONFIRM_UNRECOVERABLE}
-            </p>
+            <p>{children()}</p>
         </div>
     }
 }

@@ -186,17 +186,16 @@ async function gotoFilteredEmptyAssetBalance(page: Page) {
   await expect(page.getByTestId('filtered-empty-clear')).toBeVisible();
 }
 
-async function expectReceiptsErrorLayout(page: Page, width: number) {
+async function expectReceiptsErrorLayout(page: Page) {
   const main = page.getByTestId('receipts-workspace');
   const alert = main.getByRole('alert');
   await expect(alert).toBeVisible();
   await expect(alert).not.toBeEmpty();
   await expect(page.getByRole('alert')).toHaveCount(1);
   await expect(main.getByTestId('receipt-card')).toHaveCount(0);
-  // 検索の入口は取得失敗時も残る(PC は検索バー、スマホは入口の1行)
-  if (width < 1024) {
-    await expect(page.getByTestId('receipts-search-sheet-entry')).toBeVisible();
-  }
+  await expect(main.getByTestId('list-load-error').getByRole('button')).toBeEnabled();
+  await expect(main.getByRole('searchbox')).toHaveCount(0);
+  await expect(main.getByTestId('receipts-search-sheet-entry')).toHaveCount(0);
 }
 
 test.beforeEach(async ({ context }) => {
@@ -259,11 +258,11 @@ for (const width of [1440, 390]) {
     await expect(summary).toContainText('¥14,568,000');
   });
 
-  test(`取引明細の取得失敗を知らせ検索を残す(${width}px)`, async ({ page }) => {
+  test(`取引明細の初回取得失敗時は検索を隠し再読み込みを出す(${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await mockReceiptFetchErrors(page);
     await page.goto('/receipts');
-    await expectReceiptsErrorLayout(page, width);
+    await expectReceiptsErrorLayout(page);
     await expectNoPageOverflow(page, width);
   });
 

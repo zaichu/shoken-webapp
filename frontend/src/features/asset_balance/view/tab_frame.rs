@@ -1,7 +1,8 @@
 use super::main_content::EmptyFilteredSearch;
 use super::total::AssetTotal;
 use crate::features::asset_balance::fund::AssetSearch;
-use crate::ui::asset_balance::AssetEmptyPanel;
+use crate::ui::empty_state::CsvEmptyState;
+use crate::ui::labels;
 use crate::ui::page_skeleton::SkeletonSearch;
 use leptos::prelude::*;
 
@@ -20,7 +21,7 @@ pub(super) fn AssetTabFrame(
     children: Children,
 ) -> impl IntoView {
     view! {
-        {empty.then(|| view! { <AssetEmptyPanel /> })}
+        {empty.then(|| view! { <CsvEmptyState title=labels::ASSET_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> })}
         <section id=section_id>
             {(!empty).then(|| view! {
                 <SkeletonSearch>{children()}</SkeletonSearch>

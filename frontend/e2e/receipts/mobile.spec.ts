@@ -425,7 +425,7 @@ test('全件削除はカード内の「すべて削除…」ボタンから確�
 
   // 再度開いて確定する
   await openCsvDelete(page, 'dividend');
-  await modal.getByRole('button', { name: '3件を削除する' }).click();
+  await modal.getByRole('button', { name: /削除/ }).click();
   expect(deleteCount).toBe(1);
   await expect(modal).toBeHidden();
   // 削除後は行の件数が「0件」になる

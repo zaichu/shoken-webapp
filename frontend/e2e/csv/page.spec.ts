@@ -87,6 +87,18 @@ test('5種類の行が出て、状態が最終取込時刻で変わる', async (
   await expect(csvRow(page, 'mutualfund')).toContainText('保存データがありません');
 });
 
+test('件数の初回取得に失敗しても再読み込みで件数が戻る', async ({ page }) => {
+  await mockLists(page);
+  await mockCsvKindStats(page, { counts: () => ({ dividend: 64 }) });
+  await page.route(/\/csv-kinds\/stats$/, route => route.fulfill(json({}, 400)), { times: 1 });
+  await page.goto('/csv');
+  const failure = page.getByTestId('list-load-error');
+  await expect(failure.getByRole('alert')).toBeVisible();
+  await failure.getByRole('button').click();
+  await expect(savedCount(page, 'dividend')).toContainText('64');
+  await expect(failure).toHaveCount(0);
+});
+
 test('操作 のメニューは3項目で、件数が0件の削除だけ選べない', async ({ page }) => {
   await mockLists(page);
   await mockCsvKindStats(page, {
@@ -105,6 +117,15 @@ test('操作 のメニューは3項目で、件数が0件の削除だけ選べ�
   await menu.click();
   await csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' }).click();
   await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled();
+  const first = page.getByRole('button', { name: '楽天証券から再取得' });
+  const second = page.getByRole('button', { name: 'ファイルから取り込み' });
+  await expect(first).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(second).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(second).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(first).toBeFocused();
 });
 
 test('残高は当日だけ新しく、明細は7日以内が新しい', async ({ page }) => {

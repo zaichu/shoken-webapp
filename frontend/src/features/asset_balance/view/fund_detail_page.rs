@@ -8,7 +8,7 @@ use crate::ui::asset_balance::{
     AssetPageError, FundDetailBody, FundDetailCard, FundDetailHeader, FundDetailMeta,
 };
 use crate::ui::badge::AccountBadge;
-use crate::ui::empty_state::EmptyPanel;
+use crate::ui::empty_state::EmptyState;
 use crate::ui::format;
 use crate::ui::holding_tiles::{HoldingTile, HoldingTiles};
 use crate::ui::labels;
@@ -52,7 +52,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
                             });
                             let Some(row) = found else {
                                 return view! {
-                                    <EmptyPanel title=labels::ASSET_FUND_NOT_FOUND />
+                                    <EmptyState title=labels::ASSET_FUND_NOT_FOUND />
                                 }
                                     .into_any();
                             };

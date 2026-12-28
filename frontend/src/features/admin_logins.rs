@@ -486,7 +486,6 @@ fn AdminLoginList(logins: AdminLogins) -> impl IntoView {
         Some(Ok(())) => view! {
             <AssetFilteredEmpty
                 title=labels::ADMIN_LOGIN_EMPTY
-                in_gutter=true
                 on_clear=move || logins.clear_conditions()
             />
         }

@@ -6,9 +6,21 @@
     border-radius: 0.75rem;
   }
 
-  /* 空状態・案内のカード。ログイン案内・銘柄検索の空状態・ホーム(ログアウト中)が同じ部品を使う */
   .empty-state {
-    @apply flex flex-col items-center justify-center rounded-xl border border-border-strong bg-surface px-4 py-8 text-center;
+    @apply flex flex-col gap-3 py-3;
+  }
+
+  .empty-state-framed {
+    @apply mt-3 rounded-lg border border-border bg-surface;
+  }
+
+  .empty-state-framed,
+  .panel-card .empty-state {
+    @apply px-4;
+  }
+
+  .tab-swipe-area .empty-state {
+    @apply max-lg:mx-4;
   }
 
   /* 設定画面の少数択一(金額単位・自動ログアウト) */

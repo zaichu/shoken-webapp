@@ -241,7 +241,11 @@ pub fn AccountDeleteDialog() -> impl IntoView {
                     title=labels::ACCOUNT_DELETE_TITLE.to_string()
                     description=labels::ACCOUNT_DELETE_DESCRIPTION
                         .to_string()
-                    confirm_label=labels::ACCOUNT_DELETE_CONFIRM.to_string()
+                    warning=|| view! {
+                        <strong>{labels::CONFIRM_IRREVERSIBLE}</strong>
+                        {labels::CONFIRM_UNRECOVERABLE}
+                    }
+                    confirm_label=labels::DELETE_CONFIRM.to_string()
                     loading=deleting_memo
                     confirm_ready=confirm_ready
                     error=error_message

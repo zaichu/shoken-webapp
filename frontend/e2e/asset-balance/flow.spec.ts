@@ -235,7 +235,7 @@ test('全件削除は行の⋯メニューから確認モーダルで行う', as
 
   // 再度開いて確定する
   await openCsvDelete(page, 'assetbalance');
-  await modal.getByRole('button', { name: '1件を削除する' }).click();
+  await modal.getByRole('button', { name: /削除/ }).click();
 
   await expect.poll(mocks.getDeleteRequestCount).toBe(1);
   await expect(modal).toBeHidden();

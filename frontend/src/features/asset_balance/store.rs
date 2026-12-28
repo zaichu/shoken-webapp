@@ -484,7 +484,7 @@ impl Holdings {
                 if error.is_unauthorized() && self.page.get_value() == BalancePage::Home {
                     session.mark_unauthenticated();
                 } else {
-                    self::set_slot_error(slot, generation, error.message(), self.data_ops, kind);
+                    self::set_slot_error(slot, generation, &error, self.data_ops, kind);
                 }
                 None
             }
@@ -495,7 +495,7 @@ impl Holdings {
 fn set_slot_error<T, S>(
     slot: RwSignal<LoadedSlotValue<T, S>>,
     generation: Generation,
-    message: String,
+    error: &ApiError,
     data_ops: RwSignal<DataOps>,
     kind: BalanceKind,
 ) where
@@ -506,10 +506,10 @@ fn set_slot_error<T, S>(
         slot.with_untracked(|slot| matches!(slot, Some((cached, Ok(_))) if *cached == generation));
     if has_cached {
         data_ops.update(|ops| {
-            ops.refresh_errors.insert(kind, message);
+            ops.refresh_errors.insert(kind, error.message());
         });
     } else {
-        slot.set(Some((generation, Err(message))));
+        slot.set(Some((generation, Err(error.user_message()))));
     }
 }
 

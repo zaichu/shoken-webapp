@@ -624,9 +624,8 @@ fn DeviceRevokeConfirm(
     };
     view! {
         <ConfirmDeleteModal
-            title=labels::REGISTERED_DEVICES_SECTION.to_string()
+            title=labels::DEVICE_REVOKE_TITLE.to_string()
             description=description
-            warn_data_loss=false
             confirm_label=labels::DEVICE_REVOKE_CONFIRM.to_string()
             loading=Memo::new(move |_| request.running.get())
             error=request.failed
@@ -650,7 +649,6 @@ fn LogoutAllConfirm(on_close: impl Fn() + Copy + 'static) -> impl IntoView {
         <ConfirmDeleteModal
             title=labels::DEVICE_LOGOUT_ALL.to_string()
             description=labels::OPERATION_LOG_TARGET_SESSIONS.to_string()
-            warn_data_loss=false
             confirm_label=labels::DEVICE_LOGOUT_ALL.to_string()
             loading=Memo::new(move |_| request.running.get())
             error=request.failed

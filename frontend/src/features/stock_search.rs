@@ -115,7 +115,7 @@ impl StockSearch {
         self.result()?
             .err()
             .filter(|error| !is_not_found(error))
-            .map(|error| error.message())
+            .map(|error| error.user_message())
     }
 
     pub fn is_not_found(&self) -> bool {

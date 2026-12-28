@@ -762,6 +762,7 @@ test('保有一覧の取得失敗は再試行できる', async ({ page }) => {
 });
 
 test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ page }) => {
+  const holding = holdingRow('holding-1', '特定');
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
     route.fulfill({
@@ -779,7 +780,7 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        data: [holdingRow('holding-1', '特定')],
+        data: [holding],
         total: 1,
         page: 1,
         per_page: 1,
@@ -795,6 +796,9 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
   );
 
   await page.goto('/search?code=9905');
+  const heading = page.getByTestId('stock-search-result-heading');
+  await expect(heading).toContainText(holding.security_code);
+  await expect(heading).toContainText(holding.security_name);
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();

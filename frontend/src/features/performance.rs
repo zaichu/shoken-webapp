@@ -6,7 +6,7 @@ use crate::features::asset_balance::{
     AssetKind, AssetKindTabs, AssetSearch, ListSort, SortOrder, SortTarget,
 };
 use crate::support::list_search::{self, SearchOption};
-use crate::ui::asset_balance::AssetEmptyPanel;
+use crate::ui::empty_state::CsvEmptyState;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::performance::{PerformanceList, SaleBar};
@@ -232,7 +232,7 @@ pub fn PerformancePage() -> impl IntoView {
                                 fallback=move || match state.get() {
                                     store::State::Loading => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
                                     store::State::Failed(message, _) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
-                                    store::State::Ready(..) => view! { <AssetEmptyPanel /> }.into_any(),
+                                    store::State::Ready(..) => view! { <CsvEmptyState title=labels::PERFORMANCE_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> }.into_any(),
                                 }>
                                 <KindList kind=kind all=rows display=display view=view tax=tax years=years
                                     period=period excludes_today=excludes_today />
