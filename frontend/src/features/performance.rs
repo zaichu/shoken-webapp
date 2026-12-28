@@ -211,7 +211,7 @@ pub fn PerformancePage() -> impl IntoView {
                 </SkeletonTabs>
             </div>
             <SwipeArea testid="performance-workspace" count=AssetKind::ALL.len() current=current
-                on_select=on_select motion=motion tabs=tabs page_scroll=true>
+                on_select=on_select motion=motion tabs=tabs>
                 <div aria-busy=move || (matches!(state.get(), store::State::Loading) || ready.get() && period.get() != requested.get()).to_string()>
                     {AssetKind::ALL.into_iter().enumerate().map(|(index, kind)| view! {
                         <SwipeSlide index=index current=current motion=motion>
