@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expectAmountFits, listTotal } from '../support/layout';
+import { expectAmountFits, expectTableFit, listTotal } from '../support/layout';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
@@ -75,6 +75,23 @@ const boxes = (items: Locator) => items.evaluateAll((nodes) => nodes.map((node) 
   const { x, y, width, height } = node.getBoundingClientRect();
   return { x, y, width, height };
 }));
+
+test('1024pxで8桁の評価損益と確定損益が同じ行に収まる', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openReport(page, [
+    ...securities,
+    {
+      ...sold, security_code: '9950', security_name: '架空エレクトロニクス',
+      realized_pnl: -12345678, sale_taxes: 0, net_dividends: 120000,
+      holdings: [holding('特定', 3500, 20123.45, 31975300)],
+    },
+  ]);
+  await page.getByRole('columnheader').getByRole('button', { name: '評価損益' }).click();
+  const total = tableRows(page).first().locator('td').last();
+  await expect(total).toContainText('12,225,678');
+  await expectAmountFits(total.locator('.numerals'));
+  await expectTableFit(page);
+});
 
 for (const width of [1024, 1280, 1920]) {
   test(`検索・並べ替え・選択で列と行が動かず、枠に収まる（${width}px）`, async ({ page }) => {

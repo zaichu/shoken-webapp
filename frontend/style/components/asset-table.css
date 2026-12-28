@@ -161,8 +161,16 @@
       max-width: 0;
     }
 
-    #assetbalance-stock-list .asset-table td.asset-name-cell-narrow {
-      min-width: 7em;
+    #assetbalance-stock-list .asset-table :is(th, td) {
+      @apply px-1.5;
+    }
+
+    #assetbalance-stock-list .asset-table :is(th, td):last-child {
+      @apply pr-2.5;
+    }
+
+    #assetbalance-stock-list td.asset-name-cell {
+      @apply w-full min-w-0;
     }
 
     #assetbalance-fund-list td.asset-name-cell {
