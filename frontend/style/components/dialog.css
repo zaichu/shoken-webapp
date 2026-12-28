@@ -134,41 +134,88 @@
     max-width: 28rem;
   }
 
+  .search-dialog-panel:has(.search-dialog-period) {
+    @apply self-start;
+    top: max(0px, 50% - 12.5rem);
+    max-height: min(88dvh, 50% + 12.5rem);
+  }
+
   .search-dialog-head {
-    @apply flex items-center gap-2 border-b border-border px-4 py-3;
+    @apply flex shrink-0 items-center gap-2 border-b border-border px-4 py-1.5;
   }
 
   .search-dialog-body {
-    @apply flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-3;
+    @apply min-h-0 overflow-y-auto px-4 py-3 text-body text-text-soft;
     overscroll-behavior: contain;
   }
 
-  .search-dialog-section-title {
-    @apply text-sm font-bold text-text;
+  .search-dialog-period {
+    @apply py-3;
   }
 
-  .search-dialog-hint {
-    @apply mt-1 text-xs text-text-muted;
+  .search-dialog-row {
+    @apply relative flex items-center;
   }
 
-  .search-dialog-field {
-    @apply mt-2;
+  .search-dialog-row:not(:first-child) {
+    @apply border-t border-border;
+  }
+
+  .search-dialog-row > span {
+    @apply pointer-events-none absolute left-0;
   }
 
   .search-dialog-select {
-    @apply h-11 w-full rounded-md border border-border-strong bg-surface px-3 text-sm text-text;
+    @apply min-h-13 min-w-0 flex-1 bg-surface font-bold text-text focus-visible:-outline-offset-2;
+    text-align-last: right;
   }
 
-  .search-dialog-sort-row {
-    @apply mt-2 grid grid-cols-2 gap-2;
+  .search-dialog-select + .search-dialog-select {
+    @apply flex-none pl-4;
+    field-sizing: content;
+  }
+
+  @media (width < 23rem) {
+    .search-dialog-row {
+      @apply text-label;
+    }
+
+    .search-dialog-select + .search-dialog-select {
+      @apply pl-1;
+    }
   }
 
   .search-dialog-footer {
     @apply flex shrink-0 items-center justify-between gap-2 border-t border-border bg-surface px-4 py-3;
   }
 
-  .search-dialog-footer-actions {
-    @apply flex items-center gap-2;
+  @media (width < 20rem) {
+    .search-dialog-root:has(.search-dialog-body) {
+      @apply p-1;
+    }
+
+    .search-dialog-head,
+    .search-dialog-body,
+    .search-dialog-footer {
+      @apply px-2 py-1;
+    }
+
+    .search-dialog-body {
+      @apply scroll-py-1;
+    }
+
+    .search-dialog-footer,
+    .search-dialog-row {
+      @apply flex-col items-stretch gap-0;
+    }
+
+    .search-dialog-row > span {
+      @apply static;
+    }
+
+    .search-dialog-select {
+      @apply w-full;
+    }
   }
 
   .detail-dialog-head {

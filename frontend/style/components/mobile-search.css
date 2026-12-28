@@ -1,15 +1,30 @@
 @layer components {
-  /* スマホの検索・並べ替えの入口。紺帯の下に置く1行 */
-  .search-sort-entry {
-    @apply w-full flex-col items-stretch gap-1 px-3 py-2 text-left;
+  .mobile-search-row {
+    @apply flex;
+    gap: var(--space-search-mobile);
   }
 
-  .search-sort-entry-title {
-    @apply flex w-full items-center gap-1.5 text-sm font-bold;
+  .mobile-search-box {
+    @apply h-12 min-w-0 flex-1 flex-nowrap px-3 py-0;
   }
 
-  .search-sort-entry-sub {
-    @apply w-full truncate text-xs font-normal text-text-soft;
+  .mobile-sort-entry {
+    @apply min-h-12 shrink-0 whitespace-nowrap rounded-lg border border-border-strong bg-surface px-2.5 text-base font-bold text-text hover:bg-surface-sunken;
+    @apply transition-colors focus-visible:ring-2 focus-visible:ring-accent-bright/50;
+  }
+
+  @media (width < 23rem) {
+    .mobile-search-box {
+      @apply gap-1 px-1;
+    }
+
+    .mobile-search-box .search-field-input {
+      @apply pr-0;
+    }
+
+    .mobile-sort-entry {
+      @apply px-1;
+    }
   }
 
   .search-sort-entry-tags {
@@ -17,49 +32,15 @@
     margin-top: var(--space-condition);
   }
 
-  .search-sort-entry-tags:empty {
-    display: none;
-  }
-
-  /* 並べ替えと同高(48px)にする。入力欄(44px)を収めるため上下の余白を消す */
-  .mobile-search-box {
-    @apply h-12 min-h-12 px-3 py-0;
-  }
-
-  .mobile-sort-entry {
-    @apply inline-flex min-h-12 w-full items-center justify-center gap-1 rounded-lg border border-border-strong bg-surface px-3 py-2 text-left text-base font-bold text-text hover:bg-surface-sunken;
-    @apply transition-[background-color,border-color,color,box-shadow,transform] focus:outline-none focus:ring-2 focus:ring-accent-bright/50 focus:ring-offset-2;
-    margin-top: var(--space-search-mobile);
-  }
-
-  .mobile-sort-entry-value {
-    @apply min-w-0 flex-1 truncate font-normal text-text-soft;
-  }
-
-  .mobile-sort-entry-chevron {
-    @apply h-4 w-4 shrink-0 text-text-muted;
-  }
-
-  @media (width < 22rem) {
-    .mobile-sort-entry {
-      @apply grid gap-y-0;
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-
-    .mobile-sort-entry-chevron {
-      @apply col-start-2 row-span-2 row-start-1;
-    }
-
-    .mobile-sort-entry-value {
-      @apply whitespace-normal;
+  @media (width < 20rem) {
+    .mobile-search-row {
+      @apply grid;
     }
   }
 
   .receipts-mobile-search {
     @apply lg:hidden;
   }
-
-  /* シートの中の並べ替えは Select 部品で選ぶ。旧 `sort-option` 系の定義は使わない */
 
   /* type=date は未入力だと「年/月/日 ()」のような形式表示が出る。入力中は
      打った桁を見せる必要があるので、空かつ未フォーカスのときだけ文字を消す */

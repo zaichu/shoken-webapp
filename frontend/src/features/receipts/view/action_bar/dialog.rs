@@ -4,12 +4,10 @@ use super::search_row::{ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
-use crate::ui::dialog::{DialogFieldGroup, DialogStack};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_dialog::{
-    SearchDialog, SearchDialogQuerySection, SearchDialogSelectField, SearchDialogSortSection,
-    SortSelect,
+    SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchMetaRow};
 use leptos::prelude::*;
@@ -33,58 +31,55 @@ fn DialogConditionSection(
     let account_value = Memo::new(move |_| draft.with(|s| s.selected_queries.accounts.clone()));
     let product_value = Memo::new(move |_| draft.with(|s| s.selected_queries.products.clone()));
     view! {
-        <section aria-label=labels::CONDITION>
-            <p class="search-dialog-section-title">{labels::CONDITION}</p>
-            <DialogFieldGroup label=labels::PERIOD testid="receipts-dialog-period">
-                <PeriodDraftContent draft=draft years=years has_years=has_years />
-            </DialogFieldGroup>
-            {move || {
-                (!accounts.get().is_empty())
-                    .then(|| {
-                        view! {
-                            <SearchDialogSelectField
-                                label=labels::ACCOUNT
-                                testid="receipts-dialog-account"
-                                value=account_value
-                                options=accounts
-                                on_select=move |next: String| {
-                                    draft.update(|s| {
-                                        if next.is_empty() {
-                                            s.clear_key(SearchKey::Accounts, has_years());
-                                        } else {
-                                            s.selected_queries.accounts = next;
-                                            s.rebuild_query();
-                                        }
-                                    });
-                                }
-                            />
-                        }
-                    })
-            }}
-            {move || {
-                (!products.get().is_empty())
-                    .then(|| {
-                        view! {
-                            <SearchDialogSelectField
-                                label=labels::PRODUCT
-                                testid="receipts-dialog-product"
-                                value=product_value
-                                options=products
-                                on_select=move |next: String| {
-                                    draft.update(|s| {
-                                        if next.is_empty() {
-                                            s.clear_key(SearchKey::Products, has_years());
-                                        } else {
-                                            s.selected_queries.products = next;
-                                            s.rebuild_query();
-                                        }
-                                    });
-                                }
-                            />
-                        }
-                    })
-            }}
-        </section>
+        <SearchDialogPeriod>
+            <PeriodDraftContent draft=draft years=years has_years=has_years />
+        </SearchDialogPeriod>
+        {move || {
+            (!accounts.get().is_empty())
+                .then(|| {
+                    view! {
+                        <SearchDialogSelectField
+                            label=labels::ACCOUNT
+                            testid="receipts-dialog-account"
+                            value=account_value
+                            options=accounts
+                            on_select=move |next: String| {
+                                draft.update(|s| {
+                                    if next.is_empty() {
+                                        s.clear_key(SearchKey::Accounts, has_years());
+                                    } else {
+                                        s.selected_queries.accounts = next;
+                                        s.rebuild_query();
+                                    }
+                                });
+                            }
+                        />
+                    }
+                })
+        }}
+        {move || {
+            (!products.get().is_empty())
+                .then(|| {
+                    view! {
+                        <SearchDialogSelectField
+                            label=labels::PRODUCT
+                            testid="receipts-dialog-product"
+                            value=product_value
+                            options=products
+                            on_select=move |next: String| {
+                                draft.update(|s| {
+                                    if next.is_empty() {
+                                        s.clear_key(SearchKey::Products, has_years());
+                                    } else {
+                                        s.selected_queries.products = next;
+                                        s.rebuild_query();
+                                    }
+                                });
+                            }
+                        />
+                    }
+                })
+        }}
     }
 }
 
@@ -97,11 +92,7 @@ fn ReceiptDialogFields(
     products: Memo<Vec<SearchOption>>,
     accounts: Memo<Vec<SearchOption>>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
-    on_search: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let draft_text = move || draft.with(|s| s.selected_queries.securities.clone());
-    let set_draft_text = move |value: String| draft.update(|s| s.set_securities_query(value));
-    let search_callback = Callback::new(move |()| on_search());
     let target = SortSelect {
         testid: "receipts-dialog-sort-target",
         value: "date".into(),
@@ -121,23 +112,14 @@ fn ReceiptDialogFields(
         }),
     };
     view! {
-        <DialogStack>
-            <SearchDialogQuerySection
-                placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
-                testid="receipts-search-input"
-                value=draft_text
-                on_input=set_draft_text
-                on_enter=search_callback
-            />
-            <DialogConditionSection
-                draft=draft
-                years=years
-                products=products
-                accounts=accounts
-                has_years=has_years
-            />
-            <SearchDialogSortSection target=target order=order />
-        </DialogStack>
+        <DialogConditionSection
+            draft=draft
+            years=years
+            products=products
+            accounts=accounts
+            has_years=has_years
+        />
+        <SearchDialogSortSection target=target order=order />
     }
 }
 
@@ -163,7 +145,6 @@ fn ReceiptSearchDialog(
     let do_clear = move || clear_receipt_dialog_draft(draft, years_flag);
     view! {
         <SearchDialog
-            title=labels::CONDITIONS_AND_SORT.to_string()
             on_close=on_close
             on_search=do_search
             on_clear=do_clear
@@ -177,7 +158,6 @@ fn ReceiptSearchDialog(
                 products=products
                 accounts=accounts
                 has_years=has_years
-                on_search=do_search
             />
         </SearchDialog>
     }
@@ -198,28 +178,15 @@ pub fn ReceiptsMobileSearchEntry(
     let products = categories.products;
     let accounts = categories.accounts;
     let has_years = move || categories.has_years();
-    let sort_summary = move || {
-        let date = tab.get().date_label();
-        match sort_order.get() {
-            ReceiptSortOrder::Newest => labels::sort_summary(date, labels::SORT_NEWEST_FIRST),
-            ReceiptSortOrder::Oldest => format!("{date} {}", labels::SORT_OLDEST_FIRST),
-        }
-    };
-
-    let sort_summary = Signal::derive(sort_summary);
-    let placeholder = labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET);
     let close = move || open.set(false);
-    let sheet_placeholder = placeholder.clone();
     view! {
         <MobileSearchEntryShell
             entry_testid="receipts-search-sheet-entry"
-            entry_label=labels::CONDITIONS_AND_SORT
             search_label=labels::SEARCH.to_string()
-            placeholder=sheet_placeholder.clone()
+            placeholder=labels::SECURITY_SEARCH_TARGET
             value=Signal::derive(move || search.with(|s| s.selected_queries.securities.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.set_securities_query(value)))
             search_input_testid="receipts-search-input-inline"
-            sort_summary=sort_summary
             open=open
         >
             <ConditionTags search=search has_years=has_years />

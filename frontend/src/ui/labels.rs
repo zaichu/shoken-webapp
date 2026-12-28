@@ -209,10 +209,8 @@ pub const ACCOUNT_BUTTON: &str = "アカウント";
 /// 検索を実行するボタン
 pub const SEARCH: &str = "検索";
 /// スマホの検索・並べ替えの入口とシートの見出し
-pub const SEARCH_AND_SORT: &str = "検索・並べ替え";
 pub const CONDITIONS_AND_SORT: &str = "条件・並べ替え";
-/// シートの下書きと適用中の条件を消すボタン
-pub const SHEET_CLEAR: &str = "クリア";
+pub const APPLY_CONDITIONS: &str = "この条件で表示";
 /// ダイアログの変更を捨てて閉じるボタン
 pub const DIALOG_CLOSE: &str = "閉じる";
 /// 並べ替えの対象の見出し
@@ -231,8 +229,7 @@ pub const SORT_OLDEST_FIRST: &str = "古い順";
 pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
 /// 並べ替えの向き(文字の列の選択肢)
 pub const SORT_ALPHA_LAST: &str = "逆順";
-pub const ASSET_SEARCH_TARGET: &str = "銘柄名・コード・口座";
-pub const RECEIPT_SEARCH_TARGET: &str = "銘柄名・コード";
+pub const SECURITY_SEARCH_TARGET: &str = "銘柄名・コード";
 /// 検索を実行しているときのボタン名
 pub const SEARCH_LOADING: &str = "検索中";
 /// 銘柄検索の検索対象(検索欄の文言に使う)
@@ -343,11 +340,6 @@ pub fn count(count: usize) -> String {
 /// 検索欄の入力欄に出す文言。対象名だけを引数にして画面ごとに使い回す
 pub fn search_placeholder(target: &str) -> String {
     format!("{target}で検索")
-}
-
-/// スマホの並べ替え1行(「評価額の高い順」「約定日の新しい順」)
-pub fn sort_summary(target: &str, order: &str) -> String {
-    format!("{target}の{order}")
 }
 
 /// 条件を選ぶ小窓の見出し。対象名だけを引数にして画面ごとに使い回す
@@ -603,8 +595,6 @@ pub fn price_as_of(date: Option<&str>) -> String {
 pub const CSV_MANAGE_TITLE: &str = "CSV管理";
 /// すべて(期間なし・選択なしの状態)
 pub const ALL: &str = "すべて";
-/// 条件(検索ダイアログの節見出し)
-pub const CONDITION: &str = "条件";
 /// 集計(帯の領域名)
 pub const SUMMARY: &str = "集計";
 /// 空の表に出す文言

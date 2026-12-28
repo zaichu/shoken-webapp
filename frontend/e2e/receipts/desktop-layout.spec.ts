@@ -252,9 +252,7 @@ test('390px では2行の行表示になり表とPCの検索バーは隠れる',
   await page.getByTestId('receipts-search-sheet-entry').click();
   const sheet = page.getByTestId('receipts-search-sheet');
   await expect(sheet).toBeVisible();
-  await expect(
-    sheet.getByPlaceholder('銘柄名・コード'),
-  ).toBeVisible();
+  await expect(sheet.getByRole('searchbox')).toHaveCount(0);
   await expect(sheet.getByTestId('receipts-dialog-period')).toBeVisible();
   // Esc で閉じて入口にフォーカスが戻る
   await page.keyboard.press('Escape');

@@ -303,8 +303,9 @@ test('資産管理の検索とCSV管理ページに390pxでもアクセスでき
   await page.goto('/assetbalance');
   await expectAssetDataLoaded(page);
   // 検索入力は常時表示し、並べ替えは入口の1行にまとめる。条件はシートで付ける
+  await expect(page.getByTestId('asset-search-input-inline')).toBeEditable();
   await page.getByTestId('asset-search-sheet-entry').click();
-  await expect(page.getByTestId('asset-search-input')).toBeEditable();
+  await expect(page.getByTestId('asset-search-sheet')).toBeVisible();
   await page.keyboard.press('Escape');
   // CSV 操作は専用ページに置く(本文の文字リンクから入る)
   await page.getByTestId('asset-csv-link').click();

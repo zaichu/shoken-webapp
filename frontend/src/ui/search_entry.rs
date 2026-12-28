@@ -9,63 +9,35 @@ use leptos::prelude::*;
 pub fn MobileSearchEntryShell(
     #[prop(into)] entry_testid: &'static str,
     #[prop(into)] search_label: String,
-    #[prop(into, optional)] placeholder: Option<String>,
-    #[prop(into, optional)] value: Option<Signal<String>>,
-    #[prop(optional)] on_input: Option<Callback<String>>,
-    #[prop(optional)] search_input_testid: Option<&'static str>,
-    #[prop(optional)] entry_label: Option<&'static str>,
-    sort_summary: Signal<String>,
+    placeholder: &'static str,
+    #[prop(into)] value: Signal<String>,
+    on_input: Callback<String>,
+    search_input_testid: &'static str,
     open: RwSignal<bool>,
-    #[prop(optional)] children: Option<Children>,
+    children: Children,
 ) -> impl IntoView {
-    let search_input = placeholder.zip(value).zip(on_input);
     view! {
         <div class="no-print lg:hidden" role="search" aria-label=search_label>
-            {match search_input {
-                Some(((placeholder, value), on_input)) => view! {
-                    <SearchBox class="mobile-search-box">
-                        <SearchTextInput
-                            placeholder=placeholder
-                            testid=search_input_testid.unwrap_or(entry_testid)
-                            value=move || value.get()
-                            on_input=move |value| on_input.run(value)
-                        />
-                    </SearchBox>
-                    <Button
-                        variant=ButtonVariant::MobileSortEntry
-                        aria_expanded=Signal::derive(move || open.get())
-                        testid=entry_testid
-                        on_click=move |_| open.set(true)
-                    >
-                        <span>{entry_label.unwrap_or(labels::SORT_BY)}</span>
-                        <span class="mobile-sort-entry-value">{move || sort_summary.get()}</span>
-                        <svg aria-hidden="true" class="mobile-sort-entry-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
-                            <path d="m5 7 5 5 5-5"></path>
-                        </svg>
-                    </Button>
-                }
-                    .into_any(),
-                None => view! {
-                    <Button
-                        variant=ButtonVariant::Secondary(ButtonSize::Md)
-                        class="search-sort-entry".to_string()
-                        aria_expanded=Signal::derive(move || open.get())
-                        testid=entry_testid
-                        on_click=move |_| open.set(true)
-                    >
-                        <span class="search-sort-entry-title">
-                            <svg aria-hidden="true" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <circle cx="11" cy="11" r="7"></circle>
-                                <path d="M20 20l-3.5-3.5"></path>
-                            </svg>
-                            {labels::SEARCH_AND_SORT}
-                        </span>
-                        <span class="search-sort-entry-sub">{move || sort_summary.get()}</span>
-                    </Button>
-                }
-                    .into_any(),
-            }}
-            {children.map(|tags| view! { <div class="search-sort-entry-tags">{tags()}</div> })}
+            <div class="mobile-search-row">
+                <SearchBox class="mobile-search-box">
+                    <SearchTextInput
+                        placeholder=placeholder
+                        testid=search_input_testid
+                        value=move || value.get()
+                        on_input=move |value| on_input.run(value)
+                    />
+                </SearchBox>
+                <Button
+                    variant=ButtonVariant::MobileSortEntry
+                    aria_expanded=Signal::derive(move || open.get())
+                    aria_haspopup="dialog"
+                    testid=entry_testid
+                    on_click=move |_| open.set(true)
+                >
+                    {labels::CONDITIONS_AND_SORT}
+                </Button>
+            </div>
+            <div class="search-sort-entry-tags">{children()}</div>
         </div>
     }
 }

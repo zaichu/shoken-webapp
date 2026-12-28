@@ -528,40 +528,27 @@ test('スマホ: 口座のダイアログで選んで絞り込める', async ({ 
   await expect(page.getByTestId('receipt-card')).toHaveCount(1);
 });
 
-test('スマホ: Enter で検索し、閉じるは捨て、クリアは下書きを消す', async ({ page }) => {
+test('スマホ: クリアして閉じると検索語が残り、確定すると一覧に反映する', async ({ page }) => {
   await gotoReceipts(page, 390, 844);
-
-  // Enter で検索して閉じる
-  await page.getByTestId('receipts-search-sheet-entry').click();
+  const input = page.getByTestId('receipts-search-input-inline');
+  const entry = page.getByTestId('receipts-search-sheet-entry');
   const sheet = page.getByTestId('receipts-search-sheet');
-  await sheet.getByPlaceholder('銘柄名・コード').fill('9910');
-  await sheet.getByPlaceholder('銘柄名・コード').press('Enter');
-  await expect(sheet).toBeHidden();
-  await expect(page.getByTestId('receipt-card')).toHaveCount(1);
-  // ダイアログを開き直してクリアして検索すると元に戻る
-  await page.getByTestId('receipts-search-sheet-entry').click();
-  const reset = page.getByTestId('receipts-search-sheet');
-  await reset.getByTestId('search-dialog-clear').click();
-  await reset.getByTestId('search-dialog-search').click();
-  await expect(page.getByTestId('receipt-card')).toHaveCount(2);
+  const cards = page.getByTestId('receipt-card');
 
-  // 閉じるは捨てる
-  await page.getByTestId('receipts-search-sheet-entry').click();
-  const dialog = page.getByTestId('receipts-search-sheet');
-  await dialog.getByPlaceholder('銘柄名・コード').fill('9910');
-  await dialog.getByTestId('search-dialog-close').click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByTestId('receipt-card')).toHaveCount(2);
+  await input.fill('9910');
+  await expect(cards).toHaveCount(1);
+  await entry.click();
+  await sheet.getByTestId('search-dialog-clear').click();
+  await sheet.getByTestId('search-dialog-close').click();
+  await expect(input).toHaveValue('9910');
+  await expect(cards).toHaveCount(1);
 
-  // クリアは下書きだけ消す
-  await page.getByTestId('receipts-search-sheet-entry').click();
-  const cleared = page.getByTestId('receipts-search-sheet');
-  await cleared.getByPlaceholder('銘柄名・コード').fill('9910');
-  await cleared.getByTestId('search-dialog-clear').click();
-  await expect(cleared.getByPlaceholder('銘柄名・コード')).toHaveValue('');
-  await cleared.getByTestId('search-dialog-search').click();
-  await expect(cleared).toBeHidden();
-  await expect(page.getByTestId('receipt-card')).toHaveCount(2);
+  await entry.click();
+  await sheet.getByTestId('search-dialog-clear').click();
+  await expect(cards).toHaveCount(1);
+  await sheet.getByTestId('search-dialog-search').click();
+  await expect(input).toHaveValue('');
+  await expect(cards).toHaveCount(2);
 });
 
 test('PC で範囲を選んだ期間はスマホのダイアログでも同じ範囲で開き、選び直せる', async ({ page }) => {
