@@ -81,6 +81,20 @@ fn FundDetail(view: FundView) -> impl IntoView {
         || labels::MISSING.to_string(),
         |date| format::format_iso_date(&date),
     );
+    let optional_delta = |label: &str, amount: Option<rust_decimal::Decimal>| {
+        amount.map(|value| {
+            view! {
+                <HoldingTile label=label.to_string()>
+                    <Amount
+                        kind=AmountKind::Delta
+                        class="tabular-nums"
+                        text=balance_format::format_signed_row_valuation_amount(Some(value))
+                        tone=balance_format::valuation_tone(Some(value))
+                    />
+                </HoldingTile>
+            }
+        })
+    };
     view! {
         <FundDetailCard>
             <FundDetailHeader>
@@ -122,16 +136,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                             tone=balance_format::valuation_tone(view.base_price_day_change)
                         />
                     </HoldingTile>
-                    <HoldingTile label=labels::BASE_PRICE_MONTH_CHANGE.to_string()>
-                        <Amount
-                            kind=AmountKind::Delta
-                            class="tabular-nums"
-                            text=balance_format::format_signed_row_valuation_amount(
-                                view.base_price_month_change,
-                            )
-                            tone=balance_format::valuation_tone(view.base_price_month_change)
-                        />
-                    </HoldingTile>
+                    {optional_delta(labels::BASE_PRICE_MONTH_CHANGE, view.base_price_month_change)}
                     <HoldingTile label=labels::BASE_PRICE_AS_OF.to_string()>{as_of_text}</HoldingTile>
                     <HoldingTile label=labels::FUND_SHARES.to_string()>
                         <span class="tabular-nums">{shares_text}</span>
@@ -142,16 +147,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                     <HoldingTile label=labels::TOTAL_ACQUISITION.to_string()>
                         <Amount text=shared::format::format_currency(view.purchase) />
                     </HoldingTile>
-                    <HoldingTile label=labels::TOTAL_RETURN.to_string()>
-                        <Amount
-                            kind=AmountKind::Delta
-                            class="tabular-nums"
-                            text=balance_format::format_signed_row_valuation_amount(
-                                view.total_return,
-                            )
-                            tone=balance_format::valuation_tone(view.total_return)
-                        />
-                    </HoldingTile>
+                    {optional_delta(labels::TOTAL_RETURN, view.total_return)}
                 </HoldingTiles>
             </FundDetailBody>
         </FundDetailCard>

@@ -234,6 +234,9 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
   page,
 }) => {
   await setupMocks(page);
+  await page.route(ROUTES.fundBalances, route =>
+    route.fulfill(json(paginated([{ ...FUND_ROWS[0], price_source: 'csv' }, FUND_ROWS[1]]))),
+  );
   await page.goto('/assetbalance');
 
   await page.getByTestId('asset-kind-tab-fund').click();
@@ -270,6 +273,22 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
     page.getByRole('heading', { name: '架空バランスファンドA号' }),
   ).toBeVisible();
   await expect(page.getByText('トータルリターン')).toBeVisible();
+});
+
+test('ファンド詳細は空の前月比とトータルリターンだけを詰め、0円と更新待ちを残す', async ({ page }) => {
+  await setupMocks(page);
+  await page.route(ROUTES.fundBalances, route => route.fulfill(json(paginated([
+    { ...FUND_ROWS[0], total_return: null },
+    { ...FUND_ROWS[1], base_price_month_change: 0, total_return: 0 },
+  ]))));
+  await page.goto('/assetbalance/funds/fund-1');
+  await expect(page.getByRole('heading', { name: FUND_ROWS[0].fund_name })).toBeVisible();
+  const fields = page.locator('dt').filter({ hasText: /前月比|トータルリターン/ });
+  expect.soft(await fields.count()).toBe(0);
+  await page.goto('/assetbalance/funds/fund-2');
+  await expect(page.getByText('更新待ち')).toBeVisible();
+  await expect(fields).toHaveCount(2);
+  await expect(page.locator('dd').filter({ hasText: /¥0/ })).toHaveCount(2);
 });
 
 test('帯の更新待ちは絞り込んだファンドに合わせて変わる', async ({ page }) => {
