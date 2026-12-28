@@ -280,6 +280,9 @@ pub struct AssetBalance {
 pub struct AssetBalanceSummary {
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_market_value: Decimal,
+    /// 損益率・前日比率・構成比に使う、円未満を丸める前の評価額合計
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub unrounded_market_value: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_purchase_amount: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]

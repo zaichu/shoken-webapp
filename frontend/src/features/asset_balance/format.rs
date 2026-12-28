@@ -2,8 +2,8 @@ use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
 use crate::ui::summary::SummaryTone;
+use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, RoundingStrategy};
 
 #[cfg(test)]
 mod tests;
@@ -62,13 +62,7 @@ pub(crate) fn price_date_outliers(
 fn format_valuation_with(amount: Option<Decimal>, format_yen: fn(Decimal) -> String) -> String {
     amount.map_or_else(
         || labels::MISSING.to_string(),
-        |value| {
-            format_yen(
-                value
-                    .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-                    .normalize(),
-            )
-        },
+        |value| format_yen(shared::price::yen(value).normalize()),
     )
 }
 

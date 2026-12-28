@@ -100,8 +100,9 @@ pub async fn list_for_period(
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
                total_purchase_amount, price_as_of, balance_as_of, created_at,
                CASE WHEN {priced} THEN current_price END AS unit_price,
-               CASE WHEN {priced} THEN shares * current_price END AS market_value
-        FROM asset_balances_view WHERE user_id = ", priced = shared::price::available_sql("current_price")))
+               CASE WHEN {priced} THEN {market} END AS market_value
+        FROM asset_balances_view WHERE user_id = ", priced = shared::price::available_sql("current_price"),
+        market = shared::price::STOCK_MARKET_YEN_SQL))
         .push_bind(user_id)
         .push(format!("
         UNION ALL

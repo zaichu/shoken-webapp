@@ -227,17 +227,20 @@ impl HoldingGroup {
     }
 
     pub(crate) fn market_value(&self) -> Option<Decimal> {
-        self.priced_rows()
-            .map(|row| row.current_price * row.shares)
-            .reduce(|sum, value| sum + value)
+        self.market_totals().0
+    }
+
+    fn market_totals(&self) -> (Option<Decimal>, Decimal) {
+        model::stock_market_totals(self.priced_rows().map(|row| row.current_price * row.shares))
     }
 
     pub(crate) fn valuation(&self) -> model::HoldingValuation {
-        let market_value = self.market_value();
+        let (market_value, raw) = self.market_totals();
         let priced_purchase = self.priced_rows().map(|row| row.purchase).sum();
         model::HoldingValuation {
             market_value,
-            profit_loss: model::calculate_valuation(market_value, Some(priced_purchase)),
+            unrounded_market: market_value.map(|_| raw),
+            profit_loss: model::calculate_valuation(market_value, Some(priced_purchase), Some(raw)),
         }
     }
 

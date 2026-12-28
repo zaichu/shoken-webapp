@@ -155,6 +155,7 @@ fn shared_valuation_cases_match() {
         let result = calculate_valuation(
             to_finite_amount(&case.market_value).and_then(format::f64_to_decimal),
             to_finite_amount(&case.purchase_amount).and_then(format::f64_to_decimal),
+            None,
         );
         assert_eq!(
             result.amount,
@@ -258,7 +259,7 @@ fn full_dividends() -> HashMap<String, f64> {
 
 #[test]
 fn calculate_valuation_rate_overflow_does_not_panic() {
-    let result = calculate_valuation(Some(Decimal::MAX), Some(dec!(0.0000000001)));
+    let result = calculate_valuation(Some(Decimal::MAX), Some(dec!(0.0000000001)), None);
     assert!(result.amount.is_some());
     assert_eq!(result.rate, None);
 }
@@ -289,10 +290,14 @@ fn holding_valuation_gives_market_value_and_profit_loss() {
 }
 
 #[test]
-fn holding_valuation_multiplies_fractions_exactly() {
+fn holding_valuation_uses_exact_fractions_for_rate() {
     let valuation = holding_valuation(&priced(dec!(1.1), dec!(1.10), dec!(1.31)));
-    assert_eq!(valuation.market_value, Some(dec!(1.21)));
-    assert_eq!(valuation.profit_loss.amount, Some(dec!(-0.10)));
+    assert_eq!(valuation.market_value, Some(dec!(1)));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(-0.31)));
+    assert_eq!(
+        valuation.profit_loss.rate,
+        profit_rate(dec!(-0.10), dec!(1.31))
+    );
 }
 
 #[test]
@@ -329,6 +334,7 @@ fn summary_valuation_computes_totals_from_api_summary() {
         priced_market_value: rust_decimal_macros::dec!(1184900),
         priced_purchase_amount: rust_decimal_macros::dec!(500000),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
@@ -354,6 +360,7 @@ fn summary_valuation_excludes_unpriced_purchase() {
         priced_market_value: rust_decimal_macros::dec!(1000),
         priced_purchase_amount: rust_decimal_macros::dec!(500),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
@@ -373,6 +380,7 @@ fn summary_valuation_zero_market_is_unavailable() {
         priced_market_value: rust_decimal_macros::dec!(0),
         priced_purchase_amount: rust_decimal_macros::dec!(0),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
@@ -391,6 +399,7 @@ fn summary_valuation_zero_purchase_has_amount_but_no_rate() {
         priced_market_value: rust_decimal_macros::dec!(100000),
         priced_purchase_amount: rust_decimal_macros::dec!(0),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let valuation = summary_valuation(&summary);
@@ -415,6 +424,7 @@ fn huge_values_do_not_panic() {
     let precision = calculate_valuation(
         Some(dec!(9_007_199_254_740_993)),
         Some(dec!(9_007_199_254_740_992)),
+        None,
     );
     assert_eq!(precision.amount, Some(dec!(1)));
     let overflow = safe_add(1e308, 1e308);
@@ -541,7 +551,7 @@ proptest::proptest! {
     ) {
         let market = market.map(|value| Decimal::new(value, 2));
         let purchase = purchase.map(|value| Decimal::new(value, 2));
-        let result = calculate_valuation(market, purchase);
+        let result = calculate_valuation(market, purchase, None);
         let Some((market, purchase)) = market.zip(purchase) else {
             proptest::prop_assert_eq!(result.amount, None);
             proptest::prop_assert_eq!(result.rate, None);
@@ -643,7 +653,37 @@ fn combined_prefers_sum_then_either_side() {
 }
 
 #[test]
-fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
+fn stock_yen_rounding_preserves_raw_rates() {
+    let mut a = asset_balance::balance_row(1);
+    a.current_price = dec!(100.5);
+    a.shares = dec!(3);
+    a.total_purchase_amount = dec!(300);
+    let mut b = a.clone();
+    b.shares = dec!(5);
+    b.total_purchase_amount = dec!(500);
+    let total = stock_summary(&[&a, &b], None);
+    assert_eq!(total.market, Some(dec!(805)));
+    assert_eq!(total.profit, Some(dec!(5)));
+    assert_eq!(total.profit_rate(), Some(0.5));
+    let summary = AssetBalanceSummary {
+        total_market_value: dec!(805),
+        priced_market_value: dec!(805),
+        priced_purchase_amount: dec!(800),
+        unrounded_market_value: Some(dec!(804)),
+        ..Default::default()
+    };
+    let truncated = stock_summary(&[&a], Some(&summary));
+    assert_eq!(truncated.market, total.market);
+    assert_eq!(truncated.profit, total.profit);
+    assert_eq!(truncated.profit_rate(), total.profit_rate());
+    let loss = holding_valuation(&priced(dec!(3), dec!(100.5), dec!(303)));
+    assert_eq!(loss.market_value, Some(dec!(302)));
+    assert_eq!(loss.profit_loss.amount, Some(dec!(-1)));
+    assert_eq!(loss.profit_loss.rate, profit_rate(dec!(-1.5), dec!(303)));
+}
+
+#[test]
+fn stock_summary_preserves_fractions_for_rates_and_skips_missing_prices() {
     let row = |price, shares, purchase| {
         let mut row = asset_balance::balance_row(1);
         row.current_price = price;
@@ -665,10 +705,11 @@ fn stock_summary_adds_fractions_exactly_and_skips_missing_prices() {
     assert_eq!(
         super::stock_summary(&[&first, &without_prev_close, &without_price], None),
         ValuationTotals {
-            market: Some(dec!(0.5)),
+            market: Some(dec!(0)),
             purchase: dec!(0.3),
             priced_purchase: dec!(0.3),
-            profit: Some(dec!(0.2)),
+            profit: Some(dec!(-0.3)),
+            unrounded_profit: Some(dec!(0.2)),
             daily_change: Some(dec!(-0.3)),
         }
     );
@@ -758,6 +799,7 @@ fn stock_summary_prefers_api_totals() {
             purchase: dec!(51000),
             priced_purchase: dec!(1000),
             profit: Some(dec!(200)),
+            unrounded_profit: Some(dec!(200)),
             daily_change: Some(dec!(-15)),
         }
     );
@@ -825,6 +867,7 @@ fn fund_summary_uses_rows_when_no_fallback() {
             purchase: dec!(2000),
             priced_purchase: dec!(2000),
             profit: Some(dec!(5.1)),
+            unrounded_profit: Some(dec!(5.1)),
             daily_change: None,
         }
     );
@@ -853,6 +896,7 @@ fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
         purchase: dec!(1000),
         priced_purchase: dec!(1000),
         profit: Some(dec!(200)),
+        unrounded_profit: Some(dec!(200)),
         daily_change: None,
     };
     let fund = ValuationTotals {
@@ -860,6 +904,7 @@ fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
         purchase: dec!(600),
         priced_purchase: dec!(600),
         profit: Some(dec!(-300)),
+        unrounded_profit: Some(dec!(-300)),
         daily_change: Some(dec!(-15)),
     };
     let all = stock.combine(fund);
@@ -870,6 +915,7 @@ fn valuation_totals_combine_sums_amounts_and_keeps_either_daily_change() {
             purchase: dec!(1600),
             priced_purchase: dec!(1600),
             profit: Some(dec!(-100)),
+            unrounded_profit: Some(dec!(-100)),
             daily_change: Some(dec!(-15)),
         }
     );

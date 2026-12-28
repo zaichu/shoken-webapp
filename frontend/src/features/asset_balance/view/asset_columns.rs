@@ -181,6 +181,7 @@ pub(crate) struct UnifiedRow {
     pub nav_pending: bool,
     pub day_change_title: Option<String>,
     pub market: Option<Decimal>,
+    pub unrounded_market: Option<Decimal>,
     pub profit: Option<Decimal>,
     pub rate: Option<f64>,
     pub href: Option<String>,
@@ -209,6 +210,7 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         nav_pending: false,
         day_change_title: None,
         market: valuation.market_value,
+        unrounded_market: valuation.unrounded_market,
         profit: valuation.profit_loss.amount,
         rate: valuation.profit_loss.rate,
         href: Some(holdings::holding_stock_href(&view.code)),
@@ -241,6 +243,7 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
         nav_pending: view.nav_pending(),
         day_change_title: view.day_change_title(),
         market: view.market_value,
+        unrounded_market: view.market_value,
         profit: view.profit_loss,
         rate: view.profit_loss_rate,
         href: view.id.as_ref().map(urls::fund_holding_href),
@@ -256,7 +259,7 @@ pub(crate) fn unified_day_change_rate(row: &UnifiedRow) -> Option<f64> {
     if row.nav_pending {
         return None;
     }
-    summary::daily_rate(row.market, row.day_change_total)
+    summary::daily_rate(row.unrounded_market, row.day_change_total)
 }
 
 pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> impl IntoView {

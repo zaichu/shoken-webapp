@@ -98,6 +98,7 @@ fn merged_asset_summary_combines_stock_and_fund() {
         priced_market_value: dec!(600_000),
         priced_purchase_amount: dec!(500_000),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let fund = FundBalanceSummary {
@@ -130,6 +131,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
         priced_market_value: dec!(1_000_000),
         priced_purchase_amount: dec!(800_000),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let no_nav = FundBalanceSummary {
@@ -214,6 +216,23 @@ fn missing_price_is_excluded_from_home_and_rankings() {
     assert_eq!(merged.total_market_value, dec!(3_453_694));
     assert_eq!(merged.total_daily_change, dec!(1));
     assert_eq!(holding_pnls(&stocks, &funds).len(), 1);
+}
+
+#[test]
+fn stock_summary_keeps_raw_market_for_rates_when_api_summary_is_missing() {
+    let mut rows = [
+        stock("9911", "架空端数工業", 3, 100, 300),
+        stock("9912", "架空端数商事", 5, 100, 500),
+    ];
+    for row in &mut rows {
+        row.current_price = dec!(100.5);
+    }
+    let stock = stock_summary_from_rows(&rows);
+    let merged = merged_asset_summary(Some(&stock), None).unwrap();
+    let valuation = asset_balance::summary_valuation(&merged);
+    assert_eq!(merged.total_market_value, dec!(805));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(5)));
+    assert_eq!(valuation.profit_loss.rate, Some(0.5));
 }
 
 #[test]
@@ -701,17 +720,18 @@ fn product_slices_sort_desc_and_drop_empty() {
         fund("架空投信B", "NISA", 500_000, 0),
         fund("架空投信C", "NISA", 500_000, 0),
     ];
-    let slices = product_slices(&stocks, &funds, 1_000_000.0, 500_000.0);
+    let slices = product_slices(&stocks, &funds, 1_000_000.0, 999_999.5, 500_000.0);
+    assert_eq!(slices[0].weight, 999_999.5);
     assert_eq!(slices.len(), 2);
     assert_eq!(slices[0].label, "国内株式");
     assert_eq!(slices[1].label, "投資信託");
     assert_eq!(slices[0].item_count, 2);
     assert_eq!(slices[1].item_count, 3);
-    let slices = product_slices(&[], &funds, 0.0, 500_000.0);
+    let slices = product_slices(&[], &funds, 0.0, 0.0, 500_000.0);
     assert_eq!(slices.len(), 1);
     assert_eq!(slices[0].label, "投資信託");
     assert_eq!(slices[0].item_count, 3);
-    assert!(product_slices(&[], &[], 0.0, 0.0).is_empty());
+    assert!(product_slices(&[], &[], 0.0, 0.0, 0.0).is_empty());
 }
 
 #[test]
@@ -921,6 +941,7 @@ fn home_pending_ignores_daily_change_flag_when_nothing_unpriced() {
         priced_market_value: dec!(20_000),
         priced_purchase_amount: dec!(20_000),
         has_missing_daily_change: true,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     assert!(!home_has_pending(

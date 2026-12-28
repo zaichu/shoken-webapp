@@ -152,6 +152,17 @@ fn dividends_csv_omits_only_missing_unit_prices() {
 }
 
 #[test]
+fn stock_yen_rounding_subtracts_cost_from_exported_market() {
+    let row = balance(&json!({
+        "security_code": "9913", "current_price": 100.5, "shares": 3,
+        "average_purchase_price": 101, "total_purchase_amount": 303
+    }));
+    let csv = asset_balances_csv(&[row], &[]);
+    let fields: Vec<_> = csv.lines().nth(1).unwrap().split(',').collect();
+    assert_eq!(&fields[7..9], &["302", "-1"]);
+}
+
+#[test]
 fn asset_balances_csv_combines_funds_and_the_same_stock_in_different_accounts() {
     let taxable = balance(&json!({"account": "特定"}));
     let nisa = balance(&json!({"account": "NISA成長投資枠"}));

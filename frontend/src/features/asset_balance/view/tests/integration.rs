@@ -105,6 +105,7 @@ fn resolve_truncated_uses_summary_as_fallback_totals() {
         priced_market_value: rust_decimal_macros::dec!(700000),
         priced_purchase_amount: rust_decimal_macros::dec!(500000),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     };
     let mut loaded_balances = loaded(vec![balance(1)], true);
@@ -127,6 +128,7 @@ fn resolve_full_rows_skips_fallback_totals() {
         priced_market_value: rust_decimal_macros::dec!(700000),
         priced_purchase_amount: rust_decimal_macros::dec!(500000),
         has_missing_daily_change: false,
+        unrounded_market_value: None,
         daily_change_count: None,
     });
     let slot: BalanceSlot = Some((Generation::new(7), Ok(loaded_balances)));

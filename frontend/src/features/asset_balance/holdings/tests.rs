@@ -227,6 +227,21 @@ fn grouped_view(
 }
 
 #[test]
+fn grouped_valuation_adds_each_accounts_yen_amount() {
+    let mut views = [
+        grouped_view("9911", Some("特定"), dec!(3), dec!(300)),
+        grouped_view("9911", Some("NISA成長"), dec!(5), dec!(500)),
+    ];
+    for row in &mut views {
+        row.current_price = dec!(100.5);
+    }
+    let group = &group_holdings_by_code(&views)[0];
+    assert_eq!(group.market_value(), Some(dec!(805)));
+    assert_eq!(group.valuation().profit_loss.amount, Some(dec!(5)));
+    assert_eq!(group.valuation().profit_loss.rate, Some(0.5));
+}
+
+#[test]
 fn group_holdings_collects_same_code_keeping_first_order() {
     let views = vec![
         grouped_view("9904", Some("特定"), dec!(100), dec!(250_000)),

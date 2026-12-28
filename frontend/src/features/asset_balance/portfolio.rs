@@ -301,6 +301,23 @@ pub struct FundAccount {
     pub missing: Option<UnavailableKind>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CompositionCell {
+    pub amount: Option<f64>,
+    pub weight: Option<f64>,
+    pub missing: Option<UnavailableKind>,
+}
+
+impl CompositionCell {
+    pub const fn new(value: Option<f64>, missing: Option<UnavailableKind>) -> Self {
+        Self {
+            amount: value,
+            weight: value,
+            missing,
+        }
+    }
+}
+
 /// 構成比の区分1行。`value` は基準の金額で、算出不可は `None`(一覧の末尾に置く)。
 /// `missing` は算出不可の理由。値がある行は `None`
 #[derive(Clone, Debug, PartialEq)]
@@ -309,6 +326,7 @@ pub struct CompositionEntry {
     pub name: String,
     pub sub: String,
     pub value: Option<f64>,
+    pub weight: Option<f64>,
     pub missing: Option<UnavailableKind>,
     pub holdings: usize,
     pub href: Option<String>,
@@ -337,7 +355,7 @@ pub fn combine_missing_causes(causes: &[UnavailableKind]) -> UnavailableKind {
 
 /// 区分を金額の降順に並べる。算出不可は末尾、同値は入力順を保つ
 fn sort_composition_entries(entries: &mut [CompositionEntry]) {
-    entries.sort_by(|a, b| match (b.value, a.value) {
+    entries.sort_by(|a, b| match (b.weight, a.weight) {
         (Some(rhs), Some(lhs)) => rhs.total_cmp(&lhs),
         (None, None) => Ordering::Equal,
         (None, Some(_)) => Ordering::Less,
@@ -345,34 +363,42 @@ fn sort_composition_entries(entries: &mut [CompositionEntry]) {
     });
 }
 
-/// 保有行を区分にまとめる。テスト用の旧入口。表示は
-/// `composition_entries_with_causes` を使う
 #[cfg(test)]
 pub fn composition_entries(
     sources: &[CompositionSource],
     group: CompositionGroup,
     basis: &[Option<f64>],
 ) -> Vec<CompositionEntry> {
-    composition_entries_with_causes(sources, group, basis, &vec![None; basis.len()])
+    composition_entries_with_causes(sources, group, basis, &[])
 }
 
-/// `composition_entries` に行ごとの算出不可の理由を添える版。区分の理由は
-/// 行の理由を `combine_missing_causes` でまとめる。値がある区分の理由は `None`
+#[cfg(test)]
 pub fn composition_entries_with_causes(
     sources: &[CompositionSource],
     group: CompositionGroup,
     basis: &[Option<f64>],
     causes: &[Option<UnavailableKind>],
 ) -> Vec<CompositionEntry> {
+    let cells = basis
+        .iter()
+        .enumerate()
+        .map(|(i, value)| CompositionCell::new(*value, causes.get(i).copied().flatten()))
+        .collect::<Vec<_>>();
+    grouped_entries(sources, group, &cells)
+}
+
+pub fn grouped_entries(
+    sources: &[CompositionSource],
+    group: CompositionGroup,
+    cells: &[CompositionCell],
+) -> Vec<CompositionEntry> {
     let mut entries: Vec<CompositionEntry> = Vec::new();
     let mut positions: HashMap<(String, String), usize> = HashMap::new();
     let mut member_causes: Vec<Vec<UnavailableKind>> = Vec::new();
-    for ((source, value), cause) in sources
-        .iter()
-        .zip(basis.iter().copied())
-        .zip(causes.iter().copied().chain(std::iter::repeat(None)))
-    {
-        let value = value.filter(|value| *value != 0.0);
+    for (source, cell) in sources.iter().zip(cells) {
+        let weight = cell.weight.filter(|value| *value != 0.0);
+        let value = weight.and(cell.amount);
+        let cause = cell.missing;
         let account_label = || {
             source.account.as_deref().map_or_else(
                 || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
@@ -411,6 +437,7 @@ pub fn composition_entries_with_causes(
                 name,
                 sub,
                 value: None,
+                weight: None,
                 missing: None,
                 holdings: 0,
                 href: source.href.clone(),
@@ -427,10 +454,9 @@ pub fn composition_entries_with_causes(
                 missing: cause,
             });
         }
-        if entry.holdings == 0 {
-            entry.value = value;
-        } else if let Some(value) = value {
-            entry.value = Some(entry.value.unwrap_or(0.0) + value);
+        if let (Some(value), Some(weight)) = (value, weight) {
+            *entry.value.get_or_insert(0.0) += value;
+            *entry.weight.get_or_insert(0.0) += weight;
         }
         if let Some(cause) = cause.filter(|_| value.is_none()) {
             member_causes[position].push(cause);
@@ -549,7 +575,7 @@ pub fn composition_rows(
 ) -> Vec<CompositionRow> {
     let values: Vec<f64> = entries
         .iter()
-        .map(|entry| entry.value.unwrap_or(0.0))
+        .map(|entry| entry.weight.unwrap_or(0.0))
         .collect();
     let display_percentages = model::largest_remainder_percents(&values, 1);
     entries

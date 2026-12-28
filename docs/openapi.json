@@ -3469,6 +3469,14 @@
           "total_purchase_amount": {
             "type": "number",
             "format": "double"
+          },
+          "unrounded_market_value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "損益率・前日比率・構成比に使う、円未満を丸める前の評価額合計"
           }
         }
       },
@@ -4806,6 +4814,14 @@
               "total_purchase_amount": {
                 "type": "number",
                 "format": "double"
+              },
+              "unrounded_market_value": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double",
+                "description": "損益率・前日比率・構成比に使う、円未満を丸める前の評価額合計"
               }
             }
           },

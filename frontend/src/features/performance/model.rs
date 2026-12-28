@@ -1,8 +1,9 @@
 use crate::features::asset_balance::{self, AssetKind, AssetSearch, SortOrder, SortTarget};
 use crate::support::list_search::{self, FilterConfig};
 use crate::ui::{badge, labels};
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
+use shared::price;
 use shared::security_performance::{
     self, AccountPerformance, Holding, SecurityKind, SecurityPerformance,
     SecurityPerformanceResponse,
@@ -138,10 +139,6 @@ pub struct Row {
     unknown_return: bool,
 }
 
-fn yen(value: Decimal) -> Decimal {
-    value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-}
-
 impl Row {
     fn new(
         source: &AccountPerformance,
@@ -149,7 +146,12 @@ impl Row {
         includes_today: Option<bool>,
     ) -> Self {
         let performance = &source.performance;
-        let holdings = performance.holdings.clone();
+        let mut holdings = performance.holdings.clone();
+        if performance.kind == SecurityKind::DomesticStock {
+            for holding in &mut holdings {
+                holding.market_value = holding.market_value.map(price::yen);
+            }
+        }
         let code = performance.security_code.clone().filter(|c| !c.is_empty());
         let status = if !holdings.is_empty() || (source.account.is_none() && held_elsewhere) {
             Status::Held
@@ -176,16 +178,20 @@ impl Row {
         };
         let unknown_return =
             performance.kind == SecurityKind::MutualFund && !net.is_zero() && capital.is_none();
-        let returned = yen(capital.unwrap_or_default());
-        // 行ごとに円へ丸めてから足し、行の横の足し算と縦の合計のどちらも表示どおりに合わせる。
+        let returned = price::yen(capital.unwrap_or_default());
         let current_unrealized = holdings
             .iter()
-            .map(|h| Some(yen(h.market_value?) - yen(h.purchase_amount)))
+            .map(|h| match performance.kind {
+                SecurityKind::DomesticStock => h.unrealized_pnl(),
+                SecurityKind::MutualFund => {
+                    Some(price::yen(h.market_value?) - price::yen(h.purchase_amount))
+                }
+            })
             .sum::<Option<Decimal>>()
             .filter(|_| !holdings.is_empty());
         let unrealized = current_unrealized.filter(|_| includes_today != Some(false));
-        let realized = realized.map(yen);
-        let dividends = yen(net) - returned;
+        let realized = realized.map(price::yen);
+        let dividends = price::yen(net) - returned;
         let income = realized.unwrap_or_default() + dividends;
         let total = if unknown_return {
             None

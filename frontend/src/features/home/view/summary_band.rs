@@ -133,7 +133,13 @@ fn BandTiles(
     } else {
         asset_balance::format_signed_row_valuation_amount(daily_value)
     };
-    let daily_rate_value = summary::daily_rate(market_value, daily_value);
+    let daily_rate_value = summary::daily_rate(
+        merged
+            .as_ref()
+            .and_then(|s| s.unrounded_market_value)
+            .or(market_value),
+        daily_value,
+    );
     let daily_rate_text = if loading {
         String::new()
     } else {

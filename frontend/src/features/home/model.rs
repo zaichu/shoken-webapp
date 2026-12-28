@@ -29,6 +29,9 @@ pub(crate) fn merged_asset_summary(
     let fund_daily = fund.map_or_default(|s| s.total_daily_change);
     Some(AssetBalanceSummary {
         total_market_value: pick(&|s| s.total_market_value) + fund_market,
+        unrounded_market_value: stock
+            .and_then(|s| s.unrounded_market_value)
+            .map(|raw| raw + fund_market),
         total_purchase_amount: pick(&|s| s.total_purchase_amount) + fund_purchase,
         total_daily_change: pick(&|s| s.total_daily_change) + fund_daily,
         priced_market_value: pick(&|s| s.priced_market_value) + fund_market,
@@ -57,11 +60,13 @@ pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSumm
         } else {
             summary.has_missing_daily_change = true;
         }
-        summary.total_market_value += shares * price;
-        summary.priced_market_value += shares * price;
+        let market = shares * price;
+        *summary.unrounded_market_value.get_or_insert(Decimal::ZERO) += market;
+        summary.total_market_value += shared::price::yen(market);
         summary.priced_purchase_amount += row.total_purchase_amount;
     }
     summary.daily_change_count = Some(daily_change_count);
+    summary.priced_market_value = summary.total_market_value;
     summary
 }
 
@@ -357,6 +362,7 @@ pub(crate) struct CompositionSlice {
 pub(crate) struct ProductCompositionSlice {
     pub(crate) label: String,
     pub(crate) amount: f64,
+    pub(crate) weight: f64,
     pub(crate) item_count: usize,
 }
 
@@ -365,22 +371,25 @@ pub(crate) fn product_slices(
     stocks: &[AssetBalance],
     funds: &[FundBalance],
     stock_market: f64,
+    stock_weight: f64,
     fund_market: f64,
 ) -> Vec<ProductCompositionSlice> {
     let mut slices = vec![
         ProductCompositionSlice {
             label: labels::DOMESTIC_STOCK.to_string(),
             amount: stock_market,
+            weight: stock_weight,
             item_count: stocks.len(),
         },
         ProductCompositionSlice {
             label: labels::MUTUAL_FUND.to_string(),
             amount: fund_market,
+            weight: fund_market,
             item_count: funds.len(),
         },
     ];
-    slices.retain(|slice| slice.amount > 0.0);
-    slices.sort_by(|a, b| b.amount.total_cmp(&a.amount));
+    slices.retain(|slice| slice.weight > 0.0);
+    slices.sort_by(|a, b| b.weight.total_cmp(&a.weight));
     slices
 }
 
