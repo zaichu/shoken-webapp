@@ -4,7 +4,7 @@ name: Cloudflare Worker Deploy
 # main push(バックエンド系パス)と手動起動で動く。検証は「PR = backend.yml」「main push = 本 workflow の verify job」に分ける。
 on:
   push:
-    branches: [main, ci/reuse-worker-bundle]
+    branches: [main]
     paths:
       - 'backend/**'
       - 'shared/**'
@@ -24,12 +24,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-worker-deploy-${{ github.ref }}
+  group: cloudflare-worker-deploy
   cancel-in-progress: false
 
 jobs:
   cloudflare-secrets:
-    if: github.ref == 'refs/heads/main'
     name: Check Cloudflare secrets
     runs-on: ubuntu-latest
     outputs:
@@ -123,9 +122,7 @@ jobs:
         run: cargo install --locked --version 0.9.0 worker-build
 
       - name: Build Worker bundle (wasm32)
-        run: |
-          worker-build --release
-          sha256sum build/index.js build/index_bg.wasm
+        run: worker-build --release
 
       - name: Upload Worker bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -137,105 +134,6 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
-
-  measure:
-    name: Compare Worker dry runs
-    needs: verify
-    if: github.ref == 'refs/heads/ci/reuse-worker-bundle'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-        shell: bash
-    env:
-      WRANGLER_SEND_METRICS: 'false'
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 https://github.com/actions/checkout/releases/tag/v7
-
-      - name: Setup Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2 https://github.com/actions-rust-lang/setup-rust-toolchain/releases/tag/v2.0.2
-        with:
-          cache: false
-          target: wasm32-unknown-unknown
-
-      - name: Cache Cargo
-        uses: ./.github/actions/rust-cache
-        with:
-          workspaces: . -> target
-          # backend.yml・verify job と鍵を共有する(main でのみ動くため保存は競合しない)
-          shared-key: backend
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 https://github.com/actions/setup-node/releases/tag/v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - name: Download verified Worker bundle
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: worker-bundle
-          path: backend/build
-
-      - name: Use prebuilt Worker in Wrangler
-        run: |
-          test -s build/index.js
-          test -s build/index_bg.wasm
-          sed -i '/^command = "worker-build --release"$/d' wrangler.toml
-
-      - name: Install wrangler
-        run: npm install -g wrangler@4.149.0
-
-      - name: Prepare dummy inputs
-        run: |
-          echo '{"GOOGLE_CLIENT_ID":"test-id","GOOGLE_CLIENT_SECRET":"test-secret","JQUANTS_API_KEY":"test-key"}' > "$RUNNER_TEMP/secrets.json"
-          sha256sum build/index.js build/index_bg.wasm
-
-      - name: Deploy dry run with verified bundle
-        run: |
-          time wrangler deploy --dry-run --outdir "$RUNNER_TEMP/reuse" \
-            --secrets-file "$RUNNER_TEMP/secrets.json" \
-            --var APP_ENV:production --var BACKEND_URL:https://worker.example.com --var FRONTEND_URL:https://example.com
-
-      - name: Bootstrap dry run with verified bundle
-        run: |
-          time wrangler deploy --dry-run --outdir "$RUNNER_TEMP/bootstrap"
-          sha256sum build/index.js build/index_bg.wasm
-
-      - name: Restore original configuration
-        run: |
-          git restore wrangler.toml
-          mv build "$RUNNER_TEMP/verified"
-
-      - name: Cache worker-build binary
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 https://github.com/actions/cache/releases/tag/v6.1.0
-        with:
-          path: |
-            ~/.cargo/bin/worker-build
-            ~/.cargo/bin/worker-codegen
-            ~/.cargo/.crates.toml
-            ~/.cargo/.crates2.json
-          key: worker-build-0.9.0-${{ runner.os }}-${{ runner.arch }}
-
-      - name: Install worker-build
-        run: cargo install --locked --version 0.9.0 worker-build
-
-      - name: Deploy dry run with rebuild
-        run: |
-          time wrangler deploy --dry-run --outdir "$RUNNER_TEMP/rebuild" \
-            --secrets-file "$RUNNER_TEMP/secrets.json" \
-            --var APP_ENV:production --var BACKEND_URL:https://worker.example.com --var FRONTEND_URL:https://example.com
-
-      - name: Compare JS and Wasm
-        run: |
-          sha256sum build/index.js build/index_bg.wasm
-          for variant in reuse bootstrap rebuild; do
-            sha256sum "$RUNNER_TEMP/$variant/"*.{js,wasm}
-          done
-          for file in "$RUNNER_TEMP/reuse/"*.{js,wasm}; do
-            cmp "$file" "$RUNNER_TEMP/bootstrap/${file##*/}"
-            cmp "$file" "$RUNNER_TEMP/rebuild/${file##*/}"
-          done
 
   deploy:
     name: Deploy to Cloudflare Workers
@@ -277,18 +175,17 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Cache worker-build binary
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 https://github.com/actions/cache/releases/tag/v6.1.0
+      - name: Download verified Worker bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          path: |
-            ~/.cargo/bin/worker-build
-            ~/.cargo/bin/worker-codegen
-            ~/.cargo/.crates.toml
-            ~/.cargo/.crates2.json
-          key: worker-build-0.9.0-${{ runner.os }}-${{ runner.arch }}
+          name: worker-bundle
+          path: backend/build
 
-      - name: Install worker-build
-        run: cargo install --locked --version 0.9.0 worker-build
+      - name: Use prebuilt Worker in Wrangler
+        run: |
+          test -s build/index.js
+          test -s build/index_bg.wasm
+          sed -i '/^command = "worker-build --release"$/d' wrangler.toml
 
       - name: Install wrangler
         run: npm install -g wrangler@4.149.0
