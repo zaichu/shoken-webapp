@@ -19,7 +19,7 @@
   }
 
   .pc-nav-link {
-    @apply flex h-14 items-center px-3.5 text-sm text-design-header-muted no-underline transition-colors hover:text-design-header-text;
+    @apply relative flex h-14 items-center px-3.5 text-sm text-design-header-muted no-underline transition-colors hover:text-design-header-text;
   }
 
   .header-user-name {
@@ -27,7 +27,7 @@
   }
 
   .pc-nav-link[aria-current] {
-    @apply relative font-bold text-design-header-text;
+    @apply font-bold text-design-header-text;
   }
 
   .pc-nav-link[aria-current]::after {

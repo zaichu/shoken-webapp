@@ -144,7 +144,23 @@
   }
 
   .bottom-nav-link {
-    @apply flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+    @apply relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 py-1 text-center leading-tight text-text-muted transition-colors hover:bg-surface-raised hover:text-text-deep focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink;
+  }
+
+  /* タブ本体の疑似要素は押せる範囲と選択下線に使うため、区切り線はラベルに置く */
+  .bottom-nav-link + .bottom-nav-link::before,
+  .pc-nav-link + .pc-nav-link::before,
+  .page-tab + .page-tab > .page-tab-label::before {
+    @apply pointer-events-none absolute inset-y-3 left-0 border-l border-border;
+    content: "";
+  }
+
+  .pc-nav-link + .pc-nav-link::before {
+    @apply inset-y-4.5 -left-0.5;
+  }
+
+  .page-tab + .page-tab > .page-tab-label::before {
+    @apply lg:-left-1;
   }
 
   .bottom-nav-link[aria-current] {
