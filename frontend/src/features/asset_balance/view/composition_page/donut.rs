@@ -46,23 +46,21 @@ fn DonutChart(slices: Vec<DonutSlice>) -> impl IntoView {
             {slices
                 .into_iter()
                 .map(|slice| {
-                    view! {
-                        <g data-testid="comp-slice">
+                    let class = portfolio::composition_slice_class(slice.color);
+                    if slice.percentage >= 100.0 {
+                        view! {
                             <circle
+                                data-testid="comp-slice"
                                 cx=center.clone()
                                 cy=center.clone()
                                 r=radius.clone()
-                                pathLength="100"
-                                stroke-dasharray=format!(
-                                    "{} {}",
-                                    slice.percentage,
-                                    100.0 - slice.percentage,
-                                )
-                                stroke-dashoffset=(-slice.start).to_string()
-                                transform=format!("rotate(-90 {center} {center})")
-                                class=portfolio::composition_slice_class(slice.color)
+                                class=class
                             />
-                        </g>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <path data-testid="comp-slice" d=slice.arc_path() class=class />
+                        }.into_any()
                     }
                 })
                 .collect_view()}

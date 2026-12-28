@@ -873,6 +873,7 @@ fn donut_gaps_separate_wide_slices_only() {
     assert_eq!(gaps(&[60.0, 40.0]), 2);
     assert_eq!(gaps(&[60.0, 40.0, 0.0]), 2);
     assert_eq!(gaps(&[60.0, 39.5, 0.5]), 1);
+    assert_eq!(gaps(&[60.0, 38.0, 1.0, 1.0]), 1);
     assert_eq!(gaps(&[100.0]), 0);
     assert_eq!(gaps(&[100.0, 0.0]), 0);
     assert_eq!(gaps(&[]), 0);

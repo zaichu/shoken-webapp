@@ -43,7 +43,7 @@ const FUND_ROWS = [
   },
 ];
 
-async function setupAssetMocks(page: Page) {
+async function setupAssetMocks(page: Page, dividendItems: unknown[] = []) {
   await mockSession(page);
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(
@@ -66,7 +66,7 @@ async function setupAssetMocks(page: Page) {
     ),
   );
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ items: [] })),
+    route.fulfill(json({ items: dividendItems })),
   );
 }
 
@@ -495,6 +495,64 @@ async function swipePanelGeometry(
 
 test.describe('下線タブの横スワイプ', () => {
   test.use({ viewport: { width: 390, height: 844 } });
+
+  test('構成比の区分だけが指に追従し、配当の選択を保って左右に切り替わる', async ({ page }) => {
+    await setupAssetMocks(page, [
+      {
+        security_code: STOCK_ROWS[0].security_code,
+        dividend_per_share: 90,
+        status: 'ok',
+        fetched_at: '2026-01-01T00:00:00Z',
+        is_stale: false,
+      },
+    ]);
+    await page.goto('/assetbalance/composition?group=product&basis=dividend');
+    const stage = 'asset-composition-stage';
+    const basis = page.getByTestId('comp-basis');
+    const dividend = basis.getByRole('button', { name: /年間予想配当/ });
+    const product = page.getByTestId('comp-tab-product');
+    const rows = page.getByTestId('comp-row');
+    await expect(rows).toHaveCount(2);
+    await expect(product).toHaveAttribute('aria-selected', 'true');
+    await expect(dividend).toHaveAttribute('aria-pressed', 'true');
+    const rest = await basis.boundingBox();
+
+    await touchStart(page, stage, 300, 400);
+    await touchMove(page, stage, 190, 400);
+    await waitForDragUnderline(page, stage);
+    const mid = await inkGeometry(page, stage);
+    expect(mid.slideDx).toBeLessThan(0);
+    expect(mid.ink!.x).toBeGreaterThan(mid.tabs[1]!.x);
+    expect(mid.ink!.x).toBeLessThan(mid.tabs[2]!.x);
+    expect(await basis.boundingBox()).toEqual(rest);
+    await touchEnd(page, stage, 80, 400);
+    await expect(page.getByTestId('comp-tab-account')).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL('/assetbalance/composition?group=account&basis=dividend');
+    await expect(rows).toHaveCount(1);
+    await expect(dividend).toHaveAttribute('aria-pressed', 'true');
+
+    await swipe(page, stage, 80, 300);
+    await expect(product).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL('/assetbalance/composition?group=product&basis=dividend');
+  });
+
+  test('構成比では端から先に進まず、縦スクロールで区分を変えない', async ({ page }) => {
+    await setupAssetMocks(page);
+    await page.goto('/assetbalance/composition');
+    const stage = 'asset-composition-stage';
+    const holding = page.getByTestId('comp-tab-holding');
+    await expect(holding).toHaveAttribute('aria-selected', 'true');
+    await touchStart(page, stage, 80, 400);
+    await touchMove(page, stage, 300, 400);
+    await waitForDrag(page, stage);
+    expect(await slideX(page, stage)).toBeGreaterThan(0);
+    await touchEnd(page, stage, 300, 400);
+    await expect(page.getByTestId(stage)).toHaveAttribute('data-settling', 'false');
+    await expect(holding).toHaveAttribute('aria-selected', 'true');
+    await swipe(page, stage, 300, 200, 400, 150);
+    await expect(page.getByTestId(stage)).toHaveAttribute('data-settling', 'false');
+    await expect(holding).toHaveAttribute('aria-selected', 'true');
+  });
 
   test('資産管理で左スワイプすると次のタブに切り替わり右スワイプで戻る', async ({
     page,

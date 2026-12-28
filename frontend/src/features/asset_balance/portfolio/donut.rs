@@ -3,7 +3,7 @@ use super::CompositionRow;
 pub const CENTER: f64 = 110.0;
 const STROKE: f64 = 30.0;
 /// 切れの間に線を引く最小の割合。細い切れに引くと切れが線で隠れる
-const GAP_MIN_PERCENT: f64 = 1.0;
+const GAP_MIN_PERCENT: f64 = 3.0;
 
 /// 外形は正方形
 pub const SIZE: f64 = CENTER * 2.0;
@@ -15,6 +15,15 @@ pub struct DonutSlice {
     pub start: f64,
     pub percentage: f64,
     pub color: usize,
+}
+
+impl DonutSlice {
+    pub fn arc_path(self) -> String {
+        let (x1, y1) = point_at(self.start, RADIUS);
+        let (x2, y2) = point_at(self.start + self.percentage, RADIUS);
+        let large = u8::from(self.percentage > 50.0);
+        format!("M{x1} {y1} A{RADIUS} {RADIUS} 0 {large} 1 {x2} {y2}")
+    }
 }
 
 /// 切れの境目に引く線の両端

@@ -27,7 +27,7 @@ use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonNote;
 use crate::ui::segmented::Segmented;
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
-use crate::ui::underline_tabs;
+use crate::ui::underline_tabs::{self, SwipeArea, SwipeMotion, SwipeSlide};
 use crate::urls;
 use leptos::prelude::*;
 
@@ -187,34 +187,57 @@ fn CompositionContent(
         },
         false,
     );
-    let sources = portfolio::composition_sources(&views, &funds);
+    let (motion, current, on_select) = underline_tabs::tab_swipe(
+        &CompositionGroup::ALL,
+        group.into(),
+        Callback::new(move |next| group.set(next)),
+    );
+    let sources = StoredValue::new(portfolio::composition_sources(&views, &funds));
+    let cells = Memo::new(move |_| {
+        let basis = basis.get();
+        dividends
+            .with(|maps| self::basis_cells(&views, &funds, basis, maps))
+            .into_iter()
+            .unzip::<_, _, Vec<_>, Vec<_>>()
+    });
+    let tabs: Children = Box::new(move || {
+        view! {
+            <div class="comp-content">
+                <GroupTabs group current motion />
+                <div class="comp-basis-row">
+                    <Segmented
+                        options=BASIS_OPTIONS
+                        value=Signal::derive(move || basis.get().value().to_string())
+                        on_change=move |value| basis.set(self::basis_of(&value))
+                        aria_label=labels::COMPOSITION_BASIS_LABEL
+                        testid="comp-basis"
+                    />
+                </div>
+            </div>
+        }
+        .into_any()
+    });
     view! {
         <CompositionFrame>
-            <GroupTabs group />
-            <div class="comp-basis-row">
-                <Segmented
-                    options=BASIS_OPTIONS
-                    value=Signal::derive(move || basis.get().value().to_string())
-                    on_change=move |value| basis.set(self::basis_of(&value))
-                    aria_label=labels::COMPOSITION_BASIS_LABEL
-                    testid="comp-basis"
-                />
+            <div class="page-bleed">
+                <SwipeArea testid="asset-composition-stage" count=CompositionGroup::ALL.len()
+                    current on_select motion tabs tabs_on_desktop=true>
+                    {CompositionGroup::ALL.into_iter().enumerate().map(|(index, group)| view! {
+                        <SwipeSlide index current motion>
+                            <div class="comp-content">
+                                {move || {
+                                    let entries = cells.with(|(values, causes)| {
+                                        sources.with_value(|sources| {
+                                            portfolio::composition_entries_with_causes(sources, group, values, causes)
+                                        })
+                                    });
+                                    view! { <CompositionResult entries group basis=basis.get() /> }
+                                }}
+                            </div>
+                        </SwipeSlide>
+                    }).collect_view()}
+                </SwipeArea>
             </div>
-            {move || {
-                let group = group.get();
-                let basis = basis.get();
-                let (values, causes): (Vec<_>, Vec<_>) = dividends
-                    .with(|maps| self::basis_cells(&views, &funds, basis, maps))
-                    .into_iter()
-                    .unzip();
-                let entries = portfolio::composition_entries_with_causes(
-                    &sources,
-                    group,
-                    &values,
-                    &causes,
-                );
-                view! { <CompositionResult entries group basis /> }
-            }}
         </CompositionFrame>
     }
 }
@@ -242,16 +265,25 @@ fn group_tab_id(group: CompositionGroup) -> String {
 }
 
 #[component]
-fn GroupTabs(group: RwSignal<CompositionGroup>) -> impl IntoView {
-    let on_keydown = move |event: web_sys::KeyboardEvent| {
-        let selected = group.get_untracked();
-        let current = CompositionGroup::ALL
-            .iter()
-            .position(|item| *item == selected)
-            .unwrap_or(0);
-        if let Some(next) =
-            underline_tabs::next_tab_index(CompositionGroup::ALL.len(), current, &event.key())
+fn GroupTabs(
+    group: RwSignal<CompositionGroup>,
+    current: Signal<usize>,
+    motion: SwipeMotion,
+) -> impl IntoView {
+    let list = NodeRef::<leptos::html::Div>::new();
+    Effect::new(move || {
+        if motion.dragging.get()
+            && let Some(list) = list.get()
         {
+            underline_tabs::place_ink(&list, current.get(), motion.progress.get());
+        }
+    });
+    let on_keydown = move |event: web_sys::KeyboardEvent| {
+        if let Some(next) = underline_tabs::next_tab_index(
+            CompositionGroup::ALL.len(),
+            current.get_untracked(),
+            &event.key(),
+        ) {
             event.prevent_default();
             let next = CompositionGroup::ALL[next];
             group.set(next);
@@ -265,6 +297,8 @@ fn GroupTabs(group: RwSignal<CompositionGroup>) -> impl IntoView {
                 role="tablist"
                 aria-label=labels::COMPOSITION_GROUP_LABEL
                 data-testid="asset-composition-tabs"
+                data-swiping=move || motion.dragging.get().to_string()
+                node_ref=list
             >
                 {CompositionGroup::ALL
                     .into_iter()
@@ -282,6 +316,7 @@ fn GroupTabs(group: RwSignal<CompositionGroup>) -> impl IntoView {
                         }
                     })
                     .collect_view()}
+                <span class="tab-swipe-ink" data-on=move || motion.dragging.get().to_string()></span>
             </div>
         </div>
     }
