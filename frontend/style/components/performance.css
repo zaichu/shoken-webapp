@@ -31,10 +31,8 @@
     width: auto;
   }
 
-  @media (width < 80rem) {
-    .performance-table :is(th, td):not(:first-child, :last-child, :nth-child(2)) {
-      @apply px-1;
-    }
+  .performance-table :is(th, td):not(:first-child, :last-child, :nth-child(2)) {
+    @apply px-1 xl:px-1.5;
   }
 
   @media screen and (64rem <= width < 80rem) {
@@ -57,6 +55,10 @@
     .performance-table .asset-th-sort {
       @apply inline-flex items-center align-middle whitespace-normal;
       word-break: keep-all;
+    }
+
+    .performance-table .performance-price .asset-th-sort {
+      @apply whitespace-nowrap;
     }
   }
 
