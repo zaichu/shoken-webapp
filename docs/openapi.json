@@ -2964,16 +2964,72 @@
         "operationId": "v1_security_performance_list",
         "parameters": [
           {
+            "name": "year",
+            "in": "query",
+            "description": "年（YYYY）",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "year_month",
+            "in": "query",
+            "description": "年月（YYYY-MM）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "description": "単日（YYYY-MM-DD）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "description": "開始日（YYYY-MM-DD、当日を含む）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "description": "終了日（YYYY-MM-DD、当日を含む）",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "$ref": "#/components/parameters/ExpectedUserId"
           }
         ],
         "responses": {
           "200": {
-            "description": "銘柄・口座別の売却・配当実績と保有額・価格基準日、今年と翌年の受渡分の課税対象額",
+            "description": "銘柄・口座別の全期間の実績と保有、記録年、今年と翌年の課税対象額。指定期間に売却（約定日）か配当（入金日）がある行に period を追加。売却なしは realized_pnl_after_tax が null。暦年の指定時には受渡年の課税対象額 selected_year_tax を追加",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SecurityPerformanceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "期間の指定が不正",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3285,6 +3341,16 @@
                   "null"
                 ],
                 "description": "どの口座か決められない配当は None"
+              },
+              "period": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PeriodPerformance"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             }
           }
@@ -5334,6 +5400,32 @@
           }
         }
       },
+      "PeriodPerformance": {
+        "type": "object",
+        "required": [
+          "net_dividends"
+        ],
+        "properties": {
+          "net_dividends": {
+            "type": "number",
+            "format": "double"
+          },
+          "realized_pnl_after_tax": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "return_of_capital": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "SearchFacets": {
         "type": "object",
         "description": "検索候補レスポンスの共通枠。",
@@ -5471,6 +5563,13 @@
               "$ref": "#/components/schemas/AccountPerformance"
             }
           },
+          "available_years": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
           "current_year_taxable_dividends": {
             "type": "number",
             "format": "double"
@@ -5492,6 +5591,16 @@
               "null"
             ],
             "format": "double"
+          },
+          "selected_year_tax": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettlementTax"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -5512,6 +5621,28 @@
             }
           }
         ]
+      },
+      "SettlementTax": {
+        "type": "object",
+        "required": [
+          "year",
+          "realized_pnl",
+          "dividends"
+        ],
+        "properties": {
+          "dividends": {
+            "type": "number",
+            "format": "double"
+          },
+          "realized_pnl": {
+            "type": "number",
+            "format": "double"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "Stock": {
         "type": "object",
