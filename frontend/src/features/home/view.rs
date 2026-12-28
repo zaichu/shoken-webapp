@@ -37,7 +37,7 @@ pub(crate) fn stock_market(assets: Option<&Fetched<LoadedAssetBalances>>) -> f64
         loaded.summary.as_ref().map_or_else(
             || {
                 asset_balance::dec_to_f64(
-                    &model::stock_summary_from_rows(&loaded.rows).total_market_value,
+                    &asset_balance::stock_summary_from_rows(&loaded.rows).total_market_value,
                 )
             },
             |summary| asset_balance::dec_to_f64(&summary.total_market_value),

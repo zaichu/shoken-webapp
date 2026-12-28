@@ -50,6 +50,117 @@ async fn get_json(
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn stock_yen_rounding_before_aggregation() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    let mut rows = [("9911", 3), ("9912", 5)].map(|(code, shares)| {
+        let mut row = common::make_asset_item(code);
+        row.shares = shares.into();
+        row.current_price = dec!(100.5);
+        row.average_purchase_price = dec!(100);
+        row.total_purchase_amount = row.shares * row.average_purchase_price;
+        row
+    });
+    asset_balance::bulk_create(&pool, user, &rows, RowLimit::new(100)).await?;
+    let stocks = get_json(
+        &app,
+        session,
+        "asset-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let performance = get_json(&app, session, "security-performance", StatusCode::OK).await?;
+    for row in &mut rows {
+        row.total_purchase_amount += dec!(0.5);
+    }
+    asset_balance::bulk_create(&pool, user, &rows, RowLimit::new(100)).await?;
+    let fractional = get_json(
+        &app,
+        session,
+        "asset-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let fractional: shared::domain::AssetBalanceSummary =
+        serde_json::from_value(fractional["summary"].clone())?;
+    assert_eq!(fractional.total_market_value, dec!(805));
+    assert_eq!(fractional.priced_purchase_amount, dec!(801));
+    assert_eq!(fractional.total_profit_loss, Some(dec!(5)));
+
+    let mut loss = common::make_asset_item("9913");
+    loss.shares = dec!(3);
+    loss.current_price = dec!(100.5);
+    loss.average_purchase_price = dec!(101);
+    loss.total_purchase_amount = dec!(303);
+    asset_balance::bulk_create(&pool, user, &[loss], RowLimit::new(100)).await?;
+    let negative = get_json(
+        &app,
+        session,
+        "asset-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let loss_report = get_json(&app, session, "security-performance", StatusCode::OK).await?;
+    let negative: shared::domain::AssetBalanceSummary =
+        serde_json::from_value(negative["summary"].clone())?;
+    assert_eq!(
+        negative.priced_market_value - negative.priced_purchase_amount,
+        dec!(-1)
+    );
+    assert_eq!(negative.total_profit_loss, Some(dec!(-1)));
+    let loss_report: SecurityPerformanceResponse = serde_json::from_value(loss_report)?;
+    assert_eq!(
+        loss_report.account_rows[0].performance.holdings[0].unrealized_pnl(),
+        Some(dec!(-1))
+    );
+    let summary: shared::domain::AssetBalanceSummary =
+        serde_json::from_value(stocks["summary"].clone())?;
+    assert_eq!(summary.total_market_value, dec!(805));
+    assert_eq!(summary.total_profit_loss, Some(dec!(5)));
+    assert_eq!(
+        summary.priced_market_value - summary.priced_purchase_amount,
+        dec!(5)
+    );
+    assert_eq!(summary.total_daily_change, dec!(80));
+    let report: SecurityPerformanceResponse = serde_json::from_value(performance)?;
+    let mut values = report
+        .account_rows
+        .iter()
+        .flat_map(|r| &r.performance.holdings)
+        .map(|h| h.market_value)
+        .collect::<Vec<_>>();
+    values.sort();
+    assert_eq!(values, [Some(dec!(302)), Some(dec!(503))]);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn stock_yen_rounding_matches_postgres_on_both_sides_of_zero() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let sql = format!(
+        "SELECT {} FROM (SELECT $1::numeric AS shares, 1::numeric AS current_price) AS stock",
+        shared::price::STOCK_MARKET_YEN_SQL
+    );
+    for (value, expected) in [
+        (dec!(-2.5), dec!(-3)),
+        (dec!(-0.5), dec!(-1)),
+        (dec!(-0.49), dec!(0)),
+        (dec!(0.49), dec!(0)),
+        (dec!(0.5), dec!(1)),
+        (dec!(2.5), dec!(3)),
+    ] {
+        let sql_value = db::query_scalar::<db::Numeric>(&sql, vec![Bind::from(value)])
+            .fetch_one(&pool)
+            .await?;
+        assert_eq!(sql_value.0, expected);
+        assert_eq!(shared::price::yen(value), sql_value.0);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn missing_price_excludes_valuation_and_daily_change_from_summaries() -> TestResult {
     let (pool, _node) = common::start_test_pool().await;
     let (app, user, session) = common::csv_test_app(&pool).await;

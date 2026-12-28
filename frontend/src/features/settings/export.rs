@@ -13,7 +13,7 @@ use crate::features::receipts;
 use crate::support::pagination;
 use crate::support::pagination::ListPage;
 use crate::ui::labels;
-use rust_decimal::{Decimal, RoundingStrategy};
+use rust_decimal::Decimal;
 
 // 一覧表示のページ上限より大きく取り、保存上限の変更にも耐える。
 // これを超えるデータ量は truncated としてエラーにする
@@ -189,9 +189,7 @@ fn num(value: Decimal) -> String {
 
 /// 計算値(評価額・評価損益)は画面と同じ円単位の整数に丸める。算出不能は空欄
 fn derived_num(value: Option<Decimal>) -> String {
-    value.map_or_default(|value| {
-        num(value.round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero))
-    })
+    value.map(shared::price::yen).map_or_default(num)
 }
 
 fn dividends_csv(rows: &[Dividend]) -> String {

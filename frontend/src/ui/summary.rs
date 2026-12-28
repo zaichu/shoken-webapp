@@ -1,8 +1,8 @@
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::labels;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
-use rust_decimal::{Decimal, RoundingStrategy};
 use std::cmp::Ordering;
 
 #[cfg(test)]
@@ -21,9 +21,7 @@ pub enum SummarySize {
 /// 合計帯の金額の正負。円に丸めた表示値で決める。
 /// 丸めると 0 になる小さな値は中立にし、3画面の帯で同じ決めを使う
 pub fn band_tone(value: Decimal) -> SummaryTone {
-    let rounded = value
-        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero)
-        .normalize();
+    let rounded = shared::price::yen(value).normalize();
     SummaryTone::of_sign(rounded.cmp(&Decimal::ZERO))
 }
 

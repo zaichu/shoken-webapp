@@ -41,7 +41,7 @@ pub fn calculate_valuation(market: Option<Decimal>, purchase: Option<Decimal>) -
             rate: None,
         };
     };
-    let amount = market - purchase;
+    let amount = shared::price::stock_profit(market, purchase);
     ValuationResult {
         amount: Some(amount),
         rate: profit_rate(amount, purchase),
@@ -59,7 +59,9 @@ pub struct ValuationInput {
 
 // 現在値は「無い」と「0」を区別できないため、0 以下はまとめて価格なしとみなす
 fn priced_market_value(input: &ValuationInput) -> Option<Decimal> {
-    Some(shared::price::available(input.current_price)? * input.shares)
+    Some(shared::price::yen(
+        shared::price::available(input.current_price)? * input.shares,
+    ))
 }
 
 /// 1銘柄の評価額と含み損益。
@@ -95,12 +97,19 @@ pub(crate) struct PortfolioValuation {
 /// `priced_*` は価格あり行だけの集計で個別カードと同じ対象行になる。
 /// `priced_purchase_amount < total_purchase_amount` なら価格なし行がいるとみなす。
 pub fn summary_valuation(summary: &AssetBalanceSummary) -> PortfolioValuation {
-    let market_value = (!summary.priced_market_value.is_zero()
+    let market_value = (summary.total_profit_loss.is_some()
+        || !summary.priced_market_value.is_zero()
         || !summary.priced_purchase_amount.is_zero())
     .then_some(summary.priced_market_value);
+    let amount = summary
+        .total_profit_loss
+        .or_else(|| market_value.map(|value| value - summary.priced_purchase_amount));
     PortfolioValuation {
         market_value,
-        profit_loss: calculate_valuation(market_value, Some(summary.priced_purchase_amount)),
+        profit_loss: ValuationResult {
+            amount,
+            rate: amount.and_then(|profit| profit_rate(profit, summary.priced_purchase_amount)),
+        },
         has_unpriced: summary.priced_purchase_amount < summary.total_purchase_amount,
     }
 }
@@ -275,38 +284,45 @@ pub(crate) fn stock_daily_change(summary: &AssetBalanceSummary) -> Option<Decima
     (summary.daily_change_count != Some(0)).then_some(summary.total_daily_change)
 }
 
+/// 集計が欠けたときの行からの合成。価格なし行は評価額に算入しない(API の集計と同じ扱い)
+pub(crate) fn stock_summary_from_rows<'a>(
+    rows: impl IntoIterator<Item = &'a AssetBalanceRow>,
+) -> AssetBalanceSummary {
+    let mut summary = AssetBalanceSummary::default();
+    let mut daily_change_count = 0;
+    for row in rows {
+        let shares = row.shares;
+        summary.total_purchase_amount += row.total_purchase_amount;
+        let Some(price) = shared::price::available(row.current_price) else {
+            continue;
+        };
+        if let Some(change) = holdings::day_change(row) {
+            summary.total_daily_change += change * shares;
+            daily_change_count += 1;
+        } else {
+            summary.has_missing_daily_change = true;
+        }
+        summary.add_priced_stock(price, shares, row.total_purchase_amount);
+    }
+    summary.daily_change_count = Some(daily_change_count);
+    summary
+}
+
 /// 国内株式の集計値。API集計があるときはそれを使い、無ければ行から求める
 pub(crate) fn stock_summary(
     rows: &[&AssetBalanceRow],
     fallback: Option<&AssetBalanceSummary>,
 ) -> ValuationTotals {
-    if let Some(summary) = fallback {
-        let market = summary_valuation(summary).market_value;
-        return ValuationTotals {
-            market,
-            purchase: summary.total_purchase_amount,
-            priced_purchase: summary.priced_purchase_amount,
-            profit: market.map(|market| market - summary.priced_purchase_amount),
-            daily_change: self::stock_daily_change(summary),
-        };
-    }
-    let priced = || {
-        rows.iter()
-            .filter(|row| shared::price::available(row.current_price).is_some())
-    };
-    let market = priced()
-        .map(|row| row.current_price * row.shares)
-        .reduce(|sum, value| sum + value);
-    let priced_purchase = priced().map(|row| row.total_purchase_amount).sum();
+    let summary = fallback
+        .cloned()
+        .unwrap_or_else(|| stock_summary_from_rows(rows.iter().copied()));
+    let valuation = summary_valuation(&summary);
     ValuationTotals {
-        market,
-        purchase: rows.iter().map(|row| row.total_purchase_amount).sum(),
-        priced_purchase,
-        profit: market.map(|market| market - priced_purchase),
-        daily_change: rows
-            .iter()
-            .filter_map(|row| Some(holdings::day_change(row)? * row.shares))
-            .reduce(|sum, change| sum + change),
+        market: valuation.market_value,
+        purchase: summary.total_purchase_amount,
+        priced_purchase: summary.priced_purchase_amount,
+        profit: valuation.profit_loss.amount,
+        daily_change: stock_daily_change(&summary),
     }
 }
 

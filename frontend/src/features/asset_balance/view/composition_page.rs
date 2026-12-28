@@ -712,6 +712,43 @@ mod tests {
     }
 
     #[test]
+    fn stock_yen_rounding_matches_list_search_and_composition() {
+        let views = [("9911", dec!(3)), ("9912", dec!(5))].map(|(code, shares)| {
+            let mut view = holding(code, dec!(100.5));
+            view.shares = shares;
+            view.purchase = shares * dec!(100);
+            view.day_change = Some(dec!(10));
+            view
+        });
+        let maps = DividendMaps::default();
+        let groups = crate::features::asset_balance::group_holdings_by_code(&views);
+        for (view, group) in views.iter().zip(groups) {
+            let row = asset_columns::unified_from_stock(view, &maps);
+            let lookup = group.valuation();
+            assert_eq!(row.rate, lookup.profit_loss.rate);
+            let market = if view.code == "9911" {
+                dec!(302)
+            } else {
+                dec!(503)
+            };
+            assert_eq!(
+                row.rate,
+                model::profit_rate(market - view.purchase, view.purchase)
+            );
+            let daily = asset_columns::unified_day_change_rate(&row);
+            assert_eq!(
+                daily,
+                crate::ui::summary::daily_rate(Some(market), Some(dec!(10) * view.shares))
+            );
+        }
+        let cells = basis_cells(&views, &[], CompositionBasis::MarketValue, &maps);
+        let values = cells.iter().map(|cell| cell.0).collect::<Vec<_>>();
+        let (total, rates) = portfolio::composition_percentages(&values);
+        assert_eq!(total, 805.0);
+        assert_eq!(rates, model::chart_percentages(&[302.0, 503.0]));
+    }
+
+    #[test]
     fn market_basis_skips_unpriced_holdings() {
         let views = vec![holding("9904", dec!(2600)), holding("9914", dec!(0))];
         let mut missing = fund("未公表");

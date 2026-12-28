@@ -50,6 +50,43 @@ fn sell(report: &SecurityPerformanceResponse, date: &str, closed: bool, ids: &[u
 }
 
 #[test]
+fn stock_profit_subtracts_the_original_cost_from_the_yen_value() {
+    let mut data = report();
+    let holding = &mut data.account_rows[SPECIFIC].performance.holdings[0];
+    holding.market_value = Some(Decimal::from(302));
+    holding.purchase_amount = Decimal::new(3005, 1);
+    let rows = account_rows(&data);
+    assert_eq!(rows[SPECIFIC].unrealized, Some(Decimal::from(2)));
+}
+
+#[test]
+fn stock_yen_rounding_applies_to_sale_and_tax() {
+    let mut data = report();
+    data.current_year_taxable_realized_pnl = Decimal::ZERO;
+    let stock = data.account_rows[SPECIFIC].clone();
+    data.account_rows = [("9911", 3), ("9912", 5)]
+        .map(|(code, shares)| {
+            let mut row = stock.clone();
+            row.performance.security_code = Some(code.to_owned());
+            let h = &mut row.performance.holdings[0];
+            h.shares = shares.into();
+            h.unit_price = Some(Decimal::new(1005, 1));
+            h.market_value = Some(if shares == 3 { 302.into() } else { 503.into() });
+            h.purchase_amount = h.shares * Decimal::ONE_HUNDRED + Decimal::new(5, 1);
+            row
+        })
+        .to_vec();
+    assert_eq!(
+        totals(&account_rows(&data)).unrealized,
+        Some(Decimal::from(5))
+    );
+    let result = sell(&data, "2026-06-10", false, &[0, 1]);
+    assert_eq!(result.value, Decimal::from(805));
+    assert_eq!(result.tax, Some(Decimal::ONE));
+    assert_eq!(result.proceeds, Some(Decimal::from(804)));
+}
+
+#[test]
 fn row_adds_up_from_left_to_right_and_missing_price_has_no_total() {
     let rows = account_rows(&report());
     let specific = &rows[SPECIFIC];

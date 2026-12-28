@@ -3466,6 +3466,14 @@
             "type": "number",
             "format": "double"
           },
+          "total_profit_loss": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "取得総額に端数があると合計同士の差と一致しないため、行ごとに円にした評価損益を合算する"
+          },
           "total_purchase_amount": {
             "type": "number",
             "format": "double"
@@ -4802,6 +4810,14 @@
               "total_market_value": {
                 "type": "number",
                 "format": "double"
+              },
+              "total_profit_loss": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double",
+                "description": "取得総額に端数があると合計同士の差と一致しないため、行ごとに円にした評価損益を合算する"
               },
               "total_purchase_amount": {
                 "type": "number",

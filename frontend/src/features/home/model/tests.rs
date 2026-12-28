@@ -98,6 +98,7 @@ fn merged_asset_summary_combines_stock_and_fund() {
         priced_market_value: dec!(600_000),
         priced_purchase_amount: dec!(500_000),
         has_missing_daily_change: false,
+        total_profit_loss: Some(dec!(100_001)),
         daily_change_count: None,
     };
     let fund = FundBalanceSummary {
@@ -114,6 +115,7 @@ fn merged_asset_summary_combines_stock_and_fund() {
     assert_eq!(merged.total_purchase_amount, dec!(1_050_000));
     assert_eq!(merged.priced_market_value, dec!(900_000));
     assert_eq!(merged.priced_purchase_amount, dec!(750_000));
+    assert_eq!(merged.total_profit_loss, Some(dec!(150_001)));
 
     // ファンド欠損時は株式のみ、両方欠損なら「集計なし」
     let only_stock = merged_asset_summary(Some(&stock), None).unwrap();
@@ -130,6 +132,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
         priced_market_value: dec!(1_000_000),
         priced_purchase_amount: dec!(800_000),
         has_missing_daily_change: false,
+        total_profit_loss: None,
         daily_change_count: None,
     };
     let no_nav = FundBalanceSummary {
@@ -177,14 +180,14 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
 fn daily_change_distinguishes_missing_closes_from_flat_prices() {
     let mut missing = self::stock("9901", "架空工業", 100, 600, 50_000);
     missing.prev_close = None;
-    let summary = super::stock_summary_from_rows(std::slice::from_ref(&missing));
+    let summary = asset_balance::stock_summary_from_rows(std::slice::from_ref(&missing));
     assert_eq!(super::merged_daily_change(Some(&summary), true, None), None);
 
     let mut priced = self::stock("9902", "架空商事", 100, 600, 50_000);
     for change in [dec!(0), dec!(10)] {
         priced.daily_change = change;
         priced.prev_close = Some(priced.current_price - change);
-        let summary = super::stock_summary_from_rows(&[missing.clone(), priced.clone()]);
+        let summary = asset_balance::stock_summary_from_rows(&[missing.clone(), priced.clone()]);
         assert_eq!(summary.daily_change_count, Some(1));
         assert_eq!(
             super::merged_daily_change(Some(&summary), true, None),
@@ -207,8 +210,11 @@ fn missing_price_is_excluded_from_home_and_rankings() {
     let stocks = [holding];
     let summary = fund_summary_from_rows(&funds);
     assert_eq!(summary.latest_nav_count, 1);
-    let merged =
-        merged_asset_summary(Some(&stock_summary_from_rows(&stocks)), Some(&summary)).unwrap();
+    let merged = merged_asset_summary(
+        Some(&asset_balance::stock_summary_from_rows(&stocks)),
+        Some(&summary),
+    )
+    .unwrap();
     assert_eq!(merged.total_purchase_amount, dec!(3_987_004));
     assert_eq!(merged.priced_purchase_amount, dec!(2_887_004));
     assert_eq!(merged.total_market_value, dec!(3_453_694));
@@ -217,12 +223,40 @@ fn missing_price_is_excluded_from_home_and_rankings() {
 }
 
 #[test]
+fn stock_yen_rounding_matches_home_summary_and_rankings() {
+    let mut rows = [
+        stock("9911", "架空端数工業", 3, 100, 300),
+        stock("9912", "架空端数商事", 5, 100, 500),
+    ];
+    for row in &mut rows {
+        row.current_price = dec!(100.5);
+        row.daily_change = dec!(10);
+        row.prev_close = Some(dec!(90.5));
+    }
+    let stock = asset_balance::stock_summary_from_rows(&rows);
+    let merged = merged_asset_summary(Some(&stock), None).unwrap();
+    let valuation = asset_balance::summary_valuation(&merged);
+    assert_eq!(merged.total_market_value, dec!(805));
+    assert_eq!(valuation.profit_loss.amount, Some(dec!(5)));
+    assert_eq!(valuation.profit_loss.rate, Some(0.625));
+    let daily =
+        crate::ui::summary::daily_rate(valuation.market_value, Some(merged.total_daily_change));
+    assert_eq!(daily, asset_balance::profit_rate(dec!(80), dec!(725)));
+    let ranking = holding_pnls(&rows, &[]);
+    assert_eq!(
+        ranking[0].rate,
+        asset_balance::profit_rate(dec!(2), dec!(300))
+    );
+    assert_eq!(ranking[1].rate, Some(0.6));
+}
+
+#[test]
 fn row_summaries_skip_unpriced_stocks() {
     let rows = vec![
         stock("1111", "A", 100, 200, 20_000),
         stock("2222", "B", 100, 0, 30_000),
     ];
-    let summary = stock_summary_from_rows(&rows);
+    let summary = asset_balance::stock_summary_from_rows(&rows);
     assert_eq!(summary.total_market_value, dec!(20_000));
     assert_eq!(summary.priced_market_value, dec!(20_000));
     // 価格なし行は取得総額の合計だけには残る
@@ -921,6 +955,7 @@ fn home_pending_ignores_daily_change_flag_when_nothing_unpriced() {
         priced_market_value: dec!(20_000),
         priced_purchase_amount: dec!(20_000),
         has_missing_daily_change: true,
+        total_profit_loss: None,
         daily_change_count: None,
     };
     assert!(!home_has_pending(

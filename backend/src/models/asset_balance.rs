@@ -42,6 +42,9 @@ impl crate::db::FromRow for AssetBalanceSummary {
             .0;
         Ok(Self {
             total_market_value,
+            total_profit_loss: row
+                .try_get::<_, Option<crate::db::Numeric>>("total_profit_loss")?
+                .map(|n| n.0),
             total_purchase_amount: row
                 .try_get::<_, crate::db::Numeric>("total_purchase_amount")?
                 .0,

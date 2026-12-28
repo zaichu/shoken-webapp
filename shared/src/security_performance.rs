@@ -155,7 +155,12 @@ impl SecurityPerformanceResponse {
         for (kind, holding) in selected {
             if holding.account.is_specific() {
                 has_fund |= kind == SecurityKind::MutualFund;
-                additional_pnl += holding.unrealized_pnl()?;
+                additional_pnl += match kind {
+                    SecurityKind::DomesticStock => {
+                        crate::price::stock_profit(holding.market_value?, holding.purchase_amount)
+                    }
+                    SecurityKind::MutualFund => holding.unrealized_pnl()?,
+                };
             } else if holding
                 .account
                 .as_str()

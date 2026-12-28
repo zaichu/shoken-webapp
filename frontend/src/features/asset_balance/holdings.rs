@@ -227,17 +227,18 @@ impl HoldingGroup {
     }
 
     pub(crate) fn market_value(&self) -> Option<Decimal> {
-        self.priced_rows()
-            .map(|row| row.current_price * row.shares)
-            .reduce(|sum, value| sum + value)
+        self.valuation().market_value
     }
 
     pub(crate) fn valuation(&self) -> model::HoldingValuation {
-        let market_value = self.market_value();
-        let priced_purchase = self.priced_rows().map(|row| row.purchase).sum();
+        let mut summary = crate::api::dto::AssetBalanceSummary::default();
+        for row in self.priced_rows() {
+            summary.add_priced_stock(row.current_price, row.shares, row.purchase);
+        }
+        let valuation = model::summary_valuation(&summary);
         model::HoldingValuation {
-            market_value,
-            profit_loss: model::calculate_valuation(market_value, Some(priced_purchase)),
+            market_value: valuation.market_value,
+            profit_loss: valuation.profit_loss,
         }
     }
 

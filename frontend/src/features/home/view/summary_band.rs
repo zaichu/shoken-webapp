@@ -49,7 +49,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         loaded
                             .summary
                             .clone()
-                            .unwrap_or_else(|| model::stock_summary_from_rows(&loaded.rows))
+                            .unwrap_or_else(|| asset_balance::stock_summary_from_rows(&loaded.rows))
                     });
                     let fund_summary = funds.as_ref().and_then(Fetched::loaded).map(|loaded| {
                         loaded

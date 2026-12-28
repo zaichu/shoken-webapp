@@ -280,6 +280,9 @@ pub struct AssetBalance {
 pub struct AssetBalanceSummary {
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_market_value: Decimal,
+    /// 取得総額に端数があると合計同士の差と一致しないため、行ごとに円にした評価損益を合算する
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub total_profit_loss: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_purchase_amount: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -296,6 +299,17 @@ pub struct AssetBalanceSummary {
     pub has_missing_daily_change: bool,
     /// 前日比の合計に含めた行数。旧 API では未設定
     pub daily_change_count: Option<i64>,
+}
+
+impl AssetBalanceSummary {
+    pub fn add_priced_stock(&mut self, price: Decimal, shares: Decimal, purchase: Decimal) {
+        let market = crate::price::yen(price * shares);
+        self.total_market_value += market;
+        self.priced_market_value += market;
+        self.priced_purchase_amount += purchase;
+        *self.total_profit_loss.get_or_insert(Decimal::ZERO) +=
+            crate::price::stock_profit(market, purchase);
+    }
 }
 
 /// 投資信託の基準価額まわりの値の出どころ。
