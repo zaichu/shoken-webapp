@@ -70,6 +70,77 @@ async function dialogCenter(page: Page, testid: string) {
   return dialog;
 }
 
+async function openReceiptsFromHome(page: Page) {
+  await page.route('**/api/v1/**', (route) => route.fulfill(json(paginated([]))));
+  await mockLongList(page);
+  await page.goto('/');
+  await page.getByRole('navigation').getByRole('link', { name: '取引明細' }).locator('visible=true').click();
+  await expect(page.getByTestId('receipt-card')).toHaveCount(40);
+}
+
+test('PCの条件の小窓も戻る1回で閉じる', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openReceiptsFromHome(page);
+  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page).toHaveURL('/receipts');
+});
+
+test('戻る1回で明細の詳細だけを閉じ、同じ行に戻る', async ({ page }) => {
+  await openReceiptsFromHome(page);
+  await page.getByRole('tab', { name: /国内株式/ }).click();
+  await page.getByRole('tab', { name: /配当/ }).click();
+  const row = page.getByTestId('receipt-row-button').nth(30);
+  await row.scrollIntoViewIfNeeded();
+  const before = await appScrollTop(page);
+  expect(before).toBeGreaterThan(200);
+  await row.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page).toHaveURL('/receipts?tab=dividend');
+  await expect(row).toBeFocused();
+  expect(await appScrollTop(page)).toBe(before);
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+});
+
+test('詳細を開いたまま再読み込みしても一覧から1回でホームに戻れる', async ({ page }) => {
+  await openReceiptsFromHome(page);
+  await page.getByTestId('receipt-row-button').first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('receipt-card')).toHaveCount(40);
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+});
+
+test('条件と並べ替えを繰り返し閉じても、次の戻る1回で元の画面へ移る', async ({ page }) => {
+  await openReceiptsFromHome(page);
+  const initial = await page.evaluate(() => history.length);
+  for (const close of [
+    () => page.goBack(),
+    () => page.getByTestId('search-dialog-close').click(),
+    () => page.getByTestId('search-dialog-backdrop').click({ position: { x: 4, y: 4 } }),
+    () => page.keyboard.press('Escape'),
+  ]) {
+    await page.getByTestId('receipts-search-sheet-entry').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await close();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page).toHaveURL('/receipts');
+    expect(await page.evaluate(() => history.length)).toBeLessThanOrEqual(initial + 1);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL('/');
+  await page.goForward();
+  await expect(page).toHaveURL('/receipts');
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
+
 test('スマホ: 一覧の下端で詳細ダイアログを開いても中央に出て後ろは動かない', async ({
   page,
 }) => {

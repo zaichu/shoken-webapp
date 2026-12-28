@@ -60,6 +60,7 @@ pub(crate) fn use_page_scroll_lock() {
             .as_ref()
             .and_then(|style| style.get_property_value("overflow").ok())
             .unwrap_or_default();
+        let location = crate::app::current_location();
         let page_y = window.scroll_y().unwrap_or_default();
         let app_top = app_scroll.as_ref().map(web_sys::HtmlElement::scroll_top);
         if let Some(style) = body_style.as_ref() {
@@ -94,6 +95,7 @@ pub(crate) fn use_page_scroll_lock() {
                         let _ = style.set_property("overflow", &html_overflow);
                     }
                 }
+                let same_page = location == crate::app::current_location();
                 if let Ok(Some(scroller)) = document.query_selector(".app-scroll")
                     && let Ok(scroller) = scroller.dyn_into::<web_sys::HtmlElement>()
                 {
@@ -102,11 +104,13 @@ pub(crate) fn use_page_scroll_lock() {
                     } else {
                         let _ = scroller.style().set_property("overflow", &app_overflow);
                     }
-                    if let Some(top) = app_top {
+                    if same_page && let Some(top) = app_top {
                         scroller.set_scroll_top(top);
                     }
                 }
-                window.scroll_to_with_x_and_y(0.0, page_y);
+                if same_page {
+                    window.scroll_to_with_x_and_y(0.0, page_y);
+                }
             }
         });
     });
@@ -129,6 +133,7 @@ pub fn DialogShell(
     let key_close = on_close.clone();
     let dialog_title = title.clone();
     let panel_testid = testid.unwrap_or("search-dialog");
+    crate::app::use_dialog_history(on_close);
     use_page_scroll_lock();
     move_root_to_body(root_ref);
     Effect::new(move |_| {

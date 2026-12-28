@@ -258,6 +258,7 @@ pub fn ConditionPanel(
     let panel_ref = NodeRef::<leptos::html::Div>::new();
     let root_ref = NodeRef::<leptos::html::Div>::new();
     let pc = dialog::is_pc_width();
+    crate::app::use_dialog_history(on_close);
     if !pc {
         dialog::use_page_scroll_lock();
         dialog::move_root_to_body(root_ref);
