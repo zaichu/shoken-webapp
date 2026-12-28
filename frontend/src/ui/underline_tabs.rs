@@ -49,7 +49,7 @@ pub fn focus_tab_by_id(id: &str) {
         return;
     };
     if let Some(element) = element.dyn_ref::<web_sys::HtmlElement>() {
-        crate::ui::focus::focus_without_scroll(element);
+        let _ = element.focus();
     }
 }
 
