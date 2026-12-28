@@ -2070,10 +2070,6 @@ async fn stage5b_definer_functions_and_app_enter() {
 
     for (signature, volatile) in [
         ("public.app_enter(uuid)", "v"),
-        (
-            "public.auth_lookup_user_id_by_session_with_idle_timeout(bytea,timestamp with time zone)",
-            "s",
-        ),
         ("public.auth_lookup_user_id_by_session_v2(bytea)", "s"),
         ("public.auth_session_user_by_token_v2(bytea)", "v"),
         ("public.auth_delete_session_by_token(bytea)", "v"),

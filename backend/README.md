@@ -112,9 +112,10 @@ make migrate-local
 CI は `cargo fmt --check`、`cargo clippy --all-targets -- -D warnings`、`cargo test`、
 Worker ビルド（`worker-build --release`）を実行します。
 
-認証のセッション照会は `auth_session_user_by_token_with_idle_timeout` と
-`auth_lookup_user_id_by_session_with_idle_timeout` を使います。旧 Worker 向け一引数関数は
-0109 で削除します。権限・運用の詳細は [`../docs/security/db-rls-plan.md`](../docs/security/db-rls-plan.md) を参照してください。
+セッションから利用者情報を取得するときは `auth_session_user_by_token_v2(bytea)`、
+利用者 ID だけを取得するときは `auth_lookup_user_id_by_session_v2(bytea)` を使います。
+どちらも DB 側で有効期限と 30 分の無操作期限を確認します。
+権限・運用の詳細は [`../docs/security/db-rls-plan.md`](../docs/security/db-rls-plan.md) を参照してください。
 
 ### 新規 DB で `stock` を投入する（銘柄検索の初期化）
 

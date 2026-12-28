@@ -300,24 +300,6 @@ async fn auth_paths_use_limited_functions() {
     assert!(!can_bypass, "通常接続ロールは NOBYPASSRLS であること");
 
     for signature in [
-        "public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)",
-        "public.auth_lookup_user_id_by_session_with_idle_timeout(bytea, timestamptz)",
-        "public.auth_session_last_used_at(bytea)",
-    ] {
-        let executable = db::query_scalar::<bool>(
-            "SELECT has_function_privilege('app_restricted', $1, 'EXECUTE')
-                 OR has_function_privilege('app_worker', $1, 'EXECUTE')",
-            vec![Bind::from(signature)],
-        )
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert!(
-            !executable,
-            "旧認証関数 {signature} はアプリから実行できないはず"
-        );
-    }
-    for signature in [
         "public.auth_delete_session_by_token(bytea)",
         "public.auth_rotate_session(uuid, bytea, bytea)",
         "public.auth_upsert_user(text, text, text, text)",
@@ -368,6 +350,9 @@ async fn auth_paths_use_limited_functions() {
     for signature in [
         "public.auth_session_user_by_token(bytea)",
         "public.auth_lookup_user_id_by_session(bytea)",
+        "public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)",
+        "public.auth_lookup_user_id_by_session_with_idle_timeout(bytea, timestamptz)",
+        "public.auth_session_last_used_at(bytea)",
     ] {
         let exists = db::query_scalar::<bool>(
             "SELECT to_regprocedure($1) IS NOT NULL",
@@ -404,6 +389,14 @@ async fn auth_paths_use_limited_functions() {
         "public.auth_session_user_by_token_v2(bytea)",
         "public.auth_lookup_user_id_by_session_v2(bytea)",
     ] {
+        let worker = db::query_scalar::<bool>(
+            "SELECT has_function_privilege('app_worker', $1, 'EXECUTE')",
+            vec![Bind::from(signature)],
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!worker, "app_worker は {signature} を直接実行できないはず");
         let args = db::query_scalar::<String>(
             "SELECT pg_get_function_arguments($1::regprocedure)",
             vec![Bind::from(signature)],

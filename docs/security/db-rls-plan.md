@@ -362,19 +362,17 @@ Hyperdrive のクエリ枠に対しては、一覧1回あたりの送信数が�
 
 ### 13.3 利用者確定前の経路の通し方
 
-§12 の A 案を主とする。照合と消費・回転・消去だけを所有者権限の関数に閉じ込め、
-引数はハッシュのみ・戻りは利用者 ID のみに絞る。接続ロールは制限のままにする。
-定型は `SECURITY DEFINER`・`SET search_path = public, pg_temp`・`REVOKE ALL ON FUNCTION ... FROM PUBLIC`・
-制限ロールへの `GRANT EXECUTE` とする。列の持ち出しが必要な入口は利用者 ID の特定に留め、
-利用者行の取得自体は特定後の制限 Tx で行う。
+セッション照会はトークンのハッシュだけを受け取り、DB 側で有効期限と 30 分の無操作期限を確認する。
+Worker は制限ロール `app_restricted` に切り替えて照会する。認証用の2関数は `SECURITY DEFINER` とし、
+`search_path` を `public, pg_temp` に固定する。`PUBLIC` と `app_worker` に直接の実行権限はない。
 
 | 関数 | 引数 | 戻り値 | 揮発性 | 用途 |
 |---|---|---|---|---|
-| `auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean)` | token_hash・idle timeout・last-used 更新有無 | 利用者の最小列 | `VOLATILE` | 無操作期限を確認する通常認証 |
-| `auth_lookup_user_id_by_session_with_idle_timeout(bytea, timestamptz)` | token_hash・idle timeout | `uuid` または NULL | `STABLE` | 無操作期限を確認する利用者特定 |
+| `auth_session_user_by_token_v2(bytea)` | `token_hash` | 利用者の最小列 | `VOLATILE` | 通常認証。最終利用から 1 分を超えていれば最終利用日時を更新する |
+| `auth_lookup_user_id_by_session_v2(bytea)` | `token_hash` | `uuid` または NULL | `STABLE` | 最終利用日時を更新せずに利用者を特定する |
 | `auth_delete_session_by_token(bytea)` | `token_hash` | `void` | `VOLATILE` | ログアウトの冪等な消去 |
-| `login_notify_peek_by_token(bytea)` | `token_hash` | `(user_id uuid, expires_at timestamptz)` | `STABLE` | 通知設定の token 照会 |
-| `login_notify_consume_by_token(bytea)` | `token_hash` | `user_id uuid` または NULL | `VOLATILE` | 通知設定の token 消費(`used_at` 更新を含む) |
+| `login_notify_peek_v2(bytea)` | `token_hash` | `(user_id uuid, expires_at timestamptz)` | `STABLE` | 通知設定の token 照会 |
+| `login_notify_consume_v2(bytea)` | `token_hash` | `user_id uuid` または NULL | `VOLATILE` | 通知設定の token 消費(`used_at` 更新を含む) |
 | `auth_rotate_session(uuid, bytea, bytea)` | `user_id`・`token_hash`・`device_hash`(NULL 可) | `void` | `VOLATILE` | 回転時の期限切れ掃除と旧行削除・新行挿入を1か所に含める |
 | `auth_upsert_user(text, text, text, text)` | `google_id`・`email`・`name`・`picture_url` | `uuid` | `VOLATILE` | ログイン Tx の upsert 部分(回転前は利用者が定まらないため) |
 
@@ -745,18 +743,15 @@ Issue #1608 の最新計測メモでは scheduled の DB 往復は p50 195ms、f
 - 戻し方はコードの revert が正本。0032 の関数は残しても所有者の挙動を変えず、
   取り消す場合は新しい増分 migration で `DROP FUNCTION` を行う。
 
-## 28. 旧 Worker 互換の一引数認証関数の削除(#2102)
+## 28. 旧 Worker 向け関数の削除
 
-- PR #2100 の本番デプロイ完了後、現行 Worker は `auth_session_user_by_token_with_idle_timeout` と
-  `auth_lookup_user_id_by_session_with_idle_timeout` のみを呼ぶ。旧 Worker が一引数関数を使わないことを
-  main のバックエンドコード検索で確認した。
-- `0109_drop_compat_auth_functions.sql` は `SET LOCAL lock_timeout = '5s'` を設定し、
-  互換ラッパー2関数だけを DROP する。実行権限は関数とともに消えるため REVOKE は追加しない。
-- `login_rls` と `db_integration` は旧関数が存在しないこと、期限付き照会関数を `app_restricted` から
-  呼び出して認証できることを使い捨て PostgreSQL で確認する。
-- 初回デプロイ前に PR #2100 の Worker 配信完了と、Cloudflare Dashboard の Deployments で最新の
-  Worker version が有効であることを確認する。旧 version が残っていないことと認証エラーのログがないことを
-  確認してから DROP を適用する。migration は関数 DROP 2つだけである。
+- 0109 で旧 Worker 向けの一引数の互換関数2個を削除した。0123 で無操作期限を DB 側に固定した
+  認証 v2 に移行し、0144 で旧認証3関数の実行権限を外した。
+- 0145 で期限を引数に取る旧認証2関数と最終利用日時の照会関数を削除し、
+  `app_shared_write_executor` に切り替えて年間合計だけを保存する旧配当関数を削除する。
+  配当の保存には中間・期末の内訳も扱う `dividend_cache_apply_success_v3` を使う。
+- `login_rls` と `db_rls_privilege` で旧関数の不在、認証 v2 と配当 v3 の実行権限、
+  配当 v3 の所有者が引き続き監視対象であることを確認する。
 
 ## 24. 第五段階(5e-2)の記録(#1957)
 

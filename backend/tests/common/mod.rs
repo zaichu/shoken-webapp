@@ -834,11 +834,8 @@ pub async fn owner_pool() -> (Db, Db, Db, impl Drop) {
         .expect("非 superuser のテスト用 owner で migration を適用");
     admin
         .batch_execute(
-            "ALTER FUNCTION public.auth_lookup_user_id_by_session_with_idle_timeout(bytea, timestamptz) OWNER TO postgres;
-             ALTER FUNCTION public.auth_session_user_by_token_with_idle_timeout(bytea, timestamptz, boolean) OWNER TO postgres;
-             ALTER FUNCTION public.auth_lookup_user_id_by_session_v2(bytea) OWNER TO postgres;
+            "ALTER FUNCTION public.auth_lookup_user_id_by_session_v2(bytea) OWNER TO postgres;
              ALTER FUNCTION public.auth_session_user_by_token_v2(bytea) OWNER TO postgres;
-             ALTER FUNCTION public.auth_session_last_used_at(bytea) OWNER TO postgres;
              ALTER FUNCTION public.auth_delete_session_by_token(bytea) OWNER TO postgres;
              ALTER FUNCTION public.auth_upsert_user(text, text, text, text) OWNER TO postgres;
              ALTER FUNCTION public.auth_rotate_session(uuid, bytea, bytea) OWNER TO postgres;",
