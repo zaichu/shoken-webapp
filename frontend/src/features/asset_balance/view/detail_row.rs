@@ -1,4 +1,5 @@
 use crate::ui::labels;
+use crate::ui::list_row::RowSelection;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -23,14 +24,16 @@ pub(crate) fn DetailRow(
     children: Children,
 ) -> impl IntoView {
     let on_key_open = on_open.clone();
+    let selection = RowSelection::default();
     view! {
         <tr
             tabindex="0"
             class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
             class:row-picked=picked
             data-testid="asset-table-row"
+            on:mousedown=move |event| selection.begin(&event)
             on:click=move |event| {
-                if row_inner_action(event.target()) {
+                if selection.selected_text(&event) || row_inner_action(event.target()) {
                     return;
                 }
                 on_open();

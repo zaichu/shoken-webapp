@@ -20,6 +20,10 @@
     @apply sticky top-14 z-10 bg-surface-sunken;
   }
 
+  :is(.receipts-table, .asset-table) tbody :focus {
+    @apply lg:scroll-mt-28;
+  }
+
   /* 全表の見出し。大きさ・太さ・色・余白・縦位置を全表でそろえる。
      左右の余白は列の種別クラスが持ち、見出しとセルで同じ値になる */
   .receipts-table th,
