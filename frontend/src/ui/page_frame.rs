@@ -49,17 +49,15 @@ fn PcHeader() -> impl IntoView {
 }
 
 #[component]
-fn BackLink() -> impl IntoView {
+pub(crate) fn BackLink() -> impl IntoView {
     let origin = app::back_origin();
     let from_history = origin.is_some();
     let (href, title) =
         origin.unwrap_or_else(|| ("/assetbalance".to_string(), labels::ASSET_BALANCE_TITLE));
     view! {
-        <div class="page-gutter">
-            <a class="page-back-link" href=href data-history-back=from_history.then_some("")>
-                {labels::back_to(title)}
-            </a>
-        </div>
+        <a class="page-back-link" href=href data-history-back=from_history.then_some("")>
+            {labels::back_to(title)}
+        </a>
     }
 }
 
@@ -117,7 +115,7 @@ pub fn PageFrame(
                     </div>
                 </div>
             </header>
-            {move || back.get().then(|| view! { <BackLink /> })}
+            {move || back.get().then(|| view! { <div class="page-gutter"><BackLink /></div> })}
             {if full_bleed {
                 // lg 以上では高さを内容に任せる。basis 0 のままだとページ枠が画面高で
                 // 打ち切られ、sticky な上部ヘッダー・表見出しの固定範囲が失われる

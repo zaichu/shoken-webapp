@@ -188,7 +188,7 @@ test('銘柄を直接開くと保有情報が届いても検索欄が動かず�
   });
 
   await page.goto('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
   const input = page.getByRole('searchbox');
   const top = () => input.evaluate(el => el.getBoundingClientRect().top);
   const before = await top();
@@ -353,7 +353,7 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
   await first.click();
-  await expect(page).toHaveURL('/search?code=9905');
+  await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
   await page.goBack();
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
@@ -378,8 +378,8 @@ test('入力中に候補が出てEnterで1件目を開ける', async ({ page }) 
   await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
 
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
+  await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
 });
 
 for (const target of ['名前のリンク', 'コードの列'] as const) {
@@ -402,7 +402,7 @@ for (const target of ['名前のリンク', 'コードの列'] as const) {
       ? page.getByRole('link', { name: /架空ゲーム/ }).first()
       : page.getByRole('cell', { name: '9905', exact: true })
     ).click();
-    await expect(page).toHaveURL('/search?code=9905');
+    await expect(page).toHaveURL('/search?code=9905&query=' + encodeURIComponent('架空'));
     await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
     holdings.length = 0;
     await page.goBack();
@@ -706,8 +706,8 @@ test('存在しないコードの自由入力は候補検索に切り替わる',
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
   await first.click();
-  await expect(page).toHaveURL('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
+  await expect(page).toHaveURL('/search?code=9905&query=9990');
+  await expect(page.getByRole('heading', { name: /架空ゲーム/ })).toBeVisible();
 });
 
 test('保有一覧の取得失敗は再試行できる', async ({ page }) => {

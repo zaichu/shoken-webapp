@@ -105,18 +105,112 @@ for (const [name, open] of [
     const before = await scrollTop(page);
     expect(before).toBeGreaterThan(500);
     await open(row);
-    await expect(page).toHaveURL('/search?code=9936');
-    await expect(back(page)).toHaveText('銘柄検索に戻る');
+    await expect(page).toHaveURL('/search?code=9936&query=' + encodeURIComponent('架空') + '&limit=40');
+    await expect(back(page)).toHaveCount(0);
     await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
     expect(await scrollTop(page)).toBe(0);
-    await expect(back(page)).toBeInViewport();
+    await expect(page.getByRole('complementary').locator('[aria-current]')).toBeInViewport();
 
     delay = 2000;
-    await back(page).click();
+    await page.goBack();
     await expect(rows).toHaveCount(40);
     await expect.poll(() => scrollTop(page)).toBe(before);
   });
 }
+
+test('スマホでは保有一覧から開いた銘柄に戻るリンクを残す', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/search');
+  await page.getByTestId('stock-candidates-list').getByRole('link').first().click();
+  await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+  await expect(page.getByRole('complementary')).toHaveCount(0);
+  await back(page).click();
+  await expect(page).toHaveURL('/search');
+});
+
+test('保有銘柄を選び直しても一覧を取得し直さず、応答中も前の詳細を残す', async ({ page }) => {
+  let balances = 0;
+  page.on('request', request => {
+    if (request.url().includes('/asset-balances?')) balances++;
+  });
+  const pending = Promise.withResolvers<void>();
+  await page.route('**/stocks?query=9932', async route => {
+    await pending.promise;
+    await route.fallback();
+  });
+  await page.goto('/search?code=9931');
+  const side = page.getByRole('complementary');
+  const current = side.locator('[aria-current=true]');
+  const heading = page.getByTestId('stock-search-result-heading');
+  await expect(heading).toContainText('9931');
+  await expect(current).toBeInViewport();
+  const original = await side.elementHandle();
+  await side.getByRole('link').filter({ hasText: '9932' }).click();
+  await expect(current).toContainText('9932');
+  await expect(heading).toContainText('9931');
+  pending.resolve();
+  await expect(heading).toContainText('9932');
+  await page.goBack();
+  await expect(current).toContainText('9931');
+  await expect(heading).toContainText('9931');
+  await page.goForward();
+  await expect(current).toContainText('9932');
+  await expect(heading).toContainText('9932');
+  expect(await original.evaluate(el => el.isConnected)).toBe(true);
+  expect(balances).toBe(1);
+});
+
+test('候補の詳細で左の一覧を保ち、戻る・進む・再読み込みで選択と位置が戻る', async ({ page }) => {
+  const items = Array.from({ length: 100 }, (_, index) => ({
+    code: String(9900 + index),
+    name: `架空銘柄${index}`,
+    date: '2026-01-01',
+    market_category: 'プライム',
+  }));
+  let searches = 0;
+  let details = 0;
+  page.on('request', request => {
+    if (/\/api\/v1\/stocks\?/.test(request.url())) details++;
+  });
+  await page.route(/\/api\/v1\/stocks\/search/, route => {
+    searches++;
+    return route.fulfill(json({ items, total: 120, truncated: true }));
+  });
+  await page.goto('/search?query=架空&limit=100');
+  await page.getByRole('row').filter({ hasText: '9931' }).getByRole('link').click();
+  const side = page.getByRole('complementary', { name: '検索結果' });
+  const list = side.getByRole('list');
+  const current = side.locator('[aria-current=true]');
+  const heading = page.getByTestId('stock-search-result-heading');
+  const position = () => list.evaluate(el => el.scrollTop);
+  await expect(current).toContainText('9931');
+  await expect(current).toBeInViewport();
+  await expect(heading).toContainText('9931');
+  const original = await list.elementHandle();
+  const first = await position();
+  expect(first).toBeGreaterThan(0);
+  await side.getByRole('link').filter({ hasText: '9930' }).press('Enter');
+  await expect(heading).toContainText('9930');
+  await expect(current).toBeFocused();
+  expect(await position()).toBe(first);
+  await list.evaluate(el => { el.scrollTop -= el.clientHeight / 2; });
+  await expect.poll(position).toBeLessThan(first);
+  const second = await position();
+  await page.goBack();
+  await expect(heading).toContainText('9931');
+  await expect(current).toContainText('9931');
+  await expect.poll(position).toBe(first);
+  await page.goForward();
+  await expect(heading).toContainText('9930');
+  await expect(current).toContainText('9930');
+  await expect.poll(position).toBe(second);
+  expect(await original.evaluate(el => el.isConnected)).toBe(true);
+  expect(searches).toBe(1);
+  await page.reload();
+  await expect(current).toContainText('9930');
+  await expect.poll(position).toBe(second);
+  expect(details).toBe(0);
+});
 
 test('構成比は、選んだ区分と基準のまま戻る', async ({ page }) => {
   await page.goto('/assetbalance/composition');
@@ -153,7 +247,7 @@ test('検索をやめて保有一覧から開いた銘柄は、保有一覧に�
   await expect(page).toHaveURL('/search');
   await page.getByText('架空銘柄30', { exact: true }).locator('visible=true').click();
   await expect(page).toHaveURL('/search?code=9931');
-  await back(page).click();
+  await page.goBack();
   await expect(page).toHaveURL('/search');
   await expect(page.getByRole('searchbox')).toHaveValue('');
 });
@@ -164,7 +258,7 @@ test('銘柄の検索欄を消して保有一覧から開いた銘柄は、保�
   await page.getByRole('searchbox').fill('');
   await page.getByText('架空銘柄30', { exact: true }).locator('visible=true').click();
   await expect(page).toHaveURL('/search?code=9931');
-  await back(page).click();
+  await page.goBack();
   await expect(page).toHaveURL('/search');
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page.getByText('架空銘柄30', { exact: true }).locator('visible=true')).toBeVisible();

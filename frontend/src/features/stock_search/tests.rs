@@ -3,6 +3,34 @@ use crate::api::dto::SessionUser;
 use crate::session::SessionStore;
 
 #[test]
+fn detail_urls_preserve_the_list_source_and_loaded_limit() {
+    let holdings = DetailList::Holdings;
+    assert_eq!(DetailList::from_path("/search?code=9905"), holdings);
+    assert_eq!(DetailList::from_path("/search?code=9905&query="), holdings);
+    assert_eq!(
+        DetailList::from_path("/search?code=9905&query=ABCD"),
+        DetailList::Results("ABCD".into(), 20)
+    );
+    assert_eq!(holdings.href("9905"), "/search?code=9905");
+    assert!(same_detail_list("/search?code=9905", "/search?code=9906"));
+    assert!(!same_detail_list("/search", "/search?code=9906"));
+
+    let results = DetailList::candidates("架空 + A&B", 40);
+    let path = results.href("9905");
+    assert_eq!(DetailList::from_path(&path), results);
+    assert!(same_detail_list(&path, &results.href("9906")));
+    assert!(!same_detail_list(&path, &holdings.href("9905")));
+    assert!(!same_detail_list(
+        &path,
+        &DetailList::candidates("架空", 40).href("9906")
+    ));
+    assert_eq!(
+        DetailList::from_path("/search?code=9905&query=99&limit=999"),
+        DetailList::Results("99".into(), 100)
+    );
+}
+
+#[test]
 fn submitted_codes_and_names_use_different_search_paths() {
     assert_eq!(super::search_path("9905"), "/search?code=9905");
     assert_eq!(

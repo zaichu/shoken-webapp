@@ -127,7 +127,7 @@ pub fn use_pc_width() -> RwSignal<bool> {
 #[component]
 pub fn StockDetail(children: Children) -> impl IntoView {
     view! {
-        <div class="asset-list-surface stock-detail contents lg:block lg:min-w-0">
+        <div class="asset-list-surface stock-detail min-w-0">
             {children()}
         </div>
     }
@@ -425,13 +425,12 @@ fn HeldBadge() -> impl IntoView {
 }
 
 #[component]
-fn CandidateTableItem(item: CandidateTableRow) -> impl IntoView {
+fn CandidateTableItem(item: CandidateTableRow, href: String) -> impl IntoView {
     let CandidateTableRow {
         row,
         name_parts,
         code_parts,
     } = item;
-    let href = candidate_href(&row.code);
     let selection = RowSelection::default();
     let link = NodeRef::<leptos::html::A>::new();
     let open = move || {
@@ -516,8 +515,72 @@ fn CandidateListItem(item: CandidateTableRow) -> impl IntoView {
 }
 
 #[component]
+pub fn StockSideList(
+    title: &'static str,
+    rows: Vec<CandidateTableRow>,
+    total: u64,
+    selected: Memo<String>,
+    detail_href: impl Fn(&str) -> String,
+) -> impl IntoView {
+    let list = NodeRef::<leptos::html::Ul>::new();
+    Effect::new(move |_| {
+        let code = selected.get();
+        let Some(list) = list.get() else { return };
+        if let Some(top) = crate::app::list_state().and_then(|value| value.parse().ok()) {
+            list.set_scroll_top(top);
+        } else if let Ok(Some(row)) = list.query_selector(&format!("[data-code='{code}']"))
+            && let Ok(row) = wasm_bindgen::JsCast::dyn_into::<web_sys::HtmlElement>(row)
+        {
+            let bottom = row.offset_top() + row.offset_height();
+            if row.offset_top() < list.scroll_top() {
+                list.set_scroll_top(row.offset_top());
+            } else if bottom > list.scroll_top() + list.client_height() {
+                list.set_scroll_top(bottom - list.client_height());
+            }
+        }
+        crate::app::save_list_state(list.scroll_top().to_string());
+    });
+    view! {
+        <aside class="asset-list-surface stock-side" aria-label=title>
+            <div class="flex items-baseline justify-between border-b border-border px-4 pt-3 pb-2.5">
+                <h2 class="text-body font-bold">{title}</h2>
+                <span class="text-label text-text-soft">{labels::count(usize::try_from(total).unwrap_or(usize::MAX))}</span>
+            </div>
+            <ul class="stock-side-list" node_ref=list on:scroll=move |_| {
+                if let Some(list) = list.get_untracked() {
+                    crate::app::save_list_state(list.scroll_top().to_string());
+                }
+            }>
+                {rows.into_iter().map(|item| {
+                    let row = item.row;
+                    let code = row.code.clone();
+                    let name = row.name.clone();
+                    let href = detail_href(&code);
+                    view! {
+                        <li class="list-row-item" data-code=row.code>
+                            <a class="list-row-action" href=href title=name
+                                aria-current=move || selected.with(|selected| (selected == &code).then_some("true"))>
+                                <ListRow
+                                    name=row.name
+                                    primary=view! { <Amount text=row.price_text /> }
+                                    meta=row.code.clone()
+                                    secondary=view! {
+                                        <Amount kind=AmountKind::Delta text=row.day_change_text tone=row.day_change_tone />
+                                    }
+                                />
+                            </a>
+                        </li>
+                    }
+                }).collect_view()}
+            </ul>
+        </aside>
+    }
+}
+
+#[component]
 pub fn CandidatesTable(
     rows: Vec<CandidateTableRow>,
+    detail_href: impl Fn(&str) -> String,
     total: u64,
     truncated: bool,
     loading: Signal<bool>,
@@ -540,7 +603,10 @@ pub fn CandidatesTable(
                 <tbody>
                     {table_rows
                         .into_iter()
-                        .map(|item| view! { <CandidateTableItem item=item /> })
+                        .map(|item| {
+                            let href = detail_href(&item.row.code);
+                            view! { <CandidateTableItem item=item href=href /> }
+                        })
                         .collect_view()}
                 </tbody>
             </table>

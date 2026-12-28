@@ -6,7 +6,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::session::SessionStore;
 use crate::ui::labels;
-use crate::ui::page_frame::PageFrame;
+use crate::ui::page_frame::{BackLink, PageFrame};
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use crate::ui::summary::{SummaryItem, SummarySize};
@@ -42,6 +42,12 @@ fn focus_search_result(selected: Option<&str>) {
     let Some(document) = window.document() else {
         return;
     };
+    if document
+        .active_element()
+        .is_some_and(|active| active.closest(".stock-side-list").ok().flatten().is_some())
+    {
+        return;
+    }
     let options = web_sys::FocusOptions::new();
     options.set_prevent_scroll(true);
     if let Some(href) = selected
@@ -138,10 +144,20 @@ fn watch_returnable_candidates(stock_search: super::StockSearch) {
 }
 
 fn open_code(stock_search: super::StockSearch, code: String) {
-    if untrack(|| stock_search.candidates().is_some()) {
-        crate::app::save_list_state(super::search_path(&code));
+    let input = stock_search.stock_code.get_untracked();
+    let query = input.trim();
+    let list = if crate::ui::dialog::is_pc_width()
+        && shared::normalize::normalize_security_code(query) != code
+    {
+        super::DetailList::candidates(query, stock_search.candidate_limit.get_untracked())
+    } else {
+        super::DetailList::Holdings
+    };
+    let href = list.href(&code);
+    if super::url_stock_code().is_empty() {
+        crate::app::save_list_state(href.clone());
     }
-    if !super::navigate_to_search(&code, Some(crate::app::current_location())) {
+    if !super::navigate_to_path(href, Some(crate::app::current_location())) {
         stock_search.search_by_code(code);
     }
 }
@@ -253,11 +269,36 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
     watch_single_candidate(stock_search);
     watch_returnable_candidates(stock_search);
 
-    let back = crate::app::back_origin().is_some();
+    let pc = stock_search::use_pc_width();
+    let path = expect_context::<crate::app::CurrentPath>();
+    Effect::watch(
+        move || path.url.get(),
+        move |url, previous, _| {
+            if previous.is_some_and(|from| super::same_detail_list(from, url)) {
+                stock_search
+                    .open_detail(super::url_stock_code(), super::DetailList::from_path(url));
+            }
+        },
+        false,
+    );
+    let origin = Memo::new(move |_| {
+        path.url.track();
+        crate::app::back_origin()
+    });
+    let back = Signal::derive(move || !pc.get() && origin.with(Option::is_some));
+    let links: Children = Box::new(move || {
+        view! {
+            {move || origin.get().filter(|(from, _)| {
+                pc.get() && crate::app::pathname_of(from) != "/search"
+            }).map(|_| view! { <BackLink /> })}
+        }
+        .into_any()
+    });
 
     view! {
-        <PageFrame title=labels::STOCK_SEARCH_TITLE back=back>
+        <PageFrame title=labels::STOCK_SEARCH_TITLE back=back links=links>
             <SearchPageBody
+                pc=pc
                 stock_search=stock_search
                 confirm_loading=confirm_loading
                 on_submit=on_submit
@@ -349,6 +390,7 @@ fn focus_added_candidate(index: usize) {
 /// 検索欄(本文直上)・結果・保有情報をまとめた本文
 #[component]
 fn SearchPageBody(
+    pc: RwSignal<bool>,
     stock_search: super::StockSearch,
     confirm_loading: Memo<bool>,
     on_submit: impl Fn(web_sys::SubmitEvent) + Send + Sync + Copy + 'static,
@@ -364,7 +406,6 @@ fn SearchPageBody(
     on_retry_balances: impl Fn() + Send + Sync + Copy + 'static,
 ) -> impl IntoView {
     let on_enter_callback = Callback::new(move |()| on_enter());
-    let pc = stock_search::use_pc_width();
     let candidate_query = Memo::new(move |_| stock_search.candidate_query());
     let stale = Memo::new(move |_| {
         candidate_query.with(|query| {
@@ -401,6 +442,66 @@ fn SearchPageBody(
         .into_body()
     });
     self::watch_result_focus(stock_search, status_message, body);
+    let split = Memo::new(move |_| {
+        pc.get()
+            && body.with(|body| match body {
+                SearchBody::Found(_) | SearchBody::BalanceFailed { stock: Some(_), .. } => true,
+                SearchBody::NotFound => holding_group.with(Option::is_some),
+                SearchBody::Loading | SearchBody::SearchFailed(_) => matches!(
+                    stock_search.last_request.get(),
+                    Some(super::SearchRequest::Stock(_))
+                ),
+                _ => false,
+            })
+    });
+    let render_body = move || match body.get() {
+        SearchBody::Loading => {
+            view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
+        }
+        SearchBody::Candidates {
+            candidates,
+            held,
+            balance_error,
+        } => view! {
+            {balance_error.map(|message| view! {
+                <stock_search::BalanceError message=message on_retry=on_retry_balances />
+            })}
+            <CandidatesBody
+                candidates=candidates
+                views=held
+                query=candidate_query.get().unwrap_or_default()
+                stale=stale
+                stock_search=stock_search
+                on_more=on_more
+            />
+        }
+        .into_any(),
+        SearchBody::SearchFailed(message) => {
+            view! { <SearchFailedBody message=message stock_search=stock_search /> }.into_any()
+        }
+        SearchBody::BalanceFailed { message, stock } => view! {
+            <stock_search::BalanceError message=message on_retry=on_retry_balances />
+            {stock.map(|stock| stock_detail(stock, None, dividends, pc.get()))}
+        }
+        .into_any(),
+        SearchBody::Found(stock) => {
+            stock_detail(stock, holding_group.get(), dividends, pc.get()).into_any()
+        }
+        SearchBody::NotFound => view! {
+            {holding_group.get().map(|group| view! {
+                <HoldingSection group=group dividends=dividends show_price=true pc=pc.get() />
+            })}
+            <div tabindex="-1" data-testid="stock-search-result-heading">
+                <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
+            </div>
+        }
+        .into_any(),
+        SearchBody::HeldList(views) => view! { <HeldInitialBody views=views /> }.into_any(),
+        SearchBody::Empty => view! {
+            <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
+        }
+        .into_any(),
+    };
     view! {
         <stock_search::SearchBar
             stock_code=stock_search.stock_code
@@ -424,55 +525,54 @@ fn SearchPageBody(
                     }
                 })
         }}
-        {move || {
-            match body.get() {
-                SearchBody::Loading => {
-                    view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any()
-                }
-                SearchBody::Candidates { candidates, held, balance_error } => view! {
-                    {balance_error.map(|message| view! {
-                        <stock_search::BalanceError message=message on_retry=on_retry_balances />
-                    })}
-                    <CandidatesBody
-                        candidates=candidates
-                        views=held
-                        query=candidate_query.get().unwrap_or_default()
-                        stale=stale
-                        stock_search=stock_search
-                        on_more=on_more
-                    />
-                }
-                .into_any(),
-                SearchBody::SearchFailed(message) => {
-                    view! { <SearchFailedBody message=message stock_search=stock_search /> }
-                        .into_any()
-                }
-                SearchBody::BalanceFailed { message, stock } => view! {
-                    <stock_search::BalanceError message=message on_retry=on_retry_balances />
-                    {stock.map(|stock| stock_detail(stock, None, dividends, pc.get()))}
-                }
-                .into_any(),
-                SearchBody::Found(stock) => {
-                    stock_detail(stock, holding_group.get(), dividends, pc.get()).into_any()
-                }
-                SearchBody::NotFound => view! {
-                    {holding_group.get().map(|group| view! {
-                        <HoldingSection group=group dividends=dividends show_price=true />
-                    })}
-                    <div tabindex="-1" data-testid="stock-search-result-heading">
-                        <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
-                    </div>
-                }
-                .into_any(),
-                SearchBody::HeldList(views) => {
-                    view! { <HeldInitialBody views=views /> }.into_any()
-                }
-                SearchBody::Empty => view! {
-                    <stock_search::EmptySearch title=labels::STOCK_SEARCH_INITIAL_TITLE />
-                }
-                .into_any(),
+        <Show when=move || split.get() fallback=move || view! { {render_body} }>
+            <div class="stock-split">
+                <DetailSidebar stock_search=stock_search portfolio_views=portfolio_views />
+                <stock_search::StockDetail>
+                    {render_body}
+                </stock_search::StockDetail>
+            </div>
+        </Show>
+    }
+}
+
+#[component]
+fn DetailSidebar(
+    stock_search: super::StockSearch,
+    portfolio_views: Memo<Option<Vec<HoldingView>>>,
+) -> impl IntoView {
+    let source = super::DetailList::from_path(&crate::app::current_location());
+    let selected = Memo::new(move |_| {
+        stock_search.last_request.track();
+        shared::normalize::normalize_security_code(&super::url_stock_code())
+    });
+    move || {
+        let held = portfolio_views.get().unwrap_or_default();
+        let (title, rows, total) = match &source {
+            super::DetailList::Holdings => {
+                let groups = super::holding::held_groups_by_market_value(&held);
+                (
+                    labels::DIVIDEND_HELD_BADGE,
+                    super::holding::held_table_rows(&groups),
+                    groups.len() as u64,
+                )
             }
-        }}
+            super::DetailList::Results(query, limit) => {
+                let items = stock_search.saved_candidates(query, *limit)?;
+                (
+                    labels::STOCK_RESULTS,
+                    super::holding::side_candidate_rows(&items.items, &held),
+                    items.total,
+                )
+            }
+        };
+        let source = source.clone();
+        (!rows.is_empty()).then(|| {
+            view! {
+                <stock_search::StockSideList title=title rows=rows total=total selected=selected
+                    detail_href=move |code| source.href(code) />
+            }
+        })
     }
 }
 
@@ -492,7 +592,7 @@ fn SearchFailedBody(message: String, stock_search: super::StockSearch) -> impl I
                 }
                 // URLが変われば遷移先で取得し直す。変わらなければ
                 // 失敗したリクエストの種類(単数/候補)を保って再送する
-                if !super::navigate_to_search(query, None) {
+                if query == super::url_stock_code() || !super::navigate_to_search(query, None) {
                     stock_search.retry_last();
                 }
             }
@@ -509,6 +609,7 @@ fn CandidatesBody(
     stock_search: super::StockSearch,
     on_more: impl Fn() + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
+    let list = super::DetailList::candidates(&query, stock_search.candidate_limit.get_untracked());
     let rows = super::holding::candidate_table_rows(&candidates.items, &views, &query);
     let has_more = super::holding::has_more_candidates(&candidates);
     let dimmed = RwSignal::new(false);
@@ -530,7 +631,7 @@ fn CandidatesBody(
                     .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
                     .and_then(|element| element.closest("a[href]").ok().flatten())
                     .and_then(|link| link.get_attribute("href"));
-                if let Some(href) = href {
+                if let Some(href) = href && super::url_stock_code().is_empty() {
                     stock_search.keep_query_in_history();
                     crate::app::save_list_state(href);
                 }
@@ -538,6 +639,7 @@ fn CandidatesBody(
         >
             <stock_search::CandidatesTable
                 rows=rows
+                detail_href=move |code| list.href(code)
                 total=candidates.total
                 truncated=has_more
                 loading=stock_search.pending.into()
@@ -555,6 +657,7 @@ fn HeldInitialBody(views: Vec<HoldingView>) -> impl IntoView {
     view! {
         <stock_search::CandidatesTable
             rows=rows
+            detail_href=move |code| super::DetailList::Holdings.href(code)
             total=total
             truncated=false
             loading=Signal::derive(|| false)
@@ -573,18 +676,16 @@ fn stock_detail(
     let price = super::holding::stock_price_display(&stock);
     let show_holding_price = price.is_none();
     view! {
-        <stock_search::StockDetail>
-            <stock_search::StockHeading
-                name=super::holding::stock_display_name(&stock)
-                meta=super::holding::stock_meta(&stock)
-                price=price
-                code=stock.code
-            />
-            {group.map(|group| view! {
-                <HoldingSection group=group dividends=dividends show_price=show_holding_price pc=pc />
-            })}
-            <stock_search::StockInfoLinks links=links pc=pc />
-        </stock_search::StockDetail>
+        <stock_search::StockHeading
+            name=super::holding::stock_display_name(&stock)
+            meta=super::holding::stock_meta(&stock)
+            price=price
+            code=stock.code
+        />
+        {group.map(|group| view! {
+            <HoldingSection group=group dividends=dividends show_price=show_holding_price pc=pc />
+        })}
+        <stock_search::StockInfoLinks links=links pc=pc />
     }
 }
 
@@ -593,7 +694,7 @@ fn HoldingSection(
     group: HoldingGroup,
     dividends: RwSignal<DividendMaps>,
     show_price: bool,
-    #[prop(optional)] pc: bool,
+    pc: bool,
 ) -> impl IntoView {
     let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {

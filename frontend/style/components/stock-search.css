@@ -1,5 +1,50 @@
 @layer components {
   @media (width >= 64rem) {
+    .stock-split {
+      @apply grid items-start gap-5;
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .stock-split:has(.stock-side) {
+      grid-template-columns: clamp(16.5rem, 26.8%, 21.75rem) minmax(0, 1fr);
+    }
+
+    .stock-side {
+      @apply sticky top-4 flex min-h-0 flex-col;
+      max-height: max(12rem, 100dvh - 13.25rem);
+    }
+
+    .stock-side-list {
+      @apply relative min-h-0 overflow-y-auto overscroll-contain;
+      overflow-anchor: none;
+    }
+
+    .stock-side-list .list-row-item {
+      @apply border-border last:border-b-0;
+    }
+
+    .stock-side-list .list-row-action {
+      @apply py-2;
+    }
+
+    .stock-side-list .list-row-action[aria-current] {
+      @apply bg-accent-softer;
+      box-shadow: inset 3px 0 var(--color-accent);
+    }
+
+    .stock-side-list .list-row-name {
+      @apply truncate text-sm;
+    }
+
+    .stock-side-list .list-row-main,
+    .stock-side-list .list-row-sub {
+      @apply items-center;
+    }
+
+    .stock-side-list .list-row-sub {
+      @apply text-cell leading-5;
+    }
+
     .stock-detail {
       @apply px-7 pt-5.5 pb-5;
       container-type: inline-size;
@@ -66,6 +111,10 @@
   }
 
   @media (64rem <= width < 75rem) {
+    .stock-split {
+      @apply gap-4;
+    }
+
     .stock-detail {
       @apply px-5 pt-4.5;
     }

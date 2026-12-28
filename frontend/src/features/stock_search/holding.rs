@@ -478,6 +478,21 @@ pub(crate) fn candidate_table_rows(
         .collect()
 }
 
+pub(crate) fn side_candidate_rows(
+    candidates: &[Stock],
+    views: &[HoldingView],
+) -> Vec<crate::ui::stock_search::CandidateTableRow> {
+    let mut rows = candidate_table_rows(candidates, views, "");
+    for (item, stock) in rows.iter_mut().zip(candidates) {
+        if let Some(price) = stock_price_display(stock) {
+            item.row.price_text = price.current;
+            item.row.day_change_text = price.day_change;
+            item.row.day_change_tone = price.day_tone;
+        }
+    }
+    rows
+}
+
 /// 入力の前に出す保有の表の行。評価額の大きい順
 pub(crate) fn held_table_rows(
     groups: &[HoldingGroup],
