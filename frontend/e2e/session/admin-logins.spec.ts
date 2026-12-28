@@ -62,7 +62,7 @@ test('管理者メニューから開き、検索・並べ替え・もっと見�
   await table.getByRole('button', { name: 'メール', exact: true }).click();
   await sorted;
   await expect(table.locator('tbody tr')).toHaveCount(50);
-  await page.getByRole('searchbox', { name: 'メール・場所で検索', exact: true }).fill('no-matching-login');
+  await page.getByRole('searchbox').fill('no-matching-login');
   await expect(page.getByTestId('empty-state')).toBeVisible();
   await page.getByTestId('admin-login-empty-clear').click();
   await expect(table.locator('tbody tr')).toHaveCount(50);
@@ -103,6 +103,16 @@ test('スマホは検索・並べ替えの入口とダイアログを使い、�
   await pageTwo;
   await expect(list.locator('li')).toHaveCount(64);
   await expect(page.getByTestId('admin-login-more')).toHaveCount(0);
+
+  const input = page.getByRole('searchbox');
+  await input.fill('no-match');
+  await expect(page.getByTestId('admin-login-empty-clear')).toBeVisible();
+  await page.getByTestId('admin-login-search-entry').click();
+  await dialog.getByTestId('search-dialog-clear').click();
+  await expect(input).toHaveValue('no-match');
+  await dialog.getByTestId('search-dialog-search').click();
+  await expect(input).toHaveValue('');
+  await expect(list.locator('li')).toHaveCount(50);
 });
 
 for (const mobile of [false, true]) {
@@ -122,15 +132,7 @@ for (const mobile of [false, true]) {
       const matches = entries.filter(entry => !q || entry.region === q);
       return route.fulfill(json({ data: matches.slice(0, 50), page: 1, per_page: 50, total: matches.length }));
     });
-    const search = async (keyword: string) => {
-      if (mobile) {
-        await page.getByTestId('admin-login-search-entry').click();
-        await page.getByTestId('admin-login-search-input').fill(keyword);
-        await page.getByTestId('search-dialog-search').click();
-      } else {
-        await page.getByRole('searchbox').fill(keyword);
-      }
-    };
+    const search = (keyword: string) => page.getByRole('searchbox').fill(keyword);
     await page.goto('/admin/logins');
     const rows = mobile ? page.getByTestId('admin-login-list').locator('li')
       : page.getByTestId('admin-login-table').locator('tbody tr');

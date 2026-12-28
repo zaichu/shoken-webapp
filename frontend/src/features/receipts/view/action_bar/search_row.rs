@@ -62,7 +62,7 @@ pub(crate) fn ConditionTags(
 pub(crate) fn SecuritiesInput(search: RwSignal<ReceiptSearch>) -> impl IntoView {
     view! {
         <SearchTextInput
-            placeholder=labels::search_placeholder(labels::RECEIPT_SEARCH_TARGET)
+            placeholder=labels::SECURITY_SEARCH_TARGET
             value=move || search.with(|s| s.selected_queries.get(SearchKey::Securities).to_string())
             on_input=move |value| search.update(|s| s.set_securities_query(value))
         />

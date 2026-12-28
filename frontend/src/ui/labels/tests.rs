@@ -414,8 +414,6 @@ fn glossary_builds_counts_and_placeholders() {
     assert_eq!(count(0), "0件");
     assert_eq!(count(1_000_000), "1000000件");
     assert_eq!(search_placeholder("銘柄名・コード"), "銘柄名・コードで検索");
-    assert!(search_placeholder(ASSET_SEARCH_TARGET).ends_with("で検索"));
-    assert!(search_placeholder(ASSET_SEARCH_TARGET).chars().count() <= 15);
     assert_eq!(group_count("2026年10月", 3), "2026年10月 · 3件");
     assert_eq!(composition_others(3), "ほか3件");
     assert_eq!(composition_others(67), "ほか67件");

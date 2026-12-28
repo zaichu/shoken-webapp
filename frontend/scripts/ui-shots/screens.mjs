@@ -213,15 +213,7 @@ export const SCREENS = [
     loaded: ['[data-testid="receipts-workspace"]'],
     ready: ['[data-testid="list-total-details"]'],
     prepare: async (page) => {
-      const pcInput = page.getByPlaceholder('銘柄名・コード');
-      if (await pcInput.first().isVisible()) {
-        await pcInput.first().fill('9904');
-      } else {
-        await page.getByTestId('receipts-search-sheet-entry').click();
-        const sheet = page.getByTestId('receipts-search-sheet');
-        await sheet.getByPlaceholder('銘柄名・コード').fill('9904');
-        await sheet.getByTestId('search-dialog-search').click();
-      }
+      await page.getByRole('searchbox').fill('9904');
     },
     scroll: true,
   },
@@ -326,14 +318,7 @@ export const SCREENS = [
     ready: ['[data-testid="empty-state"]'],
     admin: true,
     prepare: async (page) => {
-      const pcSearch = page.getByRole('searchbox', { name: 'メール・場所で検索' });
-      if (await pcSearch.count()) {
-        await pcSearch.fill('no-matching-login');
-      } else {
-        await page.getByTestId('admin-login-search-entry').click();
-        await page.getByTestId('admin-login-search-input').fill('no-matching-login');
-        await page.getByTestId('search-dialog-search').click();
-      }
+      await page.getByRole('searchbox').fill('no-matching-login');
     },
   },
 ];

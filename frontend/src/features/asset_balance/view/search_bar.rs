@@ -8,7 +8,6 @@ use crate::support::list_search::SearchOption;
 use crate::ui::asset_balance::AssetSearchLinks;
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::dialog::DialogStack;
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::search_controls::{
@@ -16,8 +15,7 @@ use crate::ui::search_controls::{
     SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
-    SearchDialog, SearchDialogQuerySection, SearchDialogSelectField, SearchDialogSortSection,
-    SortSelect,
+    SearchDialog, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
 use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
 use leptos::prelude::*;
@@ -300,7 +298,7 @@ fn AssetSearchBar(
             <SearchBox class="hidden lg:flex">
                 <ConditionTags search=search />
                 <SearchTextInput
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
+                    placeholder=labels::SECURITY_SEARCH_TARGET
                     testid="asset-search-input-pc"
                     value=input_value
                     on_input=on_input
@@ -351,7 +349,6 @@ pub(crate) fn set_dialog_single(list: &mut Vec<String>, value: String) {
     }
 }
 
-/// 下書きを一覧へ反映する。検索ボタンと単体テストの共通入口
 pub(crate) fn apply_asset_sheet_draft(search: RwSignal<AssetSearch>, draft: &AssetSearch) {
     search.set(draft.clone());
 }
@@ -376,19 +373,14 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     action: Option<ViewFn>,
 ) -> impl IntoView {
     let open = RwSignal::new(false);
-    let sort_summary = Signal::derive(move || {
-        labels::sort_summary(sort.key.get().label_in(sort.kind), sort.order.get().label())
-    });
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
-            entry_label=labels::CONDITIONS_AND_SORT
             search_label=labels::ASSET_SEARCH_REGION.to_string()
-            placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
+            placeholder=labels::SECURITY_SEARCH_TARGET
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"
-            sort_summary=sort_summary
             open=open
         >
             <ConditionTags search=search />
@@ -444,8 +436,6 @@ fn page_links() -> impl IntoView {
     }
 }
 
-/// スマホの検索・並べ替えのダイアログ。開くたびに今の条件から下書きを作り直し、
-/// 下書きの上で編集して検索で反映する
 #[component]
 fn AssetSearchDialog<K: SortTarget>(
     search: RwSignal<AssetSearch>,
@@ -467,23 +457,13 @@ fn AssetSearchDialog<K: SortTarget>(
     };
     view! {
         <SearchDialog
-            title=labels::CONDITIONS_AND_SORT.to_string()
             on_close=move || open.set(false)
             on_search=do_search
             on_clear=move || clear_asset_dialog_draft(draft)
             testid="asset-search-sheet"
         >
-            <DialogStack>
-                <SearchDialogQuerySection
-                    placeholder=labels::search_placeholder(labels::ASSET_SEARCH_TARGET)
-                    testid="asset-search-input"
-                    value=move || draft.with(|s| s.text.clone())
-                    on_input=move |value| draft.update(|s| s.text = value)
-                    on_enter=Callback::new(move |()| do_search())
-                />
-                <DialogConditionSection draft=draft conditions=conditions />
-                <DialogSortSection sort=draft_sort />
-            </DialogStack>
+            <DialogConditionSection draft=draft conditions=conditions />
+            <DialogSortSection sort=draft_sort />
         </SearchDialog>
     }
 }
@@ -503,14 +483,7 @@ fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) 
             />
         }
     };
-    (!conditions.kinds.is_empty()).then(|| {
-        view! {
-            <section aria-label=labels::CONDITION>
-                <p class="search-dialog-section-title">{labels::CONDITION}</p>
-                {conditions.kinds.iter().copied().map(field).collect_view()}
-            </section>
-        }
-    })
+    conditions.kinds.iter().copied().map(field).collect_view()
 }
 
 #[component]

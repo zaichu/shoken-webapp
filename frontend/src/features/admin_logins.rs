@@ -102,13 +102,6 @@ const SORT_COLUMNS: [(&str, &str); 4] = [
     ("place", labels::LOGIN_HISTORY_COL_PLACE),
 ];
 
-fn sort_label(sort_by: &str) -> &'static str {
-    SORT_COLUMNS
-        .iter()
-        .find(|(column, _)| *column == sort_by)
-        .map_or(labels::LOGIN_HISTORY_COL_DATETIME, |(_, label)| *label)
-}
-
 /// 並べ替え対象ごとの順序の言葉。日時は新しい順・古い順、
 /// 文字の列はあいうえお順・逆順にし、ほかの画面と同じ考え方にそろえる
 fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
@@ -120,17 +113,8 @@ fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
     }
 }
 
-/// スマホのダイアログの中身。キーワードの入力と並べ替えの選択を
-/// 下書きの上で編集し、検索で一覧へ反映する。メール・場所の絞り込みは
-/// キーワード(メール・場所の両方に当たる)1つにまとめ、欄は作らない
 #[component]
-fn AdminDialogFields(
-    draft: RwSignal<ListQuery>,
-    on_search: impl Fn() + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    let search_callback = Callback::new(move |()| on_search());
-    let draft_text = move || draft.with(|query| query.q.clone());
-    let set_draft_text = move |value: String| draft.update(|query| query.q = value);
+fn AdminDialogFields(draft: RwSignal<ListQuery>) -> impl IntoView {
     let target = SortSelect {
         testid: "admin-login-dialog-sort-target",
         value: Signal::derive(move || draft.with(|query| query.sort_by.to_string())),
@@ -156,18 +140,7 @@ fn AdminDialogFields(
             draft.update(|query| query.descending = next != "asc");
         }),
     };
-    view! {
-        <DialogStack>
-            <SearchDialogQuerySection
-                placeholder=labels::search_placeholder(labels::ADMIN_LOGIN_SEARCH)
-                testid="admin-login-search-input"
-                value=draft_text
-                on_input=set_draft_text
-                on_enter=search_callback
-            />
-            <SearchDialogSortSection target=target order=order />
-        </DialogStack>
-    }
+    view! { <SearchDialogSortSection target=target order=order /> }
 }
 
 #[derive(Clone, Copy)]
@@ -373,7 +346,7 @@ fn AdminPcSearch(logins: AdminLogins) -> impl IntoView {
             <SearchBox>
                 <FilterTags logins=logins />
                 <SearchTextInput
-                    placeholder=labels::search_placeholder(labels::ADMIN_LOGIN_SEARCH)
+                    placeholder=labels::ADMIN_LOGIN_SEARCH
                     value=move || query.with(|query| query.q.clone())
                     on_input=move |value| logins.change_query(|query| query.set_keyword(value))
                 />
@@ -447,21 +420,14 @@ fn FilterPanel(
 fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
     let query = logins.query;
     let dialog_open = RwSignal::new(false);
-    let sort_summary = Signal::derive(move || {
-        query.with(|query| {
-            format!(
-                "{} {}",
-                self::sort_label(query.sort_by),
-                self::sort_order_label(query.sort_by, query.descending),
-            )
-        })
-    });
-
     view! {
         <MobileSearchEntryShell
             entry_testid="admin-login-search-entry"
             search_label=labels::ADMIN_LOGIN_SEARCH.to_string()
-            sort_summary=sort_summary
+            placeholder=labels::ADMIN_LOGIN_SEARCH
+            value=Signal::derive(move || query.with(|query| query.q.clone()))
+            on_input=Callback::new(move |value| logins.change_query(|query| query.set_keyword(value)))
+            search_input_testid="admin-login-search-input"
             open=dialog_open
         >
             <FilterTags logins=logins />
@@ -477,13 +443,12 @@ fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
                 };
                 view! {
                     <SearchDialog
-                        title=labels::SEARCH_AND_SORT.to_string()
                         on_close=move || dialog_open.set(false)
                         on_search=do_search
-                        on_clear=move || draft.update(|query| query.q.clear())
+                        on_clear=move || draft.update(ListQuery::clear_conditions)
                         testid="admin-login-search-sheet"
                     >
-                        <AdminDialogFields draft=draft on_search=do_search />
+                        <AdminDialogFields draft=draft />
                     </SearchDialog>
                 }
             })
@@ -648,7 +613,6 @@ use crate::session::{self, SessionStore};
 use crate::support::pagination;
 use crate::ui::admin_logins as admin_logins_ui;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
-use crate::ui::dialog::DialogStack;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::labels;
 use crate::ui::list_row::ListRowStatic;
@@ -657,9 +621,7 @@ use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionPanel, ConditionRowEnd, SearchBox,
     SearchClearButton, SearchCount, SearchTag, SearchTextInput, SortColumnButton,
 };
-use crate::ui::search_dialog::{
-    SearchDialog, SearchDialogQuerySection, SearchDialogSortSection, SortSelect,
-};
+use crate::ui::search_dialog::{SearchDialog, SearchDialogSortSection, SortSelect};
 use crate::ui::search_entry::{MobileSearchEntryShell, ShowMoreButton};
 use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use leptos::prelude::*;

@@ -92,18 +92,16 @@ test('検索欄の文言は「〇〇で検索」の型でそろっている', as
   ).toBeVisible();
 });
 
-test('資産管理と取引明細の検索欄も「〇〇で検索」の型', async ({ page }) => {
+test('資産管理と取引明細で同じ名前の検索欄を使う', async ({ page }) => {
   await mockAuthenticated(page);
-
   await page.goto('/assetbalance');
-  await expect(
-    page.getByRole('searchbox', { name: '銘柄名・コード・口座で検索' }),
-  ).toBeVisible();
+  const search = page.getByRole('searchbox');
+  await expect(search).toBeVisible();
+  const name = await search.getAttribute('aria-label');
+  expect(name).toBeTruthy();
 
   await page.goto('/receipts');
-  await expect(
-    page.getByRole('searchbox', { name: '銘柄名・コードで検索' }),
-  ).toBeVisible();
+  await expect(search).toHaveAccessibleName(name!);
 });
 
 test('検索ボタンは入力が空のあいだ押せず、文字が入ると押せる', async ({ page }) => {
