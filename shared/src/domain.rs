@@ -420,6 +420,9 @@ pub struct FundNavStatus {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 pub struct FundBalanceSummary {
+    /// 価格のある保有の取得総額。該当行がなければ null
+    #[cfg_attr(feature = "utoipa", schema(value_type = Option<f64>))]
+    pub priced_purchase_amount: Option<Decimal>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub total_market_value: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]

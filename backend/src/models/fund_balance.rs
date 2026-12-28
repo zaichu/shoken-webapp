@@ -56,6 +56,9 @@ impl crate::db::FromRow for FundBalance {
 impl crate::db::FromRow for FundBalanceSummary {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
         Ok(Self {
+            priced_purchase_amount: row
+                .try_get::<_, Option<crate::db::Numeric>>("priced_purchase_amount")?
+                .map(|v| v.0),
             total_market_value: row
                 .try_get::<_, crate::db::Numeric>("total_market_value")?
                 .0,

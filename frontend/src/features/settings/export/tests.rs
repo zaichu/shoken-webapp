@@ -153,6 +153,16 @@ fn asset_balances_csv_combines_funds_and_the_same_stock_in_different_accounts() 
 }
 
 #[test]
+fn missing_price_leaves_fund_valuation_empty_in_csv() {
+    let mut fund = testing::asset_balance::fund_row("0", "-1000", None);
+    fund.base_price = rust_decimal::Decimal::ZERO;
+    let csv = super::asset_balances_csv(&[], &[fund]);
+    let cells: Vec<_> = csv.lines().nth(1).unwrap().split(',').collect();
+    assert_eq!(cells[4], "1000");
+    assert_eq!(&cells[7..9], &["", ""]);
+}
+
+#[test]
 fn asset_balances_csv_exports_funds_without_stocks() {
     let mut fund = testing::asset_balance::fund_row("1000", "0", None);
     fund.fund_name = "@架空,投信".to_string();
@@ -211,7 +221,7 @@ fn asset_balances_csv_sorts_by_market_value_desc() {
     );
     assert!(lines[2].starts_with("1301,架空水産,10,2000,10000,1000,2024-06-01,10000,0"));
     // 価格なし行は評価額・評価損益が空欄
-    assert!(lines[3].starts_with("9999,架空商事,100,2000,200000,0,,,"));
+    assert!(lines[3].starts_with("9999,架空商事,100,2000,200000,,,,,"));
     assert_eq!(lines[3].split(',').nth(10), Some(""));
 }
 

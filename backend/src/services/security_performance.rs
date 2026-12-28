@@ -82,7 +82,7 @@ pub async fn list_for_period(
         .push_bind(user_id)
         .push("), rate AS (SELECT ")
         .push_bind(tax::TAX_RATE)
-        .push("::numeric AS value), estimated_receipts AS (
+        .push(format!("::numeric AS value), estimated_receipts AS (
         SELECT *,
                CASE WHEN NOT is_specific OR taxes NOT BETWEEN 0 AND full_tax THEN NULL
                     WHEN kind = 'mutual_fund' AND net_amount_received <> dividends_before_tax - taxes THEN NULL
@@ -99,17 +99,17 @@ pub async fn list_for_period(
     ), balances AS (
         SELECT 'domestic_stock' AS kind, security_code AS key, security_name, account, shares,
                total_purchase_amount, price_as_of, balance_as_of, created_at,
-               CASE WHEN current_price > 0 THEN current_price END AS unit_price,
-               CASE WHEN current_price > 0 THEN shares * current_price END AS market_value
-        FROM asset_balances_view WHERE user_id = ")
+               CASE WHEN {priced} THEN current_price END AS unit_price,
+               CASE WHEN {priced} THEN shares * current_price END AS market_value
+        FROM asset_balances_view WHERE user_id = ", priced = shared::price::available_sql("current_price")))
         .push_bind(user_id)
-        .push("
+        .push(format!("
         UNION ALL
         SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
                total_purchase_amount, confirmed_price_as_of, balance_as_of, created_at,
-               CASE WHEN base_price > 0 THEN base_price END,
-               CASE WHEN base_price > 0 THEN market_value END
-        FROM fund_balances_view WHERE user_id = ")
+               CASE WHEN {priced} THEN base_price END,
+               CASE WHEN {priced} THEN market_value END
+        FROM fund_balances_view WHERE user_id = ", priced = shared::price::available_sql("base_price")))
         .push_bind(user_id)
         .push(POSITIONS)
         .push_bind(period != search_filters::DateAxisFilter::default());

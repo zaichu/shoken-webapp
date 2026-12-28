@@ -80,11 +80,11 @@ pub(crate) struct FundView {
     pub shares: Decimal,
     pub average_purchase_price: Decimal,
     pub purchase: Decimal,
-    pub base_price: Decimal,
+    pub base_price: Option<Decimal>,
     pub base_price_day_change: Option<Decimal>,
     pub base_price_month_change: Option<Decimal>,
-    pub market_value: Decimal,
-    pub profit_loss: Decimal,
+    pub market_value: Option<Decimal>,
+    pub profit_loss: Option<Decimal>,
     pub profit_loss_rate: Option<f64>,
     pub total_return: Option<Decimal>,
     pub price_as_of: Option<String>,
@@ -96,7 +96,7 @@ pub(crate) struct FundView {
 impl FundView {
     /// 「更新待ち」の行。前日比は最新の基準価額の日の変動でないため出さない
     pub(crate) const fn nav_pending(&self) -> bool {
-        !self.is_nav_latest
+        self.base_price.is_some() && !self.is_nav_latest
     }
 
     /// 表の「前日比」セルに出す値。更新待ちの行は古い日の前日比を見せない
@@ -110,6 +110,7 @@ impl FundView {
 
     /// 前日比セルの title。出どころと日付を示し、「更新待ち」は理由を添える
     pub(crate) fn day_change_title(&self) -> Option<String> {
+        self.base_price?;
         let mmdd = |d: &str| {
             let mut it = d.split('-');
             match (it.next(), it.next(), it.next()) {
@@ -143,6 +144,7 @@ impl FundView {
 pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
     // 前月比とトータルリターンは CSV にしか無く、共有の基準価額とは時点が合わない
     let from_csv = row.price_source == FundPriceSource::Csv;
+    let base_price = shared::price::available(row.base_price);
     FundView {
         id: Some(row.id.to_string()),
         name: row.fund_name.clone(),
@@ -151,12 +153,13 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         shares: row.shares,
         average_purchase_price: row.average_purchase_price,
         purchase: row.total_purchase_amount,
-        base_price: row.base_price,
-        base_price_day_change: row.base_price_day_change,
+        base_price,
+        base_price_day_change: base_price.and(row.base_price_day_change),
         base_price_month_change: row.base_price_month_change.filter(|_| from_csv),
-        market_value: row.market_value,
-        profit_loss: row.profit_loss,
-        profit_loss_rate: model::profit_rate(row.profit_loss, row.total_purchase_amount),
+        market_value: base_price.map(|_| row.market_value),
+        profit_loss: base_price.map(|_| row.profit_loss),
+        profit_loss_rate: base_price
+            .and_then(|_| model::profit_rate(row.profit_loss, row.total_purchase_amount)),
         total_return: row.total_return.filter(|_| from_csv),
         price_as_of: row.price_date().cloned(),
         price_source: row.price_source,
@@ -306,11 +309,11 @@ impl SortTarget for FundSortKey {
 }
 
 /// 行から取り出す並べ替え値
-const fn sort_key_value(view: &FundView, key: FundSortKey) -> Decimal {
+const fn sort_key_value(view: &FundView, key: FundSortKey) -> Option<Decimal> {
     match key {
         FundSortKey::MarketValue => view.market_value,
         FundSortKey::ProfitLoss => view.profit_loss,
-        FundSortKey::Shares => view.shares,
+        FundSortKey::Shares => Some(view.shares),
         FundSortKey::BasePrice => view.base_price,
     }
 }
@@ -324,8 +327,8 @@ pub(crate) fn sort_fund_views(
     let mut indexed: Vec<usize> = (0..views.len()).collect();
     indexed.sort_by(|&a, &b| {
         portfolio::compare_sort_values(
-            Some(sort_key_value(&views[a], key)),
-            Some(sort_key_value(&views[b], key)),
+            sort_key_value(&views[a], key),
+            sort_key_value(&views[b], key),
             Decimal::cmp,
             order,
             views[a].name.cmp(&views[b].name),

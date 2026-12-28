@@ -117,7 +117,7 @@ fn AssetHoldingRow(
                 <Amount text=format::format_price(view.average_price, average_price_decimals) />
             </td>
             <td class="col-num text-text-soft">
-                <Amount text=format::format_price(view.current_price, current_price_decimals) />
+                <Amount text=format::format_optional_price(shared::price::available(view.current_price), current_price_decimals) />
             </td>
             <td class="col-num">
                 {day_change_cell(view.day_change, outlier_date)}

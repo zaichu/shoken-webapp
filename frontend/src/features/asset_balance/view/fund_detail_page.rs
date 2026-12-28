@@ -108,25 +108,22 @@ fn FundDetail(view: FundView) -> impl IntoView {
                 <HoldingTiles>
                     <HoldingTile label=labels::MARKET_VALUE.to_string() wide=true>
                         <Amount text=balance_format::format_row_valuation_amount(
-                            Some(view.market_value),
+                            view.market_value,
                         ) />
                     </HoldingTile>
                     <HoldingTile label=labels::VALUATION_PROFIT_LOSS.to_string() wide=true>
                         <PnlPair
                             amount=balance_format::format_signed_row_valuation_amount(
-                                Some(view.profit_loss),
+                                view.profit_loss,
                             )
-                            amount_tone=balance_format::valuation_tone(Some(view.profit_loss))
-                            rate=balance_format::format_signed_valuation_rate(
-                                view.profit_loss_rate,
-                                1,
-                            )
+                            amount_tone=balance_format::valuation_tone(view.profit_loss)
+                            rate=view.profit_loss.map_or_default(|_| balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1))
                             rate_tone=balance_format::rate_tone(view.profit_loss_rate)
                             small_rate=true
                         />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE.to_string()>
-                        <Amount text=shared::format::format_currency(view.base_price) />
+                        <Amount text=view.base_price.map_or_else(|| labels::MISSING.to_string(),shared::format::format_currency) />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE_DAY_CHANGE.to_string()>
                         <Amount

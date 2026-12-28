@@ -52,7 +52,11 @@ pub(crate) fn stock_display_name(stock: &Stock) -> String {
 }
 
 pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
-    let current = stock.price_as_of.as_ref().and(stock.current_price)?;
+    let current = stock
+        .price_as_of
+        .as_ref()
+        .and(stock.current_price)
+        .and_then(shared::price::available)?;
     let day_change = stock.prev_close.map(|prev| current - prev);
     Some(StockPrice {
         current: shared::format::format_currency(current),
@@ -144,7 +148,7 @@ impl HoldingTilesData {
             pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
             pnl_tone: asset_balance::valuation_tone(valuation.profit_loss.amount),
             pnl_rate_tone: asset_balance::rate_tone(valuation.profit_loss.rate),
-            current_price: shared::format::format_currency(input.current_price),
+            current_price: format::format_current_price(input.current_price),
             price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
             average_price: input.average_tile.map(|price| {
@@ -413,7 +417,7 @@ pub(crate) fn candidate_table_rows(
                 },
                 |(price, change)| {
                     (
-                        shared::format::format_currency(price),
+                        format::format_current_price(price),
                         asset_balance::format_signed_row_valuation_amount(change),
                         asset_balance::valuation_tone(change),
                     )
@@ -447,7 +451,7 @@ pub(crate) fn held_table_rows(
             let row = crate::ui::stock_search::CandidateRow {
                 code: group.code.clone(),
                 name: group.name.clone(),
-                price_text: shared::format::format_currency(group.current_price),
+                price_text: format::format_current_price(group.current_price),
                 day_change_text: asset_balance::format_signed_row_valuation_amount(change),
                 day_change_tone: asset_balance::valuation_tone(change),
                 held: true,

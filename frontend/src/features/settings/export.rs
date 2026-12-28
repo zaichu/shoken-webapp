@@ -257,7 +257,7 @@ fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String 
             self::num(row.shares),
             self::num(row.average_purchase_price),
             self::num(row.total_purchase_amount),
-            self::num(row.current_price),
+            shared::price::available(row.current_price).map_or_default(self::num),
             row.price_as_of
                 .as_ref()
                 .map_or_default(std::string::ToString::to_string),
@@ -271,6 +271,8 @@ fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String 
         entries.push((valuation.market_value, row.security_code.as_str(), line));
     }
     for row in funds {
+        let price = shared::price::available(row.base_price);
+        let market = price.map(|_| row.market_value);
         let line = self::csv_line(&[
             String::new(),
             self::csv_text(&row.fund_name),
@@ -279,12 +281,12 @@ fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String 
             self::num(row.total_purchase_amount),
             String::new(),
             row.price_date().cloned().unwrap_or_default(),
-            self::num(row.market_value),
-            self::num(row.profit_loss),
+            market.map_or_default(self::num),
+            price.map_or_default(|_| self::num(row.profit_loss)),
             labels::MUTUAL_FUND.to_string(),
             self::csv_text(row.account.as_str()),
         ]);
-        entries.push((Some(row.market_value), "", line));
+        entries.push((market, "", line));
     }
     entries.sort_by_key(|&(market, code, _)| (std::cmp::Reverse(market), code));
     lines.extend(entries.into_iter().map(|(_, _, line)| line));

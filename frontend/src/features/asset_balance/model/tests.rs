@@ -764,6 +764,49 @@ fn stock_summary_prefers_api_totals() {
 }
 
 #[test]
+fn missing_price_excludes_fund_from_valuation_but_not_purchase() {
+    let priced = asset_balance::fund_row("1200", "200", None);
+    for (price, profit) in [(dec!(0), "-1000000"), (dec!(0), "0"), (dec!(-1), "20")] {
+        let mut missing = asset_balance::fund_row("0", profit, Some(10));
+        missing.base_price = price;
+        missing.nav_is_latest = true;
+        missing.shares = dec!(1000000);
+        missing.total_purchase_amount = dec!(1000000);
+        let total = fund_summary(&[&priced, &missing], None);
+        assert_eq!(total.purchase, dec!(1001000));
+        assert_eq!(total.profit, Some(dec!(200)));
+        assert_eq!(total.profit_rate(), Some(20.0));
+        assert_eq!(total.daily_change, None);
+        let only = fund_summary(&[&missing], None);
+        assert_eq!(
+            (only.market, only.profit, only.profit_rate()),
+            (None, None, None)
+        );
+    }
+}
+
+#[test]
+fn fund_summary_uses_only_priced_cost_from_api_when_rows_are_truncated() {
+    let mut summary = FundBalanceSummary {
+        total_purchase_amount: dec!(1001000),
+        total_market_value: dec!(1200),
+        priced_purchase_amount: Some(dec!(1000)),
+        ..Default::default()
+    };
+    let total = fund_summary(&[], Some(&summary));
+    assert_eq!(total.purchase, dec!(1001000));
+    assert_eq!(total.profit, Some(dec!(200)));
+    assert_eq!(total.profit_rate(), Some(20.0));
+
+    summary.priced_purchase_amount = None;
+    summary.total_market_value = Decimal::ZERO;
+    let missing = fund_summary(&[], Some(&summary));
+    assert_eq!(missing.market, None);
+    assert_eq!(missing.profit, None);
+    assert_eq!(missing.profit_rate(), None);
+}
+
+#[test]
 fn fund_summary_uses_rows_when_no_fallback() {
     let rows = [
         asset_balance::fund_row("100.1", "10.2", None),

@@ -56,11 +56,7 @@ fn basis_cells(
                     .market_value
                     .as_ref()
                     .map(balance_format::dec_to_f64);
-                let cause = match value.filter(|value| *value != 0.0) {
-                    Some(_) => None,
-                    None => Some(Unavailable),
-                };
-                (value, cause)
+                (value, None)
             }
             CompositionBasis::Dividend => {
                 let dividend = holdings::view_dividend(view, dividends);
@@ -80,8 +76,10 @@ fn basis_cells(
         .collect();
     match basis {
         CompositionBasis::MarketValue => cells.extend(funds.iter().map(|view| {
-            let cause = view.market_value.is_zero().then_some(Unavailable);
-            (Some(balance_format::dec_to_f64(&view.market_value)), cause)
+            (
+                view.market_value.as_ref().map(balance_format::dec_to_f64),
+                None,
+            )
         })),
         CompositionBasis::Dividend => {
             let distributions = dividend_per_share::fund_distributions_by_holding(
@@ -104,7 +102,9 @@ fn basis_cells(
 
 /// 算出不可の区分の金額欄の表示。無配は無配と出し、取得中は取得中と出す
 fn missing_primary_text(missing: Option<UnavailableKind>) -> String {
-    labels::unavailable_text(missing.unwrap_or(UnavailableKind::Unavailable)).to_string()
+    missing
+        .map_or(labels::MISSING, labels::unavailable_text)
+        .to_string()
 }
 
 /// 算出不可の区分の割合欄の表示。無配の割合は 0.0% と出す
@@ -112,7 +112,7 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
     match missing {
         Some(UnavailableKind::NoDividend) => format::format_fixed_percent(display_percent, 1),
         Some(kind) => labels::unavailable_text(kind).to_string(),
-        None => labels::FETCH_UNAVAILABLE.to_string(),
+        None => labels::MISSING.to_string(),
     }
 }
 
@@ -370,6 +370,8 @@ fn CompositionResult(
     let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
     let (total, percentages) = portfolio::composition_percentages(&values);
     let rows = portfolio::composition_rows(group, &entries, &percentages);
+    let amount = format::f64_to_decimal(total)
+        .filter(|_| basis != CompositionBasis::MarketValue || values.iter().any(Option::is_some));
     let center = match group {
         CompositionGroup::Holding => labels::composition_total(rows.len()),
         CompositionGroup::Product => labels::composition_kinds(rows.len()),
@@ -377,7 +379,7 @@ fn CompositionResult(
     };
     view! {
         <SkeletonNote note=labels::composition_basis_note(basis.label())>
-            <Amount text=balance_format::format_valuation_amount(format::f64_to_decimal(total)) />
+            <Amount text=balance_format::format_valuation_amount(amount) />
         </SkeletonNote>
         {if total <= 0.0 {
             view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
@@ -546,11 +548,11 @@ mod tests {
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
-            base_price: dec!(11000),
+            base_price: Some(dec!(11000)),
             base_price_day_change: None,
             base_price_month_change: None,
-            market_value: dec!(110_000),
-            profit_loss: dec!(10000),
+            market_value: Some(dec!(110_000)),
+            profit_loss: Some(dec!(10000)),
             profit_loss_rate: None,
             total_return: None,
             price_as_of: Some("2026-10-20".to_string()),
@@ -647,17 +649,21 @@ mod tests {
     }
 
     #[test]
-    fn market_basis_marks_unpriced_as_unavailable() {
+    fn market_basis_skips_unpriced_holdings() {
         let views = vec![holding("9904", dec!(2600)), holding("9914", dec!(0))];
+        let mut missing = fund("未公表");
+        missing.base_price = None;
+        missing.market_value = None;
         let cells = basis_cells(
             &views,
-            &[],
+            &[missing],
             CompositionBasis::MarketValue,
             &maps_with(&[], &[]),
         );
         assert!(cells[0].0.is_some());
         assert_eq!(cells[0].1, None);
-        assert_eq!(cells[1], (None, Some(UnavailableKind::Unavailable)));
+        assert_eq!(cells[1], (None, None));
+        assert_eq!(cells[2], (None, None));
     }
 
     #[test]

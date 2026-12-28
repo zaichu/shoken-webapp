@@ -59,7 +59,7 @@ pub struct ValuationInput {
 
 // 現在値は「無い」と「0」を区別できないため、0 以下はまとめて価格なしとみなす
 fn priced_market_value(input: &ValuationInput) -> Option<Decimal> {
-    (input.current_price > Decimal::ZERO).then_some(input.current_price * input.shares)
+    Some(shared::price::available(input.current_price)? * input.shares)
 }
 
 /// 1銘柄の評価額と含み損益。
@@ -95,8 +95,9 @@ pub(crate) struct PortfolioValuation {
 /// `priced_*` は価格あり行だけの集計で個別カードと同じ対象行になる。
 /// `priced_purchase_amount < total_purchase_amount` なら価格なし行がいるとみなす。
 pub fn summary_valuation(summary: &AssetBalanceSummary) -> PortfolioValuation {
-    let market_value =
-        (summary.priced_market_value > Decimal::ZERO).then_some(summary.priced_market_value);
+    let market_value = (!summary.priced_market_value.is_zero()
+        || !summary.priced_purchase_amount.is_zero())
+    .then_some(summary.priced_market_value);
     PortfolioValuation {
         market_value,
         profit_loss: calculate_valuation(market_value, Some(summary.priced_purchase_amount)),
@@ -247,7 +248,7 @@ pub(crate) struct ValuationTotals {
     /// 評価額。価格のある保有が1件も無ければ None(0円と区別する)
     pub market: Option<Decimal>,
     pub purchase: Decimal,
-    /// 損益率の分母。価格の取れていない株の取得総額は入れない
+    /// 損益率の分母。価格の取れていない保有の取得総額は入れない
     pub priced_purchase: Decimal,
     pub profit: Option<Decimal>,
     pub daily_change: Option<Decimal>,
@@ -280,8 +281,7 @@ pub(crate) fn stock_summary(
     fallback: Option<&AssetBalanceSummary>,
 ) -> ValuationTotals {
     if let Some(summary) = fallback {
-        let market =
-            (summary.priced_market_value > Decimal::ZERO).then_some(summary.priced_market_value);
+        let market = summary_valuation(summary).market_value;
         return ValuationTotals {
             market,
             purchase: summary.total_purchase_amount,
@@ -290,7 +290,10 @@ pub(crate) fn stock_summary(
             daily_change: self::stock_daily_change(summary),
         };
     }
-    let priced = || rows.iter().filter(|row| row.current_price > Decimal::ZERO);
+    let priced = || {
+        rows.iter()
+            .filter(|row| shared::price::available(row.current_price).is_some())
+    };
     let market = priced()
         .map(|row| row.current_price * row.shares)
         .reduce(|sum, value| sum + value);
@@ -313,35 +316,37 @@ pub(crate) fn fund_summary(
     rows: &[&FundBalanceRow],
     fallback: Option<&FundBalanceSummary>,
 ) -> ValuationTotals {
-    let Some(summary) = fallback else {
-        let purchase = rows.iter().map(|row| row.total_purchase_amount).sum();
+    if let Some(summary) = fallback {
+        let priced_purchase = summary.priced_purchase_amount;
+        let market = priced_purchase.map(|_| summary.total_market_value);
         return ValuationTotals {
-            market: rows
-                .iter()
-                .map(|row| row.market_value)
-                .reduce(|sum, value| sum + value),
-            purchase,
-            priced_purchase: purchase,
-            profit: rows
-                .iter()
-                .map(|row| row.profit_loss)
-                .reduce(|sum, value| sum + value),
-            daily_change: rows
-                .iter()
-                .filter(|row| row.nav_is_latest)
-                .filter_map(|row| {
-                    Some(row.base_price_day_change? * row.shares / FUND_UNITS_PER_BASE_PRICE)
-                })
-                .reduce(|sum, change| sum + change),
+            market,
+            purchase: summary.total_purchase_amount,
+            priced_purchase: priced_purchase.unwrap_or_default(),
+            profit: priced_purchase.map(|purchase| summary.total_market_value - purchase),
+            daily_change: (summary.latest_nav_count > 0).then_some(summary.total_daily_change),
         };
+    }
+    let priced = || {
+        rows.iter()
+            .filter(|row| shared::price::available(row.base_price).is_some())
     };
     ValuationTotals {
-        market: Some(summary.total_market_value),
-        purchase: summary.total_purchase_amount,
-        priced_purchase: summary.total_purchase_amount,
-        profit: Some(summary.total_market_value - summary.total_purchase_amount),
-        daily_change: (summary.latest_nav_count > 0).then_some(summary.total_daily_change),
+        market: priced().map(|row| row.market_value).reduce(|a, b| a + b),
+        purchase: rows.iter().map(|row| row.total_purchase_amount).sum(),
+        priced_purchase: priced().map(|row| row.total_purchase_amount).sum(),
+        profit: priced().map(|row| row.profit_loss).reduce(|a, b| a + b),
+        daily_change: priced()
+            .filter_map(|row| fund_daily_change(row))
+            .reduce(|a, b| a + b),
     }
+}
+
+pub(crate) fn fund_daily_change(row: &FundBalanceRow) -> Option<Decimal> {
+    if !row.nav_is_latest {
+        return None;
+    }
+    Some(row.base_price_day_change? * row.shares / FUND_UNITS_PER_BASE_PRICE)
 }
 
 /// 並べ替え結果の添字を行データに適用する。PC/モバイルの両表示で同じ順序を使う
