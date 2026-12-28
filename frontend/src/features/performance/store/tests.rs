@@ -103,3 +103,80 @@ fn failure_only_reaches_the_requesting_session() {
     ));
     assert!(matches!(current_state(None, Some(&result)), State::Loading));
 }
+
+fn with_store(test: impl FnOnce(PerformanceStore, SessionStore)) {
+    let _ = any_spawner::Executor::init_futures_executor();
+    Owner::new().with(|| {
+        let session = SessionStore::new();
+        session
+            .user
+            .set(Some(crate::testing::asset_balance::user("alice")));
+        test(PerformanceStore::new(Holdings::default()), session);
+    });
+}
+
+#[test]
+fn invalidated_response_cannot_publish_or_clear_the_replacement() {
+    with_store(|store, session| {
+        let generation = session.generation.get_untracked();
+        let day = "2026-06-01";
+        let begin = || store.begin(generation, day.into());
+        let old = begin().unwrap();
+        store.invalidate();
+        let new = begin().unwrap();
+        store.finish(&old, session, day, Ok((*report()).clone()));
+        assert!(store.response.get_untracked().is_none());
+        assert!(begin().is_none());
+        store.finish(&new, session, day, Ok((*report()).clone()));
+        assert!(matches!(
+            store.response.get_untracked(),
+            Some((_, State::Ready(..)))
+        ));
+        assert!(begin().is_some());
+    });
+}
+
+#[test]
+fn response_after_logout_is_discarded_even_before_invalidation() {
+    with_store(|store, session| {
+        let day = "2026-06-01";
+        let generation = session.generation.get_untracked();
+        let request = store.begin(generation, day.into()).unwrap();
+        session.mark_unauthenticated();
+        store.finish(&request, session, day, Ok((*report()).clone()));
+        assert!(store.response.get_untracked().is_none());
+        assert!(store.pending.get_value().is_none());
+    });
+}
+
+#[test]
+fn logout_and_late_unauthorized_response_do_not_affect_the_next_user() {
+    with_store(|store, session| {
+        let day = "2026-06-01";
+        let begin = || store.begin(session.generation.get_untracked(), day.into());
+        let old = begin().unwrap();
+        session.mark_unauthenticated();
+        session
+            .user
+            .set(Some(crate::testing::asset_balance::user("bob")));
+        let new = begin().unwrap();
+        store.finish(&old, session, day, Err(ApiError::http(401)));
+        assert!(session.user.get_untracked().is_some());
+        assert!(begin().is_none());
+        store.finish(&new, session, day, Err(ApiError::http(401)));
+        assert!(session.user.get_untracked().is_none());
+        assert!(store.pending.get_value().is_none());
+    });
+}
+
+#[test]
+fn midnight_discards_the_previous_days_response_before_the_clock_ticks() {
+    with_store(|store, session| {
+        let generation = session.generation.get_untracked();
+        let old = store.begin(generation, "2026-12-31".into()).unwrap();
+        store.finish(&old, session, "2027-01-01", Ok((*report()).clone()));
+        assert!(store.response.get_untracked().is_none());
+        assert!(store.pending.get_value().is_none());
+        assert!(store.begin(generation, "2027-01-01".into()).is_some());
+    });
+}

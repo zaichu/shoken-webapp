@@ -1,7 +1,7 @@
-use crate::api::ApiClient;
+use crate::api::{ApiClient, ApiError};
 use crate::app::{self, PageStates};
 use crate::features::asset_balance::Holdings;
-use crate::session::{self, Generation};
+use crate::session::{self, Generation, SessionStore};
 use crate::ui::format;
 use leptos::prelude::*;
 use shared::security_performance::SecurityPerformanceResponse;
@@ -45,17 +45,24 @@ impl State {
     }
 }
 
+struct Request {
+    generation: Generation,
+    day: String,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct PerformanceStore {
     response: RwSignal<Option<(Generation, State)>>,
-    revision: RwSignal<u64>,
+    pending: StoredValue<Option<Arc<Request>>>,
+    invalidated: Trigger,
 }
 
 impl PerformanceStore {
     fn new(holdings: Holdings) -> Self {
         let store = Self {
             response: RwSignal::new(None),
-            revision: RwSignal::new(0),
+            pending: StoredValue::new(None),
+            invalidated: Trigger::new(),
         };
         Effect::watch(
             move || holdings.balances_changed.track(),
@@ -66,8 +73,55 @@ impl PerformanceStore {
     }
 
     pub(crate) fn invalidate(self) {
-        self.revision.update(|rev| *rev += 1);
+        self.pending.set_value(None);
         self.response.set(None);
+        self.invalidated.notify();
+    }
+
+    fn begin(self, generation: Generation, day: String) -> Option<Arc<Request>> {
+        if self.pending.with_value(|slot| {
+            slot.as_ref()
+                .is_some_and(|req| req.generation == generation && req.day == day)
+        }) {
+            return None;
+        }
+        let request = Arc::new(Request { generation, day });
+        self.pending.set_value(Some(request.clone()));
+        if self
+            .response
+            .with_untracked(|slot| matches!(slot, Some((_, State::Failed(_)))))
+        {
+            self.response.set(None);
+        }
+        Some(request)
+    }
+
+    fn finish(
+        self,
+        request: &Arc<Request>,
+        session: SessionStore,
+        today: &str,
+        result: Result<SecurityPerformanceResponse, ApiError>,
+    ) {
+        if !self.pending.with_value(|slot| {
+            slot.as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, request))
+        }) {
+            return;
+        }
+        self.pending.set_value(None);
+        if !session.is_current(request.generation) || request.day != today {
+            return;
+        }
+        let state = match result {
+            Ok(report) => State::Ready(Arc::new(report), request.day.clone()),
+            Err(error) if error.is_unauthorized() => {
+                session.mark_unauthenticated();
+                return;
+            }
+            Err(error) => State::Failed(error.user_message()),
+        };
+        self.settle(request.generation, state);
     }
 
     fn settle(self, generation: Generation, state: State) {
@@ -119,36 +173,17 @@ pub fn load() -> (Memo<State>, Trigger, ReadSignal<bool>) {
     on_cleanup(move || drop(timer));
     Effect::new(move |_| {
         retry.track();
-        let Some(request) = generation.get() else {
+        let Some(current) = generation.get() else {
             return;
         };
-        let revision = store.revision.get();
-        if store
-            .response
-            .with_untracked(|slot| matches!(slot, Some((_, State::Failed(_)))))
-        {
-            store.response.set(None);
-        }
-        let day = date.get();
+        store.invalidated.track();
+        let Some(request) = store.begin(current, date.get()) else {
+            return;
+        };
+        let client = ApiClient::read_client();
         leptos::task::spawn_local(async move {
-            let result = ApiClient::read_client()
-                .get_json("/api/v1/security-performance", &[])
-                .await;
-            if !session.is_current(request)
-                || date.try_get_untracked().as_ref() != Some(&day)
-                || store.revision.get_untracked() != revision
-            {
-                return;
-            }
-            let state = match result {
-                Ok(report) => State::Ready(Arc::new(report), day),
-                Err(error) if error.is_unauthorized() => {
-                    session.mark_unauthenticated();
-                    return;
-                }
-                Err(error) => State::Failed(error.user_message()),
-            };
-            store.settle(request, state);
+            let result = client.get_json("/api/v1/security-performance", &[]).await;
+            store.finish(&request, session, &sale_time().0, result);
         });
     });
     let state = Memo::new(move |_| {
