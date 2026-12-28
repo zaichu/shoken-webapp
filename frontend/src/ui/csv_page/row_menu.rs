@@ -30,7 +30,7 @@ pub(super) fn CsvRowMenu(
 
     let menu = PopupMenu::new();
     let is_open = Signal::derive(move || menu_open.get());
-    menu.close_on_outside_press_or_escape(is_open, move || menu_open.set(false));
+    menu.close_on_outside_or_escape(is_open, move || menu_open.set(false));
     menu.focus_first_item_on_open(is_open);
     let close = move || {
         menu_open.set(false);
@@ -46,7 +46,7 @@ pub(super) fn CsvRowMenu(
     };
 
     view! {
-        <div class="relative inline-block" node_ref=menu.container>
+        <div class="popup-menu inline-block" node_ref=menu.container>
             <Button
                 variant=ButtonVariant::Secondary(ButtonSize::Xs)
                 class="inline-flex h-8 hit-area-44-x items-center justify-center rounded-md hover:bg-surface-sunken px-2 text-text-muted"
@@ -59,7 +59,7 @@ pub(super) fn CsvRowMenu(
                 <span class="text-cell font-bold">{labels::CSV_MANAGE_COL_MENU}</span>
             </Button>
             <Show when=move || menu_open.get()>
-                <div class="csv-kind-menu absolute right-0 z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg">
+                <div tabindex="-1" class="csv-kind-menu popup-menu-panel z-40 mt-1 w-56 overflow-hidden rounded-lg border border-border bg-surface p-1 shadow-lg">
                     <Button
                         variant=ButtonVariant::MenuItem
                         class="min-h-11 flex items-center gap-2 rounded text-text-deep"

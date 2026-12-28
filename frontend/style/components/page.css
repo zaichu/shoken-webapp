@@ -164,6 +164,27 @@
     @apply font-bold;
   }
 
+  .popup-menu {
+    position: relative;
+    anchor-name: --popup-menu;
+    anchor-scope: --popup-menu;
+  }
+
+  .popup-menu-panel {
+    position: absolute;
+    right: 0;
+  }
+
+  @supports (position-try-fallbacks: flip-block) {
+    .popup-menu-panel {
+      position: fixed;
+      position-anchor: --popup-menu;
+      top: anchor(bottom);
+      right: anchor(right);
+      position-try-fallbacks: flip-block;
+    }
+  }
+
   .copyable-name {
     @apply inline-flex min-h-6 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
     anchor-name: --copy-popup;

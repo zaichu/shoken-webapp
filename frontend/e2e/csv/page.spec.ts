@@ -135,6 +135,45 @@ test('残高は当日だけ新しく、明細は7日以内が新しい', async (
   await expect(statusOf('mutualfund')).toHaveAttribute('data-status', 'never');
 });
 
+test('操作メニューは下に収まらない行だけ上に開く', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await mockLists(page);
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12, domesticstock: 36 }) });
+  await page.goto('/csv');
+
+  for (const kind of ['assetbalance', 'domesticstock'] as const) {
+    const row = csvRow(page, kind);
+    const trigger = row.getByRole('button', { name: 'メニュー' });
+    await trigger.click();
+    const first = row.getByRole('button', { name: '楽天証券から再取得' });
+    const last = row.getByRole('button', { name: '削除', exact: true });
+    await expect(first).toBeFocused();
+    const button = (await trigger.boundingBox())!;
+    const top = (await first.boundingBox())!.y;
+    const bottom = (await last.boundingBox())!;
+    if (kind === 'assetbalance') {
+      expect(top).toBeGreaterThanOrEqual(button.y + button.height);
+    } else {
+      expect(bottom.y + bottom.height).toBeLessThanOrEqual(button.y);
+    }
+    await expect(first).toBeInViewport({ ratio: 1 });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('操作メニューをTabで抜けると閉じて次の行にフォーカスが残る', async ({ page }) => {
+  await mockLists(page);
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12 }) });
+  await page.goto('/csv');
+  const trigger = csvRow(page, 'assetbalance').getByRole('button', { name: 'メニュー' });
+  await trigger.press('Enter');
+  await expect(page.getByRole('button', { name: '楽天証券から再取得' })).toBeFocused();
+  for (const key of ['Tab', 'Tab', 'Tab']) await page.keyboard.press(key);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(csvRow(page, 'fundbalance').getByRole('button', { name: 'メニュー' })).toBeFocused();
+});
+
 test('操作 のメニューは外側を押す・Esc・項目選択で閉じる', async ({ page }) => {
   await mockLists(page);
   await mockCsvKindStats(page, {

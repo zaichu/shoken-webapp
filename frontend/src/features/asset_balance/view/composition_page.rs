@@ -1,5 +1,6 @@
 mod donut;
 
+use crate::app;
 use crate::features::asset_balance;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
@@ -20,6 +21,7 @@ use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
 use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::EmptyPanel;
+use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
@@ -31,6 +33,8 @@ use crate::ui::state::{ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeMotion, SwipeSlide};
 use crate::urls;
 use leptos::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 
 const BASIS_OPTIONS: &[(&str, &str)] = &[
     ("market_value", labels::MARKET_VALUE),
@@ -181,6 +185,20 @@ fn rate_text(row: &CompositionRow) -> String {
     }
 }
 
+#[derive(Default, Serialize, Deserialize)]
+struct SavedAccounts {
+    expanded: HashSet<(String, String)>,
+    focused_href: Option<String>,
+}
+
+impl SavedAccounts {
+    fn save(&self) {
+        if let Ok(state) = serde_json::to_string(self) {
+            app::save_list_state(state);
+        }
+    }
+}
+
 /// 構成比。国内株式と投資信託の両方を区分に入れる
 #[component]
 fn CompositionContent(
@@ -188,13 +206,18 @@ fn CompositionContent(
     funds: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let (initial_group, initial_basis) = self::selection_in_url(&crate::app::current_location());
+    let (initial_group, initial_basis) = self::selection_in_url(&app::current_location());
+    let saved = StoredValue::new(
+        app::list_state()
+            .and_then(|state| serde_json::from_str::<SavedAccounts>(&state).ok())
+            .unwrap_or_default(),
+    );
     let group = RwSignal::new(initial_group);
     let basis = RwSignal::new(initial_basis);
     Effect::watch(
         move || (group.get().value(), basis.get().value()),
         |(group, basis), _, _| {
-            crate::app::replace_url(&format!(
+            app::replace_url(&format!(
                 "/assetbalance/composition?group={group}&basis={basis}"
             ));
         },
@@ -245,7 +268,7 @@ fn CompositionContent(
                                             portfolio::composition_entries_with_causes(sources, group, values, causes)
                                         })
                                     });
-                                    view! { <CompositionResult entries group basis=basis.get() /> }
+                                    view! { <CompositionResult entries group basis=basis.get() saved /> }
                                 }}
                             </div>
                         </SwipeSlide>
@@ -342,6 +365,7 @@ fn CompositionResult(
     entries: Vec<CompositionEntry>,
     group: CompositionGroup,
     basis: CompositionBasis,
+    saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
     let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
     let (total, percentages) = portfolio::composition_percentages(&values);
@@ -367,7 +391,7 @@ fn CompositionResult(
                             .zip(entries)
                             .enumerate()
                             .map(|(index, (row, entry))| view! {
-                                <CompositionListItem row index accounts=entry.fund_accounts />
+                                <CompositionListItem row index accounts=entry.fund_accounts saved />
                             })
                             .collect_view()}
                     </ul>
@@ -393,6 +417,7 @@ fn CompositionListItem(
     row: CompositionRow,
     index: usize,
     accounts: Vec<FundAccount>,
+    saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
     let amount = self::row_amount(row.value, row.missing);
     let rate = self::rate_text(&row);
@@ -402,12 +427,27 @@ fn CompositionListItem(
         rate.into_any()
     };
     let fill = portfolio::composition_fill_class(row.color);
-    let expanded = (accounts.len() > 1).then(|| RwSignal::new(false));
-    let meta = match expanded {
-        Some(expanded) => view! {
+    let disclosure = (accounts.len() > 1).then(|| {
+        let key = (row.name.clone(), row.sub.clone());
+        let expanded = RwSignal::new(saved.with_value(|state| state.expanded.contains(&key)));
+        let toggle = move || {
+            expanded.update(bool::toggle);
+            saved.update_value(|state| {
+                if expanded.get_untracked() {
+                    state.expanded.insert(key.clone());
+                } else {
+                    state.expanded.remove(&key);
+                }
+                state.save();
+            });
+        };
+        (expanded, toggle)
+    });
+    let meta = match &disclosure {
+        Some((expanded, _)) => view! {
             <span class="comp-account-meta">
                 <span>{row.sub}{labels::TAG_SEPARATOR}{labels::composition_accounts(accounts.len())}</span>
-                <DisclosureHint expanded />
+                <DisclosureHint expanded=*expanded />
             </span>
         }.into_any(),
         None => row.sub.into_any(),
@@ -423,21 +463,16 @@ fn CompositionListItem(
     };
     view! {
         <li class="list-row-item" data-testid="comp-row">
-            {match (expanded, row.href) {
-                (Some(expanded), _) => {
+            {match (disclosure, row.href) {
+                (Some((expanded, toggle)), _) => {
                     let id = format!("comp-accounts-{index}");
                     view! {
                         <DisclosureToggle style=DisclosureStyle::ListRow expanded controls=id.clone()
-                            on_toggle=move || expanded.update(|open| *open = !*open)>
+                            on_toggle=toggle>
                             {body}
                         </DisclosureToggle>
                         <div id=id hidden=move || !expanded.get() class="bg-surface">
-                            {accounts.into_iter().map(|account| view! {
-                                <a href=account.href class="comp-account-link">
-                                    <span>{account.account}</span>
-                                    {self::row_amount(account.value, account.missing)}
-                                </a>
-                            }).collect_view()}
+                            {accounts.into_iter().map(|account| self::account_link(account, saved)).collect_view()}
                         </div>
                     }.into_any()
                 }
@@ -445,6 +480,32 @@ fn CompositionListItem(
                 _ => view! { <div class="list-row-action-static">{body}</div> }.into_any(),
             }}
         </li>
+    }
+}
+
+fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl IntoView {
+    let link = NodeRef::<leptos::html::A>::new();
+    let href = account.href.clone();
+    if href.is_some() && saved.with_value(|state| state.focused_href == href) {
+        link.on_load(move |link| {
+            focus::focus_without_scroll(&link);
+            saved.update_value(|state| {
+                state.focused_href = None;
+                state.save();
+            });
+        });
+    }
+    let remember = move |_| {
+        saved.update_value(|state| {
+            state.focused_href.clone_from(&href);
+            state.save();
+        });
+    };
+    view! {
+        <a href=account.href class="comp-account-link" node_ref=link on:click=remember>
+            <span>{account.account}</span>
+            {self::row_amount(account.value, account.missing)}
+        </a>
     }
 }
 

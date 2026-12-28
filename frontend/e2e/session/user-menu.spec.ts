@@ -107,6 +107,18 @@ test('キーボード操作でメニュー項目を移動できる', async ({ pa
   await expect(trigger).toBeFocused();
 });
 
+test('ユーザーメニューをTabで抜けると移動先にフォーカスを残して閉じる', async ({ page }) => {
+  await mockAuthorizedAuth(page);
+  await page.goto('/csv');
+  const trigger = page.getByRole('button', { name: /テストユーザーのアカウントメニュー/ });
+  await trigger.click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem').first()).toBeFocused();
+  await menu.getByRole('menuitem').last().press('Tab');
+  await expect(menu).toBeHidden();
+  await expect(page.getByRole('button', { name: 'すべて取得' })).toBeFocused();
+});
+
 test('閉じるボタンはキーボード決定でも閉じてフォーカスを戻す', async ({ page }) => {
   await mockAuthorizedAuth(page);
   await page.goto('/');
