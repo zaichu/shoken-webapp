@@ -30,66 +30,56 @@ strip_css_comments() {
   perl -0777 -pe 's{/\*.*?\*/}{}gs'
 }
 
-# data-testid/testid の値を取り除く(同名の testid があっても使用中とは数えない)
-strip_testids() {
-  sed -E -e 's/(data-)?testid="[^"]*"//g' \
-    -e "s/(data-)?testid='[^']*'//g" \
-    -e 's/(data-)?testid=\{[^}]*\}//g'
-}
-
 # url(...) の中身を取り除く(フォント等のパスをクラス定義と誤認しないため)
 strip_urls() {
   sed -E -e 's/url\([^)]*\)/url()/g'
 }
 
-# Rust のコメントを取り除く。行コメント(// ...)と RSX 内の {/* ... */} が対象。
-# 通常の文字列リテラル内の // (URL など)は残す。raw string は src/ に無いため対象外
-strip_rs_comments() {
-  perl -ne '
-    BEGIN { $q = 0 }
-    @c = split //, $_;
-    $out = "";
-    for ($i = 0; $i < @c; $i++) {
-      if ($q) {
-        $out .= $c[$i];
-        if ($c[$i] eq "\\") { $i++; $out .= $c[$i] if $i < @c; }
-        elsif ($c[$i] eq "\"") { $q = 0; }
-      } else {
-        if ($c[$i] eq "\"") { $q = 1; $out .= $c[$i]; }
-        elsif ($c[$i] eq "/" && $i + 1 < @c && $c[$i + 1] eq "/") { last; }
-        elsif ($c[$i] eq "/" && $i + 1 < @c && $c[$i + 1] eq "*") {
-          $i += 2;
-          while ($i < @c && !($c[$i] eq "*" && $i + 1 < @c && $c[$i + 1] eq "/")) { $i++; }
-          $i++;
-        } else { $out .= $c[$i]; }
+check_unused() {
+  local defined
+  defined=$(cat "${CSS_FILES[@]}" | strip_css_comments | strip_urls | grep -oE '\.[a-z][a-z0-9_-]*' | sed 's/^\.//' | sort -u)
+  perl -e '
+    use strict;
+    my $test_backed = shift;
+    chomp(my @defined = <STDIN>);
+    my %used;
+
+    for my $file (@ARGV) {
+      open my $fh, "<", $file or do {
+        print STDERR "$file: $!\n";
+        exit 1;
+      };
+      my $in_string = 0;
+      while (<$fh>) {
+        my @c = split //, $_;
+        my $out = "";
+        for (my $i = 0; $i < @c; $i++) {
+          if ($in_string) {
+            $out .= $c[$i];
+            if ($c[$i] eq "\\") { $i++; $out .= $c[$i] if $i < @c; }
+            elsif ($c[$i] eq "\"") { $in_string = 0; }
+          } else {
+            if ($c[$i] eq "\"") { $in_string = 1; $out .= $c[$i]; }
+            elsif ($c[$i] eq "/" && $i + 1 < @c && $c[$i + 1] eq "/") { last; }
+            elsif ($c[$i] eq "/" && $i + 1 < @c && $c[$i + 1] eq "*") {
+              $i += 2;
+              while ($i < @c && !($c[$i] eq "*" && $i + 1 < @c && $c[$i + 1] eq "/")) { $i++; }
+              $i++;
+            } else { $out .= $c[$i]; }
+          }
+        }
+        $out =~ s/(data-)?testid="[^"]*"//g;
+        $out =~ s/(data-)?testid=\x27[^\x27]*\x27//g;
+        $out =~ s/(data-)?testid=\{[^}]*\}//g;
+        $used{$_} = 1 for $out =~ /[A-Za-z0-9_-]+/g;
       }
     }
-    print $out;
-  '
-}
 
-check_unused() {
-  local defined corpus tmp_corpus
-  tmp_corpus=$(mktemp)
-  for file in "$@"; do
-    strip_rs_comments <"$file" | strip_testids >>"$tmp_corpus"
-  done
-  defined=$(cat "${CSS_FILES[@]}" | strip_css_comments | strip_urls | grep -oE '\.[a-z][a-z0-9_-]*' | sed 's/^\.//' | sort -u)
-  local fail=0 class
-  for class in $defined; do
-    if grep -Eq "$TEST_BACKED" <<<"$class"; then
-      continue
-    fi
-    if ! grep -Eq "(^|[^A-Za-z0-9_-])${class}([^A-Za-z0-9_-]|$)" "$tmp_corpus"; then
-      echo "ERROR: 未使用のCSSクラス: .$class" >&2
-      fail=1
-    fi
-  done
-  rm -f "$tmp_corpus"
-  if [ "$fail" -eq 0 ]; then
-    echo "  OK: 未使用クラスなし"
-  fi
-  return "$fail"
+    my @unused = grep { !/$test_backed/ && !$used{$_} } @defined;
+    print STDERR "ERROR: 未使用のCSSクラス: .$_\n" for @unused;
+    exit 1 if @unused;
+    print "  OK: 未使用クラスなし\n";
+  ' -- "$TEST_BACKED" "$@" <<<"$defined"
 }
 
 if [ "$#" -eq 0 ]; then
@@ -101,9 +91,16 @@ if [ "$#" -eq 0 ]; then
   # テスト保証の動的クラスは対象外。CSS/Rust のコメントは無視する
   tmp_invalid=$(mktemp -d)
   printf '/* See component.rs for .commented-gone */\n.used-basic{color:red}.unused-gone{color:red}.testid-only{color:red}.used-directive{color:red}.used-format{color:red}.gone-widget{color:red}.receipt-tier-fixture{color:red}\n' >"$tmp_invalid/check.css"
+  printf '.used-escaped{}.used-raw{}.used-after{}.block-only{}.attr-only{}.single-only{}.partial{}.next-comment{}\n' >>"$tmp_invalid/check.css"
   cat >"$tmp_invalid/check.rs" <<'EOF'
+let escaped = "\" // used-escaped /* text */";
+let raw = r##"start
+// used-raw "quoted" /* text */"##;
 view! {
   // gone-widget was deleted
+  {/* block-only */}
+  <span data-testid='single-only' />
+  <span testid={"attr-only"} class="used-after partial-long pre_partial Xpartial" />
   <div class="used-basic">
     <span data-testid="testid-only">x</span>
     <div class:used-directive=flag />
@@ -112,9 +109,11 @@ view! {
   </div>
 }
 EOF
+  printf 'let raw = r#"single " inside"#;' >>"$tmp_invalid/check.rs"
+  printf '// next-comment\n' >"$tmp_invalid/next.rs"
   invalid_output=""
   invalid_status=0
-  if invalid_output=$(bash "$SCRIPT_PATH" "$tmp_invalid/check.css" "$tmp_invalid/check.rs" 2>&1); then
+  if invalid_output=$(bash "$SCRIPT_PATH" "$tmp_invalid/check.css" "$tmp_invalid/check.rs" "$tmp_invalid/next.rs" 2>&1); then
     invalid_status=0
   else
     invalid_status=$?
@@ -124,18 +123,13 @@ EOF
     echo "ERROR: 未使用クラス検査の自己テストが exit 1 になりません" >&2
     exit 1
   fi
-  for expected in '.unused-gone' '.testid-only' '.gone-widget'; do
-    if ! grep -Fq "$expected" <<<"$invalid_output"; then
-      echo "ERROR: 未使用クラス検査の自己テストが $expected を検出しません" >&2
-      exit 1
-    fi
-  done
-  for unexpected in '.used-basic' '.used-directive' '.used-format' '.receipt-tier-fixture' '.commented-gone' '.rs'; do
-    if grep -Fq "$unexpected" <<<"$invalid_output"; then
-      echo "ERROR: 未使用クラス検査が使用中の $unexpected を未使用としました" >&2
-      exit 1
-    fi
-  done
+  expected=$(printf '.%s\n' \
+    attr-only block-only gone-widget next-comment partial single-only testid-only unused-gone)
+  if [ "$(awk '{print $NF}' <<<"$invalid_output")" != "$expected" ]; then
+    echo "ERROR: 未使用クラス検査の自己テストの検出結果が一致しません" >&2
+    printf '%s\n' "$invalid_output" >&2
+    exit 1
+  fi
   echo "  OK: 違反fixtureの自己テスト"
 
   tmp_valid=$(mktemp -d)
