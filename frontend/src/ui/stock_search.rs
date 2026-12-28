@@ -5,7 +5,7 @@ use crate::ui::card::{self, CardVariant};
 use crate::ui::disclosure::{DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
-use crate::ui::list_row::ListRow;
+use crate::ui::list_row::{ListRow, RowSelection};
 use crate::ui::search_controls;
 use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
 use crate::ui::summary::SummaryTone;
@@ -358,13 +358,15 @@ fn CandidateTableItem(
     let href = candidate_href(&row.code);
     let select_code = row.code.clone();
     let key_code = row.code;
+    let selection = RowSelection::default();
     view! {
         <tr
             tabindex="0"
             class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
             data-testid="stock-candidate-row"
+            on:mousedown=move |event| selection.begin(&event)
             on:click=move |event| {
-                if candidate_row_inner_action(event.target()) {
+                if selection.selected_text(&event) || candidate_row_inner_action(event.target()) {
                     return;
                 }
                 on_select(select_code.clone());

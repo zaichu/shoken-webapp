@@ -3,6 +3,39 @@ use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::summary::{MetricRow, SummaryTone};
 use crate::ui::total_row;
 use leptos::prelude::*;
+use wasm_bindgen::JsCast;
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct RowSelection {
+    start: StoredValue<Option<(i32, i32)>>,
+}
+
+impl RowSelection {
+    pub fn begin(self, event: &web_sys::MouseEvent) {
+        self.start
+            .set_value(Some((event.client_x(), event.client_y())));
+    }
+
+    pub fn selected_text(self, event: &web_sys::MouseEvent) -> bool {
+        let Some(start) = self.start.write_value().take() else {
+            return false;
+        };
+        if start == (event.client_x(), event.client_y()) {
+            return false;
+        }
+        let Some(selection) = web_sys::window()
+            .and_then(|window| window.get_selection().ok().flatten())
+            .filter(|selection| !selection.is_collapsed())
+        else {
+            return false;
+        };
+        event
+            .target()
+            .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+            .and_then(|element| element.closest("tr").ok().flatten())
+            .is_some_and(|row| row.contains(selection.anchor_node().as_ref()))
+    }
+}
 
 fn row_body(
     name: impl IntoView + 'static,

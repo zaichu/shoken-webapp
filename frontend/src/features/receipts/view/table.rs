@@ -7,6 +7,7 @@ use crate::features::receipts::kind::TableGroup;
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::amount::Amount;
 use crate::ui::badge::AccountBadge;
+use crate::ui::focus;
 use crate::ui::labels;
 use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
@@ -207,10 +208,14 @@ fn header_row(
                         {if sortable {
                             view! {
                                 <SortColumnButton
+                                    attr:id=format!("receipts-sort-{}", tab.slug())
                                     label=text
                                     active=true
                                     descending=sort_order == ReceiptSortOrder::Newest
-                                    on_click=move || on_sort.run(())
+                                    on_click=move || {
+                                        focus::keep_across_rerender();
+                                        on_sort.run(());
+                                    }
                                 />
                             }
                                 .into_any()
