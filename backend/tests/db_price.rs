@@ -1456,13 +1456,27 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
     )
     .await;
 
+    let mut tx = pool.begin().await.unwrap();
+    (&tx)
+        .batch_execute("SET LOCAL track_functions = 'all'")
+        .await
+        .unwrap();
     let rows: Vec<FundBalance> = db::query(
         "SELECT * FROM fund_balances_view WHERE user_id = $1",
         vec![Bind::from(user_id)],
     )
-    .fetch_all::<FundBalance, _>(&pool)
+    .fetch_all::<FundBalance, _>(&mut tx)
     .await
     .expect("view の取得に失敗");
+    let calls = db::query_scalar::<i64>(
+        "SELECT calls FROM pg_stat_xact_user_functions \
+         WHERE funcid = 'public.fund_expected_nav_date(timestamptz)'::regprocedure",
+        vec![],
+    )
+    .fetch_one(&mut tx)
+    .await
+    .unwrap();
+    assert_eq!(calls, 1);
     let is = |name: &str| {
         let row = rows.iter().find(|r| r.fund_name == name).expect(name);
         (

@@ -40,7 +40,10 @@ CREATE VIEW fund_balances_view AS (
                     WHEN fb.csv_is_latest THEN false
                     ELSE ((fp.price_as_of IS NOT NULL) AND (fp.price_as_of >= (fb.price_as_of - 3)))
                 END AS use_shared
-           FROM ((( SELECT b.id,
+           FROM ((( WITH expected AS MATERIALIZED (
+                         SELECT fund_expected_nav_date(now()) AS expected_nav_date
+                        )
+                 SELECT b.id,
                     b.user_id,
                     b.fund_name,
                     b.account,
@@ -63,7 +66,7 @@ CREATE VIEW fund_balances_view AS (
                     e.expected_nav_date,
                     COALESCE((b.csv_price_as_of >= e.expected_nav_date), (b.created_at >= ((e.expected_nav_date + '23:00:00'::time without time zone) AT TIME ZONE 'Asia/Tokyo'::text))) AS csv_is_latest
                    FROM (fund_balances b
-                     CROSS JOIN ( SELECT fund_expected_nav_date(now()) AS expected_nav_date) e)) fb
+                     CROSS JOIN expected e)) fb
              LEFT JOIN fund_codes fc ON ((fc.normalized_name = fb.normalized_fund_name)))
              LEFT JOIN fund_prices fp ON (((fp.association_fund_cd)::text = (fc.association_fund_cd)::text)))
         )
