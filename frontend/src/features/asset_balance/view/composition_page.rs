@@ -229,13 +229,19 @@ fn CompositionContent(
         Callback::new(move |next| group.set(next)),
         move || basis.get(),
     );
-    let sources = StoredValue::new(portfolio::composition_sources(&views, &funds));
+    let dividend_funds = portfolio::dividend_funds(&funds);
     let cells = Memo::new(move |_| {
         let basis = basis.get();
-        dividends
-            .with(|maps| self::basis_cells(&views, &funds, basis, maps))
+        let funds = match basis {
+            CompositionBasis::MarketValue => &funds,
+            CompositionBasis::Dividend => &dividend_funds,
+        };
+        let sources = portfolio::composition_sources(&views, funds);
+        let (values, causes) = dividends
+            .with(|maps| self::basis_cells(&views, funds, basis, maps))
             .into_iter()
-            .unzip::<_, _, Vec<_>, Vec<_>>()
+            .unzip::<_, _, Vec<_>, Vec<_>>();
+        (sources, values, causes)
     });
     let tabs: Children = Box::new(move || {
         view! {
@@ -263,10 +269,8 @@ fn CompositionContent(
                         <SwipeSlide index current motion>
                             <div class="comp-content">
                                 {move || {
-                                    let entries = cells.with(|(values, causes)| {
-                                        sources.with_value(|sources| {
-                                            portfolio::composition_entries_with_causes(sources, group, values, causes)
-                                        })
+                                    let entries = cells.with(|(sources, values, causes)| {
+                                        portfolio::composition_entries_with_causes(sources, group, values, causes)
                                     });
                                     view! { <CompositionResult entries group basis=basis.get() saved /> }
                                 }}
@@ -367,6 +371,11 @@ fn CompositionResult(
     basis: CompositionBasis,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
+    let entries = if group == CompositionGroup::Holding && basis == CompositionBasis::Dividend {
+        portfolio::merge_dividend_courses(entries)
+    } else {
+        entries
+    };
     let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
     let (total, percentages) = portfolio::composition_percentages(&values);
     let rows = portfolio::composition_rows(group, &entries, &percentages);
@@ -514,11 +523,14 @@ fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl
 #[cfg(test)]
 mod tests {
     use super::{basis_cells, missing_primary_text, missing_secondary_text};
-    use crate::features::asset_balance::fund::FundView;
+    use crate::features::asset_balance::fund::{FundCourses, FundView};
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::asset_balance::portfolio::CompositionBasis;
+    use crate::features::asset_balance::view::{asset_columns, summary};
+    use crate::features::asset_balance::{model, portfolio};
     use crate::features::dividend_per_share;
     use crate::features::dividend_per_share::DividendMaps;
+    use crate::testing::asset_balance;
     use crate::ui::labels::UnavailableKind;
     use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
@@ -545,6 +557,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
+            multiple_courses: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
@@ -575,6 +588,56 @@ mod tests {
             responded: true,
             ..DividendMaps::default()
         }
+    }
+
+    #[test]
+    fn unpriced_course_is_excluded_only_from_valuation() {
+        let mut priced = asset_balance::fund_row("1200", "200", None);
+        priced.dividends_course = Some("受取型".into());
+        let mut missing = asset_balance::fund_row("0", "-1000", None);
+        missing.fund_name.clone_from(&priced.fund_name);
+        missing.dividends_course = Some("再投資型".into());
+        missing.base_price = Decimal::ZERO;
+        let rows = [missing, priced];
+        let courses = FundCourses::new(&rows);
+        let views = courses.views(&rows);
+        let mut maps = maps_with(&[("1234", 2.4)], &[]);
+        let key = dividend_per_share::fund_distribution_key(&views[0].name, "特定").unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(160));
+
+        let row = asset_columns::unified_from_fund(&views[0], &maps);
+        assert_eq!(
+            (row.current_price, row.market, row.profit),
+            (None, None, None)
+        );
+        assert_eq!(row.fund_annual, None);
+        assert_eq!(
+            asset_columns::unified_from_fund(&views[1], &maps).fund_annual,
+            None
+        );
+        let totals = model::fund_summary(&[&rows[0], &rows[1]], None);
+        assert_eq!(totals.market, Some(dec!(1200)));
+        assert_eq!(totals.profit, Some(dec!(200)));
+        assert_eq!(totals.profit_rate(), Some(20.0));
+        let amount = courses.distributions(&rows, &maps).unwrap();
+        assert_eq!(amount, dec!(160));
+        assert_eq!(
+            summary::fund_forecast(amount, totals.purchase),
+            summary::DividendForecast::new(Some(160.0), Some(8.0))
+        );
+        assert_eq!(courses.distributions(&rows[1..], &maps), None);
+
+        let market = basis_cells(&[], &views, CompositionBasis::MarketValue, &maps);
+        assert_eq!(market, [(None, None), (Some(1200.0), None)]);
+        let funds = portfolio::dividend_funds(&views);
+        let stocks = [holding("1234", dec!(1000))];
+        let cells = basis_cells(&stocks, &funds, CompositionBasis::Dividend, &maps);
+        let values = cells.iter().map(|cell| cell.0).collect::<Vec<_>>();
+        assert_eq!(values, [Some(240.0), Some(160.0)]);
+        assert_eq!(
+            portfolio::composition_percentages(&values),
+            (400.0, vec![Some(60.0), Some(40.0)])
+        );
     }
 
     #[test]

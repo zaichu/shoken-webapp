@@ -221,8 +221,6 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
 }
 
 pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> UnifiedRow {
-    let fund_annual =
-        crate::features::dividend_per_share::fund_distribution_for(&view.name, &view.account, maps);
     UnifiedRow {
         id: view.id.clone(),
         name: view.name.clone(),
@@ -245,7 +243,7 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
         rate: view.profit_loss_rate,
         href: view.id.as_ref().map(urls::fund_holding_href),
         dividend: None,
-        fund_annual,
+        fund_annual: view.distribution(maps),
         current_price: view.base_price,
         average_price: Some(view.average_purchase_price),
         purchase: Some(view.purchase),
@@ -347,10 +345,9 @@ pub(crate) fn fund_detail_cells(
     view: &FundView,
     maps: &DividendMaps,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let fund_annual =
-        crate::features::dividend_per_share::fund_distribution_for(&view.name, &view.account, maps);
-    let annual_text =
-        fund_annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
+    let annual_text = view
+        .distribution(maps)
+        .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
     let base_text = format::format_optional_price(
         view.base_price,
         format::price_decimals(view.base_price.into_iter()),
