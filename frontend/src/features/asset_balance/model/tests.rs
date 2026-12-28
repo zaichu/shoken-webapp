@@ -791,6 +791,8 @@ fn fund_summary_uses_only_priced_cost_from_api_when_rows_are_truncated() {
         total_purchase_amount: dec!(1001000),
         total_market_value: dec!(1200),
         priced_purchase_amount: Some(dec!(1000)),
+        latest_nav_count: 1,
+        total_daily_change: dec!(5),
         ..Default::default()
     };
     let total = fund_summary(&[], Some(&summary));
@@ -798,9 +800,13 @@ fn fund_summary_uses_only_priced_cost_from_api_when_rows_are_truncated() {
     assert_eq!(total.profit, Some(dec!(200)));
     assert_eq!(total.profit_rate(), Some(20.0));
 
+    assert_eq!(total.daily_change, Some(dec!(5)));
+    summary.latest_nav_count = 0;
+    summary.total_daily_change = Decimal::ZERO;
     summary.priced_purchase_amount = None;
     summary.total_market_value = Decimal::ZERO;
     let missing = fund_summary(&[], Some(&summary));
+    assert_eq!(missing.daily_change, None);
     assert_eq!(missing.market, None);
     assert_eq!(missing.profit, None);
     assert_eq!(missing.profit_rate(), None);
@@ -833,10 +839,9 @@ fn fund_summary_weights_daily_change_by_shares_and_skips_pending() {
     pending.nav_is_latest = false;
     let mut without_change = latest.clone();
     without_change.base_price_day_change = None;
-    // 20000口 × 100円 / 10000 = 200円
     assert_eq!(
-        fund_summary(&[&latest, &pending, &without_change], None).daily_change,
-        Some(dec!(200))
+        fund_summary(&[&latest, &latest, &pending, &without_change], None).daily_change,
+        Some(dec!(400))
     );
     assert_eq!(fund_summary(&[&pending], None).daily_change, None);
 }
