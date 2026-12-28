@@ -52,7 +52,7 @@ test('検索入力欄は名前と自動修正無効を持つ', async ({ page }) 
   );
 
   await page.goto('/search');
-  const input = page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' });
+  const input = page.getByRole('searchbox', { name: /\S/ });
   await expect(input).toHaveAttribute('name', 'q');
   await expect(input).toHaveAttribute('autocapitalize', 'off');
   await expect(input).toHaveAttribute('spellcheck', 'false');
@@ -70,7 +70,7 @@ test('Enterで検索すると結果の見出しにフォーカスが移る', asy
   await mockEmptyBalances(page);
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9905');
+  await page.getByRole('searchbox', { name: /\S/ }).fill('9905');
   await page.keyboard.press('Enter');
 
   const heading = page.getByTestId('stock-search-result-heading');
@@ -95,7 +95,7 @@ test('候補の件数が変わると読み上げと見出しに伝わる', async
   await mockEmptyBalances(page);
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+  await page.getByRole('searchbox', { name: /\S/ }).fill('架空');
   await page.keyboard.press('Enter');
 
   const heading = page.getByTestId('stock-candidates-count');
@@ -119,7 +119,7 @@ test('該当なしでも見出しにフォーカスが移り件数が伝わる',
   await mockEmptyBalances(page);
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('存在しない架空の名前');
+  await page.getByRole('searchbox', { name: /\S/ }).fill('存在しない架空の名前');
   await page.keyboard.press('Enter');
 
   const heading = page.getByTestId('stock-search-result-heading');

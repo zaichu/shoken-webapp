@@ -215,8 +215,6 @@ pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
 /// 並べ替えの向き(文字の列の選択肢)
 pub const SORT_ALPHA_LAST: &str = "逆順";
 pub const SECURITY_SEARCH_TARGET: &str = "銘柄名・コード";
-/// 銘柄検索の検索対象(検索欄の文言に使う)
-pub const STOCK_SEARCH_TARGET: &str = "銘柄コードまたは銘柄名";
 /// 拡張機能がログインを待っているときの案内
 pub const CSV_SYNC_LOGIN_WAIT: &str = "楽天証券のタブでログインしてください";
 /// 拡張機能との通信が切れたときのエラー
@@ -807,6 +805,7 @@ pub const COMPOSITION_UNAVAILABLE: &str = "算出不可";
 pub const ASSET_SEARCH_REGION: &str = "資産の検索";
 /// タグの区切り
 pub const TAG_SEPARATOR: &str = "・";
+pub const CONDITION_SEPARATOR: &str = "、";
 /// 投資信託のCSV見出し(種別の列)
 pub const FUND_KIND: &str = "投資信託種別";
 /// 基準価額の出どころ(公式APIの共有値)

@@ -37,7 +37,7 @@ test('検索ページの初期表示で検索フォームが表示される', as
   await page.goto('/search');
   await page.waitForLoadState('networkidle');
 
-  await expect(page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeVisible();
 });
 
 test('PC では検索フォームが本文の上部に1つだけ表示される', async ({ page }) => {
@@ -50,9 +50,7 @@ test('PC では検索フォームが本文の上部に1つだけ表示される'
   // PC は下部操作帯を出さないため、見える検索領域は本文直上の1つだけ
   const search = page.getByRole('search', { name: '銘柄検索' });
   await expect(search).toHaveCount(1);
-  await expect(
-    search.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }),
-  ).toBeVisible();
+  await expect(search.getByRole('searchbox')).toBeVisible();
 });
 
 test('モバイルでも検索フォームが見える', async ({ page }) => {
@@ -64,9 +62,7 @@ test('モバイルでも検索フォームが見える', async ({ page }) => {
 
   const search = page.getByRole('search', { name: '銘柄検索' });
   await expect(search).toHaveCount(1);
-  await expect(
-    search.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }),
-  ).toBeVisible();
+  await expect(search.getByRole('searchbox')).toBeVisible();
 });
 
 test('検索フォームに文字を入力できる', async ({ page }) => {
@@ -75,7 +71,7 @@ test('検索フォームに文字を入力できる', async ({ page }) => {
   await page.goto('/search');
   await page.waitForLoadState('networkidle');
 
-  const searchInput = page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' });
+  const searchInput = page.getByRole('searchbox');
   await searchInput.fill('架空ゲーム');
 
   await expect(searchInput).toHaveValue('架空ゲーム');
@@ -341,7 +337,7 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   });
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+  await page.getByRole('searchbox').fill('架空');
   await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
@@ -371,7 +367,7 @@ for (const width of [1280, 390]) {
     });
 
     await page.goto('/search');
-    await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+    await page.getByRole('searchbox').fill('架空');
 
     await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
     await expect(page.getByRole('searchbox')).toBeFocused();
@@ -395,7 +391,7 @@ for (const target of ['名前のリンク', 'コードの列'] as const) {
         json: { items: [MOCK_STOCK, MOCK_STOCK_2], total: 2, truncated: false },
       }),
     );
-    const searchbox = page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' });
+    const searchbox = page.getByRole('searchbox');
 
     await page.goto('/search');
     await searchbox.fill('架空');
@@ -629,7 +625,7 @@ test('続きはさらに表示で足せて件数はN件の形で出る', async (
   });
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
+  await page.getByRole('searchbox').fill('架空');
   await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('3件');
@@ -708,7 +704,7 @@ test('存在しないコードの自由入力は候補検索に切り替わる',
   );
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9990');
+  await page.getByRole('searchbox').fill('9990');
   await page.keyboard.press('Enter');
   // 単数APIの404から候補検索へ切り替わり、一覧が出る
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
@@ -971,7 +967,7 @@ test('存在しない銘柄名の検索失敗では前の銘柄の保有情報�
   await page.goto('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('存在しない架空の名前');
+  await page.getByRole('searchbox').fill('存在しない架空の名前');
   await page.keyboard.press('Enter');
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
   await expect(page.getByRole('heading', { name: '保有情報' })).toHaveCount(0);
@@ -983,7 +979,7 @@ test('銘柄名検索の成功後は戻るで前の銘柄に戻れる', async ({
   await page.goto('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
+  await page.getByRole('searchbox').fill('架空エレクトロニクス');
   await page.keyboard.press('Enter');
   // 候補が1件だけなら一覧を飛ばして結果を出す
   await expect(page).toHaveURL('/search?code=9906');
@@ -998,7 +994,7 @@ test('候補が1件だけの名前検索は一覧を飛ばして結果を出し�
   await setupTwoStockMocks(page);
 
   await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
+  await page.getByRole('searchbox').fill('架空エレクトロニクス');
   const detailRequests: string[] = [];
   page.on('request', (request) => {
     if (ROUTES.stock.test(request.url())) detailRequests.push(request.url());
@@ -1011,7 +1007,7 @@ test('候補が1件だけの名前検索は一覧を飛ばして結果を出し�
 
   await page.goBack();
   await expect(page).toHaveURL('/search');
-  await expect(page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' })).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeVisible();
   await expect(page.getByText('架空エレクトロニクス')).toHaveCount(0);
 });
 

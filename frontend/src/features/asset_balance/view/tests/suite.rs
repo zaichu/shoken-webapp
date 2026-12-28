@@ -360,12 +360,11 @@ fn sort_labels_distinguish_each_option() {
 
 #[test]
 fn asset_dialog_single_select_replaces_value() {
-    let mut list = vec!["特定".to_string()];
+    let mut list = vec!["特定".to_string(), "一般".to_string()];
     super::search_bar::set_dialog_single(&mut list, "NISA".to_string());
     assert_eq!(list, vec!["NISA".to_string()]);
     super::search_bar::set_dialog_single(&mut list, String::new());
     assert_eq!(list, [] as [String; 0]);
-    assert_eq!(super::search_bar::dialog_single_value(&list), String::new());
 }
 
 #[test]

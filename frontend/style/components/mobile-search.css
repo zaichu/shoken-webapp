@@ -4,8 +4,10 @@
     gap: var(--space-search-mobile);
   }
 
-  .mobile-search-box {
-    @apply h-12 min-w-0 flex-1 flex-nowrap px-3 py-0;
+  @media (width < 64rem) {
+    .search-field {
+      @apply h-12 min-w-0 flex-1 flex-nowrap px-3 py-0;
+    }
   }
 
   .mobile-sort-entry {
@@ -14,11 +16,11 @@
   }
 
   @media (width < 23rem) {
-    .mobile-search-box {
+    .search-field {
       @apply gap-1 px-1;
     }
 
-    .mobile-search-box .search-field-input {
+    .search-field .search-field-input {
       @apply pr-0;
     }
 

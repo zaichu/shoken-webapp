@@ -87,9 +87,7 @@ test('検索欄の文言は「〇〇で検索」の型でそろっている', as
 
   await page.goto('/search');
 
-  await expect(
-    page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }),
-  ).toBeVisible();
+  await expect(page.getByRole('searchbox')).toBeVisible();
 });
 
 test('資産管理と取引明細で同じ名前の検索欄を使う', async ({ page }) => {

@@ -1,10 +1,6 @@
 @layer components {
   .active-condition-chip {
-    @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep;
-  }
-
-  .pc-search-area .active-condition-chip {
-    @apply lg:min-h-9;
+    @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep lg:min-h-9;
   }
 
   /* 検索欄(銘柄検索・資産管理・取引明細で共有)。
@@ -34,16 +30,16 @@
     @apply opacity-30;
   }
 
-  .receipts-search-count b {
+  .receipts-search-count b[data-total] {
     @apply inline-grid text-left lg:text-right;
   }
 
-  .receipts-search-count b::before,
-  .receipts-search-count b span {
+  .receipts-search-count b[data-total]::before,
+  .receipts-search-count b[data-total] span {
     grid-area: 1 / 1;
   }
 
-  .receipts-search-count b::before {
+  .receipts-search-count b[data-total]::before {
     @apply invisible;
     content: attr(data-total);
   }

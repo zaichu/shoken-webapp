@@ -84,9 +84,9 @@ pub fn SearchBar(
     view! {
         <div class="py-2 lg:py-0 lg:pb-4" role="search" aria-label=labels::STOCK_SEARCH_TITLE>
             <form on:submit=on_submit class="w-full">
-                <search_controls::SearchBox icon_size="h-5 w-5 lg:h-4 lg:w-4">
+                <search_controls::SearchBox>
                     <search_controls::SearchTextInput
-                        placeholder=labels::search_placeholder(labels::STOCK_SEARCH_TARGET)
+                        placeholder=labels::search_placeholder(labels::SECURITY_SEARCH_TARGET)
                         disabled=Signal::derive(move || loading.get())
                         value=move || stock_code.get()
                         on_input=move |value| stock_code.set(value)

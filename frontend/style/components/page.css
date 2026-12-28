@@ -121,13 +121,6 @@
 
     /* タブ操作域の左右16pxは .page-tab-list 側が持つ。ここで重ねると
        資産管理だけ32pxになるため付けない(.asset-mobile-tabs-links に余白は付けない) */
-
-    /* 資産管理の一覧行は class ではなく data-testid="asset-compact-row" を
-       持つ(li.list-row-item)。class セレクタでは一致しないため属性で指定する */
-    .list-row-item[data-testid="asset-compact-row"] .list-row-action,
-    .list-row-item[data-testid="receipt-card"] .list-row-action {
-      @apply py-2;
-    }
   }
 
   .page-back-link {

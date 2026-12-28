@@ -216,21 +216,24 @@ fn search_options(
     })
 }
 
+fn account_label(accounts: &[String]) -> String {
+    accounts
+        .iter()
+        .map(|value| badge::account_display_name(value))
+        .collect::<Vec<_>>()
+        .join(labels::CONDITION_SEPARATOR)
+}
+
 /// 選んでいる条件の札。PC・スマホ共通
 #[component]
 fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) -> impl IntoView {
-    let accounts_tag = Memo::new(move |_| {
-        search.with(|s| {
-            s.accounts
-                .iter()
-                .map(|value| badge::account_display_name(value))
-                .collect::<Vec<_>>()
-                .join(labels::TAG_SEPARATOR)
-        })
-    });
-    let extra_tag = move |kind: ConditionKind| {
-        let value =
-            Memo::new(move |_| search.with(|s| kind.selected(s).join(labels::TAG_SEPARATOR)));
+    let tag = move |kind: ConditionKind| {
+        let value = Memo::new(move |_| {
+            search.with(|s| match kind {
+                ConditionKind::Account => account_label(&s.accounts),
+                _ => kind.selected(s).join(labels::TAG_SEPARATOR),
+            })
+        });
         view! {
             <SearchTag label=kind.label() value=value
                 on_clear=move || search.update(|s| kind.selected_mut(s).clear()) />
@@ -244,11 +247,8 @@ fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) ->
                     on_clear=move || search.update(|s| s.period = Period::default())
                 />
             })
-            account=move || view! {
-                <SearchTag label=labels::ACCOUNT value=accounts_tag
-                    on_clear=move || search.update(|s| s.accounts.clear()) />
-            }
-            extra=move || ConditionKind::EXTRAS.map(extra_tag)
+            account=move || tag(ConditionKind::Account)
+            extra=move || ConditionKind::EXTRAS.map(tag)
         />
     }
 }
@@ -379,11 +379,6 @@ fn AssetSearchBar(
     }
 }
 
-/// ダイアログの下書きで条件を1件に絞る。空はすべてに戻す
-pub(crate) fn dialog_single_value(list: &[String]) -> String {
-    list.first().cloned().unwrap_or_default()
-}
-
 /// 下書きの条件を単一選択で置き換える
 pub(crate) fn set_dialog_single(list: &mut Vec<String>, value: String) {
     list.clear();
@@ -495,7 +490,13 @@ fn AssetSearchDialog<K: SortTarget>(
                 <SearchDialogSelectField
                     label=kind.label()
                     testid=kind.dialog_testid()
-                    value=Memo::new(move |_| draft.with(|s| dialog_single_value(kind.selected(s))))
+                    value=Memo::new(move |_| {
+                        draft.with(|s| kind.selected(s).first().cloned().unwrap_or_default())
+                    })
+                    summary=Memo::new(move |_| draft.with(|s| {
+                        (kind == ConditionKind::Account && s.accounts.len() > 1)
+                            .then(|| account_label(&s.accounts))
+                    }))
                     options=options
                     on_select=move |next| {
                         draft.update(|s| set_dialog_single(kind.selected_mut(s), next));
