@@ -19,7 +19,7 @@ pub fn MobileSearchEntryShell(
     view! {
         <div class="no-print lg:hidden" role="search" aria-label=search_label>
             <div class="mobile-search-row">
-                <SearchBox class="mobile-search-box">
+                <SearchBox>
                     <SearchTextInput
                         placeholder=placeholder
                         testid=search_input_testid

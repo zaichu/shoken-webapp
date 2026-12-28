@@ -95,7 +95,11 @@ impl ReceiptsStore {
 
     pub fn select_tab(&self, tab: ReceiptsTab) {
         if self.active_tab.get_untracked() != tab {
-            self.search.set(ReceiptSearch::default());
+            self.search.update(|search| {
+                let securities = std::mem::take(&mut search.selected_queries.securities);
+                *search = ReceiptSearch::default();
+                search.set_securities_query(securities);
+            });
         }
         self.visited.update(|visited| {
             visited.insert(tab);

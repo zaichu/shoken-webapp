@@ -25,6 +25,13 @@
     @apply mr-2 text-label font-normal text-text-muted;
   }
 
+  @media (width < 64rem) {
+    .asset-list-surface .asset-compact-list .list-row-action,
+    .receipt-compact-list .list-row-action {
+      @apply py-2;
+    }
+  }
+
   .receipt-compact-list .list-row-action {
     @apply min-h-11;
   }

@@ -122,7 +122,6 @@ pub fn ReceiptsSearchBar(
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     count: Memo<Option<(usize, usize)>>,
-    #[prop(optional, default = "h-4 w-4")] icon_size: &'static str,
 ) -> impl IntoView {
     let search = store.search;
     let SearchCategories {
@@ -137,7 +136,7 @@ pub fn ReceiptsSearchBar(
 
     view! {
         <div class="pc-search-area no-print">
-            <SearchBox icon_size=icon_size>
+            <SearchBox>
                 <ConditionTags search=search has_years=has_years />
                 <SecuritiesInput search=search />
             </SearchBox>

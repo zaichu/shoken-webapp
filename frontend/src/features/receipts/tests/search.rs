@@ -1,5 +1,5 @@
 use crate::features::receipts::filter;
-use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder};
+use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::*;
 use crate::session::{Generation, SessionStore};
 use crate::testing::receipts;
@@ -7,16 +7,15 @@ use leptos::prelude::*;
 use std::collections::{HashMap, HashSet};
 
 #[test]
-fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
+fn tab_switch_keeps_only_securities_and_filters_cached_rows() {
     let owner = Owner::new();
     owner.with(|| {
+        let mut search = ReceiptSearch::default();
+        search.set_securities_query("9910".into());
         let store = ReceiptsStore {
             session: SessionStore::new(),
             active_tab: RwSignal::new(ReceiptsTab::Dividend),
-            search: RwSignal::new(ReceiptSearch {
-                query: "9910".into(),
-                ..Default::default()
-            }),
+            search: RwSignal::new(search.clone()),
             sort_order: RwSignal::new(ReceiptSortOrder::Newest),
             session_generation: RwSignal::new(None),
             visited: RwSignal::new(HashSet::new()),
@@ -47,10 +46,14 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
             leptos::prelude::untrack(|| store.count(ReceiptsTab::Dividend)),
             Some(3)
         );
+        store
+            .search
+            .update(|s| s.select_quick(SearchKey::Accounts, "特定".into()));
+        let filtered = store.search.get_untracked();
         store.select_tab(ReceiptsTab::Dividend);
-        assert_eq!(store.search.get_untracked().query, "9910");
+        assert_eq!(store.search.get_untracked(), filtered);
         store.select_tab(ReceiptsTab::DomesticStock);
-        assert_eq!(store.search.get_untracked(), ReceiptSearch::default());
+        assert_eq!(store.search.get_untracked(), search);
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(
             leptos::prelude::untrack(|| {
@@ -61,7 +64,7 @@ fn tab_switch_resets_search_but_same_tab_and_cache_keep_it() {
                 )
             })
             .len(),
-            3
+            2
         );
     });
 }

@@ -73,7 +73,7 @@ async function readHeights(page: Page, sortTestId: string, inputTestId: string) 
       if (!sort || !input) {
         return null;
       }
-      const box = (input.closest('.mobile-search-box') ?? input) as HTMLElement;
+      const box = (input.closest('.search-field') ?? input) as HTMLElement;
       const sortRect = (sort as HTMLElement).getBoundingClientRect();
       const boxRect = box.getBoundingClientRect();
       return {

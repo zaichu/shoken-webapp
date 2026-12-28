@@ -75,19 +75,23 @@ pub fn SearchDialogSelectField(
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(into)] value: Signal<String>,
     #[prop(into)] options: Signal<Vec<SearchOption>>,
+    #[prop(optional, into)] summary: Signal<Option<String>>,
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     view! {
         <label class="search-dialog-row">
             <span>{label}</span>
             <Select
-                value=value
+                value=Signal::derive(move || summary.get().unwrap_or_else(|| value.get()))
                 aria_label=label.to_string()
                 testid=testid.unwrap_or("")
                 class="search-dialog-select".to_string()
                 on_change=on_select
             >
                 <option value="">{labels::ALL}</option>
+                {move || summary.get().map(|text| view! {
+                    <option disabled>{text}</option>
+                })}
                 {move || {
                     options
                         .get()

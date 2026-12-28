@@ -44,7 +44,7 @@ pub(crate) fn AssetKindTabs(
     }
     view! {
         <div
-            class="page-tab-list no-print relative"
+            class="page-tab-list page-tab-list-counted no-print relative"
             role="tablist"
             aria-label=labels::ASSET_KIND_TABS_LABEL
             data-testid=format!("asset-kind-tabs{suffix}")

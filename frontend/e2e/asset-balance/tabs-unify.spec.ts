@@ -81,13 +81,13 @@ const FUND_ROWS = [
   },
 ];
 
-async function setupMocks(page: Page) {
+async function setupMocks(page: Page, stocks = STOCK_ROWS) {
   await mockSession(page);
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(
       json({
-        data: STOCK_ROWS,
-        total: STOCK_ROWS.length,
+        data: stocks,
+        total: stocks.length,
         page: 1,
         per_page: 1000,
       }),
@@ -172,6 +172,40 @@ test.describe('資産管理のタブ', () => {
     }
 
     expect(placeholders[0]).toBe(placeholders[1]);
+  });
+
+  test('PCで選んだ複数口座がスマホの条件欄に残り、適用しても件数が変わらない', async ({ page }) => {
+    const combined = { ...STOCK_ROWS[0], id: 'asset-3', security_code: '9903', account: '特定・一般' };
+    await setupMocks(page, [...STOCK_ROWS, combined]);
+    await page.goto('/assetbalance?tab=stock');
+    const input = page.getByTestId('asset-search-input-pc');
+    await expect(input).toBeVisible();
+    const top = () => input.evaluate(el => el.getBoundingClientRect().top);
+    const initialTop = await top();
+    await page.getByTestId('asset-condition-account').click();
+    const option = (name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true });
+    const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
+    await option(combined.account).click();
+    await expect(rows).toHaveCount(1);
+    const chip = page.getByRole('button', { name: /特定.*一般/ });
+    await page.keyboard.press('Escape');
+    const single = await chip.innerText();
+    await chip.click();
+    await page.getByTestId('asset-condition-account').click();
+    for (const row of STOCK_ROWS) await option(row.account).click();
+    await page.keyboard.press('Escape');
+    await expect(rows).toHaveCount(STOCK_ROWS.length);
+    expect(await chip.innerText()).not.toBe(single);
+    expect(await top()).toBe(initialTop);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('asset-search-sheet-entry').click();
+    const selected = page.getByTestId('asset-dialog-account').locator('option:checked');
+    for (const row of STOCK_ROWS) await expect(selected).toContainText(row.account);
+    await expect(selected).not.toHaveText(combined.account);
+    await page.getByTestId('search-dialog-search').click();
+    const cards = page.getByTestId('asset-holdings-list').getByTestId('asset-compact-row');
+    await expect(cards).toHaveCount(STOCK_ROWS.length);
   });
 
   test('同じ列の金額は同じ小数桁でそろえる', async ({ page }) => {
@@ -270,6 +304,7 @@ async function pcUnderline(page: Page, selector: string) {
       inkDisplay: ink instanceof HTMLElement ? getComputedStyle(ink).display : 'none',
       left: Number.parseFloat(listAfter.left),
       width: Number.parseFloat(listAfter.width),
+      tabPositions: Array.from(list.querySelectorAll('[role="tab"]'), tab => tab.getBoundingClientRect().left),
       selectedLeft: selectedBox.left - listBox.left,
       selectedWidth: selectedBox.width,
       selectedId: selected.id || selected.getAttribute('data-testid'),
@@ -309,6 +344,7 @@ test.describe('PCの下線タブ', () => {
     expect(after?.underlines).toEqual(['list']);
     expect(after?.inkDisplay).toBe('none');
     expect(after?.selectedId).toContain('fund');
+    expect(after?.tabPositions).toEqual(before?.tabPositions);
     expect(Math.abs((after?.left ?? 0) - (after?.selectedLeft ?? 0))).toBeLessThanOrEqual(2);
     expect(Math.abs((after?.width ?? 0) - (after?.selectedWidth ?? 0))).toBeLessThanOrEqual(2);
     // 下線は左から右へ動く。色は同じ青のまま

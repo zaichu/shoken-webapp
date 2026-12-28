@@ -78,9 +78,7 @@ test('スマホで検索は銘柄結果より上に1つだけある', async ({ p
 
   const search = page.getByRole('search', { name: '銘柄検索' });
   await expect(search).toHaveCount(1);
-  await expect(
-    search.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }),
-  ).toBeVisible();
+  await expect(search.getByRole('searchbox')).toBeVisible();
 
   const searchBox = await search.boundingBox();
   const stockBox = await stockHeading.boundingBox();

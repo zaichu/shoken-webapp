@@ -21,7 +21,7 @@ const TABS = [
 ] as const;
 
 test.describe('取引明細のタブと URL', () => {
-  test('別のブラウザタブで初期タブを変えると切り替え先の検索条件が消える', async ({ page }) => {
+  test('別のブラウザタブで初期タブを変えると切り替え先にも検索語が残る', async ({ page }) => {
     await setupMocks(page);
     await page.goto('/receipts');
     const search = page.getByRole('tabpanel').getByRole('searchbox');
@@ -33,7 +33,7 @@ test.describe('取引明細のタブと URL', () => {
       }));
     });
     await expect(page.locator('#tab-domesticstock')).toHaveAttribute('aria-selected', 'true');
-    await expect(search).toHaveValue('');
+    await expect(search).toHaveValue('架空自動車');
   });
 
   test('ホームの「すべて見る」は絞り込みを解除し、戻る操作では残す', async ({ page }) => {
@@ -105,12 +105,15 @@ test.describe('取引明細のタブと URL', () => {
       'true',
     );
 
+    const search = page.getByRole('tabpanel').getByRole('searchbox');
+    await search.fill('9901');
     await page.locator('#tab-mutualfund').click();
     await expect(page.locator('#tab-mutualfund')).toHaveAttribute(
       'aria-selected',
       'true',
     );
     await expect(page).toHaveURL('/receipts?tab=fund');
+    await expect(search).toHaveValue('9901');
 
     // タブ切替は replace のため、戻るで前のページ(/)に戻る
     await page.goBack();
