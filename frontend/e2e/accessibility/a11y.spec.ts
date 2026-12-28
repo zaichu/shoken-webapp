@@ -473,13 +473,12 @@ test('フォーカスが見えてスキップリンクが使える', async ({ pa
   const skipBox = await skip.boundingBox();
   expect(skipBox).not.toBeNull();
   expect(skipBox!.height).toBeGreaterThan(24);
-  // 順序は スキップ → ロゴ → グローバルナビ → アカウント → ページ見出しの横のリンク
   const csvLink = page.getByRole('link', { name: 'CSV管理' });
   await tabTo(page, page.getByRole('link', { name: '証券Web トップ' }));
   await tabTo(page, page.getByRole('link', { name: '取引明細' }));
-  await tabTo(page, page.getByRole('button', { name: 'メニュー' }));
   await tabTo(page, csvLink);
   await expect(csvLink).toBeFocused();
+  await tabTo(page, page.getByRole('button', { name: 'メニュー' }));
 
   // キーボードでタブへ移動した次の要素にもフォーカス表示が出る
   await tabTo(page, page.locator('button[role="tab"][id="tab-dividend"]'));

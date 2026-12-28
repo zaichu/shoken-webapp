@@ -61,20 +61,16 @@ for (const [name, width] of [['PC', 1280], ['スマホ', 390]] as const) {
   });
 }
 
-test('ホームから開いた銘柄と CSV管理は、ホームに戻る', async ({ page }) => {
+test('ホームから開いた銘柄はホームに戻る', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('home-pnl-card').getByRole('link', { name: /架空銘柄0/ }).click();
   await expect(back(page)).toHaveText('ホームに戻る');
   await back(page).click();
   await expect(page).toHaveURL('/');
-
-  await page.getByRole('button', { name: /アカウント|テスト/ }).first().click();
-  await page.getByRole('menuitem', { name: 'CSV管理' }).click();
-  await expect(back(page)).toHaveText('ホームに戻る');
 });
 
-test('URL を直接開いた画面と、ナビから検索した銘柄は、資産管理に戻る', async ({ page }) => {
-  await page.goto('/csv');
+test('構成比のURLを直接開くと資産管理に戻り、ナビで開いた銘柄検索には戻るリンクがない', async ({ page }) => {
+  await page.goto('/assetbalance/composition');
   await expect(back(page)).toHaveText('資産管理に戻る');
   await back(page).click();
   await expect(page).toHaveURL('/assetbalance');

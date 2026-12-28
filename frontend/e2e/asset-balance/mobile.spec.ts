@@ -79,11 +79,10 @@ test('文字拡大時も保有件数と構成比・CSV管理のリンクが読�
   await gotoAssetBalance(page);
   const count = page.getByTestId('asset-search-count-mobile');
   await expectAmountFits(count);
-  for (const [id, path] of [
-    ['asset-composition-link', '/assetbalance/composition'],
-    ['asset-csv-link', '/csv'],
-  ]) {
-    const link = page.getByTestId(id);
+  for (const [link, path] of [
+    [page.getByTestId('asset-composition-link'), '/assetbalance/composition'],
+    [page.getByRole('link', { name: 'CSV管理' }), '/csv'],
+  ] as const) {
     await expectAmountFits(link);
     await link.click();
     await expect(page).toHaveURL(path);
@@ -193,11 +192,10 @@ test('390px では検索入力とCSV管理へのリンクにそのまま届く',
   // モバイルはコンパクト行、PC 表は出さない
   await expect(page.getByTestId('asset-holdings-table')).toBeHidden();
 
-  // CSV 管理ページには本文の文字リンクから入る
-  await page.getByTestId('asset-csv-link').click();
+  await page.getByRole('link', { name: 'CSV管理' }).click();
   await expect(page).toHaveURL('/csv');
   await expect(csvRow(page, 'assetbalance')).toBeVisible();
-  await page.getByRole('link', { name: '資産管理に戻る' }).click();
+  await page.goBack();
   await expect(page).toHaveURL('/assetbalance?tab=stock');
   await expect(main).toBeVisible();
 });

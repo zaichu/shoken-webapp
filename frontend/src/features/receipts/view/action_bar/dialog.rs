@@ -5,7 +5,6 @@ use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchK
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::ui::labels;
-use crate::ui::more_link::MoreLink;
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
@@ -192,11 +191,6 @@ pub fn ReceiptsMobileSearchEntry(
             <ConditionTags search=search has_years=has_years />
             <SearchMetaRow>
                 <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
-                <MoreLink
-                    href="/csv"
-                    label=labels::CSV_MANAGE_TITLE.to_string()
-                    testid="receipts-csv-link".to_string()
-                />
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {

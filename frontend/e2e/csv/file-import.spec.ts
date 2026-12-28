@@ -179,7 +179,8 @@ test('分割取り込みの後続が400でも保存件数を伝え、一覧へ�
       : json({ error: { message } }, 400));
   });
   await page.goto('/receipts');
-  await page.locator('a[href="/csv"]').first().click();
+  const nav = page.getByRole('navigation', { name: 'メインナビゲーション' });
+  await nav.getByRole('link', { name: 'CSV管理' }).click();
   await openCsvMenu(page, 'dividend');
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
@@ -194,7 +195,7 @@ test('分割取り込みの後続が400でも保存件数を伝え、一覧へ�
   await expect(detail).toContainText(message);
   expect.soft(await detail.textContent()).toContain('497');
   expect(refreshed).toBe(false);
-  await page.getByRole('link', { name: '取引明細に戻る' }).click();
+  await nav.getByRole('link', { name: '取引明細' }).click();
   await expect.poll(() => refreshed).toBe(true);
 });
 

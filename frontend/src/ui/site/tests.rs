@@ -10,7 +10,14 @@ fn nav_items_link_to_main_pages() {
     let hrefs: Vec<&str> = NAV_ITEMS.iter().map(|(to, _)| *to).collect();
     assert_eq!(
         hrefs,
-        ["/", "/assetbalance", "/receipts", "/performance", "/search"]
+        [
+            "/",
+            "/assetbalance",
+            "/receipts",
+            "/performance",
+            "/search",
+            "/csv"
+        ]
     );
 }
 
@@ -38,6 +45,21 @@ fn nav_active_covers_sub_paths() {
     assert!(!is_nav_active("/receipts", "/assetbalance"));
     assert!(!is_nav_active("/receipts-other?tab=dividend", "/receipts"));
     assert!(!is_nav_active("/search?next=/receipts", "/receipts"));
+}
+
+#[test]
+fn csv_routes_only_select_csv() {
+    for url in [
+        "/csv?kind=fund",
+        "/receipts/csv",
+        "/assetbalance/csv",
+        "/receipts/csv/delete",
+        "/assetbalance/csv/delete",
+    ] {
+        for &(to, _) in NAV_ITEMS {
+            assert_eq!(is_nav_active(url, to), to == "/csv", "{url} -> {to}");
+        }
+    }
 }
 
 #[test]

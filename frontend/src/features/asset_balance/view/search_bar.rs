@@ -5,7 +5,6 @@ use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
 use crate::support::list_search::SearchOption;
-use crate::ui::asset_balance::AssetSearchLinks;
 use crate::ui::badge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
@@ -391,7 +390,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
                     testid="asset-search-count-mobile"
                 />
                 {action.map_or_else(
-                    || self::page_links().into_any(),
+                    || self::composition_link().into_any(),
                     |action| view! {
                         {action.run()}
                         <SearchClearButton
@@ -419,20 +418,13 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     }
 }
 
-fn page_links() -> impl IntoView {
+fn composition_link() -> impl IntoView {
     view! {
-        <AssetSearchLinks>
-            <MoreLink
-                href="/assetbalance/composition".to_string()
-                label=labels::COMPOSITION_VIEW_LINK.to_string()
-                testid="asset-composition-link".to_string()
-            />
-            <MoreLink
-                href="/csv".to_string()
-                label=labels::CSV_MANAGE_TITLE.to_string()
-                testid="asset-csv-link".to_string()
-            />
-        </AssetSearchLinks>
+        <MoreLink
+            href="/assetbalance/composition"
+            label=labels::COMPOSITION_VIEW_LINK
+            testid="asset-composition-link"
+        />
     }
 }
 
