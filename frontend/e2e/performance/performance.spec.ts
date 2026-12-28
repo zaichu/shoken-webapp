@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { listTotal } from '../support/layout';
+import { expectAmountFits, listTotal } from '../support/layout';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
@@ -880,6 +880,26 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
   expect(await receiptNet('stock') + await receiptNet('fund')).toBe(realized);
   expect(await receiptNet('dividend')).toBe(dividends);
 });
+
+for (const [realized, dividends, sum] of [
+  [650000, 653400, '+¥1,303,400'],
+  [123456789, 111111111, '+¥234,567,900'],
+] as const) {
+  test(`320pxで期間の有無にかかわらず合計${sum}と内訳が同じ文字サイズで収まる`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 844 });
+    await openReport(page, [{ ...sold, realized_pnl: realized + sold.sale_taxes, net_dividends: dividends }]);
+    const total = listTotal(page);
+    const figures = total.locator('.numerals:visible');
+    for (const count of [5, 4]) {
+      if (count === 4) await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
+      await expect(figures).toHaveCount(count);
+      await expect(total).toContainText(sum);
+      const sizes = await figures.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize));
+      expect(new Set(sizes).size).toBe(1);
+      for (const figure of await figures.all()) await expectAmountFits(figure);
+    }
+  });
+}
 
 test('320pxで億単位の金額と税金を重ねずに表示する', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
