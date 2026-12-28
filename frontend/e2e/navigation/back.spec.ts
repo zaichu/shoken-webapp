@@ -46,6 +46,8 @@ for (const [name, width] of [['PC', 1280], ['スマホ', 390]] as const) {
     await expect(page).toHaveURL('/search?code=9941');
 
     await expect(back(page)).toHaveText('資産管理に戻る');
+    await expect(back(page)).toBeInViewport();
+    expect(await scrollTop(page)).toBe(0);
     await back(page).click();
     await expect(page).toHaveURL('/assetbalance?tab=stock');
     await expect.poll(() => scrollTop(page)).toBe(before);

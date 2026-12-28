@@ -54,10 +54,12 @@ fn take_return_path() -> Option<String> {
 pub(crate) struct CurrentPath {
     pub(crate) url: RwSignal<String>,
     navigation: Trigger,
+    dialog: StoredValue<Option<Dialog>, LocalStorage>,
 }
 
 impl CurrentPath {
     pub(crate) fn navigate(self, path: String) {
+        self.dialog.set_value(None);
         self.url.set(path);
         self.navigation.notify();
     }
@@ -338,6 +340,7 @@ struct HistoryEntry {
     /// 次の画面へ進んだときのスクロール位置
     scroll: i32,
     list_state: Option<String>,
+    dialog: bool,
 }
 
 impl HistoryEntry {
@@ -351,6 +354,7 @@ impl HistoryEntry {
         Self {
             origin: state.get(0).as_string(),
             list_state: state.get(2).as_string(),
+            dialog: state.get(3).is_truthy(),
             scroll: state
                 .get(1)
                 .as_string()
@@ -360,12 +364,72 @@ impl HistoryEntry {
     }
 
     fn to_state(&self) -> js_sys::Array {
-        js_sys::Array::of3(
+        js_sys::Array::of4(
             &self.origin.as_deref().into(),
             &self.scroll.to_string().into(),
             &self.list_state.as_deref().into(),
+            &self.dialog.into(),
         )
     }
+
+    fn save_scroll(&mut self, history: &web_sys::History) {
+        self.scroll = self::main_content().map_or(0, |main| main.scroll_top());
+        let _ = history.replace_state_with_url(&self.to_state(), "", None);
+    }
+
+    fn skip_closed_dialog(&self) -> bool {
+        self.dialog && self::browser_history().is_some_and(|history| history.back().is_ok())
+    }
+}
+
+struct Dialog {
+    url: String,
+    close: Option<Box<dyn Fn()>>,
+    list_state: Option<String>,
+}
+
+pub(crate) fn use_dialog_history(on_close: impl Fn() + 'static) {
+    let Some(path) = use_context::<CurrentPath>() else {
+        return;
+    };
+    let Some(history) = self::browser_history() else {
+        return;
+    };
+    let mut entry = HistoryEntry::current();
+    if !entry.dialog {
+        entry.save_scroll(&history);
+        entry.dialog = true;
+        if history
+            .push_state_with_url(&entry.to_state(), "", None)
+            .is_err()
+        {
+            return;
+        }
+    }
+    path.dialog.set_value(Some(Dialog {
+        url: self::current_location(),
+        close: Some(Box::new(on_close)),
+        list_state: None,
+    }));
+    on_cleanup(move || {
+        path.dialog.update_value(|dialog| {
+            if let Some(dialog) = dialog {
+                dialog.close = None;
+            }
+        });
+        // データ更新で同じ詳細が作り直される場合は、履歴を戻さない。
+        queue_microtask(move || {
+            path.dialog.update_value(|dialog| {
+                if let Some(dialog) = dialog
+                    && dialog.close.is_none()
+                {
+                    let entry = HistoryEntry::current();
+                    entry.skip_closed_dialog();
+                    dialog.list_state = entry.list_state;
+                }
+            });
+        });
+    });
 }
 
 pub(crate) fn list_state() -> Option<String> {
@@ -387,15 +451,16 @@ pub(crate) fn push_url(url: &str, origin: Option<String>) {
     let Some(history) = self::browser_history() else {
         return;
     };
-    let current = HistoryEntry {
-        scroll: self::main_content().map_or(0, |main| main.scroll_top()),
-        ..HistoryEntry::current()
-    };
-    let _ = history.replace_state_with_url(&current.to_state(), "", None);
     let next = HistoryEntry {
         origin,
         ..HistoryEntry::default()
     };
+    let mut current = HistoryEntry::current();
+    if current.dialog {
+        let _ = history.replace_state_with_url(&next.to_state(), "", Some(url));
+        return;
+    }
+    current.save_scroll(&history);
     let _ = history.push_state_with_url(&next.to_state(), "", Some(url));
 }
 
@@ -514,9 +579,24 @@ fn intercept_link_clicks(path: CurrentPath) {
 }
 
 fn follow_browser_history(path: CurrentPath) {
+    HistoryEntry::current().skip_closed_dialog();
     let handle = window_event_listener(ev::popstate, move |_| {
-        // #フラグメント遷移でも popstate は発火するので、パスが変わらない限り再描画しない
+        let entry = HistoryEntry::current();
+        if entry.skip_closed_dialog() {
+            return;
+        }
         let next = current_location();
+        if let Some(dialog) = path.dialog.try_update_value(Option::take).flatten()
+            && dialog.url == next
+        {
+            if let Some(close) = dialog.close {
+                close();
+            } else if let Some(state) = dialog.list_state {
+                self::save_list_state(state);
+            }
+            return;
+        }
+        // #フラグメント遷移でも popstate は発火するので、パスが変わらない限り再描画しない
         if same_route_path(&path.url.get_untracked(), &next) {
             return;
         }
@@ -526,7 +606,7 @@ fn follow_browser_history(path: CurrentPath) {
             // 戻る/進むでも遷移元のフォーカスがアンマウントされて取り残されないようにする
             focus_main(&window);
         }
-        let scroll = HistoryEntry::current().scroll;
+        let scroll = entry.scroll;
         if scroll > 0 {
             self::restore_scroll(path, next, scroll, 0, js_sys::Date::now() + RESTORE_WAIT_MS);
         }
@@ -667,6 +747,7 @@ pub fn App() -> impl IntoView {
     let path = CurrentPath {
         url: RwSignal::new(self::current_location()),
         navigation: Trigger::new(),
+        dialog: StoredValue::new_local(None),
     };
     provide_context(path);
     provide_context(AppOwner(Owner::current().unwrap_or_default()));
