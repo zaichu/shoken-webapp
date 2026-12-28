@@ -5,7 +5,7 @@ use crate::app;
 use crate::features::asset_balance::{
     AssetKind, AssetKindTabs, AssetSearch, ListSort, SortOrder, SortTarget,
 };
-use crate::support::list_search::SearchOption;
+use crate::support::list_search::{self, SearchOption};
 use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
@@ -87,24 +87,15 @@ impl ListView {
 fn year_options(state: Memo<store::State>) -> Memo<Vec<SearchOption>> {
     Memo::new(move |_| {
         let mut years = state.with(|state| match state {
-            store::State::Ready(data, ..) => data.available_years.clone(),
+            store::State::Ready(data, ..) => {
+                data.available_years.iter().map(i32::to_string).collect()
+            }
             _ => Vec::new(),
         });
         if let Some((year, _, _)) = format::today_jst() {
-            years.push(year);
+            years.push(year.to_string());
         }
-        years.sort_unstable_by(|a, b| b.cmp(a));
-        years.dedup();
-        years
-            .into_iter()
-            .map(|year| {
-                let value = year.to_string();
-                SearchOption {
-                    label: labels::receipt_year_label(&value),
-                    value,
-                }
-            })
-            .collect::<Vec<_>>()
+        list_search::create_year_options(&years, String::as_str)
     })
 }
 

@@ -12,8 +12,8 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
-    AddConditionButton, AddConditionRow, ConditionOptionList, ConditionPanel, SearchBox,
-    SearchClearButton, SearchCount, SearchTag, SearchTextInput,
+    AddConditionButton, AddConditionRow, ConditionFields, ConditionOptionList, ConditionPanel,
+    SearchBox, SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
@@ -22,13 +22,15 @@ use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, Searc
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConditionKind {
+enum ConditionKind {
     Account,
     Course,
     Status,
 }
 
 impl ConditionKind {
+    const EXTRAS: [Self; 2] = [Self::Course, Self::Status];
+
     const fn label(self) -> &'static str {
         match self {
             Self::Account => labels::ACCOUNT,
@@ -76,17 +78,22 @@ impl ConditionKind {
 
 #[derive(Clone, Copy)]
 struct Conditions {
-    kinds: &'static [ConditionKind],
     period: Option<PeriodFilter>,
     accounts: Memo<Vec<SearchOption>>,
-    courses: Memo<Vec<SearchOption>>,
-    statuses: Memo<Vec<SearchOption>>,
+    courses: Option<Memo<Vec<SearchOption>>>,
+    statuses: Option<Memo<Vec<SearchOption>>>,
 }
 
 impl Conditions {
-    const fn options(self, kind: ConditionKind) -> Memo<Vec<SearchOption>> {
+    fn extras(self) -> impl Iterator<Item = ConditionKind> {
+        ConditionKind::EXTRAS
+            .into_iter()
+            .filter(move |kind| self.options(*kind).is_some())
+    }
+
+    const fn options(self, kind: ConditionKind) -> Option<Memo<Vec<SearchOption>>> {
         match kind {
-            ConditionKind::Account => self.accounts,
+            ConditionKind::Account => Some(self.accounts),
             ConditionKind::Course => self.courses,
             ConditionKind::Status => self.statuses,
         }
@@ -194,12 +201,12 @@ fn AssetConditionPopover(
 
 /// 文字列の選択肢を表示名付きの検索選択肢に変える。口座・分配金コースで使う
 fn search_options(
-    options: Option<Memo<Vec<String>>>,
+    options: Memo<Vec<String>>,
     to_label: fn(&str) -> &str,
 ) -> Memo<Vec<SearchOption>> {
     Memo::new(move |_| {
         options
-            .map_or_default(|options| options.get())
+            .get()
             .into_iter()
             .map(|value| SearchOption {
                 label: to_label(&value).to_string(),
@@ -221,29 +228,27 @@ fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) ->
                 .join(labels::TAG_SEPARATOR)
         })
     });
-    let courses_tag = Memo::new(move |_| search.with(|s| s.courses.join(labels::TAG_SEPARATOR)));
-    let statuses_tag = Memo::new(move |_| search.with(|s| s.statuses.join(labels::TAG_SEPARATOR)));
+    let extra_tag = move |kind: ConditionKind| {
+        let value =
+            Memo::new(move |_| search.with(|s| kind.selected(s).join(labels::TAG_SEPARATOR)));
+        view! {
+            <SearchTag label=kind.label() value=value
+                on_clear=move || search.update(|s| kind.selected_mut(s).clear()) />
+        }
+    };
     view! {
-        {period.map(|filter| view! {
-            <SearchTag label=labels::PERIOD
-                value=Memo::new(move |_| filter.applied.with(|query| period::date_tag_text(query)))
-                on_clear=move || search.update(|s| s.period = Period::default())
-            />
-        })}
-        <SearchTag
-            label=labels::HOLDING_STATUS
-            value=statuses_tag
-            on_clear=move || search.update(|s| s.statuses.clear())
-        />
-        <SearchTag
-            label=labels::ACCOUNT
-            value=accounts_tag
-            on_clear=move || search.update(|s| s.accounts.clear())
-        />
-        <SearchTag
-            label=labels::DISTRIBUTION_COURSE
-            value=courses_tag
-            on_clear=move || search.update(|s| s.courses.clear())
+        <ConditionFields
+            period=move || period.map(|filter| view! {
+                <SearchTag label=labels::PERIOD
+                    value=Memo::new(move |_| filter.applied.with(|query| period::date_tag_text(query)))
+                    on_clear=move || search.update(|s| s.period = Period::default())
+                />
+            })
+            account=move || view! {
+                <SearchTag label=labels::ACCOUNT value=accounts_tag
+                    on_clear=move || search.update(|s| s.accounts.clear()) />
+            }
+            extra=move || ConditionKind::EXTRAS.map(extra_tag)
         />
     }
 }
@@ -253,7 +258,6 @@ fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) ->
 pub(crate) fn AssetSearchControls<K: SortTarget>(
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
-    conditions: &'static [ConditionKind],
     account_options: Memo<Vec<String>>,
     #[prop(optional)] period: Option<PeriodFilter>,
     #[prop(optional)] course_options: Option<Memo<Vec<String>>>,
@@ -264,11 +268,10 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     action: Option<ViewFn>,
 ) -> impl IntoView {
     let conditions = Conditions {
-        kinds: conditions,
         period,
-        accounts: search_options(Some(account_options), badge::account_display_name),
-        courses: search_options(course_options, |value| value),
-        statuses: search_options(status_options, |value| value),
+        accounts: search_options(account_options, badge::account_display_name),
+        courses: course_options.map(|options| search_options(options, |value| value)),
+        statuses: status_options.map(|options| search_options(options, |value| value)),
     };
     view! {
         <AssetSearchBar
@@ -288,7 +291,6 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
 }
 
 /// 検索欄(タグ入力+条件を足す)。PC・スマホ共通。
-/// 条件ボタンは `conditions` に挙げた条件だけ出す
 #[component]
 fn AssetSearchBar(
     search: RwSignal<AssetSearch>,
@@ -302,12 +304,12 @@ fn AssetSearchBar(
     let input_value = move || search.with(|s| s.text.clone());
     let on_input = move |value: String| search.update(|s| s.text = value);
 
-    let condition_button = move |kind: ConditionKind, node_ref: NodeRef<leptos::html::Button>| {
+    let condition_button = move |kind: ConditionKind| {
         view! {
             <AddConditionButton
                 label=kind.label()
                 expanded=move || controls.open.get() == Some(Popover::Filter(kind))
-                node_ref=node_ref
+                node_ref=controls.trigger(kind)
                 testid=kind.testid()
                 on_click=move || controls.toggle(Popover::Filter(kind))
             />
@@ -327,17 +329,18 @@ fn AssetSearchBar(
                 />
             </SearchBox>
             <div class="hidden lg:block">
-                <AddConditionRow show_label=!conditions.kinds.is_empty()>
-                    {conditions.period.map(|_| view! {
-                        <AddConditionButton label=labels::PERIOD
-                            expanded=move || controls.open.get() == Some(Popover::Period)
-                            node_ref=controls.period_ref
-                            on_click=move || controls.toggle(Popover::Period)
-                        />
-                    })}
-                    {conditions.kinds.iter().map(|kind| {
-                        condition_button(*kind, controls.trigger(*kind))
-                    }).collect_view()}
+                <AddConditionRow show_label=true>
+                    <ConditionFields
+                        period=move || conditions.period.map(|_| view! {
+                            <AddConditionButton label=labels::PERIOD
+                                expanded=move || controls.open.get() == Some(Popover::Period)
+                                node_ref=controls.period_ref
+                                on_click=move || controls.toggle(Popover::Period)
+                            />
+                        })
+                        account=move || condition_button(ConditionKind::Account)
+                        extra=move || conditions.extras().map(condition_button).collect_view()
+                    />
                     {action.map(|action| action.run())}
                     {move || {
                         controls.open.get().and_then(|popup| {
@@ -351,11 +354,11 @@ fn AssetSearchBar(
                                         on_close=close
                                     />
                                 }.into_any()),
-                                Popover::Filter(kind) => Some(view! {
+                                Popover::Filter(kind) => conditions.options(kind).map(|options| view! {
                                     <AssetConditionPopover
                                         kind=kind
                                         search=search
-                                        options=conditions.options(kind)
+                                        options=options
                                         on_close=close
                                     />
                                 }.into_any()),
@@ -486,40 +489,37 @@ fn AssetSearchDialog<K: SortTarget>(
         sort.order.set(draft_sort.order.get_untracked());
         open.set(false);
     };
+    let field = move |kind: ConditionKind| {
+        conditions.options(kind).map(|options| {
+            view! {
+                <SearchDialogSelectField
+                    label=kind.label()
+                    testid=kind.dialog_testid()
+                    value=Memo::new(move |_| draft.with(|s| dialog_single_value(kind.selected(s))))
+                    options=options
+                    on_select=move |next| {
+                        draft.update(|s| set_dialog_single(kind.selected_mut(s), next));
+                    }
+                />
+            }
+        })
+    };
     view! {
         <SearchDialog
             on_close=move || open.set(false)
             on_search=do_search
             on_clear=move || {clear_asset_dialog_draft(draft); period.set(Period::default());}
             testid="asset-search-sheet"
-        >
-            {conditions.period.map(|filter| view! {
+            period=move || conditions.period.map(|filter| view! {
                 <SearchDialogPeriod>
                     <PeriodDraftContent draft=period years=filter.years has_years=|| true />
                 </SearchDialogPeriod>
-            })}
-            <DialogConditionSection draft=draft conditions=conditions />
-            <DialogSortSection sort=draft_sort period=period />
-        </SearchDialog>
+            })
+            account=move || field(ConditionKind::Account)
+            extra=move || ConditionKind::EXTRAS.map(field)
+            sort=move || view! { <DialogSortSection sort=draft_sort period=period /> }
+        />
     }
-}
-
-#[component]
-fn DialogConditionSection(draft: RwSignal<AssetSearch>, conditions: Conditions) -> impl IntoView {
-    let field = move |kind: ConditionKind| {
-        view! {
-            <SearchDialogSelectField
-                label=kind.label()
-                testid=kind.dialog_testid()
-                value=Memo::new(move |_| draft.with(|s| dialog_single_value(kind.selected(s))))
-                options=conditions.options(kind)
-                on_select=move |next| {
-                    draft.update(|s| set_dialog_single(kind.selected_mut(s), next));
-                }
-            />
-        }
-    };
-    conditions.kinds.iter().copied().map(field).collect_view()
 }
 
 #[component]

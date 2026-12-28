@@ -1,7 +1,7 @@
 use super::asset_columns;
 use super::asset_table::AssetHoldingsTable;
 use super::holdings_list::HoldingsList;
-use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
+use super::search_bar::{AssetSearchControls, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
 use super::total;
@@ -78,7 +78,6 @@ pub(super) fn StockContent(
     // 見出しの基準日と同じ代表を表の日付出し分けにも使う(絞り込み前の全行で決める)
     let date_rep = summary::stock_price_date_rep(&rows);
     let account_options = Memo::new(move |_| search::stock_accounts(&option_rows));
-    let course_options = Memo::new(|_| Vec::<String>::new());
     let summary_fallback = fallback_totals.clone();
     let summary = Memo::new(move |_| {
         let fallback = summary_fallback
@@ -146,9 +145,7 @@ pub(super) fn StockContent(
             <AssetSearchControls
                 search=search
                 search_count=search_count
-                conditions=&[ConditionKind::Account]
                 account_options=account_options
-                course_options=course_options
                 sort=ListSort { kind: AssetKind::Stock, options: &SortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>

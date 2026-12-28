@@ -3,7 +3,9 @@ use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::support::period;
 use crate::ui::badge;
 use crate::ui::labels;
-use crate::ui::search_controls::{SearchClearButton, SearchCount, SearchTag, SearchTextInput};
+use crate::ui::search_controls::{
+    ConditionFields, SearchClearButton, SearchCount, SearchTag, SearchTextInput,
+};
 use leptos::prelude::*;
 
 #[component]
@@ -21,20 +23,19 @@ pub(crate) fn ConditionTags(
         })
     });
     view! {
-        <SearchTag
-            label=labels::PERIOD
-            value=date_value
-            on_clear=move || search.update(|s| s.clear_key(SearchKey::Date, has_years()))
-        />
-        <SearchTag
-            label=labels::PRODUCT
-            value=products_value
-            on_clear=move || search.update(|s| s.clear_key(SearchKey::Products, has_years()))
-        />
-        <SearchTag
-            label=labels::ACCOUNT
-            value=accounts_value
-            on_clear=move || search.update(|s| s.clear_key(SearchKey::Accounts, has_years()))
+        <ConditionFields
+            period=move || view! {
+                <SearchTag label=labels::PERIOD value=date_value
+                    on_clear=move || search.update(|s| s.clear_key(SearchKey::Date, has_years())) />
+            }
+            account=move || view! {
+                <SearchTag label=labels::ACCOUNT value=accounts_value
+                    on_clear=move || search.update(|s| s.clear_key(SearchKey::Accounts, has_years())) />
+            }
+            extra=move || view! {
+                <SearchTag label=labels::PRODUCT value=products_value
+                    on_clear=move || search.update(|s| s.clear_key(SearchKey::Products, has_years())) />
+            }
         />
     }
 }

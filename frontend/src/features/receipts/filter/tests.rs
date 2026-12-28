@@ -155,7 +155,7 @@ fn categories_use_sorted_dates_and_tab_fields() {
             .iter()
             .map(|o| o.value.as_str())
             .collect::<Vec<_>>(),
-        ["2024", "2026"]
+        ["2026", "2024"]
     );
     let stock = search_categories(ReceiptsTab::DomesticStock, &receipts::domestic());
     assert_eq!(stock.products, [] as [SearchOption; 0]);
@@ -273,7 +273,7 @@ fn quick_buttons_toggle_independently_of_date_condition() {
 }
 
 #[test]
-fn changing_date_segment_only_clears_date_state() {
+fn changing_year_to_month_preserves_account_and_year() {
     let mut state = ReceiptSearch::new(true);
     state.select_quick(SearchKey::Accounts, "特定".into());
     state.selected_queries.period.select_year("2026".into());
@@ -290,7 +290,10 @@ fn changing_date_segment_only_clears_date_state() {
     );
     assert_eq!(
         state.selected_queries.period.date_inputs,
-        DateInputs::default()
+        DateInputs {
+            year_value: "2026".into(),
+            ..DateInputs::default()
+        }
     );
     assert_eq!(state.selected_queries.accounts, "特定");
 }

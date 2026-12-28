@@ -866,7 +866,7 @@ async function chooseYear(page: Page, year: number) {
   await page.getByRole('button', { name: '＋ 期間' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年', exact: true }).click();
-  await dialog.getByRole('button', { name: year + '年' }).click();
+  await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption(String(year));
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 }
 
@@ -947,7 +947,7 @@ test('スマホで年月に絞り、確定損益で並べ替え、条件クリ�
   const entry = page.getByTestId('asset-search-sheet-entry');
   await entry.click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: '2026年' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.getByRole('combobox', { name: '年', exact: true })).toHaveValue('2026');
   await dialog.getByRole('button', { name: '年月' }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2025');
   await dialog.getByRole('combobox', { name: '月', exact: true }).selectOption('12');
@@ -967,15 +967,7 @@ test('スマホで年月に絞り、確定損益で並べ替え、条件クリ�
   await expect(listTotal(page)).toContainText('−¥1,300');
 });
 
-test('同じ年の取引明細と損益で実現損益と配当の税引後合計が一致する', async ({ page }) => {
-  await openReport(page, [...report.account_rows, {
-    ...unpriced, gross_sales: 20000, realized_pnl: 2000, sale_taxes: 406,
-  }]);
-  const totals = listTotal(page);
-  await expect(totals).toContainText('+¥3,294');
-  const amount = async (cell: Locator) => Number((await cell.innerText()).replace(/[¥,+]/g, ''));
-  const realized = await amount(totals.locator('dd').nth(1));
-  const dividends = await amount(totals.locator('dd').nth(2));
+async function mockTransactions(page: Page) {
   const common = {
     id: '00000000-0000-0000-0000-000000000001', account: '特定口座',
     security_code: '9901', security_name: '架空工業', shares: 100,
@@ -995,6 +987,39 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
     cancellation_unit_price_yen: 20000, cancellation_amount_yen: 20000, average_acquisition_price_yen: 18000,
     realized_profit_and_loss: 2000, taxes: 406, realized_profit_and_loss_after_tax: 1594,
   }]))));
+}
+
+test('損益と取引明細で条件と並べ替えの共通項目が同じ順に並ぶ', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fields = async () => {
+    await page.getByRole('button', { name: '条件・並べ替え' }).click();
+    const dialog = page.getByRole('dialog');
+    const period = dialog.getByRole('group', { name: '期間', exact: true });
+    const account = dialog.getByRole('combobox', { name: '口座' });
+    const extra = dialog.getByRole('combobox', { name: /保有状況|商品/ });
+    const sort = dialog.getByRole('group', { name: '並べ替え' });
+    for (const field of [period, account, extra, sort]) await expect(field).toBeVisible();
+    return period.or(account).or(extra).or(sort).evaluateAll(nodes =>
+      nodes.map(el => el.getAttribute('aria-label')?.replace(/保有状況|商品/, '固有条件')),
+    );
+  };
+  await openReport(page);
+  const performance = await fields();
+  await mockTransactions(page);
+  await page.goto('/receipts');
+  expect(await fields()).toEqual(performance);
+});
+
+test('同じ年の取引明細と損益で実現損益と配当の税引後合計が一致する', async ({ page }) => {
+  await openReport(page, [...report.account_rows, {
+    ...unpriced, gross_sales: 20000, realized_pnl: 2000, sale_taxes: 406,
+  }]);
+  const totals = listTotal(page);
+  await expect(totals).toContainText('+¥3,294');
+  const amount = async (cell: Locator) => Number((await cell.innerText()).replace(/[¥,+]/g, ''));
+  const realized = await amount(totals.locator('dd').nth(1));
+  const dividends = await amount(totals.locator('dd').nth(2));
+  await mockTransactions(page);
   const receiptNet = async (tab: string) => {
     await page.goto('/receipts?tab=' + tab);
     await chooseYear(page, 2026);

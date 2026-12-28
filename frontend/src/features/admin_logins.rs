@@ -447,9 +447,8 @@ fn AdminMobileSearch(logins: AdminLogins) -> impl IntoView {
                         on_search=do_search
                         on_clear=move || draft.update(ListQuery::clear_conditions)
                         testid="admin-login-search-sheet"
-                    >
-                        <AdminDialogFields draft=draft />
-                    </SearchDialog>
+                        sort=move || view! { <AdminDialogFields draft=draft /> }
+                    />
                 }
             })
         }}

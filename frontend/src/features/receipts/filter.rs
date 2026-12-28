@@ -35,7 +35,7 @@ impl SelectedQueries {
         }
     }
 
-    fn set(&mut self, key: SearchKey, value: String) {
+    pub(super) fn set(&mut self, key: SearchKey, value: String) {
         match key {
             SearchKey::Securities => self.securities = value,
             SearchKey::Years => self.years = value,

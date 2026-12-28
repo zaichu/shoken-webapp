@@ -28,7 +28,7 @@ pub(crate) use detail_row::{DetailRow, detail_hint};
 pub use fund_detail_page::AssetFundHoldingPage;
 pub(crate) use holding_detail_page::AssetBalanceHoldingPage;
 pub(crate) use kind_tabs::AssetKindTabs;
-pub(crate) use search_bar::{AssetSearchControls, ConditionKind, ListSort};
+pub(crate) use search_bar::{AssetSearchControls, ListSort};
 pub(crate) use sort_header::column_header;
 
 use crate::features::asset_balance::fund;

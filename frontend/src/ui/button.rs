@@ -39,8 +39,6 @@ pub enum ButtonVariant {
     AddCondition,
     /// 条件小窓の選択肢(aria-pressed で選択中を示す)
     ConditionOption,
-    /// 年・月の選択肢。aria-pressed で選択中を示す
-    YearOption,
     /// 検索条件の一括解除(「条件をクリア」)
     SearchClear,
     /// 少数択一・期間切替の選択肢。aria-pressed で選択中を示す。
@@ -115,7 +113,6 @@ impl ButtonVariant {
             | Self::ConditionChip
             | Self::AddCondition
             | Self::ConditionOption
-            | Self::YearOption
             | Self::SearchClear
             | Self::Segmented
             | Self::PageTab
@@ -142,7 +139,6 @@ impl ButtonVariant {
             Self::ConditionChip => Some("active-condition-chip"),
             Self::AddCondition => Some("add-condition-button"),
             Self::ConditionOption => Some("condition-option"),
-            Self::YearOption => Some("year-option"),
             Self::SearchClear => Some("receipts-search-clear hit-area-44-y"),
             Self::Segmented => Some("segment-option"),
             Self::PageTab => Some("page-tab"),

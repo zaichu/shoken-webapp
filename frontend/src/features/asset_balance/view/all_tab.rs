@@ -1,6 +1,6 @@
 use super::all_list::{AssetMergedList, AssetMergedTable};
 use super::asset_columns::{self, UnifiedRow};
-use super::search_bar::{AssetSearchControls, ConditionKind, ListSort};
+use super::search_bar::{AssetSearchControls, ListSort};
 use super::summary::{self, DividendForecast};
 use super::tab_frame::AssetTabFrame;
 use super::total;
@@ -123,7 +123,6 @@ pub(super) fn AllContent(
         accounts.extend(fund::fund_accounts(&fund_rows_for_options));
         asset_balance::search::all_account_options(accounts.iter().map(String::as_str))
     });
-    let course_options = Memo::new(|_| Vec::<String>::new());
     let stock_rows_for_match = stock_rows.clone();
     let fund_rows_for_match = fund_resolved.rows.clone();
     let courses = StoredValue::new(fund::FundCourses::new(&fund_rows_for_match));
@@ -201,9 +200,7 @@ pub(super) fn AllContent(
             <AssetSearchControls
                 search=search
                 search_count=search_count
-                conditions=&[ConditionKind::Account]
                 account_options=account_options
-                course_options=course_options
                 sort=ListSort { kind: AssetKind::All, options: &FundSortKey::MERGED, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>

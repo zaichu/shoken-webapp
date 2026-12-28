@@ -218,10 +218,10 @@ fn search_amount_exact() {
 }
 
 #[test]
-fn year_options_sorted_unique() {
+fn year_options_newest_first_without_duplicates() {
     assert_eq!(
         create_year_options(&["2024-03-01", "2023-12-15", "2024-07-01"], |r| r),
-        vec![option("2023", "2023年"), option("2024", "2024年")]
+        vec![option("2024", "2024年"), option("2023", "2023年")]
     );
 }
 #[test]
@@ -404,7 +404,7 @@ proptest::proptest! {
                 }
             }
         }
-        years.sort();
+        years.sort_by(|a, b| b.cmp(a));
         let expected: Vec<SearchOption> = years
             .into_iter()
             .map(|year| SearchOption {

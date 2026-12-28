@@ -56,13 +56,34 @@
     @apply flex-1 whitespace-nowrap focus-visible:-outline-offset-2 max-sm:px-1;
   }
 
-  .period-date {
-    @apply px-3;
+  .period-inputs {
+    @apply mt-2 flex min-h-11 items-center gap-1;
   }
 
-  @media (width < 12rem) {
-    .period-date {
-      @apply px-1;
+  .period-input,
+  .period-date {
+    @apply h-11 min-w-0 flex-1;
+  }
+
+  .period-input {
+    @apply w-full rounded-lg border border-border-strong bg-surface px-3 text-label;
+  }
+
+  .period-date {
+    @apply relative flex items-center;
+  }
+
+  .period-date > span {
+    @apply pointer-events-none absolute left-3 hidden text-label text-text-muted;
+  }
+
+  .period-input[data-empty="true"]:not(:focus) + span {
+    @apply block;
+  }
+
+  @media (width < 26rem) {
+    .period-inputs:has(.period-date + span) .period-input {
+      @apply px-1 text-xs;
     }
   }
 
@@ -79,23 +100,10 @@
     @apply border-brand bg-brand font-bold text-text-inverse;
   }
 
-  /* 年・月の選択肢。選択中は上の段と同じ紺塗り・白文字で示す */
-  .year-option {
-    @apply inline-flex items-center rounded-full border border-border-strong bg-surface px-3 py-1.5 text-sm font-bold text-text-soft transition-colors hover:bg-surface-sunken max-sm:min-h-11;
-  }
-
-  .year-option[aria-pressed="true"] {
-    @apply border-brand bg-brand text-text-inverse;
-  }
-
   /* ダークでは紺の選択色が面に溶けるため、segment-option と同じ
      明るい塗り+反転文字で選択状態を示す */
   @media screen {
     :root[data-theme="dark"] .condition-option[aria-pressed="true"] {
-      @apply border-accent bg-accent text-page;
-    }
-
-    :root[data-theme="dark"] .year-option[aria-pressed="true"] {
       @apply border-accent bg-accent text-page;
     }
   }
@@ -132,12 +140,6 @@
   .search-dialog-panel {
     @apply relative z-50 flex w-full flex-col overflow-hidden;
     max-width: 28rem;
-  }
-
-  .search-dialog-panel:has(.search-dialog-period) {
-    @apply self-start;
-    top: max(0px, 50% - 12.5rem);
-    max-height: min(88dvh, 50% + 12.5rem);
   }
 
   .search-dialog-head {

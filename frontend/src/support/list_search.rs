@@ -4,7 +4,7 @@ pub(crate) mod support;
 use crate::ui::labels;
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 type StringFieldFn<T> = fn(&T) -> &str;
 type AmountFieldFn<T> = fn(&T) -> Decimal;
@@ -299,24 +299,16 @@ pub struct SearchOption {
 }
 
 pub fn create_year_options<T>(data: &[T], date_getter: impl Fn(&T) -> &str) -> Vec<SearchOption> {
-    let mut seen = HashSet::new();
-    let mut options = Vec::new();
-
-    for item in data {
-        let item_date = date_getter(item);
-        if item_date.len() >= 4 {
-            let year = &item_date[..4];
-            if seen.insert(year.to_string()) {
-                options.push(SearchOption {
-                    value: year.to_string(),
-                    label: labels::receipt_year_label(year),
-                });
-            }
-        }
-    }
-
-    options.sort_by(|a, b| a.value.cmp(&b.value));
-    options
+    data.iter()
+        .filter_map(|item| date_getter(item).get(..4))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .rev()
+        .map(|year| SearchOption {
+            value: year.to_string(),
+            label: labels::receipt_year_label(year),
+        })
+        .collect()
 }
 
 pub fn get_unique_values<T>(data: &[T], getter: impl Fn(&T) -> &str) -> Vec<String> {

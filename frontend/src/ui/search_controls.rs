@@ -36,6 +36,16 @@ pub fn SortColumnButton(
     }
 }
 
+#[component]
+pub fn ConditionFields(
+    #[prop(optional, into)] period: ViewFnOnce,
+    #[prop(optional, into)] account: ViewFnOnce,
+    #[prop(optional, into)] extra: ViewFnOnce,
+    #[prop(optional, into)] sort: ViewFnOnce,
+) -> impl IntoView {
+    view! { {period.run()} {account.run()} {extra.run()} {sort.run()} }
+}
+
 /// 適用中の条件チップ(「口座: 特定 ✕」)。押すとその条件だけ解除する
 #[component]
 pub fn SearchTag(

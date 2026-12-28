@@ -2,6 +2,7 @@ use crate::support::list_search::SearchOption;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
 use crate::ui::labels;
+use crate::ui::search_controls::ConditionFields;
 use crate::ui::select::Select;
 use leptos::prelude::*;
 
@@ -11,7 +12,10 @@ pub fn SearchDialog(
     on_search: impl Fn() + Clone + Send + 'static,
     on_clear: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
-    children: Children,
+    #[prop(optional, into)] period: ViewFnOnce,
+    #[prop(optional, into)] account: ViewFnOnce,
+    #[prop(optional, into)] extra: ViewFnOnce,
+    #[prop(into)] sort: ViewFnOnce,
 ) -> impl IntoView {
     let close = on_close.clone();
     let panel_testid = testid.unwrap_or("search-dialog");
@@ -31,7 +35,9 @@ pub fn SearchDialog(
                     </svg>
                 </Button>
             </div>
-            <div class="search-dialog-body">{children()}</div>
+            <div class="search-dialog-body">
+                <ConditionFields period=period account=account extra=extra sort=sort />
+            </div>
             <div class="search-dialog-footer">
                 <Button
                     variant=ButtonVariant::Ghost
