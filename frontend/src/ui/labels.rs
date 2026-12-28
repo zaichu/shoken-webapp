@@ -589,6 +589,7 @@ pub fn price_as_of(date: Option<&str>) -> String {
 
 /// CSV管理の画面名
 pub const CSV_MANAGE_TITLE: &str = "CSV管理";
+pub const CSV_MANAGE_LINK: &str = "CSV管理へ";
 /// すべて(期間なし・選択なしの状態)
 pub const ALL: &str = "すべて";
 /// 集計(帯の領域名)
@@ -727,10 +728,6 @@ pub const SETTINGS_RECEIPTS_TAB: &str = "取引明細の初期タブ";
 pub const SETTINGS_AMOUNT_UNIT: &str = "金額の表示単位（集計のみ）";
 /// 設定: CSV エクスポートの行名
 pub const SETTINGS_EXPORT_CSV: &str = "CSVでエクスポート";
-/// 設定: CSV の取り込み・保存済みデータの削除の行名
-pub const SETTINGS_CSV_IMPORT_DELETE: &str = "CSVの取り込み・保存済みデータの削除";
-/// 設定: CSV管理へのリンク名
-pub const SETTINGS_CSV_MANAGE_LINK: &str = "CSV管理へ";
 /// 設定: 自動ログアウトの行名
 pub const SETTINGS_IDLE_LOGOUT: &str = "操作がないときの自動ログアウト";
 /// 設定: 自動ログアウトまでの時間の選択肢の読み上げ名

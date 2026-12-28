@@ -135,7 +135,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
 
     // 取り込みは行の「⋯」→「ファイルから取り込み」で OS の選択を開く
     view! {
-        <PageFrame title=labels::CSV_MANAGE_TITLE back=true>
+        <PageFrame title=labels::CSV_MANAGE_TITLE>
             <CsvManageStack>
 
                 {/* 取得カード */}

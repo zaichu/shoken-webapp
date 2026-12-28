@@ -10,7 +10,6 @@ use leptos::ev;
 use leptos::prelude::*;
 
 const SETTINGS_ICON: &str = r#"<circle cx="12" cy="12" r="3"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>"#;
-const CSV_ICON: &str = r#"<path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="15" y2="17"/>"#;
 const EXPORT_ICON: &str = r#"<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>"#;
 const LOGOUT_ICON: &str = r#"<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>"#;
 const CLOSE_ICON: &str = r#"<path d="M6 18L18 6M6 6l12 12"/>"#;
@@ -50,7 +49,7 @@ pub(super) fn UserMenu(
         <div class="flex items-center gap-3">
             {(!hide_name)
                 .then(|| view! {
-                    <span class="header-user-name hidden max-w-64 truncate text-label font-normal lg:inline">
+                    <span class="header-user-name hidden max-w-56 truncate text-label font-normal lg:inline xl:max-w-64">
                         {display_name.clone()}
                     </span>
                 })}
@@ -85,7 +84,6 @@ pub(super) fn UserMenu(
                     >
                         <UserSummary user=user.get_value() display_name=display_name.clone() />
                         <MenuLink menu_open href="/settings" label=labels::SETTINGS_TITLE icon=SETTINGS_ICON />
-                        <MenuLink menu_open href="/csv" label=labels::CSV_MANAGE_TITLE icon=CSV_ICON />
                         <MenuLink menu_open href="/settings#data" label=labels::USER_MENU_EXPORT icon=EXPORT_ICON />
                         <Show when=move || session.is_admin.get()>
                             <MenuLink menu_open href="/admin/logins" label=labels::ADMIN_LOGINS />

@@ -14,7 +14,6 @@ use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::more_link::MoreLink;
 use crate::ui::page_skeleton::SkeletonSearch;
 use crate::ui::period::PeriodFilter;
 use crate::ui::summary::MetricRow;
@@ -23,13 +22,6 @@ use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::security_performance::SettlementTax;
 use std::collections::HashSet;
-
-pub(crate) fn csv_link() -> impl IntoView {
-    view! {
-        <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a>
-        <span class="lg:hidden"><MoreLink href="/csv" label=labels::CSV_MANAGE_TITLE /></span>
-    }
-}
 
 fn signed(value: Option<Decimal>) -> String {
     asset_balance::format_signed_row_valuation_amount(value)

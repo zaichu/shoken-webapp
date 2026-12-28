@@ -307,11 +307,11 @@ test('資産管理の検索とCSV管理ページに390pxでもアクセスでき
   await page.getByTestId('asset-search-sheet-entry').click();
   await expect(page.getByTestId('asset-search-sheet')).toBeVisible();
   await page.keyboard.press('Escape');
-  // CSV 操作は専用ページに置く(本文の文字リンクから入る)
-  await page.getByTestId('asset-csv-link').click();
+  const nav = page.getByRole('navigation', { name: 'メインナビゲーション' });
+  await nav.getByRole('link', { name: 'CSV管理' }).click();
   await expect(page).toHaveURL('/csv');
   await expect(csvRow(page, 'assetbalance')).toBeVisible();
-  await page.getByRole('link', { name: '資産管理に戻る' }).click();
+  await nav.getByRole('link', { name: '資産管理' }).click();
   await expect(page).toHaveURL('/assetbalance');
 });
 

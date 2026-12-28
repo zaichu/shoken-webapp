@@ -26,7 +26,7 @@ test('メニューボタンでユーザーメニューが開閉し、aria-expand
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: '設定' })).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'CSV管理' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'CSV管理' })).toHaveCount(0);
   await expect(menu.getByRole('menuitem', { name: 'データをエクスポート' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: 'ログアウト' })).toBeVisible();
   await expect(menu.getByRole('menuitem', { name: '閉じる' })).toBeVisible();
@@ -77,8 +77,6 @@ test('キーボード操作でメニュー項目を移動できる', async ({ pa
   await expect(page.getByRole('menuitem', { name: '設定' })).toBeFocused();
 
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'CSV管理' })).toBeFocused();
-  await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'データをエクスポート' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menuitem', { name: 'ログアウト' })).toBeFocused();
@@ -95,14 +93,13 @@ test('キーボード操作でメニュー項目を移動できる', async ({ pa
 
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
   await expect(page.getByRole('menuitem', { name: '設定' })).toBeFocused();
 
   // 名前の部分を押してフォーカスが外れても、直前の項目から続ける
   await page.keyboard.press('ArrowDown');
   await menu.getByText('test@example.com').click();
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('menuitem', { name: 'データをエクスポート' })).toBeFocused();
+  await expect(page.getByRole('menuitem', { name: 'ログアウト' })).toBeFocused();
 
   // Escape で閉じてトリガーにフォーカスが戻る
   await page.keyboard.press('Escape');
@@ -120,7 +117,6 @@ test('閉じるボタンはキーボード決定でも閉じてフォーカス�
   await trigger.click();
   await expect(menu).toBeVisible();
 
-  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
@@ -559,7 +555,7 @@ test('設定ページにアカウント・表示・データ・セキュリテ�
 
   // データセクション
   await expect(page.getByRole('heading', { name: 'データ' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'CSV管理へ' })).toBeVisible();
+  await expect(page.locator('#data a[href="/csv"]')).toHaveCount(0);
 
   // 危険な操作セクション
   await expect(page.getByRole('heading', { name: '危険な操作' })).toBeVisible();

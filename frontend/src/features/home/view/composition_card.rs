@@ -53,7 +53,7 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
                         <EmptyPanel title=labels::HOME_NO_HOLDINGS>
                             <MoreLink
                                 href="/csv".to_string()
-                                label=labels::SETTINGS_CSV_MANAGE_LINK.to_string()
+                                label=labels::CSV_MANAGE_LINK
                             />
                         </EmptyPanel>
                     }

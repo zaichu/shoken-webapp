@@ -9,7 +9,7 @@ use crate::support::list_search::SearchOption;
 use crate::ui::asset_balance::AssetEmptyPanel;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
-use crate::ui::performance::{self, PerformanceList, SaleBar};
+use crate::ui::performance::{PerformanceList, SaleBar};
 use crate::ui::period::PeriodFilter;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeSlide};
@@ -177,7 +177,7 @@ pub fn PerformancePage() -> impl IntoView {
         .into_any()
     });
     view! {
-        <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true links=Box::new(|| performance::csv_link().into_any())>
+        <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true>
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
                     <AssetKindTabs kind=kind pick=pick motion=motion counts=counts />

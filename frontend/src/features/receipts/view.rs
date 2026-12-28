@@ -64,15 +64,9 @@ pub fn ReceiptsPage() -> impl IntoView {
             .into_any()
     });
 
-    let csv_link: Children = Box::new(move || {
-        view! {
-            <a class="page-secondary-link-sm max-lg:hidden" href="/csv">{labels::CSV_MANAGE_TITLE}</a>
-        }
-        .into_any()
-    });
     // タブはページ名の下の行に置く(資産管理と同じ順序)
     view! {
-        <PageFrame title=labels::RECEIPTS_TITLE links=csv_link full_bleed=true>
+        <PageFrame title=labels::RECEIPTS_TITLE full_bleed=true>
             <div
                 class="flex flex-1 flex-col min-h-0 lg:flex-none"
                 aria-busy=move || {

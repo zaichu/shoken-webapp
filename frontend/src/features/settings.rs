@@ -10,7 +10,6 @@ use crate::settings;
 use crate::settings::{AmountUnit, AssetSort, Theme};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant, LinkButton, Switch};
 use crate::ui::labels;
-use crate::ui::more_link::MoreLink;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::section_heading::{SectionHeading, SectionHeadingTone};
 use crate::ui::segmented::Segmented;
@@ -242,9 +241,6 @@ fn SectionData() -> impl IntoView {
                             view! { <settings_ui::SettingsFeedback message=message failed=export_failed.get() /> }
                         })
                     }}
-                    <settings_ui::SettingRow title=labels::SETTINGS_CSV_IMPORT_DELETE>
-                        <MoreLink href="/csv".to_string() label=labels::SETTINGS_CSV_MANAGE_LINK.to_string() />
-                    </settings_ui::SettingRow>
                 </div>
             </settings_ui::SettingsPanel>
         </settings_ui::SettingsSection>
