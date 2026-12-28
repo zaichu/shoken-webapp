@@ -52,6 +52,14 @@
     @apply px-0;
   }
 
+  .comp-account-meta {
+    @apply flex flex-wrap items-center gap-2;
+  }
+
+  .comp-account-link {
+    @apply flex min-h-11 items-center justify-between gap-2 px-3 text-accent-text no-underline hover:underline;
+  }
+
   .comp-donut-wrap {
     @apply relative w-2/5 max-w-56 shrink-0;
   }

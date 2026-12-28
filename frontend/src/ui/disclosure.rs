@@ -36,7 +36,7 @@ pub fn ChevronIcon(
 
 /// 「開く/閉じる」の文字と山形のセット(帯・レールのトリガー右端)
 #[component]
-fn DisclosureHint(#[prop(into)] expanded: Signal<bool>) -> impl IntoView {
+pub fn DisclosureHint(#[prop(into)] expanded: Signal<bool>) -> impl IntoView {
     view! {
         <span class="flex shrink-0 items-center gap-1 text-text-soft">
             <span class="text-cell font-bold">
@@ -51,12 +51,14 @@ fn DisclosureHint(#[prop(into)] expanded: Signal<bool>) -> impl IntoView {
 pub enum DisclosureStyle {
     /// グループ見出し
     GroupCard,
+    ListRow,
 }
 
 impl DisclosureStyle {
     const fn class(self) -> &'static str {
         match self {
             Self::GroupCard => "group-card-trigger",
+            Self::ListRow => "list-row-action text-left",
         }
     }
 }

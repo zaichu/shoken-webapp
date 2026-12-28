@@ -293,6 +293,14 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct FundAccount {
+    pub account: String,
+    pub href: Option<String>,
+    pub value: Option<f64>,
+    pub missing: Option<UnavailableKind>,
+}
+
 /// 構成比の区分1行。`value` は基準の金額で、算出不可は `None`(一覧の末尾に置く)。
 /// `missing` は算出不可の理由。値がある行は `None`
 #[derive(Clone, Debug, PartialEq)]
@@ -304,6 +312,7 @@ pub struct CompositionEntry {
     pub missing: Option<UnavailableKind>,
     pub holdings: usize,
     pub href: Option<String>,
+    pub fund_accounts: Vec<FundAccount>,
 }
 
 /// 算出不可の区分が混ざるときの理由のまとめ方。対象外だけの集まりは
@@ -364,16 +373,19 @@ pub fn composition_entries_with_causes(
         .zip(causes.iter().copied().chain(std::iter::repeat(None)))
     {
         let value = value.filter(|value| *value != 0.0);
+        let account_label = || {
+            source.account.as_deref().map_or_else(
+                || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
+                |account| badge::account_display_name(account).to_string(),
+            )
+        };
         let color_key = match group {
             CompositionGroup::Holding => match source.product {
                 CompositionProduct::Stock => source.sub.clone(),
                 CompositionProduct::Fund => source.name.clone(),
             },
             CompositionGroup::Product => source.product.label().to_string(),
-            CompositionGroup::Account => source.account.as_deref().map_or_else(
-                || labels::unavailable_text(labels::UnavailableKind::Unassigned).to_string(),
-                |account| badge::account_display_name(account).to_string(),
-            ),
+            CompositionGroup::Account => account_label(),
         };
         let (key, name, sub) = match group {
             CompositionGroup::Holding => (
@@ -402,10 +414,19 @@ pub fn composition_entries_with_causes(
                 missing: None,
                 holdings: 0,
                 href: source.href.clone(),
+                fund_accounts: Vec::new(),
             });
             member_causes.push(Vec::new());
         }
         let entry = &mut entries[position];
+        if group == CompositionGroup::Holding && source.product == CompositionProduct::Fund {
+            entry.fund_accounts.push(FundAccount {
+                account: account_label(),
+                href: source.href.clone(),
+                value,
+                missing: cause,
+            });
+        }
         if entry.holdings == 0 {
             entry.value = value;
         } else if let Some(value) = value {

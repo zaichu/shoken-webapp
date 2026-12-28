@@ -134,14 +134,20 @@ pub(crate) fn filtered_fund_distributions<'a>(
     holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
     maps: &DividendMaps,
 ) -> Decimal {
-    // 複数の口座枠や分配金コースが同じ明細に対応しても一度だけ数える。
-    holdings
-        .into_iter()
-        .flat_map(|(name, account)| self::fund_distribution_keys_for_holding(name, account))
-        .collect::<std::collections::HashSet<_>>()
-        .iter()
-        .filter_map(|key| maps.fund_distributions.by_account.get(key))
-        .sum()
+    self::fund_distributions_by_holding(holdings, maps).sum()
+}
+
+pub(crate) fn fund_distributions_by_holding<'a>(
+    holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
+    maps: &DividendMaps,
+) -> impl Iterator<Item = Decimal> {
+    let mut seen = std::collections::HashSet::new();
+    holdings.into_iter().map(move |(name, account)| {
+        self::fund_distribution_keys_for_holding(name, account)
+            .filter_map(|key| maps.fund_distributions.by_account.get_key_value(&key))
+            .filter_map(|(key, value)| seen.insert(key).then_some(value))
+            .sum()
+    })
 }
 
 pub(crate) fn fund_distribution_for(name: &str, account: &str, maps: &DividendMaps) -> Option<f64> {
