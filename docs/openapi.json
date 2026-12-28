@@ -2969,7 +2969,7 @@
         ],
         "responses": {
           "200": {
-            "description": "銘柄別と銘柄・口座別の売却・配当実績と保有額・価格基準日、今年の受渡分の課税対象額と記録開始日",
+            "description": "銘柄・口座別の売却・配当実績と保有額・価格基準日、今年と翌年の受渡分の課税対象額",
             "content": {
               "application/json": {
                 "schema": {
@@ -5479,20 +5479,6 @@
             "type": "number",
             "format": "double"
           },
-          "first_dividend_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
-          "first_trade_date": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
-          },
           "next_year_taxable_dividends": {
             "type": [
               "number",
@@ -5506,12 +5492,6 @@
               "null"
             ],
             "format": "double"
-          },
-          "securities": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SecurityPerformance"
-            }
           }
         }
       },

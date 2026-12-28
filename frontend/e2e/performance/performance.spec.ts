@@ -33,9 +33,6 @@ const unpriced = {
 const report = {
   current_year_taxable_realized_pnl: 10000,
   current_year_taxable_dividends: 0,
-  first_trade_date: '2020-12-01',
-  first_dividend_date: null,
-  securities: [],
   account_rows: [sold, specific, nisa, unpriced],
 };
 
