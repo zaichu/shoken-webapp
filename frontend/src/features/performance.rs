@@ -108,6 +108,38 @@ fn year_options(state: Memo<store::State>) -> Memo<Vec<SearchOption>> {
     })
 }
 
+fn period_display(
+    state: Memo<store::State>,
+    selected: RwSignal<HashSet<RowKey>>,
+) -> (Memo<Vec<Row>>, Memo<bool>) {
+    let excludes_today = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(_, date, query) => {
+                model::period_includes_today(query, date) == Some(false)
+            }
+            _ => false,
+        })
+    });
+    let display = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(report, date, query) => model::period_rows(report, query, date),
+            _ => Vec::new(),
+        })
+    });
+    Effect::new(move |_| {
+        if !excludes_today.get() {
+            return;
+        }
+        let rows = display.read();
+        if selected.with_untracked(HashSet::is_empty) {
+            return;
+        }
+        let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
+        selected.update(|selected| selected.retain(|key| keys.contains(key)));
+    });
+    (display, excludes_today)
+}
+
 #[component]
 pub fn PerformancePage() -> impl IntoView {
     let view = ListView::restore();
@@ -120,12 +152,7 @@ pub fn PerformancePage() -> impl IntoView {
         })
     });
     let years = year_options(state);
-    let display = Memo::new(move |_| {
-        state.with(|state| match state {
-            store::State::Ready(report, date, query) => model::period_rows(report, query, date),
-            _ => Vec::new(),
-        })
-    });
+    let (display, excludes_today) = period_display(state, view.selected);
     let rows = Memo::new(move |_| {
         state.with(|state| match state {
             store::State::Ready(data, ..) => model::account_rows(data),
@@ -194,7 +221,8 @@ pub fn PerformancePage() -> impl IntoView {
                                     store::State::Failed(message, _) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
                                     store::State::Ready(..) => view! { <AssetEmptyPanel /> }.into_any(),
                                 }>
-                                <KindList kind=kind all=rows display=display view=view tax=tax years=years period=period />
+                                <KindList kind=kind all=rows display=display view=view tax=tax years=years
+                                    period=period excludes_today=excludes_today />
                             </Show>
                         </SwipeSlide>
                     }).collect_view()}
@@ -212,6 +240,7 @@ fn KindList(
     display: Memo<Vec<Row>>,
     years: Memo<Vec<SearchOption>>,
     period: Memo<String>,
+    excludes_today: Memo<bool>,
     view: ListView,
     tax: Memo<Option<SettlementTax>>,
 ) -> impl IntoView {
@@ -242,6 +271,6 @@ fn KindList(
     });
     view! {
         <PerformanceList kind=kind all=all display=display rows=rows view=view tax=tax
-            period=PeriodFilter { years, applied: period } losses=losses />
+            period=PeriodFilter { years, applied: period } losses=losses excludes_today=excludes_today />
     }
 }

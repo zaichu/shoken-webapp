@@ -242,6 +242,7 @@ pub(crate) fn PerformanceList(
     display: Memo<Vec<Row>>,
     period: PeriodFilter,
     losses: Memo<HashSet<RowKey>>,
+    excludes_today: Memo<bool>,
 ) -> impl IntoView {
     let total_label = Memo::new(move |_| {
         performance::Column::Total.label_in(kind, !period.applied.read().is_empty())
@@ -288,7 +289,11 @@ pub(crate) fn PerformanceList(
                 status_options=statuses
                 period=period
                 sort=ListSort { kind, ..view.sort }
-                action=move || self::losses_button(losses, selected)
+                action=move || view! {
+                    <Show when=move || !excludes_today.get()>
+                        {self::losses_button(losses, selected)}
+                    </Show>
+                }
             />
         </SkeletonSearch>
         <Show when=move || !empty.get() fallback=move || view! {

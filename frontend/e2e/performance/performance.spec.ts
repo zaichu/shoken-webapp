@@ -746,10 +746,25 @@ async function chooseYear(page: Page, year: number) {
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 }
 
+test('期間から外れた口座だけ選択と試算から外し、全期間に戻しても再選択しない', async ({ page }) => {
+  await openReport(page);
+  await lossesButton(page).click();
+  await checkbox(page, /NISA/).check();
+  await expect(saleBar(page)).toContainText('50,203');
+  await chooseYear(page, 2025);
+  await expect(tableRows(page)).toHaveCount(2);
+  await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
+  await expect(saleBar(page)).toContainText('20,203');
+  await page.getByRole('button', { name: '期間 2025年 を解除' }).click();
+  await expect(checkbox(page, /NISA/)).not.toBeChecked();
+  await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
+});
+
 test('期間の切り替え中は一覧と位置を保ち、最後の応答だけで更新する', async ({ page }) => {
   await openReport(page);
   const rows = tableRows(page);
   await expect(rows).toHaveCount(4);
+  await lossesButton(page).click();
   const previous = await boxes(rows);
   const pending = Promise.withResolvers<void>();
   const slow = '**/security-performance?year=2025';
@@ -780,10 +795,12 @@ test('期間の切り替え中は一覧と位置を保ち、最後の応答だ�
   await expect(listTotal(page)).toContainText('税金の見込¥0');
   await expect(listTotal(page)).toContainText('評価損益—');
   await expect(rows.first().locator('td').nth(7)).toHaveText('—');
-  await lossesButton(page).click();
-  await expect(saleBar(page)).toContainText('20,203');
+  await expect(lossesButton(page)).toHaveCount(0);
+  await expect(saleBar(page)).toHaveCount(0);
   await page.getByRole('button', { name: '期間 2024年 を解除' }).click();
   await expect(listTotal(page)).toContainText('−¥1,300');
+  await expect(checkbox(page, /架空商事 特定/)).not.toBeChecked();
+  await lossesButton(page).click();
   await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
   await expect(saleBar(page)).toContainText('20,203');
 });
@@ -818,6 +835,7 @@ test('スマホで年月に絞り、確定損益で並べ替え、条件クリ�
   await response;
   await expect(listTotal(page)).not.toContainText('税金の見込');
   await expect(page.getByTestId('list-row-button').first()).toContainText('架空商事');
+  await expect(lossesButton(page)).toHaveCount(0);
   await entry.click();
   await dialog.getByRole('button', { name: '条件をクリア' }).click();
   await expect(dialog.getByTestId('asset-dialog-sort-target')).toContainText('通算損益');
@@ -893,6 +911,7 @@ test('範囲を指定して別画面へ移り、戻ると同じ期間と検索�
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
   const tag = page.getByRole('button', { name: /期間 2026年5月1日〜2026年6月10日/ });
   await expect(tag).toBeVisible();
+  await expect(lossesButton(page)).toBeEnabled();
   await expect(listTotal(page)).not.toContainText('税金の見込');
   await expect(listTotal(page)).toContainText('−¥3,000');
   await navigate(page, 'assetbalance');

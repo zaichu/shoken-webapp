@@ -307,12 +307,16 @@ pub fn account_rows(report: &SecurityPerformanceResponse) -> Vec<Row> {
     period_rows(report, "", "")
 }
 
-pub fn period_rows(report: &SecurityPerformanceResponse, period: &str, today: &str) -> Vec<Row> {
-    let includes_today = (!period.is_empty()).then(|| {
+pub fn period_includes_today(period: &str, today: &str) -> Option<bool> {
+    (!period.is_empty()).then(|| {
         list_search::DateMatch::ALL
             .iter()
             .any(|kind| kind.matches(today, period))
-    });
+    })
+}
+
+pub fn period_rows(report: &SecurityPerformanceResponse, period: &str, today: &str) -> Vec<Row> {
+    let includes_today = period_includes_today(period, today);
     let held: HashSet<_> = report
         .account_rows
         .iter()
