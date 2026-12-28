@@ -107,10 +107,24 @@ fn dividends_csv_has_screen_columns_in_date_desc_order() {
     let csv = dividends_csv(&[newer, older, same_day_lower_code]);
     let lines: Vec<&str> = csv.lines().collect();
 
+    let headers = lines[0].split(',').collect::<Vec<_>>();
     assert_eq!(
-        lines[0],
-        "入金日,商品,口座,銘柄コード,銘柄名,1株配当,数量,配当金,税額,税引後"
+        headers,
+        [
+            labels::PAYMENT_DATE,
+            labels::PRODUCT,
+            labels::ACCOUNT,
+            labels::SECURITY_CODE,
+            labels::SECURITY_NAME,
+            labels::DIVIDEND_UNIT_PRICE,
+            labels::QUANTITY,
+            labels::DIVIDEND_AMOUNT,
+            labels::TAX,
+            labels::AFTER_TAX,
+        ]
     );
+    assert!(headers[5].contains("1株"));
+    assert!(headers[5].contains("1万口"));
     assert_eq!(lines.len(), 4);
     // 新しい入金日が先。同日は銘柄コード昇順
     assert!(lines[1].starts_with("2024-05-10,特定口座,架空証券,1301,架空水産"));
@@ -118,6 +132,23 @@ fn dividends_csv_has_screen_columns_in_date_desc_order() {
     assert!(lines[3].starts_with("2024-01-05,"));
     // 数値は桁区切り・¥なしの生値
     assert!(lines[3].ends_with(",30,100,3000,609,2391"));
+}
+
+#[test]
+fn dividends_csv_omits_only_missing_unit_prices() {
+    let missing = dividend(&json!({"unit_price": 0}));
+    let zero = dividend(&json!({
+        "unit_price": 0, "dividends_before_tax": 0, "taxes": 0, "net_amount_received": 0
+    }));
+    let fund = dividend(&json!({
+        "product": "投資信託", "unit_price": 40, "shares": 1_500_000,
+        "dividends_before_tax": 6000, "taxes": 1218, "net_amount_received": 4782
+    }));
+    let csv = dividends_csv(&[missing, zero, fund]);
+    let rows = csv.lines().skip(1).collect::<Vec<_>>();
+    assert!(rows[0].ends_with(",,100,3000,609,2391"));
+    assert!(rows[1].ends_with(",0,100,0,0,0"));
+    assert!(rows[2].ends_with(",40,1500000,6000,1218,4782"));
 }
 
 #[test]

@@ -56,7 +56,7 @@ pub(super) const RECEIPT_KINDS: [ReceiptKind; 3] = [
             card_col(labels::SECURITY_NAME, ColumnAlign::Left, CardRole::Name),
             card_col(labels::ACCOUNT, ColumnAlign::Left, CardRole::Account),
             col(labels::PRODUCT, ColumnAlign::Left),
-            col(labels::PER_SHARE_DIVIDEND, ColumnAlign::Right),
+            col(labels::UNIT_PRICE, ColumnAlign::Right),
             col(labels::QUANTITY, ColumnAlign::Right),
             col(labels::DIVIDEND_AMOUNT, ColumnAlign::Right),
             col(labels::TAX, ColumnAlign::Right),
