@@ -21,8 +21,8 @@ pub fn ListTotal(
         .map(|text| text.chars().count())
         .sum::<usize>();
     view! {
-        <section class="list-total" data-testid="list-total" aria-label=name>
-            <div class="list-total-row" style:--chars=chars.to_string()>
+        <section class="list-total" data-testid="list-total" aria-label=name style:--chars=chars.to_string()>
+            <div class="list-total-row">
                 <div class="list-total-main">
                     <span class="list-total-label">
                         {name}

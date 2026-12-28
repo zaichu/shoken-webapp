@@ -164,6 +164,10 @@
     .list-total-main,
     .list-total-items > div {
       @apply px-5;
+    }
+
+    .list-total:has(.list-total-extra),
+    .list-total:not(:has(.list-total-extra)) :is(.list-total-main, .list-total-items > div) {
       container-type: inline-size;
     }
 
@@ -187,6 +191,10 @@
       --fitted-even: min(1.375rem, 9cqi);
 
       font-size: var(--fitted-even);
+    }
+
+    .list-total:has(.list-total-extra) :is(.list-total-value, .list-total-items dd) {
+      --fitted-even: min(1.375rem, calc((20cqi - 2.5rem - 1px) * 0.09));
     }
 
     .list-total-items .metric-note {
