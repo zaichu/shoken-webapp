@@ -287,6 +287,38 @@ test.describe('スマホの構成比', () => {
     await row.getByRole('button').click();
     await links.filter({ hasText: 'NISA' }).click();
     await expect(page).toHaveURL('/assetbalance/funds/nisa');
+    await page.goBack();
+    await expect(links).toHaveCount(2);
+    await expect(links.filter({ hasText: 'NISA' })).toBeFocused();
+  });
+
+  test('詳細から戻ると同名の投信でも分配金コースごとに開閉が残る', async ({ page }) => {
+    const funds = [
+      groupFund('a', '架空投信', '特定', 300_000),
+      groupFund('b', '架空投信', 'NISA', 100_000),
+    ];
+    const payout = funds.map(fund => ({
+      ...fund, id: `payout-${fund.id}`, dividends_course: '受取型',
+    }));
+    await setupAssetBalanceMocks(page, [], [], [...funds, ...payout]);
+    await page.goto('/assetbalance/composition');
+    const rows = page.getByTestId('comp-row');
+    const reinvest = rows.filter({ hasText: '再投資型' });
+    const receive = rows.filter({ hasText: '受取型' });
+    await reinvest.getByRole('button').click();
+    await receive.getByRole('button').click();
+    await receive.getByRole('link').first().click();
+    await expect(page).toHaveURL('/assetbalance/funds/payout-a');
+    await page.goBack();
+    await expect(reinvest.getByRole('link')).toHaveCount(2);
+    await expect(receive.getByRole('link').first()).toBeFocused();
+
+    await reinvest.getByRole('button').click();
+    await receive.getByRole('link').first().click();
+    await expect(page).toHaveURL('/assetbalance/funds/payout-a');
+    await page.goBack();
+    await expect(receive.getByRole('link').first()).toBeFocused();
+    await expect(reinvest.getByRole('link')).toHaveCount(0);
   });
 
   test('小さい区分も個別の切れと行で出す', async ({ page }) => {
