@@ -316,6 +316,7 @@ mod tests {
         let rows: Vec<_> = rows.iter().collect();
         let fallback = crate::api::dto::FundBalanceSummary {
             total_market_value: rust_decimal::Decimal::from(9999),
+            priced_purchase_amount: Some(rust_decimal::Decimal::from(9999)),
             total_purchase_amount: rust_decimal::Decimal::from(9999),
             total_daily_change: rust_decimal::Decimal::ZERO,
             latest_nav_count: 0,

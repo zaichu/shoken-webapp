@@ -55,6 +55,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
                         loaded
                             .summary
                             .clone()
+                            .filter(|summary| loaded.truncated || summary.priced_purchase_amount.is_some())
                             .unwrap_or_else(|| model::fund_summary_from_rows(&loaded.rows))
                     });
                     let daily = model::merged_daily_change(
@@ -102,13 +103,13 @@ fn BandTiles(
     loading: bool,
     #[prop(optional)] show_pending: bool,
 ) -> impl IntoView {
-    let market_value = merged.as_ref().map(|summary| summary.total_market_value);
+    let valuation = merged.as_ref().map(asset_balance::summary_valuation);
+    let market_value = valuation.as_ref().and_then(|v| v.market_value);
     let market_text = if loading {
         labels::MISSING.to_string()
     } else {
         asset_balance::format_valuation_amount(market_value)
     };
-    let valuation = merged.as_ref().map(asset_balance::summary_valuation);
     let pnl_amount = valuation
         .as_ref()
         .and_then(|valuation| valuation.profit_loss.amount);

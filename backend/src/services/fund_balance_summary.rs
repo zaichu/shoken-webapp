@@ -8,18 +8,19 @@ use shared::domain::FundNavStatus;
 use shared::value::UserId;
 use time::OffsetDateTime;
 
-// 評価額・評価損益はビューの値(共有値が採れた行は共有値で再計算済み)を合計する。
-// 前日比合計は「最新」の行だけを保有口数で重み付けして円換算する。
-// 更新待ち・前日比なしの行は合計に入れず、件数を latest_nav_count / pending_nav_count で返す
-const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(market_value), 0) AS total_market_value, \
-     COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount, \
-     COALESCE(SUM(shares * base_price_day_change / 10000) \
-         FILTER (WHERE nav_is_latest AND base_price_day_change IS NOT NULL), 0) \
-         AS total_daily_change, \
-     COUNT(*) FILTER (WHERE nav_is_latest AND base_price_day_change IS NOT NULL) \
-         AS latest_nav_count, \
-     COUNT(*) FILTER (WHERE NOT nav_is_latest) AS pending_nav_count \
-     FROM fund_balances_view";
+fn summary_sql() -> String {
+    let priced = shared::price::available_sql("base_price");
+    format!(
+        "SELECT COALESCE(SUM(market_value) FILTER (WHERE {priced}), 0) AS total_market_value,
+     COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount,
+     SUM(total_purchase_amount) FILTER (WHERE {priced}) AS priced_purchase_amount,
+     COALESCE(SUM(shares * base_price_day_change / 10000)
+         FILTER (WHERE {priced} AND nav_is_latest), 0) AS total_daily_change,
+     COUNT(base_price_day_change) FILTER (WHERE {priced} AND nav_is_latest) AS latest_nav_count,
+     COUNT(*) FILTER (WHERE NOT nav_is_latest) AS pending_nav_count
+     FROM fund_balances_view"
+    )
+}
 
 // 基準価額の自動更新(共有値)の状態。保有ファンドのうち協会コードが引けるものだけを対象にする。
 // 共有値の取得はユーザー全体で行うため、検索条件には依存しない
@@ -91,7 +92,7 @@ pub(crate) async fn fetch_summary(
     user_id: UserId,
     filter: &SearchFilter,
 ) -> Result<FundBalanceSummary, ApiError> {
-    let mut summary = FundBalanceDomain::filtered_query(SUMMARY_SQL, user_id, filter)
+    let mut summary = FundBalanceDomain::filtered_query(summary_sql(), user_id, filter)
         .build_query_as::<FundBalanceSummary>()
         .fetch_one(&mut *tx)
         .await?;

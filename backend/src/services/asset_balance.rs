@@ -108,21 +108,17 @@ impl CsvImport for AssetBalanceDomain {
     }
 }
 
-// priced_* は価格あり(current_price > 0)行だけの集計。
-// 含み損益の分子・分母から価格なし行を外し、frontend の個別カード計算と同じ対象行にする
-// has_missing_daily_change は前日終値が取れない行(共有価格あり・prev_close なし)の有無。
-// 前日比は合計で 0 として扱われるため、合計自体は正しいが「除いた」注記の判定に使う
-const SUMMARY_SQL: &str = "SELECT COALESCE(SUM(shares * current_price), 0) AS total_market_value, \
-     COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount, \
-     COALESCE(SUM(daily_change * shares), 0) AS total_daily_change, \
-     COUNT(*) FILTER (WHERE price_as_of IS NULL OR prev_close IS NOT NULL) AS daily_change_count, \
-     COALESCE(SUM(CASE WHEN current_price > 0 THEN current_price * shares ELSE 0 END), 0) \
-     AS priced_market_value, \
-     COALESCE(SUM(CASE WHEN current_price > 0 THEN total_purchase_amount ELSE 0 END), 0) \
-     AS priced_purchase_amount, \
-     COALESCE(BOOL_OR(price_as_of IS NOT NULL AND prev_close IS NULL), false) \
-     AS has_missing_daily_change \
-     FROM asset_balances_view";
+fn summary_sql() -> String {
+    let priced = shared::price::available_sql("current_price");
+    let daily = format!("{priced} AND (price_as_of IS NULL OR prev_close IS NOT NULL)");
+    format!("SELECT COALESCE(SUM(shares * current_price) FILTER (WHERE {priced}), 0) AS total_market_value,
+     COALESCE(SUM(total_purchase_amount), 0) AS total_purchase_amount,
+     COALESCE(SUM(daily_change * shares) FILTER (WHERE {daily}), 0) AS total_daily_change,
+     COUNT(*) FILTER (WHERE {daily}) AS daily_change_count,
+     COALESCE(SUM(total_purchase_amount) FILTER (WHERE {priced}), 0) AS priced_purchase_amount,
+     COALESCE(BOOL_OR(price_as_of IS NOT NULL AND prev_close IS NULL), false) AS has_missing_daily_change
+     FROM asset_balances_view")
+}
 
 impl Search for AssetBalanceDomain {
     type Data = AssetBalance;
@@ -187,7 +183,7 @@ impl Search for AssetBalanceDomain {
         user_id: UserId,
         filter: &SearchFilter,
     ) -> Result<AssetBalanceSummary, ApiError> {
-        Ok(Self::filtered_query(SUMMARY_SQL, user_id, filter)
+        Ok(Self::filtered_query(summary_sql(), user_id, filter)
             .build_query_as::<AssetBalanceSummary>()
             .fetch_one(&mut *tx)
             .await?)

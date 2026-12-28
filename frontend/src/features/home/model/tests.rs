@@ -101,6 +101,7 @@ fn merged_asset_summary_combines_stock_and_fund() {
         daily_change_count: None,
     };
     let fund = FundBalanceSummary {
+        priced_purchase_amount: Some(dec!(250_000)),
         total_market_value: dec!(300_000),
         total_purchase_amount: dec!(250_000),
         total_daily_change: dec!(2_000),
@@ -111,7 +112,6 @@ fn merged_asset_summary_combines_stock_and_fund() {
     let merged = merged_asset_summary(Some(&stock), Some(&fund)).unwrap();
     assert_eq!(merged.total_market_value, dec!(1_300_000));
     assert_eq!(merged.total_purchase_amount, dec!(1_050_000));
-    // ファンドに価格なし区別はないため、価格あり集計はファンド全件を含む
     assert_eq!(merged.priced_market_value, dec!(900_000));
     assert_eq!(merged.priced_purchase_amount, dec!(750_000));
 
@@ -133,6 +133,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
         daily_change_count: None,
     };
     let no_nav = FundBalanceSummary {
+        priced_purchase_amount: Some(dec!(250_000)),
         total_market_value: dec!(300_000),
         total_purchase_amount: dec!(250_000),
         total_daily_change: dec!(0),
@@ -146,6 +147,7 @@ fn merged_daily_change_treats_missing_fund_nav_as_unknown() {
         Some(dec!(30))
     );
     let with_nav = FundBalanceSummary {
+        priced_purchase_amount: Some(dec!(250_000)),
         total_market_value: dec!(300_000),
         total_purchase_amount: dec!(250_000),
         total_daily_change: dec!(20),
@@ -189,6 +191,29 @@ fn daily_change_distinguishes_missing_closes_from_flat_prices() {
             Some(change * priced.shares)
         );
     }
+}
+
+#[test]
+fn missing_price_is_excluded_from_home_and_rankings() {
+    let mut missing = fund("未公表", "特定", 0, -1_000_000);
+    missing.base_price = dec!(0);
+    let mut funds = [missing, fund("架空投信", "一般", 3_453_694, 566_690)];
+    for row in &mut funds {
+        row.nav_is_latest = true;
+        row.base_price_day_change = Some(dec!(10));
+    }
+    let mut holding = stock("9907", "架空未取得", 200, 0, 100_000);
+    holding.daily_change = dec!(10);
+    let stocks = [holding];
+    let summary = fund_summary_from_rows(&funds);
+    assert_eq!(summary.latest_nav_count, 1);
+    let merged =
+        merged_asset_summary(Some(&stock_summary_from_rows(&stocks)), Some(&summary)).unwrap();
+    assert_eq!(merged.total_purchase_amount, dec!(3_987_004));
+    assert_eq!(merged.priced_purchase_amount, dec!(2_887_004));
+    assert_eq!(merged.total_market_value, dec!(3_453_694));
+    assert_eq!(merged.total_daily_change, dec!(1));
+    assert_eq!(holding_pnls(&stocks, &funds).len(), 1);
 }
 
 #[test]

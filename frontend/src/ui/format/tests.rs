@@ -3,6 +3,21 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal_macros::dec;
 
 #[test]
+fn missing_current_price_is_distinct_from_a_zero_amount() {
+    assert_eq!(format_current_price(dec!(-1)), labels::MISSING);
+    assert_eq!(format_current_price(dec!(0)), labels::MISSING);
+    assert_eq!(format_optional_price(None, 2), labels::MISSING);
+    assert_eq!(
+        format_optional_price(Some(dec!(0)), 2),
+        format_price(dec!(0), 2)
+    );
+    assert_eq!(
+        format_current_price(dec!(123)),
+        shared::format::format_currency(dec!(123))
+    );
+}
+
+#[test]
 fn intl_fixed_matches_number_format_boundary_cases() {
     assert_eq!(intl_fixed(0.0, 2), 0.0);
     assert_eq!(intl_fixed(0.125, 2), 0.13);

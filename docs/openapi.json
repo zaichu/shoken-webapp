@@ -4252,6 +4252,14 @@
             "format": "int64",
             "description": "「更新待ち」のファンド数"
           },
+          "priced_purchase_amount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "価格のある保有の取得総額。該当行がなければ null"
+          },
           "total_daily_change": {
             "type": "number",
             "format": "double"
@@ -5237,6 +5245,14 @@
                 "type": "integer",
                 "format": "int64",
                 "description": "「更新待ち」のファンド数"
+              },
+              "priced_purchase_amount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double",
+                "description": "価格のある保有の取得総額。該当行がなければ null"
               },
               "total_daily_change": {
                 "type": "number",

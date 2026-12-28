@@ -50,6 +50,92 @@ async fn get_json(
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn missing_price_excludes_valuation_and_daily_change_from_summaries() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    let mut missing = common::make_asset_item("9907");
+    missing.current_price = dec!(0);
+    missing.shares = dec!(200);
+    missing.average_purchase_price = dec!(500);
+    let stocks = [common::make_asset_item("9901"), missing];
+    asset_balance::bulk_create(&pool, user, &stocks, RowLimit::new(100)).await?;
+    let now = OffsetDateTime::now_utc();
+    let today = (now + time::Duration::hours(9)).date();
+    for (name, price, purchase, market, profit) in [
+        (
+            "架空投信",
+            dec!(12000),
+            dec!(10000),
+            dec!(12000),
+            dec!(2000),
+        ),
+        (
+            "架空未公表",
+            dec!(0),
+            dec!(1000000),
+            dec!(0),
+            dec!(-1000000),
+        ),
+    ] {
+        common::insert_fund_row(
+            &pool,
+            user,
+            name,
+            purchase,
+            purchase,
+            price,
+            Some(dec!(10)),
+            market,
+            profit,
+            today,
+            now,
+        )
+        .await;
+    }
+    let stocks = get_json(
+        &app,
+        session,
+        "asset-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let funds = get_json(
+        &app,
+        session,
+        "fund-balances?include_summary=true",
+        StatusCode::OK,
+    )
+    .await?;
+    let performance = get_json(&app, session, "security-performance", StatusCode::OK).await?;
+    let stock: shared::domain::AssetBalanceSummary =
+        serde_json::from_value(stocks["summary"].clone())?;
+    assert_eq!(stock.total_purchase_amount, dec!(200000));
+    assert_eq!(stock.priced_purchase_amount, dec!(100000));
+    assert_eq!(stock.total_daily_change, dec!(1000));
+    assert_eq!(stock.daily_change_count, Some(1));
+    let fund: shared::domain::FundBalanceSummary =
+        serde_json::from_value(funds["summary"].clone())?;
+    assert_eq!(fund.total_market_value, dec!(12000));
+    assert_eq!(fund.priced_purchase_amount, Some(dec!(10000)));
+    assert_eq!(fund.total_purchase_amount, dec!(1010000));
+    assert_eq!(fund.total_daily_change, dec!(10));
+    assert_eq!(fund.latest_nav_count, 1);
+    let report: SecurityPerformanceResponse = serde_json::from_value(performance)?;
+    let holdings = report
+        .account_rows
+        .iter()
+        .flat_map(|r| &r.performance.holdings);
+    assert_eq!(
+        holdings
+            .filter(|h| h.unit_price.is_none() && h.market_value.is_none())
+            .count(),
+        2
+    );
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn performance_period_rejects_invalid_dates() -> TestResult {
     let (pool, _node) = common::start_test_pool().await;
     let (app, _, session) = common::csv_test_app(&pool).await;

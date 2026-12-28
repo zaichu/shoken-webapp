@@ -27,8 +27,8 @@ pub(crate) use holdings::{
 pub(crate) use lookup::fetch_balances_by_code;
 pub(crate) use model::{
     HoldingValuation, KpiHolding, PortfolioKpi, ValuationInput, calculate_portfolio_kpi,
-    holding_valuation, normalize_display_name, profit_rate, stock_daily_change, summary_valuation,
-    valuation_has_pending,
+    fund_daily_change, holding_valuation, normalize_display_name, profit_rate, stock_daily_change,
+    summary_valuation, valuation_has_pending,
 };
 pub(crate) use portfolio::{
     SortKey, SortOrder, SortTarget, composition_color, composition_fill_class,

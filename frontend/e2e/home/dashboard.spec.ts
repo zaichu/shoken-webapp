@@ -62,6 +62,7 @@ const FUNDS = [
 ];
 
 const FUND_SUMMARY = {
+  priced_purchase_amount: 250000,
   total_purchase_amount: 250000,
   total_market_value: 300000,
   total_daily_change: 0,
@@ -907,6 +908,34 @@ test('各月の丸はその月の目盛りの文字の真上にある', async ({
   for (const dx of diffs) {
     expect(dx).toBeLessThanOrEqual(2);
   }
+});
+
+test('価格のない投信は取得総額にだけ残し、ホームと資産管理の評価損益をそろえる', async ({ page }) => {
+  await setupHomeMocks(page);
+  const missing = {
+    ...FUNDS[0],
+    id: 'missing',
+    fund_name: '架空未公表',
+    base_price: 0,
+    total_purchase_amount: 1000000,
+    market_value: 0,
+    profit_loss: -1000000,
+    profit_loss_rate: -100,
+  };
+  const summary = { ...FUND_SUMMARY, total_purchase_amount: 1250000 };
+  await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([...FUNDS, missing], { summary }))),
+  );
+
+  await page.goto('/');
+  const band = page.getByTestId('home-overview');
+  await expect(band).toContainText('¥1,650,000');
+  await expect(band).toContainText('+¥10,000');
+  await page.goto('/assetbalance');
+  await expect(page.getByTestId('list-total')).toContainText('+¥10,000');
+  await page.getByRole('searchbox').fill(missing.fund_name);
+  await expect(page.getByTestId('asset-merged-table').locator('tbody tr')).toHaveCount(1);
+  await expect(page.getByTestId('list-total')).not.toContainText('¥');
 });
 
 test('一部の取得が失敗しても、取れた集計で帯とカードを出す', async ({ page }) => {

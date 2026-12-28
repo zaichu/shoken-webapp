@@ -20,7 +20,7 @@ pub fn json_decimal(v: Option<&serde_json::Value>) -> Option<Decimal> {
 
 pub fn f64_price(v: f64) -> Option<Decimal> {
     let price = Decimal::from_f64_retain(v)?.round_dp(2).normalize();
-    (price > Decimal::ZERO).then_some(price)
+    shared::price::available(price)
 }
 
 pub fn check_nav_change(
@@ -28,7 +28,7 @@ pub fn check_nav_change(
     prev_day_change: Decimal,
     percentage_change: Decimal,
 ) -> Option<&'static str> {
-    if nav <= Decimal::ZERO {
+    if shared::price::available(nav).is_none() {
         return Some("nav が 0 以下");
     }
     if prev_day_change.signum() != percentage_change.signum() {
