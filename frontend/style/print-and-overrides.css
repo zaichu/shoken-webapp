@@ -7,6 +7,53 @@
     display: none !important;
   }
 
+  #assetbalance-stock-list .asset-list-surface {
+    overflow: visible;
+  }
+
+  #assetbalance-stock-list tr {
+    break-inside: avoid;
+  }
+
+  #assetbalance-stock-list :is(th, td) {
+    @apply p-0.5 leading-tight;
+  }
+
+  #assetbalance-stock-list th:not(:first-child),
+  #assetbalance-stock-list .asset-th-sort {
+    @apply whitespace-normal text-balance;
+  }
+
+  #assetbalance-stock-list .asset-sort-arrow:empty {
+    display: none;
+  }
+
+  #assetbalance-stock-list th:nth-child(7) {
+    @apply min-w-11;
+  }
+
+  #assetbalance-stock-list .asset-tier-wider {
+    @apply min-w-8;
+  }
+
+  #assetbalance-stock-list td.asset-name-cell {
+    @apply w-full max-w-0;
+  }
+
+  #assetbalance-stock-list .asset-name-cell .truncate {
+    @apply whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+
+  #assetbalance-stock-list .badge-account {
+    @apply inline-block whitespace-normal;
+    width: 3.5em;
+  }
+
+  #assetbalance-stock-list .pnl-pair {
+    @apply flex-col items-end gap-0;
+  }
+
   .receipt-instrument-cell .copyable-name > span {
     display: inline;
     overflow: visible;

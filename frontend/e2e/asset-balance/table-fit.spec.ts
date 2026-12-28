@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expectTableFit } from '../support/layout';
-import { expect, test, json, mockSession } from '../support/test';
+import { expectAmountFits, expectTableFit } from '../support/layout';
+import { expect, test, json, mockSession, paginated } from '../support/test';
 
 // 長い名前と小数の値段の行。表が枠から横にはみ出さないことを確かめる
 const STOCK_ROWS = [
@@ -10,13 +10,13 @@ const STOCK_ROWS = [
     security_code: '9901',
     security_name: '架空ニフティ indexed-abate Cable-technology-Leading',
     account: '特定・一般',
-    shares: 1200,
-    average_purchase_price: 5997.6,
-    total_purchase_amount: 7197120,
-    current_price: 6187.25,
-    daily_change: 12,
+    shares: 3500,
+    average_purchase_price: 10987.65,
+    total_purchase_amount: 38456775,
+    current_price: 20123.45,
+    daily_change: 235,
     price_as_of: '2026-10-20',
-    prev_close: 6175.25,
+    prev_close: 19888.45,
   },
   {
     id: 'asset-2',
@@ -109,6 +109,45 @@ for (const width of [1024, 1280, 1440, 1920]) {
     }
   });
 }
+
+test('1024pxで投信を1件に絞っても列が動かない', async ({ page }) => {
+  await setupMocks(page);
+  const rows = [...FUND_ROWS, {
+    ...FUND_ROWS[0], id: 'fund-2', fund_name: '架空インデックスファンドB号',
+    account: '一般', shares: 22000, base_price: 9610, market_value: 21142,
+    total_purchase_amount: 20020, profit_loss: 1122, profit_loss_rate: 5.6,
+  }];
+  await page.route('**/api/v1/fund-balances*', route => route.fulfill(json(paginated(rows))));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/assetbalance?tab=fund');
+  const table = page.getByTestId('asset-fund-table');
+  const positions = () => table.getByRole('columnheader').evaluateAll(
+    headers => headers.map(header => header.getBoundingClientRect().left),
+  );
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  const before = await positions();
+  await page.getByRole('searchbox').fill('B号');
+  await expect(table.locator('tbody tr')).toHaveCount(1);
+  const after = await positions();
+  expect(Math.max(...before.map((left, i) => Math.abs(left - after[i])))).toBeLessThan(1);
+});
+
+test('A4縦で国内株式の年間予想配当と取得額利回りが印字幅に収まる', async ({ page }) => {
+  await setupMocks(page);
+  await page.route('**/api/v1/dividend-per-share-estimates*', route => route.fulfill(json({
+    items: [{ security_code: STOCK_ROWS[0].security_code, dividend_per_share: 40, status: 'ok' }],
+  })));
+  await page.goto('/assetbalance?tab=stock');
+  const row = page.getByTestId('asset-holdings-table').locator('tbody tr').first();
+  await expect(row.locator('td').last()).toContainText('%');
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: Math.floor((210 - 20) * 96 / 25.4), height: 1047 });
+  await page.evaluate(() => document.fonts.ready);
+  await expectAmountFits(row.locator('td:nth-last-child(2) .numerals'));
+  await expectAmountFits(row.locator('td:last-child .numerals'));
+  await expectTableFit(page);
+});
 
 test('1280px で取得額利回りの見出しと値が切れずに読める', async ({ page }) => {
   await setupMocks(page);

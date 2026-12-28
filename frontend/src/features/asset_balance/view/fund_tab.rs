@@ -26,6 +26,8 @@ pub(super) fn FundContent(
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
     let total_count = resolved.rows.len();
+    let all_views = resolved.rows.iter().map(fund::fund_view);
+    let all = StoredValue::new(all_views.collect::<Vec<_>>());
     let account_rows = resolved.rows.clone();
     let account_options = Memo::new(move |_| fund::fund_accounts(&account_rows));
     let course_rows = resolved.rows.clone();
@@ -95,6 +97,7 @@ pub(super) fn FundContent(
                 view! {
                     <FundHoldingsTable
                         views=views
+                        all=all
                         dividends=dividends
                         sort_key=sort_key
                         sort_order=sort_order

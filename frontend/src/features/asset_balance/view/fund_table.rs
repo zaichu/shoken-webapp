@@ -4,7 +4,7 @@ use super::detail_row::{self, DetailRow};
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::features::dividend_per_share::DividendMaps;
+use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::ui::amount::{Amount, AmountKind, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
@@ -16,9 +16,56 @@ use crate::ui::security_link::TableNameLink;
 use crate::urls;
 use leptos::prelude::*;
 
+fn distribution(view: &FundView, maps: &DividendMaps) -> String {
+    dividend_per_share::fund_distribution_for(&view.name, &view.account, maps)
+        .map_or_else(|| labels::MISSING.to_string(), format::format_currency)
+}
+
+fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> {
+    let decimals = asset_columns::fund_base_price_decimals(views);
+    let longest = |text: &dyn Fn(&FundView) -> String| {
+        views
+            .iter()
+            .map(text)
+            .max_by_key(|value| value.chars().count())
+            .unwrap_or_default()
+    };
+    let accounts = crate::features::asset_balance::all_account_options(
+        views.iter().map(|view| view.account.as_str()),
+    );
+    let rate =
+        balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
+    view! {
+        <tr>
+            <td></td>
+            <td class="col-text">
+                {accounts.into_iter().map(|label| view! { <div><AccountBadge label=label /></div> }).collect_view()}
+            </td>
+            <td class="col-text">{longest(&|v| v.course.clone().unwrap_or_default())}</td>
+            <td class="col-num">{longest(&|v| labels::fund_units_label(&shared::format::format_number(v.shares, 2)))}</td>
+            <td class="col-num">{longest(&|v| format::format_price(v.base_price, decimals))}</td>
+            <td class="col-num font-bold">
+                <Amount text=longest(&|v| balance_format::format_signed_row_valuation_amount(v.view_day_change())) />
+                {views.iter().any(FundView::nav_pending).then(|| view! { <div>{pending_day_change_cell()}</div> })}
+            </td>
+            <td class="col-num font-bold">{longest(&|v| balance_format::format_row_valuation_amount(Some(v.market_value)))}</td>
+            <td class="col-num">
+                <PnlPair
+                    amount=longest(&|v| balance_format::format_signed_row_valuation_amount(Some(v.profit_loss)))
+                    rate=rate
+                    bold=true
+                    small_rate=true
+                />
+            </td>
+            <td class="col-num">{longest(&|v| self::distribution(v, maps))}</td>
+        </tr>
+    }
+}
+
 #[component]
 pub(super) fn FundHoldingsTable(
     views: Vec<FundView>,
+    all: StoredValue<Vec<FundView>>,
     dividends: RwSignal<DividendMaps>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
@@ -28,6 +75,7 @@ pub(super) fn FundHoldingsTable(
     let rate_sizer =
         balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
     let selected = RwSignal::new(None::<FundView>);
+    let filtered = !views.is_empty() && views.len() < all.with_value(Vec::len);
     view! {
         <div data-testid="asset-fund-table">
             <table class="asset-table">
@@ -50,6 +98,11 @@ pub(super) fn FundHoldingsTable(
                         })
                         .collect_view()}
                 </tbody>
+                {filtered.then(|| view! {
+                    <tfoot aria-hidden="true" class="hidden lg:max-xl:table-footer-group collapse print:hidden">
+                        {move || all.with_value(|rows| dividends.with(|maps| self::sizing_row(rows, maps)))}
+                    </tfoot>
+                })}
             </table>
             {move || {
                 selected.get().map(|dialog| {
@@ -153,18 +206,7 @@ fn FundHoldingRow(
                         }
                             .into_any();
                     }
-                    let text = dividends
-                        .with(|maps| {
-                            crate::features::dividend_per_share::fund_distribution_for(
-                                &view.name,
-                                &view.account,
-                                maps,
-                            )
-                        })
-                        .map_or_else(
-                            || labels::MISSING.to_string(),
-                            format::format_currency,
-                        );
+                    let text = dividends.with(|maps| self::distribution(&view, maps));
                     view! {
                         <Amount kind=AmountKind::Plain text=text />
                     }

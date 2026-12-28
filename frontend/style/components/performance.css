@@ -37,6 +37,29 @@
     }
   }
 
+  @media screen and (64rem <= width < 80rem) {
+    .performance-table td.asset-name-cell {
+      @apply min-w-0;
+    }
+
+    .performance-table :is(th, td):nth-child(2) {
+      @apply px-1;
+    }
+
+    .performance-check > label {
+      @apply w-9;
+    }
+
+    .performance-table .asset-sort-arrow {
+      @apply w-3 shrink-0;
+    }
+
+    .performance-table .asset-th-sort {
+      @apply inline-flex items-center align-middle whitespace-normal;
+      word-break: keep-all;
+    }
+  }
+
   .performance-table tfoot tr {
     visibility: collapse;
   }
