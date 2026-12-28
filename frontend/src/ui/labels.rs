@@ -212,12 +212,8 @@ pub const SORT_ALPHA_FIRST: &str = "あいうえお順";
 /// 並べ替えの向き(文字の列の選択肢)
 pub const SORT_ALPHA_LAST: &str = "逆順";
 pub const SECURITY_SEARCH_TARGET: &str = "銘柄名・コード";
-/// 検索を実行しているときのボタン名
-pub const SEARCH_LOADING: &str = "検索中";
 /// 銘柄検索の検索対象(検索欄の文言に使う)
 pub const STOCK_SEARCH_TARGET: &str = "銘柄コードまたは銘柄名";
-/// 銘柄検索の実行ボタン(実行中でないときの名前)
-pub const STOCK_SEARCH_ACTION: &str = "銘柄を検索";
 /// 拡張機能がログインを待っているときの案内
 pub const CSV_SYNC_LOGIN_WAIT: &str = "楽天証券のタブでログインしてください";
 /// 拡張機能との通信が切れたときのエラー
@@ -1057,18 +1053,12 @@ pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
 pub const STOCK_SEARCH_SHOW_MORE: &str = "さらに表示";
 /// 銘柄検索: 候補の表の保有の列見出し
 pub const STOCK_SEARCH_HELD_COLUMN: &str = "保有";
-/// 銘柄検索: 詳細の項目名(市場)
-pub const STOCK_SEARCH_META_MARKET: &str = "市場";
-/// 銘柄検索: 詳細の項目名(33業種)
-pub const STOCK_SEARCH_META_INDUSTRY_33: &str = "33業種";
-/// 銘柄検索: 詳細の項目名(17業種)
-pub const STOCK_SEARCH_META_INDUSTRY_17: &str = "17業種";
+pub const STOCK_META_SEPARATOR: &str = " · ";
+pub const STOCK_LINKS_TITLE: &str = "外部サイト";
 /// 銘柄検索: 保有情報の区画見出し(持っている銘柄だけに出す)
 pub const STOCK_HOLDING_SECTION: &str = "保有情報";
 /// 銘柄検索: 口座が複数ある銘柄の合計の区画見出し
 pub const STOCK_HOLDING_TOTAL: &str = "合計";
-/// 銘柄検索: 評価損益の率の読み上げ(金額と率を並べるときに使う)
-pub const STOCK_SEARCH_META_SIZE: &str = "規模";
 /// 銘柄検索: 外部リンク名
 pub const STOCK_LINK_RAKUTEN: &str = "楽天証券";
 /// 銘柄検索: 外部リンク名
@@ -1091,11 +1081,6 @@ pub const STOCK_LINK_YAHOO: &str = "Yahoo! Finance";
 pub const STOCK_LINK_IR_BANK: &str = "IR BANK";
 /// 銘柄検索: 外部リンク名
 pub const STOCK_LINK_JPX: &str = "JPX Explorer";
-
-/// 銘柄検索: 残りの外部リンクを開く入口(残り件数付き。「その他のサイト(8)」)
-pub fn stock_links_more(count: usize) -> String {
-    format!("その他のサイト({count})")
-}
 
 /// 銘柄検索: 外部リンクの読み上げ文(「◯◯（新しいタブで開く）」)
 pub fn stock_search_new_tab(name: &str) -> String {

@@ -1,8 +1,8 @@
-use crate::ui::amount::{self, Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
-use crate::ui::disclosure::{ChevronIcon, DisclosureStyle, DisclosureToggle};
+use crate::ui::disclosure::{DisclosureStyle, DisclosureToggle};
 use crate::ui::empty_state::{self, EmptyStateIcon};
 use crate::ui::labels;
 use crate::ui::list_row::ListRow;
@@ -10,9 +10,6 @@ use crate::ui::search_controls;
 use crate::ui::state::{BannerPad, ErrorBanner, LoadRetry, RetryPad};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
-
-/// 外部リンクのうち常時出す件数(楽天証券・株探・Yahoo! Finance)。残りは折りたたむ
-const VISIBLE_LINK_COUNT: usize = 3;
 
 pub(crate) const STOCK_LINKS: &[(&str, &str)] = &[
     (
@@ -78,12 +75,6 @@ pub fn SearchBar(
                         on_enter=on_enter
                         on_composing=on_composing
                     />
-                    <search_controls::SearchSubmitButton
-                        disabled=move || loading.get() || stock_code.get().is_empty()
-                        loading=move || loading.get()
-                        label=labels::STOCK_SEARCH_ACTION
-                        loading_label=labels::SEARCH_LOADING
-                    />
                 </search_controls::SearchBox>
             </form>
         </div>
@@ -114,156 +105,84 @@ pub fn EmptySearch(title: &'static str) -> impl IntoView {
     }
 }
 
+pub struct StockPrice {
+    pub current: String,
+    pub day_change: String,
+    pub day_tone: SummaryTone,
+    pub as_of: String,
+}
+
 #[component]
-pub fn StockInfoCard(
+pub fn StockHeading(
     name: String,
     code: String,
-    meta: [(&'static str, String); 4],
-    current_price: String,
-    day_change: String,
-    day_tone: SummaryTone,
-    price_as_of: String,
-    links: Vec<(&'static str, String)>,
+    meta: String,
+    price: Option<StockPrice>,
 ) -> impl IntoView {
     view! {
-        <div>
-            <card::Card variant=CardVariant::Panel class="mb-6 overflow-hidden">
-                <div class="border-b border-ink/10 bg-brand px-4 py-4 text-text-inverse sm:px-5">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <h2
-                            tabindex="-1"
-                            data-testid="stock-search-result-heading"
-                            class="min-w-0 flex-1 break-words text-subhero font-bold leading-tight focus:outline-none"
-                        >
-                            {name}
-                        </h2>
-                        <badge::CodeBadge>{code}</badge::CodeBadge>
-                    </div>
-                </div>
-                <div>
-                    <dl
-                        class="grid grid-cols-1 gap-px bg-fill text-body"
-                        data-testid="stock-price"
-                    >
-                        <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
-                            <dt class="flex flex-wrap items-baseline gap-x-1 text-cell font-bold text-text-muted">
-                                <span>{labels::CURRENT_PRICE}</span>
-                                {(!price_as_of.is_empty()).then(|| view! {
-                                    <span class="text-cell font-normal text-text-muted tabular-nums">
-                                        {price_as_of}
-                                    </span>
-                                })}
-                            </dt>
-                            <dd class="mt-1 flex flex-wrap items-baseline gap-x-2 font-bold tabular-nums text-text-deep">
-                                <amount::Amount text=current_price class="text-summary-secondary" />
-                                <amount::Amount
-                                    kind=amount::AmountKind::Delta
-                                    text=day_change
-                                    tone=day_tone
-                                />
-                            </dd>
-                        </div>
-                    </dl>
-                    <dl class="grid grid-cols-2 gap-px bg-fill text-body lg:grid-cols-4">
-                        {meta
-                            .into_iter()
-                            .map(|(label, value)| {
-                                view! {
-                                    <div class="flex min-h-16 flex-col justify-center bg-surface px-4 py-3">
-                                        <dt class="text-cell font-bold text-text-muted">
-                                            {label}
-                                        </dt>
-                                        <dd class="mt-1 break-words font-bold tabular-nums text-text-deep">{text_or_missing(value)}</dd>
-                                    </div>
-                                }
-                            })
-                            .collect_view()}
-                    </dl>
-                    <div class="@container px-4 py-4">
-                        <self::StockInfoLinks links=links />
-                    </div>
-                </div>
-            </card::Card>
-        </div>
-    }
-}
-
-#[component]
-fn StockInfoLinks(links: Vec<(&'static str, String)>) -> impl IntoView {
-    let visible = links.len().min(VISIBLE_LINK_COUNT);
-    let (primary, rest) = links.split_at(visible);
-    let rest = rest.to_vec();
-    let rest_count = rest.len();
-    let expanded = RwSignal::new(false);
-    let toggle_label = labels::stock_links_more(rest_count);
-    view! {
-        <div class="stock-links" data-testid="stock-links">
-            {primary
-                .iter()
-                .map(|(name, href)| view! { <StockLink name=*name href=href.clone() /> })
-                .collect_view()}
-            {(!rest.is_empty()).then(|| view! {
-                <button
-                    type="button"
-                    class="stock-link-button"
-                    aria-expanded=move || expanded.get().to_string()
-                    data-testid="stock-links-toggle"
-                    on:click=move |_| expanded.update(bool::toggle)
-                >
-                    {toggle_label}
-                    <ChevronIcon
-                        expanded=Signal::derive(move || expanded.get())
-                        class="h-3.5 w-3.5 shrink-0 text-text-faint"
-                    />
-                </button>
-            })}
-            {rest
-                .into_iter()
-                .map(|(name, href)| {
-                    view! {
-                        {move || {
-                            expanded.get().then(|| view! { <StockLink name=name href=href.clone() /> })
-                        }}
-                    }
-                })
-                .collect_view()}
-        </div>
-    }
-}
-
-#[component]
-fn StockLink(name: &'static str, href: String) -> impl IntoView {
-    view! {
-        <a
-            class="stock-link-button"
-            href=href
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label=labels::stock_search_new_tab(name)
-        >
-            {name}
-            <svg
-                class="h-3.5 w-3.5 shrink-0 text-text-faint"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                aria-hidden="true"
+        <div class="mb-5 border-b border-border pt-2 pb-4">
+            <h2
+                tabindex="-1"
+                data-testid="stock-search-result-heading"
+                class="flex items-baseline gap-2.5 focus:outline-none"
             >
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                />
-            </svg>
-        </a>
+                <span class="shrink-0 text-text-soft">{code}</span>
+                <span class="min-w-0 wrap-anywhere text-page-title font-bold leading-tight text-text-deep">{name}</span>
+            </h2>
+            {(!meta.is_empty()).then(|| view! {
+                <p class="stock-meta">{meta}</p>
+            })}
+            {price.map(|price| view! {
+                <p class="mt-3 flex flex-wrap items-baseline gap-x-2.5 font-bold text-text-deep" data-testid="stock-price">
+                    <span class="sr-only">{labels::CURRENT_PRICE}</span>
+                    <Amount text=price.current class="text-summary-secondary" />
+                    <span class="sr-only">{labels::DAY_CHANGE}</span>
+                    <Amount kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
+                    <span class="text-label font-normal text-text-soft">{price.as_of}</span>
+                </p>
+            })}
+        </div>
+    }
+}
+
+#[component]
+pub fn StockInfoLinks(links: Vec<(&'static str, String)>) -> impl IntoView {
+    view! {
+        <section>
+            <h2 class="mb-1 text-heading font-bold text-text-deep">{labels::STOCK_LINKS_TITLE}</h2>
+            <div class="grid grid-cols-2 gap-x-6 lg:grid-cols-4" data-testid="stock-links">
+                {links.into_iter().map(|(name, href)| view! {
+                    <a
+                        class="flex min-h-11 items-center justify-between gap-1 border-b border-border text-body text-info underline-offset-2 hover:text-info-deep hover:underline"
+                        href=href
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label=labels::stock_search_new_tab(name)
+                    >
+                        <span class="min-w-0 wrap-anywhere">{name}</span>
+                        <svg
+                            aria-hidden="true"
+                            class="h-3.5 w-3.5 shrink-0"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        >
+                            <path d="M7 17 17 7M7 7h10v10" />
+                        </svg>
+                    </a>
+                }).collect_view()}
+            </div>
+        </section>
     }
 }
 
 #[component]
 pub fn HoldingSection(children: Children) -> impl IntoView {
     view! {
-        <section aria-label=labels::STOCK_HOLDING_SECTION class="mb-6">
+        <section aria-label=labels::STOCK_HOLDING_SECTION class="mb-7">
             <h2 class="mb-3 text-heading font-bold text-text-deep">
                 {labels::STOCK_HOLDING_SECTION}
             </h2>
@@ -419,14 +338,6 @@ fn candidate_row_dialog_key(key: &str) -> bool {
 
 fn candidate_href(code: &str) -> String {
     format!("/search?code={}", urlencoding::encode(code))
-}
-
-fn text_or_missing(text: String) -> String {
-    if text.is_empty() {
-        labels::MISSING.to_string()
-    } else {
-        text
-    }
 }
 
 #[component]

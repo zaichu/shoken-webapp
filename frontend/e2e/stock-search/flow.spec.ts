@@ -112,7 +112,7 @@ test('検索の取得が失敗したとき再読み込みで再取得できる',
   expect(stockCalls).toBe(3);
 });
 
-test('検索ボタンの読み込み属性がリクエストの開始と完了に連動する', async ({ page }) => {
+test('確定した検索の取得中だけ入力を止める', async ({ page }) => {
   await setupAuthMocks(page);
   let finish!: () => void;
   const pending = new Promise<void>((resolve) => { finish = resolve; });
@@ -126,14 +126,10 @@ test('検索ボタンの読み込み属性がリクエストの開始と完了�
   });
 
   await page.goto('/search?code=9905');
-  const loading = page.getByRole('button', { name: '検索中' });
-  await expect(loading).toBeDisabled();
-  await expect(loading).toHaveAttribute('data-loading', 'true');
-
+  const input = page.getByRole('searchbox');
+  await expect(input).toBeDisabled();
   finish();
-  const ready = page.getByRole('button', { name: '銘柄を検索' });
-  await expect(ready).toBeEnabled();
-  await expect(ready).not.toHaveAttribute('data-loading', 'true');
+  await expect(input).toBeEnabled();
 });
 
 const ASSET_ROUTES = {
@@ -229,59 +225,38 @@ test('口座が複数の銘柄は合計と口座ごとの保有情報が出る',
   await expect(section.getByText('取得単価').first()).toBeVisible();
 });
 
-test('外部リンクは3件だけ見えて残りは折りたたまれている', async ({ page }) => {
+test('外部サイト全件に新しいタブで開くことを伝える名前がある', async ({ page }) => {
   await setupAuthMocks(page);
-
   await page.goto('/search?code=9905');
-  await expect(page.getByText('架空ゲーム')).toBeVisible();
-
-  const links = page.getByTestId('stock-links');
-  await expect(links.getByRole('link')).toHaveCount(3);
-  for (const name of ['楽天証券', '株探', 'Yahoo! Finance']) {
-    await expect(links.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+  const links = page.getByTestId('stock-links').getByRole('link');
+  await expect(links).toHaveCount(11);
+  for (const link of await links.all()) {
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAccessibleName(`${await link.innerText()}（新しいタブで開く）`);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', /noopener/);
   }
-  const toggle = links.getByRole('button', { name: 'その他のサイト(8)' });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('文字拡大時も外部リンクの名前が枠内に収まりキーボードで開閉できる', async ({ page }) => {
+test('文字拡大時も外部リンクの名前が枠内に収まりTabで順に移れる', async ({ page }) => {
   await setupAuthMocks(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
 
   await page.goto('/search?code=9905');
-  const links = page.getByTestId('stock-links');
-  const toggle = links.getByRole('button', { name: 'その他のサイト(8)' });
-  const expectLabelsFit = async () => {
-    const overflow = await links.locator('a, button').evaluateAll((buttons) =>
-      buttons.filter((button) => button.scrollWidth > button.clientWidth).map((button) => button.textContent),
-    );
-    expect(overflow).toEqual([]);
-  };
-  await expect(links.getByRole('link')).toHaveCount(3);
-  await expectLabelsFit();
-
-  // .focus() は到達の検証にならないため Tab だけでトグルまで進む
-  const maxTabs = 100;
-  for (let pressed = 0; pressed < maxTabs; pressed += 1) {
-    if (await toggle.evaluate((el) => el === document.activeElement).catch(() => false)) {
-      break;
-    }
+  const links = page.getByTestId('stock-links').getByRole('link');
+  await expect(links).toHaveCount(11);
+  const overflow = await links.evaluateAll((items) =>
+    items.filter((item) => item.scrollWidth > item.clientWidth).map((item) => item.textContent),
+  );
+  expect(overflow).toEqual([]);
+  await expect(page.getByTestId('stock-search-result-heading')).toBeFocused();
+  await page.getByRole('searchbox').focus();
+  for (const link of await links.all()) {
     await page.keyboard.press('Tab');
+    await expect(link).toBeFocused();
   }
-  await expect(toggle, 'Tab だけでトグルに届くこと').toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(links.getByRole('link')).toHaveCount(11);
-  for (const name of ['SBI証券', '日経', 'JPX Explorer']) {
-    await expect(links.getByRole('link', { name: new RegExp(name) })).toBeVisible();
-  }
-  await expectLabelsFit();
-  await page.keyboard.press('Enter');
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(links.getByRole('link')).toHaveCount(3);
 });
 
 test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {
@@ -355,7 +330,7 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
   const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
@@ -372,7 +347,7 @@ test('銘柄名の一部で検索し、複数候補から詳細を開いて一�
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('25件');
 });
 
-test('入力中は確定ボタンを押さなくても候補が出てEnterで1件目を開ける', async ({ page }) => {
+test('入力中に候補が出てEnterで1件目を開ける', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
   await page.route(ROUTES.candidates, (route) => {
     expect(new URL(route.request().url()).searchParams.get('query')).toBe('架空');
@@ -385,6 +360,7 @@ test('入力中は確定ボタンを押さなくても候補が出てEnterで1�
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
 
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('2件');
+  await expect(page.getByRole('searchbox')).toBeFocused();
   const rows = page.getByTestId('stock-candidate-row').filter({ visible: true });
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'さらに表示' })).toHaveCount(0);
@@ -528,6 +504,8 @@ test('変換中は候補を保ち、1文字で変換を終えると消え、Ente
   await expect(more).toBeVisible();
   await input.dispatchEvent('compositionstart');
   await input.fill('架');
+  await input.dispatchEvent('keydown', { key: 'Enter', isComposing: true });
+  await expect(input).toBeFocused();
   await expect(more).toBeVisible();
   await input.dispatchEvent('compositionend');
   await expect(more).toBeHidden();
@@ -579,7 +557,7 @@ test('続きはさらに表示で足せて件数はN件の形で出る', async (
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('stock-candidates-count')).toHaveText('3件');
   await expect(page.getByTestId('stock-candidate-row').filter({ visible: true })).toHaveCount(2);
@@ -627,7 +605,7 @@ test('存在しないコードの自由入力は候補検索に切り替わる',
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9990');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
   // 単数APIの404から候補検索へ切り替わり、一覧が出る
   const first = page.getByRole('link', { name: /架空ゲーム/ }).first();
   await expect(first).toBeVisible();
@@ -718,6 +696,7 @@ test('銘柄マスタに無い保有銘柄も保有情報が出る', async ({ pa
 
   await page.goto('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
+  await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
 });
 
@@ -889,7 +868,7 @@ test('存在しない銘柄名の検索失敗では前の銘柄の保有情報�
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('存在しない架空の名前');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
   await expect(page.getByText('該当する銘柄が見つかりませんでした')).toBeVisible();
   await expect(page.getByRole('heading', { name: '保有情報' })).toHaveCount(0);
 });
@@ -901,7 +880,7 @@ test('銘柄名検索の成功後は戻るで前の銘柄に戻れる', async ({
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空エレクトロニクス');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
   // 候補が1件だけなら一覧を飛ばして結果を出す
   await expect(page).toHaveURL('/search?code=9906');
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
@@ -947,7 +926,8 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
   await expect(page.getByText('架空ゲーム')).toBeVisible();
 
   const price = page.getByTestId('stock-price');
-  await expect(price.getByText('現在値')).toBeVisible();
+  await expect(price).toContainText('¥2,600');
+  await expect(price).toContainText('¥50');
   await expect(price.getByText('10/20')).toBeVisible();
   await expect(price.getByText('(')).toHaveCount(0);
   await expect(price.getByText('時点')).toHaveCount(0);
@@ -955,48 +935,37 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
   await expect(price.getByText('—')).toHaveCount(0);
 });
 
-test('持っている銘柄は見出しと保有情報の両方に現在値が出る', async ({ page }) => {
+test('持っている銘柄の現在値は見出しだけに出て保有情報が外部サイトの前にある', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
 
   await page.goto('/search?code=9905');
   await expect(page.getByRole('heading', { name: '保有情報' })).toBeVisible();
 
   const price = page.getByTestId('stock-price');
-  await expect(price.getByText('現在値')).toBeVisible();
+  await expect(price).toContainText('¥2,600');
   const section = page.getByLabel('保有情報', { exact: true });
-  await expect(section.getByText('現在値')).toBeVisible();
+  await expect(section.getByText('現在値')).toHaveCount(0);
+  const links = page.getByTestId('stock-links');
+  expect((await section.boundingBox())!.y).toBeLessThan((await links.boundingBox())!.y);
 });
 
-test('株価がない銘柄は見出しに日付なしで—と出る', async ({ page }) => {
-  await mockSession(page);
-  await page.route(ROUTES.stock, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ ...MOCK_STOCK, current_price: null, prev_close: null, price_as_of: null }),
-    }),
-  );
-  await page.route(ASSET_ROUTES.assetBalances, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ data: [], total: 0, page: 1, per_page: 0 }),
-    }),
-  );
-  await page.route(ASSET_ROUTES.dividendBatch, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ items: [] }),
-    }),
-  );
-
-  await page.goto('/search?code=9905');
-  const price = page.getByTestId('stock-price');
-  await expect(price.getByText('現在値')).toBeVisible();
-  await expect(price.getByText('—').first()).toBeVisible();
-  await expect(price.getByText('取得できません')).toHaveCount(0);
-});
+for (const held of [false, true]) {
+  test(`共有株価がないときは${held ? '保有情報にCSVの現在値を残す' : '株価の行を省く'}`, async ({ page }) => {
+    const rows = held ? [holdingRow('holding-1', '特定')] : [];
+    await setupHoldingMocks(page, rows);
+    await page.route(ROUTES.stock, (route) =>
+      route.fulfill({
+        json: { ...MOCK_STOCK, current_price: null, prev_close: null, price_as_of: null },
+      }),
+    );
+    await page.goto('/search?code=9905');
+    await expect(page.getByRole('heading', { name: /9905.*架空ゲーム/ })).toBeVisible();
+    await expect(page.getByTestId('stock-price')).toHaveCount(0);
+    if (held) {
+      await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
+    }
+  });
+}
 
 test('口座ごとは折りたたまれ開くと行の形で出る', async ({ page }) => {
   await setupHoldingMocks(page, [

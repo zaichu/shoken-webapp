@@ -58,27 +58,7 @@ test('検索入力欄は名前と自動修正無効を持つ', async ({ page }) 
   await expect(input).toHaveAttribute('spellcheck', 'false');
 });
 
-test('ボタンの検索後は結果の見出しにフォーカスが移る', async ({ page }) => {
-  await mockSession(page);
-  await page.route(ROUTES.stock, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify(MOCK_STOCK),
-    }),
-  );
-  await mockEmptyBalances(page);
-
-  await page.goto('/search');
-  await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('9905');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
-
-  const heading = page.getByTestId('stock-search-result-heading');
-  await expect(heading).toBeFocused();
-  await expect(page.getByTestId('stock-search-status')).toContainText('1件');
-});
-
-test('キーボードのEnterでも結果の見出しにフォーカスが移る', async ({ page }) => {
+test('Enterで検索すると結果の見出しにフォーカスが移る', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
     route.fulfill({
@@ -95,6 +75,7 @@ test('キーボードのEnterでも結果の見出しにフォーカスが移る
 
   const heading = page.getByTestId('stock-search-result-heading');
   await expect(heading).toBeFocused();
+  await expect(page.getByTestId('stock-search-status')).toContainText('1件');
 });
 
 test('候補の件数が変わると読み上げと見出しに伝わる', async ({ page }) => {
@@ -115,7 +96,7 @@ test('候補の件数が変わると読み上げと見出しに伝わる', async
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('架空');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
 
   const heading = page.getByTestId('stock-candidates-count');
   await expect(heading).toBeFocused();
@@ -139,7 +120,7 @@ test('該当なしでも見出しにフォーカスが移り件数が伝わる',
 
   await page.goto('/search');
   await page.getByRole('searchbox', { name: '銘柄コードまたは銘柄名で検索' }).fill('存在しない架空の名前');
-  await page.getByRole('button', { name: '銘柄を検索' }).click();
+  await page.keyboard.press('Enter');
 
   const heading = page.getByTestId('stock-search-result-heading');
   await expect(heading).toBeFocused();

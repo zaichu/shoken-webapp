@@ -177,7 +177,6 @@ fn use_portfolio_views(
     })
 }
 
-/// 持っている銘柄だけ、結果カードの上に保有情報を出す。
 /// 銘柄マスタに無い保有銘柄も URL のコードから解決し、検索結果と独立して出す
 fn use_holding_group(
     session: SessionStore,
@@ -421,16 +420,16 @@ fn SearchPageBody(
                 }
                 SearchBody::BalanceFailed { message, stock } => view! {
                     <stock_search::BalanceError message=message on_retry=on_retry_balances />
-                    {stock.map(self::stock_card)}
+                    {stock.map(|stock| stock_detail(stock, None, dividends))}
                 }
                 .into_any(),
-                SearchBody::Found(stock) => view! {
-                    {self::stock_card(stock)}
-                    {self::holding_section(holding_group.get(), dividends)}
+                SearchBody::Found(stock) => {
+                    stock_detail(stock, holding_group.get(), dividends).into_any()
                 }
-                .into_any(),
                 SearchBody::NotFound => view! {
-                    {self::holding_section(holding_group.get(), dividends)}
+                    {holding_group.get().map(|group| view! {
+                        <HoldingSection group=group dividends=dividends show_price=true />
+                    })}
                     <div tabindex="-1" data-testid="stock-search-result-heading">
                         <stock_search::EmptySearch title=labels::STOCK_SEARCH_NOT_FOUND_TITLE />
                     </div>
@@ -530,33 +529,34 @@ fn HeldInitialBody(
     }
 }
 
-fn stock_card(stock: Stock) -> impl IntoView {
-    let price = super::holding::stock_price_display(&stock);
-    view! {
-        <stock_search::StockInfoCard
-            name=super::holding::stock_display_name(&stock)
-            meta=super::holding::stock_meta(&stock)
-            links=super::holding::stock_link_urls(&stock.code)
-            code=stock.code
-            current_price=price.current
-            day_change=price.day_change
-            day_tone=price.day_tone
-            price_as_of=price.as_of
-        />
-    }
-}
-
-fn holding_section(
+fn stock_detail(
+    stock: Stock,
     group: Option<HoldingGroup>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    group.map(|group| view! { <HoldingSection group=group dividends=dividends /> })
+    let links = super::holding::stock_link_urls(&stock.code);
+    let price = super::holding::stock_price_display(&stock);
+    let show_holding_price = price.is_none();
+    view! {
+        <stock_search::StockHeading
+            name=super::holding::stock_display_name(&stock)
+            meta=super::holding::stock_meta(&stock)
+            price=price
+            code=stock.code
+        />
+        {group.map(|group| view! {
+            <HoldingSection group=group dividends=dividends show_price=show_holding_price />
+        })}
+        <stock_search::StockInfoLinks links=links />
+    }
 }
 
-/// 結果カードの上に出す保有情報。合計を上に出し、口座ごとは折りたたむ。
-/// 行は資産管理のスマホの集計の帯と同じ左にラベル・右に値の1種類にそろえる
 #[component]
-fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> impl IntoView {
+fn HoldingSection(
+    group: HoldingGroup,
+    dividends: RwSignal<DividendMaps>,
+    show_price: bool,
+) -> impl IntoView {
     let expanded: Vec<_> = group.rows.iter().map(|_| RwSignal::new(false)).collect();
     view! {
         <stock_search::HoldingSection>
@@ -575,7 +575,7 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
                                     labels::unavailable_text(labels::UnavailableKind::Unassigned)
                                         .to_string()
                                 });
-                            let rows = super::holding::holding_rows(&tiles);
+                            let rows = super::holding::holding_rows(&tiles, false);
                             let expanded = expanded[index];
                             let details_id = format!("holding-account-{index}");
                             view! {
@@ -592,7 +592,7 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
                         .collect_view();
                     view! {
                         <stock_search::HoldingTotalHeading />
-                        <HoldingRows rows=super::holding::holding_rows(&data.total) />
+                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
                         <stock_search::HoldingAccountsLabel text=labels::stock_holding_accounts_label(
                             count,
                         ) />
@@ -601,7 +601,7 @@ fn HoldingSection(group: HoldingGroup, dividends: RwSignal<DividendMaps>) -> imp
                         .into_any()
                 } else {
                     view! {
-                        <HoldingRows rows=super::holding::holding_rows(&data.total) />
+                        <HoldingRows rows=super::holding::holding_rows(&data.total, show_price) />
                     }
                         .into_any()
                 }

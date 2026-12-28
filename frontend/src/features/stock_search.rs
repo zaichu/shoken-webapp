@@ -22,7 +22,7 @@ enum SearchResult {
 enum SearchRequest {
     /// ?code= や候補選択など、完全コードとしての取得
     Stock(String),
-    /// 確定の自由入力(検索ボタン・Enter・URL)。内容で単数/候補を振り分ける。数値は候補の表示上限
+    /// 確定の自由入力(Enter・URL)。内容で単数/候補を振り分ける。数値は候補の表示上限
     Query(String, u16),
     /// 入力中の逐次検索・さらに表示。候補だけを返し、1件でも結果へ飛ばさない
     Live(String, u16),

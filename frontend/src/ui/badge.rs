@@ -21,10 +21,6 @@ pub enum BadgeVariant {
     AccountNisa,
     /// 口座の旧NISA
     AccountOldNisa,
-    /// 銘柄コードの札
-    Code,
-    /// 背景なしの銘柄コード
-    CodeFlush,
 }
 
 impl BadgeVariant {
@@ -38,8 +34,6 @@ impl BadgeVariant {
             Self::AccountGeneral => "badge badge-account",
             Self::AccountNisa => "badge badge-account badge-account-nisa",
             Self::AccountOldNisa => "badge badge-account badge-account-old-nisa",
-            Self::Code => "badge badge-code",
-            Self::CodeFlush => "badge badge-code-flush",
         }
     }
 }
@@ -112,25 +106,6 @@ fn account_badge_variant(label: &str) -> BadgeVariant {
         labels::ACCOUNT_OLD_NISA => BadgeVariant::AccountOldNisa,
         _ if label.contains("NISA") => BadgeVariant::AccountNisa,
         _ => BadgeVariant::AccountGeneral,
-    }
-}
-
-#[component]
-pub fn CodeBadge(
-    #[prop(optional)] flush: bool,
-    #[prop(into, optional)] class: Signal<String>,
-    #[prop(optional)] testid: Option<&'static str>,
-    children: Children,
-) -> impl IntoView {
-    let variant = if flush {
-        BadgeVariant::CodeFlush
-    } else {
-        BadgeVariant::Code
-    };
-    view! {
-        <Badge variant=variant class=class testid=testid.unwrap_or_default()>
-            {children()}
-        </Badge>
     }
 }
 

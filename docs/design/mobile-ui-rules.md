@@ -42,7 +42,7 @@
 | タブ | 種別の切り替えは全幅の下線タブ。タブの行は `SkeletonTabs` に入れ、タブ1つは `.page-tab`。下線タブの下でさらに切り替えるもの(基準など)は `Segmented` | `ui/page_skeleton.rs` `SkeletonTabs`、`ui/underline_tabs.rs`、`ui/segmented.rs` |
 | 帯 | 全幅・角丸なしでページと一緒に流れる(張り付かない)。ラベル左・数字右端の行を積み、全項目を常時表示する。時点か期間は主ラベルの下に出す。PCは既存項目の縦線区切り横並びで、ラベル上端と数字のベースラインをそろえる | `ui/summary.rs` `SummaryBand` を `SkeletonSummary` に入れる |
 | 注記行 | 帯の直下に1つ。左に事実の文、右端に「計算基準を見る」。出す文も計算基準も無いときは行ごと出さない | `SkeletonNote` |
-| 検索・並べ替えの入口 | 一覧を絞れる画面は、スマホでは本文内の「検索・並べ替え」ボタン1つにまとめる。押すと検索ダイアログ。並べ替えの見出しクリックや「＋条件」の横並びはスマホに出さない。例外は銘柄検索(検索が目的のため下部操作帯の入力) | `SkeletonSearch` + 共通の入口部品、`ui/search_dialog.rs` |
+| 検索・並べ替えの入口 | 一覧を絞れる画面は、スマホでは本文内の「検索・並べ替え」ボタン1つにまとめる。押すと検索ダイアログ。並べ替えの見出しクリックや「＋条件」の横並びはスマホに出さない。例外は銘柄検索(検索が目的のため本文上部の入力) | `SkeletonSearch` + 共通の入口部品、`ui/search_dialog.rs` |
 | 件数 | 全件数は上バー、絞り込み後の件数は検索入口の下の左端に「N件 / M件」。一覧の見出しに件数を重ねて出さない | `PageFrame.title_count`、`ui/search_controls.rs` `SearchCount` |
 | 構成比への入口 | 件数行の右の1か所だけ。上バーのボタンは出さない(スマホで上バーが2段になるため) | 件数行の右のリンク |
 | タブの切り替え | 種別の下線タブはスマホ幅で横スワイプでも切り替える(横が縦の2倍以上かつ約60px以上。端20px・ダイアログや開閉ボタンの操作中は無視) | `ui/underline_tabs.rs` `SwipeArea` |
@@ -88,7 +88,7 @@ Fluent 2 との対応(見た目は変えない): `--space-*`(4/8/12/16px 系)は
 | ボタンの種別 | `ui/button.rs` `Button`・`LinkButton`・`TabButton`(`ButtonVariant::PageTab`)・`Switch`。大きさは `ButtonSize::Xs`・`Sm`・`Md`。種別は `Primary`・`Secondary`・`Header`・`DangerSolid`(確認の確定)・`Ghost`(解除など静かな操作)・`Retry`(再読み込み)・`MenuItem`・`MenuItemDanger`(削除)・`CopyName`・`AssetSortColumn`・`MobileSortEntry`・`ConditionChip`・`AddCondition`・`ConditionOption`・`YearOption`・`SearchClear`・`Segmented`・`PageTab`・`RowButton` | `features/` で `<button>` を直書きしない。行全体は `RowButton`、種別切替のタブは `PageTab`(`TabButton`) |
 | 切り替え | `ui/segmented.rs` `Segmented` + `segmented`・`segment-option`、条件は `condition-segment`・`condition-option`・`condition-option-list`、年・月は `year-option`、種別タブは `page-tab-list`・`page-tab`・`badge-count`、下線タブの横 swipe は `tab-swipe-area`・`tab-swipe-track`・`tab-swipe-slide`・`tab-swipe-ink` | `Segmented` と条件の切り替えは同じ `segment-option`。`flex-1` は容器側だけに置く |
 | リンク | `ui/more_link.rs` `MoreLink` + `more-link`、上バーの枠つき小は `page-secondary-link-sm`、戻りは `page-back-link`、銘柄は `ui/security_link.rs` `SecurityCodeLink`・`CopyableInstrumentName` + `security-code-link`・`copyable-name`・`copy-icon` | 本文内の移動は `MoreLink` に寄せる。下線付きは外部リンクだけ |
-| バッジの種別 | `ui/badge.rs` `Badge`(`BadgeVariant::Positive`・`Info`・`Accent`・`Danger`・`AccountSpecific`・`AccountGeneral`・`AccountNisa`・`AccountOldNisa`・`Code`・`CodeFlush`・`Count`)・`AccountBadge`・`CodeBadge`。クラスは `badge` + `badge-positive`・`badge-info`・`badge-accent`・`badge-danger`・`badge-account`・`badge-account-specific`・`badge-account-nisa`・`badge-account-old-nisa`・`badge-code`・`badge-code-flush`・`badge-count`。表の薄字コードは `table-code` | 小さな札は `Badge` の種別で表す。角丸・余白の差は variant に集める |
+| バッジの種別 | `ui/badge.rs` `Badge`(`BadgeVariant::Positive`・`Info`・`Accent`・`Danger`・`AccountSpecific`・`AccountGeneral`・`AccountNisa`・`AccountOldNisa`・`Count`)・`AccountBadge`。クラスは `badge` + `badge-positive`・`badge-info`・`badge-accent`・`badge-danger`・`badge-account`・`badge-account-specific`・`badge-account-nisa`・`badge-account-old-nisa`・`badge-count`。表の薄字コードは `table-code` | 小さな札は `Badge` の種別で表す。角丸・余白の差は variant に集める |
 | 金額・率の色 | `ui/amount.rs` `Amount`(`AmountKind::Plain`・`Delta`、`block`)。正は `text-positive`、負は `data-negative="true"`、0 は無色 | 表示文字列の符号を共通判定する。金額・率とも画面ごとに色を書かない |
 | 保有のタイル | `ui/holding_tiles.rs` `HoldingTiles` + `holding-tiles`・`holding-tile`(`holding-tile-wide` で2列幅)・`holding-tile-label`・`holding-tile-value`。ラベルを上・値を下にしたタイルのグリッド(PC 4列・タブレット 3列・スマホ 2列)。主役(評価額・評価損益)は `wide` で2列幅 | 銘柄画面の保有情報・投資信託の詳細で使う。タイルの並べ方は画面ごとに作らない |
 
@@ -96,7 +96,7 @@ Fluent 2 との対応(見た目は変えない): `--space-*`(4/8/12/16px 系)は
 
 | 画面 | 例外 | 理由 |
 | --- | --- | --- |
-| 銘柄検索 | 検索欄を下部操作帯に置く | 検索そのものが画面の目的で、親指の届く位置に入力を置く |
+| 銘柄検索 | 検索欄を本文上部に置く | 入力で候補を表示し、Enter で確定する |
 | CSV管理 | 一覧が表(種類 \| 保存済み \| 状態 \| ⋯) | 5種類固定で、行ごとに状態と操作を並べる必要がある |
 | 設定 | 帯・検索入口が無く、項目ごとの見出しで区切る | フォームの画面で、一覧の型に当たらない |
 

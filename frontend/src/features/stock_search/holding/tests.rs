@@ -78,24 +78,18 @@ fn empty_search_titles_distinguish_initial_and_no_results() {
 }
 
 #[test]
-fn stock_card_parts_come_from_stock_master() {
-    let master = stock("9904");
+fn stock_meta_joins_only_present_categories() {
+    let mut master = stock("9904");
     assert_eq!(super::stock_display_name(&master), "TESTテスト");
-    let meta = super::stock_meta(&master);
-    assert_eq!(
-        meta[0],
-        (labels::STOCK_SEARCH_META_MARKET, "プライム".to_string())
-    );
-    assert_eq!(
-        meta[1],
-        (
-            labels::STOCK_SEARCH_META_INDUSTRY_33,
-            "情報・通信業".to_string()
-        )
-    );
-    assert_eq!(meta[2].1, String::new());
-    assert_eq!(meta[3].1, String::new());
-    assert_eq!(meta.len(), 4);
+    master.industry_category_17 = Some("電機・精密".to_string());
+    assert_eq!(super::stock_meta(&master), "プライム · 情報・通信業");
+    master.size_category = Some("TOPIX Mid400".to_string());
+    master.industry_category_33 = None;
+    assert_eq!(super::stock_meta(&master), "プライム · TOPIX Mid400");
+    master.market_category = "　".to_string();
+    assert_eq!(super::stock_meta(&master), "TOPIX Mid400");
+    master.size_category = Some(String::new());
+    assert_eq!(super::stock_meta(&master), "");
 }
 
 #[test]
@@ -304,7 +298,7 @@ fn holding_rows_omit_date_note_without_hiding_value() {
     let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let mut missing_date = HoldingTilesData::total(&group, &DividendMaps::default());
     missing_date.price_as_of = String::new();
-    let rows = super::holding_rows(&missing_date);
+    let rows = super::holding_rows(&missing_date, true);
     let price = rows
         .iter()
         .find(|row| row.label == labels::CURRENT_PRICE)
@@ -317,7 +311,7 @@ fn holding_rows_omit_date_note_without_hiding_value() {
 fn holding_rows_use_single_line_labels_without_parentheses() {
     let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
-    let rows = super::holding_rows(&data);
+    let rows = super::holding_rows(&data, true);
     assert!(rows.iter().any(|row| row.label == labels::MARKET_VALUE));
     assert!(
         rows.iter()
@@ -343,7 +337,7 @@ fn holding_rows_use_single_line_labels_without_parentheses() {
 fn holding_rows_keep_dividends_neutral_for_positive_values() {
     let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let data = HoldingTilesData::total(&group, &ok_maps("9904", 90.0));
-    let rows = super::holding_rows(&data);
+    let rows = super::holding_rows(&data, true);
     for label in [
         labels::PER_SHARE_DIVIDEND,
         labels::ANNUAL_EXPECTED_DIVIDEND,
@@ -373,7 +367,7 @@ fn holding_rows_keep_dividends_neutral_for_positive_values() {
 fn holding_rows_collapse_zero_dividends_into_single_item() {
     let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
     let zero = HoldingTilesData::total(&group, &zero_maps("9904"));
-    let rows = super::holding_rows(&zero);
+    let rows = super::holding_rows(&zero, true);
     assert_eq!(
         rows.iter()
             .filter(|row| row.value == labels::NO_DIVIDEND)
@@ -397,7 +391,9 @@ fn holding_rows_hide_common_items_for_accounts() {
         tile_row("NISA成長", dec!(50), dec!(130_000)),
     ]);
     let total = HoldingTilesData::total(&group, &DividendMaps::default());
-    let total_rows = super::holding_rows(&total);
+    let rows = super::holding_rows(&total, false);
+    assert!(rows.iter().all(|item| item.label != labels::CURRENT_PRICE));
+    let total_rows = super::holding_rows(&total, true);
     assert!(
         total_rows
             .iter()
@@ -405,7 +401,7 @@ fn holding_rows_hide_common_items_for_accounts() {
     );
     for row in &group.rows {
         let account = HoldingTilesData::account(row, &group, &DividendMaps::default());
-        let rows = super::holding_rows(&account);
+        let rows = super::holding_rows(&account, false);
         assert!(rows.iter().all(|item| item.label != labels::CURRENT_PRICE));
         assert!(
             rows.iter()
@@ -619,13 +615,13 @@ fn priced_stock(current: &str, prev: &str, as_of: &str) -> Stock {
 
 #[test]
 fn stock_price_shows_value_and_day_change() {
-    let up = super::stock_price_display(&priced_stock("2600", "2550", "2026-10-20"));
+    let up = super::stock_price_display(&priced_stock("2600", "2550", "2026-10-20")).unwrap();
     assert_ne!(up.current, labels::MISSING);
     assert_ne!(up.day_change, labels::MISSING);
     assert_eq!(up.day_tone, SummaryTone::Gain);
     assert_ne!(up.as_of, labels::FETCH_UNAVAILABLE);
 
-    let down = super::stock_price_display(&priced_stock("2500", "2550", "2026-10-20"));
+    let down = super::stock_price_display(&priced_stock("2500", "2550", "2026-10-20")).unwrap();
     assert_eq!(down.day_tone, SummaryTone::Loss);
 }
 
@@ -637,17 +633,16 @@ fn stock_price_hides_day_change_without_prev_close() {
         current_price: Some("2600".parse().expect("価格")),
         ..stock("9904")
     };
-    let display = super::stock_price_display(&no_prev);
+    let display = super::stock_price_display(&no_prev).unwrap();
     assert_ne!(display.current, labels::MISSING);
     assert_eq!(display.day_change, labels::MISSING);
     assert_eq!(display.day_tone, SummaryTone::Neutral);
 }
 
 #[test]
-fn stock_price_shows_missing_without_shared_price() {
-    let display = super::stock_price_display(&stock("9904"));
-    assert_eq!(display.current, labels::MISSING);
-    assert_eq!(display.day_change, labels::MISSING);
-    assert_eq!(display.as_of, String::new());
-    assert_eq!(display.day_tone, SummaryTone::Neutral);
+fn stock_price_omits_row_without_shared_price() {
+    assert!(super::stock_price_display(&stock("9904")).is_none());
+    let mut missing_date = priced_stock("2600", "2550", "2026-10-20");
+    missing_date.price_as_of = None;
+    assert!(super::stock_price_display(&missing_date).is_none());
 }

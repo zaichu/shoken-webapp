@@ -11,8 +11,6 @@ fn badge_variant_classes_are_distinguishable() {
         BadgeVariant::AccountGeneral,
         BadgeVariant::AccountNisa,
         BadgeVariant::AccountOldNisa,
-        BadgeVariant::Code,
-        BadgeVariant::CodeFlush,
     ];
     let classes: Vec<&str> = variants.iter().map(|variant| variant.class()).collect();
     for (i, class) in classes.iter().enumerate() {
