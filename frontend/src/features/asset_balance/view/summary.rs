@@ -15,7 +15,7 @@ use rust_decimal::Decimal;
 /// (価格が出ていない行の日付は「その時点の株価」と結びつかないので除く)
 fn stock_price_dates(rows: &[AssetBalanceRow]) -> Vec<&str> {
     rows.iter()
-        .filter(|row| row.current_price > Decimal::ZERO)
+        .filter(|row| shared::price::available(row.current_price).is_some())
         .filter_map(|row| row.price_as_of.as_deref())
         .collect()
 }
@@ -40,7 +40,10 @@ pub(crate) fn stock_pending_from_parts(
         return false;
     }
     fallback_totals.map_or_else(
-        || rows.iter().any(|row| row.current_price <= Decimal::ZERO),
+        || {
+            rows.iter()
+                .any(|row| shared::price::available(row.current_price).is_none())
+        },
         |summary| model::summary_valuation(summary).has_unpriced,
     )
 }

@@ -133,9 +133,9 @@ mod tests {
         ];
         let views: Vec<_> = rows.iter().map(fund::fund_view).collect();
         let sorted = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Desc);
-        assert_eq!(sorted[0].market_value, dec!(300));
-        assert_eq!(sorted[1].market_value, dec!(100));
+        assert_eq!(sorted[0].market_value, Some(dec!(300)));
+        assert_eq!(sorted[1].market_value, Some(dec!(100)));
         let ascending = sorted_fund_views(&views, FundSortKey::MarketValue, SortOrder::Asc);
-        assert_eq!(ascending[0].market_value, dec!(100));
+        assert_eq!(ascending[0].market_value, Some(dec!(100)));
     }
 }

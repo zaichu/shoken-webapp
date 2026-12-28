@@ -120,6 +120,20 @@ pub fn price_decimals(values: impl Iterator<Item = Decimal>) -> u32 {
         .min(UNIT_PRICE_DECIMALS_MAX)
 }
 
+pub fn format_optional_price(value: Option<Decimal>, decimals: u32) -> String {
+    value.map_or_else(
+        || labels::MISSING.to_string(),
+        |price| format_price(price, decimals),
+    )
+}
+
+pub fn format_current_price(value: Decimal) -> String {
+    shared::price::available(value).map_or_else(
+        || labels::MISSING.to_string(),
+        shared::format::format_currency,
+    )
+}
+
 /// f64 で届く1株配当の列の小数桁
 pub fn unit_price_decimals(values: impl Iterator<Item = f64>) -> u32 {
     price_decimals(values.filter_map(f64_to_decimal))

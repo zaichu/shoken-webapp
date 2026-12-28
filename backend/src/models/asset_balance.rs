@@ -37,19 +37,18 @@ impl crate::db::FromRow for AssetBalance {
 
 impl crate::db::FromRow for AssetBalanceSummary {
     fn from_row(row: &crate::db::Row) -> Result<Self, crate::db::DbError> {
+        let total_market_value = row
+            .try_get::<_, crate::db::Numeric>("total_market_value")?
+            .0;
         Ok(Self {
-            total_market_value: row
-                .try_get::<_, crate::db::Numeric>("total_market_value")?
-                .0,
+            total_market_value,
             total_purchase_amount: row
                 .try_get::<_, crate::db::Numeric>("total_purchase_amount")?
                 .0,
             total_daily_change: row
                 .try_get::<_, crate::db::Numeric>("total_daily_change")?
                 .0,
-            priced_market_value: row
-                .try_get::<_, crate::db::Numeric>("priced_market_value")?
-                .0,
+            priced_market_value: total_market_value,
             priced_purchase_amount: row
                 .try_get::<_, crate::db::Numeric>("priced_purchase_amount")?
                 .0,

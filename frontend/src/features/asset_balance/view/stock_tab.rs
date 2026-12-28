@@ -19,7 +19,6 @@ use crate::features::asset_balance::search;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::detail_dialog::DetailDialog;
 use leptos::prelude::*;
-use rust_decimal::Decimal;
 
 /// 並べ替えた株式行。PC表とモバイル一覧で共有する
 fn sorted_rows(
@@ -95,7 +94,9 @@ pub(super) fn StockContent(
         if filtering {
             filtered_views.with(|views| {
                 asset_balance::valuation_has_pending(
-                    views.iter().any(|view| view.current_price <= Decimal::ZERO),
+                    views
+                        .iter()
+                        .any(|view| shared::price::available(view.current_price).is_none()),
                     false,
                 )
             })
@@ -185,6 +186,7 @@ fn HoldingDialog(
 mod tests {
     use super::*;
     use crate::testing::asset_balance;
+    use rust_decimal::Decimal;
 
     #[test]
     fn sorted_rows_follow_the_dividend_estimate() {

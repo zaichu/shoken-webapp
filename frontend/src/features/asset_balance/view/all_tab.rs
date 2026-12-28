@@ -77,7 +77,7 @@ fn matched_has_pending(matched: &MatchedRows) -> bool {
         matched
             .stocks
             .iter()
-            .any(|row| row.current_price <= Decimal::ZERO),
+            .any(|row| shared::price::available(row.current_price).is_none()),
         matched.funds.iter().any(|row| !row.nav_is_latest),
     )
 }

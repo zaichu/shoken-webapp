@@ -43,15 +43,15 @@ fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> 
             </td>
             <td class="col-text">{longest(&|v| v.course.clone().unwrap_or_default())}</td>
             <td class="col-num">{longest(&|v| labels::fund_units_label(&shared::format::format_number(v.shares, 2)))}</td>
-            <td class="col-num">{longest(&|v| format::format_price(v.base_price, decimals))}</td>
+            <td class="col-num">{longest(&|v| format::format_optional_price(v.base_price, decimals))}</td>
             <td class="col-num font-bold">
                 <Amount text=longest(&|v| balance_format::format_signed_row_valuation_amount(v.view_day_change())) />
                 {views.iter().any(FundView::nav_pending).then(|| view! { <div>{pending_day_change_cell()}</div> })}
             </td>
-            <td class="col-num font-bold">{longest(&|v| balance_format::format_row_valuation_amount(Some(v.market_value)))}</td>
+            <td class="col-num font-bold">{longest(&|v| balance_format::format_row_valuation_amount(v.market_value))}</td>
             <td class="col-num">
                 <PnlPair
-                    amount=longest(&|v| balance_format::format_signed_row_valuation_amount(Some(v.profit_loss)))
+                    amount=longest(&|v| balance_format::format_signed_row_valuation_amount(v.profit_loss))
                     rate=rate
                     bold=true
                     small_rate=true
@@ -134,13 +134,15 @@ fn FundHoldingRow(
     rate_sizer: String,
     selected: RwSignal<Option<FundView>>,
 ) -> impl IntoView {
-    let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
-    let pnl_rate_text = balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
+    let pnl_text = balance_format::format_signed_row_valuation_amount(view.profit_loss);
+    let pnl_rate_text = view
+        .profit_loss
+        .map_or_default(|_| balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1));
+    let pnl_tone = balance_format::valuation_tone(view.profit_loss);
     let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
     let href = view.id.as_ref().map(urls::fund_holding_href);
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
-    let base_price_text = format::format_price(view.base_price, base_price_decimals);
+    let base_price_text = format::format_optional_price(view.base_price, base_price_decimals);
     let open_view = view.clone();
     view! {
         <DetailRow on_open=move || selected.set(Some(open_view.clone()))>
@@ -180,7 +182,7 @@ fn FundHoldingRow(
                 <Amount
                     kind=AmountKind::Plain
                     text=balance_format::format_row_valuation_amount(
-                        Some(view.market_value),
+                        view.market_value,
                     )
                 />
             </td>
@@ -228,14 +230,14 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
             {views
                 .into_iter()
                 .map(|view| {
-                    let pnl_text = balance_format::format_signed_row_valuation_amount(Some(view.profit_loss));
+                    let pnl_text = balance_format::format_signed_row_valuation_amount(view.profit_loss);
                     let pnl_rate_text =
-                        balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1);
-                    let pnl_tone = balance_format::valuation_tone(Some(view.profit_loss));
+                        view.profit_loss.map_or_default(|_| balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1));
+                    let pnl_tone = balance_format::valuation_tone(view.profit_loss);
                     let rate_tone = balance_format::rate_tone(view.profit_loss_rate);
                     let shares_text =
                         labels::fund_units_label(&shared::format::format_number(view.shares, 2));
-                    let market_text = balance_format::format_row_valuation_amount(Some(view.market_value));
+                    let market_text = balance_format::format_row_valuation_amount(view.market_value);
                     let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
@@ -319,11 +321,11 @@ mod tests {
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
-            base_price: dec!(11000),
+            base_price: Some(dec!(11000)),
             base_price_day_change: Some(dec!(50)),
             base_price_month_change: None,
-            market_value: dec!(110_000),
-            profit_loss: dec!(10000),
+            market_value: Some(dec!(110_000)),
+            profit_loss: Some(dec!(10000)),
             profit_loss_rate: Some(10.0),
             total_return: Some(dec!(10000)),
             price_as_of: Some("2026-01-05".to_string()),

@@ -37,6 +37,7 @@ impl From<&HoldingView> for ValuationInput {
 
 /// 1株あたりの前日比。前日終値がない銘柄は None
 pub(crate) fn day_change(row: &AssetBalanceRow) -> Option<Decimal> {
+    shared::price::available(row.current_price)?;
     (row.price_as_of.is_none() || row.prev_close.is_some()).then_some(row.daily_change)
 }
 
@@ -222,7 +223,7 @@ impl HoldingGroup {
     fn priced_rows(&self) -> impl Iterator<Item = &HoldingView> {
         self.rows
             .iter()
-            .filter(|row| row.current_price > Decimal::ZERO)
+            .filter(|row| shared::price::available(row.current_price).is_some())
     }
 
     pub(crate) fn market_value(&self) -> Option<Decimal> {

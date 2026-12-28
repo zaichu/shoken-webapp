@@ -16,7 +16,6 @@ use shared::tax::TAX_RATE;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// 株式・ファンドの集計を合算した保有全体の集計。
-/// ファンド側に priced_* の区別がないため、価格あり集計にはファンドは全件含める
 pub(crate) fn merged_asset_summary(
     stock: Option<&AssetBalanceSummary>,
     fund: Option<&FundBalanceSummary>,
@@ -33,7 +32,10 @@ pub(crate) fn merged_asset_summary(
         total_purchase_amount: pick(&|s| s.total_purchase_amount) + fund_purchase,
         total_daily_change: pick(&|s| s.total_daily_change) + fund_daily,
         priced_market_value: pick(&|s| s.priced_market_value) + fund_market,
-        priced_purchase_amount: pick(&|s| s.priced_purchase_amount) + fund_purchase,
+        priced_purchase_amount: pick(&|s| s.priced_purchase_amount)
+            + fund
+                .and_then(|s| s.priced_purchase_amount)
+                .unwrap_or_default(),
         has_missing_daily_change: stock.is_some_and(|s| s.has_missing_daily_change),
         daily_change_count: stock.and_then(|s| s.daily_change_count),
     })
@@ -44,20 +46,20 @@ pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSumm
     let mut summary = AssetBalanceSummary::default();
     let mut daily_change_count = 0;
     for row in rows {
-        let price = row.current_price;
         let shares = row.shares;
         summary.total_purchase_amount += row.total_purchase_amount;
+        let Some(price) = shared::price::available(row.current_price) else {
+            continue;
+        };
         if let Some(change) = asset_balance::day_change(row) {
             summary.total_daily_change += change * shares;
             daily_change_count += 1;
         } else {
             summary.has_missing_daily_change = true;
         }
-        if price > Decimal::ZERO {
-            summary.total_market_value += shares * price;
-            summary.priced_market_value += shares * price;
-            summary.priced_purchase_amount += row.total_purchase_amount;
-        }
+        summary.total_market_value += shares * price;
+        summary.priced_market_value += shares * price;
+        summary.priced_purchase_amount += row.total_purchase_amount;
     }
     summary.daily_change_count = Some(daily_change_count);
     summary
@@ -66,8 +68,16 @@ pub(crate) fn stock_summary_from_rows(rows: &[AssetBalance]) -> AssetBalanceSumm
 pub(crate) fn fund_summary_from_rows(rows: &[FundBalance]) -> FundBalanceSummary {
     let mut summary = FundBalanceSummary::default();
     for row in rows {
-        summary.total_market_value += row.market_value;
         summary.total_purchase_amount += row.total_purchase_amount;
+        if shared::price::available(row.base_price).is_some() {
+            summary.total_market_value += row.market_value;
+            *summary.priced_purchase_amount.get_or_insert(Decimal::ZERO) +=
+                row.total_purchase_amount;
+            if let Some(change) = asset_balance::fund_daily_change(row) {
+                summary.total_daily_change += change;
+                summary.latest_nav_count += 1;
+            }
+        }
     }
     summary
 }
@@ -101,7 +111,9 @@ pub(crate) fn home_has_pending(
         Some(summary) if !stocks.is_empty() => {
             asset_balance::summary_valuation(summary).has_unpriced
         }
-        _ => stocks.iter().any(|row| row.current_price <= Decimal::ZERO),
+        _ => stocks
+            .iter()
+            .any(|row| shared::price::available(row.current_price).is_none()),
     };
     let fund_stale = funds.iter().any(|row| !row.nav_is_latest);
     asset_balance::valuation_has_pending(stock_unpriced, fund_stale)
@@ -376,7 +388,10 @@ pub(crate) fn product_slices(
 /// 投資信託だけで構成する。ラベルは取引明細と同じ表示名対応表を通す
 pub(crate) fn account_slices(funds: &[FundBalance]) -> Vec<CompositionSlice> {
     let mut by_account: Vec<(String, f64)> = Vec::new();
-    for fund in funds {
+    for fund in funds
+        .iter()
+        .filter(|row| shared::price::available(row.base_price).is_some())
+    {
         let account = badge::account_display_name(fund.account.as_ref()).to_string();
         let amount = asset_balance::dec_to_f64(&fund.market_value);
         match by_account.iter_mut().find(|(label, _)| *label == account) {
@@ -435,13 +450,16 @@ pub(crate) fn holding_pnls(stocks: &[AssetBalance], funds: &[FundBalance]) -> Ve
             rate: valuation.profit_loss.rate,
         })
     });
-    let fund_rows = funds.iter().map(|row| HoldingPnl {
-        code: String::new(),
-        name: asset_balance::normalize_display_name(&row.fund_name),
-        href: urls::fund_holding_href(&row.id),
-        profit_loss: row.profit_loss,
-        rate: asset_balance::profit_rate(row.profit_loss, row.total_purchase_amount),
-    });
+    let fund_rows = funds
+        .iter()
+        .filter(|row| shared::price::available(row.base_price).is_some())
+        .map(|row| HoldingPnl {
+            code: String::new(),
+            name: asset_balance::normalize_display_name(&row.fund_name),
+            href: urls::fund_holding_href(&row.id),
+            profit_loss: row.profit_loss,
+            rate: asset_balance::profit_rate(row.profit_loss, row.total_purchase_amount),
+        });
     stock_rows.chain(fund_rows).collect()
 }
 

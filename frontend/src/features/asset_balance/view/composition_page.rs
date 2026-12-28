@@ -56,11 +56,7 @@ fn basis_cells(
                     .market_value
                     .as_ref()
                     .map(balance_format::dec_to_f64);
-                let cause = match value.filter(|value| *value != 0.0) {
-                    Some(_) => None,
-                    None => Some(Unavailable),
-                };
-                (value, cause)
+                (value, None)
             }
             CompositionBasis::Dividend => {
                 let dividend = holdings::view_dividend(view, dividends);
@@ -80,8 +76,10 @@ fn basis_cells(
         .collect();
     match basis {
         CompositionBasis::MarketValue => cells.extend(funds.iter().map(|view| {
-            let cause = view.market_value.is_zero().then_some(Unavailable);
-            (Some(balance_format::dec_to_f64(&view.market_value)), cause)
+            (
+                view.market_value.as_ref().map(balance_format::dec_to_f64),
+                None,
+            )
         })),
         CompositionBasis::Dividend => {
             let distributions = dividend_per_share::fund_distributions_by_holding(
@@ -104,7 +102,9 @@ fn basis_cells(
 
 /// 算出不可の区分の金額欄の表示。無配は無配と出し、取得中は取得中と出す
 fn missing_primary_text(missing: Option<UnavailableKind>) -> String {
-    labels::unavailable_text(missing.unwrap_or(UnavailableKind::Unavailable)).to_string()
+    missing
+        .map_or(labels::MISSING, labels::unavailable_text)
+        .to_string()
 }
 
 /// 算出不可の区分の割合欄の表示。無配の割合は 0.0% と出す
@@ -112,7 +112,7 @@ fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64
     match missing {
         Some(UnavailableKind::NoDividend) => format::format_fixed_percent(display_percent, 1),
         Some(kind) => labels::unavailable_text(kind).to_string(),
-        None => labels::FETCH_UNAVAILABLE.to_string(),
+        None => labels::MISSING.to_string(),
     }
 }
 
@@ -379,6 +379,8 @@ fn CompositionResult(
     let values: Vec<Option<f64>> = entries.iter().map(|entry| entry.value).collect();
     let (total, percentages) = portfolio::composition_percentages(&values);
     let rows = portfolio::composition_rows(group, &entries, &percentages);
+    let amount = format::f64_to_decimal(total)
+        .filter(|_| basis != CompositionBasis::MarketValue || values.iter().any(Option::is_some));
     let center = match group {
         CompositionGroup::Holding => labels::composition_total(rows.len()),
         CompositionGroup::Product => labels::composition_kinds(rows.len()),
@@ -386,7 +388,7 @@ fn CompositionResult(
     };
     view! {
         <SkeletonNote note=labels::composition_basis_note(basis.label())>
-            <Amount text=balance_format::format_valuation_amount(format::f64_to_decimal(total)) />
+            <Amount text=balance_format::format_valuation_amount(amount) />
         </SkeletonNote>
         {if total <= 0.0 {
             view! { <EmptyPanel title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
@@ -521,11 +523,14 @@ fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl
 #[cfg(test)]
 mod tests {
     use super::{basis_cells, missing_primary_text, missing_secondary_text};
-    use crate::features::asset_balance::fund::FundView;
+    use crate::features::asset_balance::fund::{FundCourses, FundView};
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::asset_balance::portfolio::CompositionBasis;
+    use crate::features::asset_balance::view::{asset_columns, summary};
+    use crate::features::asset_balance::{model, portfolio};
     use crate::features::dividend_per_share;
     use crate::features::dividend_per_share::DividendMaps;
+    use crate::testing::asset_balance;
     use crate::ui::labels::UnavailableKind;
     use rust_decimal::Decimal;
     use rust_decimal_macros::dec;
@@ -556,11 +561,11 @@ mod tests {
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
-            base_price: dec!(11000),
+            base_price: Some(dec!(11000)),
             base_price_day_change: None,
             base_price_month_change: None,
-            market_value: dec!(110_000),
-            profit_loss: dec!(10000),
+            market_value: Some(dec!(110_000)),
+            profit_loss: Some(dec!(10000)),
             profit_loss_rate: None,
             total_return: None,
             price_as_of: Some("2026-10-20".to_string()),
@@ -583,6 +588,56 @@ mod tests {
             responded: true,
             ..DividendMaps::default()
         }
+    }
+
+    #[test]
+    fn unpriced_course_is_excluded_only_from_valuation() {
+        let mut priced = asset_balance::fund_row("1200", "200", None);
+        priced.dividends_course = Some("受取型".into());
+        let mut missing = asset_balance::fund_row("0", "-1000", None);
+        missing.fund_name.clone_from(&priced.fund_name);
+        missing.dividends_course = Some("再投資型".into());
+        missing.base_price = Decimal::ZERO;
+        let rows = [missing, priced];
+        let courses = FundCourses::new(&rows);
+        let views = courses.views(&rows);
+        let mut maps = maps_with(&[("1234", 2.4)], &[]);
+        let key = dividend_per_share::fund_distribution_key(&views[0].name, "特定").unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(160));
+
+        let row = asset_columns::unified_from_fund(&views[0], &maps);
+        assert_eq!(
+            (row.current_price, row.market, row.profit),
+            (None, None, None)
+        );
+        assert_eq!(row.fund_annual, None);
+        assert_eq!(
+            asset_columns::unified_from_fund(&views[1], &maps).fund_annual,
+            None
+        );
+        let totals = model::fund_summary(&[&rows[0], &rows[1]], None);
+        assert_eq!(totals.market, Some(dec!(1200)));
+        assert_eq!(totals.profit, Some(dec!(200)));
+        assert_eq!(totals.profit_rate(), Some(20.0));
+        let amount = courses.distributions(&rows, &maps).unwrap();
+        assert_eq!(amount, dec!(160));
+        assert_eq!(
+            summary::fund_forecast(amount, totals.purchase),
+            summary::DividendForecast::new(Some(160.0), Some(8.0))
+        );
+        assert_eq!(courses.distributions(&rows[1..], &maps), None);
+
+        let market = basis_cells(&[], &views, CompositionBasis::MarketValue, &maps);
+        assert_eq!(market, [(None, None), (Some(1200.0), None)]);
+        let funds = portfolio::dividend_funds(&views);
+        let stocks = [holding("1234", dec!(1000))];
+        let cells = basis_cells(&stocks, &funds, CompositionBasis::Dividend, &maps);
+        let values = cells.iter().map(|cell| cell.0).collect::<Vec<_>>();
+        assert_eq!(values, [Some(240.0), Some(160.0)]);
+        assert_eq!(
+            portfolio::composition_percentages(&values),
+            (400.0, vec![Some(60.0), Some(40.0)])
+        );
     }
 
     #[test]
@@ -657,17 +712,21 @@ mod tests {
     }
 
     #[test]
-    fn market_basis_marks_unpriced_as_unavailable() {
+    fn market_basis_skips_unpriced_holdings() {
         let views = vec![holding("9904", dec!(2600)), holding("9914", dec!(0))];
+        let mut missing = fund("未公表");
+        missing.base_price = None;
+        missing.market_value = None;
         let cells = basis_cells(
             &views,
-            &[],
+            &[missing],
             CompositionBasis::MarketValue,
             &maps_with(&[], &[]),
         );
         assert!(cells[0].0.is_some());
         assert_eq!(cells[0].1, None);
-        assert_eq!(cells[1], (None, Some(UnavailableKind::Unavailable)));
+        assert_eq!(cells[1], (None, None));
+        assert_eq!(cells[2], (None, None));
     }
 
     #[test]

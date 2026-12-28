@@ -23,8 +23,10 @@ use rust_decimal::Decimal;
 pub(crate) fn stock_table_decimals(rows: &[HoldingRow]) -> (u32, u32, u32) {
     let average_price_decimals =
         format::price_decimals(rows.iter().map(|row| row.view.average_price));
-    let current_price_decimals =
-        format::price_decimals(rows.iter().map(|row| row.view.current_price));
+    let current_price_decimals = format::price_decimals(
+        rows.iter()
+            .filter_map(|row| shared::price::available(row.view.current_price)),
+    );
     let dividend_decimals =
         format::unit_price_decimals(rows.iter().filter_map(|row| row.dividend.per_share));
     (
@@ -51,7 +53,7 @@ pub(crate) fn mark_stock_date_outliers(rows: &mut [UnifiedRow], rep: Option<&str
 }
 
 pub(crate) fn fund_base_price_decimals(views: &[FundView]) -> u32 {
-    format::price_decimals(views.iter().map(|view| view.base_price))
+    format::price_decimals(views.iter().filter_map(|view| view.base_price))
 }
 
 pub(crate) fn merged_dividend_decimals(rows: &[UnifiedRow]) -> u32 {
@@ -212,7 +214,7 @@ pub(crate) fn unified_from_stock(view: &HoldingView, dividends: &DividendMaps) -
         href: Some(holdings::holding_stock_href(&view.code)),
         dividend: Some(holdings::view_dividend(view, dividends)),
         fund_annual: None,
-        current_price: Some(view.current_price),
+        current_price: shared::price::available(view.current_price),
         average_price: Some(view.average_price),
         purchase: Some(view.purchase),
     }
@@ -236,13 +238,13 @@ pub(crate) fn unified_from_fund(view: &FundView, maps: &DividendMaps) -> Unified
         date_outlier: false,
         nav_pending: view.nav_pending(),
         day_change_title: view.day_change_title(),
-        market: Some(view.market_value),
-        profit: Some(view.profit_loss),
+        market: view.market_value,
+        profit: view.profit_loss,
         rate: view.profit_loss_rate,
         href: view.id.as_ref().map(urls::fund_holding_href),
         dividend: None,
         fund_annual: view.distribution(maps),
-        current_price: Some(view.base_price),
+        current_price: view.base_price,
         average_price: Some(view.average_purchase_price),
         purchase: Some(view.purchase),
     }
@@ -299,7 +301,7 @@ pub(crate) fn holding_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.day_change),
         balance_format::valuation_tone(view.day_change),
     );
-    let current_text = shared::format::format_currency(view.current_price);
+    let current_text = format::format_current_price(view.current_price);
     let average_text = shared::format::format_currency(view.average_price);
     let purchase_text = shared::format::format_currency(view.purchase);
     let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
@@ -346,9 +348,9 @@ pub(crate) fn fund_detail_cells(
     let annual_text = view
         .distribution(maps)
         .map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let base_text = format::format_price(
+    let base_text = format::format_optional_price(
         view.base_price,
-        format::price_decimals(std::iter::once(view.base_price)),
+        format::price_decimals(view.base_price.into_iter()),
     );
     let day_text = if view.nav_pending() {
         labels::PENDING_UPDATE.to_string()
@@ -386,8 +388,8 @@ pub(crate) fn fund_detail_cells(
         DetailCell::plain(labels::FUND_SHARES, shares_text),
         DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text),
         self::market_cell(
-            Some(view.market_value),
-            Some(view.profit_loss),
+            view.market_value,
+            view.profit_loss,
             Some(self::signed_rate(view.profit_loss_rate)),
         ),
         DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text),
