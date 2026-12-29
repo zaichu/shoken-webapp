@@ -27,7 +27,9 @@ pub(crate) fn PeriodPopover(
             <PeriodDraftContent draft=draft years=years has_years=move || !years.read().is_empty() />
             <div class="condition-panel-actions">
                 <Button variant=ButtonVariant::Primary(ButtonSize::Md) on_click=move |_| {
-                    on_apply(draft.get_untracked());
+                    let mut period = draft.get_untracked();
+                    period.normalize_range();
+                    on_apply(period);
                     on_close();
                 }>
                     {labels::RECEIPT_APPLY_PERIOD}
@@ -52,7 +54,7 @@ pub(crate) fn PeriodDraftContent(
                 Some(DateSegment::Year) => view! { <YearPicker search=draft years=years /> }.into_any(),
                 Some(DateSegment::Month) => view! {
                     <YearPicker search=draft years=years />
-                    <MonthPicker search=draft />
+                    <MonthPicker search=draft years=years />
                 }.into_any(),
                 Some(DateSegment::Date) => view! { <DatePicker search=draft /> }.into_any(),
                 Some(DateSegment::Range) => view! { <RangePicker search=draft /> }.into_any(),
@@ -130,23 +132,13 @@ fn YearPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl 
 }
 
 #[component]
-fn MonthPicker(search: RwSignal<Period>) -> impl IntoView {
+fn MonthPicker(search: RwSignal<Period>, years: Memo<Vec<SearchOption>>) -> impl IntoView {
     let selected_month = Memo::new(move |_| search.with(|s| s.date_inputs.month_value.clone()));
     view! {
         <PeriodNativeSelect
             aria_label=labels::MONTH
             value=selected_month
-            on_change=move |month: String| {
-                search.update(|s| {
-                    s.date_inputs.month_value.clone_from(&month);
-                    let year = s.date_inputs.year_value.clone();
-                    if year.is_empty() || month.is_empty() {
-                        s.set_date_query(year);
-                    } else {
-                        s.set_date_query(format!("{year}-{month}"));
-                    }
-                });
-            }
+            on_change=move |month| search.update(|s| s.select_month(month, &years.read_untracked()))
         >
             <option value="">{labels::RECEIPT_MONTH_SELECT}</option>
             {(1..=12).map(|m| {

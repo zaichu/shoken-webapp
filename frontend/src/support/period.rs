@@ -1,3 +1,4 @@
+use crate::support::list_search::SearchOption;
 use crate::ui::labels;
 use serde::{Deserialize, Serialize};
 use shared::normalize::normalize_display_name;
@@ -86,21 +87,52 @@ impl Period {
     }
 
     pub fn select_year(&mut self, value: String) {
-        self.date_all = false;
-        self.date_inputs.year_value.clone_from(&value);
-        // 年月ピッカーでは選択中の月を保ったまま年だけ差し替える。
-        // 年未選択なら月だけでは期間を作れないので日付条件は空にする
-        let month = self.date_inputs.month_value.clone();
-        if self.date_segment == DateSegment::Month && !value.is_empty() && !month.is_empty() {
-            self.set_date_query(format!("{value}-{month}"));
-        } else {
-            self.set_date_query(value);
+        self.date_inputs.year_value = value;
+        self.update_year_query();
+    }
+
+    pub fn select_month(&mut self, value: String, years: &[SearchOption]) {
+        if !value.is_empty()
+            && self.date_inputs.year_value.is_empty()
+            && let Some(latest) = years.first()
+        {
+            self.date_inputs.year_value.clone_from(&latest.value);
         }
+        self.date_inputs.month_value = value;
+        self.update_year_query();
+    }
+
+    fn update_year_query(&mut self) {
+        let year = &self.date_inputs.year_value;
+        let month = &self.date_inputs.month_value;
+        self.date_all = false;
+        self.query =
+            if self.date_segment == DateSegment::Month && !year.is_empty() && !month.is_empty() {
+                format!("{year}-{month}")
+            } else {
+                year.clone()
+            };
     }
 
     pub fn set_date_query(&mut self, value: String) {
         self.date_all = false;
         self.query = value;
+        self.normalize_range();
+    }
+
+    pub fn normalize_range(&mut self) {
+        let Some((start, end)) = self.query.split_once("..") else {
+            return;
+        };
+        self.date_segment = DateSegment::Range;
+        let (start, end) = if !start.is_empty() && !end.is_empty() && start > end {
+            (end, start)
+        } else {
+            (start, end)
+        };
+        start.clone_into(&mut self.date_inputs.range_start);
+        end.clone_into(&mut self.date_inputs.range_end);
+        self.update_range_query();
     }
 
     pub fn update_range_query(&mut self) {

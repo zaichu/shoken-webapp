@@ -65,6 +65,7 @@ fn ReceiptSearchDialog(
     let do_search = move || {
         let mut next = draft.get_untracked();
         next.selected_queries.period = period.get_untracked();
+        next.selected_queries.period.normalize_range();
         apply_receipt_sheet_draft(search, &next);
         sort_order.set(draft_order.get_untracked());
         on_close();

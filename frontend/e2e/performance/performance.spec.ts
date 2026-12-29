@@ -1099,6 +1099,50 @@ test('320pxで億単位の金額と税金を重ねずに表示する', async ({ 
   }
 });
 
+test('スマホで逆順の範囲を絞ると正しい順で損益を取得し、欄にも反映する', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openReport(page);
+  const entry = page.getByTestId('asset-search-sheet-entry');
+  await entry.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '範囲' }).click();
+  await dialog.getByLabel('開始日').fill('2026-06-10');
+  await dialog.getByLabel('終了日').fill('2026-05-01');
+  const request = page.waitForRequest(endpoint);
+  await dialog.getByTestId('search-dialog-search').click();
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get('date_from')).toBe('2026-05-01');
+  expect(params.get('date_to')).toBe('2026-06-10');
+  await expect(page.getByRole('button', { name: /期間 2026年5月1日〜2026年6月10日/ })).toBeVisible();
+  await entry.click();
+  await expect(dialog.getByLabel('開始日')).toHaveValue('2026-05-01');
+  await expect(dialog.getByLabel('終了日')).toHaveValue('2026-06-10');
+});
+
+test('履歴に逆順で残っていた範囲も正しい順で損益を再取得する', async ({ page }) => {
+  await openReport(page);
+  await page.evaluate(() => {
+    const state = history.state;
+    const saved = JSON.parse(state[2]);
+    const period = saved.search.period;
+    period.date_all = false;
+    period.date_segment = 'Range';
+    period.date_inputs.range_start = '2026-06-10';
+    period.date_inputs.range_end = '2026-05-01';
+    period.query = '2026-06-10..2026-05-01';
+    state[2] = JSON.stringify(saved);
+    history.replaceState(state, '');
+  });
+  const request = page.waitForRequest(endpoint);
+  await page.reload();
+  const params = new URL((await request).url()).searchParams;
+  expect(params.get('date_from')).toBe('2026-05-01');
+  expect(params.get('date_to')).toBe('2026-06-10');
+  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await expect(page.getByLabel('開始日')).toHaveValue('2026-05-01');
+  await expect(page.getByLabel('終了日')).toHaveValue('2026-06-10');
+});
+
 test('範囲を指定して別画面へ移り、戻ると同じ期間と検索条件で再取得する', async ({ page }) => {
   await openReport(page);
   const range = '**/security-performance?date_from=2026-05-01&date_to=2026-06-10';

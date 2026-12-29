@@ -67,7 +67,10 @@ impl ListView {
                 }
                 (search, HashSet::new())
             },
-            |saved| (saved.search, saved.selected),
+            |mut saved| {
+                saved.search.period.normalize_range();
+                (saved.search, saved.selected)
+            },
         );
         let (key, order) = Column::valid_sort(kind, key, order);
         let view = Self {

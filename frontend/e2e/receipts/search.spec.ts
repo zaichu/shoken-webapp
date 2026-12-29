@@ -298,6 +298,19 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
   await expect(group.locator('.list-group-header')).toContainText(/架空自動車.*3,000/);
 });
 
+test('月だけ選ぶと最新の年が入り、その年月の明細に絞れる', async ({ page }) => {
+  await gotoReceipts(page, 1280, 800);
+  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '年月' }).click();
+  await dialog.getByRole('combobox', { name: '月' }).selectOption('03');
+  await expect(dialog.getByRole('combobox', { name: '年' })).toHaveValue('2024');
+  await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+  await expect(page.getByRole('button', { name: /期間 2024年3月/ })).toBeVisible();
+  await expect(page.getByRole('table')).toContainText(DIVIDENDS[0].security_name);
+  await expect(page.getByRole('table')).not.toContainText(DIVIDENDS[1].security_name);
+});
+
 test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
@@ -555,6 +568,27 @@ test('期間の種類を切り替えても窓の上下端が動かない', async
     await expect(option).toHaveAttribute('aria-pressed', 'true');
     expect(await edges()).toEqual(initial);
   }
+});
+
+test('スマホで逆順の範囲は絞ったときにだけ入れ替わる', async ({ page }) => {
+  await gotoReceipts(page, 390, 844);
+  const entry = page.getByTestId('receipts-search-sheet-entry');
+  await entry.click();
+  const sheet = page.getByTestId('receipts-search-sheet');
+  await sheet.getByRole('button', { name: '範囲' }).click();
+  const start = sheet.getByLabel('開始日');
+  const end = sheet.getByLabel('終了日');
+  await start.fill('2023-12-31');
+  await end.fill('2023-01-01');
+  await expect(start).toHaveValue('2023-12-31');
+  await expect(end).toHaveValue('2023-01-01');
+  await sheet.getByTestId('search-dialog-search').click();
+  await expect(page.getByTestId('receipt-card')).toHaveCount(1);
+  await expect(page.getByTestId('receipt-card')).toContainText(DIVIDENDS[1].security_name);
+  await expect(page.getByRole('button', { name: /期間 2023年1月1日〜2023年12月31日/ })).toBeVisible();
+  await entry.click();
+  await expect(start).toHaveValue('2023-01-01');
+  await expect(end).toHaveValue('2023-12-31');
 });
 
 test('スマホ: ダイアログで期間を選べる', async ({ page }) => {
