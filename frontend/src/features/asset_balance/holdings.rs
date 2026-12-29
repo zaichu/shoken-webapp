@@ -255,7 +255,9 @@ impl HoldingGroup {
 }
 
 /// 保有行を銘柄コードごとにまとめる。順番は最初の行の並びを保つ
-pub(crate) fn group_holdings_by_code(views: &[HoldingView]) -> Vec<HoldingGroup> {
+pub(crate) fn group_holdings_by_code<'a>(
+    views: impl IntoIterator<Item = &'a HoldingView>,
+) -> Vec<HoldingGroup> {
     let mut groups: Vec<HoldingGroup> = Vec::new();
     for view in views {
         if let Some(group) = groups.iter_mut().find(|group| group.code == view.code) {

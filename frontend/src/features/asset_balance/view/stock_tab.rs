@@ -130,10 +130,9 @@ pub(super) fn StockContent(
             empty=empty
             total=total
             table=move || {
-                let rows = sorted.get();
                 view! {
                     <AssetHoldingsTable
-                        rows=rows
+                        rows=sorted
                         all
                         selected
                         price_date_rep=date_rep.clone()

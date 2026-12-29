@@ -217,8 +217,7 @@ fn use_holding_group(
         if code.is_empty() {
             return None;
         }
-        let views = portfolio_views.get()?;
-        super::holding::find_holding_group(&views, &code)
+        portfolio_views.with(|views| super::holding::find_holding_group(views.as_deref()?, &code))
     })
 }
 
@@ -437,15 +436,21 @@ fn SearchPageBody(
                 candidates,
             )
         });
+        let stock = stock_search.stock_data();
+        let held = if stock.is_some() {
+            Vec::new()
+        } else {
+            portfolio_views.get().unwrap_or_default()
+        };
         SearchResults {
             candidates,
             opens_single_candidate,
             search_error: stock_search.error_message(),
             balance_error: balance_error.get(),
-            stock: stock_search.stock_data(),
+            stock,
             not_found: stock_search.is_not_found(),
             loading: stock_search.pending.get(),
-            held: portfolio_views.get().unwrap_or_default(),
+            held,
         }
         .into_body()
     });
@@ -567,10 +572,11 @@ fn DetailSidebar(
         shared::normalize::normalize_security_code(&super::url_stock_code())
     });
     move || {
-        let held = portfolio_views.get().unwrap_or_default();
+        let views = portfolio_views.read();
+        let held = views.as_deref().unwrap_or_default();
         let (title, rows, total) = match &source {
             super::DetailList::Holdings => {
-                let groups = super::holding::held_groups_by_market_value(&held);
+                let groups = super::holding::held_groups_by_market_value(held);
                 (
                     labels::DIVIDEND_HELD_BADGE,
                     super::holding::held_table_rows(&groups),
@@ -581,7 +587,7 @@ fn DetailSidebar(
                 let items = stock_search.saved_candidates(query, *limit)?;
                 (
                     labels::STOCK_RESULTS,
-                    super::holding::candidate_table_rows(&items.items, &held, ""),
+                    super::holding::candidate_table_rows(&items.items, held, ""),
                     items.total,
                 )
             }

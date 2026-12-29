@@ -457,11 +457,16 @@ fn holding_average_weights_each_account_by_shares() {
 
 #[test]
 fn find_holding_group_matches_code_and_rejects_empty() {
-    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
-    let views = group.rows.clone();
+    let first = tile_row("特定", dec!(100), dec!(250_000));
+    let second = tile_row("一般", dec!(200), dec!(400_000));
+    let other = HoldingView {
+        code: "9905".to_string(),
+        ..first.clone()
+    };
+    let views = [other, first.clone(), second.clone()];
     assert_eq!(
-        find_holding_group(&views, "9904").map(|found| found.code),
-        Some("9904".to_string())
+        find_holding_group(&views, "9904"),
+        Some(tile_group(vec![first, second]))
     );
     assert!(find_holding_group(&views, "9921").is_none());
     assert!(find_holding_group(&views, "").is_none());
@@ -520,16 +525,20 @@ fn held_groups_sort_by_market_value_descending() {
         }
     }
     let views = vec![
+        view("9904", dec!(10), dec!(0)),
+        view("9903", dec!(10), dec!(1000)),
         view("9901", dec!(10), dec!(1000)),
         view("9901", dec!(100), dec!(0)),
         view("9902", dec!(100), dec!(500)),
-        view("9903", dec!(10), dec!(1000)),
     ];
     let groups = super::held_groups_by_market_value(&views);
-    assert_eq!(groups.len(), 3);
-    assert_eq!(groups[0].code, "9902");
-    assert_eq!(groups[1].code, "9901");
-    assert_eq!(groups[2].code, "9903");
+    assert_eq!(
+        groups
+            .iter()
+            .map(|group| group.code.as_str())
+            .collect::<Vec<_>>(),
+        ["9902", "9901", "9903", "9904"]
+    );
     assert_eq!(
         super::price_for_code(&views, "9901"),
         Some((dec!(1000), None))

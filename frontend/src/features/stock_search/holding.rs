@@ -33,9 +33,7 @@ pub(crate) fn find_holding_group(views: &[HoldingView], code: &str) -> Option<Ho
     if code.is_empty() {
         return None;
     }
-    asset_balance::group_holdings_by_code(views)
-        .into_iter()
-        .find(|group| group.code == code)
+    asset_balance::group_holdings_by_code(views.iter().filter(|view| view.code == code)).pop()
 }
 
 /// 表は表示側(`ui::stock_search`)に置き、ここではコードの埋め込みだけする
@@ -425,12 +423,8 @@ pub(crate) fn highlight_parts(text: &str, query: &str) -> Vec<(String, bool)> {
 /// 保有銘柄を評価額の大きい順に並べる。入力の前はこの順で同じ表の形で出す
 pub(crate) fn held_groups_by_market_value(views: &[HoldingView]) -> Vec<HoldingGroup> {
     let mut groups = asset_balance::group_holdings_by_code(views);
-    groups.sort_by(|left, right| {
-        right
-            .market_value()
-            .cmp(&left.market_value())
-            .then_with(|| left.code.cmp(&right.code))
-    });
+    groups
+        .sort_by_cached_key(|group| (std::cmp::Reverse(group.market_value()), group.code.clone()));
     groups
 }
 

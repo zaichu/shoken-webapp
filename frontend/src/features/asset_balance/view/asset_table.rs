@@ -18,22 +18,23 @@ use leptos::prelude::*;
 
 #[component]
 pub(super) fn AssetHoldingsTable(
-    rows: Vec<HoldingRow>,
+    rows: Memo<Vec<HoldingRow>>,
     all: Memo<Vec<HoldingRow>>,
     selected: RwSignal<Option<HoldingView>>,
     /// 見出しに出している代表の基準日("YYYY-MM-DD")。違う行だけ日付を出す
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "Leptos component props are owned by the view"
-    )]
     price_date_rep: Option<String>,
     sort_key: RwSignal<SortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
-    let sizing = (rows.len() < all.with(Vec::len)).then(|| {
-        all.with(|all| {
+    let filtered = Memo::new(move |_| rows.with(Vec::len) < all.with(Vec::len));
+    let sizing_date = price_date_rep.clone();
+    let sizing = move || {
+        if !filtered.get() {
+            return None;
+        }
+        Some(all.with(|all| {
             let decimals = asset_columns::stock_table_decimals(all);
-            let outliers = asset_columns::stock_date_outliers(all, price_date_rep.as_deref());
+            let outliers = asset_columns::stock_date_outliers(all, sizing_date.as_deref());
             let rate_sizer = rate_width(all);
             view! {
                 <tfoot aria-hidden="true" class="collapse print:hidden">
@@ -46,37 +47,38 @@ pub(super) fn AssetHoldingsTable(
                     }).collect_view()}
                 </tfoot>
             }
-        })
-    });
-    let date_outliers = asset_columns::stock_date_outliers(&rows, price_date_rep.as_deref());
-    let (average_price_decimals, current_price_decimals, dividend_decimals) =
-        asset_columns::stock_table_decimals(&rows);
-    let rate_sizer = rate_width(&rows);
+        }))
+    };
+    let body = move || {
+        let rows = rows.get();
+        let date_outliers = asset_columns::stock_date_outliers(&rows, price_date_rep.as_deref());
+        let (average_price_decimals, current_price_decimals, dividend_decimals) =
+            asset_columns::stock_table_decimals(&rows);
+        let rate_sizer = rate_width(&rows);
+        rows.into_iter()
+            .zip(date_outliers)
+            .map(|(row, is_outlier)| {
+                view! {
+                    <AssetHoldingRow
+                        row=row
+                        is_outlier=is_outlier
+                        average_price_decimals=average_price_decimals
+                        current_price_decimals=current_price_decimals
+                        dividend_decimals=dividend_decimals
+                        rate_sizer=rate_sizer.clone()
+                        selected=selected
+                    />
+                }
+            })
+            .collect_view()
+    };
     view! {
         <div data-testid="asset-holdings-table">
             <table class="asset-table">
                 <thead>
                     {asset_columns::stock_table_head(sort_key, sort_order)}
                 </thead>
-                <tbody>
-                    {rows
-                        .into_iter()
-                        .zip(date_outliers)
-                        .map(|(row, is_outlier)| {
-                            view! {
-                                <AssetHoldingRow
-                                    row=row
-                                    is_outlier=is_outlier
-                                    average_price_decimals=average_price_decimals
-                                    current_price_decimals=current_price_decimals
-                                    dividend_decimals=dividend_decimals
-                                    rate_sizer=rate_sizer.clone()
-                                    selected=selected
-                                />
-                            }
-                        })
-                        .collect_view()}
-                </tbody>
+                <tbody>{body}</tbody>
                 {sizing}
             </table>
         </div>
