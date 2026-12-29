@@ -1,0 +1,183 @@
+use super::*;
+use crate::features::home;
+use crate::features::receipts::filter::SearchKey;
+use crate::testing::receipts;
+use rust_decimal_macros::dec;
+
+fn payment(date: &str, code: &str, net: Decimal) -> Dividend {
+    let ReceiptRow::Dividend(mut row) = receipts::dividends().remove(0) else {
+        unreachable!()
+    };
+    row.settlement_date = date.into();
+    row.security_code = code.into();
+    row.net_amount_received = net;
+    row
+}
+
+fn review(rows: Vec<Dividend>, year: i32) -> Review {
+    let rows: Vec<_> = rows.into_iter().map(ReceiptRow::Dividend).collect();
+    monthly_dividends(&rows, &ReceiptSearch::default(), year, (2026, 11))
+}
+
+#[test]
+fn sums_unrounded_net_per_product_and_security_like_home() {
+    let previous = [
+        payment("2025-10-01", "9901", dec!(1100000)),
+        payment("2025-10-02", "9902", dec!(300)),
+        payment("2025-01-01", "9903", dec!(50)),
+    ];
+    let mut second = payment("2026-10-02", "9901", dec!(0.45));
+    second.account = "NISA".parse().unwrap();
+    second.security_name = "架空電信電話ホールディングス".into();
+    let fund = Dividend {
+        product: "投資信託".into(),
+        security_name: "架空投信".into(),
+        ..payment("2026-10-03", "", dec!(1))
+    };
+    let current = [
+        payment("2026-10-01", "9901", dec!(1100000.34)),
+        second,
+        Dividend {
+            security_name: "架空投信B".into(),
+            ..fund.clone()
+        },
+        Dividend {
+            security_code: "9901".into(),
+            ..fund.clone()
+        },
+        fund.clone(),
+        fund,
+        payment("2026-05-01", "9902", dec!(25)),
+    ];
+    let result = review(previous.iter().chain(&current).cloned().collect(), 2026);
+    assert_eq!(result.count, 10);
+    assert_eq!(result.months.len(), 3);
+    let october = &result.months[0];
+    assert_eq!(october.amounts.current, Some(dec!(1100004.79)));
+    assert_eq!(october.amounts.change, Change::Amount(dec!(-295.21)));
+    assert_eq!(october.securities.len(), 5);
+    assert_eq!(
+        october.securities[0].amounts.change,
+        Change::Amount(dec!(-300))
+    );
+    assert_eq!(
+        october.securities[1].amounts.change,
+        Change::Amount(dec!(2))
+    );
+    assert_eq!(
+        october.securities[4].amounts.change,
+        Change::Amount(dec!(0.79))
+    );
+    assert_eq!(october.securities[4].payments.len(), 3);
+    let mut totals = [[Decimal::ZERO; 12]; 2];
+    for m in result.months {
+        let index = (m.number - 1) as usize;
+        totals[0][index] = m.amounts.previous.unwrap_or_default();
+        totals[1][index] = m.amounts.current.unwrap_or_default();
+    }
+    assert_eq!(
+        totals,
+        [
+            home::monthly_net_totals(&previous),
+            home::monthly_net_totals(&current)
+        ]
+    );
+}
+
+#[test]
+fn only_completed_months_with_history_compare_missing_payments_to_zero() {
+    let rows = vec![
+        payment("2025-03-01", "9901", dec!(100)),
+        payment("2026-02-01", "9902", dec!(70)),
+        payment("2026-03-01", "9902", dec!(101)),
+        payment("2026-04-01", "9903", dec!(0)),
+        payment("2026-11-01", "9904", dec!(50)),
+        payment("2025-12-01", "9905", dec!(80)),
+    ];
+    let result = review(rows.clone(), 2026);
+    assert_eq!(
+        result
+            .months
+            .iter()
+            .map(|m| m.amounts.change)
+            .collect::<Vec<_>>(),
+        [
+            Change::Missing,
+            Change::Current,
+            Change::Amount(dec!(0)),
+            Change::Amount(dec!(1)),
+            Change::Missing
+        ]
+    );
+    assert_eq!(result.months[2].amounts.current, Some(dec!(0)));
+    assert_eq!(
+        result.months[3].securities[1].amounts.change,
+        Change::Missing
+    );
+    assert_eq!(
+        result.months[0].securities[0].amounts.change,
+        Change::Missing
+    );
+    assert_eq!(
+        result.months[1].securities[0].amounts.change,
+        Change::Current
+    );
+    let prior = review(rows, 2025);
+    assert_eq!(prior.count, 2);
+    assert_eq!(prior.months[0].amounts.change, Change::Missing);
+}
+
+#[test]
+fn nearby_payments_are_selectable_without_moving_them_across_months_or_years() {
+    let rows = vec![
+        payment("2024-12-31", "9901", dec!(30)),
+        payment("2026-01-02", "9901", dec!(40)),
+        payment("2025-09-30", "9902", dec!(50)),
+        payment("2025-09-30", "9902", dec!(10)),
+        payment("2026-10-01", "9902", dec!(70)),
+        payment("2025-12-30", "9903", dec!(80)),
+        payment("2026-01-01", "9901", dec!(90)),
+    ];
+    let result = review(rows.clone(), 2026);
+    assert_eq!(result.count, 6);
+    assert_eq!(result.months[1].amounts.change, Change::Amount(dec!(70)));
+    assert_eq!(result.months[1].securities[0].payments.len(), 3);
+    assert_eq!(
+        result.months[1].securities[0].amounts.change,
+        Change::Shifted((2025, 9))
+    );
+    assert_eq!(result.months[2].amounts.change, Change::Amount(dec!(-60)));
+    assert_eq!(
+        result.months[2].securities[0].amounts.change,
+        Change::Shifted((2026, 10))
+    );
+    assert_eq!(
+        result.months[3].securities[0].amounts.change,
+        Change::Shifted((2024, 12))
+    );
+    let prior = review(rows, 2025);
+    assert_eq!(
+        prior.months[0]
+            .securities
+            .iter()
+            .find(|s| s.payments[0].security_code == "9901")
+            .unwrap()
+            .amounts
+            .change,
+        Change::Shifted((2026, 1))
+    );
+}
+
+#[test]
+fn both_years_share_filters_and_ignore_the_detail_period() {
+    let rows = receipts::dividends();
+    let mut search = ReceiptSearch::default();
+    search.selected_queries.period.select_year("2023".into());
+    search.select_quick(SearchKey::Accounts, "特定".into());
+    search.select_quick(SearchKey::Products, "国内株式".into());
+    search.set_securities_query("9910".into());
+    let result = monthly_dividends(&rows, &search, 2026, (2026, 11));
+    assert_eq!(result.count, 1);
+    assert_eq!(result.months[0].amounts.change, Change::Amount(dec!(400)));
+    assert_eq!(search.selected_queries.period.query, "2023");
+}

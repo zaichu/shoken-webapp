@@ -1,10 +1,11 @@
-use crate::features::receipts;
+use super::dividends::{ReviewYear, Years};
 use crate::features::receipts::dividend_info;
 use crate::features::receipts::dividend_info::DividendInfoStore;
 use crate::features::receipts::filter;
 use crate::features::receipts::kind;
 use crate::features::receipts::view::{ReceiptTable, ReceiptTotal, review, summary};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
+use crate::features::receipts::{self, dividend_review};
 use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
 use crate::ui::asset_balance::AssetFilteredEmpty;
@@ -39,6 +40,11 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
     total_len > 0 && filtered_len == 0
 }
 
+pub(super) const fn review_available(tab: ReceiptsTab, state: &TabState) -> bool {
+    matches!(tab, ReceiptsTab::DomesticStock | ReceiptsTab::Dividend)
+        && matches!(state, TabState::Ready(data) if !data.truncated)
+}
+
 #[component]
 pub fn ReceiptsMainContent(
     store: ReceiptsStore,
@@ -47,64 +53,47 @@ pub fn ReceiptsMainContent(
 ) -> impl IntoView {
     let search = store.search;
 
-    let dividend_info = (tab == ReceiptsTab::Dividend).then(|| {
-        let session = session::use_session();
-        DividendInfoStore::new(session)
-    });
-
     // タブの取得結果は1か所で受け、絞り込み結果は1つの Memo で共有する。
     // 判定・集計・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
+    let can_review = Memo::new(move |_| tab_state.with(|state| review_available(tab, state)));
+    let reviewing = Memo::new(move |_| can_review.get() && review.get());
+    let comparing = Memo::new(move |_| tab == ReceiptsTab::Dividend && reviewing.get());
+    let (years, dividends) = dividend_comparison(tab_state, search, comparing);
     let filtered_rows = Memo::new(move |_| {
         tab_state.with(|state| match state {
-            TabState::Ready(data) => search.with(|s| s.filter_rows(tab, &data.rows)),
+            TabState::Ready(data) if !comparing.get() => {
+                search.with(|s| s.filter_rows(tab, &data.rows))
+            }
             _ => Vec::new(),
         })
     });
 
+    let months = Memo::new(move |_| {
+        if tab == ReceiptsTab::DomesticStock && reviewing.get() {
+            filtered_rows.with(|rows| receipts::review::monthly_sales(rows))
+        } else {
+            Vec::new()
+        }
+    });
     let count = Memo::new(move |_| {
         tab_state.with(|state| match state {
             TabState::Ready(data) => Some((
-                filtered_rows.with(Vec::len),
+                if comparing.get() {
+                    dividends.read().count
+                } else {
+                    filtered_rows.with(Vec::len)
+                },
                 data.total.unwrap_or(data.rows.len()),
             )),
             _ => None,
         })
     });
 
-    if let Some(info) = dividend_info {
-        watch_dividend_info(info, search, filtered_rows);
-    }
-
-    let details = Memo::new(move |_| {
-        let info = dividend_info?;
-        filtered_rows.with(|rows| {
-            let query = search.with(|state| state.query.clone());
-            show_dividend_section(tab, rows, &query).then(|| {
-                info.details(
-                    &kind::dividend_totals(rows),
-                    &dividend_info::dividend_accounts(rows),
-                )
-            })
-        })
-    });
-
+    let details = dividend_details(tab, search, filtered_rows);
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
     });
-    let can_review = Memo::new(move |_| {
-        tab == ReceiptsTab::DomesticStock
-            && tab_state.with(|state| matches!(state, TabState::Ready(data) if !data.truncated))
-    });
-    let reviewing = Memo::new(move |_| can_review.get() && review.get());
-    let months = Memo::new(move |_| {
-        if reviewing.get() {
-            filtered_rows.with(|rows| receipts::review::monthly_sales(rows))
-        } else {
-            Vec::new()
-        }
-    });
-
     view! {
         // 裏再取得の失敗は一覧を消さずに知らせる
         {move || {
@@ -128,18 +117,19 @@ pub fn ReceiptsMainContent(
         <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
                 <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
-                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count>
+                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count comparing review_years=years>
                         <Show when=move || can_review.get()>
-                            <review::ReviewSwitch review />
+                            <review::ReviewSwitch review tab />
                         </Show>
                     </ReceiptsSearchBar>
                 </div>
                 <div class="receipts-mobile-search">
-                    <ReceiptsMobileSearchEntry store=store count=count reviewing />
+                    <ReceiptsMobileSearchEntry store=store count=count reviewing comparing />
                     <Show when=move || can_review.get()>
                         <div class="review-switch">
-                            <review::ReviewSwitch review />
-                            <span class="text-cell text-text-muted">{move || months.with(|m| review::period_label(m))}</span>
+                            <review::ReviewSwitch review tab />
+                            <Show when=move || comparing.get()><ReviewYear years /></Show>
+                            <Show when=move || !comparing.get()><span class="text-cell text-text-muted">{move || months.with(|m| review::period_label(m))}</span></Show>
                         </div>
                     </Show>
                 </div>
@@ -153,9 +143,62 @@ pub fn ReceiptsMainContent(
             is_empty=is_empty
             details=details
             reviewing
-            months
+            data=if tab == ReceiptsTab::Dividend { review::ReviewData::Dividends(dividends, years) } else { review::ReviewData::Sales(months) }
+            count
         />
     }
+}
+
+fn dividend_comparison(
+    tab_state: Memo<TabState>,
+    search: RwSignal<filter::ReceiptSearch>,
+    comparing: Memo<bool>,
+) -> (Years, Memo<dividend_review::Review>) {
+    let today = crate::ui::format::today_jst().unwrap_or_default();
+    let years = Years::new(tab_state, today.0);
+    let dividends = Memo::new(move |_| {
+        if comparing.get()
+            && let TabState::Ready(data) = &*tab_state.read()
+        {
+            dividend_review::monthly_dividends(
+                &data.rows,
+                &search.read(),
+                years.selected.get(),
+                (today.0, today.1),
+            )
+        } else {
+            dividend_review::Review::default()
+        }
+    });
+    (years, dividends)
+}
+
+fn dividend_details(
+    tab: ReceiptsTab,
+    search: RwSignal<filter::ReceiptSearch>,
+    filtered_rows: Memo<Vec<ReceiptRow>>,
+) -> Memo<Option<Vec<MetricRow>>> {
+    let dividend_info = (tab == ReceiptsTab::Dividend).then(|| {
+        let session = session::use_session();
+        DividendInfoStore::new(session)
+    });
+
+    if let Some(info) = dividend_info {
+        watch_dividend_info(info, search, filtered_rows);
+    }
+
+    Memo::new(move |_| {
+        let info = dividend_info?;
+        filtered_rows.with(|rows| {
+            let query = search.with(|state| state.query.clone());
+            show_dividend_section(tab, rows, &query).then(|| {
+                info.details(
+                    &kind::dividend_totals(rows),
+                    &dividend_info::dividend_accounts(rows),
+                )
+            })
+        })
+    })
 }
 
 fn watch_dividend_info(
@@ -200,7 +243,8 @@ fn ReceiptsList(
     is_empty: Memo<bool>,
     details: Memo<Option<Vec<MetricRow>>>,
     reviewing: Memo<bool>,
-    months: Memo<Vec<receipts::review::Month>>,
+    data: review::ReviewData,
+    count: Memo<Option<(usize, usize)>>,
 ) -> impl IntoView {
     let search = store.search;
     let total = Memo::new(move |_| {
@@ -230,15 +274,20 @@ fn ReceiptsList(
         })
     });
     let filtered_empty = Memo::new(move |_| {
-        tab_state.with(|state| {
-            matches!(state, TabState::Ready(data) if is_filtered_empty(data.rows.len(), filtered_rows.with(Vec::len)))
-        })
+        count
+            .get()
+            .is_some_and(|(filtered, total)| is_filtered_empty(total, filtered))
     });
     let clear_filtered = move || {
         let has_years = tab_state.with_untracked(|state| {
             matches!(state, TabState::Ready(data) if !filter::search_categories(tab, &data.rows).years.is_empty())
         });
-        search.update(|state| state.clear(has_years));
+        search.update(|state| {
+            state.clear_visible(
+                has_years,
+                tab == ReceiptsTab::Dividend && reviewing.get_untracked(),
+            );
+        });
     };
 
     move || {
@@ -265,7 +314,7 @@ fn ReceiptsList(
                                 />
                             }.into_any()
                         } else if reviewing.get() {
-                            view! { <review::TradeReview months /> }.into_any()
+                            view! { <review::TradeReview data /> }.into_any()
                         } else {
                             let sort_order = store.sort_order.get();
                             view! {

@@ -58,6 +58,7 @@ fn ReceiptSearchDialog(
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
     on_close: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
+    let comparing = reviewing && tab.get_untracked() == ReceiptsTab::Dividend;
     let draft = RwSignal::new(search.get_untracked());
     let period = RwSignal::new(search.with_untracked(|s| s.selected_queries.period.clone()));
     let draft_order = RwSignal::new(sort_order.get_untracked());
@@ -71,7 +72,9 @@ fn ReceiptSearchDialog(
     let years_flag = has_years();
     let do_clear = move || {
         clear_receipt_dialog_draft(draft, years_flag);
-        period.set(Period::new(years_flag));
+        if !comparing {
+            period.set(Period::new(years_flag));
+        }
     };
     let field = move |key: SearchKey, label, testid, options: Memo<Vec<SearchOption>>| {
         let value = Memo::new(move |_| draft.with(|s| s.selected_queries.get(key).to_string()));
@@ -99,11 +102,11 @@ fn ReceiptSearchDialog(
             on_search=do_search
             on_clear=do_clear
             testid="receipts-search-sheet"
-            period=move || view! {
+            period=move || (!comparing).then(|| view! {
                 <SearchDialogPeriod>
                     <PeriodDraftContent draft=period years=years has_years=has_years />
                 </SearchDialogPeriod>
-            }
+            })
             account=move || field(SearchKey::Accounts, labels::ACCOUNT, "receipts-dialog-account", accounts)
             extra=move || field(SearchKey::Products, labels::PRODUCT, "receipts-dialog-product", products)
             sort=move || (!reviewing).then(|| view! { <ReceiptDialogSort draft_order=draft_order tab=tab /> })
@@ -116,6 +119,7 @@ pub fn ReceiptsMobileSearchEntry(
     store: ReceiptsStore,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
+    comparing: Memo<bool>,
 ) -> impl IntoView {
     let tab = store.active_tab;
     let search = store.search;
@@ -139,9 +143,10 @@ pub fn ReceiptsMobileSearchEntry(
             search_input_testid="receipts-search-input-inline"
             open=open
         >
-            <ConditionTags search=search has_years=has_years />
+            <ConditionTags comparing search=search has_years=has_years />
             <SearchMetaRow>
                 <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
+                <Show when=move || comparing.get()><span class="text-label text-text-muted">{labels::AFTER_TAX}</span></Show>
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {

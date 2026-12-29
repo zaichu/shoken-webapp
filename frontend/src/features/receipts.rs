@@ -1,5 +1,6 @@
 mod csv;
 mod dividend_info;
+mod dividend_review;
 mod filter;
 mod kind;
 mod model;
@@ -62,7 +63,7 @@ impl ReceiptsTab {
     /// 選んでいるタブを URL の `?tab=` に載せる。履歴は積まない
     pub(crate) fn sync_tab_url(self, review: bool) {
         let mut url = crate::urls::receipts_tab_href(self.kind_param());
-        if self == Self::DomesticStock && review {
+        if self != Self::MutualFund && review {
             url.push_str("&view=review");
         }
         crate::app::replace_url(&url);
