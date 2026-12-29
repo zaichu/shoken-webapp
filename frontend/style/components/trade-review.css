@@ -80,7 +80,11 @@
   }
 
   .dividend-name {
-    @apply col-span-full truncate text-left text-base font-bold text-text-deep;
+    @apply relative col-span-full truncate pl-9.75 text-left text-base font-bold text-text-deep lg:pl-9;
+  }
+
+  .dividend-name .list-row-code {
+    @apply absolute left-0;
   }
 
   .review-payments {
@@ -125,7 +129,7 @@
     }
 
     .trade-review.dividend-review.stock-split:has(.stock-side) {
-      grid-template-columns: 26.5rem minmax(0, 1fr);
+      grid-template-columns: clamp(25.625rem, 36%, 30.125rem) minmax(0, 1fr);
     }
 
     .trade-review.stock-split:has(.stock-side) {
@@ -149,6 +153,17 @@
 
     .review-sales .list-group-header {
       @apply sticky top-14 z-10;
+    }
+  }
+
+  @media (64rem <= width <= 71.25rem) {
+    .trade-review.dividend-review.stock-split:has(.stock-side) {
+      grid-template-columns: 24.125rem minmax(0, 1fr);
+    }
+
+    .dividend-columns {
+      @apply px-3;
+      grid-template-columns: minmax(0, 1fr) repeat(3, 6.125rem);
     }
   }
 }
