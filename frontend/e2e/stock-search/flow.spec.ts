@@ -237,7 +237,7 @@ test('外部サイト全件に新しいタブで開くことを伝える名前�
   await setupAuthMocks(page);
   await page.goto('/search?code=9905');
   const links = page.getByTestId('stock-links').getByRole('link');
-  await expect(links).toHaveCount(11);
+  await expect(links).toHaveCount(12);
   for (const link of await links.all()) {
     await expect(link).toBeVisible();
     await expect(link).toHaveAccessibleName(`${await link.innerText()}（新しいタブで開く）`);
@@ -254,7 +254,7 @@ test('文字拡大時も外部リンクの名前が枠内に収まりTabで順�
 
   await page.goto('/search?code=9905');
   const links = page.getByTestId('stock-links').getByRole('link');
-  await expect(links).toHaveCount(11);
+  await expect(links).toHaveCount(12);
   const overflow = await links.evaluateAll((items) =>
     items.filter((item) => item.scrollWidth > item.clientWidth).map((item) => item.textContent),
   );

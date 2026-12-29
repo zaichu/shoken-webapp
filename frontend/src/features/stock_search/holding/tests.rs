@@ -621,11 +621,11 @@ fn held_rows_sort_by_market_value_and_mark_held() {
 
 #[test]
 fn stock_link_urls_embed_code_in_all_templates() {
-    let links: Vec<_> = stock_link_urls("9921")
+    let links: Vec<_> = stock_link_urls("9921", "架空自動車")
         .into_iter()
         .flat_map(|(_, sites)| sites)
         .collect();
-    assert_eq!(links.len(), 11);
+    assert_eq!(links.len(), 12);
     let names: Vec<&str> = links.iter().map(|(name, _)| *name).collect();
     assert_eq!(
         &names[..3],
@@ -641,6 +641,24 @@ fn stock_link_urls_embed_code_in_all_templates() {
         assert!(!url.contains(&format!("{{{}}}", "code")), "{url}");
         assert!(url.starts_with("https://"), "{url}");
     }
+}
+
+#[test]
+fn google_search_preserves_code_and_display_name_in_query() {
+    let mut stock = stock("9905");
+    stock.name = "架空ＡＢＣ１２３ & ゲーム#+".to_string();
+    let groups = stock_link_urls(&stock.code, &stock_display_name(&stock));
+    let (_, news) = groups
+        .iter()
+        .find(|(title, _)| *title == labels::STOCK_NEWS)
+        .unwrap();
+    let (name, url) = news.last().unwrap();
+    assert_eq!(*name, labels::STOCK_LINK_GOOGLE);
+    assert!(url.starts_with("https://www.google.com/search?q="));
+    assert_eq!(
+        crate::urls::tab_query_value(url, "q").as_deref(),
+        Some("9905 架空ABC123 & ゲーム#+")
+    );
 }
 
 fn priced_stock(current: &str, prev: &str, as_of: &str) -> Stock {

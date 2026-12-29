@@ -36,14 +36,23 @@ pub(crate) fn find_holding_group(views: &[HoldingView], code: &str) -> Option<Ho
     asset_balance::group_holdings_by_code(views.iter().filter(|view| view.code == code)).pop()
 }
 
-/// 表は表示側(`ui::stock_search`)に置き、ここではコードの埋め込みだけする
-pub(crate) fn stock_link_urls(code: &str) -> Vec<crate::ui::stock_search::StockLinkGroup> {
+pub(crate) fn stock_link_urls(
+    code: &str,
+    display_name: &str,
+) -> Vec<crate::ui::stock_search::StockLinkGroup> {
+    const CODE: &str = "{code}";
+    const QUERY: &str = "{query}";
+    let query = format!("{code} {display_name}");
+    let encoded_query = urlencoding::encode(&query);
     crate::ui::stock_search::STOCK_LINKS
         .into_iter()
         .map(|(title, templates)| {
             let links = templates
                 .iter()
-                .map(|(name, template)| (*name, template.replace(&format!("{{{}}}", "code"), code)))
+                .map(|(name, template)| {
+                    let url = template.replace(CODE, code).replace(QUERY, &encoded_query);
+                    (*name, url)
+                })
                 .collect();
             (title, links)
         })

@@ -1128,6 +1128,7 @@ pub const STOCK_LINK_SBI: &str = "SBI証券";
 pub const STOCK_LINK_KABUTAN: &str = "株探";
 /// 銘柄検索: 外部リンク名
 pub const STOCK_LINK_NIKKEI: &str = "日経";
+pub const STOCK_LINK_GOOGLE: &str = "Google検索";
 /// 銘柄検索: 外部リンク名
 pub const STOCK_LINK_BUFFETT: &str = "バフェットコード";
 /// 銘柄検索: 外部リンク名
