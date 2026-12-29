@@ -93,11 +93,7 @@ pub(crate) fn receipt_detail_cells(
     );
     let (left, gross_label) = match tab {
         ReceiptsTab::Dividend => {
-            let unit_label = if value(labels::PRODUCT).0.trim() == labels::MUTUAL_FUND {
-                labels::DISTRIBUTION_PER_10K
-            } else {
-                labels::PER_SHARE_DIVIDEND
-            };
+            let unit_label = labels::dividend_unit(&value(labels::PRODUCT).0);
             (
                 vec![
                     date,

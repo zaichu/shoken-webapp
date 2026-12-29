@@ -16,17 +16,24 @@ use leptos::prelude::*;
 use shared::value::RecordId;
 
 pub(super) fn home_dividend_dialog_cells(
-    full_date: &str,
-    shares: String,
-    per_share: String,
+    row: &Dividend,
     gross: ToneText,
     tax: ToneText,
     net: ToneText,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let left = vec![
-        DetailCell::plain(labels::PAYMENT_DATE, format::format_iso_date(full_date)),
-        DetailCell::plain(labels::QUANTITY, shares),
-        DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share),
+        DetailCell::plain(
+            labels::PAYMENT_DATE,
+            format::format_iso_date(&row.settlement_date),
+        ),
+        DetailCell::plain(
+            labels::QUANTITY,
+            format::format_number_value(asset_balance::dec_to_f64(&row.shares)),
+        ),
+        DetailCell::plain(
+            labels::dividend_unit(&row.product),
+            receipts::dividend_unit_price_text(row.unit_price, row.dividends_before_tax),
+        ),
     ];
     (left, detail_dialog::tax_breakdown_cells(gross, tax, net))
 }
@@ -53,7 +60,6 @@ pub(super) fn signed_tax_text(value: f64, text: &str) -> String {
 pub(super) struct HomeDividendRowTexts {
     pub(super) code: String,
     pub(super) date: String,
-    pub(super) full_date: String,
     pub(super) name: String,
     pub(super) account: String,
     pub(super) net_signed: String,
@@ -62,8 +68,6 @@ pub(super) struct HomeDividendRowTexts {
     pub(super) gross_tone: SummaryTone,
     pub(super) tax_signed: String,
     pub(super) tax_tone: SummaryTone,
-    pub(super) per_share: String,
-    pub(super) shares: String,
 }
 
 pub(super) fn home_dividend_row_texts(row: &Dividend) -> HomeDividendRowTexts {
@@ -86,7 +90,6 @@ pub(super) fn home_dividend_row_texts(row: &Dividend) -> HomeDividendRowTexts {
     HomeDividendRowTexts {
         code,
         date: format::format_short_date(&row.settlement_date),
-        full_date: row.settlement_date.clone(),
         name: row.security_name.clone(),
         account: String::from(row.account.clone()),
         net_signed,
@@ -95,8 +98,6 @@ pub(super) fn home_dividend_row_texts(row: &Dividend) -> HomeDividendRowTexts {
         gross_tone: SummaryTone::of_value(gross_value),
         tax_signed,
         tax_tone: SummaryTone::of_value(-tax_value),
-        per_share: format::format_currency(asset_balance::dec_to_f64(&row.unit_price)),
-        shares: format::format_number_value(asset_balance::dec_to_f64(&row.shares)),
     }
 }
 
@@ -105,7 +106,6 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
     let texts = home_dividend_row_texts(&row);
     let code = texts.code.clone();
     let date = texts.date.clone();
-    let full_date = texts.full_date.clone();
     let sheet_title = texts.name.clone();
     let row_name = texts.name.clone();
     let account = texts.account.clone();
@@ -114,8 +114,6 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
     let net_tone = texts.net_tone;
     let row_code = (code != labels::MISSING).then(|| code.clone());
     let date_for_meta = date.clone();
-    let id = row.id;
-    let dialog_id = id.clone();
     let dialog_name = sheet_title.clone();
     let dialog_code = if code == labels::MISSING {
         String::new()
@@ -124,13 +122,13 @@ fn HomeDividendRow(row: Dividend, selected: RwSignal<Option<RecordId>>) -> impl 
     };
     let dialog_account = account.clone();
     let (dialog_left, dialog_right) = home_dividend_dialog_cells(
-        &full_date,
-        texts.shares.clone(),
-        texts.per_share.clone(),
+        &row,
         (texts.gross_signed.clone(), texts.gross_tone),
         (texts.tax_signed.clone(), texts.tax_tone),
         (texts.net_signed.clone(), net_tone),
     );
+    let id = row.id;
+    let dialog_id = id.clone();
     view! {
         <li class="list-row-item" data-testid="home-dividend-row">
             <ListRowButtonWithoutSecondary
