@@ -25,7 +25,7 @@
     }
 
     .mobile-sort-entry {
-      @apply px-1;
+      @apply px-2;
     }
   }
 
