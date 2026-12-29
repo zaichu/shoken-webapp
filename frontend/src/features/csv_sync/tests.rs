@@ -578,15 +578,29 @@ fn stale_import_completion_refreshes_its_saved_list() {
         });
         store.cancel();
         assert!(store.importing(CsvKind::AssetBalance));
+        assert_eq!(store.state().notice, None);
+        assert_eq!(
+            store.state().kinds[CsvKind::AssetBalance.index()].status,
+            KindStatus::CheckingSave
+        );
         assert!(!store.importing(CsvKind::Dividend));
         assert!(store.import_blocked(&CsvKind::ALL));
         assert!(store.file_import_blocked(CsvKind::AssetBalance));
         assert!(!store.file_import_blocked(CsvKind::Dividend));
         assert!(!store.import_blocked(&[CsvKind::Dividend]));
-        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        let saved = KindStatus::Saved {
+            inserted: 2,
+            errors: vec![],
+        };
+        store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance, saved.clone());
+        assert_eq!(
+            store.state().kinds[CsvKind::AssetBalance.index()].status,
+            saved
+        );
         assert!(!store.importing(CsvKind::AssetBalance));
         assert!(!store.import_blocked(&CsvKind::ALL));
-        assert!(!store.import_finished_after_cancel(epoch, generation, CsvKind::Dividend));
+        store.import_finished_after_cancel(epoch, generation, CsvKind::Dividend, saved);
+        assert_eq!(store.stats_revision(), 1);
     });
 }
 
@@ -609,10 +623,58 @@ fn starting_another_fetch_preserves_cancelled_import_refresh() {
         assert!(store.cancelled_imports.with_untracked(|pending| {
             pending.contains(&(epoch, generation, CsvKind::AssetBalance))
         }));
-        assert!(store.import_finished_after_cancel(epoch, generation, CsvKind::AssetBalance));
+        store.import_finished_after_cancel(
+            epoch,
+            generation,
+            CsvKind::AssetBalance,
+            KindStatus::Saved {
+                inserted: 2,
+                errors: vec![],
+            },
+        );
+        assert_eq!(store.stats_revision(), 1);
+        assert!(store.running());
+        assert_eq!(
+            store.state().kinds[CsvKind::AssetBalance.index()].status,
+            KindStatus::Waiting
+        );
         assert!(!store.cancelled_imports.with_untracked(|pending| {
             pending.contains(&(epoch, generation, CsvKind::AssetBalance))
         }));
+    });
+}
+
+#[test]
+fn cancelled_save_cannot_publish_after_logout() {
+    Owner::new().with(|| {
+        let store = CsvSyncStore::new();
+        store
+            .session
+            .user
+            .set(Some(crate::testing::asset_balance::user("alice")));
+        let generation = store.session.generation.get_untracked();
+        let kind = CsvKind::Dividend;
+        store.prepare_fetch(&[kind]);
+        let epoch = store.epoch.get_untracked();
+        store.set_kind(kind, KindStatus::Saving);
+        store.cancel();
+        store.session.mark_unauthenticated();
+        store.reset();
+        store.import_finished_after_cancel(
+            epoch,
+            generation,
+            kind,
+            KindStatus::Saved {
+                inserted: 4,
+                errors: vec![],
+            },
+        );
+        assert_eq!(store.stats_revision(), 0);
+        assert_eq!(
+            store.state().kinds[kind.index()].status,
+            KindStatus::Waiting
+        );
+        assert_eq!(store.pending_save_count(), 0);
     });
 }
 

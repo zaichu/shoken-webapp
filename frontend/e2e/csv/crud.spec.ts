@@ -7,6 +7,7 @@ import {
   importCsvFile,
   mockCsvKindStats,
   openCsvDelete,
+  rowStatus,
   savedCount,
 } from '../support/csv-page';
 
@@ -197,10 +198,70 @@ test.describe('取引明細 CSV 取込・削除', () => {
     await expect(menu).toBeFocused();
   });
 
+  const dividendCsv = path.resolve('../backend/tests/fixtures/rakuten/dividendlist.csv');
+
+  for (const result of ['成功', '一部失敗', '通信失敗', '分割中断'] as const) {
+    test(`送信後のキャンセルで保存結果を反映する（${result}）`, async ({ page }) => {
+      let count = 30;
+      let imports = 0;
+      let validated = 0;
+      await mockCsvKindStats(page, { counts: () => ({ dividend: count }) });
+      await page.route('**/api/v1/dividend-import-validations', route => {
+        const size = result === '分割中断' && !validated ? 500 : 4;
+        const rows = Array.from({ length: size }, () => ({ id: ++validated }));
+        return route.fulfill(json({ total_rows: size, valid_rows: size, errors: [], rows }));
+      });
+      const { promise, resolve } = Promise.withResolvers<void>();
+      await page.route('**/api/v1/dividend-imports', async route => {
+        imports++;
+        await promise;
+        if (result === '通信失敗') return route.abort();
+        const errors = result === '一部失敗' ? [{ row: 2, message: '保存対象外' }] : [];
+        const inserted = result === '分割中断' ? 500 : 4 - errors.length;
+        count += inserted;
+        return route.fulfill(json({ inserted, skipped: 0, errors }));
+      });
+      await page.goto('/csv');
+      const sent = page.waitForRequest('**/api/v1/dividend-imports');
+      if (result === '分割中断') {
+        const csv = new TextDecoder('shift_jis').decode(readFileSync(dividendCsv));
+        const [title, header, ...rows] = csv.trim().split(/\r?\n/);
+        const data = Array.from({ length: 504 }, (_, i) => rows[i % rows.length]);
+        await csvRow(page, 'dividend').getByTestId('csv-file-input').setInputFiles({
+          name: 'dividendlist.csv', mimeType: 'text/csv',
+          buffer: Buffer.from([title, header, ...data].join('\n')),
+        });
+      } else {
+        await importCsvFile(page, 'dividend', dividendCsv);
+      }
+      await sent;
+      const fetch = page.getByTestId('csv-fetch-button');
+      await fetch.click();
+      await expect(fetch).toBeDisabled();
+      const status = rowStatus(page, 'dividend');
+      expect.soft(await status.innerText()).toContain('確認');
+      expect.soft(await page.getByTestId('csv-sync-cancelled').count()).toBe(0);
+      resolve();
+      await expect(fetch).toBeEnabled();
+      await expect(savedCount(page, 'dividend')).toContainText(String(count));
+      expect(imports).toBe(1);
+      if (result !== '通信失敗') {
+        expect(await status.innerText()).toContain(String(count - 30));
+      }
+      if (result === '分割中断') expect(await status.innerText()).toContain('中止');
+      if (result === '一部失敗' || result === '通信失敗') {
+        await expect(status).toHaveAttribute('data-status', 'failed');
+        await csvRow(page, 'dividend').getByTestId('status-detail').click();
+        const detail = csvRow(page, 'dividend').getByTestId('status-detail-content');
+        await expect(detail).toContainText(result === '一部失敗' ? '保存対象外' : 'ネットワーク');
+      }
+    });
+  }
+
   test('取込が400で失敗したときはサーバーの理由をそのまま表示する', async ({ page }) => {
     await mockCsvKindStats(page, { counts: () => ({ dividend: 0 }) });
     await page.route('**/api/v1/dividend-import-validations', route =>
-      route.fulfill(json({ total_rows: 3, valid_rows: 3, errors: [], rows: [] })),
+      route.fulfill(json({ total_rows: 4, valid_rows: 4, errors: [], rows: [] })),
     );
     await page.route('**/api/v1/dividend-imports', (route) =>
       route.fulfill({
@@ -215,9 +276,12 @@ test.describe('取引明細 CSV 取込・削除', () => {
       }),
     );
     await page.goto('/csv');
-    await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
+    await importCsvFile(page, 'dividend', dividendCsv);
 
-    await expect(csvRow(page, 'dividend')).toContainText('取得できず', { timeout: 10000 });
+    const status = rowStatus(page, 'dividend');
+    await expect(status).toHaveAttribute('data-status', 'failed');
+    expect(await status.innerText()).not.toContain('楽天証券');
+    expect(await status.innerText()).toMatch(/もう一度.*取り込/);
     const detailButton = csvRow(page, 'dividend').getByTestId('status-detail');
     const detail = csvRow(page, 'dividend').getByTestId('status-detail-content');
     await detailButton.click();

@@ -110,6 +110,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
     let session = session::use_session();
 
     let csv_sync = csv_sync::use_csv_sync();
+    on_cleanup(move || csv_sync.clear_save_notice());
 
     let delete_target = RwSignal::new(None::<(CsvKind, session::Generation)>);
     let delete_stat = RwSignal::new(None::<Result<CsvKindStat, String>>);

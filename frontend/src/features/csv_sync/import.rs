@@ -64,7 +64,7 @@ pub(crate) async fn process(
             }
             Outcome::Rejected(errors) => store.set_kind(csv.kind, KindStatus::Rejected { errors }),
             Outcome::Failed(message) => {
-                store.set_kind(csv.kind, KindStatus::Failed { reason: message });
+                store.set_kind(csv.kind, KindStatus::ImportFailed { reason: message });
             }
             Outcome::NeedsConfirm {
                 new_rows,
@@ -190,7 +190,20 @@ async fn import_with_file(
     )
     .await;
     if !alive() {
-        store.import_finished_after_cancel(epoch, generation, kind);
+        let status = match (result, saved) {
+            (Ok(result), _) => KindStatus::Saved {
+                inserted: result.inserted,
+                errors: result.errors,
+            },
+            (Err(error), Some(inserted)) => KindStatus::Interrupted {
+                inserted,
+                reason: (error != crate::api::ApiError::Cancelled).then(|| error.message()),
+            },
+            (Err(error), None) => KindStatus::ImportFailed {
+                reason: error.message(),
+            },
+        };
+        store.import_finished_after_cancel(epoch, generation, kind, status);
         return Outcome::Stale;
     }
     match result {
@@ -259,7 +272,7 @@ pub(crate) async fn import_single_file(
         Outcome::Imported(result) => self::record_import(store, kind, result, fetched_at),
         Outcome::Skipped(reason) => store.set_kind(kind, KindStatus::Skipped { reason }),
         Outcome::Rejected(errors) => store.set_kind(kind, KindStatus::Rejected { errors }),
-        Outcome::Failed(reason) => store.set_kind(kind, KindStatus::Failed { reason }),
+        Outcome::Failed(reason) => store.set_kind(kind, KindStatus::ImportFailed { reason }),
         Outcome::NeedsConfirm {
             new_rows,
             saved_rows,

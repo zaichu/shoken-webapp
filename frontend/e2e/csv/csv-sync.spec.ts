@@ -1,4 +1,5 @@
 import { Page } from '@playwright/test';
+import * as path from 'node:path';
 import { expect, test, json, paginated } from '../support/test';
 import { type CsvKindParam, csvRow, mockCsvKindStats, openCsvDelete, openCsvMenu, savedCount } from '../support/csv-page';
 
@@ -686,6 +687,31 @@ test.describe('CSV 最新取得', () => {
     await expect(file).toBeEnabled();
   });
 
+  test('保存の確認中にCSV管理を離れると件数だけ取り直し、前の案内を出さない', async ({ page }) => {
+    await mockSession(page);
+    const { promise: gate, resolve: release } = Promise.withResolvers<void>();
+    const calls = await mockSyncApis(page, { heldImport: { kind: 'dividend', gate } });
+    await page.goto('/csv');
+    const row = csvRow(page, 'dividend');
+    await row.getByTestId('csv-file-input').setInputFiles(
+      path.resolve('../backend/tests/fixtures/rakuten/dividendlist.csv'),
+    );
+    await expect.poll(() => calls.import).toEqual(['dividend']);
+    const fetch = page.getByTestId('csv-fetch-button');
+    await fetch.click();
+    await expect(fetch).toBeDisabled();
+    const nav = page.getByRole('navigation');
+    await nav.getByRole('link', { name: '取引明細' }).click();
+    await expect(row).toHaveCount(0);
+    await nav.getByRole('link', { name: 'CSV管理' }).click();
+    await expect(fetch).toBeDisabled();
+    release();
+    await expect(fetch).toBeEnabled();
+    await expect(savedCount(page, 'dividend')).toContainText('1');
+    await expect(page.getByTestId('csv-sync-cancelled')).toHaveCount(0);
+    await expect(row).toContainText('最終取り込み');
+  });
+
   test('保存中に資産管理へ戻ると、応答後は変更された国内株式だけ取り直す', async ({ page }) => {
     await mockSession(page);
     const { promise: gate, resolve: release } = Promise.withResolvers<void>();
@@ -1009,6 +1035,7 @@ test.describe('CSV 最新取得', () => {
     await emitFailureResult(page);
 
     await expect(csvRow(page, 'dividend')).toContainText('取得できず');
+    await expect(csvRow(page, 'dividend')).toContainText(/楽天証券.*再読み込み/);
     const detailButton = csvRow(page, 'dividend').getByTestId('status-detail');
     const detail = csvRow(page, 'dividend').getByTestId('status-detail-content');
     await expect(detailButton).toBeVisible();
