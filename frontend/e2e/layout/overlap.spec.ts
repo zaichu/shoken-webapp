@@ -111,6 +111,41 @@ test('文字拡大時も設定の書き出しを横スクロールせず順に�
   expect(await page.getByRole('main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test('文字拡大時もメニューの各操作を画面内で識別して閉じられる', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockBase(page);
+  await page.goto('/receipts');
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole('button', { name: /メニュー/ }).click();
+    const menu = page.getByRole('menu');
+    await expect(menu.getByTestId('logout')).toBeVisible();
+    for (const item of await menu.getByRole('menuitem').all()) {
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport({ ratio: 1 });
+    }
+    await menu.getByTestId('user-menu-close').click();
+    await expect(menu).toBeHidden();
+  }
+});
+
+test('文字拡大時もログインボタンが画面内に収まる', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockSession(page, {}, 401);
+  for (const path of ['/login', '/']) {
+    await page.goto(path);
+    const button = page.getByRole('button', { name: /Google/ });
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      expect(await page.getByRole('main').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
+});
+
 test('文字拡大時も長いページ名が横にはみ出さない', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });

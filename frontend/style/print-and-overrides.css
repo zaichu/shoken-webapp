@@ -78,6 +78,12 @@
 }
 
 /* utilities 層の指定に勝つよう層の外に置く */
+@media (width < 20rem) {
+  :is(.holding-tile-value, .detail-dialog-value) .numerals {
+    @apply whitespace-normal wrap-anywhere;
+  }
+}
+
 [hidden] {
   display: none !important;
 }

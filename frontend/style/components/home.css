@@ -331,6 +331,20 @@
     @apply max-sm:hidden;
   }
 
+  @container (width < 16rem) {
+    .home-chart-month-label {
+      @apply flex flex-col items-center;
+    }
+
+    .home-chart-month-label:nth-child(3n + 2) {
+      @apply mt-5;
+    }
+
+    .home-chart-month-label:nth-child(3n) {
+      @apply mt-10;
+    }
+  }
+
   .home-chart-month-label[data-current="true"] {
     @apply font-bold text-text;
   }

@@ -261,10 +261,15 @@ pub(crate) fn scroll_top(window: &web_sys::Window) {
 }
 
 // SPA 遷移でフォーカスが取り残されないよう main に移す(tabindex=-1 で Tab 順には入らない)
-pub(crate) fn focus_main(window: &web_sys::Window) {
+fn focus_main(window: &web_sys::Window, skip_header: bool) {
     if let Some(main) = window
         .document()
-        .and_then(|document| document.get_element_by_id("main-content"))
+        .and_then(|document| {
+            if skip_header && let Some(start) = document.get_element_by_id("page-start") {
+                return Some(start);
+            }
+            document.get_element_by_id("main-content")
+        })
         .and_then(|element| element.dyn_into::<web_sys::HtmlElement>().ok())
     {
         let _ = main.focus();
@@ -567,7 +572,7 @@ fn show(path: CurrentPath, to: &str) {
     } else {
         scroll_top(&window);
     }
-    focus_main(&window);
+    focus_main(&window, false);
 }
 
 /// タブの `?tab=` 同期用。履歴は積まず、スクロール・フォーカスも動かさない。
@@ -606,7 +611,7 @@ fn intercept_link_clicks(path: CurrentPath) {
         if anchor.get_attribute("href").as_deref() == Some("#main-content") {
             ev.prevent_default();
             if let Some(window) = web_sys::window() {
-                focus_main(&window);
+                focus_main(&window, true);
             }
             return;
         }
@@ -673,7 +678,7 @@ fn follow_browser_history(path: CurrentPath) {
         if let Some(window) = web_sys::window() {
             scroll_top(&window);
             // 戻る/進むでも遷移元のフォーカスがアンマウントされて取り残されないようにする
-            focus_main(&window);
+            focus_main(&window, false);
         }
         let scroll = entry.scroll;
         if scroll > 0 {

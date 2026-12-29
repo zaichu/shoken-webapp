@@ -115,7 +115,9 @@ pub fn PageFrame(
                     </div>
                 </div>
             </header>
-            {move || back.get().then(|| view! { <div class="page-gutter"><BackLink /></div> })}
+            <div id="page-start" tabindex="-1" class="page-gutter">
+                {move || back.get().then(|| view! { <BackLink /> })}
+            </div>
             {if full_bleed {
                 // lg 以上では高さを内容に任せる。basis 0 のままだとページ枠が画面高で
                 // 打ち切られ、sticky な上部ヘッダー・表見出しの固定範囲が失われる
