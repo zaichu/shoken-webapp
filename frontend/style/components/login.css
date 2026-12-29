@@ -109,7 +109,7 @@
     }
 
     .intro-brand {
-      @apply mb-10 ml-0;
+      @apply -mt-2 mb-8 ml-0 min-h-11;
     }
 
     .intro-hero-copy {

@@ -110,7 +110,7 @@
 
   @media (width < 24rem) {
     .dividend-columns,
-    .dividend-review .review-month {
+    .dividend-review .review-columns {
       @apply gap-x-1 px-2 text-xs;
     }
   }
