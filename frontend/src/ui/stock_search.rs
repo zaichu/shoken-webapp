@@ -47,6 +47,10 @@ pub(crate) const STOCK_LINKS: [(&str, &[LinkTemplate]); 3] = [
                 labels::STOCK_LINK_NIKKEI,
                 "https://www.nikkei.com/nkd/company/?scode={code}",
             ),
+            (
+                labels::STOCK_LINK_GOOGLE,
+                "https://www.google.com/search?q={query}",
+            ),
         ],
     ),
     (

@@ -703,12 +703,13 @@ fn stock_detail(
     group: Option<HoldingGroup>,
     dividends: RwSignal<DividendMaps>,
 ) -> impl IntoView {
-    let links = super::holding::stock_link_urls(&stock.code);
+    let name = super::holding::stock_display_name(&stock);
+    let links = super::holding::stock_link_urls(&stock.code, &name);
     let price = super::holding::stock_price_display(&stock);
     let show_holding_price = price.is_none();
     view! {
         <stock_search::StockHeading
-            name=super::holding::stock_display_name(&stock)
+            name=name
             meta=super::holding::stock_meta(&stock)
             price=price
             code=stock.code
