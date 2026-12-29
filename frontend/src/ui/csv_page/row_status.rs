@@ -148,6 +148,7 @@ impl CsvRowStatus {
                 error_detail: Some(reason.clone()),
                 ..Self::new(RowState::Failed, labels::CSV_MANAGE_STATUS_FAILED)
             },
+            KindStatus::FileReadFailed => Self::new(RowState::Failed, labels::CSV_FILE_READ_FAILED),
             KindStatus::ImportFailed { reason } => Self {
                 error_detail: Some(reason.clone()),
                 ..Self::new(RowState::Failed, labels::CSV_MANAGE_IMPORT_FAILED)

@@ -340,6 +340,82 @@ test('統計の応答待ちに別のCSVがスキップされても保存済み�
   await expect(savedCount(page, 'dividend')).toContainText('43件');
 });
 
+test('読み出し拒否と見出しだけのCSVを区別し、同じ種類を選び直して保存できる', async ({ page }) => {
+  const counts = { dividend: 0 };
+  await mockSessionAndLists(page, counts);
+  const calls: string[] = [];
+  await page.route(/\/dividend-import-validations$/, route => {
+    calls.push('preview');
+    return route.fulfill(json({ total_rows: 2, valid_rows: 2, errors: [], rows: [] }));
+  });
+  await page.route(/\/dividend-imports$/, route => {
+    calls.push('save');
+    counts.dividend = 2;
+    return route.fulfill(json({ inserted: 2, skipped: 0, errors: [] }));
+  });
+  await page.goto('/csv');
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      File.prototype.arrayBuffer = read;
+      throw new DOMException('denied', 'NotReadableError');
+    };
+  });
+  const file = path.join(fixtureDir(), 'dividend-base.csv');
+  const status = rowStatus(page, 'dividend');
+  await importCsvFile(page, 'dividend', file);
+  await expect(status).toHaveAttribute('data-status', 'failed');
+  await expect(status).toContainText(/読み込め.*選んで/);
+  expect(calls).toEqual([]);
+
+  const chooser = await chooseCsvFile(page, 'dividend');
+  await chooser.setFiles({
+    name: 'header.csv', mimeType: 'text/csv', buffer: Buffer.from('入金日,商品,口座,銘柄\n'),
+  });
+  await expect(status).toHaveAttribute('data-status', 'skipped');
+  await expect(status).toContainText(/データ行/);
+  expect(calls).toEqual([]);
+
+  await importCsvFile(page, 'dividend', file);
+  await expect(savedCount(page, 'dividend')).toContainText('2件');
+  expect(calls).toEqual(['preview', 'save']);
+});
+
+for (const action of ['キャンセル', 'ログアウト']) {
+  test(`${action}後に届いた読み出し拒否で次の取り込み結果を上書きしない`, async ({ page, context }) => {
+    await mockSessionAndLists(page, { dividend: 0 });
+    await page.goto('/csv');
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = function () {
+        File.prototype.arrayBuffer = read;
+        return new Promise<ArrayBuffer>((_, reject) => {
+          window.addEventListener('reject-read', () => reject(new DOMException()), { once: true });
+        });
+      };
+    });
+    await importCsvFile(page, 'dividend', path.join(fixtureDir(), 'dividend-base.csv'));
+    if (action === 'キャンセル') {
+      await page.getByTestId('csv-fetch-button').click();
+      await expect(page.getByTestId('csv-sync-cancelled')).toBeVisible();
+    } else {
+      await page.getByRole('button', { name: 'メニュー' }).click();
+      await page.getByTestId('logout').click();
+      await expect(page).toHaveURL(/\/login/);
+      const other = await context.newPage();
+      await mockSessionAndLists(other, { dividend: 0 });
+      await other.goto('/csv');
+      await expect(page).toHaveURL(/\/csv$/);
+    }
+    const chooser = await chooseCsvFile(page, 'dividend');
+    await chooser.setFiles({ name: 'empty.csv', mimeType: 'text/csv', buffer: Buffer.alloc(0) });
+    const status = rowStatus(page, 'dividend');
+    await expect(status).toHaveAttribute('data-status', 'skipped');
+    await page.evaluate(() => window.dispatchEvent(new Event('reject-read')));
+    await expect(status).toHaveAttribute('data-status', 'skipped');
+  });
+}
+
 test('見出しがないCSVの先頭にある値を失敗理由に含めない', async ({ page }) => {
   await mockSessionAndLists(page, { assetbalance: 12 });
   await page.goto('/csv');
