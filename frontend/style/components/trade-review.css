@@ -80,11 +80,11 @@
   }
 
   .dividend-name {
-    @apply relative col-span-full truncate pl-9.75 text-left text-base font-bold text-text-deep lg:pl-9;
+    @apply col-span-full truncate pl-9.75 text-left text-base font-bold text-text-deep lg:pl-9;
   }
 
   .dividend-name .list-row-code {
-    @apply absolute left-0;
+    @apply -ml-9.75 mr-0 inline-block w-9.75 leading-none lg:-ml-9 lg:w-9;
   }
 
   .review-payments {
