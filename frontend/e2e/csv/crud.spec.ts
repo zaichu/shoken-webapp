@@ -172,10 +172,10 @@ test.describe('取引明細 CSV 取込・削除', () => {
     await expect(modal).toBeHidden();
     expect(deleteCount).toBe(2);
     await expect(count).toContainText('0件');
-    await expect(csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' })).toBeFocused();
+    await expect(page.getByRole('button', { name: '種類を選んで削除' })).toBeFocused();
   });
 
-  test('削除確認を閉じても削除しても、操作した行のメニューにフォーカスが戻る', async ({ page }) => {
+  test('削除確認を閉じても削除しても、一覧下の削除ボタンにフォーカスが戻る', async ({ page }) => {
     let count = 3;
     await mockCsvKindStats(page, { counts: () => ({ dividend: count }) });
     await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) => {
@@ -184,7 +184,7 @@ test.describe('取引明細 CSV 取込・削除', () => {
       return route.fulfill(json({}));
     });
     await page.goto('/csv');
-    const menu = csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' });
+    const menu = page.getByRole('button', { name: '種類を選んで削除' });
 
     await openCsvDelete(page, 'dividend');
     await page.keyboard.press('Escape');

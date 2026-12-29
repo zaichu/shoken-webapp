@@ -1,61 +1,134 @@
 @layer components {
   .csv-manage-fetch-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-table);
-    width: 100%;
+    @apply grid w-full grid-cols-1 items-center gap-2 md:w-auto md:shrink-0 md:grid-cols-[11rem_auto] md:gap-6;
+  }
+
+  .csv-picker {
+    @apply inline-flex min-h-11 items-center justify-center gap-2;
+  }
+
+  .csv-file-menu {
+    @apply justify-self-center font-bold md:border-l md:border-border md:pl-6;
+  }
+
+  .csv-delete-actions {
+    @apply -mt-2 flex justify-end px-4;
+  }
+
+  .csv-delete-menu .csv-picker {
+    @apply text-label!;
+  }
+
+  .csv-kind-menu {
+    max-width: calc(100vw - 4.5rem);
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  .csv-delete-menu .csv-kind-menu {
+    position: absolute;
+    right: 0;
+    top: auto;
+    bottom: calc(100% + var(--space-note));
+    width: 18rem;
+  }
+
+  .csv-file-menu .csv-kind-menu {
+    @apply text-text-deep;
+    width: 15rem;
+  }
+
+  @media (width < 48rem) {
+    .csv-file-menu .csv-kind-menu {
+      position: absolute;
+      right: 50%;
+      top: 100%;
+      transform: translateX(50%);
+    }
   }
 
   .csv-kind-table {
     table-layout: fixed;
   }
 
-  @media (width >= 40rem) {
-    .csv-manage-fetch-actions {
-      grid-template-columns: 11rem;
-      flex-shrink: 0;
-      width: auto;
-    }
+  .csv-kind-col-kind {
+    width: 16rem;
+  }
 
-    .csv-kind-col-kind {
-      width: 16rem;
-    }
+  .csv-kind-col-count {
+    width: 7.5rem;
+  }
 
-    .csv-kind-col-count {
-      width: 7rem;
-    }
-
-    .csv-kind-col-menu {
-      width: 5rem;
-    }
+  .csv-kind-col-refetch {
+    width: 6rem;
   }
 
   .csv-kind-row {
-    @apply @max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)_5.5rem_4rem] @max-4xl:items-center @max-xs:grid-cols-[minmax(0,1fr)_4rem];
+    @apply @max-4xl:grid @max-4xl:grid-cols-[minmax(0,1fr)_5rem_5rem] @max-4xl:items-center;
   }
 
   .csv-kind-actions {
-    @apply py-3 @xs:@max-4xl:col-start-3 @xs:@max-4xl:row-span-2 @xs:@max-4xl:row-start-1;
-    @apply @max-xs:col-start-2 @max-xs:row-start-2 @max-xs:py-1;
+    @apply px-4 py-3 @max-4xl:col-start-3 @max-4xl:row-span-2 @max-4xl:row-start-1 @max-4xl:pl-0;
   }
 
-  .csv-kind-menu {
-    max-width: 100cqi;
-    white-space: normal;
+  .csv-kind-count {
+    @apply px-4 py-3 @max-4xl:pl-0 @max-4xl:pr-2 @max-4xl:pb-0;
   }
 
-  .csv-status-line :is([data-status="fresh"], [data-status="stale"]) {
+  .csv-kind-status {
+    @apply px-4 py-3 @max-4xl:col-span-2 @max-4xl:pt-0;
+  }
+
+  @container (width < 21rem) {
+    .csv-kind-row {
+      grid-template-columns: minmax(0, 1fr) 5.5rem;
+    }
+
+    .csv-kind-row .csv-kind-count {
+      @apply pr-4;
+    }
+
+    .csv-kind-row .csv-kind-status {
+      @apply col-span-1 pt-1 pb-2;
+    }
+
+    .csv-kind-row .csv-kind-actions {
+      @apply col-start-2 row-span-1 row-start-2 pt-1 pb-2;
+    }
+  }
+
+  .csv-status-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-condition);
+    flex-wrap: wrap;
+  }
+
+  .csv-status-line .more-link {
+    min-width: var(--space-tap);
+    justify-content: end;
+  }
+
+  @container (width >= 19rem) {
+    .csv-status-line:has(.more-link) {
+      display: grid;
+      grid-template-columns: minmax(0, auto) max-content;
+    }
+  }
+
+  @container (width >= 56rem) {
+    .csv-status-line:has(.more-link) {
+      justify-content: start;
+    }
+  }
+
+  .csv-status-line :is([data-status="fresh"], [data-status="stale"], [data-status="failed"]) {
     word-break: keep-all;
     overflow-wrap: anywhere;
   }
 
-  /* 取得に失敗した行は左に赤い線と薄い背景を付ける(表側が data-status=failed の行に付ける) */
   .csv-kind-row-failed {
     background-color: var(--color-negative-soft);
-  }
-
-  .csv-kind-row-failed > td:first-child {
     box-shadow: inset 3px 0 var(--color-negative);
   }
 
@@ -69,15 +142,5 @@
     overflow-wrap: break-word;
     line-height: 1.5;
     color: var(--color-negative-vivid);
-  }
-
-  /* 状態の1行(文言と「詳細」ボタン)。PC では1行に収まるため見た目は変わらない。
-     スマホ幅では文言が長いとボタンが右へ押し出されてメニューの下に潜るため、
-     折り返してボタンを次行に落とし、押せる位置に残す */
-  .csv-status-line {
-    display: flex;
-    align-items: center;
-    gap: var(--space-condition);
-    flex-wrap: wrap;
   }
 }

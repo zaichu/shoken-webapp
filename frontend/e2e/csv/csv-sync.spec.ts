@@ -1,7 +1,7 @@
 import { Page } from '@playwright/test';
 import * as path from 'node:path';
 import { expect, test, json, paginated } from '../support/test';
-import { type CsvKindParam, csvRow, mockCsvKindStats, openCsvDelete, openCsvMenu, savedCount } from '../support/csv-page';
+import { type CsvKindParam, csvChoice, csvRow, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
 
 /**
  * 「CSV 最新取得」ボタンの E2E。拡張機能は window.chrome をモックして、
@@ -605,8 +605,8 @@ test.describe('CSV 最新取得', () => {
     const response = page.waitForResponse(SYNC_KINDS[2].previewPath);
     release();
     await (await response).finished();
-    await openCsvMenu(page, 'dividend');
-    await expect(page.getByRole('button', { name: '削除', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: '種類を選んで削除' }).click();
+    await expect(csvChoice(page, 'dividend')).toBeEnabled();
     expect(calls.preview).toEqual(['dividend']);
     expect(calls.import).toEqual([]);
   });
@@ -655,8 +655,8 @@ test.describe('CSV 最新取得', () => {
     await expect.poll(() => calls.import.length).toBe(1);
     const fetch = page.getByTestId('csv-fetch-button');
     await expect(file).toBeDisabled();
-    await openCsvMenu(page, 'dividend');
-    await expect(page.getByRole('button', { name: 'ファイルから取り込み' })).toBeDisabled();
+    await page.getByRole('button', { name: 'CSVファイルから取り込み' }).click();
+    await expect(csvChoice(page, 'dividend')).toBeDisabled();
     await expect(csvRow(page, 'dividend').getByTestId('csv-file-input')).toBeDisabled();
     await page.keyboard.press('Escape');
     const stats = page.waitForResponse(/\/csv-kinds\/stats$/);
@@ -664,15 +664,13 @@ test.describe('CSV 最新取得', () => {
     await (await stats).finished();
     await expect(fetch).toBeDisabled();
     await expect(file).toBeDisabled();
-    const refetch = page.getByRole('button', { name: '楽天証券から再取得' });
-    const remove = page.getByRole('button', { name: '削除', exact: true });
-    await openCsvMenu(page, 'assetbalance');
-    await expect(refetch).toBeDisabled();
-    await expect(remove).toBeDisabled();
+    await expect(csvRow(page, 'assetbalance').getByRole('button', { name: '再取得' })).toBeDisabled();
+    const remove = page.getByRole('button', { name: '種類を選んで削除' });
+    await remove.click();
+    await expect(csvChoice(page, 'assetbalance')).toBeDisabled();
+    await expect(csvChoice(page, 'dividend')).toBeEnabled();
     await page.keyboard.press('Escape');
-    await openCsvMenu(page, 'dividend');
-    await expect(remove).toBeEnabled();
-    await refetch.click();
+    await csvRow(page, 'dividend').getByRole('button', { name: '再取得' }).click();
     await expect(page.getByTestId('csv-sync-cancelled')).toHaveCount(0);
     calls.list.length = 0;
     count = 2;
@@ -680,8 +678,8 @@ test.describe('CSV 最新取得', () => {
     await expect(savedCount(page, 'assetbalance')).toContainText('2');
     expect(calls.list).toEqual([]);
     await expect(file).toBeDisabled();
-    await openCsvMenu(page, 'assetbalance');
-    await expect(remove).toBeEnabled();
+    await remove.click();
+    await expect(csvChoice(page, 'assetbalance')).toBeEnabled();
     await page.keyboard.press('Escape');
     await fetch.click();
     await expect(file).toBeEnabled();
@@ -748,16 +746,14 @@ test.describe('CSV 最新取得', () => {
     await expect.poll(() => calls.import.length).toBe(1);
     await expect(confirm).toBeDisabled();
     await dialog.getByRole('button', { name: 'キャンセル' }).click();
-    const remove = page.getByRole('button', { name: '削除', exact: true });
-    await openCsvMenu(page, 'assetbalance');
-    await expect(remove).toBeDisabled();
-    await page.keyboard.press('Escape');
-    await openCsvMenu(page, 'dividend');
-    await expect(remove).toBeEnabled();
+    const remove = page.getByRole('button', { name: '種類を選んで削除' });
+    await remove.click();
+    await expect(csvChoice(page, 'assetbalance')).toBeDisabled();
+    await expect(csvChoice(page, 'dividend')).toBeEnabled();
     await page.keyboard.press('Escape');
     release();
-    await openCsvMenu(page, 'assetbalance');
-    await expect(remove).toBeEnabled();
+    await remove.click();
+    await expect(csvChoice(page, 'assetbalance')).toBeEnabled();
   });
 
   test('削除中は取り込みを止め、応答が失われても再送せず統計だけ取り直す', async ({ page }) => {
@@ -1100,15 +1096,14 @@ test.describe('CSV 最新取得', () => {
     }
   });
 
-  test('行の操作メニューの再取得はその種類だけを拡張機能へ渡す', async ({ page }) => {
+  test('行の再取得はその種類だけを拡張機能へ渡す', async ({ page }) => {
     await mockSession(page);
     const calls = await mockSyncApis(page);
     await mockCsvKindStats(page, { counts: () => ({}) });
     await mockExtension(page);
     await page.goto('/csv');
 
-    await csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' }).click();
-    await page.getByRole('button', { name: '楽天証券から再取得' }).click();
+    await csvRow(page, 'dividend').getByRole('button', { name: '楽天証券から再取得' }).click();
 
     const request = await page.evaluate(
       () => (window as unknown as { __csvSyncMock: { requests: unknown[] } }).__csvSyncMock.requests[0],
