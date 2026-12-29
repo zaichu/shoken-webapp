@@ -525,8 +525,6 @@ pub const TRADE_REVIEW: &str = "振り返り";
 pub const TRADE_MONTH: &str = "約定月";
 pub const WINS: &str = "勝ち";
 pub const LOSSES: &str = "負け";
-pub const GROSS_PROFIT: &str = "利益";
-pub const GROSS_LOSS: &str = "損失";
 pub const NO_SALES: &str = "振り返る売却がありません";
 
 pub fn sales_heading(month: &str, sales: usize) -> String {

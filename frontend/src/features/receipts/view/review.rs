@@ -54,7 +54,7 @@ fn money(amount: Decimal) -> impl IntoView {
 
 fn outcome(count: usize, total: Decimal) -> impl IntoView {
     view! {
-        <span class="review-pair">
+        <span>
             <span class="review-count">{labels::count(count)}</span>
             {if count == 0 {
                 view! { <span class="font-normal text-text-muted">{labels::MISSING}</span> }.into_any()
@@ -198,8 +198,8 @@ pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
                     <div class="stock-side-list">
                         <div class="review-columns review-head">
                             <span class="text-left">{labels::TRADE_MONTH}</span>
-                            <span class="review-pair">{labels::WINS}<span class="max-lg:hidden">{labels::GROSS_PROFIT}</span></span>
-                            <span class="review-pair">{labels::LOSSES}<span class="max-lg:hidden">{labels::GROSS_LOSS}</span></span>
+                            <span>{labels::WINS}</span>
+                            <span>{labels::LOSSES}</span>
                             <span>{if pc {labels::REALIZED_BEFORE_TAX} else {labels::REALIZED_PROFIT_LOSS}}</span>
                         </div>
                         <ul>{rows}</ul>
