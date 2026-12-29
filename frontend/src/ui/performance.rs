@@ -259,6 +259,7 @@ pub(crate) fn PerformanceList(
     let total_label = Memo::new(move |_| {
         performance::Column::Total.label_in(kind, !period.applied.read().is_empty())
     });
+    let desktop = crate::ui::list_row::use_media_query(dialog::PC_WIDTH);
     let search_count = RwSignal::new((0, 0));
     Effect::new(move |_| search_count.set((rows.with(Vec::len), all.with(Vec::len))));
     let accounts = Memo::new(move |_| {
@@ -330,8 +331,11 @@ pub(crate) fn PerformanceList(
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
                 {move || totals.with(|totals| self::total(kind, totals, total_label.get(), tax.get()))}
-                {table::table(kind, display, visible, view, open, total_label)}
-                {cards::cards(kind, visible, view, open, total_label)}
+                {move || if desktop.get() {
+                    table::table(kind, display, visible, view, open, total_label).into_any()
+                } else {
+                    cards::cards(kind, visible, view, open, total_label).into_any()
+                }}
             </div>
         </Show>
         {move || opened.get().map(|row| self::detail(kind, &row, total_label.get(), open))}

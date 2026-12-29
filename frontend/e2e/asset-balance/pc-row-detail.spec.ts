@@ -102,6 +102,32 @@ async function tabToRow(page: Page, row: Locator) {
   await expect(row, 'Tabだけで行に到達できる').toBeFocused();
 }
 
+for (const tab of ['all', 'fund', 'stock']) {
+  test(`資産管理の詳細を開いたまま幅を往復できる（${tab}）`, async ({ page }) => {
+    await setupMocks(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/assetbalance?tab=${tab}`);
+    const cards = page.getByTestId('asset-row-button');
+    const rows = page.getByTestId('asset-table-row');
+    await cards.first().click();
+    const heading = page.getByRole('dialog').getByRole('heading');
+    const name = await heading.innerText();
+    await expect(rows).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(rows.first()).toBeVisible();
+    await expect(cards).toHaveCount(0);
+    await expect(heading).toHaveText(name);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(cards.first()).toBeVisible();
+    await expect(heading).toHaveText(name);
+    await page.keyboard.press('Escape');
+    await expect(heading).toBeHidden();
+    await page.emulateMedia({ media: 'print' });
+    await expect(rows.first()).toBeVisible();
+    await expect(cards).toHaveCount(0);
+  });
+}
+
 test('PCの国内株式の表は行を押すとスマホと同じ詳細ダイアログが出る', async ({ page }) => {
   await openTab(page, 'stock', 'asset-holdings-table');
   const row = page

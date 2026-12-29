@@ -1,4 +1,4 @@
-use super::fund_table::{FundHoldingsList, FundHoldingsTable};
+use super::fund_table::{FundDialog, FundHoldingsList, FundHoldingsTable};
 use super::search_bar::{AssetSearchControls, ListSort};
 use super::summary;
 use super::tab_frame::AssetTabFrame;
@@ -81,6 +81,7 @@ pub(super) fn FundContent(
             |amount| summary::fund_forecast(amount, summary.get().purchase),
         )
     });
+    let selected = RwSignal::new(None);
     let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {
         <AssetTabFrame
@@ -91,6 +92,7 @@ pub(super) fn FundContent(
                 let views = sorted.get();
                 view! {
                     <FundHoldingsTable
+                        selected
                         views=views
                         all=all
                         dividends=dividends
@@ -101,7 +103,7 @@ pub(super) fn FundContent(
             }
             list=move || {
                 let views = sorted.get();
-                view! { <FundHoldingsList views=views dividends=dividends /> }
+                view! { <FundHoldingsList views=views selected /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
@@ -114,6 +116,7 @@ pub(super) fn FundContent(
                 sort=ListSort { kind: AssetKind::Fund, options: &FundSortKey::ALL, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
+        <FundDialog selected dividends />
     }
 }
 

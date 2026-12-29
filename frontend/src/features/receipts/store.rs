@@ -94,7 +94,10 @@ impl ReceiptsStore {
     }
 
     pub fn select_tab(&self, tab: ReceiptsTab) {
-        if self.active_tab.get_untracked() != tab {
+        let previous = self.active_tab.get_untracked();
+        // 先に移動元を外し、条件解除で全行が再描画されるのを防ぐ。
+        self.active_tab.set(tab);
+        if previous != tab {
             self.search.update(|search| {
                 let securities = std::mem::take(&mut search.selected_queries.securities);
                 *search = ReceiptSearch::default();
@@ -104,7 +107,6 @@ impl ReceiptsStore {
         self.visited.update(|visited| {
             visited.insert(tab);
         });
-        self.active_tab.set(tab);
         self.ensure(tab);
     }
 

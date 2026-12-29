@@ -19,15 +19,10 @@ use leptos::prelude::*;
 #[component]
 pub(super) fn AssetMergedTable(
     rows: Memo<Vec<UnifiedRow>>,
+    selected: RwSignal<Option<UnifiedRow>>,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
-    let selected = RwSignal::new(None::<UnifiedRow>);
-    // 開いた時点の写しなので、配当の推定が届いたら古い値を見せずに閉じる
-    Effect::new(move |_| {
-        rows.track();
-        selected.set(None);
-    });
     view! {
         <div data-testid="asset-merged-table">
             <table class="asset-table">
@@ -56,26 +51,46 @@ pub(super) fn AssetMergedTable(
                     }}
                 </tbody>
             </table>
-            {move || {
-                selected.get().map(|dialog| {
-                    let (left, right) = asset_columns::unified_detail_cells(&dialog);
-                    let name = dialog.name.clone();
-                    let code = dialog.code.clone().unwrap_or_default();
-                    let account = dialog.account.clone().unwrap_or_default();
-                    view! {
-                        <DetailDialog
-                            name=name
-                            code=code
-                            account=account
-                            left=left
-                            right=right
-                            on_close=move || selected.set(None)
-                            testid="asset-merged-dialog"
-                        />
-                    }
-                })
-            }}
         </div>
+    }
+}
+
+#[component]
+pub(super) fn MergedDialog(
+    rows: Memo<Vec<UnifiedRow>>,
+    selected: RwSignal<Option<UnifiedRow>>,
+    mobile: RwSignal<Option<(&'static str, Option<String>)>>,
+) -> impl IntoView {
+    // PC で開いた詳細は写しなので、配当の推定が届いたら古い値を見せずに閉じる。
+    Effect::new(move |_| {
+        rows.track();
+        selected.set(None);
+    });
+    move || {
+        let dialog = selected.get().or_else(|| {
+            let (kind, id) = mobile.get()?;
+            rows.read()
+                .iter()
+                .find(|row| row.kind == kind && row.id == id)
+                .cloned()
+        });
+        dialog.map(|row| {
+            let (left, right) = asset_columns::unified_detail_cells(&row);
+            view! {
+                <DetailDialog
+                    name=row.name
+                    code=row.code.unwrap_or_default()
+                    account=row.account.unwrap_or_default()
+                    left=left
+                    right=right
+                    on_close=move || {
+                        selected.set(None);
+                        mobile.set(None);
+                    }
+                    testid="asset-merged-dialog"
+                />
+            }
+        })
     }
 }
 
@@ -212,9 +227,7 @@ pub fn AssetMergedList(
                     let code = row.code.clone();
                     let account = row.account.clone();
                     let quantity = row.quantity.clone();
-                    let dialog_row = row.clone();
                     let key = (row.kind, row.id);
-                    let dialog_key = key.clone();
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
@@ -252,24 +265,6 @@ pub fn AssetMergedList(
                                     }}
                                 }
                             />
-                            <Show when=move || selected.with(|key| key.as_ref() == Some(&dialog_key))>
-                                {
-                                    let (left, right) =
-                                        asset_columns::unified_detail_cells(&dialog_row);
-                                    let code = dialog_row.code.clone().unwrap_or_default();
-                                    view! {
-                                        <DetailDialog
-                                            name=dialog_row.name.clone()
-                                            code=code
-                                            account=dialog_row.account.clone().unwrap_or_default()
-                                            left=left
-                                            right=right
-                                            on_close=move || selected.set(None)
-                                            testid="asset-merged-dialog"
-                                        />
-                                    }
-                                }
-                            </Show>
                         </li>
                     }
                 })

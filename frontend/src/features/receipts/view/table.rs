@@ -102,60 +102,63 @@ pub fn ReceiptTable(
         (class, visible.saturating_sub(labels.len()))
     });
 
-    move || {
-        let groups = groups.read();
-        let (table_groups, card_groups): (Vec<_>, Vec<_>) = groups
-            .iter()
-            .map(|group| {
+    let desktop = crate::ui::list_row::use_table_layout();
+    let table = move || {
+        desktop.get().then(|| {
+            let header = header_row(tab, &desktop_order, &tiers, sort_order, on_sort);
+            let table_groups = groups.read().iter().map(|group| {
                 let summary = amounts::subtotal_display(tab, group.summary_values);
                 let header = group_header_row(group, &group_label_spans, &summary);
-                let (rows, cards): (Vec<_>, Vec<_>) = group
+                let rows = group.rows.iter().zip(&group.row_amounts).map(|(cells, &amounts)| {
+                    view! {
+                        <tr>
+                            {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
+                                receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
+                            }).collect_view()}
+                        </tr>
+                    }
+                }).collect_view();
+                (header, rows)
+            }).collect_view();
+            view! {
+                <table class="receipts-table">
+                    <thead>{header}</thead>
+                    <tbody>
+                        {move || details.get().map(|items| self::details_row(&items, &group_label_spans))}
+                        {table_groups}
+                    </tbody>
+                </table>
+            }
+        })
+    };
+    let card_groups = move || {
+        groups
+            .read()
+            .iter()
+            .map(|group| {
+                let [_, _, net] = amounts::subtotal_display(tab, group.summary_values);
+                let label = labels::group_count(&group.label, group.rows.len());
+                let cards = group
                     .rows
                     .iter()
                     .zip(&group.row_amounts)
-                    .map(|(cells, &amounts)| {
-                        let row = view! {
-                            <tr>
-                                {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
-                                    receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
-                                }).collect_view()}
-                            </tr>
-                        };
-                        let card = cards::card_row_data(tab, cells, fields, amounts);
-                        (row, card)
-                    })
-                    .unzip();
-                let [_, _, net] = summary;
-                let label = labels::group_count(&group.label, cards.len());
-                let card_group = view! {
-                    <CompactReceiptGroup tab=tab label=label net=net cards=cards />
-                };
-                ((header, rows), card_group)
+                    .map(|(cells, &amounts)| cards::card_row_data(tab, cells, fields, amounts))
+                    .collect();
+                view! { <CompactReceiptGroup tab=tab label=label net=net cards=cards /> }
             })
-            .unzip();
-        let header = header_row(tab, &desktop_order, &tiers, sort_order, on_sort);
-        view! {
-            <div class="receipt-list-surface" data-testid="receipt-table-card">
-                <ReceiptTableBody>
-                    {move || self::list_total(tab, total.get())}
-                    <div class="hidden lg:block print:block">
-                        <div class="">
-                            <table class="receipts-table">
-                                <thead>{header}</thead>
-                                <tbody>
-                                    {move || details.get().map(|items| self::details_row(&items, &group_label_spans))}
-                                    {table_groups}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                    <div class="lg:hidden print:hidden" data-testid="receipt-card-list">
-                        {move || details.get().map(|items| view! { <TotalDetails items=items /> })}
-                        <div>{card_groups}</div>
-                    </div>
-                </ReceiptTableBody>
-            </div>
-        }
+            .collect_view()
+    };
+    view! {
+        <div class="receipt-list-surface" data-testid="receipt-table-card">
+            <ReceiptTableBody>
+                {move || self::list_total(tab, total.get())}
+                {table}
+                <div hidden=move || desktop.get() data-testid="receipt-card-list">
+                    {move || details.get().map(|items| view! { <TotalDetails items=items /> })}
+                    <div>{card_groups}</div>
+                </div>
+            </ReceiptTableBody>
+        </div>
     }
 }
 

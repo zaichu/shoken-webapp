@@ -1,4 +1,4 @@
-use super::all_list::{AssetMergedList, AssetMergedTable};
+use super::all_list::{AssetMergedList, AssetMergedTable, MergedDialog};
 use super::asset_columns::{self, UnifiedRow};
 use super::search_bar::{AssetSearchControls, ListSort};
 use super::summary::{self, DividendForecast};
@@ -191,6 +191,7 @@ pub(super) fn AllContent(
         })
     });
     let selected = RwSignal::new(None);
+    let mobile = RwSignal::new(None);
     let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {
         <AssetTabFrame
@@ -198,11 +199,11 @@ pub(super) fn AllContent(
             empty=empty
             total=total
             table=move || {
-                view! { <AssetMergedTable rows=sorted sort_key=sort_key sort_order=sort_order /> }
+                view! { <AssetMergedTable selected rows=sorted sort_key=sort_key sort_order=sort_order /> }
             }
             list=move || {
                 let rows = sorted.get();
-                view! { <AssetMergedList rows=rows selected /> }
+                view! { <AssetMergedList rows=rows selected=mobile /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
@@ -214,6 +215,7 @@ pub(super) fn AllContent(
                 sort=ListSort { kind: AssetKind::All, options: &FundSortKey::MERGED, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
+        <MergedDialog rows=sorted selected mobile />
     }
 }
 

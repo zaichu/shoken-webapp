@@ -3,7 +3,34 @@ use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::summary::{MetricRow, SummaryTone};
 use crate::ui::total_row;
 use leptos::prelude::*;
-use wasm_bindgen::JsCast;
+use wasm_bindgen::{JsCast, closure::Closure};
+
+pub(crate) fn use_media_query(query: &str) -> RwSignal<bool> {
+    let Ok(Some(media)) = window().match_media(query) else {
+        return RwSignal::new(crate::ui::dialog::is_pc_width());
+    };
+    let matches = RwSignal::new(media.matches());
+    let callback = Closure::<dyn FnMut(_)>::new(move |event: web_sys::MediaQueryListEvent| {
+        matches.set(event.matches());
+    });
+    media.set_onchange(Some(callback.as_ref().unchecked_ref()));
+    let listener = send_wrapper::SendWrapper::new((media, callback));
+    on_cleanup(move || listener.0.set_onchange(None));
+    matches
+}
+
+pub(crate) fn use_table_layout() -> Memo<bool> {
+    let media = self::use_media_query(&format!("print, {}", crate::ui::dialog::PC_WIDTH));
+    // 印刷時はメディアクエリの通知より先に表が必要になる。
+    let printing = RwSignal::new(false);
+    let before = window_event_listener_untyped("beforeprint", move |_| printing.set(true));
+    let after = window_event_listener_untyped("afterprint", move |_| printing.set(false));
+    on_cleanup(move || {
+        before.remove();
+        after.remove();
+    });
+    Memo::new(move |_| media.get() || printing.get())
+}
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct RowSelection {

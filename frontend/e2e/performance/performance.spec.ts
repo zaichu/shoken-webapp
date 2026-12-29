@@ -741,6 +741,28 @@ for (const width of [411, 1280]) {
 test.describe('スマホの損益', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test('幅を往復しても試算の選択と開いた内訳を保つ', async ({ page }) => {
+    await openReport(page, securities);
+    const check = checkbox(page, /架空銀行3 /);
+    await check.check();
+    const cards = page.getByTestId('list-row-button');
+    await cards.filter({ hasText: '架空銀行3' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('架空銀行3');
+    const rows = page.getByTestId('performance-rows').locator('tbody tr');
+    await expect(rows).toHaveCount(0);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(rows.first()).toBeVisible();
+    await expect(cards).toHaveCount(0);
+    await expect(check).toBeChecked();
+    await expect(dialog).toContainText('架空銀行3');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(cards.first()).toBeVisible();
+    await expect(dialog).toContainText('架空銀行3');
+    await page.keyboard.press('Escape');
+    await expect(check).toBeChecked();
+  });
+
   test('試算をリセットは上下44pxの範囲で押せて試算欄からはみ出さない', async ({ page }) => {
     await openReport(page, securities);
     await lossesButton(page).click();

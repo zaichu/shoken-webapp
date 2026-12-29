@@ -34,7 +34,7 @@ pub(super) fn cards(
         }
     };
     view! {
-        <div class="performance-cards lg:hidden">
+        <div class="performance-cards">
             <ul class="compact-list">
                 {move || rows.get().into_iter().map(card).collect_view()}
             </ul>
