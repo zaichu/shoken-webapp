@@ -479,7 +479,10 @@ fn AssetSearchDialog<K: SortTarget>(
     let do_search = move || {
         let mut next = draft.get_untracked();
         next.period = period.get_untracked();
-        next.period.normalize_range();
+        if let Some(filter) = conditions.period {
+            next.period
+                .normalize_for_apply(&filter.years.read_untracked());
+        }
         apply_asset_sheet_draft(search, &next);
         sort.key.set(draft_sort.key.get_untracked());
         sort.order.set(draft_sort.order.get_untracked());

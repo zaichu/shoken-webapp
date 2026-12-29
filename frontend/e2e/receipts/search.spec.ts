@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import { listTotal } from '../support/layout';
+import { applyJuneWithoutYear } from '../support/period';
 
 const DIVIDENDS = [
   {
@@ -310,6 +311,22 @@ test('月だけ選ぶと最新の年が入り、その年月の明細に絞れ�
   await expect(page.getByRole('table')).toContainText(DIVIDENDS[0].security_name);
   await expect(page.getByRole('table')).not.toContainText(DIVIDENDS[1].security_name);
 });
+
+for (const width of [390, 1280]) {
+  test(`年だけ外して適用すると最新年の同じ月で明細と集計を絞る（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mockReceipts(page, [
+      { ...DIVIDENDS[0], settlement_date: '2026-06-01' },
+      { ...DIVIDENDS[1], settlement_date: '2025-06-01' },
+    ]);
+    await page.goto('/receipts');
+    await applyJuneWithoutYear(page);
+    const list = width === 390 ? page.getByTestId('receipt-card-list') : page.getByRole('table');
+    await expect(list).toContainText(DIVIDENDS[0].security_name);
+    await expect(list).not.toContainText(DIVIDENDS[1].security_name);
+    await expect(listTotal(page)).toContainText('2,391');
+  });
+}
 
 test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
