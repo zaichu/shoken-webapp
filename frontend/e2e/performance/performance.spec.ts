@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
+import { applyJuneWithoutYear } from '../support/period';
 import { expectAmountFits, expectTableFit, listTotal } from '../support/layout';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
@@ -973,6 +974,17 @@ test('コード順で投信へ移るとコードの選択肢が消え、既定�
   await expect(target).toHaveValue(initial[0]);
   await expect(order).toHaveValue(initial[1]);
 });
+
+for (const width of [390, 1280]) {
+  test(`年だけ外して適用すると最新年の同じ月で損益を取得する（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openReport(page);
+    const june = '**/security-performance?year_month=2026-06';
+    await page.route(june, route => route.fulfill(json(annual({ ...report, account_rows: [sold] }))));
+    await applyJuneWithoutYear(page);
+    await expect(listTotal(page)).toContainText('+¥1,200');
+  });
+}
 
 test('スマホで年月に絞り、確定損益で並べ替え、条件クリアで全期間に戻す', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

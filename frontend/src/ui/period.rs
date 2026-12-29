@@ -28,7 +28,7 @@ pub(crate) fn PeriodPopover(
             <div class="condition-panel-actions">
                 <Button variant=ButtonVariant::Primary(ButtonSize::Md) on_click=move |_| {
                     let mut period = draft.get_untracked();
-                    period.normalize_range();
+                    period.normalize_for_apply(&years.read_untracked());
                     on_apply(period);
                     on_close();
                 }>

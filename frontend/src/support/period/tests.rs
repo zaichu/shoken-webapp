@@ -40,6 +40,40 @@ fn month_selection_fills_only_a_missing_year_and_clearing_keeps_the_year() {
 }
 
 #[test]
+fn applying_a_month_after_clearing_the_year_matches_selecting_only_the_month() {
+    let years = crate::support::list_search::create_year_options(&["2025", "2026"], |y| y);
+    let mut period = Period::default();
+    period.change_date_segment(DateSegment::Month);
+    period.select_month("06".into(), &years);
+    let june = period.clone();
+    assert_eq!(june.query, "2026-06");
+
+    period.select_year("2025".into());
+    period.normalize_for_apply(&years);
+    assert_eq!(period.query, "2025-06");
+    period.select_year(String::new());
+    period.normalize_for_apply(&years);
+    assert_eq!(period, june);
+}
+
+#[test]
+fn applying_a_month_without_year_options_leaves_no_month_filter() {
+    let mut period = Period::new(false);
+    period.change_date_segment(DateSegment::Month);
+    period.select_month("06".into(), &[]);
+    period.normalize_for_apply(&[]);
+    assert_eq!(period, Period::new(false));
+}
+
+#[test]
+fn applying_all_dates_keeps_the_period_empty_even_when_years_become_available() {
+    let years = crate::support::list_search::create_year_options(&["2026"], |y| y);
+    let mut period = Period::new(false);
+    period.normalize_for_apply(&years);
+    assert_eq!(period, Period::new(false));
+}
+
+#[test]
 fn applying_a_range_preserves_open_and_same_day_ranges() {
     for query in ["2026-11-01..", "..2026-11-30", "2026-11-01..2026-11-01"] {
         let mut period = Period::default();

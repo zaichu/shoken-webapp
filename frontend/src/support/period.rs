@@ -111,13 +111,18 @@ impl Period {
     }
 
     pub fn select_month(&mut self, value: String, years: &[SearchOption]) {
-        if !value.is_empty()
-            && self.date_inputs.year_value.is_empty()
-            && let Some(latest) = years.first()
-        {
+        self.date_inputs.month_value = value;
+        self.update_month_query(years);
+    }
+
+    fn update_month_query(&mut self, years: &[SearchOption]) {
+        if !self.date_inputs.month_value.is_empty() && self.date_inputs.year_value.is_empty() {
+            let Some(latest) = years.first() else {
+                *self = Self::new(false);
+                return;
+            };
             self.date_inputs.year_value.clone_from(&latest.value);
         }
-        self.date_inputs.month_value = value;
         self.update_year_query();
     }
 
@@ -139,6 +144,17 @@ impl Period {
         self.date_all = false;
         self.query = value;
         self.normalize_range();
+    }
+
+    pub fn normalize_for_apply(&mut self, years: &[SearchOption]) {
+        if self.date_all {
+            return;
+        }
+        match self.date_segment {
+            DateSegment::Month => self.update_month_query(years),
+            DateSegment::Range => self.normalize_range(),
+            DateSegment::Year | DateSegment::Date => {}
+        }
     }
 
     pub fn normalize_range(&mut self) {
