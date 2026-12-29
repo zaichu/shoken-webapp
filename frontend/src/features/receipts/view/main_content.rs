@@ -9,7 +9,7 @@ use crate::features::receipts::{self, dividend_review};
 use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
 use crate::ui::asset_balance::AssetFilteredEmpty;
-use crate::ui::empty_state::CsvEmptyState;
+use crate::ui::empty_state::{CsvEmptyState, EmptyState};
 use crate::ui::labels;
 use crate::ui::page_skeleton::SkeletonSearch;
 use crate::ui::state::{
@@ -307,6 +307,11 @@ fn ReceiptsList(
                 <section id="receipts-list">
                     {move || {
                         if filtered_empty.get() {
+                            if tab == ReceiptsTab::Dividend && reviewing.get() && search.with(|s| s.query.is_empty()) {
+                                return view! {
+                                    <EmptyState title=labels::NO_COMPARISON_PAYMENTS framed=true />
+                                }.into_any();
+                            }
                             view! {
                                 <AssetFilteredEmpty
                                     title=labels::RECEIPT_NO_MATCH_TITLE

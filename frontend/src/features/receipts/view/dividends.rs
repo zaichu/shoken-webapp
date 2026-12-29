@@ -64,7 +64,7 @@ fn columns(year: i32) -> impl IntoView {
     }
 }
 
-fn values(amounts: Comparison, current: i32) -> impl IntoView {
+fn values(amounts: Comparison, years: Years) -> impl IntoView {
     let note = |text| view! { <span class="review-note">{text}</span> }.into_any();
     let amount = |value: Option<Decimal>| {
         value.map_or_else(
@@ -76,7 +76,12 @@ fn values(amounts: Comparison, current: i32) -> impl IntoView {
         Change::Amount(value) => review::money(value).into_any(),
         Change::Missing => note(labels::MISSING.to_owned()),
         Change::Current => note(labels::THIS_MONTH.to_owned()),
-        Change::Shifted((year, month)) => note(labels::shifted_payment(year, month, current)),
+        Change::Shifted((year, month)) => note(labels::shifted_payment(
+            year,
+            month,
+            years.selected.get(),
+            years.current,
+        )),
     };
     view! {
         {amount(amounts.previous)}
@@ -108,7 +113,7 @@ pub(super) fn month_rows(report: &Review, years: Years) -> (usize, AnyView, Vec<
         .map(|month| {
             view! {
                 <span class="text-left">{labels::receipt_month_label(month.number)}</span>
-                {values(month.amounts, years.current)}
+                {values(month.amounts, years)}
             }
             .into_any()
         })
@@ -136,7 +141,7 @@ pub(super) fn security_list(
         view! {
             <div class="dividend-columns dividend-totals">
                 {columns(year)}
-                {values(month.amounts, years.current)}
+                {values(month.amounts, years)}
             </div>
         }
         .into_any()
@@ -159,7 +164,7 @@ pub(super) fn security_list(
                             testid="review-security" on_click=move |_| selected.set(Some(index))
                         >
                             <span class="dividend-name">{list_row::security_name(Some(code), name)}</span>
-                            {values(amounts, years.current)}
+                            {values(amounts, years)}
                         </Button>
                     </li>
                 }
