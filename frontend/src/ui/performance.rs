@@ -12,6 +12,7 @@ use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
+use crate::ui::dialog;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::page_skeleton::SkeletonSearch;
@@ -159,6 +160,7 @@ fn checkbox(row: &Row, picked: RwSignal<bool>, view: ListView) -> impl IntoView 
 fn losses_button(
     losses: Memo<HashSet<RowKey>>,
     selected: RwSignal<HashSet<RowKey>>,
+    moved: ReadSignal<bool>,
 ) -> impl IntoView {
     let all_selected = Memo::new(move |_| {
         let losses = losses.read();
@@ -169,7 +171,7 @@ fn losses_button(
             variant=ButtonVariant::AddCondition
             class="losses-button"
             testid="select-losses"
-            disabled=Signal::derive(move || losses.with(HashSet::is_empty))
+            disabled=Signal::derive(move || moved.get() || losses.with(HashSet::is_empty))
             on_click=move |_| selected.update(|selected| performance::toggle(selected, losses.get_untracked()))
         >
             // 文字が変わってもボタンの幅を変えない
@@ -273,6 +275,17 @@ pub(crate) fn PerformanceList(
         rows.with(|rows| rows.iter().find(|row| row.key == key).cloned())
     });
     let selected = view.selected;
+    let (moved, set_moved) = signal(false);
+    // スマホで期間の札が消えた直後は、同じ位置への再タップが一括選択に届く。
+    Effect::watch(
+        move || period.applied.with(String::is_empty),
+        move |cleared, _, _| {
+            let guard = *cleared && !dialog::is_pc_width();
+            set_moved.set(guard);
+            guard.then(|| gloo_timers::callback::Timeout::new(300, move || set_moved.set(false)))
+        },
+        false,
+    );
     let visible = Memo::new(move |_| {
         let keys = selected.read_untracked();
         rows.read()
@@ -290,26 +303,30 @@ pub(crate) fn PerformanceList(
         }
     });
     view! {
-        <SkeletonSearch>
-            <AssetSearchControls
-                search=view.search
-                search_count=search_count
-                account_options=accounts
-                status_options=statuses
-                period=period
-                sort=ListSort { kind, options: performance::Column::for_kind(kind), ..view.sort }
-                action=move || view! {
-                    <Show when=move || !excludes_today.get()>
-                        {self::losses_button(losses, selected)}
-                    </Show>
-                }
-            />
-        </SkeletonSearch>
+        <fieldset class="contents" disabled=move || period.changing.get()>
+            <SkeletonSearch>
+                <AssetSearchControls
+                    search=view.search
+                    search_count=search_count
+                    account_options=accounts
+                    status_options=statuses
+                    period=period
+                    sort=ListSort { kind, options: performance::Column::for_kind(kind), ..view.sort }
+                    action=move || view! {
+                        <Show when=move || !excludes_today.get()>
+                            {self::losses_button(losses, selected, moved)}
+                        </Show>
+                    }
+                />
+            </SkeletonSearch>
+        </fieldset>
         <Show when=move || !empty.get() fallback=move || view! {
-            <AssetFilteredEmpty
-                title=labels::PERFORMANCE_NO_MATCH_TITLE
-                on_clear=move || view.search.set(AssetSearch::default())
-            />
+            <fieldset class="contents" disabled=move || period.changing.get()>
+                <AssetFilteredEmpty
+                    title=labels::PERFORMANCE_NO_MATCH_TITLE
+                    on_clear=move || view.search.set(AssetSearch::default())
+                />
+            </fieldset>
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
                 {move || totals.with(|totals| self::total(kind, totals, total_label.get(), tax.get()))}

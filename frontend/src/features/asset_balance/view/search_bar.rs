@@ -319,7 +319,7 @@ fn AssetSearchBar(
     view! {
         <div class="no-print" role="search" aria-label=labels::ASSET_SEARCH_REGION>
             // PC: タグ入力+条件を足す+件数を1つの段にまとめる(取引明細と同じ構造)
-            <SearchBox class="hidden lg:flex">
+            <SearchBox class="hidden lg:flex" loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())>
                 <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
                     placeholder=labels::SECURITY_SEARCH_TARGET
@@ -414,6 +414,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"
+            loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())
             open=open
         >
             <ConditionTags search=search period=conditions.period />

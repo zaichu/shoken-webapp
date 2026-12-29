@@ -7,6 +7,7 @@ use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::dialog;
 use crate::ui::focus;
 use crate::ui::labels;
+use crate::ui::state::{Spinner, SpinnerSize};
 use leptos::ev;
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
@@ -75,6 +76,7 @@ pub fn SearchTag(
 #[component]
 pub fn SearchBox(
     #[prop(into, optional)] class: Signal<String>,
+    #[prop(into, optional)] loading: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -86,10 +88,14 @@ pub fn SearchBox(
                 format!("search-field {extra}")
             }
         }>
-            <svg aria-hidden="true" class="size-4 shrink-0 ml-2 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="7"></circle>
-                <path d="M20 20l-3.5-3.5"></path>
-            </svg>
+            <Show when=move || loading.get() fallback=|| view! {
+                <svg aria-hidden="true" class="size-4 shrink-0 ml-2 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="M20 20l-3.5-3.5"></path>
+                </svg>
+            }>
+                <Spinner size=SpinnerSize::Sm class="ml-2 shrink-0 text-accent-text" />
+            </Show>
             {children()}
         </div>
     }

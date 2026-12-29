@@ -171,6 +171,7 @@ pub fn PerformancePage() -> impl IntoView {
         })
     });
     let ready = Memo::new(move |_| state.with(|state| matches!(state, store::State::Ready(..))));
+    let filter = PeriodFilter::new(years, period, requested);
     let counts = Memo::new(move |_| {
         AssetKind::ALL.map(|kind| {
             ready.get().then(|| {
@@ -234,7 +235,7 @@ pub fn PerformancePage() -> impl IntoView {
             </div>
             <SwipeArea testid="performance-workspace" count=AssetKind::ALL.len() current=current
                 on_select=on_select motion=motion tabs=tabs>
-                <div aria-busy=move || (matches!(state.get(), store::State::Loading) || ready.get() && period.get() != requested.get()).to_string()>
+                <div aria-busy=move || (matches!(state.get(), store::State::Loading) || filter.changing.get()).to_string()>
                     {AssetKind::ALL.into_iter().enumerate().map(|(index, kind)| view! {
                         <SwipeSlide index=index current=current motion=motion>
                             <Show when=move || counts.get()[index].is_some_and(|count| count > 0)
@@ -243,8 +244,8 @@ pub fn PerformancePage() -> impl IntoView {
                                     store::State::Failed(message, _) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
                                     store::State::Ready(..) => view! { <CsvEmptyState title=labels::PERFORMANCE_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> }.into_any(),
                                 }>
-                                <KindList kind=kind all=rows display=display view=view tax=tax years=years
-                                    period=period excludes_today=excludes_today />
+                                <KindList kind=kind all=rows display=display view=view tax=tax
+                                    period=filter excludes_today=excludes_today />
                             </Show>
                         </SwipeSlide>
                     }).collect_view()}
@@ -260,8 +261,7 @@ fn KindList(
     kind: AssetKind,
     all: Memo<Vec<Row>>,
     display: Memo<Vec<Row>>,
-    years: Memo<Vec<SearchOption>>,
-    period: Memo<String>,
+    period: PeriodFilter,
     excludes_today: Memo<bool>,
     view: ListView,
     tax: Memo<Option<SettlementTax>>,
@@ -293,6 +293,6 @@ fn KindList(
     });
     view! {
         <PerformanceList kind=kind all=all display=display rows=rows view=view tax=tax
-            period=PeriodFilter { years, applied: period } losses=losses excludes_today=excludes_today />
+            period=period losses=losses excludes_today=excludes_today />
     }
 }
