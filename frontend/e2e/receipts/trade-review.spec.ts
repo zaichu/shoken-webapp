@@ -50,6 +50,27 @@ test('明細と絞り込みを共有し、タブを往復しても振り返り�
   await expect(sales.first()).toBeVisible();
 });
 
+test('売却の詳細は明細と同じで、閉じると選んだ月の売却一覧に戻る', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openReceipts(page);
+  await page.getByRole('button', { name: /2026年\s*12月/ }).click();
+  const sale = page.getByTestId('review-sale').filter({ hasText: '9902' });
+  await sale.click();
+  const dialog = page.getByRole('dialog');
+  const link = dialog.getByRole('link');
+  await expect(link).toHaveAttribute('href', /9902/);
+  const href = await link.getAttribute('href');
+  const fields = dialog.locator('dt, dd');
+  const review = await fields.allTextContents();
+  await dialog.getByTestId('detail-dialog-close').click();
+  await expect(sale).toBeVisible();
+  await dialog.getByTestId('detail-dialog-close').click();
+  await page.getByRole('button', { name: '明細', exact: true }).click();
+  await page.getByTestId('receipt-row-button').filter({ hasText: '9902' }).click();
+  await expect(fields).toHaveText(review);
+  await expect(link).toHaveAttribute('href', href!);
+});
+
 test('月を選んでも一覧の位置を保ち、スマホでは戻ると月の一覧に戻る', async ({ page }) => {
   await openReceipts(page);
   const month = page.getByRole('button', { name: /2025年\s*1月/ });

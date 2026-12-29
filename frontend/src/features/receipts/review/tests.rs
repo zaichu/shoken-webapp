@@ -2,6 +2,7 @@ use super::*;
 use crate::features::receipts::ReceiptsTab;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::testing::receipts;
+use rust_decimal_macros::dec;
 
 fn row(date: &str, code: &str, account: &str, amount: i32) -> ReceiptRow {
     let ReceiptRow::DomesticStock(mut stock) = receipts::domestic().remove(0) else {
@@ -38,7 +39,7 @@ fn groups_by_trade_date_code_and_account_before_counting() {
         january
             .sales
             .iter()
-            .map(|sale| sale.amount)
+            .map(|sale| sale.realized_profit_and_loss)
             .collect::<Vec<_>>(),
         [100, 50, -50, -300].map(Decimal::from)
     );
@@ -46,6 +47,57 @@ fn groups_by_trade_date_code_and_account_before_counting() {
     assert_eq!(months[1].profit, Decimal::from(80));
     assert_eq!(monthly_sales(&rows[7..]), [] as [Month; 0]);
     assert_eq!(monthly_sales(&receipts::dividends()), [] as [Month; 0]);
+}
+
+fn fill(
+    shares: i32,
+    price: Decimal,
+    proceeds: i32,
+    gross: i32,
+    tax: i32,
+    net: i32,
+) -> DomesticStock {
+    let ReceiptRow::DomesticStock(mut stock) = receipts::domestic().remove(0) else {
+        unreachable!()
+    };
+    stock.shares = shares.into();
+    stock.purchase_price = price;
+    stock.proceeds = proceeds.into();
+    stock.realized_profit_and_loss = gross.into();
+    stock.taxes = tax.into();
+    stock.realized_profit_and_loss_after_tax = net.into();
+    stock
+}
+
+#[test]
+fn single_sale_keeps_the_receipt_including_a_tax_refund() {
+    let stock = fill(100, dec!(2100.5), 200_000, -10_050, -2_000, -8_050);
+    let months = monthly_sales(&[ReceiptRow::DomesticStock(stock.clone())]);
+    assert_eq!(months[0].sales, [stock]);
+}
+
+#[test]
+fn split_sale_keeps_the_common_purchase_price_and_sums_receipt_amounts() {
+    let months = monthly_sales(&[
+        fill(100, dec!(1800.5), 200_000, 19_950, 4_000, 15_950).into(),
+        fill(200, dec!(1800.5), 350_000, -10_100, -2_000, -8_100).into(),
+    ]);
+    assert_eq!(
+        months[0].sales,
+        [fill(300, dec!(1800.5), 550_000, 9_850, 2_000, 7_850)]
+    );
+}
+
+#[test]
+fn split_sale_weights_purchase_prices_by_shares() {
+    let months = monthly_sales(&[
+        fill(100, dec!(1200), 150_000, 30_000, 6_000, 24_000).into(),
+        fill(300, dec!(1400), 480_000, 60_000, 12_000, 48_000).into(),
+    ]);
+    assert_eq!(
+        months[0].sales,
+        [fill(400, dec!(1350), 630_000, 90_000, 18_000, 72_000)]
+    );
 }
 
 #[test]

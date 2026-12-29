@@ -9,6 +9,26 @@ use leptos::prelude::*;
 use super::super::amounts::AmountDisplay;
 use super::data::{self, CardRowData};
 
+pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
+    tab: ReceiptsTab,
+    card: &CardRowData,
+    on_close: F,
+) -> impl IntoView + use<F> {
+    let (left, right) = data::receipt_detail_cells(tab, card);
+    view! {
+        <DetailDialog
+            name=card.name.clone()
+            code=card.code.clone().unwrap_or_default()
+            product=data::compact_value(&card.details, labels::PRODUCT).0
+            account=card.account.clone()
+            left
+            right
+            on_close
+            testid="receipt-detail-dialog"
+        />
+    }
+}
+
 #[component]
 fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
     let (hero_value, hero_tone) = data::compact_value(&card.details, labels::AFTER_TAX);
@@ -29,21 +49,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                 }
             />
             <Show when=move || sheet_open.get()>
-                {
-                    let (left, right) = data::receipt_detail_cells(tab, &card);
-                    view! {
-                        <DetailDialog
-                            name=card.name.clone()
-                            code=card.code.clone().unwrap_or_default()
-                            product=data::compact_value(&card.details, labels::PRODUCT).0
-                            account=card.account.clone()
-                            left=left
-                            right=right
-                            on_close=move || sheet_open.set(false)
-                            testid="receipt-detail-dialog"
-                        />
-                    }
-                }
+                {self::receipt_detail(tab, &card, move || sheet_open.set(false))}
             </Show>
         </li>
     }

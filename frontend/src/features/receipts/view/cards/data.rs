@@ -1,4 +1,4 @@
-use crate::features::receipts::kind::{CardFields, CardRole};
+use crate::features::receipts::kind::{CardFields, CardRole, ReceiptRowData};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::detail_dialog::{self, DetailCell};
 use crate::ui::format;
@@ -22,6 +22,10 @@ pub(crate) struct CardRowData {
     pub(crate) date: String,
     pub(crate) account: String,
     pub(crate) details: Vec<CardDetail>,
+}
+
+pub(crate) fn card_for(tab: ReceiptsTab, row: &impl ReceiptRowData) -> CardRowData {
+    self::card_row_data(tab, &row.cells(), tab.card_fields(), row.summary_amounts())
 }
 
 // 見出し(銘柄コード・銘柄名・日付・口座)を除き、
