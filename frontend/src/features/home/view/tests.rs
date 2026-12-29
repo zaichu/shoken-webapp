@@ -102,9 +102,7 @@ fn account_chart_swatch_normalizes_csv_names() {
 #[test]
 fn dividend_dialog_shows_signed_trio() {
     let (left, right) = home_dividend_dialog_cells(
-        "2024-03-15",
-        "100".to_string(),
-        "¥30".to_string(),
+        &test_dividend("9904", 1594, 2000, 406),
         ("+¥2,000".to_string(), SummaryTone::Gain),
         ("-¥406".to_string(), SummaryTone::Loss),
         ("+¥1,594".to_string(), SummaryTone::Gain),
@@ -135,9 +133,7 @@ fn dividend_dialog_shows_signed_trio() {
 #[test]
 fn dividend_dialog_tax_zero_uses_plain() {
     let (_, right) = home_dividend_dialog_cells(
-        "2024-03-15",
-        "100".to_string(),
-        "¥30".to_string(),
+        &test_dividend("9904", 2000, 2000, 0),
         ("+¥2,000".to_string(), SummaryTone::Gain),
         ("¥0".to_string(), SummaryTone::Neutral),
         ("+¥2,000".to_string(), SummaryTone::Gain),
@@ -154,9 +150,7 @@ fn dividend_dialog_tax_zero_uses_plain() {
 #[test]
 fn dividend_dialog_tax_refund_uses_plus() {
     let (_, right) = home_dividend_dialog_cells(
-        "2024-03-15",
-        "100".to_string(),
-        "¥30".to_string(),
+        &test_dividend("9904", 2100, 2000, -100),
         ("+¥2,000".to_string(), SummaryTone::Gain),
         ("+¥100".to_string(), SummaryTone::Gain),
         ("+¥2,100".to_string(), SummaryTone::Gain),

@@ -34,6 +34,16 @@ pub(crate) const fn dividend_unit_price(
     }
 }
 
+pub(crate) fn dividend_unit_price_text(
+    unit_price: Decimal,
+    dividends_before_tax: Decimal,
+) -> String {
+    dividend_unit_price(unit_price, dividends_before_tax).map_or_else(
+        || labels::MISSING.to_string(),
+        |price| shared::format::format_currency_with_options(price, "¥", 0, 2),
+    )
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ReceiptsTab {
     Dividend,
