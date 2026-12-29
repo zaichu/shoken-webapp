@@ -214,6 +214,15 @@ pub(crate) enum KindStatus {
     },
     Importing,
     Saving,
+    CheckingSave,
+    Saved {
+        inserted: usize,
+        errors: Vec<shared::csv_import::CsvRowError>,
+    },
+    Interrupted {
+        inserted: usize,
+        reason: Option<String>,
+    },
     /// 件数激減の確認を出して回答を待っている
     Confirming,
     Rejected {
@@ -226,6 +235,9 @@ pub(crate) enum KindStatus {
         reason: SkipReason,
     },
     Failed {
+        reason: String,
+    },
+    ImportFailed {
         reason: String,
     },
 }
@@ -288,10 +300,24 @@ impl SyncState {
     }
 
     fn prepare_file_import(&mut self) {
+        self.clear_save_notice();
         self.running = true;
         self.finished = false;
         if self.notice == Some(SyncNotice::Cancelled) {
             self.notice = None;
+        }
+    }
+
+    fn clear_save_notice(&mut self) {
+        for row in &mut self.kinds {
+            if matches!(
+                row.status,
+                KindStatus::CheckingSave
+                    | KindStatus::Saved { .. }
+                    | KindStatus::Interrupted { .. }
+            ) {
+                row.status = KindStatus::Waiting;
+            }
         }
     }
 
@@ -555,8 +581,6 @@ impl CsvSyncStore {
         self.pending.set(None);
     }
 
-    /// 実行中の取得を取りやめる。接続を切って取得前に戻し、中止の案内を出す。
-    /// 中止前に書き込みが終わっている場合があるため、完了時と同じく統計を取り直す。
     pub(crate) fn cancel(&self) {
         if !self.running() {
             return;
@@ -567,17 +591,24 @@ impl CsvSyncStore {
         self.epoch.update(|epoch| *epoch += 1);
         self.pending.set(None);
         self.state.update(|state| {
-            for kind in CsvKind::ALL {
-                if matches!(state.kinds[kind.index()].status, KindStatus::Saving) {
-                    self.cancelled_imports
-                        .update(|pending| pending.push((epoch, generation, kind)));
-                }
-            }
+            let saving = CsvKind::ALL
+                .into_iter()
+                .find(|kind| matches!(state.kinds[kind.index()].status, KindStatus::Saving));
             state.reset_run();
             state.running = false;
             state.finished = true;
-            state.notice = Some(SyncNotice::Cancelled);
+            if let Some(kind) = saving {
+                self.cancelled_imports
+                    .update(|pending| pending.push((epoch, generation, kind)));
+                state.set_kind(kind, KindStatus::CheckingSave);
+            } else {
+                state.notice = Some(SyncNotice::Cancelled);
+            }
         });
+    }
+
+    pub(crate) fn clear_save_notice(&self) {
+        self.state.try_update(SyncState::clear_save_notice);
     }
 
     fn import_finished_after_cancel(
@@ -585,7 +616,8 @@ impl CsvSyncStore {
         epoch: u64,
         generation: crate::session::Generation,
         kind: CsvKind,
-    ) -> bool {
+        status: KindStatus,
+    ) {
         let pending = self.cancelled_imports.try_update(|pending| {
             pending
                 .iter()
@@ -594,10 +626,14 @@ impl CsvSyncStore {
                 .is_some()
         });
         if pending != Some(true) || !self.session.is_current(generation) {
-            return false;
+            return;
         }
         self.invalidate_saved(kind);
-        true
+        self.state.update(|state| {
+            if state.kinds[kind.index()].status == KindStatus::CheckingSave {
+                state.set_kind(kind, status);
+            }
+        });
     }
 
     /// 実行をやめて初期状態に戻す(ログアウト時。表示中の結果も消す)
@@ -728,6 +764,12 @@ impl CsvSyncStore {
         self.state.update(|state| {
             state.stats_revision += 1;
             let row = &mut state.kinds[kind.index()];
+            if matches!(
+                row.status,
+                KindStatus::Saved { .. } | KindStatus::Interrupted { .. }
+            ) {
+                row.status = KindStatus::Waiting;
+            }
             row.count = None;
             row.latest_imported_at = None;
         });

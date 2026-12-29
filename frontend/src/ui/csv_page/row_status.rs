@@ -106,6 +106,31 @@ impl CsvRowStatus {
             KindStatus::Importing | KindStatus::Saving => {
                 Self::new(RowState::Importing, labels::CSV_STATUS_IMPORTING)
             }
+            KindStatus::CheckingSave => {
+                Self::new(RowState::Confirming, labels::CSV_STATUS_CHECKING_SAVE)
+            }
+            KindStatus::Saved { inserted, errors } if errors.is_empty() => {
+                Self::new(RowState::Fresh, labels::csv_saved(*inserted))
+            }
+            KindStatus::Saved { inserted, errors } => Self::row_errors(
+                RowState::Failed,
+                labels::csv_saved_with_errors(*inserted, errors.len()),
+                errors,
+            ),
+            KindStatus::Interrupted {
+                inserted,
+                reason: None,
+            } => Self::new(RowState::Skipped, labels::csv_save_interrupted(*inserted)),
+            KindStatus::Interrupted {
+                inserted,
+                reason: Some(reason),
+            } => Self {
+                error_detail: Some(reason.clone()),
+                ..Self::new(
+                    RowState::Failed,
+                    labels::csv_import_interrupted(*inserted, labels::CSV_MANAGE_IMPORT_FAILED),
+                )
+            },
             KindStatus::Confirming => {
                 Self::new(RowState::Confirming, labels::CSV_STATUS_CONFIRMING)
             }
@@ -122,6 +147,10 @@ impl CsvRowStatus {
             KindStatus::Failed { reason } => Self {
                 error_detail: Some(reason.clone()),
                 ..Self::new(RowState::Failed, labels::CSV_MANAGE_STATUS_FAILED)
+            },
+            KindStatus::ImportFailed { reason } => Self {
+                error_detail: Some(reason.clone()),
+                ..Self::new(RowState::Failed, labels::CSV_MANAGE_IMPORT_FAILED)
             },
             KindStatus::Skipped { reason } => Self::new(
                 RowState::Skipped,

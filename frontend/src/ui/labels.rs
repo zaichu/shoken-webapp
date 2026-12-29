@@ -377,6 +377,25 @@ pub fn csv_manage_status_updated_days_ago(days: i64, date: &str, time: &str) -> 
 pub const CSV_MANAGE_STATUS_STALE_SR: &str = "、更新が必要";
 /// CSV管理: 状態「取得できず・楽天証券のタブを再読み込みしてください」(赤)
 pub const CSV_MANAGE_STATUS_FAILED: &str = "取得できず・楽天証券のタブを再読み込みしてください";
+pub const CSV_MANAGE_IMPORT_FAILED: &str = "取り込みに失敗しました。もう一度取り込んでください";
+pub const CSV_STATUS_CHECKING_SAVE: &str = "保存結果を確認しています";
+
+pub fn csv_saved(inserted: usize) -> String {
+    format!("{}を保存しました", count(inserted))
+}
+
+pub fn csv_save_interrupted(inserted: usize) -> String {
+    format!("{}を保存し、残りは中止しました", count(inserted))
+}
+
+pub fn csv_saved_with_errors(inserted: usize, failed: usize) -> String {
+    format!(
+        "{}を保存・{}の保存に失敗しました",
+        count(inserted),
+        count(failed)
+    )
+}
+
 pub fn csv_manage_status_partial_failure(failed: usize) -> String {
     format!("一部失敗（{}）", count(failed))
 }
