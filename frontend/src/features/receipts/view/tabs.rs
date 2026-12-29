@@ -126,6 +126,7 @@ pub fn ReceiptsTabNav(
 pub fn TabPanel(
     store: ReceiptsStore,
     tab: ReceiptsTab,
+    review: RwSignal<bool>,
     #[prop(optional)] loading: bool,
     motion: SwipeMotion,
 ) -> impl IntoView {
@@ -163,7 +164,7 @@ pub fn TabPanel(
                 if !store.is_authenticated() {
                     return view! { <ListSkeleton variant=ListSkeletonVariant::Table /> }.into_any();
                 }
-                view! { <ReceiptsMainContent store=store tab=tab /> }.into_any()
+                view! { <ReceiptsMainContent store=store tab=tab review /> }.into_any()
             }}
         </div>
     }

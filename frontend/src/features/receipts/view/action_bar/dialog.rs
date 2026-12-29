@@ -48,6 +48,7 @@ fn ReceiptDialogSort(
 
 #[component]
 fn ReceiptSearchDialog(
+    reviewing: bool,
     search: RwSignal<ReceiptSearch>,
     sort_order: RwSignal<ReceiptSortOrder>,
     #[prop(into)] tab: Signal<ReceiptsTab>,
@@ -93,6 +94,7 @@ fn ReceiptSearchDialog(
     };
     view! {
         <SearchDialog
+            filters_only=reviewing
             on_close=on_close
             on_search=do_search
             on_clear=do_clear
@@ -104,7 +106,7 @@ fn ReceiptSearchDialog(
             }
             account=move || field(SearchKey::Accounts, labels::ACCOUNT, "receipts-dialog-account", accounts)
             extra=move || field(SearchKey::Products, labels::PRODUCT, "receipts-dialog-product", products)
-            sort=move || view! { <ReceiptDialogSort draft_order=draft_order tab=tab /> }
+            sort=move || (!reviewing).then(|| view! { <ReceiptDialogSort draft_order=draft_order tab=tab /> })
         />
     }
 }
@@ -113,6 +115,7 @@ fn ReceiptSearchDialog(
 pub fn ReceiptsMobileSearchEntry(
     store: ReceiptsStore,
     count: Memo<Option<(usize, usize)>>,
+    reviewing: Memo<bool>,
 ) -> impl IntoView {
     let tab = store.active_tab;
     let search = store.search;
@@ -127,6 +130,7 @@ pub fn ReceiptsMobileSearchEntry(
     let close = move || open.set(false);
     view! {
         <MobileSearchEntryShell
+            filters_only=reviewing
             entry_testid="receipts-search-sheet-entry"
             search_label=labels::SEARCH.to_string()
             placeholder=labels::SECURITY_SEARCH_TARGET
@@ -145,6 +149,7 @@ pub fn ReceiptsMobileSearchEntry(
                 .then(|| {
                     view! {
                         <ReceiptSearchDialog
+                            reviewing=reviewing.get()
                             search=search
                             sort_order=sort_order
                             tab=tab

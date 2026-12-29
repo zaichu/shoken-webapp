@@ -3,7 +3,7 @@ use crate::features::receipts::dividend_info;
 use crate::features::receipts::dividend_info::DividendInfoStore;
 use crate::features::receipts::filter;
 use crate::features::receipts::kind;
-use crate::features::receipts::view::{ReceiptTable, ReceiptTotal, summary};
+use crate::features::receipts::view::{ReceiptTable, ReceiptTotal, review, summary};
 use crate::features::receipts::view::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 use crate::features::receipts::{ReceiptRow, ReceiptsStore, ReceiptsTab, TabState};
 use crate::session;
@@ -40,7 +40,11 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
 }
 
 #[component]
-pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoView {
+pub fn ReceiptsMainContent(
+    store: ReceiptsStore,
+    tab: ReceiptsTab,
+    review: RwSignal<bool>,
+) -> impl IntoView {
     let search = store.search;
 
     let dividend_info = (tab == ReceiptsTab::Dividend).then(|| {
@@ -88,6 +92,18 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
     });
+    let can_review = Memo::new(move |_| {
+        tab == ReceiptsTab::DomesticStock
+            && tab_state.with(|state| matches!(state, TabState::Ready(data) if !data.truncated))
+    });
+    let reviewing = Memo::new(move |_| can_review.get() && review.get());
+    let months = Memo::new(move |_| {
+        if reviewing.get() {
+            filtered_rows.with(|rows| receipts::review::monthly_sales(rows))
+        } else {
+            Vec::new()
+        }
+    });
 
     view! {
         // 裏再取得の失敗は一覧を消さずに知らせる
@@ -112,10 +128,20 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
         <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
                 <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
-                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count />
+                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count>
+                        <Show when=move || can_review.get()>
+                            <review::ReviewSwitch review />
+                        </Show>
+                    </ReceiptsSearchBar>
                 </div>
                 <div class="receipts-mobile-search">
-                    <ReceiptsMobileSearchEntry store=store count=count />
+                    <ReceiptsMobileSearchEntry store=store count=count reviewing />
+                    <Show when=move || can_review.get()>
+                        <div class="review-switch">
+                            <review::ReviewSwitch review />
+                            <span class="text-cell text-text-muted">{move || months.with(|m| review::period_label(m))}</span>
+                        </div>
+                    </Show>
                 </div>
             </SkeletonSearch>
         </Show>
@@ -126,6 +152,8 @@ pub fn ReceiptsMainContent(store: ReceiptsStore, tab: ReceiptsTab) -> impl IntoV
             filtered_rows=filtered_rows
             is_empty=is_empty
             details=details
+            reviewing
+            months
         />
     }
 }
@@ -171,6 +199,8 @@ fn ReceiptsList(
     filtered_rows: Memo<Vec<ReceiptRow>>,
     is_empty: Memo<bool>,
     details: Memo<Option<Vec<MetricRow>>>,
+    reviewing: Memo<bool>,
+    months: Memo<Vec<receipts::review::Month>>,
 ) -> impl IntoView {
     let search = store.search;
     let total = Memo::new(move |_| {
@@ -234,6 +264,8 @@ fn ReceiptsList(
                                     on_clear=clear_filtered
                                 />
                             }.into_any()
+                        } else if reviewing.get() {
+                            view! { <review::TradeReview months /> }.into_any()
                         } else {
                             let sort_order = store.sort_order.get();
                             view! {

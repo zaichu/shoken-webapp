@@ -121,6 +121,39 @@ fn detail_column(cells: Vec<DetailCell>) -> AnyView {
 }
 
 #[component]
+fn DetailCloseButton(on_close: impl Fn() + 'static) -> impl IntoView {
+    view! {
+        <Button
+            variant=ButtonVariant::Secondary(ButtonSize::Md)
+            class="detail-dialog-close-button".to_string()
+            testid="detail-dialog-close"
+            on_click=move |_| on_close()
+        >
+            {labels::DIALOG_CLOSE}
+        </Button>
+    }
+}
+
+#[component]
+pub fn DetailListDialog(
+    title: String,
+    on_close: impl Fn() + Clone + Send + 'static,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <DialogShell title=title.clone() on_close=on_close.clone() testid="detail-list-dialog">
+            <div class="detail-dialog-head">
+                <h2 class="dialog-title">{title}</h2>
+            </div>
+            <div class="detail-dialog-body p-0">{children()}</div>
+            <div class="detail-dialog-footer">
+                <DetailCloseButton on_close />
+            </div>
+        </DialogShell>
+    }
+}
+
+#[component]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "Leptos component props are owned by the view"
@@ -187,14 +220,7 @@ pub fn DetailDialog(
                             />
                         }
                     })}
-                <Button
-                    variant=ButtonVariant::Secondary(ButtonSize::Md)
-                    class="detail-dialog-close-button".to_string()
-                    testid="detail-dialog-close"
-                    on_click=move |_| footer_close()
-                >
-                    {labels::DIALOG_CLOSE}
-                </Button>
+                <DetailCloseButton on_close=footer_close />
             </div>
         </DialogShell>
     }

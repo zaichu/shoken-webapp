@@ -14,6 +14,7 @@ pub fn MobileSearchEntryShell(
     on_input: Callback<String>,
     search_input_testid: &'static str,
     open: RwSignal<bool>,
+    #[prop(optional, into)] filters_only: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     view! {
@@ -34,7 +35,14 @@ pub fn MobileSearchEntryShell(
                     testid=entry_testid
                     on_click=move |_| open.set(true)
                 >
-                    {labels::CONDITIONS_AND_SORT}
+                    <span class="inline-grid">
+                        <span class="col-start-1 row-start-1" class:invisible=move || filters_only.get()>
+                            {labels::CONDITIONS_AND_SORT}
+                        </span>
+                        <Show when=move || filters_only.get()>
+                            <span class="col-start-1 row-start-1">{labels::CONDITIONS}</span>
+                        </Show>
+                    </span>
                 </Button>
             </div>
             <div class="search-sort-entry-tags">{children()}</div>

@@ -193,6 +193,7 @@ pub const ACCOUNT_BUTTON: &str = "アカウント";
 pub const SEARCH: &str = "検索";
 /// スマホの検索・並べ替えの入口とシートの見出し
 pub const CONDITIONS_AND_SORT: &str = "条件・並べ替え";
+pub const CONDITIONS: &str = "条件";
 pub const APPLY_CONDITIONS: &str = "この条件で表示";
 /// ダイアログの変更を捨てて閉じるボタン
 pub const DIALOG_CLOSE: &str = "閉じる";
@@ -519,6 +520,16 @@ pub const BEFORE_TAX: &str = "税引前";
 pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
+pub const RECEIPT_DETAILS: &str = "明細";
+pub const TRADE_REVIEW: &str = "振り返り";
+pub const TRADE_MONTH: &str = "約定月";
+pub const WINS: &str = "勝ち";
+pub const LOSSES: &str = "負け";
+pub const NO_SALES: &str = "振り返る売却がありません";
+
+pub fn sales_heading(month: &str, sales: usize) -> String {
+    format!("{month}・{}", count(sales))
+}
 pub const PERFORMANCE_TITLE: &str = "損益";
 pub const CONFIRMED_PROFIT_LOSS: &str = "確定損益";
 pub const PERFORMANCE_TOTAL: &str = "通算損益";

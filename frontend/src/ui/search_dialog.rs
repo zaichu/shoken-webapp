@@ -12,6 +12,7 @@ pub fn SearchDialog(
     on_search: impl Fn() + Clone + Send + 'static,
     on_clear: impl Fn() + Clone + Send + 'static,
     #[prop(optional, into)] hide_clear: Signal<bool>,
+    #[prop(optional)] filters_only: bool,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(optional, into)] period: ViewFnOnce,
     #[prop(optional, into)] account: ViewFnOnce,
@@ -19,11 +20,16 @@ pub fn SearchDialog(
     #[prop(into)] sort: ViewFnOnce,
 ) -> impl IntoView {
     let close = on_close.clone();
+    let title = if filters_only {
+        labels::CONDITIONS
+    } else {
+        labels::CONDITIONS_AND_SORT
+    };
     let panel_testid = testid.unwrap_or("search-dialog");
     view! {
-        <DialogShell title=labels::CONDITIONS_AND_SORT on_close=on_close testid=panel_testid>
+        <DialogShell title=title on_close=on_close testid=panel_testid>
             <div class="search-dialog-head">
-                <h2 class="dialog-title">{labels::CONDITIONS_AND_SORT}</h2>
+                <h2 class="dialog-title">{title}</h2>
                 <Button
                     variant=ButtonVariant::Ghost
                     class="-mr-2 grid size-11 place-items-center"
