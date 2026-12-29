@@ -1,5 +1,5 @@
 mod delete_flow;
-mod row_menu;
+mod kind_menu;
 mod row_status;
 
 use crate::features::csv_page::CsvPageKindExt;
@@ -12,6 +12,7 @@ use leptos::prelude::*;
 use row_status::{CsvRowStatus, RowState};
 
 pub(crate) use delete_flow::CsvDeleteConfirm;
+pub(crate) use kind_menu::{CsvAction, CsvKindMenu};
 
 /// 種類ごとの行データ。統計が未取得なら count は None
 #[derive(Clone, Debug, PartialEq)]
@@ -32,55 +33,44 @@ impl CsvKindRowData {
 
 /// CSV 管理画面の取得カード
 #[component]
-pub(crate) fn CsvManageFetchCard(
-    running: ReadSignal<bool>,
-    fetch_disabled: Memo<bool>,
-    on_fetch: Callback<web_sys::MouseEvent>,
-    on_cancel: Callback<web_sys::MouseEvent>,
-) -> impl IntoView {
+pub(crate) fn CsvManageFetchCard(csv_sync: CsvSyncStore) -> impl IntoView {
     let session = session::use_session();
+    let running = Memo::new(move |_| csv_sync.running());
     view! {
-        <section class="rounded-lg border border-border bg-surface-sunken p-4">
-            <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-4">
-                <div>
-                    <h2 class="text-heading font-bold text-text">{labels::CSV_MANAGE_FETCH_TITLE}</h2>
-                </div>
-                <div class="csv-manage-fetch-actions">
-                    {move || {
-                        session.user.get().is_some().then(|| {
-                            view! {
-                                {move || {
-                                    if running.get() {
-                                        view! {
-                                            <Button
-                                                variant=ButtonVariant::Secondary(ButtonSize::Md)
-                                                testid="csv-fetch-button"
-                                                on_click=move |ev| on_cancel.run(ev)
-                                                class="w-full"
-                                            >
-                                                {labels::CANCEL}
-                                            </Button>
-                                        }
-                                            .into_any()
-                                    } else {
-                                        view! {
-                                            <Button
-                                                variant=ButtonVariant::Primary(ButtonSize::Md)
-                                                testid="csv-fetch-button"
-                                                disabled=move || fetch_disabled.get()
-                                                on_click=move |ev| on_fetch.run(ev)
-                                                class="w-full"
-                                            >
-                                                {labels::CSV_MANAGE_FETCH_BUTTON}
-                                            </Button>
-                                        }
-                                            .into_any()
-                                    }
-                                }}
+        <section class="rounded-lg border border-border bg-surface-sunken p-4 max-md:pb-2">
+            <div class="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-4">
+                <h2 class="text-heading font-bold text-text">{labels::CSV_MANAGE_FETCH_TITLE}</h2>
+                <Show when=move || session.user.get().is_some()>
+                    <div class="csv-manage-fetch-actions">
+                        {move || {
+                            if running.get() {
+                                view! {
+                                    <Button
+                                        variant=ButtonVariant::Secondary(ButtonSize::Md)
+                                        testid="csv-fetch-button"
+                                        on_click=move |_| csv_sync.cancel()
+                                        class="w-full"
+                                    >
+                                        {labels::CANCEL}
+                                    </Button>
+                                }.into_any()
+                            } else {
+                                view! {
+                                    <Button
+                                        variant=ButtonVariant::Primary(ButtonSize::Md)
+                                        testid="csv-fetch-button"
+                                        disabled=move || csv_sync.import_blocked(&CsvKind::ALL)
+                                        on_click=move |_| csv_sync.start()
+                                        class="w-full"
+                                    >
+                                        {labels::CSV_MANAGE_FETCH_BUTTON}
+                                    </Button>
+                                }.into_any()
                             }
-                        })
-                    }}
-                </div>
+                        }}
+                        <CsvKindMenu csv_sync action=CsvAction::Import />
+                    </div>
+                </Show>
             </div>
         </section>
     }
@@ -116,9 +106,7 @@ impl KindFlag {
 fn CsvKindRow(
     row_data: CsvKindRowData,
     csv_sync: CsvSyncStore,
-    menu_kind: RwSignal<Option<CsvKind>>,
     detail_kind: RwSignal<Option<CsvKind>>,
-    on_delete: Callback<CsvKind>,
 ) -> impl IntoView {
     let kind = row_data.kind;
     let saved_count = row_data.saved_count();
@@ -130,26 +118,29 @@ fn CsvKindRow(
     };
     view! {
         <tr class=row_class data-kind=kind.key()>
-            <td class="px-4 py-3 @max-4xl:pr-0 @max-4xl:pb-0 @max-xs:col-span-2 @max-xs:text-balance">
+            <td class="px-4 py-3 @max-4xl:pr-0 @max-4xl:pb-0">
                 <span class="text-text font-bold">{kind.page_label()}</span>
             </td>
             <td
-                class="px-4 py-3 text-right text-text-muted wrap-anywhere @max-4xl:pl-0 @max-4xl:pr-2 @max-4xl:pb-0 @max-xs:pt-0 @max-xs:pr-0 @max-xs:pl-4 @max-xs:text-left"
+                class="csv-kind-count text-right text-text-muted wrap-anywhere tabular-nums"
                 data-testid="saved-count"
             >
                 {saved_count.map_or_else(|| labels::MISSING.to_string(), labels::count)}
             </td>
-            <td class="px-4 py-3 @max-4xl:col-span-2 @max-4xl:pt-0 @max-4xl:text-cell">
+            <td class="csv-kind-status @max-4xl:text-cell">
                 <CsvStatusCell status detail_open=KindFlag { slot: detail_kind, kind } />
             </td>
-            <td class="csv-kind-actions px-4 whitespace-nowrap text-right">
-                <row_menu::CsvRowMenu
-                    kind
-                    saved_count
-                    csv_sync
-                    menu_open=KindFlag { slot: menu_kind, kind }
-                    on_delete
-                />
+            <td class="csv-kind-actions whitespace-nowrap text-right">
+                <Button
+                    variant=ButtonVariant::Secondary(ButtonSize::Xs)
+                    aria_label=labels::csv_manage_refetch_label(kind.page_label())
+                    attr:id=format!("csv-refetch-{}", kind.key())
+                    disabled=move || csv_sync.running() || csv_sync.import_blocked(&[kind])
+                    on_click=move |_| csv_sync.start_kind(kind)
+                >
+                    {labels::CSV_MANAGE_REFETCH}
+                </Button>
+                <kind_menu::CsvFileInput kind csv_sync />
             </td>
         </tr>
     }
@@ -164,7 +155,9 @@ fn CsvStatusCell(status: CsvRowStatus, detail_open: KindFlag) -> impl IntoView {
             <span class="inline-flex items-center gap-1.5">
                 {state.dot_class().map(|dot| view! { <span class=dot aria-hidden="true"></span> })}
                 <span class=state.text_class() data-status=state.key()>
-                    {status.text}
+                    {status.text.split_inclusive('。').map(|part| view! {
+                        {part.to_string()}<wbr />
+                    }).collect_view()}
                     {(state == RowState::Stale)
                         .then(|| view! {
                             <span class="sr-only">{labels::CSV_MANAGE_STATUS_STALE_SR}</span>
@@ -213,10 +206,7 @@ pub(crate) fn CsvManageStack(children: Children) -> impl IntoView {
 pub(crate) fn CsvKindTable(
     rows: Memo<Vec<CsvKindRowData>>,
     csv_sync: CsvSyncStore,
-    on_delete: Callback<CsvKind>,
 ) -> impl IntoView {
-    // 件数・状態が更新されると行が作り直されるため、開いているメニューは表で持つ
-    let menu_kind = RwSignal::new(None::<CsvKind>);
     let detail_kind = RwSignal::new(None::<CsvKind>);
     view! {
         <div class="@container">
@@ -225,7 +215,7 @@ pub(crate) fn CsvKindTable(
                     <col class="csv-kind-col-kind" />
                     <col class="csv-kind-col-count" />
                     <col />
-                    <col class="csv-kind-col-menu" />
+                    <col class="csv-kind-col-refetch" />
                 </colgroup>
                 <thead class="border-b border-border @max-4xl:hidden">
                     <tr>
@@ -239,7 +229,7 @@ pub(crate) fn CsvKindTable(
                             {labels::CSV_MANAGE_COL_STATUS}
                         </th>
                         <th class="px-4 py-3 text-right text-cell font-bold text-text-muted uppercase tracking-wider whitespace-nowrap">
-                            {labels::CSV_MANAGE_COL_MENU}
+                            {labels::CSV_MANAGE_COL_RAKUTEN}
                         </th>
                     </tr>
                 </thead>
@@ -253,10 +243,8 @@ pub(crate) fn CsvKindTable(
                                 view! {
                                     <CsvKindRow
                                         row_data=row
-                                        csv_sync=csv_sync
-                                        menu_kind=menu_kind
-                                        detail_kind=detail_kind
-                                        on_delete=on_delete
+                                        csv_sync
+                                        detail_kind
                                     />
                                 }
                             })

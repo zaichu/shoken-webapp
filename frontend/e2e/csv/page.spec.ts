@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated } from '../support/test';
-import { csvRow, mockCsvKindStats, rowStatus, savedCount } from '../support/csv-page';
+import { csvChoice, csvRow, mockCsvKindStats, rowStatus, savedCount } from '../support/csv-page';
 
 /**
  * CSV 管理ページの表そのものの E2E。
@@ -99,26 +99,21 @@ test('件数の初回取得に失敗しても再読み込みで件数が戻る',
   await expect(failure).toHaveCount(0);
 });
 
-test('操作 のメニューは3項目で、件数が0件の削除だけ選べない', async ({ page }) => {
+test('5種類から選べて、0件の種類は削除だけ選べない', async ({ page }) => {
   await mockLists(page);
-  await mockCsvKindStats(page, {
-    counts: () => ({ assetbalance: 12, fundbalance: 5 }),
-  });
-
+  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12, fundbalance: 5 }) });
   await page.goto('/csv');
 
-  const menu = csvRow(page, 'assetbalance').getByRole('button', { name: 'メニュー' });
-  await menu.click();
-  await expect(page.getByRole('button', { name: '楽天証券から再取得' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'ファイルから取り込み' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '削除', exact: true })).toBeEnabled();
-
-  // 開いたまま別の行のメニューを開くと、表示中の項目がその行のものに切り替わる
-  await menu.click();
-  await csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' }).click();
-  await expect(page.getByRole('button', { name: '削除', exact: true })).toBeDisabled();
-  const first = page.getByRole('button', { name: '楽天証券から再取得' });
-  const second = page.getByRole('button', { name: 'ファイルから取り込み' });
+  const file = page.getByRole('button', { name: 'CSVファイルから取り込み' });
+  await file.click();
+  await expect(page.getByRole('group').getByRole('button')).toHaveCount(5);
+  await expect(csvChoice(page, 'dividend')).toBeEnabled();
+  await page.getByRole('button', { name: '種類を選んで削除' }).click();
+  await expect(file).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('group').getByRole('button')).toHaveCount(5);
+  await expect(csvChoice(page, 'dividend')).toBeDisabled();
+  const first = csvChoice(page, 'assetbalance');
+  const second = csvChoice(page, 'fundbalance');
   await expect(first).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(second).toBeFocused();
@@ -126,6 +121,10 @@ test('操作 のメニューは3項目で、件数が0件の削除だけ選べ�
   await expect(second).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(first).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toContainText('資産管理(国内株式)');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: '種類を選んで削除' })).toBeFocused();
 });
 
 test('残高は当日だけ新しく、明細は7日以内が新しい', async ({ page }) => {
@@ -156,23 +155,21 @@ test('残高は当日だけ新しく、明細は7日以内が新しい', async (
   await expect(statusOf('mutualfund')).toHaveAttribute('data-status', 'never');
 });
 
-test('操作メニューは下に収まらない行だけ上に開く', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 600 });
-  await mockLists(page);
-  await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12, domesticstock: 36 }) });
-  await page.goto('/csv');
-
-  for (const kind of ['assetbalance', 'domesticstock'] as const) {
-    const row = csvRow(page, kind);
-    const trigger = row.getByRole('button', { name: 'メニュー' });
+for (const name of ['CSVファイルから取り込み', '種類を選んで削除']) {
+  test(`${name}の一覧は外側とEscで閉じてフォーカスを戻す`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await mockLists(page);
+    await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12, domesticstock: 36 }) });
+    await page.goto('/csv');
+    const trigger = page.getByRole('button', { name });
+    const first = csvChoice(page, 'assetbalance');
+    const last = csvChoice(page, 'mutualfund');
     await trigger.click();
-    const first = row.getByRole('button', { name: '楽天証券から再取得' });
-    const last = row.getByRole('button', { name: '削除', exact: true });
     await expect(first).toBeFocused();
     const button = (await trigger.boundingBox())!;
     const top = (await first.boundingBox())!.y;
     const bottom = (await last.boundingBox())!;
-    if (kind === 'assetbalance') {
+    if (name === 'CSVファイルから取り込み') {
       expect(top).toBeGreaterThanOrEqual(button.y + button.height);
     } else {
       expect(bottom.y + bottom.height).toBeLessThanOrEqual(button.y);
@@ -180,55 +177,45 @@ test('操作メニューは下に収まらない行だけ上に開く', async ({
     await expect(first).toBeInViewport({ ratio: 1 });
     await expect(last).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
-  }
-});
+    await expect(first).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(first).toBeFocused();
+    await page.getByRole('heading', { name: '楽天証券から最新のデータを取得' }).click();
+    await expect(first).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+}
 
-test('操作メニューをTabで抜けると閉じて次の行にフォーカスが残る', async ({ page }) => {
+test('取り込み一覧をTabで抜けると閉じて再取得にフォーカスが残る', async ({ page }) => {
   await mockLists(page);
   await mockCsvKindStats(page, { counts: () => ({ assetbalance: 12 }) });
   await page.goto('/csv');
-  const trigger = csvRow(page, 'assetbalance').getByRole('button', { name: 'メニュー' });
+  const trigger = page.getByRole('button', { name: 'CSVファイルから取り込み' });
   await trigger.press('Enter');
-  await expect(page.getByRole('button', { name: '楽天証券から再取得' })).toBeFocused();
-  for (const key of ['Tab', 'Tab', 'Tab']) await page.keyboard.press(key);
+  await expect(csvChoice(page, 'assetbalance')).toBeFocused();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(csvRow(page, 'fundbalance').getByRole('button', { name: 'メニュー' })).toBeFocused();
+  await expect(csvRow(page, 'assetbalance').getByRole('button', { name: '再取得' })).toBeFocused();
 });
 
-test('操作 のメニューは外側を押す・Esc・項目選択で閉じる', async ({ page }) => {
+test('キーボードで選んだ種類のファイル選択を開き、一覧を閉じる', async ({ page }) => {
   await mockLists(page);
-  await mockCsvKindStats(page, {
-    counts: () => ({ assetbalance: 12 }),
-  });
-
+  await mockCsvKindStats(page, { counts: () => ({}) });
   await page.goto('/csv');
-
-  const menuButton = csvRow(page, 'assetbalance').getByRole('button', { name: 'メニュー' });
-  const refetch = page.getByRole('button', { name: '楽天証券から再取得' });
-
-  // 開くと最初の項目へフォーカスが移る
-  await menuButton.click();
-  await expect(refetch).toBeVisible();
-  await expect(refetch).toBeFocused();
-
-  // 外側を押すと閉じる
-  await page.getByText('楽天証券から最新のデータを取得').click();
-  await expect(refetch).toHaveCount(0);
-
-  // Esc で閉じてフォーカスが操作ボタンに戻る
-  await menuButton.click();
-  await expect(refetch).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(refetch).toHaveCount(0);
-  await expect(menuButton).toBeFocused();
-
-  // 項目を選んだら閉じる(ファイル選択はキャンセル扱いで閉じるだけにする)
-  await menuButton.click();
-  await expect(refetch).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'CSVファイルから取り込み' });
+  await page.getByTestId('csv-fetch-button').press('Tab');
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(csvChoice(page, 'assetbalance')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
-  await expect(refetch).toHaveCount(0);
-  await (await chooser).setFiles([]);
+  await page.keyboard.press('Enter');
+  const file = await chooser;
+  expect(await file.element().evaluate(input => input.closest('tr')?.dataset.kind)).toBe('fundbalance');
+  await file.setFiles([]);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await expect(trigger).toBeFocused();
 });
 
 test('`?kind=` を付けても何も開かない', async ({ page }) => {
@@ -296,9 +283,19 @@ for (const width of [1280, 390]) {
       await expect(page.getByText('最終取得')).toHaveCount(0);
       expect(await positions()).toEqual(before);
 
+      for (const name of ['CSVファイルから取り込み', '種類を選んで削除']) {
+        const trigger = page.getByRole('button', { name });
+        await trigger.click();
+        await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+        expect(await positions()).toEqual(before);
+        await page.keyboard.press('Escape');
+        expect(await positions()).toEqual(before);
+      }
+
       await button.click();
       await expect(button).toBeEnabled();
       await expect(button).toContainText('キャンセル');
+      await expect(csvRow(page, 'assetbalance').getByRole('button', { name: '再取得' })).toBeDisabled();
       expect(await positions()).toEqual(before);
     } finally {
       releaseStats();
@@ -306,14 +303,14 @@ for (const width of [1280, 390]) {
   });
 }
 
-for (const [width, standard] of [[768, 16], [390, 32]]) {
-  test(`種類・件数・最終取り込みが操作に重ならない (${width}px、標準フォント${standard}px)`, async ({ page }) => {
+for (const [width, standard] of [[360, 16], [768, 16], [390, 32]]) {
+  test(`種類・件数・最終取り込みが再取得に重ならない (${width}px、標準フォント${standard}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     const session = await page.context().newCDPSession(page);
     await session.send('Page.setFontSizes', { fontSizes: { standard } });
     await mockLists(page);
     await mockCsvKindStats(page, {
-      counts: () => ({ assetbalance: 12, fundbalance: 12345 }),
+      counts: () => ({ assetbalance: 12, fundbalance: 999999 }),
       latest: () => ({ assetbalance: jstNoonIso(359), fundbalance: jstNoonIso(0) }),
     });
     await page.goto('/csv');
@@ -347,9 +344,8 @@ for (const [width, standard] of [[768, 16], [390, 32]]) {
       });
       expect(readable, await row.getAttribute('data-kind') ?? '').toBe(true);
     }
-    const row = csvRow(page, 'assetbalance');
-    await row.getByRole('button', { name: 'メニュー' }).click();
-    const remove = row.getByRole('button', { name: '削除', exact: true });
+    await page.getByRole('button', { name: '種類を選んで削除' }).click();
+    const remove = csvChoice(page, 'assetbalance');
     await expect(remove).toBeEnabled();
     await remove.click({ trial: true });
     const main = page.getByRole('main');
@@ -360,7 +356,7 @@ for (const [width, standard] of [[768, 16], [390, 32]]) {
 test.describe('390px', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('行の状態は件数と重ならず、操作 は各行に1つだけ出る', async ({ page }) => {
+  test('行の状態は件数と重ならず、再取得は各行に1つだけ出る', async ({ page }) => {
     await mockLists(page);
     await mockCsvKindStats(page, {
       counts: () => ({ assetbalance: 12345, fundbalance: 30 }),
@@ -409,7 +405,7 @@ test.describe('390px', () => {
       'domesticstock',
       'mutualfund',
     ] as const) {
-      await expect(csvRow(page, kind).getByRole('button', { name: 'メニュー' })).toHaveCount(1);
+      await expect(csvRow(page, kind).getByRole('button', { name: '再取得' })).toHaveCount(1);
     }
   });
 });

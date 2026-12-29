@@ -5,7 +5,9 @@ use crate::api;
 use crate::features::csv_sync;
 use crate::features::csv_sync::{CsvKind, CsvSyncBody, CsvSyncStore};
 use crate::session;
-use crate::ui::csv_page::{CsvDeleteConfirm, CsvKindTable, CsvManageFetchCard, CsvManageStack};
+use crate::ui::csv_page::{
+    CsvAction, CsvDeleteConfirm, CsvKindMenu, CsvKindTable, CsvManageFetchCard, CsvManageStack,
+};
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::state::ListLoadError;
@@ -140,22 +142,10 @@ pub(crate) fn CsvPage() -> impl IntoView {
         active
     });
 
-    let running = RwSignal::new(false);
-    Effect::new(move |_| running.set(csv_sync.running()));
-    let fetch_disabled = Memo::new(move |_| csv_sync.import_blocked(&CsvKind::ALL));
-
-    // 取り込みは行の「⋯」→「ファイルから取り込み」で OS の選択を開く
     view! {
         <PageFrame title=labels::CSV_MANAGE_TITLE>
             <CsvManageStack>
-
-                {/* 取得カード */}
-                <CsvManageFetchCard
-                    running=running.read_only()
-                    fetch_disabled=fetch_disabled
-                    on_fetch=Callback::new(move |_| csv_sync.start())
-                    on_cancel=Callback::new(move |_| csv_sync.cancel())
-                />
+                <CsvManageFetchCard csv_sync />
                 <CsvSyncBody />
 
                 {/* 種類ごとのテーブル */}
@@ -165,12 +155,11 @@ pub(crate) fn CsvPage() -> impl IntoView {
                     {move || stats.get().and_then(Result::err).map(|message| view! {
                         <ListLoadError message=message on_retry=refresh_stats />
                     })}
-                    <CsvKindTable
-                        rows=rows
-                        csv_sync=csv_sync
-                        on_delete=open_delete
-                    />
+                    <CsvKindTable rows csv_sync />
                 </section>
+                <div class="csv-delete-actions">
+                    <CsvKindMenu csv_sync action=CsvAction::Delete { rows, on_delete: open_delete } />
+                </div>
                 {move || delete_target.get().map(|(kind, generation)| {
                     let confirm = move |()| {
                         if delete_target.get_untracked() == Some((kind, generation))

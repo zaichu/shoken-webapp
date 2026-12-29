@@ -367,9 +367,7 @@ pub const CSV_MANAGE_COL_KIND: &str = "データの種類";
 pub const CSV_MANAGE_COL_COUNT: &str = "保存済み(件数)";
 /// CSV管理: 表ヘッダー「状態」
 pub const CSV_MANAGE_COL_STATUS: &str = "状態";
-/// CSV管理: 表ヘッダーと行のボタンの表示「操作」。押すと再取得・取り込み・
-/// 削除の操作が出ることが見える文字で分かるようにする
-pub const CSV_MANAGE_COL_MENU: &str = "操作";
+pub const CSV_MANAGE_COL_RAKUTEN: &str = "楽天証券";
 /// CSV管理: 状態の日時の頭「最終取り込み」。新しいときも要更新のときも必ず出す
 pub const CSV_MANAGE_IMPORTED_PREFIX: &str = "最終取り込み";
 /// CSV管理: 状態「最終取り込み YYYY/MM/DD HH:MM」(緑)
@@ -428,19 +426,15 @@ pub fn csv_manage_status_skipped(reason: &str) -> String {
 pub const CSV_MANAGE_STATUS_NEVER: &str = "保存データがありません";
 /// CSV管理: 取得失敗の詳細ラベル
 pub const CSV_MANAGE_FAILED_DETAIL_LABEL: &str = "詳細";
-/// CSV管理: メニュー項目「楽天証券から再取得」
-pub const CSV_MANAGE_MENU_REFETCH: &str = "楽天証券から再取得";
-/// CSV管理: メニュー項目「ファイルから取り込み」
-pub const CSV_MANAGE_MENU_FILE_IMPORT: &str = "ファイルから取り込み";
-/// CSV管理: メニュー項目「削除」(赤)
-pub const CSV_MANAGE_MENU_DELETE: &str = "削除";
+pub const CSV_MANAGE_REFETCH: &str = "再取得";
+pub const CSV_MANAGE_FILE_IMPORT: &str = "CSVファイルから取り込み";
+pub const CSV_MANAGE_DELETE: &str = "種類を選んで削除";
 /// CSV管理: 削除確認モーダルのタイトル
 pub fn csv_manage_delete_confirm_title(kind: &str) -> String {
     format!("{kind}を削除しますか?")
 }
-/// CSV管理: 行の操作メニューボタンの aria-label(行の種類を含む)
-pub fn csv_manage_menu_button_label(kind: &str) -> String {
-    format!("{kind}の{CSV_MANAGE_MENU_BUTTON_LABEL}")
+pub fn csv_manage_refetch_label(kind: &str) -> String {
+    format!("{kind}を{CSV_MANAGE_COL_RAKUTEN}から{CSV_MANAGE_REFETCH}")
 }
 pub const CSV_DELETE_CHECKING: &str = "削除する件数を確認中です。";
 pub const CSV_DELETE_COUNT_FAILED: &str = "削除する件数を確認できませんでした。";
@@ -1171,9 +1165,6 @@ pub const CSV_FILE_SELECT: &str = "CSVファイルを選択";
 pub const CSV_STATUS_IMPORTING: &str = "取り込み中…";
 /// CSV管理: 行の状態「確認待ち」
 pub const CSV_STATUS_CONFIRMING: &str = "確認待ち";
-/// CSV管理: 行の操作ボタンの読み上げ名。可視の「操作」を含めて
-/// 音声操作でも見える名前で呼べるようにする
-pub const CSV_MANAGE_MENU_BUTTON_LABEL: &str = "操作メニュー";
 
 /// 開閉の表示(閉じているときに開く操作)
 pub const DISCLOSURE_OPEN: &str = "開く";

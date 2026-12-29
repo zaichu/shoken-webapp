@@ -32,31 +32,29 @@ export function rowStatus(page: Page, kind: CsvKindParam): Locator {
   return csvRow(page, kind).locator('span[data-status]');
 }
 
-/** 操作メニューを開く */
-export async function openCsvMenu(page: Page, kind: CsvKindParam): Promise<void> {
-  await csvRow(page, kind).getByRole('button', { name: 'メニュー' }).click();
-  await expect(page.getByRole('button', { name: '楽天証券から再取得' })).toBeVisible();
+export function csvChoice(page: Page, kind: CsvKindParam): Locator {
+  return page.getByRole('group').getByRole('button', { name: KIND_LABELS[kind] });
 }
 
-/**
- * 操作メニューからファイル取り込みで OS の選択を開き、ファイルを渡す。
- * 新しい流れはプレビューなしでそのまま保存し、結果は行の状態に出る。
- */
+export async function chooseCsvFile(page: Page, kind: CsvKindParam) {
+  await page.getByRole('button', { name: 'CSVファイルから取り込み' }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await csvChoice(page, kind).click();
+  return chooser;
+}
+
 export async function importCsvFile(
   page: Page,
   kind: CsvKindParam,
   filePath: string,
 ): Promise<void> {
-  await openCsvMenu(page, kind);
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
-  await (await chooser).setFiles(filePath);
+  const chooser = await chooseCsvFile(page, kind);
+  await chooser.setFiles(filePath);
 }
 
-/** 操作メニューから削除確認を開く */
 export async function openCsvDelete(page: Page, kind: CsvKindParam): Promise<void> {
-  await openCsvMenu(page, kind);
-  await page.getByRole('button', { name: '削除', exact: true }).click();
+  await page.getByRole('button', { name: '種類を選んで削除' }).click();
+  await csvChoice(page, kind).click();
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 

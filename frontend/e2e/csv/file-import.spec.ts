@@ -2,18 +2,18 @@ import type { Page } from '@playwright/test';
 import { expect, test, json, paginated } from '../support/test';
 import { listTotal } from '../support/layout';
 import {
+  chooseCsvFile,
   csvRow,
   importCsvFile,
   mockCsvKindStats,
   openCsvDelete,
-  openCsvMenu,
   rowStatus,
   savedCount,
 } from '../support/csv-page';
 import * as path from 'path';
 
 /**
- * 行の「操作」→「ファイルから取り込み」は OS の選択を直接開き、
+ * 「CSVファイルから取り込み」で種類を選ぶと OS の選択を直接開き、
  * 選んだらプレビューなしでそのまま保存する。結果は行の状態に出る。
  * 安全装置は最新取得と同じ(preview → 有効0件・行エラーで止める → 激減確認 → upload)。
  */
@@ -176,7 +176,7 @@ test('明細の初回保存後に統計の再取得が失敗しても旧件数�
 
   const stats = /\/api\/v1\/csv-kinds\/stats$/;
   await page.route(stats, route => route.fulfill(json({}, 400)));
-  const file = path.join(fixtureDir(), 'dividend-base.csv');
+  const file = path.resolve('../backend/tests/fixtures/rakuten/dividendlist.csv');
   const refresh = page.waitForResponse(stats);
   await importCsvFile(page, 'dividend', file);
   await (await refresh).finished();
@@ -217,11 +217,9 @@ test('分割取り込みの後続が400でも保存件数を伝え、一覧へ�
   await page.goto('/receipts');
   const nav = page.getByRole('navigation', { name: 'メインナビゲーション' });
   await nav.getByRole('link', { name: 'CSV管理' }).click();
-  await openCsvMenu(page, 'dividend');
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
+  const chooser = await chooseCsvFile(page, 'dividend');
   const rows = Array.from({ length: 501 }, (_, i) => '2026/10/01,国内株式,特定,架空銘柄' + i);
-  await (await chooser).setFiles({
+  await chooser.setFiles({
     name: 'dividend.csv', mimeType: 'text/csv',
     buffer: Buffer.from(['入金日,商品,口座,銘柄', ...rows].join('\n')),
   });
@@ -418,10 +416,8 @@ test('ファイル選択のキャンセルは何も出さない', async ({ page 
   await page.goto('/csv');
   await expect(csvRow(page, 'dividend')).toContainText('保存データがありません');
 
-  await csvRow(page, 'dividend').getByRole('button', { name: 'メニュー' }).click();
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'ファイルから取り込み' }).click();
-  await (await chooser).setFiles([]);
+  const chooser = await chooseCsvFile(page, 'dividend');
+  await chooser.setFiles([]);
 
   await expect(savedCount(page, 'dividend')).toContainText('0件');
   await expect(csvRow(page, 'dividend')).toContainText('保存データがありません');
