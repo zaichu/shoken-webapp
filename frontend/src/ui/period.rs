@@ -45,6 +45,15 @@ pub(crate) fn PeriodDraftContent(
     years: Memo<Vec<SearchOption>>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
+    if draft.with_untracked(|p| p.follows_current_year) {
+        let year = crate::support::clock::use_clock().year;
+        Effect::new(move |_| {
+            let current = year.get();
+            if draft.with_untracked(|p| p.follows_current_year) {
+                draft.set(Period::current_year(current));
+            }
+        });
+    }
     let segment = Memo::new(move |_| draft.with(|s| (!s.date_all).then_some(s.date_segment)));
     view! {
         <PeriodSegmentButtons draft=draft has_years=has_years />

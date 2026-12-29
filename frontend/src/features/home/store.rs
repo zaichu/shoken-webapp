@@ -196,7 +196,7 @@ pub(crate) fn failed_kinds(
 }
 
 /// 決済日が `year` の配当を全ページ取る。月別・前年同期・実効税率の材料にする
-async fn fetch_dividend_year(year: u32) -> Result<Vec<Dividend>, ApiError> {
+async fn fetch_dividend_year(year: i32) -> Result<Vec<Dividend>, ApiError> {
     let year = year.to_string();
     let page = pagination::fetch_all_pages_filtered::<Dividend>(
         &[("year", year.as_str())],
@@ -222,6 +222,7 @@ async fn fetch_recent_dividends(count: usize) -> Result<Vec<Dividend>, ApiError>
 #[derive(Clone, Copy)]
 pub(crate) struct HomeOverviewData {
     holdings: Holdings,
+    pub(crate) dividend_year: RwSignal<i32>,
     dividends_invalidated: Trigger,
     pub(crate) dividends_current: SummarySlot<Vec<Dividend>>,
     pub(crate) dividends_previous: SummarySlot<Vec<Dividend>>,
@@ -264,6 +265,11 @@ impl HomeOverviewData {
     }
 
     pub(crate) fn invalidate_dividends(&self) {
+        self.clear_dividends();
+        self.dividends_invalidated.notify();
+    }
+
+    fn clear_dividends(&self) {
         self.fetch_state.update(|map| {
             for entry in map.values_mut() {
                 entry.rev += 1;
@@ -274,7 +280,6 @@ impl HomeOverviewData {
         self.dividends_current.set(None);
         self.dividends_previous.set(None);
         self.recent.set(None);
-        self.dividends_invalidated.notify();
     }
 }
 
@@ -293,25 +298,31 @@ fn current_balance<T: Clone + Send + Sync + 'static>(
 }
 
 // ページ遷移でビューを作り直しても取得済みの集計を失わないよう、App コンテキストのスロットに保持する
-pub(crate) fn use_home_overview(session: SessionStore) -> HomeOverviewData {
+pub(crate) fn use_home_overview(session: SessionStore, year: Memo<i32>) -> HomeOverviewData {
     let states = use_context::<crate::app::PageStates>().unwrap_or_default();
     let holdings = crate::app::page_state(states.holdings, Holdings::default);
     let data = crate::app::page_state(states.home_overview, || {
-        self::build_home_overview(session, holdings)
+        self::build_home_overview(session, holdings, year.get_untracked())
     });
     holdings.on_visit(session, BalancePage::Home);
     Effect::new(move |_| {
         data.dividends_invalidated.track();
         if session.user.get().is_some() {
+            let current = year.get();
+            if data.dividend_year.get_untracked() != current {
+                data.clear_dividends();
+                data.dividend_year.set(current);
+            }
             self::load_home_data(session, session.generation.get(), data);
         }
     });
     data
 }
 
-fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOverviewData {
+fn build_home_overview(session: SessionStore, holdings: Holdings, year: i32) -> HomeOverviewData {
     let data = HomeOverviewData {
         holdings,
+        dividend_year: RwSignal::new(year),
         dividends_invalidated: Trigger::new(),
         dividends_current: RwSignal::new(None),
         dividends_previous: RwSignal::new(None),
@@ -331,7 +342,7 @@ fn build_home_overview(session: SessionStore, holdings: Holdings) -> HomeOvervie
 }
 
 fn load_home_data(session: SessionStore, generation: Generation, data: HomeOverviewData) {
-    let year = js_sys::Date::new_0().get_full_year();
+    let year = data.dividend_year.get_untracked();
     load_summary(
         session,
         generation,

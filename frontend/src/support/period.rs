@@ -41,6 +41,8 @@ fn build_range_query(start: &str, end: &str) -> String {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Period {
+    #[serde(default)]
+    pub follows_current_year: bool,
     pub query: String,
     pub date_segment: DateSegment,
     pub date_inputs: DateInputs,
@@ -54,8 +56,24 @@ impl Default for Period {
 }
 
 impl Period {
+    pub fn current_year(year: i32) -> Self {
+        let mut period = Self::default();
+        period.select_year(year.to_string());
+        period.follows_current_year = true;
+        period
+    }
+
+    pub fn query_for_year(&self, year: i32) -> String {
+        if self.follows_current_year {
+            year.to_string()
+        } else {
+            self.query.clone()
+        }
+    }
+
     pub fn new(has_years: bool) -> Self {
         Self {
+            follows_current_year: false,
             query: String::new(),
             date_segment: if has_years {
                 DateSegment::Year
@@ -68,6 +86,7 @@ impl Period {
     }
 
     pub fn change_date_segment(&mut self, segment: DateSegment) {
+        self.follows_current_year = false;
         self.date_all = false;
         if self.date_segment == segment {
             return;
@@ -103,6 +122,7 @@ impl Period {
     }
 
     fn update_year_query(&mut self) {
+        self.follows_current_year = false;
         let year = &self.date_inputs.year_value;
         let month = &self.date_inputs.month_value;
         self.date_all = false;
@@ -115,6 +135,7 @@ impl Period {
     }
 
     pub fn set_date_query(&mut self, value: String) {
+        self.follows_current_year = false;
         self.date_all = false;
         self.query = value;
         self.normalize_range();
@@ -136,6 +157,7 @@ impl Period {
     }
 
     pub fn update_range_query(&mut self) {
+        self.follows_current_year = false;
         self.date_all = false;
         self.query = build_range_query(&self.date_inputs.range_start, &self.date_inputs.range_end);
     }

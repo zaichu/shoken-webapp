@@ -154,8 +154,8 @@ fn dividend_comparison(
     search: RwSignal<filter::ReceiptSearch>,
     comparing: Memo<bool>,
 ) -> (Years, Memo<dividend_review::Review>) {
-    let today = crate::ui::format::today_jst().unwrap_or_default();
-    let years = Years::new(tab_state, today.0);
+    let clock = crate::support::clock::use_clock();
+    let years = Years::new(tab_state, clock.year);
     let dividends = Memo::new(move |_| {
         if comparing.get()
             && let TabState::Ready(data) = &*tab_state.read()
@@ -164,7 +164,7 @@ fn dividend_comparison(
                 &data.rows,
                 &search.read(),
                 years.selected.get(),
-                (today.0, today.1),
+                clock.year_month.get(),
             )
         } else {
             dividend_review::Review::default()
