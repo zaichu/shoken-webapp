@@ -57,17 +57,26 @@ const fn adjacent((year, month): YearMonth) -> [YearMonth; 2] {
     ]
 }
 
+fn payment_range(rows: &[ReceiptRow]) -> Option<(YearMonth, YearMonth)> {
+    let mut dates = rows
+        .iter()
+        .filter_map(|r| format::date_parts(r.date()))
+        .map(|(y, m, _)| (y, m));
+    let initial = dates.next()?;
+    Some(dates.fold((initial, initial), |(first, last), date| {
+        (first.min(date), last.max(date))
+    }))
+}
+
 pub(super) fn monthly_dividends(
     rows: &[ReceiptRow],
     search: &ReceiptSearch,
     year: i32,
     today: YearMonth,
 ) -> Review {
-    let first = rows
-        .iter()
-        .filter_map(|r| format::date_parts(r.date()))
-        .min()
-        .map(|(y, m, _)| (y, m));
+    let Some((first, last)) = payment_range(rows) else {
+        return Review::default();
+    };
     let mut filters = search.clone();
     filters.selected_queries.period = crate::support::period::Period::default();
     filters.selected_queries.years.clear();
@@ -102,9 +111,7 @@ pub(super) fn monthly_dividends(
         let compare = |a: Option<Decimal>, b: Option<Decimal>| {
             let change = if current == today {
                 Change::Current
-            } else if current > today
-                || (a.is_none() && first.is_none_or(|start| start >= previous))
-            {
+            } else if current > today || current > last || (a.is_none() && first >= previous) {
                 Change::Missing
             } else {
                 Change::Amount(b.unwrap_or_default() - a.unwrap_or_default())

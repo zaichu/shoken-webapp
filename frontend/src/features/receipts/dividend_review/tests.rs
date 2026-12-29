@@ -125,6 +125,48 @@ fn only_completed_months_with_history_compare_missing_payments_to_zero() {
     let prior = review(rows, 2025);
     assert_eq!(prior.count, 2);
     assert_eq!(prior.months[0].amounts.change, Change::Missing);
+
+    let future = review(
+        vec![
+            payment("2025-12-01", "9905", dec!(80)),
+            payment("2026-12-01", "9905", dec!(100)),
+        ],
+        2026,
+    );
+    assert_eq!(future.months[0].amounts.change, Change::Missing);
+}
+
+#[test]
+fn missing_payments_count_as_zero_only_through_the_last_unfiltered_month() {
+    let rows = [
+        payment("2025-10-08", "9901", dec!(300)),
+        payment("2025-09-10", "9901", dec!(200)),
+        payment("2026-09-30", "9902", dec!(90)),
+        payment("2025-10-04", "9902", dec!(40)),
+    ];
+    let result = review(rows.to_vec(), 2026);
+    let october = &result.months[0];
+    assert_eq!(october.amounts.previous, Some(dec!(340)));
+    assert_eq!(october.amounts.current, None);
+    assert_eq!(october.amounts.change, Change::Missing);
+    assert_eq!(october.securities[0].amounts.change, Change::Missing);
+    assert_eq!(
+        october.securities[1].amounts.change,
+        Change::Shifted((2026, 9))
+    );
+    assert_eq!(result.months[1].amounts.change, Change::Amount(dec!(-110)));
+
+    let rows = rows.map(ReceiptRow::Dividend);
+    let mut search = ReceiptSearch::default();
+    search.set_securities_query("9901".into());
+    let filtered = monthly_dividends(&rows, &search, 2026, (2026, 11));
+    assert_eq!(filtered.months[0].amounts.change, Change::Missing);
+    let september = &filtered.months[1];
+    assert_eq!(september.amounts.change, Change::Amount(dec!(-200)));
+    assert_eq!(
+        september.securities[0].amounts.change,
+        Change::Amount(dec!(-200))
+    );
 }
 
 #[test]
