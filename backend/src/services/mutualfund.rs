@@ -16,6 +16,7 @@ use crate::services::domain::search::{self, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
+use shared::csv_kind_stats::CsvKind;
 use shared::value::UserId;
 
 /// 投資信託ドメイン
@@ -74,6 +75,7 @@ impl Domain for MutualfundDomain {
 
 impl CsvImport for MutualfundDomain {
     type Row = CreateMutualfundRequest;
+    const KIND: CsvKind = CsvKind::MutualFund;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         exclude_row_fn: None,
         header_marker: None,
@@ -84,13 +86,21 @@ impl CsvImport for MutualfundDomain {
         pipeline::validate_csv_rows(table, transform_mutualfund_row)
     }
 
-    async fn bulk_create(
-        pool: &Db,
+    async fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
     ) -> Result<BulkCreateResponse, ApiError> {
-        bulk_create(pool, user_id, items, limit).await
+        bulk::append::<Self, _>(
+            tx,
+            user_id,
+            items,
+            limit,
+            self::bulk_columns(items, user_id),
+            MUTUALFUND_HASH_PARTS,
+        )
+        .await
     }
 }
 
@@ -156,15 +166,7 @@ pub async fn bulk_create(
     items: &[CreateMutualfundRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    bulk::append::<MutualfundDomain, _>(
-        pool,
-        user_id,
-        items,
-        limit,
-        self::bulk_columns(items, user_id),
-        MUTUALFUND_HASH_PARTS,
-    )
-    .await
+    bulk::create::<MutualfundDomain>(pool, user_id, items, limit).await
 }
 
 fn transform_mutualfund_row(

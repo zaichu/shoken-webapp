@@ -16,6 +16,7 @@ use crate::services::domain::search::Search;
 use crate::services::domain::search_filters::{self, FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use shared::csv_columns;
+use shared::csv_kind_stats::CsvKind;
 use shared::value::{Account, SecurityCode, UserId};
 
 /// 資産残高（保有銘柄）ドメイン
@@ -62,6 +63,7 @@ fn bulk_columns(items: &[CreateAssetBalanceRequest], user_id: UserId) -> Vec<Bul
 
 impl CsvImport for AssetBalanceDomain {
     type Row = CreateAssetBalanceRequest;
+    const KIND: CsvKind = CsvKind::AssetBalance;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         exclude_row_fn: None,
         // 前置き行数は口座数で変わるため、「銘柄コード」で始まる見出し行を探す。
@@ -94,13 +96,30 @@ impl CsvImport for AssetBalanceDomain {
         convert_holding_rows(&rows, &accounts)
     }
 
-    async fn bulk_create(
-        pool: &Db,
+    async fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
     ) -> Result<BulkCreateResponse, ApiError> {
-        bulk_create(pool, user_id, items, limit).await
+        let columns = self::bulk_columns(items, user_id);
+        let columns_sql = bulk::columns_sql(&columns);
+        let unnest_sql = bulk::unnest_params_sql(&columns);
+        let binds = bulk::binds(columns);
+
+        bulk::bulk_replace::<Self>(
+            tx,
+            user_id,
+            items.len(),
+            limit,
+            crate::db::query(
+                format!(
+                    "INSERT INTO asset_balances ({columns_sql}) SELECT * FROM UNNEST({unnest_sql})"
+                ),
+                binds,
+            ),
+        )
+        .await
     }
 
     fn ensure_importable(items: &[Self::Row], errors: &[CsvRowError]) -> Result<(), ApiError> {
@@ -199,24 +218,7 @@ pub async fn bulk_create(
     items: &[CreateAssetBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let columns = self::bulk_columns(items, user_id);
-    let columns_sql = bulk::columns_sql(&columns);
-    let unnest_sql = bulk::unnest_params_sql(&columns);
-    let binds = bulk::binds(columns);
-
-    bulk::bulk_replace::<AssetBalanceDomain>(
-        pool,
-        user_id,
-        items.len(),
-        limit,
-        crate::db::query(
-            format!(
-                "INSERT INTO asset_balances ({columns_sql}) SELECT * FROM UNNEST({unnest_sql})"
-            ),
-            binds,
-        ),
-    )
-    .await
+    bulk::create::<AssetBalanceDomain>(pool, user_id, items, limit).await
 }
 
 /// 保有行だけを変換する。行番号は表全体での位置を通す

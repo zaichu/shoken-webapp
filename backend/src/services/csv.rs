@@ -3,29 +3,23 @@ pub mod pipeline;
 pub mod stats;
 pub mod util;
 
-use crate::db::{self, Bind, Db};
+use crate::db::{self, Bind, Tx};
 use crate::errors::ApiError;
-use crate::models::csv_import::CsvUploadResponse;
+use shared::csv_kind_stats::CsvKind;
 use shared::value::UserId;
 
-pub async fn record_import_success(
-    pool: &Db,
+async fn record_import_success(
+    tx: &mut Tx,
     user_id: UserId,
-    kind: &str,
-    response: &CsvUploadResponse,
+    kind: CsvKind,
 ) -> Result<(), ApiError> {
-    if response.inserted == 0 && response.skipped == 0 && !response.errors.is_empty() {
-        return Ok(());
-    }
-    let mut tx = pool.begin_with_user(user_id).await?;
     db::query(
         "INSERT INTO csv_import_history (user_id, kind, last_imported_at)
-         VALUES ($1, $2, NOW())
+         VALUES ($1, $2, statement_timestamp())
          ON CONFLICT (user_id, kind) DO UPDATE SET last_imported_at = EXCLUDED.last_imported_at",
-        vec![Bind::from(user_id), Bind::from(kind)],
+        vec![Bind::from(user_id), Bind::from(kind.key())],
     )
-    .execute(&mut tx)
+    .execute(tx)
     .await?;
-    tx.commit().await?;
     Ok(())
 }

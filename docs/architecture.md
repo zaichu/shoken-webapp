@@ -157,7 +157,8 @@ Client → POST /api/v1/asset-balance-imports             # 確定インポー�
   → middleware stack
   → handlers::v1::asset_balances::import
   → handlers::v1::csv_import::handle_import_csv::<AssetBalanceDomain>
+  → CsvImport::upload_csv
   → services::csv::pipeline::parse_csv_with_config → CsvImport::transform_rows
-  → services::asset_balance::bulk_create (DELETE ALL → INSERT)
+  → BEGIN → write_rows で本人の残高を置換 → 取込履歴の更新 → COMMIT
   → 201 { inserted, skipped, errors }
 ```

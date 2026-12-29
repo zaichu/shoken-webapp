@@ -1,10 +1,11 @@
 use crate::config;
-use crate::db::Db;
+use crate::db::{Db, Tx};
 use crate::errors::{ApiError, CsvError};
 use crate::models::common::BulkCreateResponse;
 use crate::models::csv_import::{CsvPreviewResponse, CsvRowError, CsvUploadResponse};
 use crate::services::csv::util::{self, CsvRowView, HeaderIndex, RowNumber};
 use crate::services::domain::bulk::RowLimit;
+use shared::csv_kind_stats::CsvKind;
 use shared::value::UserId;
 use std::future::Future;
 
@@ -289,18 +290,26 @@ where
     let table = parse_csv_with_config(bytes, config)?;
     let (items, errors) = transform_rows(&table);
     ensure_importable(&items, &errors)?;
+    if items.is_empty() && !errors.is_empty() {
+        return Ok(CsvUploadResponse {
+            inserted: 0,
+            skipped: 0,
+            errors,
+        });
+    }
     let result = bulk_create(items).await?;
     Ok(finish_csv_upload(&result, errors))
 }
 /// CSV から取り込めるドメイン。ドメインごとに持つのはパース設定・行の読み取り・一括登録だけ
 pub trait CsvImport: Send + Sync + 'static {
     type Row: serde::Serialize + Send + Sync;
+    const KIND: CsvKind;
     const CSV_CONFIG: CsvParserConfig;
 
     fn transform_rows(table: &CsvTable) -> (Vec<Self::Row>, Vec<CsvRowError>);
 
-    fn bulk_create(
-        pool: &Db,
+    fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
@@ -331,7 +340,13 @@ pub trait CsvImport: Send + Sync + 'static {
                 &Self::CSV_CONFIG,
                 Self::transform_rows,
                 Self::ensure_importable,
-                |items| async move { Self::bulk_create(pool, user_id, &items, user_row_limit).await },
+                |items| async move {
+                    let mut tx = pool.begin_with_user(user_id).await?;
+                    let result = Self::write_rows(&mut tx, user_id, &items, user_row_limit).await?;
+                    super::record_import_success(&mut tx, user_id, Self::KIND).await?;
+                    tx.commit().await?;
+                    Ok(result)
+                },
             )
             .await
         }

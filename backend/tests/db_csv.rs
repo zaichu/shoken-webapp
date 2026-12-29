@@ -904,22 +904,17 @@ async fn csv_kind_stats_match_receipt_list_dates() {
     );
 }
 
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn csv_import_success_updates_history_when_no_rows_are_inserted() {
-    let (pool, _node) = start_test_pool().await;
-    let (app, user_id, session) = csv_test_app(&pool).await;
-    let old_timestamp = OffsetDateTime::now_utc() - time::Duration::days(3);
+fn csv_import_cases() -> [(&'static str, &'static str, String, bool); 5] {
     let fund_csv = concat!(
         "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],平均取得価額[円],取得総額[円],基準価額[円],時価評価額[円],評価損益[円]\n",
         "投資信託,特定,架空長期積立ファンド,再投資型,10000,10000,10000,11000,11000,1000"
     );
 
-    for (kind, path, csv, replaces) in [
+    [
         (
             "dividend",
             "/api/v1/dividend-imports",
-            make_dividend_csv().to_string(),
+            make_dividend_csv().replace("テスト配当", "架空配当"),
             false,
         ),
         (
@@ -946,7 +941,62 @@ async fn csv_import_success_updates_history_when_no_rows_are_inserted() {
             fund_csv.to_string(),
             true,
         ),
-    ] {
+    ]
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn csv_import_history_failure_rolls_back_all_five_kinds() {
+    let (pool, _node) = start_test_pool().await;
+    let (app, user_id, session) = csv_test_app(&pool).await;
+    let cases = csv_import_cases();
+    for (kind, path, csv, _) in &cases {
+        let first = post_csv(&app, session, path, csv).await;
+        assert_eq!(first.status(), StatusCode::CREATED, "{kind}");
+    }
+    let snapshot = db::query_as::<(String, OffsetDateTime)>(
+        "SELECT d.kind || '/' || d.name, h.last_imported_at FROM (
+           SELECT 'dividend' AS kind, security_name AS name FROM dividends WHERE user_id = $1
+           UNION ALL SELECT 'domesticstock', security_name FROM domestic_stocks WHERE user_id = $1
+           UNION ALL SELECT 'mutualfund', fund_name FROM mutualfunds WHERE user_id = $1
+           UNION ALL SELECT 'assetbalance', security_name FROM asset_balances WHERE user_id = $1
+           UNION ALL SELECT 'fundbalance', fund_name FROM fund_balances WHERE user_id = $1
+         ) d JOIN csv_import_history h ON h.user_id = $1 AND h.kind = d.kind
+         ORDER BY d.kind, d.name",
+        vec![Bind::from(user_id)],
+    );
+    let before = snapshot.fetch_all(&pool).await.unwrap();
+    assert_eq!(before.len(), cases.len());
+
+    db::query(
+        "REVOKE INSERT, UPDATE ON csv_import_history FROM app_restricted",
+        vec![],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (kind, path, csv, _) in cases {
+        let changed = csv.replace("架空", "変更後");
+        assert_ne!(csv, changed, "{kind}");
+        let response = post_csv(&app, session, path, &changed).await;
+        assert_eq!(
+            response.status(),
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "{kind}"
+        );
+    }
+    let after = snapshot.fetch_all(&pool).await.unwrap();
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn csv_import_success_updates_history_when_no_rows_are_inserted() {
+    let (pool, _node) = start_test_pool().await;
+    let (app, user_id, session) = csv_test_app(&pool).await;
+    let old_timestamp = OffsetDateTime::now_utc() - time::Duration::days(3);
+
+    for (kind, path, csv, replaces) in csv_import_cases() {
         let first = post_csv(&app, session, path, &csv).await;
         assert_eq!(first.status(), StatusCode::CREATED, "{kind}");
         let recorded: Option<time::OffsetDateTime> = db::query_scalar(
@@ -1001,6 +1051,42 @@ async fn csv_import_success_updates_history_when_no_rows_are_inserted() {
                 .count,
             1
         );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn csv_import_partial_success_records_history_but_all_invalid_rows_do_not() {
+    let (pool, _node) = start_test_pool().await;
+    let (app, user_id, session) = csv_test_app(&pool).await;
+    for (kind, path, csv, replaces) in csv_import_cases() {
+        if replaces {
+            continue;
+        }
+        let (header, row) = csv.split_once('\n').unwrap();
+        let (_, fields) = row.split_once(',').unwrap();
+        let invalid = format!("不正な日付,{fields}");
+        let history = db::query_scalar::<OffsetDateTime>(
+            "SELECT last_imported_at FROM csv_import_history WHERE user_id = $1 AND kind = $2",
+            vec![Bind::from(user_id), Bind::from(kind)],
+        );
+        for (input, inserted, error_row) in [
+            (format!("{csv}\n{invalid}"), 1, 2),
+            (format!("{header}\n{invalid}"), 0, 1),
+        ] {
+            let before = history.fetch_optional(&pool).await.unwrap();
+            let response = post_csv(&app, session, path, &input).await;
+            assert_eq!(response.status(), StatusCode::CREATED, "{kind}");
+            let body = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let result: CsvUploadResponse = serde_json::from_slice(&body).unwrap();
+            assert_eq!((result.inserted, result.skipped), (inserted, 0), "{kind}");
+            assert_eq!(result.errors.len(), 1, "{kind}");
+            assert_eq!(result.errors[0].row, error_row, "{kind}");
+            let after = history.fetch_one(&pool).await.unwrap();
+            if inserted == 0 {
+                assert_eq!(Some(after), before, "{kind}");
+            }
+        }
     }
 }
 

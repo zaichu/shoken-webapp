@@ -119,7 +119,6 @@ pub async fn import(
     crate::handlers::v1::csv_import::handle_import_csv::<DividendDomain>(
         &state.pool,
         auth_user.id(),
-        "dividend",
         multipart,
         state.config.user_row_limit,
     )
