@@ -15,12 +15,13 @@ pub fn MobileSearchEntryShell(
     search_input_testid: &'static str,
     open: RwSignal<bool>,
     #[prop(optional, into)] filters_only: Signal<bool>,
+    #[prop(optional, into)] loading: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     view! {
         <div class="no-print lg:hidden" role="search" aria-label=search_label>
             <div class="mobile-search-row">
-                <SearchBox>
+                <SearchBox loading=loading>
                     <SearchTextInput
                         placeholder=placeholder
                         testid=search_input_testid

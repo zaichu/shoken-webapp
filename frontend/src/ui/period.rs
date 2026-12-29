@@ -12,6 +12,31 @@ use leptos::prelude::*;
 pub(crate) struct PeriodFilter {
     pub years: Memo<Vec<SearchOption>>,
     pub applied: Memo<String>,
+    pub changing: Memo<bool>,
+    pub show_spinner: ReadSignal<bool>,
+}
+
+impl PeriodFilter {
+    pub fn new(
+        years: Memo<Vec<SearchOption>>,
+        applied: Memo<String>,
+        requested: Memo<String>,
+    ) -> Self {
+        let changing = Memo::new(move |_| *applied.read() != *requested.read());
+        let (show_spinner, set_spinner) = signal(false);
+        Effect::new(move |_| {
+            set_spinner.set(false);
+            changing
+                .get()
+                .then(|| gloo_timers::callback::Timeout::new(100, move || set_spinner.set(true)))
+        });
+        Self {
+            years,
+            applied,
+            changing,
+            show_spinner,
+        }
+    }
 }
 
 #[component]

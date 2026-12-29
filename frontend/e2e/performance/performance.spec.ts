@@ -898,23 +898,87 @@ test('期間から外れた口座だけ選択と試算から外し、全期間�
   await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
 });
 
-test('期間の切り替え中は一覧と位置を保ち、最後の応答だけで更新する', async ({ page }) => {
+const periodSpinner = (page: Page) => page.getByRole('search').getByRole('status');
+
+async function holdPeriod(page: Page, url = endpoint) {
+  const pending = Promise.withResolvers<ReturnType<typeof json>>();
+  await page.route(url, async route => route.fulfill(await pending.promise), { times: 1 });
+  return pending.resolve;
+}
+
+test('期間変更にすぐに応答したら処理中の印を出さない', async ({ page }) => {
+  await page.clock.install({ time: 0 });
+  await page.clock.pauseAt(60_000);
+  await openReport(page);
+  const tag = page.getByRole('button', { name: '期間 2026年 を解除' });
+  await tag.waitFor();
+  const respond = await holdPeriod(page);
+  const started = page.waitForRequest(endpoint);
+  await tag.click();
+  await started;
+  await expect(periodSpinner(page)).toBeHidden();
+  respond(json(report));
+  await expect(tag).toHaveCount(0);
+  await page.clock.runFor(1000);
+  await expect(periodSpinner(page)).toBeHidden();
+});
+
+for (const width of [390, 1280]) {
+  test(`期間解除の処理中は再操作を受け付けず、同じ位置を押し直しても試算しない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openReport(page);
+    const tag = page.getByRole('button', { name: '期間 2026年 を解除' });
+    const entry = width === 390 ? page.getByTestId('asset-search-sheet-entry') : page.getByRole('button', { name: '＋ 期間' });
+    await tag.waitFor();
+    const respond = await holdPeriod(page);
+    let requests = 0;
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.endsWith('/security-performance')) requests++;
+    });
+    const [before] = await boxes(tag);
+    const repeat = () => page.mouse.click(before.x + before.width * 0.85, before.y + before.height / 2);
+    const total = await listTotal(page).innerText();
+    await repeat();
+    await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
+    await expect(tag).toBeDisabled();
+    await expect(entry).toBeDisabled();
+    await expect(lossesButton(page)).toBeDisabled();
+    expect(await boxes(tag)).toEqual([before]);
+    await repeat();
+    await entry.click({ force: true });
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(await listTotal(page).innerText()).toBe(total);
+    respond(json(report));
+    await tag.waitFor({ state: 'hidden' });
+    await repeat();
+    await expect(periodSpinner(page)).toBeHidden();
+    await expect(saleBar(page)).toHaveCount(0);
+    await expect(entry).toBeEnabled();
+    expect(requests).toBe(1);
+    await lossesButton(page).click();
+    await expect(saleBar(page)).toBeVisible();
+  });
+}
+
+test('年の切り替え中は処理中の印を出し、一覧と位置を保って応答後に次の年を選べる', async ({ page }) => {
   await openReport(page);
   const rows = tableRows(page);
   await expect(rows).toHaveCount(4);
   await lossesButton(page).click();
   const previous = await boxes(rows);
-  const pending = Promise.withResolvers<void>();
   const slow = '**/security-performance?year=2025';
-  await page.route(slow, async route => {
-    await pending.promise;
-    await route.fulfill(json(annual(report)));
-  });
+  const respond = await holdPeriod(page, slow);
   const started = page.waitForRequest(slow);
   await chooseYear(page, 2025);
   await started;
+  await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
+  await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '＋ 期間' })).toBeDisabled();
   expect(await boxes(rows)).toEqual(previous);
   await expect(listTotal(page)).toContainText('+¥1,700');
+  respond(json(annual(report)));
+  await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeEnabled();
+  await expect(periodSpinner(page)).toBeHidden();
   await page.route('**/security-performance?year=2024', route => route.fulfill(json({
     ...report, available_years: [2025, 2024],
     selected_year_tax: { year: 2024, realized_pnl: -300, dividends: 0 },
@@ -924,10 +988,6 @@ test('期間の切り替え中は一覧と位置を保ち、最後の応答だ�
     ],
   })));
   await chooseYear(page, 2024);
-  await expect(rows).toHaveCount(1);
-  const late = page.waitForResponse(slow);
-  pending.resolve();
-  await (await late).finished();
   await expect(rows).toHaveCount(1);
   await expect(listTotal(page)).toContainText('−¥300');
   await expect(listTotal(page)).toContainText('税金の見込¥0');
@@ -943,12 +1003,30 @@ test('期間の切り替え中は一覧と位置を保ち、最後の応答だ�
   await expect(saleBar(page)).toContainText('20,203');
 });
 
+test('スマホで期間解除の処理中は0件の案内からも条件を解除できず、失敗で印が消える', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openReport(page);
+  await page.getByRole('searchbox').fill('該当なし');
+  const clear = page.getByTestId('filtered-empty-clear').filter({ visible: true });
+  await expect(clear).toBeEnabled();
+  const respond = await holdPeriod(page);
+  await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
+  await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
+  await expect(clear).toBeDisabled();
+  respond(json({}, 400));
+  await expect(page.getByRole('button', { name: '再読み込み' })).toBeVisible();
+  await expect(periodSpinner(page)).toBeHidden();
+});
+
 test('異なる期間の取得に失敗したときは以前の合計を表示せず再試行する', async ({ page }) => {
   await openReport(page);
-  await page.route('**/security-performance?year=2025', route => route.fulfill(json({}, 400)), { times: 1 });
+  const respond = await holdPeriod(page, '**/security-performance?year=2025');
   await chooseYear(page, 2025);
+  await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
+  respond(json({}, 400));
   const retry = page.getByRole('button', { name: '再読み込み' });
   await expect(retry).toBeVisible();
+  await expect(periodSpinner(page)).toBeHidden();
   await expect(listTotal(page)).toHaveCount(0);
   await retry.click();
   await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeVisible();
