@@ -1,6 +1,28 @@
 use super::*;
 
 #[test]
+fn only_the_default_period_rolls_over_after_history_restore() -> serde_json::Result<()> {
+    let restore = |period: &Period| serde_json::from_str::<Period>(&serde_json::to_string(period)?);
+    let mut period = Period::current_year(2026);
+    assert_eq!(restore(&period)?.query_for_year(2027), "2027");
+    let mut legacy = serde_json::to_value(&period)?;
+    if let Some(fields) = legacy.as_object_mut() {
+        fields.remove("follows_current_year");
+    }
+    assert_eq!(
+        serde_json::from_value::<Period>(legacy)?.query_for_year(2027),
+        "2026"
+    );
+    period.select_year("2026".into());
+    assert_eq!(restore(&period)?.query_for_year(2027), "2026");
+    period.change_date_segment(DateSegment::Month);
+    period.select_month("12".into(), &[]);
+    assert_eq!(restore(&period)?.query_for_year(2027), "2026-12");
+    assert_eq!(Period::default().query_for_year(2027), "");
+    Ok(())
+}
+
+#[test]
 fn month_selection_fills_only_a_missing_year_and_clearing_keeps_the_year() {
     let years = crate::support::list_search::create_year_options(&["2024", "2026"], |y| y);
     let mut period = Period::default();

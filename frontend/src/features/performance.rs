@@ -6,14 +6,15 @@ use crate::features::asset_balance::{
     AssetKind, AssetKindTabs, AssetSearch, ListSort, SortOrder, SortTarget,
 };
 use crate::support::list_search::{self, SearchOption};
+use crate::support::period::Period;
 use crate::ui::empty_state::CsvEmptyState;
+use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
 use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::performance::{PerformanceList, SaleBar};
 use crate::ui::period::PeriodFilter;
 use crate::ui::state::{ListSkeleton, ListSkeletonVariant, LoadRetry};
 use crate::ui::underline_tabs::{self, SwipeArea, SwipeSlide};
-use crate::ui::{format, labels};
 use leptos::prelude::*;
 pub(crate) use model::{Column, Row, RowKey, Sale, Status, Totals, toggle, totals};
 use serde::{Deserialize, Serialize};
@@ -48,7 +49,7 @@ impl ListView {
         }
     }
 
-    fn restore(kind: AssetKind) -> Self {
+    fn restore(kind: AssetKind, year: i32) -> Self {
         let saved =
             app::list_state().and_then(|state| serde_json::from_str::<SavedView>(&state).ok());
         let key = saved.as_ref().and_then(|saved| {
@@ -61,10 +62,10 @@ impl ListView {
             .and_then(|saved| SortOrder::from_value(&saved.order));
         let (search, selected) = saved.map_or_else(
             || {
-                let mut search = AssetSearch::default();
-                if let Some((year, _, _)) = format::today_jst() {
-                    search.period.select_year(year.to_string());
-                }
+                let search = AssetSearch {
+                    period: Period::current_year(year),
+                    ..AssetSearch::default()
+                };
                 (search, HashSet::new())
             },
             |mut saved| {
@@ -98,7 +99,7 @@ impl ListView {
     }
 }
 
-fn year_options(state: Memo<store::State>) -> Memo<Vec<SearchOption>> {
+fn year_options(state: Memo<store::State>, year: Memo<i32>) -> Memo<Vec<SearchOption>> {
     Memo::new(move |_| {
         let mut years = state.with(|state| match state {
             store::State::Ready(data, ..) => {
@@ -106,17 +107,22 @@ fn year_options(state: Memo<store::State>) -> Memo<Vec<SearchOption>> {
             }
             _ => Vec::new(),
         });
-        if let Some((year, _, _)) = format::today_jst() {
-            years.push(year.to_string());
-        }
+        years.push(year.get().to_string());
         list_search::create_year_options(&years, String::as_str)
     })
 }
 
 fn period_display(
     state: Memo<store::State>,
+    requested: Memo<String>,
     selected: RwSignal<HashSet<RowKey>>,
-) -> (Memo<Vec<Row>>, Memo<bool>) {
+) -> (Memo<String>, Memo<Vec<Row>>, Memo<bool>) {
+    let applied = Memo::new(move |_| {
+        state.with(|state| match state {
+            store::State::Ready(_, _, period) => period.clone(),
+            _ => requested.get(),
+        })
+    });
     let excludes_today = Memo::new(move |_| {
         state.with(|state| match state {
             store::State::Ready(_, date, query) => {
@@ -131,34 +137,33 @@ fn period_display(
             _ => Vec::new(),
         })
     });
-    Effect::new(move |_| {
-        if !excludes_today.get() {
-            return;
-        }
-        let rows = display.read();
-        if selected.with_untracked(HashSet::is_empty) {
-            return;
-        }
-        let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
-        selected.update(|selected| selected.retain(|key| keys.contains(key)));
-    });
-    (display, excludes_today)
+    Effect::watch(
+        move || applied.get(),
+        move |_, _, _| {
+            if !excludes_today.get_untracked() || selected.with_untracked(HashSet::is_empty) {
+                return;
+            }
+            let rows = display.read_untracked();
+            let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
+            selected.update(|selected| selected.retain(|key| keys.contains(key)));
+        },
+        false,
+    );
+    (applied, display, excludes_today)
 }
 
 #[component]
 pub fn PerformancePage() -> impl IntoView {
     let kind = RwSignal::new(AssetKind::url_kind().unwrap_or_default());
-    let view = ListView::restore(kind.get_untracked());
-    let requested = Memo::new(move |_| view.search.with(|s| s.period.query.clone()));
-    let (state, retry, after_close) = store::load(requested);
-    let period = Memo::new(move |_| {
-        state.with(|state| match state {
-            store::State::Ready(_, _, period) => period.clone(),
-            _ => requested.get(),
-        })
+    let clock = crate::support::clock::use_clock();
+    let view = ListView::restore(kind.get_untracked(), clock.year.get_untracked());
+    let requested = Memo::new(move |_| {
+        view.search
+            .with(|s| s.period.query_for_year(clock.year.get()))
     });
-    let years = year_options(state);
-    let (display, excludes_today) = period_display(state, view.selected);
+    let (state, retry) = store::load(requested, clock.today);
+    let years = year_options(state, clock.year);
+    let (period, display, excludes_today) = period_display(state, requested, view.selected);
     let rows = Memo::new(move |_| {
         state.with(|state| match state {
             store::State::Ready(data, ..) => model::account_rows(data),
@@ -179,8 +184,9 @@ pub fn PerformancePage() -> impl IntoView {
                 return None;
             };
             rows.with(|rows| {
-                view.selected
-                    .with(|selected| model::sale(report, date, after_close.get(), rows, selected))
+                view.selected.with(|selected| {
+                    model::sale(report, date, clock.after_close.get(), rows, selected)
+                })
             })
         })
     });

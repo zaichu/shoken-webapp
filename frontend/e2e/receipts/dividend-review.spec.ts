@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, json, mockSession, paginated, test } from '../support/test';
 
 async function openDividends(page: Page) {
@@ -84,4 +85,50 @@ test('月ずれと複数口座の入金を選べて、明細と同じ詳細か�
   await page.getByTestId('receipt-row-button').filter({ hasText: '架空電機' }).filter({ hasText: '500' }).click();
   await expect(fields).toHaveText(review);
   await expect(link).toHaveAttribute('href', /9901/);
+});
+
+rolloverTests(yearEnd => {
+  test('対象年と入金月の案内が再表示前から新しい年月になる', async ({ page }) => {
+    await mockSession(page);
+    const dates = ['2025-12-10', '2026-02-10', ...(yearEnd ? [] : ['2027-01-20'])];
+    const rows = dates.map(date => ({
+      id: date, settlement_date: date, product: '国内株式', account: '特定',
+      security_code: '9901', security_name: '架空電機', unit_price: 1, shares: 100,
+      dividends_before_tax: 100, taxes: 0, net_amount_received: 100, created_at: date,
+    }));
+    await page.route('**/api/v1/dividends*', route => route.fulfill(json(paginated(rows))));
+    await page.goto('/receipts?tab=dividend');
+    await page.getByRole('button', { name: '振り返り' }).click();
+    const picker = page.getByRole('combobox', { name: '対象年' });
+    await expect(picker).toHaveValue(yearEnd ? '2026' : '2027');
+    const february = page.getByRole('button', { name: /^2月/ });
+    const security = page.getByTestId('review-security').first();
+    if (!yearEnd) {
+      await february.click();
+      await expect(security).not.toContainText('今年1月');
+    }
+    await crossMidnight(page);
+    const verify = async () => {
+      await expect(picker).toHaveValue('2027');
+      await expect(page.locator('.review-head')).toContainText('2027');
+      if (!yearEnd) {
+        await february.click();
+        await expect(security).toContainText('今年1月');
+      }
+    };
+    await verify();
+    await page.reload();
+    await verify();
+  });
+});
+
+test('過去年を選んだまま年が変わっても、新年を候補に加えて選択を保つ', async ({ page }) => {
+  await openDividends(page);
+  await page.getByRole('button', { name: '振り返り' }).click();
+  const picker = page.getByRole('combobox', { name: '対象年' });
+  await picker.selectOption('2025');
+  await page.clock.setFixedTime(new Date('2027-01-01T00:00:00+09:00'));
+  await expect(picker.locator('option[value="2027"]')).toHaveCount(1);
+  await expect(picker).toHaveValue('2025');
+  await expect(page.locator('.review-head')).toContainText('2025');
 });

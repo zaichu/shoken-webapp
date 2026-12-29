@@ -551,7 +551,7 @@ fn only_dividend_import_invalidates_home_dividends() {
     Owner::new().with(|| {
         let store = CsvSyncStore::new();
         provide_context(store.pages.get_value());
-        let home = home::use_home_overview(store.session);
+        let home = home::use_home_overview(store.session, Memo::new(|_| 2026));
         let generation = store.session.generation.get_untracked();
         let slots = [home.dividends_current, home.dividends_previous, home.recent];
         for slot in slots {

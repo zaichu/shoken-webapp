@@ -5,6 +5,7 @@ mod row_status;
 use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
 use crate::session;
+use crate::support::clock;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::focus;
 use crate::ui::labels;
@@ -105,12 +106,13 @@ impl KindFlag {
 #[component]
 fn CsvKindRow(
     row_data: CsvKindRowData,
+    today: clock::Date,
     csv_sync: CsvSyncStore,
     detail_kind: RwSignal<Option<CsvKind>>,
 ) -> impl IntoView {
     let kind = row_data.kind;
     let saved_count = row_data.saved_count();
-    let status = CsvRowStatus::of(&row_data);
+    let status = CsvRowStatus::of(&row_data, today);
     let row_class = if status.state == RowState::Failed {
         "csv-kind-row csv-kind-row-failed border-t border-border-subtle"
     } else {
@@ -208,6 +210,7 @@ pub(crate) fn CsvKindTable(
     csv_sync: CsvSyncStore,
 ) -> impl IntoView {
     let detail_kind = RwSignal::new(None::<CsvKind>);
+    let clock = clock::use_clock();
     view! {
         <div class="@container">
             <table class="csv-kind-table w-full" role="table">
@@ -236,6 +239,7 @@ pub(crate) fn CsvKindTable(
                 <tbody class="divide-y divide-border-subtle">
                     {move || {
                         focus::keep_across_rerender();
+                        let today = clock.today.get();
                         rows
                             .get()
                             .into_iter()
@@ -243,6 +247,7 @@ pub(crate) fn CsvKindTable(
                                 view! {
                                     <CsvKindRow
                                         row_data=row
+                                        today
                                         csv_sync
                                         detail_kind
                                     />
