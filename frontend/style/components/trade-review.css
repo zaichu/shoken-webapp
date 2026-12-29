@@ -3,10 +3,6 @@
     @apply mt-2 flex flex-wrap items-center justify-between gap-1;
   }
 
-  .review-switch .segment-option {
-    font-feature-settings: normal;
-  }
-
   .review-columns {
     @apply grid items-center gap-x-1 px-3 text-xs font-bold whitespace-nowrap lg:gap-x-3;
     grid-template-columns: 3rem repeat(3, 1fr);
