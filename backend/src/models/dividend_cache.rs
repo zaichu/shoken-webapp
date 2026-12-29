@@ -23,6 +23,10 @@ pub use shared::dividend_per_share::{
 pub struct DividendCache {
     pub security_code: SecurityCode,
     pub dividend_per_share: Option<Decimal>,
+    #[serde(skip_serializing)]
+    pub disclosed_date: Option<time::Date>,
+    #[serde(skip_serializing)]
+    pub split_date: Option<time::Date>,
     /// ok: 有配当、zero: ゼロ配当、error: 取得失敗、pending: 未取得/更新待ち
     pub status: DividendCacheStatus,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -51,6 +55,8 @@ impl crate::db::FromRow for DividendCache {
             dividend_per_share: row
                 .try_get::<_, Option<crate::db::Numeric>>("dividend_per_share")?
                 .map(|n| n.0),
+            disclosed_date: row.try_get("disclosed_date")?,
+            split_date: row.try_get("split_date")?,
             status: row.try_get("status")?,
             fetched_at: row.try_get("fetched_at")?,
             stale_at: row.try_get("stale_at")?,

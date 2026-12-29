@@ -15,6 +15,7 @@ use time::OffsetDateTime;
 /// | zero    | 配当なし                 |
 /// | error   | 取得失敗                 |
 /// | pending | 未取得/更新待ち          |
+/// | unknown | 分割後の基準が不明（応答のみ） |
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
@@ -23,6 +24,7 @@ pub enum DividendCacheStatus {
     Zero,
     Error,
     Pending,
+    Unknown,
 }
 
 impl DividendCacheStatus {
@@ -32,6 +34,7 @@ impl DividendCacheStatus {
             Self::Zero => "zero",
             Self::Error => "error",
             Self::Pending => "pending",
+            Self::Unknown => "unknown",
         }
     }
 }
@@ -130,7 +133,7 @@ pub struct DividendPerShareItem {
     /// 期末配当の1株配当。予想(FDivFY)を優先し、無ければ来期・実績の同項目を使う
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub final_dividend_per_share: Option<f64>,
-    /// ok / zero / pending / error
+    /// ok / zero / pending / error / unknown
     pub status: DividendCacheStatus,
     #[cfg(feature = "typed")]
     #[serde(default, with = "time::serde::rfc3339::option")]
@@ -184,6 +187,7 @@ mod tests {
             (DividendCacheStatus::Zero, "zero"),
             (DividendCacheStatus::Error, "error"),
             (DividendCacheStatus::Pending, "pending"),
+            (DividendCacheStatus::Unknown, "unknown"),
         ] {
             assert_eq!(
                 serde_json::to_string(&status).unwrap(),

@@ -3,6 +3,7 @@ use backend::{
     models::common::SearchQueryParams,
     models::fund_balance::{FundBalance, FundBalanceSearchQueryParams},
     services::asset_balance as asset_balance_svc,
+    services::csv::pipeline::CsvImport,
     services::dividend_cache,
     services::domain::bulk::RowLimit,
     services::domain::search::search as domain_search,
@@ -225,6 +226,103 @@ async fn stock_csv_keeps_confirmed_close_on_holidays_and_before_open() {
     );
     assert_eq!((rows[1].price_as_of, rows[1].prev_close), (None, None));
     assert_eq!(summary.total_daily_change, dec!(-200));
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn stock_split_uses_balance_date_and_only_matching_disclosures() {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let day = date!(2024 - 10 - 01);
+    for (code, numerator, denominator, close, per_share) in [
+        ("9901", dec!(2), dec!(1), dec!(1500), dec!(60)),
+        ("9902", dec!(3), dec!(1), dec!(1000), dec!(40)),
+        ("9903", dec!(10), dec!(1), dec!(300), dec!(12)),
+        ("9904", dec!(1), dec!(10), dec!(30000), dec!(1200)),
+    ] {
+        let csv = common::asset_balance_csv(&[&format!(
+            "{code},架空分割銘柄,100,0,100,0,2400,240000,3000,0,300000,25,2024/09/30"
+        )])
+        .replace("評価損益［％］", "評価損益［％］,残高基準日");
+        asset_balance_svc::AssetBalanceDomain::upload_csv(
+            &pool,
+            user,
+            csv.as_bytes(),
+            RowLimit::new(10),
+        )
+        .await
+        .unwrap();
+        let codes = [code.parse().unwrap()];
+        stock_price::apply_close_price(
+            &pool,
+            &codes[0],
+            &ClosePrice {
+                close,
+                prev_close: Some(close),
+                as_of: day,
+                split: Some(stock_price::StockSplit {
+                    date: day,
+                    numerator,
+                    denominator,
+                }),
+            },
+        )
+        .await
+        .unwrap();
+        let write = "SELECT public.dividend_cache_apply_success_v4($1, $2, 'ok', NULL, NULL, $2 / 2, $2 / 2, NULL, NULL, $3)";
+        db::query(
+            write,
+            vec![
+                Bind::from(code),
+                Bind::from(dec!(120)),
+                Bind::from(date!(2024 - 09 - 30)),
+            ],
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let old = dividend_cache::get_batch(&pool, None, &codes)
+            .await
+            .unwrap();
+        assert_eq!(old[0].status, DividendCacheStatus::Unknown);
+        assert_eq!(old[0].dividend_per_share, None);
+        db::query(
+            write,
+            vec![Bind::from(code), Bind::from(per_share), Bind::from(day)],
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let new = dividend_cache::get_batch(&pool, None, &codes)
+            .await
+            .unwrap();
+        let annual = rust_decimal::Decimal::try_from(new[0].dividend_per_share.unwrap()).unwrap();
+        assert_eq!(new[0].status, DividendCacheStatus::Ok);
+        for at in [
+            datetime!(2024-10-01 00:00 +09),
+            datetime!(2024-10-04 12:00 +09),
+        ] {
+            let (rows, summary) = common::stock_valuation_at_import(&pool, user, at).await;
+            assert_eq!(rows[0].shares * annual, dec!(12000));
+            assert_eq!(annual / rows[0].average_purchase_price, dec!(0.05));
+            assert_eq!(
+                summary.priced_market_value - summary.priced_purchase_amount,
+                dec!(60000)
+            );
+        }
+        db::query(
+            "SELECT public.dividend_cache_apply_success_v3(
+                $1, 120, 'ok', NULL, NULL, 60, 60, NULL, NULL)",
+            vec![Bind::from(code)],
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let legacy = dividend_cache::get_batch(&pool, None, &codes)
+            .await
+            .unwrap();
+        assert_eq!(legacy[0].status, DividendCacheStatus::Unknown);
+    }
 }
 
 #[tokio::test]

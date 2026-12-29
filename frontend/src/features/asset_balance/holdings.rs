@@ -154,6 +154,9 @@ pub(crate) fn dividend_display_kind(
     if dividend.status.as_deref() == Some("pending") {
         return None;
     }
+    if dividend.status.as_deref() == Some("unknown") {
+        return Some(labels::UnavailableKind::Missing);
+    }
     if is_no_dividend(dividend) {
         return Some(crate::ui::labels::UnavailableKind::NoDividend);
     }

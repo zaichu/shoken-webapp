@@ -169,7 +169,7 @@ fn filtered_portfolio_keeps_all_holdings_totals_while_searching() {
         kpi.with(|kpi| {
             assert_eq!(kpi.total_purchase_amount, 300_000.0);
             assert_eq!(kpi.total_annual_dividends, Some(5000.0));
-            assert_eq!(kpi.dividend_yield, Some(5000.0 / 300_000.0 * 100.0));
+            assert_eq!(kpi.dividend_yield, Some(5.0));
             assert_eq!(kpi.holdings_count, 2);
         });
         let totals = model::stock_summary(&saved_rows.each_ref(), None);

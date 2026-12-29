@@ -97,7 +97,17 @@ fn matched_forecast(
         && distributions == Decimal::ZERO
         && matched.funds.is_empty()
         && summary::is_stock_views_no_dividend_only(&views, dividends);
-    summary::all_forecast(stock_total, distributions, purchase, no_dividend)
+    let unknown_purchase: Decimal = views
+        .iter()
+        .filter(|view| !dividends.per_share.contains_key(&view.code))
+        .map(|view| view.purchase)
+        .sum();
+    summary::all_forecast(
+        stock_total,
+        distributions,
+        purchase - unknown_purchase,
+        no_dividend,
+    )
 }
 
 #[component]
@@ -212,6 +222,33 @@ mod tests {
     use super::*;
     use crate::testing::asset_balance;
     use rust_decimal_macros::dec;
+
+    #[test]
+    fn all_yield_keeps_funds_and_zero_dividends_but_excludes_unknown_stocks() {
+        let stocks = [9901, 9902, 9903].map(|code| {
+            let mut row = asset_balance::balance_row(code);
+            row.shares = dec!(200);
+            row.total_purchase_amount = dec!(240000);
+            row
+        });
+        let mut fund = asset_balance::fund_row("100", "10", None);
+        fund.total_purchase_amount = dec!(120000);
+        let matched = MatchedRows {
+            stocks: stocks.into(),
+            funds: vec![fund],
+        };
+        let courses = fund::FundCourses::new(&matched.funds);
+        let maps = DividendMaps {
+            per_share: [("9901".into(), 60.0), ("9902".into(), 0.0)].into(),
+            responded: true,
+            ..DividendMaps::default()
+        };
+        let forecast = matched_forecast(&matched, &courses, &maps, dec!(840000));
+        assert_eq!(
+            forecast.yield_text,
+            crate::ui::format::format_percentage_value(2.0)
+        );
+    }
 
     #[test]
     fn matching_rows_filters_stocks_and_funds() {

@@ -131,7 +131,7 @@
       "expected": {
         "total_purchase_amount": 850000,
         "total_annual_dividends": 5000,
-        "dividend_yield": 0.5882352941176471,
+        "dividend_yield": 2,
         "holdings_count": 2
       }
     },

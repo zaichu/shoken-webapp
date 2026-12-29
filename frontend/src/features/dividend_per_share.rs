@@ -234,7 +234,9 @@ pub(crate) fn dividend_maps_from_batch(batch: &DividendBatchResponse) -> (Divide
                 has_pending = true;
             }
         }
-        if let Some(per_share) = item.dividend_per_share
+        if item.status.as_deref() == Some("zero") {
+            maps.per_share.insert(item.security_code.clone(), 0.0);
+        } else if let Some(per_share) = item.dividend_per_share
             && match item.status.as_deref() {
                 Some("ok") => per_share > 0.0,
                 Some("error") => per_share >= 0.0,

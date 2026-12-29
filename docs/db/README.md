@@ -21,12 +21,12 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.security_prices](public.security_prices.md) | 8 | 銘柄ごとの共有株価 | BASE TABLE |
 | [public.fund_codes](public.fund_codes.md) | 3 | ファンド名と投信協会コードの対応表(共有) | BASE TABLE |
 | [public.fund_prices](public.fund_prices.md) | 7 | ファンドごとの共有基準価額 | BASE TABLE |
-| [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 15 | 1株配当のキャッシュ(共有) | BASE TABLE |
+| [public.dividend_per_share_cache](public.dividend_per_share_cache.md) | 16 | 1株配当のキャッシュ(共有) | BASE TABLE |
 | [public.market_data_provider_rate_control](public.market_data_provider_rate_control.md) | 2 | 外部APIの呼び出し間隔(全インスタンス共有) | BASE TABLE |
 | [public.asset_balances](public.asset_balances.md) | 12 | 国内株式の保有残高(現在値) | BASE TABLE |
 | [public.fund_balances](public.fund_balances.md) | 20 | 投資信託の保有残高(現在値) | BASE TABLE |
 | [public.operation_logs](public.operation_logs.md) | 6 | 重要な操作の記録。金額・銘柄・IP の生の値は保存しない | BASE TABLE |
-| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成。取込日より古い共有終値は、CSVの現在値がないか現在値と前日比が一致する場合のみ使う | VIEW |
+| [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成。取込日より古い共有終値は、残高基準日から分割をまたぐ場合、CSVの現在値がない場合、現在値と前日比が一致する場合に使う | VIEW |
 | [public.fund_balances_view](public.fund_balances_view.md) | 22 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
 
 ## Relations
@@ -201,6 +201,7 @@ erDiagram
   numeric forecast_dividend_fy
   numeric next_forecast_dividend_2q
   numeric next_forecast_dividend_fy
+  date disclosed_date
 }
 "public.market_data_provider_rate_control" {
   varchar_50_ provider
