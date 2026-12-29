@@ -1,0 +1,95 @@
+use super::*;
+use crate::features::receipts::ReceiptsTab;
+use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
+use crate::testing::receipts;
+
+fn row(date: &str, code: &str, account: &str, amount: i32) -> ReceiptRow {
+    let ReceiptRow::DomesticStock(mut stock) = receipts::domestic().remove(0) else {
+        unreachable!()
+    };
+    stock.trade_date = date.into();
+    stock.security_code = code.parse().unwrap();
+    stock.account = account.parse().unwrap();
+    stock.realized_profit_and_loss = Decimal::from(amount);
+    ReceiptRow::DomesticStock(stock)
+}
+
+#[test]
+fn groups_by_trade_date_code_and_account_before_counting() {
+    let rows = [
+        row("2025-12-30", "9901", "特定", 80),
+        row("2026-01-05", "9901", "特定", 50),
+        row("2026-01-05", "9901", "特定", -100),
+        row("2026-01-05", "9901", "NISA", 50),
+        row("2026-01-05", "9902", "特定", -300),
+        row("2026-01-06", "9901", "特定", 50),
+        row("2026-01-06", "9901", "特定", 50),
+        row("2026-01-07", "9901", "特定", 100),
+        row("2026-01-07", "9901", "特定", -100),
+    ];
+    let months = monthly_sales(&rows);
+    assert_eq!(months.len(), 2);
+    let january = &months[0];
+    assert_eq!(january.key, "2026-01");
+    assert_eq!(january.wins, 2);
+    assert_eq!(january.profit, Decimal::from(150));
+    assert_eq!(january.loss, Decimal::from(-350));
+    assert_eq!(
+        january
+            .sales
+            .iter()
+            .map(|sale| sale.amount)
+            .collect::<Vec<_>>(),
+        [100, 50, -50, -300].map(Decimal::from)
+    );
+    assert_eq!(months[1].key, "2025-12");
+    assert_eq!(months[1].profit, Decimal::from(80));
+    assert_eq!(monthly_sales(&rows[7..]), [] as [Month; 0]);
+    assert_eq!(monthly_sales(&receipts::dividends()), [] as [Month; 0]);
+}
+
+#[test]
+fn same_amount_rows_from_rakuten_are_not_deduplicated() {
+    let months = monthly_sales(&[
+        row("2026-11-10", "9901", "特定", 25_000),
+        row("2026-10-06", "9902", "旧NISA", -3_950),
+        row("2026-10-06", "9902", "旧NISA", -3_950),
+    ]);
+    assert_eq!(months[0].profit, Decimal::from(25_000));
+    assert_eq!(months[1].sales.len(), 1);
+    assert_eq!(months[1].loss, Decimal::from(-7_900));
+    assert_eq!(months[1].wins, 0);
+}
+
+#[test]
+fn review_matches_receipts_even_when_numeric_search_leaves_one_fill() {
+    let rows = [
+        row("2026-12-01", "9901", "特定", 12_345_678),
+        row("2026-12-01", "9901", "特定", -250),
+        row("2026-12-01", "9901", "NISA", 100),
+        row("2026-12-01", "9902", "特定", 500),
+        row("2026-11-01", "9901", "特定", 200),
+    ];
+    let tab = ReceiptsTab::DomesticStock;
+    let check = |search: &ReceiptSearch, expected| {
+        let filtered = search.filter_rows(tab, &rows);
+        let sum: Decimal = monthly_sales(&filtered)
+            .iter()
+            .map(|m| m.profit + m.loss)
+            .sum();
+        assert_eq!(sum, Decimal::from(expected));
+        assert_eq!(sum, tab.client_summary_triple(&filtered)[0]);
+    };
+    let mut search = ReceiptSearch::default();
+    check(&search, 12_346_228);
+    search.select_quick(SearchKey::Date, "2026-12".into());
+    check(&search, 12_346_028);
+    search.select_quick(SearchKey::Accounts, "特定".into());
+    check(&search, 12_345_928);
+    search.set_securities_query("9901".into());
+    check(&search, 12_345_428);
+    search.set_securities_query("345678".into());
+    check(&search, 12_345_678);
+    search.set_securities_query("該当なし".into());
+    check(&search, 0);
+}

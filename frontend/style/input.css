@@ -20,6 +20,7 @@
 @import "./components/home.css";
 @import "./components/list-row.css";
 @import "./components/stock-search.css";
+@import "./components/trade-review.css";
 @import "./components/composition.css";
 @import "./components/asset-table.css";
 @import "./components/total-row.css";

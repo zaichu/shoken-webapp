@@ -122,6 +122,7 @@ pub fn ReceiptsSearchBar(
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     count: Memo<Option<(usize, usize)>>,
+    children: Children,
 ) -> impl IntoView {
     let search = store.search;
     let SearchCategories {
@@ -159,6 +160,7 @@ pub fn ReceiptsSearchBar(
                 <ConditionRowEnd>
                     <ReceiptSearchCount count=count testid="receipts-search-count" />
                     <ClearAllButton search=search has_years=has_years />
+                    {children()}
                 </ConditionRowEnd>
             </AddConditionRow>
         </div>

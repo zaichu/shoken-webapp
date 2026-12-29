@@ -1,0 +1,120 @@
+@layer components {
+  .review-switch {
+    @apply mt-2 flex flex-wrap items-center justify-between gap-1;
+  }
+
+  .review-columns {
+    @apply grid items-center gap-x-1 px-3 text-xs font-bold whitespace-nowrap;
+    grid-template-columns: 3rem repeat(3, 1fr);
+  }
+
+  .review-columns > :not(:first-child) {
+    @apply text-right;
+  }
+
+  .review-head {
+    @apply sticky top-0 z-10 min-h-10 border-b border-border-strong bg-surface-sunken text-text-muted;
+  }
+
+  .review-month {
+    @apply min-h-14 text-label tabular-nums;
+  }
+
+  .trade-review .list-row-item:has(.review-month[aria-current]) {
+    @apply bg-accent-softer;
+  }
+
+  .review-month[aria-current] > :first-child {
+    @apply text-accent-text;
+  }
+
+  .review-year,
+  .review-count {
+    @apply block text-xs font-normal text-text-muted;
+  }
+
+  .review-net {
+    @apply mt-4;
+  }
+
+  @media (width >= 64rem) {
+    .trade-review.stock-split:has(.stock-side) {
+      grid-template-columns: clamp(31.5rem, 49%, 41.5rem) minmax(0, 1fr);
+      scroll-margin-top: 3.5rem;
+      min-height: calc(100dvh - 3.5rem);
+    }
+
+    .trade-review .stock-side {
+      @apply top-14;
+      max-height: max(12rem, round(down, 100dvh - 23.125rem, 3.0625rem) + 2.875rem);
+    }
+
+    .trade-review .stock-side-list {
+      scroll-padding-top: 2.75rem;
+    }
+
+    .review-sales .list-group-header {
+      @apply sticky top-14 z-10;
+    }
+
+    .review-columns {
+      @apply gap-x-4 px-4;
+      grid-template-columns: 0.97fr 1.65fr 1.65fr 1.32fr;
+    }
+
+    .review-head {
+      @apply min-h-11;
+    }
+
+    .review-month {
+      @apply min-h-12 text-sm;
+    }
+
+    .review-month > :first-child {
+      @apply font-medium;
+    }
+
+    .review-month[aria-current] > :first-child {
+      @apply font-bold;
+    }
+
+    .review-pair {
+      @apply relative grid items-baseline gap-x-1;
+      grid-template-columns: 1.875rem 1fr;
+    }
+
+    .review-pair + .review-pair::before {
+      content: "";
+
+      @apply absolute inset-y-0 -left-2 border-l border-border;
+    }
+
+    .review-count {
+      @apply text-label;
+    }
+
+    .review-year {
+      display: inline;
+      font: inherit;
+      color: inherit;
+    }
+
+    .review-net {
+      @apply mt-0;
+    }
+  }
+
+  @media (64rem <= width < 75rem) {
+    .review-columns {
+      @apply gap-x-3 px-3;
+    }
+
+    .review-month {
+      @apply text-label;
+    }
+
+    .review-count {
+      @apply text-xs;
+    }
+  }
+}
