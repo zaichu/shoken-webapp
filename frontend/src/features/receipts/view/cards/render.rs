@@ -11,20 +11,21 @@ use super::data::{self, CardRowData};
 
 pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
     tab: ReceiptsTab,
-    card: &CardRowData,
+    card: Signal<CardRowData>,
     before_fields: ViewFnOnce,
     on_close: F,
 ) -> impl IntoView + use<F> {
-    let (left, right) = data::receipt_detail_cells(tab, card);
+    let fields = Memo::new(move |_| card.with(|row| data::receipt_detail_cells(tab, row)));
+    let security = card.get_untracked();
     view! {
         <DetailDialog
-            name=card.name.clone()
-            code=card.code.clone().unwrap_or_default()
-            product=data::compact_value(&card.details, labels::PRODUCT).0
-            account=card.account.clone()
+            name=Signal::derive(move || card.read().name.clone())
+            code=security.code.unwrap_or_default()
+            product=data::compact_value(&security.details, labels::PRODUCT).0
+            account=Signal::derive(move || card.read().account.clone())
             before_fields
-            left
-            right
+            left=Signal::derive(move || fields.read().0.clone())
+            right=Signal::derive(move || fields.read().1.clone())
             on_close
             testid="receipt-detail-dialog"
         />
@@ -51,7 +52,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                 }
             />
             <Show when=move || sheet_open.get()>
-                {self::receipt_detail(tab, &card, ViewFnOnce::default(), move || sheet_open.set(false))}
+                {self::receipt_detail(tab, Signal::stored(card.clone()), ViewFnOnce::default(), move || sheet_open.set(false))}
             </Show>
         </li>
     }

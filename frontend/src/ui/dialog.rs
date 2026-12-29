@@ -117,12 +117,8 @@ pub(crate) fn use_page_scroll_lock() {
 }
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn DialogShell(
-    #[prop(into)] title: String,
+    #[prop(into)] title: Signal<String>,
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
     children: Children,
@@ -131,7 +127,6 @@ pub fn DialogShell(
     let root_ref = NodeRef::<leptos::html::Div>::new();
     let overlay_close = on_close.clone();
     let key_close = on_close.clone();
-    let dialog_title = title.clone();
     let panel_testid = testid.unwrap_or("search-dialog");
     crate::app::use_dialog_history(on_close);
     use_page_scroll_lock();
@@ -153,7 +148,7 @@ pub fn DialogShell(
                 class="dialog-panel search-dialog-panel"
                 role="dialog"
                 aria-modal="true"
-                aria-label=dialog_title
+                aria-label=move || title.get()
                 tabindex="-1"
                 node_ref=panel_ref
                 data-testid=panel_testid
