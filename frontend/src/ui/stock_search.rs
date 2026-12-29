@@ -258,7 +258,7 @@ pub fn HoldingColumn(title: &'static str, children: Children) -> impl IntoView {
 
 #[component]
 pub fn HoldingAccounts(children: Children) -> impl IntoView {
-    view! { <div class="mt-4 space-y-3">{children()}</div> }
+    view! { <div class="mt-4 space-y-3 max-lg:pb-3.5">{children()}</div> }
 }
 
 #[component]
@@ -307,7 +307,7 @@ pub fn HoldingAccount(
 
 #[component]
 pub fn HoldingAccountsLabel(#[prop(into)] text: String) -> impl IntoView {
-    view! { <p class="mb-2 text-body font-bold text-text-deep max-lg:border-t max-lg:border-border max-lg:py-3.5">{text}</p> }
+    view! { <p class="mb-2 text-body font-bold text-text-deep max-lg:border-t max-lg:border-border max-lg:py-3.5 lg:mt-5">{text}</p> }
 }
 
 /// 候補の1行。資産管理の表と同じ中身をPCとスマホで出し分ける
