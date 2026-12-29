@@ -659,10 +659,14 @@ for (const width of [1280, 390]) {
     await expect(width === 390 ? first.getByRole('link') : first).toBeFocused();
     await expect(first).toBeInViewport();
     await page.keyboard.press('Tab');
-    const link = rows.nth(width === 390 ? 21 : 20).getByRole('link');
+    const index = width === 390 ? 21 : 20;
+    const link = rows.nth(index).getByRole('link');
     await expect(link).toBeFocused();
     await link.press('Enter');
-    await expect(page.getByTestId('stock-search-result-heading')).toBeVisible();
+    const heading = page.getByTestId('stock-search-result-heading');
+    await expect(heading).toBeVisible();
+    await expect(heading).toContainText(items[index].code);
+    await expect(heading).toContainText(items[index].name);
     await expect(page.getByRole('searchbox')).toHaveValue('架空');
   });
 }
