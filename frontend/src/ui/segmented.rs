@@ -25,6 +25,7 @@ pub fn Segmented(
                     view! {
                         <Button
                             variant=ButtonVariant::Segmented
+                            attr:data-label=label
                             aria_pressed=Signal::derive(move || {
                                 if value.get() == option_value {
                                     "true".to_string()
@@ -34,7 +35,7 @@ pub fn Segmented(
                             })
                             on_click=move |_| on_change(option_value.to_string())
                         >
-                            {label}
+                            <span>{label}</span>
                         </Button>
                     }
                 })

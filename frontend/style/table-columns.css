@@ -6,10 +6,6 @@
   @apply min-w-0 whitespace-normal break-words line-clamp-2;
 }
 
-.receipt-instrument-cell .copy-icon {
-  @apply shrink-0;
-}
-
 .receipt-tier-wide {
   @apply hidden xl:table-cell print:table-cell;
 }

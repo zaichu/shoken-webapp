@@ -32,7 +32,21 @@
      余白・文字は共通の形にそろえ、種別の出し分けは Button の variant で行う。
      未選択は 400・選択中は 700 で、選択状態を色だけでなく太さでも示す */
   .segment-option {
-    @apply inline-flex min-h-9 min-w-12 items-center justify-center px-4 py-1.5 text-sm font-normal text-text-deep transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink max-sm:min-h-11;
+    @apply inline-grid min-h-9 min-w-12 grid-cols-1 place-items-center px-4 py-1.5 text-sm font-normal text-text-deep transition-colors hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink max-sm:min-h-11;
+    font-feature-settings: normal;
+  }
+
+  /* 英字は文字詰めを解除しても太字で幅が変わるため、選択時の幅を確保する */
+  .segment-option::before {
+    @apply invisible font-bold;
+    content: attr(data-label);
+  }
+
+  .segment-option::before,
+  .segment-option > span {
+    @apply col-start-1 row-start-1 w-max;
+    /* 狭い画面では折り返す前に左右の余白を半分まで使う */
+    max-width: calc(100% + 1rem);
   }
 
   .segment-option + .segment-option {
