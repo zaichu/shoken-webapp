@@ -20,6 +20,13 @@
     @apply border-t border-border-faint;
   }
 
+  /* 幅を狭めてからスマホ行に替わるまで、一覧が縮んで末尾のスクロール位置が戻るのを防ぐ。 */
+  @media screen {
+    .asset-list-surface .asset-table tbody tr {
+      @apply max-lg:h-16;
+    }
+  }
+
   .asset-table tbody tr:hover {
     @apply bg-surface-sunken;
   }

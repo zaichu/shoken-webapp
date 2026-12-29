@@ -312,6 +312,32 @@ test('1023px ではモバイル表示、1024px でPC表示に切り替わる', a
   await expect(page.getByTestId('asset-holdings-table')).toBeVisible();
 });
 
+test('表の末尾でスマホ幅に戻してもスクロール位置が変わらない', async ({ page }) => {
+  const data = Array.from({ length: 40 }, (_, i) => ({
+    ...SYN_AUTO,
+    id: `stock-${i}`,
+    security_code: String(9900 + i),
+    security_name: `架空銘柄${i}`,
+    account: '特定',
+    prev_close: 2550,
+  }));
+  await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, route => route.fulfill(json(paginated(data))));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await gotoAssetBalance(page);
+  const cards = page.getByTestId('asset-compact-row');
+  await expect(cards).toHaveCount(data.length);
+  const main = page.getByRole('main');
+  await main.evaluate(el => el.scrollTop = el.scrollHeight);
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(page.getByTestId('asset-table-row')).toHaveCount(data.length);
+  const top = () => main.evaluate(el => el.scrollTop);
+  const before = await top();
+  expect(before).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(cards).toHaveCount(data.length);
+  expect(await top()).toBe(before);
+});
+
 test('1920px でも一覧は1カラムでページをはみ出さない', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await gotoAssetBalance(page);

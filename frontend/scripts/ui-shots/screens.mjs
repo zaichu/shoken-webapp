@@ -203,7 +203,7 @@ export const SCREENS = [
     key: 'receipts-dividend',
     label: '取引明細・配当・分配金',
     path: '/receipts',
-    ready: ['[data-testid="receipt-table-card"] tbody tr'],
+    ready: ['[data-testid="receipt-table-card"] tbody tr', '[data-testid="receipt-card"]'],
     scroll: true,
   },
   {
@@ -222,7 +222,7 @@ export const SCREENS = [
     label: '取引明細・国内株式',
     path: '/receipts',
     loaded: ['[data-testid="receipts-workspace"]'],
-    ready: ['[data-testid="receipt-table-card"] tbody tr'],
+    ready: ['[data-testid="receipt-table-card"] tbody tr', '[data-testid="receipt-card"]'],
     prepare: async (page) => {
       await page.getByRole('tab', { name: new RegExp(RECEIPT_TAB.stock) }).click();
     },
@@ -245,7 +245,7 @@ export const SCREENS = [
     label: '取引明細・投資信託',
     path: '/receipts',
     loaded: ['[data-testid="receipts-workspace"]'],
-    ready: ['[data-testid="receipt-table-card"] tbody tr'],
+    ready: ['[data-testid="receipt-table-card"] tbody tr', '[data-testid="receipt-card"]'],
     prepare: async (page) => {
       await page.getByRole('tab', { name: new RegExp(RECEIPT_TAB.fund) }).click();
     },

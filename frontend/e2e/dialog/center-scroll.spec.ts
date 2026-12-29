@@ -186,6 +186,40 @@ test('条件と並べ替えを繰り返し閉じても、次の戻る1回で元�
   await expect(page.getByRole('dialog')).toBeHidden();
 });
 
+test('幅を往復しても明細の詳細と位置が残り、スマホからの印刷時は表になる', async ({ page }) => {
+  await mockLongList(page);
+  await page.goto('/receipts');
+  const list = page.getByTestId('receipt-card-list');
+  const table = page.getByTestId('receipt-table-card').locator('table');
+  const row = list.getByTestId('receipt-row-button').nth(12);
+  await row.click();
+  const dialog = page.getByTestId('receipt-detail-dialog');
+  await expect(dialog).toBeVisible();
+  const name = await dialog.getByRole('heading').innerText();
+  const top = await appScrollTop(page);
+  expect(top).toBeGreaterThan(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(table).toBeVisible();
+  await expect(dialog.getByRole('heading')).toHaveText(name);
+  await expect.poll(() => appScrollTop(page)).toBe(top);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(list).toBeVisible();
+  await expect(dialog.getByRole('heading')).toHaveText(name);
+  await expect.poll(() => appScrollTop(page)).toBe(top);
+  await dialog.getByTestId('detail-dialog-close').click();
+  await expect(dialog).toBeHidden();
+  await expect(table).toHaveCount(0);
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(table).toBeVisible();
+  await expect(table).toContainText(name);
+  await expect(list).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+  await expect(table).toHaveCount(0);
+  await expect(list).toBeVisible();
+});
+
 test('スマホ: 一覧の下端で詳細ダイアログを開いても中央に出て後ろは動かない', async ({
   page,
 }) => {

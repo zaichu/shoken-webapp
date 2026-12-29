@@ -20,6 +20,7 @@ pub(super) fn AssetTabFrame(
     no_match: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
+    let desktop = crate::ui::list_row::use_table_layout();
     view! {
         {empty.then(|| view! { <CsvEmptyState title=labels::ASSET_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> })}
         <section id=section_id>
@@ -28,8 +29,11 @@ pub(super) fn AssetTabFrame(
                 <Show when=move || !no_match.get() fallback=move || view! { <EmptyFilteredSearch search=search /> }>
                     <div class="asset-list-surface">
                         {move || total.with(|total| total.as_ref().map(AssetTotal::view))}
-                        <div class="hidden lg:block print:block">{let table = table.clone(); move || table.run()}</div>
-                        <div class="lg:hidden print:hidden">{let list = list.clone(); move || list.run()}</div>
+                        <div>{
+                            let table = table.clone();
+                            let list = list.clone();
+                            move || if desktop.get() { table.run() } else { list.run() }
+                        }</div>
                     </div>
                 </Show>
             })}

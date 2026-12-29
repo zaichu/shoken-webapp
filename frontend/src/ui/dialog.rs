@@ -21,9 +21,11 @@ pub(crate) fn move_root_to_body(root: NodeRef<leptos::html::Div>) {
     });
 }
 
+pub(crate) const PC_WIDTH: &str = "(width >= 64rem)";
+
 pub(crate) fn is_pc_width() -> bool {
     web_sys::window()
-        .and_then(|window| window.match_media("(width >= 64rem)").ok())
+        .and_then(|window| window.match_media(PC_WIDTH).ok())
         .flatten()
         .is_some_and(|query| query.matches())
 }

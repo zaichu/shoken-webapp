@@ -65,6 +65,7 @@ fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> 
 #[component]
 pub(super) fn FundHoldingsTable(
     views: Vec<FundView>,
+    selected: RwSignal<Option<FundView>>,
     all: StoredValue<Vec<FundView>>,
     dividends: RwSignal<DividendMaps>,
     sort_key: RwSignal<FundSortKey>,
@@ -74,7 +75,6 @@ pub(super) fn FundHoldingsTable(
     let base_price_decimals = asset_columns::fund_base_price_decimals(&views);
     let rate_sizer =
         balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
-    let selected = RwSignal::new(None::<FundView>);
     let filtered = !views.is_empty() && views.len() < all.with_value(Vec::len);
     view! {
         <div data-testid="asset-fund-table">
@@ -104,25 +104,30 @@ pub(super) fn FundHoldingsTable(
                     </tfoot>
                 })}
             </table>
-            {move || {
-                selected.get().map(|dialog| {
-                    let (left, right) =
-                        dividends.with(|maps| asset_columns::fund_detail_cells(&dialog, dialog.distribution(maps)));
-                    let name = dialog.name.clone();
-                    let account = dialog.account.clone();
-                    view! {
-                        <DetailDialog
-                            name=name
-                            account=account
-                            left=left
-                            right=right
-                            on_close=move || selected.set(None)
-                            testid="asset-fund-dialog"
-                        />
-                    }
-                })
-            }}
         </div>
+    }
+}
+
+#[component]
+pub(super) fn FundDialog(
+    selected: RwSignal<Option<FundView>>,
+    dividends: RwSignal<DividendMaps>,
+) -> impl IntoView {
+    move || {
+        selected.get().map(|dialog| {
+            let (left, right) = dividends
+                .with(|maps| asset_columns::fund_detail_cells(&dialog, dialog.distribution(maps)));
+            view! {
+                <DetailDialog
+                    name=dialog.name
+                    account=dialog.account
+                    left=left
+                    right=right
+                    on_close=move || selected.set(None)
+                    testid="asset-fund-dialog"
+                />
+            }
+        })
     }
 }
 
@@ -222,7 +227,10 @@ fn FundHoldingRow(
 
 /// スマホのファンド一覧。共通の2行の行で出す
 #[component]
-pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>) -> impl IntoView {
+pub fn FundHoldingsList(
+    views: Vec<FundView>,
+    selected: RwSignal<Option<FundView>>,
+) -> impl IntoView {
     let rate_sizer =
         balance_format::longest_valuation_rate_text(views.iter().map(|view| view.profit_loss_rate));
     view! {
@@ -241,23 +249,11 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                     let rate_sizer = rate_sizer.clone();
                     let name = view.name.clone();
                     let account = view.account.clone();
-                    let dialog_view = view.clone();
-                    let open = RwSignal::new(false);
-                    let dialog_data = Memo::new(move |_| {
-                        let (left, right) =
-                            dividends.with(|maps| asset_columns::fund_detail_cells(&dialog_view, dialog_view.distribution(maps)));
-                        (
-                            dialog_view.name.clone(),
-                            dialog_view.account.clone(),
-                            left,
-                            right,
-                        )
-                    });
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
                             <ListRowButton
                                 testid="asset-row-button"
-                                on_click=move |_| open.set(true)
+                                on_click=move |_| selected.set(Some(view.clone()))
                                 name=move || name.clone()
                                 primary=move || view! {
                                     <Amount kind=AmountKind::Plain text=market_text.clone() />
@@ -277,21 +273,6 @@ pub fn FundHoldingsList(views: Vec<FundView>, dividends: RwSignal<DividendMaps>)
                                     />
                                 }
                             />
-                            <Show when=move || open.get()>
-                                {move || {
-                                    let (name, account, left, right) = dialog_data.get();
-                                    view! {
-                                        <DetailDialog
-                                            name=name
-                                            account=account
-                                            left=left
-                                            right=right
-                                            on_close=move || open.set(false)
-                                            testid="asset-fund-dialog"
-                                        />
-                                    }
-                                }}
-                            </Show>
                         </li>
                     }
                 })
