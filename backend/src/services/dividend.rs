@@ -18,6 +18,7 @@ use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
 use rust_decimal::Decimal;
 use shared::csv_columns;
+use shared::csv_kind_stats::CsvKind;
 use shared::value::UserId;
 use std::fmt::Write;
 
@@ -61,6 +62,7 @@ impl Domain for DividendDomain {
 
 impl CsvImport for DividendDomain {
     type Row = CreateDividendRequest;
+    const KIND: CsvKind = CsvKind::Dividend;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         exclude_row_fn: None,
         // 証券会社の新形式は表題行が先頭に付くため、見出しは列名で検出する
@@ -72,13 +74,21 @@ impl CsvImport for DividendDomain {
         pipeline::validate_csv_rows(table, transform_dividend_row)
     }
 
-    async fn bulk_create(
-        pool: &Db,
+    async fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
     ) -> Result<BulkCreateResponse, ApiError> {
-        bulk_create(pool, user_id, items, limit).await
+        bulk::append::<Self, _>(
+            tx,
+            user_id,
+            items,
+            limit,
+            self::bulk_columns(items, user_id),
+            DIVIDEND_HASH_PARTS,
+        )
+        .await
     }
 }
 
@@ -353,15 +363,7 @@ pub async fn bulk_create(
     items: &[CreateDividendRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    bulk::append::<DividendDomain, _>(
-        pool,
-        user_id,
-        items,
-        limit,
-        self::bulk_columns(items, user_id),
-        DIVIDEND_HASH_PARTS,
-    )
-    .await
+    bulk::create::<DividendDomain>(pool, user_id, items, limit).await
 }
 
 // 証券会社CSVの新旧形式で表記が違う列の別名候補。先頭は欠落時エラーの正名

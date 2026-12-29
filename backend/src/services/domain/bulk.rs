@@ -2,6 +2,7 @@ use super::{Domain, WriteMode};
 use crate::db::{Bind, Db, Executor, Query, QueryBuilder, Tx};
 use crate::errors::ApiError;
 use crate::models::common::BulkCreateResponse;
+use crate::services::csv::pipeline::CsvImport;
 use postgres_types::Kind;
 use rust_decimal::Decimal;
 use shared::value::UserId;
@@ -346,10 +347,22 @@ pub async fn lock_user_domain<D: Domain>(tx: &mut Tx, user_id: UserId) -> Result
     Ok(())
 }
 
-async fn begin_bulk_write<D: Domain>(pool: &Db, user_id: UserId) -> Result<Tx, ApiError> {
+pub async fn create<D: Domain + CsvImport>(
+    pool: &Db,
+    user_id: UserId,
+    items: &[D::Row],
+    limit: RowLimit,
+) -> Result<BulkCreateResponse, ApiError> {
+    if D::WRITE_MODE == WriteMode::Append && items.is_empty() {
+        return Ok(BulkCreateResponse {
+            inserted: 0,
+            skipped: 0,
+        });
+    }
     let mut tx = pool.begin_with_user(user_id).await?;
-    lock_user_domain::<D>(&mut tx, user_id).await?;
-    Ok(tx)
+    let result = D::write_rows(&mut tx, user_id, items, limit).await?;
+    tx.commit().await?;
+    Ok(result)
 }
 
 /// 追記型ドメインの一括登録（空なら DB に触れず即時応答）。
@@ -357,7 +370,7 @@ async fn begin_bulk_write<D: Domain>(pool: &Db, user_id: UserId) -> Result<Tx, A
 /// 増分だけの CSV に保存済みと同じ内容の行があると、それも保存済みとして飛ばす
 /// （区別するには取引 ID などの外部キーが要る）
 pub async fn append<D: Domain, T: Sync>(
-    pool: &Db,
+    tx: &mut Tx,
     user_id: UserId,
     items: &[T],
     limit: RowLimit,
@@ -377,32 +390,30 @@ pub async fn append<D: Domain, T: Sync>(
     );
     let mut params = binds(columns);
     params.push(Bind::from(user_id));
-    let mut tx = begin_bulk_write::<D>(pool, user_id).await?;
-    let affected = crate::db::query(sql, params).execute(&mut tx).await?;
-    ensure_user_row_limit_with::<D, _>(&mut tx, user_id, 0, limit).await?;
-    tx.commit().await?;
+    lock_user_domain::<D>(tx, user_id).await?;
+    let affected = crate::db::query(sql, params).execute(&mut *tx).await?;
+    ensure_user_row_limit_with::<D, _>(tx, user_id, 0, limit).await?;
     timer.finish_from_affected(affected)
 }
 
 /// 置換型ドメインの一括登録共通骨格。既存行を全削除してから INSERT する
 /// （空なら削除のみ）。ドメイン側は INSERT クエリ（バインド済み）だけを渡す
 pub async fn bulk_replace<D: Domain>(
-    pool: &Db,
+    tx: &mut Tx,
     user_id: UserId,
     total: usize,
     limit: RowLimit,
     insert: Query,
 ) -> Result<BulkCreateResponse, ApiError> {
     let timer = BulkTimer::new(D::NAME, total);
-    let mut tx = begin_bulk_write::<D>(pool, user_id).await?;
-    ensure_user_row_limit_with::<D, _>(&mut tx, user_id, total, limit).await?;
+    lock_user_domain::<D>(tx, user_id).await?;
+    ensure_user_row_limit_with::<D, _>(&mut *tx, user_id, total, limit).await?;
     super::delete_rows_query::<D>(user_id)
-        .execute(&mut tx)
+        .execute(&mut *tx)
         .await?;
     if total > 0 {
-        insert.execute(&mut tx).await?;
+        insert.execute(tx).await?;
     }
-    tx.commit().await?;
     Ok(timer.finish(total))
 }
 

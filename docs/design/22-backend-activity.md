@@ -25,11 +25,11 @@ flowchart TD
 
 - `backend/src/handlers/v1/csv_import.rs` の `read_csv_file_bytes`・`handle_preview_csv`・`handle_import_csv`。
 - `backend/src/services/csv/pipeline.rs` の `parse_csv_with_config`・`validate_csv_rows`・`ensure_full_replace_importable`（パース・変換・全置換前の検証）。
-- `backend/src/services/asset_balance.rs` の `transform_rows`・`ensure_importable`・`bulk_create`（口座と行の判定・拒否・保存）。
+- `backend/src/services/asset_balance.rs` の `transform_rows`・`ensure_importable`・`write_rows`（口座と行の判定・拒否・保存）。
 
 ファイルはmultipartの `file` 項目で、ファイル名が `.csv` で終わることを確認する。プレビューでも認証時のDB読取はあるが、CSVの保存はない。
 
-この図で分かること: 保存前の検証を通った行で、本人のデータだけを同一トランザクションで置き換えること。履歴更新はその後の別操作になる。
+検証を通った行で本人のデータを置き換え、取込履歴と一緒に確定する。
 
 ```mermaid
 flowchart TD
@@ -37,20 +37,20 @@ flowchart TD
     limit -->|いいえ| rollback["取り消し・エラー応答"]
     limit -->|はい| replace["本人のasset_balancesを削除・一括挿入"]
     replace -->|DBエラー| rollback
-    replace --> commit["COMMIT"]
-    commit --> history["別操作でcsv_import_history更新"]
-    history -->|成功| done["201 件数とエラー一覧"]
-    history -->|失敗| saved["エラー応答・取込データは確定済み"]
+    replace --> history["csv_import_history更新"]
+    history -->|失敗| rollback
+    history -->|成功| commit["COMMIT"]
+    commit --> done["201 件数とエラー一覧"]
 ```
 
 根拠:
 
-- `backend/src/services/domain/bulk.rs` の `begin_bulk_write`・`bulk_replace`（ロック・上限・置換）。
+- `backend/src/services/domain/bulk.rs` の `lock_user_domain`・`bulk_replace`（ロック・上限・置換）。
 - `backend/src/db/transaction.rs` の `Tx::commit`・`rollback`・`drop`（確定と取消）。
-- `backend/src/handlers/v1/csv_import.rs` の `handle_import_csv` は取込後に `backend/src/services/csv.rs` の `record_import_success` を呼ぶ。
+- `backend/src/services/csv/pipeline.rs` の `upload_csv` が確定前に `backend/src/services/csv.rs` の `record_import_success` を呼ぶ。
 
 矢印は主要な分岐を示す。BEGIN・ロック等のDBエラーも処理を中断する。CSV取込は共有の `security_prices` を更新しない。
-投資信託保有CSVも行エラーや有効行0件を拒否して全置換する（`backend/src/services/fund_balance.rs` の `ensure_importable`・`bulk_create`）。配当・国内株式取引・投資信託取引は有効行を追記し重複をスキップする（`backend/src/services/domain/bulk.rs` の `append`）。
+投資信託保有CSVも行エラーや有効行0件を拒否して全置換する（`backend/src/services/fund_balance.rs` の `ensure_importable`・`write_rows`）。配当・国内株式取引・投資信託取引は有効行を追記し重複をスキップする（`backend/src/services/domain/bulk.rs` の `append`）。
 
 ## 定期処理の入口
 

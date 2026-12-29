@@ -115,12 +115,14 @@ sequenceDiagram
     B->>H: POST dividend-imports（multipart）
     H->>C: upload_csv（本人・上限・バイト列）
     C->>C: 再パース・行変換・保存前検証
-    C->>S: bulk_create（有効行）
-    S->>D: BEGIN・利用者ロック・上限確認・一括挿入・COMMIT
+    C->>D: BEGIN・利用者IDを設定
+    C->>S: write_rows（トランザクション・有効行）
+    S->>D: 利用者ロック・一括挿入・上限確認
     D-->>S: 挿入件数
     S-->>C: inserted・skipped
+    C->>D: 取込履歴を追加または更新
+    C->>D: COMMIT
     C-->>H: 件数と行エラー
-    H->>D: 取込履歴を追加または更新
     H-->>B: 201 取込結果
 ```
 
@@ -128,10 +130,10 @@ sequenceDiagram
 
 - `backend/src/handlers/v1/dividends.rs` の `validate_import`・`import` と `backend/src/handlers/v1/csv_import.rs` の `handle_preview_csv`・`handle_import_csv`。
 - `backend/src/services/csv/pipeline.rs` の `parse_csv_with_config`・`validate_csv_rows`（パースと行変換）。
-- `backend/src/services/dividend.rs` の `bulk_create`、`backend/src/services/domain/bulk.rs` の `append`（追記）、`backend/src/services/csv.rs` の `record_import_success`（履歴）。
+- `backend/src/services/dividend.rs` の `write_rows`、`backend/src/services/domain/bulk.rs` の `append`（追記）、`backend/src/services/csv.rs` の `record_import_success`（履歴）。
 
 配当CSVは有効行を追記し重複をスキップする。全行エラーで挿入・スキップとも0なら履歴更新を省略する。保有CSVの全置換と拒否条件は [アクティビティ](22-backend-activity.md) を参照。
-履歴更新は取込のCOMMIT後に行う別操作であり、全体を一つのトランザクションとは描いていない。
+5種ともデータの保存と履歴更新を同じトランザクションで行い、どちらかが失敗した場合は両方を取り消す。
 
 ## 一覧の検索とページ送り
 

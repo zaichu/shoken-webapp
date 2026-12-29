@@ -16,6 +16,7 @@ use crate::services::domain::search::Search;
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
+use shared::csv_kind_stats::CsvKind;
 use shared::value::{Account, UserId};
 use shared::{csv_columns, normalize};
 
@@ -59,6 +60,7 @@ const PRICE_DATES: &[&str] = &["基準価額基準日", "基準価額日", "基�
 
 impl CsvImport for FundBalanceDomain {
     type Row = CreateFundBalanceRequest;
+    const KIND: CsvKind = CsvKind::FundBalance;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         // 見出し行「投資信託種別,...」を表紙行と認識して前後の説明行を読み飛ばす
         exclude_row_fn: Some(self::is_fund_summary_or_header),
@@ -76,13 +78,32 @@ impl CsvImport for FundBalanceDomain {
         pipeline::validate_csv_rows(table, transform_fund_balance_row)
     }
 
-    async fn bulk_create(
-        pool: &Db,
+    async fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
     ) -> Result<BulkCreateResponse, ApiError> {
-        bulk_create(pool, user_id, items, limit).await
+        let columns = self::bulk_columns(items, user_id);
+        let columns_sql = bulk::columns_sql(&columns);
+        let unnest_sql = bulk::unnest_params_sql(&columns);
+        let binds = bulk::binds(columns);
+
+        bulk::bulk_replace::<Self>(
+            tx,
+            user_id,
+            items.len(),
+            limit,
+            crate::db::query(
+                format!(
+                    "INSERT INTO fund_balances ({columns_sql}, price_as_of) \
+                    SELECT *, COALESCE(csv_price_as_of, public.fund_expected_nav_date(now()))
+                    FROM UNNEST({unnest_sql}) AS items({columns_sql})"
+                ),
+                binds,
+            ),
+        )
+        .await
     }
 
     fn ensure_importable(items: &[Self::Row], errors: &[CsvRowError]) -> Result<(), ApiError> {
@@ -133,26 +154,7 @@ pub async fn bulk_create(
     items: &[CreateFundBalanceRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    let columns = self::bulk_columns(items, user_id);
-    let columns_sql = bulk::columns_sql(&columns);
-    let unnest_sql = bulk::unnest_params_sql(&columns);
-    let binds = bulk::binds(columns);
-
-    bulk::bulk_replace::<FundBalanceDomain>(
-        pool,
-        user_id,
-        items.len(),
-        limit,
-        crate::db::query(
-            format!(
-                "INSERT INTO fund_balances ({columns_sql}, price_as_of) \
-                SELECT *, COALESCE(csv_price_as_of, public.fund_expected_nav_date(now()))
-                FROM UNNEST({unnest_sql}) AS items({columns_sql})"
-            ),
-            binds,
-        ),
-    )
-    .await
+    bulk::create::<FundBalanceDomain>(pool, user_id, items, limit).await
 }
 
 fn is_fund_summary_or_header(row: &CsvRowView<'_>) -> bool {
