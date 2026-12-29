@@ -265,6 +265,35 @@ test('ホーム再訪時の配当再取得で選択中の月の金額だけが�
   await expect(slider).toHaveAttribute('aria-valuenow', '10');
 });
 
+test('最近の配当入金と取引明細で商品ごとの詳細項目と値が一致する', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setupHomeMocks(page);
+  const rows = [
+    { ...RECENT_DIVIDENDS[0], product: '投資信託', unit_price: 12.5, shares: 1_000_000 },
+    { ...RECENT_DIVIDENDS[1], product: '国内株式', unit_price: 3.125, shares: 800 },
+    { ...RECENT_DIVIDENDS[2], product: 'その他', unit_price: 0 },
+  ];
+  await page.route('**/api/v1/dividends?**', route => route.fulfill(json(paginated(rows))));
+  const details = async (button: string, name: string) => {
+    await page.getByTestId(button).filter({ hasText: name }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const fields = await dialog.locator('dt, dd').allTextContents();
+    expect(fields.length).toBeGreaterThan(0);
+    await dialog.getByTestId('detail-dialog-close').click();
+    return fields;
+  };
+  await page.goto('/');
+  const home = [];
+  for (const row of rows) {
+    home.push(await details('home-dividend-button', row.security_name));
+  }
+  await page.getByTestId('home-recent-card').getByRole('link').click();
+  for (const [index, row] of rows.entries()) {
+    expect.soft(home[index], row.product).toEqual(await details('receipt-row-button', row.security_name));
+  }
+});
+
 test('最近の配当の再取得で行が移っても開いた入金の詳細を保つ', async ({ page }) => {
   await setupHomeMocks(page);
   await page.goto('/');
