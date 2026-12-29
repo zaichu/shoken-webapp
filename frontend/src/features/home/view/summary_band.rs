@@ -21,7 +21,7 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
         let generation = session.generation.get();
         let assets = data.assets(generation);
         let funds = data.funds(generation);
-        let estimates = data.estimates(assets.as_ref());
+        let estimates = data.estimates(assets.as_ref(), funds.as_ref());
         (assets, funds, estimates)
     };
     view! {
