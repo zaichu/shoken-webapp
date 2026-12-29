@@ -354,6 +354,8 @@ pub fn combine_missing_causes(causes: &[UnavailableKind]) -> UnavailableKind {
         UnavailableKind::OutOfScope
     } else if causes.contains(&UnavailableKind::Pending) {
         UnavailableKind::Pending
+    } else if causes.contains(&UnavailableKind::Missing) {
+        UnavailableKind::Missing
     } else if causes
         .iter()
         .all(|cause| *cause == UnavailableKind::NoDividend)

@@ -23,6 +23,7 @@
 | forecast_dividend_fy | numeric |  | true |  |  | 期末配当予想(FDivFY) |
 | next_forecast_dividend_2q | numeric |  | true |  |  | 中間配当来期予想(NxFDiv2Q) |
 | next_forecast_dividend_fy | numeric |  | true |  |  | 期末配当来期予想(NxFDivFY) |
+| disclosed_date | date |  | true |  |  | 年間配当と内訳を採用した開示の日付 |
 
 ## Constraints
 
@@ -66,6 +67,7 @@ erDiagram
   numeric forecast_dividend_fy
   numeric next_forecast_dividend_2q
   numeric next_forecast_dividend_fy
+  date disclosed_date
 }
 ```
 

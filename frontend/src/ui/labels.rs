@@ -1211,6 +1211,7 @@ pub const NO_DIVIDEND: &str = "無配";
 /// 値なし表示の種類
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnavailableKind {
+    Missing,
     OutOfScope,
     Unavailable,
     Unassigned,
@@ -1221,6 +1222,7 @@ pub enum UnavailableKind {
 /// 値なし表示の文言。どの場面がどれかをここで決める
 pub const fn unavailable_text(kind: UnavailableKind) -> &'static str {
     match kind {
+        UnavailableKind::Missing => MISSING,
         UnavailableKind::OutOfScope => OUT_OF_SCOPE,
         UnavailableKind::Unavailable => FETCH_UNAVAILABLE,
         UnavailableKind::Unassigned => ACCOUNT_UNASSIGNED,

@@ -2,7 +2,7 @@ use crate::errors::UpstreamError;
 use crate::services::jquants::FinSummaryData;
 use rust_decimal::Decimal;
 use shared::dividend_per_share::DividendCacheStatus;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 pub(super) const FORECAST_TTL_SECS: i32 = 3 * 24 * 60 * 60;
 
@@ -57,7 +57,7 @@ pub fn preferred_round_pair(split: &DividendSplit) -> (Option<Decimal>, Option<D
 
 pub fn extract_dividend_detail(
     data: &[FinSummaryData],
-) -> Result<(Decimal, DividendCacheStatus, DividendSplit), UpstreamError> {
+) -> Result<(Decimal, DividendCacheStatus, DividendSplit, Option<Date>), UpstreamError> {
     // 有効な配当値を持つ summary の中で開示日が最大のものを選ぶ
     // 同じ開示日の場合は入力順先勝ち（元の sort_by + 線形走査と同挙動）
     let best = data
@@ -90,7 +90,12 @@ pub fn extract_dividend_detail(
     } else {
         DividendCacheStatus::Ok
     };
-    Ok((val, status, self::split_of(summary)))
+    let disclosed_date = Date::parse(
+        &summary.disclosed_date,
+        time::macros::format_description!("[year]-[month]-[day]"),
+    )
+    .ok();
+    Ok((val, status, self::split_of(summary), disclosed_date))
 }
 
 #[cfg(test)]
@@ -165,13 +170,13 @@ mod tests {
                 DividendCacheStatus::Ok,
             ),
         ] {
-            let (value, status, _) = super::extract_dividend_detail(&data).unwrap();
+            let (value, status, _, _) = super::extract_dividend_detail(&data).unwrap();
 
             assert_eq!(value, expected_value);
             assert_eq!(status, expected_status);
         }
 
-        let (value, status, _) = super::extract_dividend_detail(&[
+        let (value, status, _, _) = super::extract_dividend_detail(&[
             self::make_summary("2023-01-01", None, None, Some("30.0")),
             self::make_summary("2024-01-01", None, None, Some("60.0")),
         ])
@@ -186,7 +191,7 @@ mod tests {
         // 同じ disclosed_date を持つ複数 summary がある場合、入力順で最初に現れた
         // valid dividend が採用される。この値が persistence.rs によって DB に書き込まれるため、
         // 後続の summary の値に変わらないことを保証する回帰テスト。
-        let (value, status, _) = super::extract_dividend_detail(&[
+        let (value, status, _, _) = super::extract_dividend_detail(&[
             self::make_summary("2024-01-01", None, None, Some("30.0")),
             self::make_summary("2024-01-01", None, None, Some("99.0")),
         ])
@@ -237,7 +242,8 @@ mod tests {
                 .extend(fields.as_object().expect("オブジェクト").clone());
             let upstream: FinSummaryResponse =
                 serde_json::from_value(json!({"data": [row]})).expect("上流 JSON");
-            let (value, actual_status, _) = super::extract_dividend_detail(&upstream.data).unwrap();
+            let (value, actual_status, _, _) =
+                super::extract_dividend_detail(&upstream.data).unwrap();
             assert_eq!((value, actual_status), (expected, status));
         }
     }
@@ -276,7 +282,8 @@ mod tests {
             self::make_summary("2023-01-01", Some("100"), None, None),
             self::make_summary("2024-01-01", Some("99"), None, None),
         ];
-        let (value, status, _) = super::extract_dividend_detail(&data).unwrap();
+        let (value, status, _, disclosed) = super::extract_dividend_detail(&data).unwrap();
+        assert_eq!(disclosed, Some(time::macros::date!(2024 - 01 - 01)));
         assert_eq!((value, status), (dec!(42.5), DividendCacheStatus::Ok));
     }
 
@@ -323,7 +330,7 @@ mod tests {
                 ("90", "110", "null", "null", "null", "null"),
             ),
         ];
-        let (value, status, split) = super::extract_dividend_detail(&data).unwrap();
+        let (value, status, split, _) = super::extract_dividend_detail(&data).unwrap();
         assert_eq!(value, dec!(100));
         assert_eq!(status, DividendCacheStatus::Ok);
         assert_eq!(split.forecast_2q, Some(dec!(30)));
@@ -339,7 +346,7 @@ mod tests {
             ("null", "80", "null"),
             ("", "-", "N/A", "bad", "", "-"),
         )];
-        let (value, status, split) = super::extract_dividend_detail(&data).unwrap();
+        let (value, status, split, _) = super::extract_dividend_detail(&data).unwrap();
         assert_eq!(value, dec!(80));
         assert_eq!(status, DividendCacheStatus::Ok);
         assert_eq!(split.forecast_2q, None);
@@ -355,7 +362,7 @@ mod tests {
             ("null", "100", "null"),
             ("null", "null", "30", "30", "null", "null"),
         )];
-        let (value, status, split) = super::extract_dividend_detail(&data).unwrap();
+        let (value, status, split, _) = super::extract_dividend_detail(&data).unwrap();
         assert_eq!(value, dec!(100));
         assert_eq!(status, DividendCacheStatus::Ok);
         assert_eq!(split.forecast_2q, Some(dec!(30)));
@@ -369,7 +376,7 @@ mod tests {
             ("null", "0", "null"),
             ("null", "null", "10", "10", "null", "null"),
         )];
-        let (value, status, split) = super::extract_dividend_detail(&data).unwrap();
+        let (value, status, split, _) = super::extract_dividend_detail(&data).unwrap();
         assert_eq!(value, dec!(0));
         assert_eq!(status, DividendCacheStatus::Zero);
         assert_eq!(split.forecast_2q, Some(dec!(10)));
@@ -382,7 +389,7 @@ mod tests {
             ("", "62", ""),
             ("", "", "", "36", "26", ""),
         )];
-        let (_, _, mut split) = super::extract_dividend_detail(&data).unwrap();
+        let (_, _, mut split, _) = super::extract_dividend_detail(&data).unwrap();
         assert_eq!(
             super::preferred_round_pair(&split),
             (Some(dec!(26)), Some(dec!(36)))

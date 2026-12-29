@@ -83,6 +83,7 @@ pub async fn get_batch(
             DividendCacheStatus::Pending => pending += 1,
             DividendCacheStatus::Ok | DividendCacheStatus::Zero => ok += 1,
             DividendCacheStatus::Error => error += 1,
+            DividendCacheStatus::Unknown => {}
         }
         if item.dividend_per_share.is_none() {
             none += 1;
@@ -154,12 +155,13 @@ async fn fetch_cached_items(
     // DB からキャッシュを一括取得（ANY がDB側で重複を除く）
     let cached = crate::db::query_as::<DividendCache>(
         r"
-        SELECT security_code, dividend_per_share, status,
+        SELECT security_code, dividend_per_share, status, disclosed_date, split_date,
                fetched_at, stale_at,
                result_dividend_2q, result_dividend_fy,
                forecast_dividend_2q, forecast_dividend_fy,
                next_forecast_dividend_2q, next_forecast_dividend_fy
         FROM dividend_per_share_cache
+        LEFT JOIN security_prices USING (security_code)
         WHERE security_code = ANY($1)
         ",
         vec![Bind::from(codes.to_vec())],
@@ -295,12 +297,19 @@ fn build_batch_items(
     let mut refresh_codes: Vec<SecurityCode> = Vec::new();
     let mut items: Vec<DividendPerShareItem> = Vec::with_capacity(codes.len());
 
+    let today = now.to_offset(time::macros::offset!(+9)).date();
     for code in codes {
-        let cached_entry = cache_map.get(code.as_str());
+        let cached_entry = cache_map.get(code.as_str()).copied();
         if cached_entry.is_none() && refresh_seen.insert(code.as_str()) {
             refresh_codes.push(code.clone());
         }
-        let (interim, final_) = cached_entry.map_or((None, None), |c| {
+        let usable = cached_entry.filter(|c| {
+            c.status == DividendCacheStatus::Pending
+                || c.split_date.is_none_or(|split| {
+                    split > today || c.disclosed_date.is_some_and(|date| date >= split)
+                })
+        });
+        let (interim, final_) = usable.map_or((None, None), |c| {
             preferred_round_pair(&DividendSplit {
                 result_2q: c.result_dividend_2q,
                 result_fy: c.result_dividend_fy,
@@ -312,12 +321,16 @@ fn build_batch_items(
         });
         let item = DividendPerShareItem {
             security_code: code.clone(),
-            dividend_per_share: cached_entry
+            dividend_per_share: usable
                 .and_then(|c| c.dividend_per_share)
                 .and_then(|d| d.to_f64()),
             interim_dividend_per_share: interim.and_then(|d| d.to_f64()),
             final_dividend_per_share: final_.and_then(|d| d.to_f64()),
-            status: cached_entry.map_or(DividendCacheStatus::Pending, |c| c.status),
+            status: match (cached_entry, usable) {
+                (_, Some(c)) => c.status,
+                (Some(_), None) => DividendCacheStatus::Unknown,
+                (None, None) => DividendCacheStatus::Pending,
+            },
             fetched_at: cached_entry.and_then(|c| c.fetched_at),
             is_stale: cached_entry
                 .is_some_and(|c| compute_is_stale(c.status, c.fetched_at, c.stale_at, now)),
@@ -394,6 +407,8 @@ mod tests {
             security_code: code.parse().unwrap(),
             dividend_per_share: Some(rust_decimal_macros::dec!(30.0)),
             status,
+            split_date: None,
+            disclosed_date: None,
             fetched_at: Some(OffsetDateTime::now_utc()),
             stale_at,
             result_dividend_2q: None,
@@ -456,6 +471,59 @@ mod tests {
             refresh_candidates(&pool, None).await.unwrap(),
             [code("9901"), code("9904"), code("9902")]
         );
+    }
+
+    #[test]
+    fn split_masks_only_older_or_undated_disclosures_from_midnight_jst() {
+        use time::macros::{date, datetime};
+        let mut cache = make_cache("9901", DividendCacheStatus::Ok, None);
+        cache.dividend_per_share = Some(rust_decimal_macros::dec!(120));
+        cache.forecast_dividend_2q = Some(rust_decimal_macros::dec!(50));
+        cache.forecast_dividend_fy = Some(rust_decimal_macros::dec!(70));
+        let day = date!(2026 - 10 - 06);
+        let midnight = datetime!(2026-10-05 15:00 UTC);
+        let item = |entry: &DividendCache, now| {
+            build_batch_items(
+                &[code("9901")],
+                &make_cache_map(std::slice::from_ref(entry)),
+                now,
+            )
+            .0
+            .remove(0)
+        };
+        let original = item(&cache, midnight);
+        assert_eq!(original.dividend_per_share, Some(120.0));
+        assert_eq!(original.interim_dividend_per_share, Some(50.0));
+        assert_eq!(original.final_dividend_per_share, Some(70.0));
+        cache.split_date = Some(day);
+        for disclosed in [None, Some(date!(2026 - 10 - 05))] {
+            cache.disclosed_date = disclosed;
+            for status in [
+                DividendCacheStatus::Ok,
+                DividendCacheStatus::Error,
+                DividendCacheStatus::Zero,
+            ] {
+                cache.status = status;
+                let annual = if status == DividendCacheStatus::Zero {
+                    0
+                } else {
+                    120
+                };
+                cache.dividend_per_share = Some(annual.into());
+                let before = item(&cache, midnight - Duration::seconds(1));
+                assert_eq!(before.status, status);
+                assert_eq!(before.dividend_per_share, Some(f64::from(annual)));
+                let after = item(&cache, midnight);
+                assert_eq!(after.status, DividendCacheStatus::Unknown);
+                assert_eq!(after.dividend_per_share, None);
+                assert_eq!(after.interim_dividend_per_share, None);
+                assert_eq!(after.final_dividend_per_share, None);
+            }
+        }
+        cache.status = DividendCacheStatus::Ok;
+        cache.dividend_per_share = Some(rust_decimal_macros::dec!(60));
+        cache.disclosed_date = Some(day);
+        assert_eq!(item(&cache, midnight).dividend_per_share, Some(60.0));
     }
 
     #[test]

@@ -204,6 +204,14 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0146_fund_nav_date_once",
         include_str!("../../migrations/0146_fund_nav_date_once.sql"),
     ),
+    (
+        "0147_dividend_disclosure_date",
+        include_str!("../../migrations/0147_dividend_disclosure_date.sql"),
+    ),
+    (
+        "0148_stock_split_balance_date",
+        include_str!("../../migrations/0148_stock_split_balance_date.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

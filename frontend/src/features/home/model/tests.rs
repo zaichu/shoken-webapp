@@ -384,6 +384,7 @@ fn calendar_forecast_distinguishes_missing_estimates_from_zero_and_cached_values
         ("ok", Some(60.0), (Some(4800.0), Some(0.5))),
         ("zero", None, (Some(2400.0), Some(1.0))),
         ("pending", None, (None, None)),
+        ("unknown", None, (None, None)),
         ("error", None, (Some(4800.0), Some(0.5))),
         ("error", Some(60.0), (Some(4800.0), Some(0.5))),
         ("error", Some(0.0), (Some(2400.0), Some(1.0))),

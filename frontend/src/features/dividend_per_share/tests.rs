@@ -502,6 +502,27 @@ fn estimate(code: &str, per_share: Option<f64>, status: &str) -> DividendEstimat
 }
 
 #[test]
+fn yield_includes_zero_but_excludes_unknown_purchase_amounts() {
+    let holdings = ["9901", "9902", "9903"].map(|code| KpiHolding {
+        security_code: code.into(),
+        shares: 200.0,
+        total_purchase_amount: 240_000.0,
+    });
+    let (maps, pending) = dividend_maps_from_batch(&DividendBatchResponse {
+        items: vec![
+            estimate("9901", Some(60.0), "ok"),
+            estimate("9902", Some(0.0), "zero"),
+            estimate("9903", None, "unknown"),
+        ],
+    });
+    assert!(!pending);
+    let kpi = portfolio_kpi_with_forecast(&holdings, &[], &maps);
+    assert_eq!(kpi.total_purchase_amount, 720_000.0);
+    assert_eq!(kpi.total_annual_dividends, Some(12_000.0));
+    assert_eq!(kpi.dividend_yield, Some(2.5));
+}
+
+#[test]
 fn dividend_batch_maps_match_hook() {
     let batch = DividendBatchResponse {
         items: vec![
@@ -518,7 +539,7 @@ fn dividend_batch_maps_match_hook() {
     assert!(maps.responded);
     assert_eq!(maps.per_share.get("9904"), Some(&50.0));
     assert!(!maps.per_share.contains_key("9914"));
-    assert!(!maps.per_share.contains_key("0003"));
+    assert_eq!(maps.per_share.get("0003"), Some(&0.0));
     assert!(!maps.per_share.contains_key("0004"));
     assert_eq!(maps.status.get("0001").map(String::as_str), Some("pending"));
     assert_eq!(maps.status.get("0002").map(String::as_str), Some("error"));
@@ -640,7 +661,9 @@ proptest::proptest! {
                 if status == "pending" {
                     expected_pending = true;
                 }
-                if let Some(per_share) = item.dividend_per_share
+                if status == "zero" {
+                    expected_per_share.insert(item.security_code.clone(), 0.0);
+                } else if let Some(per_share) = item.dividend_per_share
                     && ((status == "ok" && per_share > 0.0) || (status == "error" && per_share >= 0.0))
                 {
                     expected_per_share

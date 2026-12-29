@@ -1,7 +1,6 @@
 mod donut;
 
 use crate::app;
-use crate::features::asset_balance;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::FundView;
@@ -47,7 +46,7 @@ fn basis_cells(
     basis: CompositionBasis,
     dividends: &DividendMaps,
 ) -> Vec<(Option<f64>, Option<labels::UnavailableKind>)> {
-    use labels::UnavailableKind::{NoDividend, OutOfScope, Pending, Unavailable};
+    use labels::UnavailableKind::{OutOfScope, Pending};
     let mut cells: Vec<_> = views
         .iter()
         .map(|view| match basis {
@@ -60,15 +59,10 @@ fn basis_cells(
             }
             CompositionBasis::Dividend => {
                 let dividend = holdings::view_dividend(view, dividends);
-                let cause = if !dividends.responded || dividend.status.as_deref() == Some("pending")
-                {
+                let cause = if dividend.status.as_deref() == Some("pending") {
                     Some(Pending)
-                } else if asset_balance::is_no_dividend(&dividend) {
-                    Some(NoDividend)
-                } else if dividend.annual.as_ref().is_some_and(|value| *value != 0.0) {
-                    None
                 } else {
-                    Some(Unavailable)
+                    holdings::dividend_display_kind(&dividend)
                 };
                 (dividend.annual, cause)
             }
@@ -674,6 +668,7 @@ mod tests {
             holding("9914", dec!(2600)),
             holding("9920", dec!(2600)),
             holding("9921", dec!(2600)),
+            holding("9922", dec!(2600)),
         ];
         let funds = vec![fund("A")];
         // 9904 は値あり、9914 は取得失敗、9920 は取得中、9921 は無配
@@ -685,6 +680,7 @@ mod tests {
                 ("9914".to_string(), "error".to_string()),
                 ("9920".to_string(), "pending".to_string()),
                 ("9921".to_string(), "zero".to_string()),
+                ("9922".to_string(), "unknown".to_string()),
             ]
             .into_iter()
             .collect(),
@@ -692,13 +688,14 @@ mod tests {
             ..DividendMaps::default()
         };
         let cells = basis_cells(&views, &funds, CompositionBasis::Dividend, &maps);
-        assert_eq!(cells.len(), 5);
+        assert_eq!(cells.len(), 6);
         assert!(cells[0].0.is_some());
         assert_eq!(cells[0].1, None);
         assert_eq!(cells[1], (None, Some(UnavailableKind::Unavailable)));
         assert_eq!(cells[2], (None, Some(UnavailableKind::Pending)));
         assert_eq!(cells[3], (Some(0.0), Some(UnavailableKind::NoDividend)));
-        assert_eq!(cells[4], (None, Some(UnavailableKind::OutOfScope)));
+        assert_eq!(cells[4], (None, Some(UnavailableKind::Missing)));
+        assert_eq!(cells[5], (None, Some(UnavailableKind::OutOfScope)));
         // 無配の表示は金額も割合も無配の状態を残す
         assert_eq!(
             missing_primary_text(Some(UnavailableKind::NoDividend)),

@@ -2,7 +2,7 @@
 
 ## Description
 
-保有残高と共有株価の合成。取込日より古い共有終値は、CSVの現在値がないか現在値と前日比が一致する場合のみ使う
+保有残高と共有株価の合成。取込日より古い共有終値は、残高基準日から分割をまたぐ場合、CSVの現在値がない場合、現在値と前日比が一致する場合に使う
 
 <details>
 <summary><strong>Table Definition</strong></summary>
@@ -27,9 +27,9 @@ CREATE VIEW asset_balances_view AS (
             sp.prev_close,
             sp.split_numerator,
             sp.split_denominator,
-            ((((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date < sp.split_date) AND (sp.price_as_of >= sp.split_date) AND (sp.split_numerator > (0)::numeric) AND (sp.split_denominator > (0)::numeric)) AS apply_split
+            ((COALESCE(ab.balance_as_of, ((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date) < sp.split_date) AND (sp.price_as_of >= sp.split_date) AND (sp.split_numerator > (0)::numeric) AND (sp.split_denominator > (0)::numeric)) AS apply_split
            FROM (asset_balances ab
-             LEFT JOIN security_prices sp ON ((((sp.security_code)::text = (ab.security_code)::text) AND (sp.price_as_of IS NOT NULL) AND ((sp.price_as_of >= ((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date) OR (ab.csv_current_price <= (0)::numeric) OR ((sp.current_price = ab.csv_current_price) AND ((sp.current_price - sp.prev_close) = ab.csv_daily_change))))))
+             LEFT JOIN security_prices sp ON ((((sp.security_code)::text = (ab.security_code)::text) AND (sp.price_as_of IS NOT NULL) AND ((sp.price_as_of >= ((ab.created_at AT TIME ZONE 'Asia/Tokyo'::text))::date) OR ((ab.balance_as_of < sp.split_date) AND (sp.price_as_of >= sp.split_date)) OR (ab.csv_current_price <= (0)::numeric) OR ((sp.current_price = ab.csv_current_price) AND ((sp.current_price - sp.prev_close) = ab.csv_daily_change))))))
         )
  SELECT id,
     user_id,

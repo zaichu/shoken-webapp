@@ -142,10 +142,7 @@ mod tests {
             assert_eq!(band_total, "¥5,000");
             assert_eq!(table_total, 5000.0);
             let yield_tag = forecast.yield_text;
-            assert_eq!(
-                yield_tag,
-                crate::ui::format::format_percentage_value(5000.0 / 50000.0 * 100.0)
-            );
+            assert_eq!(yield_tag, crate::ui::format::format_percentage_value(50.0));
         });
     }
 

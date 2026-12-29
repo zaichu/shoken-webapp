@@ -20,10 +20,11 @@ pub async fn fetch_and_cache(
 
     let response = jquants_client.get_fin_summary(params).await?;
 
-    let (dividend_per_share, status, split) = logic::extract_dividend_detail(&response.data)?;
+    let (dividend_per_share, status, split, disclosed_date) =
+        logic::extract_dividend_detail(&response.data)?;
 
     crate::db::query(
-        "SELECT public.dividend_cache_apply_success_v3($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+        "SELECT public.dividend_cache_apply_success_v4($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         vec![
             Bind::from(code.as_str()),
             Bind::from(dividend_per_share),
@@ -34,6 +35,7 @@ pub async fn fetch_and_cache(
             Bind::from(split.forecast_fy),
             Bind::from(split.next_2q),
             Bind::from(split.next_fy),
+            Bind::from(disclosed_date),
         ],
     )
     .execute(pool)
