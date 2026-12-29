@@ -8,14 +8,14 @@ use rust_decimal::Decimal;
 
 use super::super::amounts;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct CardDetail {
     pub(crate) label: String,
     pub(crate) text: String,
     pub(crate) tone: SummaryTone,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct CardRowData {
     pub(crate) name: String,
     pub(crate) code: Option<String>,

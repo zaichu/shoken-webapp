@@ -142,7 +142,8 @@ impl ReviewData {
                 let sale = months.get(index)?.sales.get(item)?;
                 let tab = ReceiptsTab::DomesticStock;
                 let card = cards::card_for(tab, sale);
-                cards::receipt_detail(tab, &card, ViewFnOnce::default(), close).into_any()
+                cards::receipt_detail(tab, Signal::stored(card), ViewFnOnce::default(), close)
+                    .into_any()
             }
             Self::Dividends(report, _) => {
                 let report = report.read();
@@ -193,12 +194,16 @@ pub(super) fn TradeReview(data: ReviewData) -> impl IntoView {
         let selected_item = RwSignal::new(None);
         let split = NodeRef::<leptos::html::Div>::new();
         let side = NodeRef::<leptos::html::Div>::new();
-        let select = move |index| {
+        let select = move |index: usize| {
             if pc
                 && let (Some(split), Some(side)) = (split.get(), side.get())
                 && split.get_bounding_client_rect().top() < side.get_bounding_client_rect().top()
             {
                 split.scroll_into_view();
+            }
+            if pc && let ReviewData::Dividends(report, years) = data {
+                let month = report.read_untracked().months[index].number;
+                years.save(years.selected.get_untracked(), Some(month));
             }
             selected.set(Some(index));
         };

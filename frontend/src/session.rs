@@ -107,17 +107,24 @@ pub struct SessionStore {
     pub is_admin: RwSignal<bool>,
     pub loaded: RwSignal<bool>,
     pub generation: RwSignal<Generation>,
+    pub(crate) history_scope: Memo<u64>,
     pub connection_error: RwSignal<Option<ApiError>>,
     logout_epoch: RwSignal<u64>,
 }
 
 impl SessionStore {
     pub fn new() -> Self {
+        let generation = RwSignal::new(Generation::default());
         Self {
             user: RwSignal::new(None),
             is_admin: RwSignal::new(false),
             loaded: RwSignal::new(false),
-            generation: RwSignal::new(Generation::default()),
+            generation,
+            // 履歴は再読み込み後も残るが、世代番号は同じ値から始まる。
+            history_scope: Memo::new(move |_| {
+                generation.track();
+                js_sys::Math::random().to_bits()
+            }),
             connection_error: RwSignal::new(None),
             logout_epoch: RwSignal::new(0),
         }

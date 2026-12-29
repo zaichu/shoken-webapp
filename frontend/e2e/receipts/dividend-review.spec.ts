@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
-import { expect, json, mockSession, paginated, test } from '../support/test';
+import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 
-async function openDividends(page: Page) {
+async function openDividends(page: Page, includeDecember = false) {
   await page.clock.setFixedTime(new Date('2026-10-15T03:00:00Z'));
   const rows = [
     ['2026-10-09', '9901', 'NISA', 800],
@@ -10,10 +10,12 @@ async function openDividends(page: Page) {
     ['2025-10-09', '9901', '特定', 100],
     ['2026-10-01', '9902', '特定', 600],
     ['2025-09-30', '9902', '特定', 400],
+    ...(includeDecember ? [['2025-12-10', '9902', '特定', 300]] : []),
     ['2024-10-10', '9901', '特定', 50],
   ].map(([date, code, account, net], index) => ({
     id: String(index), settlement_date: date, product: '国内株式', account,
-    security_code: code, security_name: code === '9901' ? '架空電機' : '架空鉄道',
+    security_code: code,
+    security_name: date === '2025-10-09' ? '旧架空電機' : code === '9901' ? '架空電機' : '架空鉄道',
     unit_price: Number(net) / 100, shares: 100, dividends_before_tax: net, taxes: 0,
     net_amount_received: net, created_at: date,
   }));
@@ -22,7 +24,102 @@ async function openDividends(page: Page) {
   await page.route(/\/api\/v1\/(domestic-stock-transactions|mutual-fund-transactions)/,
     route => route.fulfill(json(paginated([]))));
   await page.goto('/receipts?tab=dividend');
+  return rows;
 }
+
+for (const width of [1280, 390]) {
+  test(`銘柄情報から戻ると比較年と10月の金額を保ち、再読み込みでは今年に戻る (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await openDividends(page, true);
+    await page.getByRole('button', { name: '振り返り' }).click();
+    const year = page.getByRole('combobox', { name: '対象年' });
+    await year.selectOption('2025');
+    const october = page.getByRole('button', { name: /^10月/ });
+    if (width === 1280) await expect(october).not.toHaveAttribute('aria-current', 'true');
+    await october.click();
+    const security = page.getByTestId('review-security').filter({ hasText: '架空電機' });
+    await expect(security).toContainText('100');
+    const amounts = await october.textContent();
+    await security.click();
+    await page.getByRole('dialog').getByRole('link').click();
+    await page.getByRole('link', { name: '取引明細に戻る' }).click();
+    await expect(year).toHaveValue('2025');
+    await expect(october).toHaveText(amounts!);
+    if (width === 390) {
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await october.click();
+    } else {
+      await expect(october).toHaveAttribute('aria-current', 'true');
+    }
+    await expect(security).toContainText('100');
+    if (width === 390) {
+      await page.goBack();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    await page.reload();
+    await expect(year).toHaveValue('2026');
+  });
+
+  test(`入金の選び直しで位置が動かず、次のTabで銘柄情報に進める (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await openDividends(page);
+    await page.getByRole('button', { name: '振り返り' }).click();
+    await page.getByRole('button', { name: /^10月/ }).click();
+    await page.getByTestId('review-security').filter({ hasText: '架空電機' }).click();
+    const dialog = page.getByRole('dialog');
+    const payment = dialog.getByRole('button', { name: /2025.10.09/ });
+    const top = () => page.locator('#main-content').evaluate(main => main.scrollTop);
+    const before = await top();
+    if (width === 390) {
+      await payment.click();
+    } else {
+      for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+      await expect(payment).toBeFocused();
+      await page.keyboard.press('Enter');
+    }
+    await expect(payment).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog).toHaveAccessibleName(/旧架空電機/);
+    await expect(payment).toBeFocused();
+    expect(await top()).toBe(before);
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('link')).toBeFocused();
+  });
+}
+
+test('メニューからの新しい訪問と利用者の切り替えでは比較年を引き継がない', async ({ page, context }) => {
+  await openDividends(page);
+  const review = page.getByRole('button', { name: '振り返り' });
+  const year = page.getByRole('combobox', { name: '対象年' });
+  await review.click();
+  await year.selectOption('2025');
+  const nav = page.getByRole('navigation');
+  await nav.getByRole('link', { name: 'ホーム' }).first().click();
+  await nav.getByRole('link', { name: '取引明細' }).first().click();
+  await review.click();
+  await expect(year).toHaveValue('2026');
+
+  await year.selectOption('2025');
+  const other = await context.newPage();
+  const user = { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003', name: '別の利用者' };
+  await mockSession(page, user);
+  await mockSession(other, user);
+  await other.goto('/settings');
+  await expect(page.getByRole('button', { name: /別の利用者/ })).toBeVisible();
+  await expect(year).toHaveValue('2026');
+});
+
+test('再取得で対象年だけ欠けたら今年の金額に戻る', async ({ page }) => {
+  const rows = await openDividends(page);
+  await page.getByRole('button', { name: '振り返り' }).click();
+  const year = page.getByRole('combobox', { name: '対象年' });
+  await year.selectOption('2025');
+  await page.getByRole('navigation').getByRole('link', { name: 'ホーム' }).first().click();
+  await page.route(/\/api\/v1\/dividends/, route =>
+    route.fulfill(json(paginated(rows.filter(row => !String(row.settlement_date).startsWith('2025'))))));
+  await page.goBack();
+  await expect(year).toHaveValue('2026');
+  await expect(page.getByRole('button', { name: /^10月/ })).toContainText('1,900');
+});
 
 test('配当の比較年を変えても明細の期間を保持し、再読み込みで振り返りを開く', async ({ page }) => {
   await page.goto('/');

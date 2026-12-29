@@ -1,5 +1,6 @@
 use super::{cards, review};
 use crate::api::dto::Dividend;
+use crate::app;
 use crate::features::receipts::dividend_review::{Change, Comparison, Month, Review};
 use crate::features::receipts::{ReceiptsTab, TabState};
 use crate::ui::amount::Amount;
@@ -8,19 +9,32 @@ use crate::ui::receipts::PeriodNativeSelect;
 use crate::ui::{badge, format, labels, list_row};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
 use shared::normalize;
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SavedReview {
+    scope: u64,
+    year: i32,
+    month: Option<u32>,
+}
 
 #[derive(Clone, Copy)]
 pub(crate) struct Years {
     pub selected: Memo<i32>,
-    choice: RwSignal<Option<i32>>,
+    choice: RwSignal<Option<SavedReview>>,
     current: Memo<i32>,
     first: Memo<Option<i32>>,
+    scope: Memo<u64>,
 }
 
 impl Years {
     pub(super) fn new(state: Memo<TabState>, current: Memo<i32>) -> Self {
-        let choice = RwSignal::new(None);
+        let scope = crate::session::use_session().history_scope;
+        let saved = app::list_state()
+            .and_then(|value| serde_json::from_str::<SavedReview>(&value).ok())
+            .filter(|saved| saved.scope == scope.get_untracked());
+        let choice = RwSignal::new(saved);
         let first = Memo::new(move |_| match &*state.read() {
             TabState::Ready(data) => data
                 .rows
@@ -29,11 +43,45 @@ impl Years {
                 .min(),
             _ => None,
         });
+        Effect::new(move |_| {
+            let scope = scope.get();
+            let state = state.read();
+            let Some(saved) = choice.get_untracked() else {
+                return;
+            };
+            let missing = match &*state {
+                TabState::Ready(data) => !data
+                    .rows
+                    .iter()
+                    .any(|row| format::date_parts(row.date()).is_some_and(|d| d.0 == saved.year)),
+                _ => false,
+            };
+            if saved.scope != scope || missing {
+                choice.set(None);
+            }
+        });
         Self {
-            selected: Memo::new(move |_| choice.get().unwrap_or_else(|| current.get())),
+            selected: Memo::new(move |_| {
+                choice
+                    .get()
+                    .map_or_else(|| current.get(), |saved| saved.year)
+            }),
             choice,
             current,
             first,
+            scope,
+        }
+    }
+
+    pub(super) fn save(self, year: i32, month: Option<u32>) {
+        let saved = SavedReview {
+            scope: self.scope.get_untracked(),
+            year,
+            month,
+        };
+        self.choice.set(Some(saved));
+        if let Ok(value) = serde_json::to_string(&saved) {
+            app::save_list_state(value);
         }
     }
 }
@@ -46,7 +94,9 @@ pub(super) fn ReviewYear(years: Years) -> impl IntoView {
             {labels::COMPARISON_YEAR}
             <span class="w-25">
                 <PeriodNativeSelect aria_label=labels::COMPARISON_YEAR value
-                    on_change=move |value| if let Ok(year) = value.parse() { years.choice.set(Some(year)); }
+                    on_change=move |value| if let Ok(year) = value.parse() {
+                        years.save(year, None);
+                    }
                 >
                     {move || {
                         let current = years.current.get();
@@ -98,10 +148,17 @@ fn values(amounts: Comparison, years: Years) -> impl IntoView {
 
 pub(super) fn month_rows(report: &Review, years: Years) -> (usize, AnyView, Vec<AnyView>) {
     let year = years.selected.get();
+    let month = years.choice.get_untracked().and_then(|saved| saved.month);
     let first = report
         .months
         .iter()
-        .position(|m| matches!(m.amounts.change, Change::Amount(_)))
+        .position(|m| Some(m.number) == month)
+        .or_else(|| {
+            report
+                .months
+                .iter()
+                .position(|m| matches!(m.amounts.change, Change::Amount(_)))
+        })
         .or_else(|| {
             report
                 .months
@@ -180,38 +237,42 @@ pub(super) fn security_list(
     (heading, list.into_any())
 }
 
-pub(super) fn payment_detail<F: Fn() + Clone + Send + Sync + 'static>(
+pub(super) fn payment_detail<F: Fn() + Clone + Send + 'static>(
     payments: &[Dividend],
     close: F,
 ) -> impl IntoView + use<F> {
-    let payments = StoredValue::new(payments.to_vec());
     let selected = RwSignal::new(0usize);
-    move || {
-        payments.with_value(|payments| {
-            let index = selected.get();
-            let tab = ReceiptsTab::Dividend;
-            let card = cards::card_for(tab, &payments[index]);
-            let picker = (payments.len() > 1).then(|| view! {
-                <ul class="review-payments">
-                    {payments.iter().enumerate().map(|(i, payment)| {
-                        let date = format::format_iso_date(&payment.settlement_date);
-                        let account = badge::account_display_name(payment.account.as_str()).to_string();
-                        let net = shared::format::format_row_amount(payment.net_amount_received);
-                        view! {
-                            <li>
-                                <Button variant=ButtonVariant::RowButton class="review-payment"
-                                    attr:aria-pressed=(index == i).to_string()
-                                    on_click=move |_| selected.set(i)>
-                                    <span>{date}</span>
-                                    <span>{account}</span>
-                                    <Amount text=net />
-                                </Button>
-                            </li>
-                        }
-                    }).collect_view()}
-                </ul>
-            });
-            cards::receipt_detail(tab, &card, (move || picker).into(), close.clone())
-        })
-    }
+    let picker = (payments.len() > 1).then(|| view! {
+        <ul class="review-payments">
+            {payments.iter().enumerate().map(|(i, payment)| {
+                let date = format::format_iso_date(&payment.settlement_date);
+                let account = badge::account_display_name(payment.account.as_str()).to_string();
+                let net = shared::format::format_row_amount(payment.net_amount_received);
+                let button = NodeRef::<leptos::html::Button>::new();
+                view! {
+                    <li>
+                        <Button variant=ButtonVariant::RowButton class="review-payment"
+                            node_ref=button
+                            aria_pressed=Signal::derive(move || (selected.get() == i).to_string())
+                            on_click=move |_| {
+                                selected.set(i);
+                                if let Some(button) = button.get_untracked() {
+                                    crate::ui::focus::focus_without_scroll(&button);
+                                }
+                            }>
+                            <span>{date}</span>
+                            <span>{account}</span>
+                            <Amount text=net />
+                        </Button>
+                    </li>
+                }
+            }).collect_view()}
+        </ul>
+    });
+    let tab = ReceiptsTab::Dividend;
+    let payments = StoredValue::new(payments.to_vec());
+    let card = Memo::new(move |_| {
+        payments.with_value(|payments| cards::card_for(tab, &payments[selected.get()]))
+    });
+    cards::receipt_detail(tab, card.into(), (move || picker).into(), close)
 }
