@@ -575,10 +575,6 @@ fn detail_value(card: &CardRowData, label: &str) -> (String, SummaryTone) {
     compact_value(&card.details, label)
 }
 
-fn card_for(tab: ReceiptsTab, row: &ReceiptRow) -> CardRowData {
-    card_row_data(tab, &row.cells(), tab.card_fields(), row.summary_amounts())
-}
-
 #[test]
 fn tax_outflow_uses_inverted_sign() {
     let ReceiptItem::DomesticStock(mut stock) = receipts::domestic().remove(0) else {

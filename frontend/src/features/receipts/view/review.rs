@@ -1,10 +1,11 @@
-use super::amounts;
+use super::{amounts, cards};
 use crate::features::receipts::ReceiptsTab;
-use crate::features::receipts::review::{Month, Sale};
+use crate::features::receipts::kind::ReceiptRowData;
+use crate::features::receipts::review::Month;
 use crate::support::period;
 use crate::ui::amount::Amount;
 use crate::ui::button::{Button, ButtonVariant};
-use crate::ui::detail_dialog::{DetailCell, DetailDialog, DetailListDialog};
+use crate::ui::detail_dialog::DetailListDialog;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::list_row::{self, ListGroupHeader, ListRowButtonWithDate};
 use crate::ui::segmented::Segmented;
@@ -84,29 +85,18 @@ fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl Into
             {month.sales.iter().enumerate().map(|(index, sale)| view! {
                 <li class="list-row-item">
                     <ListRowButtonWithDate
-                        date=format::format_short_date(&sale.date)
-                        name=list_row::security_name(Some(sale.code.clone()), sale.name.clone())
-                        primary=money(sale.amount)
+                        date=format::format_short_date(sale.date())
+                        name=list_row::security_name(
+                            Some(sale.code().to_owned()),
+                            shared::normalize::normalize_display_name(sale.name()),
+                        )
+                        primary=money(sale.realized_profit_and_loss)
                         testid="review-sale"
                         on_click=move |_| selected_sale.set(Some(index))
                     />
                 </li>
             }).collect_view()}
         </ul>
-    }
-}
-
-fn sale_detail(sale: &Sale, selected_sale: RwSignal<Option<usize>>) -> impl IntoView + use<> {
-    let (text, tone, _) = display_amount(sale.amount);
-    view! {
-        <DetailDialog
-            name=sale.name.clone()
-            code=sale.code.clone()
-            account=sale.account.clone()
-            left=vec![DetailCell::plain(labels::TRADE_DATE, format::format_iso_date(&sale.date))]
-            right=vec![DetailCell::delta(labels::REALIZED_BEFORE_TAX, (text, tone))]
-            on_close=move || selected_sale.set(None)
-        />
     }
 }
 
@@ -190,7 +180,10 @@ pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
                 .get(selected.get()?)?
                 .sales
                 .get(selected_sale.get()?)?;
-            Some(sale_detail(sale, selected_sale))
+            let tab = ReceiptsTab::DomesticStock;
+            let card = cards::card_for(tab, sale);
+            let close = move || selected_sale.set(None);
+            Some(cards::receipt_detail(tab, &card, close))
         };
         view! {
             <div class="stock-split trade-review" node_ref=split>
