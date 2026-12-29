@@ -136,16 +136,14 @@ fn DetailCloseButton(on_close: impl Fn() + 'static) -> impl IntoView {
 
 #[component]
 pub fn DetailListDialog(
-    #[prop(optional_no_strip)] subtitle: Option<&'static str>,
     title: String,
     on_close: impl Fn() + Clone + Send + 'static,
     children: Children,
 ) -> impl IntoView {
     view! {
         <DialogShell title=title.clone() on_close=on_close.clone() testid="detail-list-dialog">
-            <div class="detail-dialog-head flex items-center justify-between">
+            <div class="detail-dialog-head">
                 <h2 class="dialog-title">{title}</h2>
-                {subtitle.map(|text| view! { <span class="text-label text-text-muted">{text}</span> })}
             </div>
             <div class="detail-dialog-body p-0">{children()}</div>
             <div class="detail-dialog-footer">

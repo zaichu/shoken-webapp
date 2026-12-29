@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, json, mockSession, paginated, test } from '../support/test';
 
 async function openDividends(page: Page) {
-  await page.clock.setFixedTime(new Date('2026-10-31T15:30:00Z'));
+  await page.clock.setFixedTime(new Date('2026-10-15T03:00:00Z'));
   const rows = [
     ['2026-10-09', '9901', 'NISA', 800],
     ['2026-10-08', '9901', '特定', 500],
@@ -58,9 +58,15 @@ test('月ずれと複数口座の入金を選べて、明細と同じ詳細か�
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: '年月' })).toHaveCount(0);
   await page.getByTestId('search-dialog-close').click();
-  await page.getByRole('button', { name: /^10月/ }).click();
+  const october = page.getByRole('button', { name: /^10月/ });
+  await expect(october).toContainText('1,800');
+  await october.click();
+  await expect(dialog).toContainText('1,800');
   const securities = page.getByTestId('review-security');
-  await securities.filter({ hasText: '架空鉄道' }).click();
+  await expect(securities.filter({ hasText: '架空電機' })).toContainText('1,200');
+  const railway = securities.filter({ hasText: '架空鉄道' });
+  await expect(railway).toContainText('前年9月');
+  await railway.click();
   await dialog.getByRole('button', { name: /2025.09.30/ }).click();
   const fields = dialog.locator('dt, dd');
   await expect(fields.filter({ hasText: '400' }).first()).toBeVisible();

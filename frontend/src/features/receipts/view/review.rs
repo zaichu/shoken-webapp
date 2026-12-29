@@ -230,13 +230,12 @@ pub(super) fn TradeReview(data: ReviewData) -> impl IntoView {
                 }
                 .into_any()
             } else {
-                let subtitle =
-                    matches!(data, ReviewData::Dividends(..)).then_some(labels::AFTER_TAX);
                 view! {
-                    <DetailListDialog title=heading subtitle=subtitle on_close=move || selected.set(None)>
+                    <DetailListDialog title=heading on_close=move || selected.set(None)>
                         {list}
                     </DetailListDialog>
-                }.into_any()
+                }
+                .into_any()
             })
         };
         let detail = move || data.detail(selected.get()?, selected_item);

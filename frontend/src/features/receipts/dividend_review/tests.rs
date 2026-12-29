@@ -85,7 +85,7 @@ fn sums_unrounded_net_per_product_and_security_like_home() {
 }
 
 #[test]
-fn only_completed_months_with_history_compare_missing_payments_to_zero() {
+fn months_with_history_compare_missing_payments_to_zero_through_today() {
     let rows = vec![
         payment("2025-03-01", "9901", dec!(100)),
         payment("2026-02-01", "9902", dec!(70)),
@@ -103,7 +103,7 @@ fn only_completed_months_with_history_compare_missing_payments_to_zero() {
             .collect::<Vec<_>>(),
         [
             Change::Missing,
-            Change::Current,
+            Change::Amount(dec!(50)),
             Change::Amount(dec!(0)),
             Change::Amount(dec!(1)),
             Change::Missing
@@ -120,7 +120,7 @@ fn only_completed_months_with_history_compare_missing_payments_to_zero() {
     );
     assert_eq!(
         result.months[1].securities[0].amounts.change,
-        Change::Current
+        Change::Amount(dec!(50))
     );
     let prior = review(rows, 2025);
     assert_eq!(prior.count, 2);
@@ -134,6 +134,60 @@ fn only_completed_months_with_history_compare_missing_payments_to_zero() {
         2026,
     );
     assert_eq!(future.months[0].amounts.change, Change::Missing);
+}
+
+#[test]
+fn current_month_compares_payments_and_recognizes_a_shift_from_the_previous_month() {
+    let result = review(
+        vec![
+            payment("2025-11-01", "9901", dec!(100)),
+            payment("2026-11-01", "9901", dec!(160)),
+            payment("2025-11-01", "9902", dec!(100)),
+            payment("2026-11-01", "9902", dec!(80)),
+            payment("2025-10-31", "9903", dec!(40)),
+            payment("2026-11-01", "9903", dec!(50)),
+        ],
+        2026,
+    );
+    let november = &result.months[0];
+    assert_eq!(november.amounts.change, Change::Amount(dec!(90)));
+    assert_eq!(
+        november.securities[0].amounts.change,
+        Change::Amount(dec!(60))
+    );
+    assert_eq!(
+        november.securities[1].amounts.change,
+        Change::Amount(dec!(-20))
+    );
+    assert_eq!(
+        november.securities[2].amounts.change,
+        Change::Shifted((2025, 10))
+    );
+    assert_eq!(november.securities[2].payments.len(), 2);
+}
+
+#[test]
+fn current_month_without_payments_counts_as_zero_only_when_imported() {
+    let rows = [
+        ReceiptRow::Dividend(payment("2025-11-01", "9901", dec!(100))),
+        ReceiptRow::Dividend(payment("2026-11-01", "9902", dec!(40))),
+    ];
+    let mut search = ReceiptSearch::default();
+    search.set_securities_query("9901".into());
+    let imported = monthly_dividends(&rows, &search, 2026, (2026, 11));
+    let november = &imported.months[0];
+    assert_eq!(november.amounts.change, Change::Amount(dec!(-100)));
+    assert_eq!(
+        november.securities[0].amounts.change,
+        Change::Amount(dec!(-100))
+    );
+
+    let pending = monthly_dividends(&rows[..1], &search, 2026, (2026, 11));
+    assert_eq!(pending.months[0].amounts.change, Change::Missing);
+    assert_eq!(
+        pending.months[0].securities[0].amounts.change,
+        Change::Missing
+    );
 }
 
 #[test]
