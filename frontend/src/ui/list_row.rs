@@ -21,7 +21,12 @@ pub(crate) fn use_media_query(query: &str) -> RwSignal<bool> {
 
 pub(crate) fn use_table_layout() -> Memo<bool> {
     let media = self::use_media_query(&format!("print, {}", crate::ui::dialog::PC_WIDTH));
-    // 印刷時はメディアクエリの通知より先に表が必要になる。
+    let printing = self::use_printing();
+    Memo::new(move |_| media.get() || printing.get())
+}
+
+// 印刷時はメディアクエリの通知より先に一覧が必要になる。
+pub(crate) fn use_printing() -> RwSignal<bool> {
     let printing = RwSignal::new(false);
     let before = window_event_listener_untyped("beforeprint", move |_| printing.set(true));
     let after = window_event_listener_untyped("afterprint", move |_| printing.set(false));
@@ -29,7 +34,7 @@ pub(crate) fn use_table_layout() -> Memo<bool> {
         before.remove();
         after.remove();
     });
-    Memo::new(move |_| media.get() || printing.get())
+    printing
 }
 
 #[derive(Clone, Copy, Default)]

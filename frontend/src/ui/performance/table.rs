@@ -119,7 +119,7 @@ pub(super) fn table(
 ) -> impl IntoView {
     let decimals = Memo::new(move |_| all.with(|rows| PriceDecimals::of(rows)));
     view! {
-        <table class="asset-table performance-table">
+        <table class="asset-table performance-table print:max-lg:hidden">
             <thead><tr>
                 <th scope="col"><span class="sr-only">{labels::SELECT_HOLDING}</span></th>
                 {move || Column::for_kind(kind).iter().copied()
