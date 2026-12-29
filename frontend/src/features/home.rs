@@ -1,4 +1,6 @@
 mod model;
+#[cfg(test)]
+pub(crate) use model::monthly_net_totals;
 mod store;
 mod view;
 

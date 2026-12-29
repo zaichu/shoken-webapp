@@ -12,6 +12,7 @@ use super::data::{self, CardRowData};
 pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
     tab: ReceiptsTab,
     card: &CardRowData,
+    before_fields: ViewFnOnce,
     on_close: F,
 ) -> impl IntoView + use<F> {
     let (left, right) = data::receipt_detail_cells(tab, card);
@@ -21,6 +22,7 @@ pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
             code=card.code.clone().unwrap_or_default()
             product=data::compact_value(&card.details, labels::PRODUCT).0
             account=card.account.clone()
+            before_fields
             left
             right
             on_close
@@ -49,7 +51,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
                 }
             />
             <Show when=move || sheet_open.get()>
-                {self::receipt_detail(tab, &card, move || sheet_open.set(false))}
+                {self::receipt_detail(tab, &card, ViewFnOnce::default(), move || sheet_open.set(false))}
             </Show>
         </li>
     }

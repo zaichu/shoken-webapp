@@ -1,6 +1,7 @@
 mod action_bar;
 pub(crate) mod amounts;
 mod cards;
+mod dividends;
 pub(crate) mod main_content;
 mod review;
 pub(crate) mod summary;
@@ -47,17 +48,25 @@ pub fn ReceiptsPage() -> impl IntoView {
     });
 
     let active_tab = store.active_tab;
-    let review = RwSignal::new(
-        ReceiptsTab::url_tab() == Some(ReceiptsTab::DomesticStock)
-            && crate::urls::tab_query_value(&crate::app::current_location(), "view").as_deref()
-                == Some("review"),
-    );
+    let initial_review = ReceiptsTab::url_tab().filter(|_| {
+        crate::urls::tab_query_value(&crate::app::current_location(), "view").as_deref()
+            == Some("review")
+    });
+    let stock_review = RwSignal::new(initial_review == Some(ReceiptsTab::DomesticStock));
+    let dividend_review = RwSignal::new(initial_review == Some(ReceiptsTab::Dividend));
+    let review_for = move |tab| {
+        if tab == ReceiptsTab::Dividend {
+            dividend_review
+        } else {
+            stock_review
+        }
+    };
     let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
         &ReceiptsTab::ALL,
         active_tab.into(),
         Callback::new(move |tab: ReceiptsTab| {
             store.select_tab(tab);
-            tab.sync_tab_url(review.get_untracked());
+            tab.sync_tab_url(review_for(tab).get_untracked());
         }),
         move || (store.search.get(), store.sort_order.get()),
     );
@@ -101,7 +110,7 @@ pub fn ReceiptsPage() -> impl IntoView {
                             .iter()
                             .copied()
                             .map(|tab| {
-                                view! { <TabPanel store=store tab=tab loading=loading motion=motion review /> }
+                                view! { <TabPanel store=store tab=tab loading=loading motion=motion review=review_for(tab) /> }
                             })
                             .collect_view()
                     }}

@@ -127,6 +127,16 @@ impl ReceiptSearch {
         *self = Self::new(has_years);
     }
 
+    pub fn clear_visible(&mut self, has_years: bool, keep_period: bool) {
+        if keep_period {
+            self.set_securities_query(String::new());
+            self.clear_key(SearchKey::Accounts, has_years);
+            self.clear_key(SearchKey::Products, has_years);
+        } else {
+            self.clear(has_years);
+        }
+    }
+
     pub fn clear_key(&mut self, key: SearchKey, has_years: bool) {
         if key == SearchKey::Date {
             self.selected_queries.period = Period::new(has_years);

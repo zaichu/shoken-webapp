@@ -10,10 +10,14 @@ use leptos::prelude::*;
 
 #[component]
 pub(crate) fn ConditionTags(
+    comparing: Memo<bool>,
     search: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let date_value = Memo::new(move |_| {
+        if comparing.get() {
+            return String::new();
+        }
         search.with(|s| period::date_tag_text(&s.selected_queries.period.query))
     });
     let products_value = Memo::new(move |_| search.with(|s| s.selected_queries.products.clone()));
@@ -67,16 +71,23 @@ pub(crate) fn ReceiptSearchCount(
 
 #[component]
 pub(crate) fn ClearAllButton(
+    comparing: Memo<bool>,
     search: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let nothing_to_clear = move || {
-        search.with(|s| condition_count(s) == 0 && s.selected_queries.securities.is_empty())
+        search.with(|s| {
+            if comparing.get() {
+                s.query.is_empty()
+            } else {
+                condition_count(s) == 0 && s.selected_queries.securities.is_empty()
+            }
+        })
     };
     view! {
         <SearchClearButton
             disabled=nothing_to_clear
-            on_clear=move || search.update(|s| s.clear(has_years()))
+            on_clear=move || search.update(|s| s.clear_visible(has_years(), comparing.get_untracked()))
         />
     }
 }

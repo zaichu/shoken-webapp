@@ -136,14 +136,16 @@ fn DetailCloseButton(on_close: impl Fn() + 'static) -> impl IntoView {
 
 #[component]
 pub fn DetailListDialog(
+    #[prop(optional_no_strip)] subtitle: Option<&'static str>,
     title: String,
     on_close: impl Fn() + Clone + Send + 'static,
     children: Children,
 ) -> impl IntoView {
     view! {
         <DialogShell title=title.clone() on_close=on_close.clone() testid="detail-list-dialog">
-            <div class="detail-dialog-head">
+            <div class="detail-dialog-head flex items-center justify-between">
                 <h2 class="dialog-title">{title}</h2>
+                {subtitle.map(|text| view! { <span class="text-label text-text-muted">{text}</span> })}
             </div>
             <div class="detail-dialog-body p-0">{children()}</div>
             <div class="detail-dialog-footer">
@@ -159,6 +161,7 @@ pub fn DetailListDialog(
     reason = "Leptos component props are owned by the view"
 )]
 pub fn DetailDialog(
+    #[prop(optional, into)] before_fields: ViewFnOnce,
     #[prop(into)] name: String,
     #[prop(into, optional)] code: String,
     #[prop(into, optional)] account: String,
@@ -205,6 +208,7 @@ pub fn DetailDialog(
                 </p>
             </div>
             <div class="detail-dialog-body">
+                {before_fields.run()}
                 <div class="detail-dialog-grid" class:detail-dialog-stacked=stacked>
                     {detail_column(left)}
                     {detail_column(right)}

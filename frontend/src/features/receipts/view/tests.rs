@@ -1502,3 +1502,26 @@ fn receipt_detail_cells_mutualfund_uses_average_price_label() {
     assert_eq!(right[0].label, labels::BEFORE_TAX);
     assert_eq!(right[2].label, labels::AFTER_TAX);
 }
+
+#[test]
+fn incomplete_receipts_cannot_be_reviewed() {
+    use crate::features::receipts::{ReceiptTabData, TabState};
+
+    let list = |truncated| {
+        TabState::Ready(ReceiptTabData {
+            rows: receipts::dividends(),
+            summary: None,
+            total: None,
+            truncated,
+        })
+    };
+    for tab in [ReceiptsTab::Dividend, ReceiptsTab::DomesticStock] {
+        assert!(main_content::review_available(tab, &list(false)));
+        assert!(!main_content::review_available(tab, &list(true)));
+        assert!(!main_content::review_available(tab, &TabState::Loading));
+    }
+    assert!(!main_content::review_available(
+        ReceiptsTab::MutualFund,
+        &list(false)
+    ));
+}

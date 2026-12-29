@@ -523,6 +523,30 @@ pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const RECEIPT_DETAILS: &str = "明細";
 pub const TRADE_REVIEW: &str = "振り返り";
 pub const TRADE_MONTH: &str = "約定月";
+pub const PAYMENT_MONTH: &str = "入金月";
+pub const COMPARISON_YEAR: &str = "対象年";
+pub const NO_COMPARISON_PAYMENTS: &str = "対象年とその前年に入金がありません";
+pub const YEAR_OVER_YEAR: &str = "前年比";
+pub const THIS_MONTH: &str = "今月";
+pub const FUND_SHORT: &str = "投信";
+
+pub fn dividend_heading(month: u32, securities: usize) -> String {
+    format!(
+        "{}・{}",
+        receipt_month_label(month),
+        composition_total(securities)
+    )
+}
+
+pub fn shifted_payment(year: i32, month: u32, selected_year: i32, current_year: i32) -> String {
+    let prefix = match (selected_year == current_year, selected_year - year) {
+        (true, 0) => "今年".to_owned(),
+        (true, 1) => "前年".to_owned(),
+        _ => receipt_year_label(&year.to_string()),
+    };
+    format!("{prefix}{month}月入金")
+}
+
 pub const WINS: &str = "勝ち";
 pub const LOSSES: &str = "負け";
 pub const NO_SALES: &str = "振り返る売却がありません";

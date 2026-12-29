@@ -37,7 +37,101 @@
     @apply mt-4;
   }
 
+  .review-year-picker {
+    @apply flex items-center gap-2 text-label text-text-muted lg:order-first lg:mr-3;
+  }
+
+  .review-year-picker .period-input {
+    @apply text-sm font-bold text-text-deep;
+  }
+
+  .dividend-review .review-columns {
+    grid-template-columns: 2.5rem repeat(3, minmax(0, 1fr));
+  }
+
+  .dividend-review .review-month {
+    @apply min-h-11.25 text-sm lg:min-h-13.5;
+  }
+
+  .review-note {
+    @apply text-xs font-normal text-text-muted;
+  }
+
+  .dividend-columns {
+    @apply grid items-center gap-x-2 gap-y-1 px-4 text-right text-sm tabular-nums;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dividend-totals {
+    @apply sticky top-0 z-10 border-b border-border-strong bg-row-group py-2.5 font-bold;
+  }
+
+  .dividend-totals > :nth-child(-n+3),
+  .list-group-header.dividend-columns {
+    @apply text-xs font-bold text-text-muted;
+  }
+
+  .dividend-columns.dividend-security {
+    @apply grid gap-y-2 lg:min-h-13.5 lg:py-1;
+  }
+
+  .dividend-security > :not(.dividend-name) {
+    @apply text-right;
+  }
+
+  .dividend-name {
+    @apply col-span-full truncate pl-9.75 text-left text-base font-bold text-text-deep lg:pl-9;
+  }
+
+  .dividend-name .list-row-code {
+    @apply -ml-9.75 mr-0 inline-block w-9.75 leading-none lg:-ml-9 lg:w-9;
+  }
+
+  .review-payments {
+    @apply mb-3 divide-y divide-border;
+  }
+
+  .review-payments .review-payment {
+    @apply grid min-h-11 grid-cols-3 items-center px-2 py-1 text-label tabular-nums;
+  }
+
+  .review-payment > :nth-child(2) {
+    @apply text-center;
+  }
+
+  .review-payment > :last-child {
+    @apply text-right;
+  }
+
+  .review-payments li:has([aria-pressed="true"]) {
+    @apply bg-accent-softer font-bold;
+    box-shadow: inset 3px 0 var(--color-accent);
+  }
+
+  @media (width < 24rem) {
+    .dividend-columns,
+    .dividend-review .review-month {
+      @apply gap-x-1 px-2 text-xs;
+    }
+  }
+
   @media (width >= 64rem) {
+    .dividend-columns {
+      grid-template-columns: minmax(0, 1fr) repeat(3, clamp(6.5rem, 9.375vw, 7.5rem));
+    }
+
+    .dividend-columns .list-group-title {
+      @apply text-left;
+    }
+
+    .dividend-name {
+      @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
+    }
+
+    .trade-review.dividend-review.stock-split:has(.stock-side) {
+      grid-template-columns: clamp(25.625rem, 36%, 30.125rem) minmax(0, 1fr);
+    }
+
     .trade-review.stock-split:has(.stock-side) {
       grid-template-columns: 26rem minmax(0, 1fr);
       scroll-margin-top: 3.5rem;
@@ -49,12 +143,27 @@
       max-height: max(12rem, round(down, 100dvh - 23.125rem, 3.5625rem) + 2.875rem);
     }
 
+    .trade-review.dividend-review .stock-side {
+      max-height: max(12rem, round(down, 100dvh - 22rem, 3.4375rem) + 2.875rem);
+    }
+
     .trade-review .stock-side-list {
       scroll-padding-top: 2.75rem;
     }
 
     .review-sales .list-group-header {
       @apply sticky top-14 z-10;
+    }
+  }
+
+  @media (64rem <= width <= 71.25rem) {
+    .trade-review.dividend-review.stock-split:has(.stock-side) {
+      grid-template-columns: 24.125rem minmax(0, 1fr);
+    }
+
+    .dividend-columns {
+      @apply px-3;
+      grid-template-columns: minmax(0, 1fr) repeat(3, 6.125rem);
     }
   }
 }

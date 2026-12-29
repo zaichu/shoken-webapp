@@ -1,5 +1,6 @@
-use super::{amounts, cards};
+use super::{amounts, cards, dividends};
 use crate::features::receipts::ReceiptsTab;
+use crate::features::receipts::dividend_review;
 use crate::features::receipts::kind::ReceiptRowData;
 use crate::features::receipts::review::Month;
 use crate::support::period;
@@ -14,7 +15,7 @@ use leptos::prelude::*;
 use rust_decimal::Decimal;
 
 #[component]
-pub(super) fn ReviewSwitch(review: RwSignal<bool>) -> impl IntoView {
+pub(super) fn ReviewSwitch(tab: ReceiptsTab, review: RwSignal<bool>) -> impl IntoView {
     view! {
         <Segmented
             options=&[("details", labels::RECEIPT_DETAILS), ("review", labels::TRADE_REVIEW)]
@@ -22,7 +23,7 @@ pub(super) fn ReviewSwitch(review: RwSignal<bool>) -> impl IntoView {
             on_change=move |value| {
                 let next = value == "review";
                 review.set(next);
-                ReceiptsTab::DomesticStock.sync_tab_url(next);
+                tab.sync_tab_url(next);
             }
             aria_label=labels::RECEIPTS_TITLE
         />
@@ -48,7 +49,7 @@ fn display_amount(amount: Decimal) -> amounts::AmountDisplay {
     )
 }
 
-fn money(amount: Decimal) -> impl IntoView {
+pub(super) fn money(amount: Decimal) -> impl IntoView {
     let (text, tone, kind) = display_amount(amount);
     view! { <Amount text tone kind /> }
 }
@@ -100,8 +101,60 @@ fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl Into
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum ReviewData {
+    Sales(Memo<Vec<Month>>),
+    Dividends(Memo<dividend_review::Review>, dividends::Years),
+}
+
+impl ReviewData {
+    fn list(
+        self,
+        index: usize,
+        pc: bool,
+        selected_item: RwSignal<Option<usize>>,
+    ) -> Option<(String, AnyView)> {
+        Some(match self {
+            Self::Sales(months) => {
+                let months = months.read();
+                let month = months.get(index)?;
+                let heading =
+                    labels::sales_heading(&period::group_label(&month.key), month.sales.len());
+                let list = sale_list(month, selected_item);
+                let body = view! {
+                    {pc.then(|| view! { <ListGroupHeader label=heading.clone() summary=None /> })}
+                    {list}
+                };
+                (heading, body.into_any())
+            }
+            Self::Dividends(report, years) => {
+                dividends::security_list(report.read().months.get(index)?, years, pc, selected_item)
+            }
+        })
+    }
+
+    fn detail(self, index: usize, selected_item: RwSignal<Option<usize>>) -> Option<AnyView> {
+        let item = selected_item.get()?;
+        let close = move || selected_item.set(None);
+        Some(match self {
+            Self::Sales(months) => {
+                let months = months.read();
+                let sale = months.get(index)?.sales.get(item)?;
+                let tab = ReceiptsTab::DomesticStock;
+                let card = cards::card_for(tab, sale);
+                cards::receipt_detail(tab, &card, ViewFnOnce::default(), close).into_any()
+            }
+            Self::Dividends(report, _) => {
+                let report = report.read();
+                let security = report.months.get(index)?.securities.get(item)?;
+                dividends::payment_detail(&security.payments, close).into_any()
+            }
+        })
+    }
+}
+
 #[component]
-pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
+pub(super) fn TradeReview(data: ReviewData) -> impl IntoView {
     let desktop = RwSignal::new(dialog::is_pc_width());
     let resize = window_event_listener(leptos::ev::resize, move |_| {
         let next = dialog::is_pc_width();
@@ -112,12 +165,32 @@ pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
     on_cleanup(move || resize.remove());
 
     move || {
-        if months.with(Vec::is_empty) {
-            return view! { <EmptyState title=labels::NO_SALES framed=true /> }.into_any();
-        }
         let pc = desktop.get();
-        let selected = RwSignal::new(pc.then_some(0));
-        let selected_sale = RwSignal::new(None);
+        let (first, header, rows) = match data {
+            ReviewData::Sales(months) => {
+                if months.with(Vec::is_empty) {
+                    return view! { <EmptyState title=labels::NO_SALES framed=true /> }.into_any();
+                }
+                let header = view! {
+                    <span class="text-left">{labels::TRADE_MONTH}</span>
+                    <span>{labels::WINS}</span>
+                    <span>{labels::LOSSES}</span>
+                    <span>{if pc {labels::REALIZED_BEFORE_TAX} else {labels::REALIZED_PROFIT_LOSS}}</span>
+                };
+                (
+                    0,
+                    header.into_any(),
+                    months
+                        .read()
+                        .iter()
+                        .map(|m| month_row(m).into_any())
+                        .collect::<Vec<_>>(),
+                )
+            }
+            ReviewData::Dividends(report, years) => dividends::month_rows(&report.read(), years),
+        };
+        let selected = RwSignal::new(pc.then_some(first));
+        let selected_item = RwSignal::new(None);
         let split = NodeRef::<leptos::html::Div>::new();
         let side = NodeRef::<leptos::html::Div>::new();
         let select = move |index| {
@@ -129,12 +202,7 @@ pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
             }
             selected.set(Some(index));
         };
-        let rows = months
-            .read()
-            .iter()
-            .enumerate()
-            .map(|(index, month)| {
-                let row = month_row(month);
+        let rows = rows.into_iter().enumerate().map(|(index, row)| {
                 view! {
                     <li class="list-row-item">
                         <Button variant=ButtonVariant::RowButton class="review-columns review-month"
@@ -148,57 +216,39 @@ pub(super) fn TradeReview(months: Memo<Vec<Month>>) -> impl IntoView {
                 }
             })
             .collect_view();
-        let sales = move || {
-            let months = months.read();
-            let month = months.get(selected.get()?)?;
-            if !pc && selected_sale.get().is_some() {
+        let list = move || {
+            let index = selected.get()?;
+            if !pc && selected_item.get().is_some() {
                 return None;
             }
-            let heading =
-                labels::sales_heading(&period::group_label(&month.key), month.sales.len());
-            let list = sale_list(month, selected_sale);
+            let (heading, list) = data.list(index, pc, selected_item)?;
             Some(if pc {
                 view! {
-                    <section class="receipt-list-surface review-sales" aria-label=heading.clone()>
-                        <ListGroupHeader label=heading.clone() summary=None />
+                    <section class="receipt-list-surface review-sales" aria-label=heading>
                         {list}
                     </section>
                 }
                 .into_any()
             } else {
+                let subtitle =
+                    matches!(data, ReviewData::Dividends(..)).then_some(labels::AFTER_TAX);
                 view! {
-                    <DetailListDialog title=heading on_close=move || selected.set(None)>
+                    <DetailListDialog title=heading subtitle=subtitle on_close=move || selected.set(None)>
                         {list}
                     </DetailListDialog>
-                }
-                .into_any()
+                }.into_any()
             })
         };
-        let detail = move || {
-            let months = months.read();
-            let sale = months
-                .get(selected.get()?)?
-                .sales
-                .get(selected_sale.get()?)?;
-            let tab = ReceiptsTab::DomesticStock;
-            let card = cards::card_for(tab, sale);
-            let close = move || selected_sale.set(None);
-            Some(cards::receipt_detail(tab, &card, close))
-        };
+        let detail = move || data.detail(selected.get()?, selected_item);
         view! {
-            <div class="stock-split trade-review" node_ref=split>
+            <div class="stock-split trade-review" class:dividend-review=matches!(data,ReviewData::Dividends(..)) node_ref=split>
                 <div class="stock-side receipt-list-surface" node_ref=side>
                     <div class="stock-side-list">
-                        <div class="review-columns review-head">
-                            <span class="text-left">{labels::TRADE_MONTH}</span>
-                            <span>{labels::WINS}</span>
-                            <span>{labels::LOSSES}</span>
-                            <span>{if pc {labels::REALIZED_BEFORE_TAX} else {labels::REALIZED_PROFIT_LOSS}}</span>
-                        </div>
+                        <div class="review-columns review-head">{header}</div>
                         <ul>{rows}</ul>
                     </div>
                 </div>
-                {sales}
+                {list}
                 {detail}
             </div>
         }.into_any()
