@@ -420,6 +420,12 @@ test('配当の取得中に先頭に追加されたら集計を要求せずに�
   expect(summaries).toEqual([]);
 });
 
+async function expectPendingForecast(card: Locator) {
+  await expect(card).toContainText('¥20,000');
+  await expect(card).toContainText(/受取予想[^¥]*—.*進捗率\s*—/);
+  await expect(card.locator('.home-progress > div')).toBeHidden();
+}
+
 test('未受取の配当予想が取得待ちなら受取済みの金額だけを示し、進捗バーを塗らない', async ({ page }) => {
   await page.clock.setFixedTime(new Date(THIS_YEAR, 6, 1));
   await setupHomeMocks(page);
@@ -428,10 +434,55 @@ test('未受取の配当予想が取得待ちなら受取済みの金額だけ�
   );
   await page.goto('/');
   await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'false');
+  await expectPendingForecast(page.getByTestId('home-dividend-card'));
+});
+
+test('投信残高が届くまで実績だけを表示し、保有なしなら株式だけで予想する', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 6, 1, 12));
+  await setupHomeMocks(page);
+  const funds = Promise.withResolvers<void>();
+  await page.route('**/api/v1/fund-balances**', async route => {
+    await funds.promise;
+    await route.fulfill(json(paginated([])));
+  });
+  const estimates = page.waitForResponse(/\/dividend-per-share-estimates/);
+  await page.goto('/');
+  await (await estimates).finished();
   const card = page.getByTestId('home-dividend-card');
-  await expect(card).toContainText('¥20,000');
-  await expect(card).toContainText(/受取予想[^¥]*—.*進捗率\s*—/);
-  await expect(card.locator('.home-progress > div')).toBeHidden();
+  await expect(card.getByRole('slider')).toBeVisible();
+  await expectPendingForecast(card);
+  funds.resolve();
+  await expect(card).toContainText(/¥22,000.*91%/);
+});
+
+test('投信残高の初回失敗後に実績を保ったまま再取得し、年内の分配金を予想に含める', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 1, 12));
+  await setupHomeMocks(page);
+  const fund = {
+    ...dividend('fund', `${LAST_YEAR}-12-15`, 5000, FUNDS[0].fund_name),
+    product: '投資信託',
+    security_code: '',
+  };
+  await page.route('**/api/v1/dividends**', route =>
+    new URL(route.request().url()).searchParams.get('year') === String(LAST_YEAR)
+      ? route.fulfill(json(paginated([...PREVIOUS_DIVIDENDS, fund])))
+      : route.fallback(),
+  );
+  await page.route('**/api/v1/fund-balances**', route => route.fulfill(json({}, 400)), { times: 1 });
+  await page.goto('/');
+  const notice = page.getByRole('status').filter({ hasText: '投資信託' });
+  await expect(notice).toBeVisible();
+  const band = page.getByTestId('home-overview');
+  await expect(band).toHaveAttribute('aria-busy', 'false');
+  await expect(band).not.toContainText('¥5,000');
+  const card = page.getByTestId('home-dividend-card');
+  const plot = await card.getByRole('slider').elementHandle();
+  await expectPendingForecast(card);
+  await notice.getByRole('button').click();
+  await expect(card).toContainText(/¥25,000.*80%/);
+  await expect(band).toContainText('¥5,000');
+  await expect(notice).toBeHidden();
+  expect(await plot.evaluate(element => element.isConnected)).toBe(true);
 });
 
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {

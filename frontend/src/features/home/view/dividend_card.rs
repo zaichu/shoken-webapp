@@ -30,7 +30,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
         };
         let assets = data.assets(generation);
         let funds = data.funds(generation);
-        let estimates = data.estimates(assets.as_ref());
+        let estimates = data.estimates(assets.as_ref(), funds.as_ref());
         let model = model::build_dividend_card(
             &current_rows,
             previous.loaded().map(Vec::as_slice),

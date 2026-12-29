@@ -1,5 +1,6 @@
 use crate::session;
 use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::card::{Card, CardVariant};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
@@ -8,8 +9,24 @@ use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
-pub fn HomePartialError(#[prop(into)] message: String) -> impl IntoView {
-    view! { <span class="mt-1 block">{message}</span> }
+pub fn HomePartialError(
+    #[prop(into)] message: String,
+    #[prop(optional_no_strip)] on_retry: Option<Callback<()>>,
+) -> impl IntoView {
+    view! {
+        <span class="mt-1 flex items-center">
+            <span>{message}</span>
+            {on_retry.map(|retry| view! {
+                <Button
+                    variant=ButtonVariant::Ghost
+                    class="hit-area-44-y ml-1 shrink-0 underline"
+                    on_click=move |_| retry.run(())
+                >
+                    {labels::RETRY}
+                </Button>
+            })}
+        </span>
+    }
 }
 
 #[component]
@@ -141,7 +158,7 @@ pub fn HomeDividendHead(
                     />
                 </strong>
             </span>
-            <span class="text-label max-sm:text-text-muted sm:contents">
+            <span class="text-label max-sm:basis-full max-sm:text-text-muted sm:contents">
                 <span class="text-text-muted">
                     <span class="max-sm:hidden">{labels::HOME_FORECAST_SEPARATOR}</span>
                     {labels::HOME_FORECAST_NAME}

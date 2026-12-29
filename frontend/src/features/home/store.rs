@@ -242,8 +242,9 @@ impl HomeOverviewData {
     pub(crate) fn estimates(
         &self,
         assets: Option<&Fetched<LoadedAssetBalances>>,
+        funds: Option<&Fetched<LoadedFundBalances>>,
     ) -> Option<Fetched<DividendMaps>> {
-        if matches!(assets?, Fetched::Failed) {
+        if matches!(assets?, Fetched::Failed) || matches!(funds?, Fetched::Failed) {
             return Some(Fetched::Failed);
         }
         self.holdings.dividends.with(|maps| {
@@ -262,6 +263,10 @@ impl HomeOverviewData {
         self.fetch_state.with(|map| {
             self::failed_kinds(map, generation, stock_failed, fund_failed, dividend_failed)
         })
+    }
+
+    pub(crate) fn retry_funds(&self) {
+        self.holdings.invalidate_funds();
     }
 
     pub(crate) fn invalidate_dividends(&self) {

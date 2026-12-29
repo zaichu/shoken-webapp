@@ -232,7 +232,9 @@ fn estimates_follow_current_balances_and_distinguish_partial_failure() {
         let generation = session.generation.get_untracked();
         let holdings = Holdings::default();
         let data = super::build_home_overview(session, holdings, 2026);
-        let estimates = |generation| data.estimates(data.assets(generation).as_ref());
+        let estimates = |generation| {
+            data.estimates(data.assets(generation).as_ref(), data.funds(generation).as_ref())
+        };
         assert!(estimates(generation).is_none());
         holdings.balances.set(Some((generation, Err(String::new()))));
         assert!(matches!(estimates(generation), Some(Fetched::Failed)));
@@ -243,6 +245,20 @@ fn estimates_follow_current_balances_and_distinguish_partial_failure() {
             truncated: false,
         }))));
         assert!(estimates(generation).is_none());
+        holdings.dividends.set(DividendMaps {
+            responded: true,
+            ..DividendMaps::default()
+        });
+        assert!(estimates(generation).is_none());
+        holdings.funds.set(Some((generation, Err(String::new()))));
+        assert!(matches!(estimates(generation), Some(Fetched::Failed)));
+        holdings.funds.set(Some((generation, Ok(LoadedFundBalances {
+            rows: vec![],
+            total: 0,
+            summary: None,
+            truncated: false,
+        }))));
+        assert!(matches!(estimates(generation), Some(Fetched::Loaded(_))));
         holdings.dividends.set(DividendMaps {
             responded: true,
             stock_failed: true,

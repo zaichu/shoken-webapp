@@ -102,12 +102,15 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
             <div class="page-gutter">
                 <HomeStatusNote>
                     {move || {
-                        let failed = data.failed_kinds(session.generation.get());
+                        let generation = session.generation.get();
+                        let failed = data.failed_kinds(generation);
                         (!failed.is_empty()).then(|| {
                             let names: Vec<&str> =
                                 failed.iter().map(|kind| kind.label()).collect();
+                            let retry = matches!(data.funds(generation), Some(Fetched::Failed))
+                                .then(|| Callback::new(move |()| data.retry_funds()));
                             view! {
-                                <HomePartialError message=labels::home_partial_error(&names) />
+                                <HomePartialError message=labels::home_partial_error(&names) on_retry=retry />
                             }
                         })
                     }}
