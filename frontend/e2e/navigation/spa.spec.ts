@@ -306,6 +306,21 @@ test('旧検索条件ページの URL はクエリを引き継いで取引明細
   await expect(page.getByRole('tab', { name: '配当・分配金' })).toBeVisible();
 });
 
+for (const width of [390, 1280]) {
+  test(`スキップ後の Tab は上のメニューを飛ばして本文の最初の操作に進む（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setupApiMocks(page, { session: 0, dividends: 0, assetBalances: 0 });
+    await page.goto('/receipts');
+    const firstTab = page.getByRole('tab', { selected: true });
+    await expect(firstTab).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: /スキップ/ })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(firstTab).toBeFocused();
+  });
+}
+
 test('スキップリンクは同一ページ内の移動のまま余計な API を出さない', async ({ page }) => {
   const counts: ApiCounts = { session: 0, dividends: 0, assetBalances: 0 };
   await setupApiMocks(page, counts);
@@ -317,7 +332,7 @@ test('スキップリンクは同一ページ内の移動のまま余計な API 
   // スキップリンクはフォーカスで初めて表示されるためキーボードで起動する
   await page.locator('.skip-link').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#main-content')).toBeFocused();
+  await expect(page.locator('#page-start')).toBeFocused();
   await expect(page).toHaveURL('/');
   await expect(page.getByTestId('home-overview')).toBeVisible();
   await page.waitForTimeout(300);

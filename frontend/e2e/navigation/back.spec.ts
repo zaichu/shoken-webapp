@@ -248,7 +248,8 @@ test('本文へのスキップを使っても、1回で来た画面に戻る', a
   await expect(back(page)).toBeVisible();
   await page.locator('a[href="#main-content"]').focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#main-content')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(back(page)).toBeFocused();
   const label = await back(page).textContent();
   await back(page).click();
   await expect(page).toHaveURL('/');

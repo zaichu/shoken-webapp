@@ -161,6 +161,30 @@ test('スマホの一覧では長いファンド名を1行に省略し、詳細�
   await expect(page.getByTestId('receipt-detail-dialog').getByText(FUND.fund_name)).toBeVisible();
 });
 
+test('文字拡大時も長い投信名の明細を最後まで読んで閉じられる', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await mockApi(page);
+  const fund = { ...FUND, fund_name: FUND.fund_name.repeat(4) };
+  await page.route('**/api/v1/mutual-fund-transactions*', route =>
+    route.fulfill({ json: paginated([fund]) }),
+  );
+  await page.goto('/receipts?tab=fund');
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByTestId('receipt-row-button').first().click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('heading')).toContainText(fund.fund_name);
+    await dialog.hover();
+    await page.mouse.wheel(0, 3000);
+    await expect(dialog.getByTestId('detail-dialog-close')).toBeInViewport({ ratio: 1 });
+    await expect(dialog.locator('dd').last()).toBeInViewport({ ratio: 1 });
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.getByTestId('detail-dialog-close').click();
+    await expect(dialog).toBeHidden();
+  }
+});
+
 test('マイナスの損益は符号と色を保つ', async ({ page }) => {
   await mockApi(page);
   await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>

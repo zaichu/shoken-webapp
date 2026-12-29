@@ -134,6 +134,30 @@ async function setupHomeMocks(page: Page) {
   );
 }
 
+test('文字拡大時も配当グラフの月の数字が重ならない', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const labels = page.getByTestId('home-dividend-card').locator('.home-chart-month-label');
+  await expect(labels).toHaveCount(12);
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const overlap = await labels.evaluateAll(nodes => {
+      const boxes = nodes.map(node => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      });
+      return boxes.some((a, i) => boxes.slice(i + 1).some(b =>
+        a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+      ));
+    });
+    expect(overlap).toBe(false);
+  }
+});
+
 test('文字拡大時も今年と前年の配当の凡例がグラフに収まる', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   const cdp = await page.context().newCDPSession(page);

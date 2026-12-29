@@ -328,6 +328,28 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
   await expect(page.getByText('トータルリターン')).toBeVisible();
 });
 
+test('文字拡大時もファンド詳細の金額が隣の枠にはみ出さない', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+  await setupMocks(page);
+  await page.route(ROUTES.fundBalances, route => route.fulfill(json(paginated([{
+    ...FUND_ROWS[0],
+    shares: 10_000_000,
+    total_purchase_amount: 10_000_000,
+    market_value: 11_000_000,
+    profit_loss: 1_000_000,
+  }]))));
+  await page.goto('/assetbalance/funds/fund-1');
+  await expect(page.getByRole('heading', { name: FUND_ROWS[0].fund_name })).toBeVisible();
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const clipped = await page.locator('dd').evaluateAll(values =>
+      values.filter(el => el.scrollWidth > el.clientWidth).map(el => el.textContent),
+    );
+    expect(clipped).toEqual([]);
+  }
+});
+
 test('ファンド詳細は空の前月比とトータルリターンだけを詰め、0円と更新待ちを残す', async ({ page }) => {
   await setupMocks(page);
   await page.route(ROUTES.fundBalances, route => route.fulfill(json(paginated([

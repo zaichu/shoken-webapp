@@ -308,12 +308,25 @@
   }
 
   @media (width < 20rem) {
-    .search-dialog-root:has(.detail-dialog-stacked) {
+    .search-dialog-root:has(.detail-dialog-grid) {
       @apply p-1;
     }
 
-    .search-dialog-panel:has(.detail-dialog-stacked) {
+    .search-dialog-panel:has(.detail-dialog-grid) {
       @apply overflow-y-auto;
+      overscroll-behavior: contain;
+
+      .dialog-title {
+        @apply wrap-anywhere;
+      }
+
+      .detail-dialog-grid {
+        @apply block;
+      }
+
+      .detail-dialog-grid:not(.detail-dialog-stacked) .detail-dialog-col + .detail-dialog-col {
+        @apply border-t border-border-faint;
+      }
 
       .detail-dialog-body {
         @apply flex-none overflow-visible;

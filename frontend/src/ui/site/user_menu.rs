@@ -67,7 +67,7 @@ pub(super) fn UserMenu(
                     <ul
                         id="user-menu"
                         tabindex="-1"
-                        class="popup-menu-panel z-40 mt-2 w-72 overflow-hidden rounded-lg border border-ink/10 bg-surface text-text-deep shadow-2xl"
+                        class="popup-menu-panel user-menu-panel z-40 mt-2 w-72 rounded-lg border border-ink/10 bg-surface text-text-deep shadow-2xl"
                         role="menu"
                         aria-label=labels::USER_MENU_LABEL
                     >

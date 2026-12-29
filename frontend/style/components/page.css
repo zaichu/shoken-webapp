@@ -184,6 +184,11 @@
     right: 0;
   }
 
+  .user-menu-panel {
+    @apply overflow-hidden;
+    max-width: calc(100vw - 2 * var(--page-gutter));
+  }
+
   @supports (position-try-fallbacks: flip-block) {
     .popup-menu-panel {
       position: fixed;
@@ -191,6 +196,20 @@
       top: anchor(bottom);
       right: anchor(right);
       position-try-fallbacks: flip-block;
+    }
+  }
+
+  @media (width < 20rem) {
+    .user-menu-panel {
+      @apply overflow-y-auto;
+      max-height: 70dvh;
+      overscroll-behavior: contain;
+
+      @supports (position-try-fallbacks: flip-block) and (max-height: stretch) {
+        bottom: var(--space-note);
+        height: fit-content;
+        max-height: stretch;
+      }
     }
   }
 

@@ -223,6 +223,20 @@
     @apply text-xl;
   }
 
+  @media (width < 20rem) {
+    .holding-tiles {
+      @apply -mx-2;
+    }
+
+    .holding-tile {
+      @apply col-span-full px-2;
+    }
+
+    .holding-tile-value .pnl-pair {
+      @apply flex-wrap;
+    }
+  }
+
   .asset-th-sort {
     @apply min-h-6 p-0;
     text-align: inherit;
