@@ -237,6 +237,7 @@ pub(crate) enum KindStatus {
     Failed {
         reason: String,
     },
+    FileReadFailed,
     ImportFailed {
         reason: String,
     },

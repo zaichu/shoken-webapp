@@ -259,10 +259,15 @@ pub(crate) async fn import_single_file(
         .to_iso_string()
         .as_string()
         .unwrap_or_default();
-    let content = read_file_text(&file).await.unwrap_or_default();
+    let content = read_file_text(&file).await;
     if !store.alive(epoch, generation) {
         return;
     }
+    let Ok(content) = content else {
+        store.set_kind(kind, KindStatus::FileReadFailed);
+        store.finish_import();
+        return;
+    };
     store.set_kind(kind, KindStatus::Importing);
     let outcome = import_with_file(store, epoch, generation, kind, &file, &content, false).await;
     if !store.alive(epoch, generation) {
@@ -297,10 +302,8 @@ pub(crate) async fn import_single_file(
     store.finish_import();
 }
 
-async fn read_file_text(file: &web_sys::File) -> Result<String, crate::api::ApiError> {
-    let buf = wasm_bindgen_futures::JsFuture::from(file.array_buffer())
-        .await
-        .map_err(|_| crate::api::ApiError::Network)?;
+async fn read_file_text(file: &web_sys::File) -> Result<String, wasm_bindgen::JsValue> {
+    let buf = wasm_bindgen_futures::JsFuture::from(file.array_buffer()).await?;
     let bytes = js_sys::Uint8Array::new(&buf).to_vec();
     Ok(crate::support::csv_flow::decode_csv_bytes(&bytes).into_owned())
 }

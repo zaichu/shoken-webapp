@@ -262,6 +262,7 @@ pub const CSV_KIND_STOCK_TRADE: &str = "国内株式の取引";
 pub const CSV_KIND_FUND_TRADE: &str = "投資信託の取引";
 /// 受け取った内容から送信ファイルを作れなかったときの文言
 pub const CSV_SYNC_FILE_FAILED: &str = "ファイルを作成できませんでした";
+pub const CSV_FILE_READ_FAILED: &str = "ファイルを読み込めませんでした。もう一度選んでください。";
 /// 確認への「はい」の回答
 pub const YES: &str = "はい";
 /// 確認への「いいえ」の回答
