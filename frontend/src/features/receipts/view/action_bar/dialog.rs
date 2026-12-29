@@ -146,7 +146,6 @@ pub fn ReceiptsMobileSearchEntry(
             <ConditionTags comparing search=search has_years=has_years />
             <SearchMetaRow>
                 <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
-                <Show when=move || comparing.get()><span class="text-label text-text-muted">{labels::AFTER_TAX}</span></Show>
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {

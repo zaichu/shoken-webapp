@@ -11,7 +11,6 @@ type YearMonth = (i32, u32);
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub(super) enum Change {
     Amount(Decimal),
-    Current,
     Missing,
     Shifted(YearMonth),
 }
@@ -109,9 +108,8 @@ pub(super) fn monthly_dividends(
         let previous = (year - 1, number);
         let current = (year, number);
         let compare = |a: Option<Decimal>, b: Option<Decimal>| {
-            let change = if current == today {
-                Change::Current
-            } else if current > today || current > last || (a.is_none() && first >= previous) {
+            let change = if current > today || current > last || (a.is_none() && first >= previous)
+            {
                 Change::Missing
             } else {
                 Change::Amount(b.unwrap_or_default() - a.unwrap_or_default())
@@ -138,7 +136,7 @@ pub(super) fn monthly_dividends(
                     .cmp(&(&a.settlement_date, a.net_amount_received))
             });
             review.count += payments.len();
-            if current < today && (a.is_none() || b.is_none()) {
+            if current <= today && (a.is_none() || b.is_none()) {
                 let missing = if a.is_none() { previous } else { current };
                 if let Some((date, other)) = adjacent(missing)
                     .into_iter()

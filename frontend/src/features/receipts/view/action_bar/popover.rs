@@ -5,7 +5,6 @@ use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
-use crate::ui::labels;
 use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
     AddConditionButton, AddConditionRow, ConditionFields, ConditionOptionList, ConditionPanel,
@@ -165,7 +164,6 @@ pub fn ReceiptsSearchBar(
                 }}
                 <ConditionRowEnd>
                     <ReceiptSearchCount count=count testid="receipts-search-count" />
-                    <Show when=move || comparing.get()><span class="text-label text-text-muted">{labels::AFTER_TAX}</span></Show>
                     <ClearAllButton comparing search=search has_years=has_years />
                     {children()}
                 </ConditionRowEnd>

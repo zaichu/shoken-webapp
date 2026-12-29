@@ -75,7 +75,6 @@ fn values(amounts: Comparison, years: Years) -> impl IntoView {
     let change = match amounts.change {
         Change::Amount(value) => review::money(value).into_any(),
         Change::Missing => note(labels::MISSING.to_owned()),
-        Change::Current => note(labels::THIS_MONTH.to_owned()),
         Change::Shifted((year, month)) => note(labels::shifted_payment(
             year,
             month,

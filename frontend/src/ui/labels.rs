@@ -527,7 +527,6 @@ pub const PAYMENT_MONTH: &str = "入金月";
 pub const COMPARISON_YEAR: &str = "対象年";
 pub const NO_COMPARISON_PAYMENTS: &str = "対象年とその前年に入金がありません";
 pub const YEAR_OVER_YEAR: &str = "前年比";
-pub const THIS_MONTH: &str = "今月";
 pub const FUND_SHORT: &str = "投信";
 
 pub fn dividend_heading(month: u32, securities: usize) -> String {
