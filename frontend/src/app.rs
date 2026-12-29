@@ -824,6 +824,7 @@ pub fn App() -> impl IntoView {
         dialog: StoredValue::new_local(None),
     };
     provide_context(path);
+    crate::support::clock::provide_clock();
     provide_context(AppOwner(Owner::current().unwrap_or_default()));
     let pages = PageStates::default();
     provide_context(pages);

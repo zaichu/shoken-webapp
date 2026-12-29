@@ -16,7 +16,12 @@ use leptos::prelude::*;
 #[component]
 pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
     let session = session::use_session();
+    let year_month = crate::support::clock::use_clock().year_month;
     let card = Memo::new(move |_| {
+        let (year, month) = year_month.get();
+        if year != data.dividend_year.get() {
+            return None;
+        }
         let generation = session.generation.get();
         let current = store::current_summary(data.dividends_current, generation)?;
         let previous = store::current_summary(data.dividends_previous, generation)?;
@@ -26,8 +31,6 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
         let assets = data.assets(generation);
         let funds = data.funds(generation);
         let estimates = data.estimates(assets.as_ref());
-        let now = js_sys::Date::new_0();
-        let month = now.get_month() + 1;
         let model = model::build_dividend_card(
             &current_rows,
             previous.loaded().map(Vec::as_slice),
@@ -36,7 +39,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
             estimates.as_ref().and_then(Fetched::loaded),
             month,
         );
-        Some(Fetched::Loaded((now.get_full_year(), month, model)))
+        Some(Fetched::Loaded((u32::try_from(year).ok()?, month, model)))
     });
     let chart = Memo::new(move |_| {
         card.with(|card| {

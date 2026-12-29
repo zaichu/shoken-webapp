@@ -111,7 +111,7 @@ fn clearing_dividends_supersedes_inflight_requests() {
     Owner::new().with(|| {
         let session = SessionStore::new();
         let generation = session.generation.get_untracked();
-        let data = super::build_home_overview(session, Holdings::default());
+        let data = super::build_home_overview(session, Holdings::default(), 2026);
         for kind in [
             SummaryKind::DividendsCurrent,
             SummaryKind::DividendsPrevious,
@@ -231,7 +231,7 @@ fn estimates_follow_current_balances_and_distinguish_partial_failure() {
         let session = SessionStore::new();
         let generation = session.generation.get_untracked();
         let holdings = Holdings::default();
-        let data = super::build_home_overview(session, holdings);
+        let data = super::build_home_overview(session, holdings, 2026);
         let estimates = |generation| data.estimates(data.assets(generation).as_ref());
         assert!(estimates(generation).is_none());
         holdings.balances.set(Some((generation, Err(String::new()))));

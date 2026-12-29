@@ -67,7 +67,7 @@ pub(crate) fn fund_market(funds: Option<&Fetched<LoadedFundBalances>>) -> f64 {
 #[component]
 pub fn HomePage() -> impl IntoView {
     let session = session::use_session();
-    let data = store::use_home_overview(session);
+    let data = store::use_home_overview(session, crate::support::clock::use_clock().year);
     view! {
         <PageFrame title=labels::HOME_TITLE full_bleed=true hide_guest_header=true>
             <HomeDashboard data=data />

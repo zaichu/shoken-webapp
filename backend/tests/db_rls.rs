@@ -1077,9 +1077,6 @@ async fn rls_set_local_wiring_scopes_authenticated_paths() {
     .await
     .expect("制限ロールでの CSV 取り込みは通るはず");
     assert_eq!(uploaded.inserted, 1);
-    backend::services::csv::record_import_success(&restricted, user_a, "dividend", &uploaded)
-        .await
-        .expect("制限ロールでの履歴記録は通るはず");
     let history_noset = db::query_scalar::<i64>(
         "SELECT COUNT(*) FROM csv_import_history WHERE user_id = $1",
         vec![Bind::from(user_a)],
@@ -2455,9 +2452,6 @@ async fn rls_5c_writes_via_app_enter() {
     .await
     .expect("CSV 取り込みは通るはず");
     assert_eq!(uploaded.inserted, 1);
-    backend::services::csv::record_import_success(&pool, user_a, "dividend", &uploaded)
-        .await
-        .expect("履歴記録は通るはず");
     assert_eq!(count_where(&pool, "dividends", user_a).await, 2);
     assert_eq!(count_where(&pool, "dividends", user_b).await, 1);
     assert_eq!(count_where(&pool, "csv_import_history", user_a).await, 1);

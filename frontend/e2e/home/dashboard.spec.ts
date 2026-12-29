@@ -1,8 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
+import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import { expectAmountFits } from '../support/layout';
 
-const THIS_YEAR = new Date().getFullYear();
+const jst = new Date(Date.now() + 9 * 3600_000);
+const THIS_YEAR = jst.getUTCFullYear();
 const LAST_YEAR = THIS_YEAR - 1;
 
 const STOCKS = [
@@ -226,14 +228,14 @@ test('配当予想が後から届いても選択中の月と吹き出しを保�
 });
 
 test('配当予想の取得中に年が変わったら前年の選択を消す', async ({ page }) => {
-  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 31, 23, 59));
+  await page.clock.setFixedTime(new Date(`${THIS_YEAR}-12-31T23:59:00+09:00`));
   await setupHomeMocks(page);
   const releaseEstimates = await holdEstimates(page);
   await page.goto('/');
   const slider = page.getByRole('slider');
   await slider.press('ArrowLeft');
   await expect(slider).toHaveAttribute('aria-valuenow', '11');
-  await page.clock.setFixedTime(new Date(THIS_YEAR + 1, 0, 1, 0, 1));
+  await page.clock.setFixedTime(new Date(`${THIS_YEAR + 1}-01-01T00:01:00+09:00`));
   releaseEstimates();
   await expect(slider).toHaveAttribute('aria-valuemax', '1');
   await expect(slider).toHaveAttribute('aria-valuenow', '1');
@@ -550,7 +552,7 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   await expect(dividend.locator('.home-cum-bar-previous')).toHaveCount(PREVIOUS_DIVIDENDS.length);
 
   // 点を押すとその月の配当金とその月までの今年と前年の累計が出る
-  const currentMonth = new Date().getMonth() + 1;
+  const currentMonth = jst.getUTCMonth() + 1;
   const monthOf = (date: string) => Number(date.slice(5, 7));
   const currentMonthly = CURRENT_DIVIDENDS.filter((row) => monthOf(row.settlement_date) === currentMonth).reduce(
     (sum, row) => sum + row.net_amount_received,
@@ -806,7 +808,7 @@ test.describe('タッチ操作', () => {
     const dividend = page.getByTestId('home-dividend-card');
     const chart = dividend.locator('.home-chart').first();
     const plot = chart.locator('.home-chart-plot');
-    const currentMonth = new Date().getMonth() + 1;
+    const currentMonth = jst.getUTCMonth() + 1;
     const probeMonth = Math.min(3, currentMonth);
     const box = await plot.boundingBox();
     const tapPlot = async (expectVisible: boolean) => {
@@ -1063,4 +1065,107 @@ test('取込の状態によらず評価額のそばに取り込み日は出さ�
   await expect(band).not.toContainText('時点');
   await expect(band).not.toContainText('取り込み');
   await expect(page.locator('.page-frame-head')).not.toContainText('取り込み');
+});
+
+rolloverTests(yearEnd => {
+  test('配当の年別取得とグラフの月を更新し、再表示しても同じ集計になる', async ({ page }) => {
+    await setupHomeMocks(page);
+    const years: string[] = [];
+    const rows = [
+      dividend('jan', '2026-01-10', 1200, '架空自動車'),
+      dividend('feb', '2026-02-10', 2000, '架空自動車'),
+    ];
+    await page.route('**/api/v1/dividends*', route => {
+      const year = new URL(route.request().url()).searchParams.get('year');
+      if (!year) return route.fallback();
+      years.push(year);
+      return route.fulfill(json(paginated(year === '2026' ? rows : [])));
+    });
+    await page.goto('/');
+    const card = page.getByTestId('home-dividend-card');
+    const slider = card.getByRole('slider');
+    await expect(slider).toHaveAttribute('aria-valuemax', yearEnd ? '12' : '1');
+    const original = await slider.elementHandle();
+    await page.clock.fastForward(10_000);
+    expect(await slider.evaluate((el, old) => el === old, original)).toBe(true);
+    expect(years).toHaveLength(2);
+    await crossMidnight(page);
+    const verify = async () => {
+      await expect(slider).toHaveAttribute('aria-valuemax', yearEnd ? '1' : '2');
+      await expect(card.locator('strong').first()).toContainText('¥0');
+      await expect(card).toContainText(/\s0%/);
+      await expect(card).toContainText(yearEnd ? '¥4,000' : '¥2,000');
+      await expect(card.locator('.home-cum-summary-previous')).toContainText(yearEnd ? '1,200' : '3,200');
+    };
+    await verify();
+    expect(years).toHaveLength(yearEnd ? 4 : 2);
+    expect(years.slice(-2).sort()).toEqual(['2026', '2027']);
+    await page.reload();
+    await verify();
+  });
+});
+
+test('スリープ復帰後の最初の確認で年を更新し、遅れて届く前年の集計を捨てる', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T23:59:00+09:00') });
+  await setupHomeMocks(page);
+  const held = Promise.withResolvers<void>();
+  const oldYear = /\/dividends\?.*\byear=2026\b/;
+  const old = page.waitForRequest(oldYear);
+  await page.route(/\/dividends\?.*\byear=/, route => route.fulfill(json(paginated([]))));
+  await page.route(oldYear, async route => {
+    await held.promise;
+    await route.fulfill(json(paginated([dividend('old', '2026-12-15', 8000, '架空自動車')])));
+  }, { times: 1 });
+  await page.goto('/');
+  const pending = await old;
+  await page.clock.setSystemTime(new Date('2027-01-01T00:04:00+09:00'));
+  await page.clock.runFor(1100);
+  const card = page.getByTestId('home-dividend-card');
+  await expect(card.getByRole('slider')).toHaveAttribute('aria-valuemax', '1');
+  held.resolve();
+  await (await pending.response())?.finished();
+  await page.clock.runFor(100);
+  await expect(card.locator('strong').first()).toContainText('¥0');
+});
+
+test.describe('UTC端末', () => {
+  test.use({ timezoneId: 'UTC' });
+
+  test('日本時間の元日0時半に開くとホームと振り返りの比較年が一致する', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+09:00'));
+    await setupHomeMocks(page);
+    const rows = [dividend('jan', '2026-01-10', 1200, '架空自動車')];
+    await page.route('**/api/v1/dividends*', route => {
+      const year = new URL(route.request().url()).searchParams.get('year');
+      return route.fulfill(json(paginated(!year || year === '2026' ? rows : [])));
+    });
+    await page.goto('/');
+    const card = page.getByTestId('home-dividend-card');
+    await expect(card.getByRole('slider')).toHaveAttribute('aria-valuemax', '1');
+    await expect(card.locator('[aria-label*="2027年"][aria-label*="2026年"]').first()).toBeVisible();
+    await expect(card.locator('strong').first()).toContainText('¥0');
+    await expect(card.locator('.home-cum-summary-previous')).toContainText('1,200');
+    await card.getByRole('link').click();
+    await page.getByRole('button', { name: '振り返り' }).click();
+    await expect(page.locator('.review-head')).toContainText(/2026年.*2027年/);
+    await expect(page.getByRole('button', { name: /^1月/ })).toContainText('1,200');
+  });
+});
+
+test('配当の再取得失敗時は同じ年の値だけを残し、年越し後は旧年の値を出さない', async ({ page }) => {
+  await page.clock.install({ time: new Date(`${THIS_YEAR}-12-31T23:59:00+09:00`) });
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const card = page.getByTestId('home-dividend-card');
+  await expect(card).toContainText('¥20,000');
+  await card.getByRole('link').click();
+  await expect(page).toHaveURL(/\/receipts/);
+  await page.route(/\/dividends\?.*\byear=/, route => route.fulfill(json({ message: 'error' }, 500)));
+  await page.goBack();
+  await expect(page.getByText('一部の集計を取得できませんでした')).toBeVisible();
+  await expect(card).toContainText('¥20,000');
+  await crossMidnight(page);
+  await expect(card).toContainText(/取得できません/);
+  await expect(card).not.toContainText('¥20,000');
+  await expect(card.getByRole('slider')).toHaveCount(0);
 });

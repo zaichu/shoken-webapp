@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expectAmountFits, expectTableFit, listTotal } from '../support/layout';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
 import { importCsvFile, mockCsvKindStats, openCsvDelete, savedCount } from '../support/csv-page';
@@ -1165,4 +1166,71 @@ test('範囲を指定して別画面へ移り、戻ると同じ期間と検索�
   await response;
   await expect(tag).toBeVisible();
   await expect(page.getByRole('searchbox')).toHaveValue('9902');
+});
+
+rolloverTests(yearEnd => {
+  test('初期期間だけが今年に追従し、保有の試算と検索・並べ替えを維持する', async ({ page }) => {
+    await mockSession(page);
+    const years: string[] = [];
+    await page.route(endpoint, route => {
+      const year = new URL(route.request().url()).searchParams.get('year')!;
+      years.push(year);
+      const row = { ...specific, net_dividends: 0 };
+      return route.fulfill(json({ ...yearEndReport, available_years: [2026], account_rows: [row] }));
+    });
+    await page.goto('/performance');
+    const period = page.getByRole('button', { name: /期間 \d+年 を解除/ });
+    await expect(period).toContainText(yearEnd ? '2026' : '2027');
+    await page.getByRole('searchbox').fill('9902');
+    const header = page.getByRole('columnheader', { name: '評価損益' });
+    await header.getByRole('button').click();
+    const selected = checkbox(page, /架空商事 特定/);
+    await selected.check();
+    await crossMidnight(page);
+    const verify = async () => {
+      await expect(period).toContainText('2027');
+      await expect(selected).toBeChecked();
+      await expect(saleBar(page)).toBeVisible();
+      await expect(page.getByRole('searchbox')).toHaveValue('9902');
+      await expect(header).toHaveAttribute('aria-sort', 'descending');
+    };
+    await verify();
+    await expect.poll(() => years.slice(1)).toEqual(['2027']);
+    await page.reload();
+    await verify();
+  });
+});
+
+test('年越し後に再読み込みしても手動で指定した年を保つ', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T23:59:00+09:00') });
+  await mockSession(page);
+  await page.route(endpoint, route => route.fulfill(json(annual(yearEndReport))));
+  await page.goto('/performance');
+  await chooseYear(page, 2025);
+  const period = page.getByRole('button', { name: /期間 2025年 を解除/ });
+  await expect(period).toBeVisible();
+  const refresh = page.waitForRequest(endpoint);
+  await crossMidnight(page);
+  expect(new URL((await refresh).url()).searchParams.get('year')).toBe('2025');
+  await page.reload();
+  await expect(period).toBeVisible();
+});
+
+test('手動で今年を選んだ場合は年越し後も指定年と保有の試算を残す', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-31T23:59:00+09:00') });
+  await mockSession(page);
+  await page.route(endpoint, route => route.fulfill(json({
+    ...annual(yearEndReport), available_years: [2026, 2025], account_rows: [nisa, sold],
+  })));
+  await page.goto('/performance');
+  await chooseYear(page, 2025);
+  await expect(page.getByRole('button', { name: /期間 2025年 を解除/ })).toBeVisible();
+  await chooseYear(page, 2026);
+  await checkbox(page, /NISA/).check();
+  await expect(saleBar(page)).toBeVisible();
+  const refreshed = page.waitForResponse(endpoint);
+  await crossMidnight(page);
+  await (await refreshed).finished();
+  await expect(page.getByRole('button', { name: /期間 2026年 を解除/ })).toBeVisible();
+  await expect(saleBar(page)).toBeVisible();
 });

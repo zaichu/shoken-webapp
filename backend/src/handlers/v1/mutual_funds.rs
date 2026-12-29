@@ -117,7 +117,6 @@ pub async fn import(
     crate::handlers::v1::csv_import::handle_import_csv::<MutualfundDomain>(
         &state.pool,
         auth_user.id(),
-        "mutualfund",
         multipart,
         state.config.user_row_limit,
     )

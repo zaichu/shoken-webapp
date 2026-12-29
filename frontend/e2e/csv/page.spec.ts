@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, test, json, paginated } from '../support/test';
 import { csvChoice, csvRow, mockCsvKindStats, rowStatus, savedCount } from '../support/csv-page';
 
@@ -407,5 +408,32 @@ test.describe('390px', () => {
     ] as const) {
       await expect(csvRow(page, kind).getByRole('button', { name: '再取得' })).toHaveCount(1);
     }
+  });
+});
+
+rolloverTests(yearEnd => {
+  test('全行の経過日数が同時に切り替わり、再表示後と一致する', async ({ page }) => {
+    await mockLists(page);
+    const date = yearEnd ? '2026-12-31' : '2027-01-31';
+    const now = new Date(date + 'T00:00:00+09:00');
+    const today = now.toISOString();
+    const weekAgo = new Date(+now - 7 * 86400000).toISOString();
+    await mockCsvKindStats(page, {
+      counts: () => ({ assetbalance: 1, fundbalance: 1, dividend: 1, domesticstock: 1, mutualfund: 1 }),
+      latest: () => ({
+        assetbalance: today, fundbalance: today, dividend: weekAgo, domesticstock: weekAgo, mutualfund: weekAgo,
+      }),
+    });
+    await page.goto('/csv');
+    await expect(page.locator('tr[data-kind] [data-status="fresh"]')).toHaveCount(5);
+    await crossMidnight(page);
+    const verify = async () => {
+      await expect(page.locator('tr[data-kind] [data-status="stale"]')).toHaveCount(5);
+      await expect(rowStatus(page, 'assetbalance')).toContainText('1日前');
+      await expect(rowStatus(page, 'dividend')).toContainText('8日前');
+    };
+    await verify();
+    await page.reload();
+    await verify();
   });
 });

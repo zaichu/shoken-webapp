@@ -12,25 +12,26 @@ use shared::normalize;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Years {
-    pub selected: RwSignal<i32>,
-    current: i32,
-    first: Memo<i32>,
+    pub selected: Memo<i32>,
+    choice: RwSignal<Option<i32>>,
+    current: Memo<i32>,
+    first: Memo<Option<i32>>,
 }
 
 impl Years {
-    pub(super) fn new(state: Memo<TabState>, current: i32) -> Self {
+    pub(super) fn new(state: Memo<TabState>, current: Memo<i32>) -> Self {
+        let choice = RwSignal::new(None);
         let first = Memo::new(move |_| match &*state.read() {
             TabState::Ready(data) => data
                 .rows
                 .iter()
                 .filter_map(|r| format::date_parts(r.date()).map(|d| d.0))
-                .min()
-                .unwrap_or(current)
-                .min(current),
-            _ => current,
+                .min(),
+            _ => None,
         });
         Self {
-            selected: RwSignal::new(current),
+            selected: Memo::new(move |_| choice.get().unwrap_or_else(|| current.get())),
+            choice,
             current,
             first,
         }
@@ -45,11 +46,17 @@ pub(super) fn ReviewYear(years: Years) -> impl IntoView {
             {labels::COMPARISON_YEAR}
             <span class="w-25">
                 <PeriodNativeSelect aria_label=labels::COMPARISON_YEAR value
-                    on_change=move |value| if let Ok(year) = value.parse() { years.selected.set(year); }
+                    on_change=move |value| if let Ok(year) = value.parse() { years.choice.set(Some(year)); }
                 >
-                    {move || (years.first.get()..=years.current).rev().map(|year| view! {
-                        <option value=year.to_string()>{labels::receipt_year_label(&year.to_string())}</option>
-                    }).collect_view()}
+                    {move || {
+                        let current = years.current.get();
+                        let first = years.first.get().unwrap_or(current).min(current);
+                        (first..=current).rev().map(|year| view! {
+                            <option value=year.to_string() selected=move || year == years.selected.get()>
+                                {labels::receipt_year_label(&year.to_string())}
+                            </option>
+                        }).collect_view()
+                    }}
                 </PeriodNativeSelect>
             </span>
         </label>
@@ -79,7 +86,7 @@ fn values(amounts: Comparison, years: Years) -> impl IntoView {
             year,
             month,
             years.selected.get(),
-            years.current,
+            years.current.get(),
         )),
     };
     view! {

@@ -16,6 +16,7 @@ use crate::services::domain::search::{self, Search};
 use crate::services::domain::search_filters;
 use crate::services::domain::search_filters::{FilterField, SearchFilter};
 use crate::services::domain::{Domain, WriteMode};
+use shared::csv_kind_stats::CsvKind;
 use shared::value::UserId;
 
 /// 国内株式ドメイン
@@ -66,6 +67,7 @@ impl Domain for DomesticStockDomain {
 
 impl CsvImport for DomesticStockDomain {
     type Row = CreateDomesticStockRequest;
+    const KIND: CsvKind = CsvKind::DomesticStock;
     const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
         exclude_row_fn: None,
         header_marker: None,
@@ -76,13 +78,21 @@ impl CsvImport for DomesticStockDomain {
         pipeline::validate_csv_rows(table, transform_domestic_stock_row)
     }
 
-    async fn bulk_create(
-        pool: &Db,
+    async fn write_rows(
+        tx: &mut Tx,
         user_id: UserId,
         items: &[Self::Row],
         limit: RowLimit,
     ) -> Result<BulkCreateResponse, ApiError> {
-        bulk_create(pool, user_id, items, limit).await
+        bulk::append::<Self, _>(
+            tx,
+            user_id,
+            items,
+            limit,
+            self::bulk_columns(items, user_id),
+            DOMESTIC_STOCK_HASH_PARTS,
+        )
+        .await
     }
 }
 
@@ -151,15 +161,7 @@ pub async fn bulk_create(
     items: &[CreateDomesticStockRequest],
     limit: RowLimit,
 ) -> Result<BulkCreateResponse, ApiError> {
-    bulk::append::<DomesticStockDomain, _>(
-        pool,
-        user_id,
-        items,
-        limit,
-        self::bulk_columns(items, user_id),
-        DOMESTIC_STOCK_HASH_PARTS,
-    )
-    .await
+    bulk::create::<DomesticStockDomain>(pool, user_id, items, limit).await
 }
 
 fn transform_domestic_stock_row(

@@ -278,7 +278,6 @@ fn days_from_civil(year: i32, month: u32, day: u32) -> i64 {
 }
 
 /// 「1970-01-01 からの日数」を暦日(年・月・日)に戻す
-#[cfg(any(target_arch = "wasm32", test))]
 const fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let shifted = days + 719_468;
     let era = if shifted >= 0 {
@@ -307,18 +306,7 @@ pub fn calendar_days_between(from: (i32, u32, u32), to: (i32, u32, u32)) -> i64 
     days_from_civil(to.0, to.1, to.2) - days_from_civil(from.0, from.1, from.2)
 }
 
-/// 今日(JST)の年月日
-#[cfg(target_arch = "wasm32")]
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "shares the signature of the native version, which has no clock"
-)]
-pub(crate) fn today_jst() -> Option<(i32, u32, u32)> {
-    Some(today_jst_from_timestamp(js_sys::Date::now() / 1000.0))
-}
-
-#[cfg(any(target_arch = "wasm32", test))]
-fn today_jst_from_timestamp(timestamp: f64) -> (i32, u32, u32) {
+pub(crate) fn today_jst_from_timestamp(timestamp: f64) -> (i32, u32, u32) {
     let jst_seconds = timestamp
         .to_i64()
         .unwrap_or_else(|| {
@@ -335,19 +323,6 @@ fn today_jst_from_timestamp(timestamp: f64) -> (i32, u32, u32) {
         u32::try_from(month).unwrap_or(u32::MAX),
         u32::try_from(day).unwrap_or(u32::MAX),
     )
-}
-
-/// 今日(JST)の年月日。ネイティブでは None
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) const fn today_jst() -> Option<(i32, u32, u32)> {
-    None
-}
-
-/// 取込日から今日までの暦日の差。日付か今日が読めないときは None
-pub fn days_since_jst_date(timestamp: &str) -> Option<i64> {
-    let imported = jst_date(timestamp)?;
-    let today = today_jst()?;
-    Some(calendar_days_between(imported, today))
 }
 
 #[cfg(test)]

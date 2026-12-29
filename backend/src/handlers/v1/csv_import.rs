@@ -52,13 +52,11 @@ pub async fn handle_delete_all<D: Domain>(
 pub async fn handle_import_csv<D: CsvImport>(
     pool: &Db,
     user_id: UserId,
-    kind: &str,
     multipart: Multipart,
     user_row_limit: RowLimit,
 ) -> Result<(StatusCode, Json<CsvUploadResponse>), ApiError> {
     let bytes = read_csv_file_bytes(multipart).await?;
     let response = D::upload_csv(pool, user_id, &bytes, user_row_limit).await?;
-    crate::services::csv::record_import_success(pool, user_id, kind, &response).await?;
     Ok((StatusCode::CREATED, Json(response)))
 }
 #[cfg(test)]
@@ -72,11 +70,12 @@ mod tests {
     use axum::{
         Router,
         body::{Body, to_bytes},
-        extract::{Multipart, State},
+        extract::Multipart,
         http::{Request, StatusCode},
         routing::post,
     };
     use serde::de::DeserializeOwned;
+    use shared::csv_kind_stats::CsvKind;
     use tower::ServiceExt;
 
     const BODY_LIMIT: usize = 1024 * 1024;
@@ -93,6 +92,7 @@ mod tests {
 
     impl CsvImport for TestCsvImport {
         type Row = String;
+        const KIND: CsvKind = CsvKind::Dividend;
         const CSV_CONFIG: CsvParserConfig = CsvParserConfig {
             exclude_row_fn: None,
             header_marker: None,
@@ -113,21 +113,13 @@ mod tests {
             })
         }
 
-        fn bulk_create(
-            _pool: &Db,
-            user_id: UserId,
-            items: &[Self::Row],
-            limit: RowLimit,
+        fn write_rows(
+            _tx: &mut crate::db::Tx,
+            _user_id: UserId,
+            _items: &[Self::Row],
+            _limit: RowLimit,
         ) -> impl Future<Output = Result<BulkCreateResponse, ApiError>> + Send {
-            assert_eq!(user_id, UserId::default());
-            assert_eq!(limit, RowLimit::new(100_000));
-            if items.iter().any(|value| value == "fail") {
-                return std::future::ready(Err(ApiError::Internal("test upload failure")));
-            }
-            std::future::ready(Ok(BulkCreateResponse {
-                inserted: items.len(),
-                skipped: 0,
-            }))
+            std::future::ready(Err(ApiError::Internal("unexpected database write")))
         }
     }
 
@@ -170,23 +162,27 @@ mod tests {
     }
 
     fn upload_app() -> Router {
-        let pool = crate::db::connect_pool_lazy("postgresql://user:password@localhost/test_db", 1)
-            .unwrap();
-
-        Router::new()
-            .route("/csv", post(upload_endpoint))
-            .with_state(pool)
+        Router::new().route("/csv", post(upload_endpoint))
     }
 
-    async fn upload_endpoint(
-        State(pool): State<Db>,
-        multipart: Multipart,
-    ) -> Result<impl IntoResponse, ApiError> {
-        // DBなしで回す単体テストでは履歴書込を経由しない。履歴の有無は db_csv の csv_* で見る
+    async fn upload_endpoint(multipart: Multipart) -> Result<impl IntoResponse, ApiError> {
         let bytes = read_csv_file_bytes(multipart).await?;
-        let response =
-            TestCsvImport::upload_csv(&pool, UserId::default(), &bytes, RowLimit::new(100_000))
-                .await?;
+        let response = pipeline::run_csv_upload(
+            &bytes,
+            &TestCsvImport::CSV_CONFIG,
+            TestCsvImport::transform_rows,
+            TestCsvImport::ensure_importable,
+            |items| async move {
+                if items.iter().any(|value| value == "fail") {
+                    return Err(ApiError::Internal("test upload failure"));
+                }
+                Ok(BulkCreateResponse {
+                    inserted: items.len(),
+                    skipped: 0,
+                })
+            },
+        )
+        .await?;
         Ok((StatusCode::CREATED, Json(response)))
     }
 
@@ -306,24 +302,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_record_import_success_skips_history_when_all_rows_error() {
+    async fn test_upload_csv_skips_database_when_all_rows_error() {
         let pool = crate::db::connect_pool_lazy("postgresql://user:password@localhost/test_db", 1)
             .unwrap();
-        let response = crate::models::csv_import::CsvUploadResponse {
-            inserted: 0,
-            skipped: 0,
-            errors: vec![CsvRowError {
-                row: 1,
-                message: "a is empty".to_string(),
-            }],
-        };
-        crate::services::csv::record_import_success(
+        let response = TestCsvImport::upload_csv(
             &pool,
             UserId::default(),
-            "dividend",
-            &response,
+            b"a,b\n,2\n",
+            RowLimit::new(100_000),
         )
         .await
         .expect("全行エラー時はDBに触れず成功する");
+        assert_eq!((response.inserted, response.skipped), (0, 0));
+        assert_eq!(response.errors.len(), 1);
     }
 }

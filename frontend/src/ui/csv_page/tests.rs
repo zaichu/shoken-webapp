@@ -59,15 +59,16 @@ fn status_distinguishes_failure_unknown_and_never() {
     let failure = KindStatus::Failed {
         reason: "理由".to_string(),
     };
-    let failed = CsvRowStatus::of(&row(Some(failure), Some(1)));
+    let today = (2027, 1, 1);
+    let failed = CsvRowStatus::of(&row(Some(failure), Some(1)), today);
     assert_eq!(failed.state, RowState::Failed);
     assert_eq!(failed.error_detail.as_deref(), Some("理由"));
 
-    let unknown = CsvRowStatus::of(&row(None, None));
+    let unknown = CsvRowStatus::of(&row(None, None), today);
     assert_eq!(unknown.state, RowState::Unknown);
     assert_eq!(unknown.error_detail, None);
 
-    let never = CsvRowStatus::of(&row(Some(KindStatus::Waiting), Some(0)));
+    let never = CsvRowStatus::of(&row(Some(KindStatus::Waiting), Some(0)), today);
     assert_eq!(never.state, RowState::Never);
     assert_eq!(never.error_detail, None);
 }

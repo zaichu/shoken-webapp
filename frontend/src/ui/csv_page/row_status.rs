@@ -93,11 +93,11 @@ impl CsvRowStatus {
     }
 
     /// 進行中と直近の失敗を優先し、無ければ最終取込日時で決める
-    pub(super) fn of(row: &CsvKindRowData) -> Self {
+    pub(super) fn of(row: &CsvKindRowData, today: crate::support::clock::Date) -> Self {
         row.sync_status
             .as_ref()
             .and_then(Self::of_sync)
-            .unwrap_or_else(|| Self::of_last_import(row))
+            .unwrap_or_else(|| Self::of_last_import(row, today))
     }
 
     fn of_sync(status: &KindStatus) -> Option<Self> {
@@ -161,12 +161,12 @@ impl CsvRowStatus {
         })
     }
 
-    fn of_last_import(row: &CsvKindRowData) -> Self {
+    fn of_last_import(row: &CsvKindRowData, today: crate::support::clock::Date) -> Self {
         match row.latest_imported_at.as_deref() {
             None if row.count.is_none() => Self::new(RowState::Unknown, labels::MISSING),
-            Some(at) if let Some(days_ago) = format::days_since_jst_date(at) => Self::dated(
+            Some(at) if let Some(imported) = format::jst_date(at) => Self::dated(
                 row.kind,
-                days_ago,
+                format::calendar_days_between(imported, today),
                 &format::format_full_jst_date(at),
                 &format::format_jst_time(at),
             ),

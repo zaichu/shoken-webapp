@@ -121,7 +121,6 @@ pub async fn import(
     crate::handlers::v1::csv_import::handle_import_csv::<DomesticStockDomain>(
         &state.pool,
         auth_user.id(),
-        "domesticstock",
         multipart,
         state.config.user_row_limit,
     )

@@ -111,7 +111,6 @@ pub async fn import(
     crate::handlers::v1::csv_import::handle_import_csv::<FundBalanceDomain>(
         &state.pool,
         auth_user.id(),
-        "fundbalance",
         multipart,
         state.config.user_row_limit,
     )
