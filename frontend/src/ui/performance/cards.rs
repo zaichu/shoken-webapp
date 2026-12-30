@@ -12,8 +12,14 @@ pub(super) fn cards(
     total_label: Memo<&'static str>,
 ) -> impl IntoView {
     let card = move |(row, picked): (Row, RwSignal<bool>)| {
-        let mut items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
-        items.push(super::delta_metric(total_label.get(), row.total));
+        let items = super::breakdown(
+            kind,
+            row.unrealized,
+            row.realized,
+            row.dividends,
+            super::delta_metric(total_label.get(), row.total),
+            false,
+        );
         let has_quantity = row.quantity().is_some();
         let meta = view! {
             <AccountBadge label=row.account.clone() />

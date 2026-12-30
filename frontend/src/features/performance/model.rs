@@ -423,7 +423,7 @@ pub fn visible(data: &[Row], search: &AssetSearch, key: Column, order: SortOrder
     rows
 }
 
-/// 一覧に出ている値だけを足した合計。1件も値が無い列は無い
+/// 絞り込んだ行の合計。期間の確定損益には売却のない行の配当も含める
 #[derive(Clone, Debug, PartialEq)]
 pub struct Totals {
     pub unrealized: Option<Decimal>,
@@ -432,17 +432,25 @@ pub struct Totals {
     pub total: Option<Decimal>,
 }
 
-pub fn totals(rows: &[Row]) -> Totals {
+pub fn totals(rows: &[Row], period: bool) -> Totals {
     let sum = |value: fn(&Row) -> Option<Decimal>| {
         rows.iter()
             .filter_map(value)
             .reduce(|total, value| total + value)
     };
+    let realized = sum(|r| r.realized);
+    let dividends: Decimal = rows.iter().map(|r| r.dividends).sum();
     Totals {
         unrealized: sum(|r| r.unrealized),
-        realized: sum(|r| r.realized),
-        dividends: rows.iter().map(|r| r.dividends).sum(),
-        total: sum(|r| r.total),
+        realized,
+        dividends,
+        total: if !period {
+            sum(|r| r.total)
+        } else if realized.is_none() && dividends.is_zero() {
+            None
+        } else {
+            Some(realized.unwrap_or_default() + dividends)
+        },
     }
 }
 

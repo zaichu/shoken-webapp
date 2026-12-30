@@ -305,6 +305,8 @@ function expectDividersAligned(items: DividerItem[]) {
   for (const row of rows.values()) {
     row.sort((a, b) => a.boxLeft - b.boxLeft);
     expect(row[0].contentLeft).toBe(row[0].boxLeft);
+    const widths = row.slice(1).map(item => item.boxRight - item.boxLeft);
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
     for (const item of row) {
       // 中身のない項目は出さない
       expect(item.label.length).toBeGreaterThan(0);
@@ -334,7 +336,7 @@ function expectDividersAligned(items: DividerItem[]) {
   }
 }
 
-for (const width of [1280, 1440, 1920]) {
+for (const width of [1024, 1280, 1440, 1920]) {
   test.describe(`集計の縦線と並び 幅 ${width}`, () => {
     test.use({ viewport: { width, height: 800 } });
 
@@ -557,7 +559,7 @@ for (const width of [1280, 390]) {
         {
           url: '/',
           band: HOME_BAND,
-          labels: ['評価額', '評価損益', '前日比', '年間予想配当(税引前)', '取得総額'],
+          labels: ['評価額', '取得総額', '評価損益', '前日比', '年間予想配当(税引前)'],
         },
       ];
       for (const { url, band, labels } of cases) {
@@ -583,7 +585,7 @@ async function expectTotalFits(page: Page) {
   await expect(total).toHaveCount(1);
   await expect(total).toContainText(/通算損益|税引後|評価額/);
   const outside = await total.evaluate((element) => {
-    const cells = [...element.querySelectorAll('dd, .list-total-value')].filter(
+    const cells = [...element.querySelectorAll('dd')].filter(
       (cell) => cell.getBoundingClientRect().width > 0,
     );
     const frame = element.getBoundingClientRect();

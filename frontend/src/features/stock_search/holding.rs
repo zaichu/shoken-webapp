@@ -321,11 +321,10 @@ fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> 
 }
 
 pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
-    let mut rows = valuation_rows(data, show_price);
-    rows.push(plain_row(
+    let mut rows = vec![plain_row(
         labels::QUANTITY.to_string(),
         data.quantity.clone(),
-    ));
+    )];
     if let Some(average) = data.average_price.clone() {
         rows.push(plain_row(labels::AVERAGE_PRICE.to_string(), average));
     }
@@ -333,6 +332,7 @@ pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<Hol
         labels::TOTAL_ACQUISITION.to_string(),
         data.purchase.clone(),
     ));
+    rows.extend(valuation_rows(data, show_price));
     if let Some(account) = data.show_common.then(|| data.account.clone()).flatten() {
         rows.push(plain_row(labels::ACCOUNT.to_string(), account));
     }

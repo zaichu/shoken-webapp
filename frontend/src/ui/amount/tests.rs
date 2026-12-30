@@ -26,6 +26,8 @@ fn positive_display_is_positive_only_for_delta_or_signed_tone() {
         "1.0%",
         "(+1.0%)",
         "+¥1,000",
+        "+¥1,000 還付",
+        "+1.0万円 還付",
         "+1.0%",
     ] {
         assert_eq!(

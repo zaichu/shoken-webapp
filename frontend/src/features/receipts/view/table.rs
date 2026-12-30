@@ -13,7 +13,7 @@ use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::{MetricRow, SummaryTone};
-use crate::ui::total_row::{ListTotal, OrderedTotal, TotalDetails};
+use crate::ui::total_row::{ListTotal, TotalDetails};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -52,30 +52,15 @@ fn amount_cell((text, tone, kind): &AmountDisplay, class: &str) -> impl IntoView
 }
 
 fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
-    let [gross, tax, net] = amounts::subtotal_display(tab, total.amounts);
-    if tab == ReceiptsTab::Dividend {
-        let plain = |name: &str, text: String| {
-            (
-                name.to_owned(),
-                text.trim_start_matches('+').to_owned(),
-                SummaryTone::Neutral,
-            )
-        };
-        let items = [
-            plain(labels::BEFORE_TAX, gross.0),
-            (labels::TAX.to_owned(), tax.0, tax.1),
-            plain(labels::AFTER_TAX, net.0),
-        ];
-        return view! { <OrderedTotal items /> }.into_any();
-    }
-    let items = [(labels::BEFORE_TAX, gross), (labels::TAX, tax)]
+    let items = [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
         .into_iter()
+        .zip(amounts::subtotal_display(tab, total.amounts))
         .map(|(label, (text, tone, _))| MetricRow {
             tone,
             ..MetricRow::new(label, text)
         })
         .collect();
-    view! { <ListTotal name=labels::AFTER_TAX value=net.0 tone=net.1 items=items /> }.into_any()
+    view! { <ListTotal items /> }
 }
 
 #[component]
