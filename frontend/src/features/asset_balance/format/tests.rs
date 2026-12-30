@@ -28,6 +28,9 @@ fn valuation_amount_formats_each_display_unit() {
         unit.set(AmountUnit::Man);
         assert_eq!(format_valuation_amount(Some(dec!(60000))), "6万円");
         assert_eq!(format_signed_valuation_amount(Some(dec!(60000))), "+6万円");
+        for amount in [dec!(-499), dec!(499)] {
+            assert_eq!(format_signed_valuation_amount(Some(amount)), "0万円");
+        }
         unit.set(AmountUnit::Yen);
         assert_eq!(format_valuation_amount(Some(dec!(-0.4))), "¥0");
         assert_eq!(format_valuation_amount(Some(dec!(-0.5))), "-¥1");
@@ -81,7 +84,11 @@ fn signed_rate_keeps_sign_for_edge_values() {
     assert_eq!(format_signed_valuation_rate(Some(121.5), 1), "+121.5%");
     assert_eq!(format_signed_valuation_rate(Some(-100.0), 1), "-100.0%");
     assert_eq!(format_signed_valuation_rate(Some(-5.5), 1), "-5.5%");
-    assert_eq!(format_signed_valuation_rate(Some(0.0), 1), "0.0%");
+    for rate in [0.0, -0.049, 0.049] {
+        assert_eq!(format_signed_valuation_rate(Some(rate), 1), "0.0%");
+    }
+    assert_eq!(format_signed_valuation_rate(Some(0.05), 1), "+0.1%");
+    assert_eq!(format_signed_valuation_rate(Some(-0.05), 1), "-0.1%");
     assert_eq!(format_signed_valuation_rate(None, 1), "—");
 }
 

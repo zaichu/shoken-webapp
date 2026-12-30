@@ -49,7 +49,7 @@ impl DetailCell {
     pub fn delta(label: &'static str, (value, tone): ToneText) -> Self {
         Self {
             tone,
-            kind: AmountKind::Delta,
+            kind: AmountKind::delta(label, &value),
             ..Self::plain(label, value)
         }
     }

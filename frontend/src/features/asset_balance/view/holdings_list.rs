@@ -199,6 +199,13 @@ mod tests {
         };
         dividends.per_share.insert("9904".to_string(), 12.5);
         let (left, right) = asset_columns::holding_detail_cells(&row(sample_view(), &dividends));
+        for cell in [&left[2], &left[3], &right[3]] {
+            assert_eq!(
+                (cell.kind, cell.tone),
+                (AmountKind::Plain, SummaryTone::Neutral)
+            );
+            assert!(!cell.value.starts_with(['+', '-']));
+        }
         assert_eq!(left[3].value, "¥12.5");
         assert_eq!(right[3].value, "¥1,250");
     }

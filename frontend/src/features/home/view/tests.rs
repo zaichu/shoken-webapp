@@ -160,7 +160,7 @@ fn dividend_dialog_tax_refund_uses_plus() {
         .find(|cell| cell.label == "税額")
         .expect("ダイアログに税額がある");
     assert_eq!(tax.value, "+¥100");
-    assert_eq!(tax.kind, AmountKind::Delta);
+    assert_eq!(tax.kind, AmountKind::Refund);
     assert_eq!(tax.tone, SummaryTone::Gain);
 }
 

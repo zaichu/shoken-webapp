@@ -194,29 +194,16 @@ pub(crate) fn amount_unit_signal() -> RwSignal<AmountUnit> {
     AMOUNT_UNIT.with(|unit| *unit)
 }
 
-/// 書式化のみの参照(追跡しない)。ビューでは format_amount 経由で購読される
-pub(crate) fn current_amount_unit() -> AmountUnit {
-    amount_unit_signal().get_untracked()
-}
-
 /// 表示単位設定を反映した金額書式。集計(合計欄・サマリー)専用で、円以外は
 /// 単位で割って1桁丸め、単位のラベルを付ける。明細の行には format_currency を使う
 pub fn format_amount(value: Decimal) -> String {
     match amount_unit_signal().get() {
         AmountUnit::Yen => format_currency(value),
-        unit => {
-            let scaled = value / unit.divisor();
-            // 小額の損失がゼロに丸まると format_number が符号を失うため、
-            // 丸め前の符号を -0.0 として残す
-            if scaled.is_sign_negative()
-                && !scaled.is_zero()
-                && format_number(scaled.abs(), 1) == "0"
-            {
-                format!("-0.0{}", unit.label())
-            } else {
-                format!("{}{}", format_number(scaled, 1), unit.label())
-            }
-        }
+        unit => format!(
+            "{}{}",
+            format_number(value / unit.divisor(), 1),
+            unit.label()
+        ),
     }
 }
 

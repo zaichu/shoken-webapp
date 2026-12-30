@@ -2,7 +2,7 @@ use crate::features::asset_balance::HoldingGroup;
 use crate::features::receipts::model::DividendTotals;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::summary::{MetricRow, SummaryTone};
+use crate::ui::summary::MetricRow;
 use rust_decimal::prelude::ToPrimitive;
 use shared::format as shared_format;
 
@@ -26,16 +26,6 @@ pub(crate) fn per_share_display(per_share: Option<f64>, loading: bool) -> String
                 format::format_unit_price(value, decimals)
             },
         )
-    }
-}
-
-fn rate_parts(rate: f64) -> (String, SummaryTone) {
-    if rate == 0.0 {
-        (String::new(), SummaryTone::Neutral)
-    } else if rate.is_sign_negative() {
-        (format::format_percentage_value(rate), SummaryTone::Loss)
-    } else {
-        (format::format_percentage_value(rate), SummaryTone::Gain)
     }
 }
 
@@ -76,12 +66,9 @@ pub(crate) fn holding_details(
         (labels::GROSS_ACQUISITION_YIELD, gross),
         (labels::NET_ACQUISITION_YIELD, net),
     ] {
-        let (value, tone) = rate_parts(dividend_rate(amount, investment));
-        if !value.is_empty() {
-            details.push(MetricRow {
-                tone,
-                ..MetricRow::new(label, value)
-            });
+        let rate = dividend_rate(amount, investment);
+        if rate != 0.0 {
+            details.push(MetricRow::new(label, format::format_percentage_value(rate)));
         }
     }
     details
