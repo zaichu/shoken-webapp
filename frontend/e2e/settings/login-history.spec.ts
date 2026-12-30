@@ -44,7 +44,7 @@ async function mockHistory(page: Page) {
   );
 }
 
-test('履歴は10件ずつ増え、残りが無くなると「もっと見る」が出ない', async ({ page }) => {
+test('履歴は10件ずつ増え、残りが無くなると「さらに表示」が出ない', async ({ page }) => {
   await mockHistory(page);
   await page.goto('/settings#login-history');
 
@@ -129,7 +129,7 @@ test('スマホで操作名が長くても記録の日時と削除の見出し�
   }
 });
 
-test('操作の記録は10件ずつ増え、残りが無くなると「もっと見る」が消える', async ({ page }) => {
+test('操作の記録は10件ずつ増え、残りが無くなると「さらに表示」が消える', async ({ page }) => {
   await mockHistory(page);
   await page.goto('/settings#operation-log');
 

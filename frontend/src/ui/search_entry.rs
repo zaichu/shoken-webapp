@@ -82,7 +82,7 @@ pub fn SearchMetaRow(children: Children) -> impl IntoView {
     }
 }
 
-/// 一覧の末尾の「もっと見る」。設定のログイン履歴と管理者の一覧で同じ文言・同じ配置にする
+/// 一覧の末尾の「さらに表示」。設定のログイン履歴と管理者の一覧で同じ文言・同じ配置にする
 #[component]
 pub fn ShowMoreButton(
     #[prop(into)] testid: &'static str,
@@ -97,7 +97,7 @@ pub fn ShowMoreButton(
                 disabled=disabled
                 on_click=move |_| on_click()
             >
-                {labels::LOGIN_HISTORY_SHOW_MORE}
+                {labels::SHOW_MORE}
             </Button>
         </div>
     }

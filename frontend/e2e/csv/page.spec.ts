@@ -123,7 +123,7 @@ test('5種類から選べて、0件の種類は削除だけ選べない', async 
   await page.keyboard.press('ArrowUp');
   await expect(first).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog')).toContainText('資産管理(国内株式)');
+  await expect(page.getByRole('dialog')).toContainText('国内株式の保有');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: '種類を選んで削除' })).toBeFocused();
 });

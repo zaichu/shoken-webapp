@@ -15,21 +15,10 @@ use leptos::prelude::*;
 use shared::csv_kind_stats::CsvKindStat;
 
 pub(crate) trait CsvPageKindExt {
-    fn page_label(self) -> &'static str;
     fn is_fresh(&self, days_ago: i64) -> bool;
 }
 
 impl CsvPageKindExt for CsvKind {
-    fn page_label(self) -> &'static str {
-        match self {
-            Self::AssetBalance => labels::CSV_PAGE_ASSET_STOCK,
-            Self::FundBalance => labels::CSV_PAGE_ASSET_FUND,
-            Self::Dividend => labels::CSV_PAGE_DIVIDEND,
-            Self::DomesticStock => labels::CSV_PAGE_DOMESTIC_STOCK,
-            Self::MutualFund => labels::CSV_PAGE_MUTUAL_FUND,
-        }
-    }
-
     fn is_fresh(&self, days_ago: i64) -> bool {
         match *self {
             Self::AssetBalance | Self::FundBalance => days_ago <= 0,
@@ -190,12 +179,16 @@ mod tests {
 
     #[test]
     fn csv_kind_all_order() {
-        let kinds = CsvKind::ALL;
-        assert_eq!(kinds[0].page_label(), "資産管理(国内株式)");
-        assert_eq!(kinds[1].page_label(), "資産管理(投資信託)");
-        assert_eq!(kinds[2].page_label(), "取引明細(配当・分配金)");
-        assert_eq!(kinds[3].page_label(), "取引明細(国内株式)");
-        assert_eq!(kinds[4].page_label(), "取引明細(投資信託)");
+        assert_eq!(
+            CsvKind::ALL,
+            [
+                CsvKind::AssetBalance,
+                CsvKind::FundBalance,
+                CsvKind::Dividend,
+                CsvKind::DomesticStock,
+                CsvKind::MutualFund,
+            ]
+        );
     }
 
     #[test]

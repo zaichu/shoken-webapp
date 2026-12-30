@@ -57,8 +57,8 @@ impl ExportKind {
 
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Dividend => labels::DIVIDEND_AMOUNT,
-            Self::AssetBalance => labels::EXPORT_ASSET_BALANCE,
+            Self::Dividend => labels::DIVIDEND_AND_DISTRIBUTION,
+            Self::AssetBalance => labels::ASSET_BALANCE_TITLE,
             Self::Transaction => labels::EXPORT_TRANSACTIONS,
         }
     }
@@ -237,8 +237,8 @@ fn asset_balances_csv(stocks: &[AssetBalance], funds: &[FundBalance]) -> String 
         labels::HOLDING_COUNT,
         labels::AVERAGE_UNIT_PRICE,
         labels::ACQUISITION_AMOUNT,
-        labels::CURRENT_PRICE,
-        labels::PRICE_AS_OF,
+        labels::STOCK_PRICE,
+        labels::PRICE_DATE,
         labels::MARKET_VALUE,
         labels::VALUATION_PROFIT_LOSS,
         labels::KIND,

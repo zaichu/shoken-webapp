@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { csvRow } from '../support/csv-page';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import { expectFooterBelowContent, listTotal } from '../support/layout';
 
@@ -183,7 +184,7 @@ test('CSV管理: 最下端でも本文がフッターに重ならない', async 
   await mockBase(page);
   await mockReceipts(page);
   await page.goto('/csv?kind=dividend');
-  await expect(page.getByRole('row', { name: /取引明細/ }).first()).toBeVisible();
+  await expect(csvRow(page, 'dividend')).toBeVisible();
   await expectFooterBelowContent(page);
 });
 

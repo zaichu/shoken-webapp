@@ -149,13 +149,11 @@ async function columnDecimals(page: Page, columnName: string): Promise<number[]>
 test.describe('資産管理のタブ', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('国内株式と投資信託は同じ項目・同じ検索欄で出す', async ({
-    page,
-  }) => {
+  test('国内株式と投資信託で共通の集計を出し、検索欄はタブごとの検索対象を案内する', async ({ page }) => {
     await setupMocks(page);
     await page.goto('/assetbalance?tab=stock');
 
-    const placeholders: string[] = [];
+    const input = page.getByTestId('asset-search-input-pc');
 
     for (const tab of ['stock', 'fund'] as const) {
       await page.getByTestId(`asset-kind-tab-${tab}`).click();
@@ -163,18 +161,19 @@ test.describe('資産管理のタブ', () => {
       await expect(band).toBeVisible();
       await expect(band).toContainText('¥');
 
-      // 検索欄の文言は同じ
-      placeholders.push(
-        await page.getByTestId('asset-search-input-pc').getAttribute('placeholder'),
-      );
+      await expect(input).toBeVisible();
+      if (tab === 'stock') {
+        await expect(input).toHaveAttribute('placeholder', /コード/);
+      } else {
+        await expect(input).toHaveAttribute('placeholder', /ファンド/);
+        await expect(input).not.toHaveAttribute('placeholder', /コード/);
+      }
 
       // 注記行は出さず、帯のラベル横に時点も出さない
       await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
       await expect(page.getByText('計算基準を見る')).toHaveCount(0);
       await expect(band).not.toContainText('時点');
     }
-
-    expect(placeholders[0]).toBe(placeholders[1]);
   });
 
   test('PCで選んだ複数口座がスマホの条件欄に残り、適用しても件数が変わらない', async ({ page }) => {
@@ -241,7 +240,7 @@ test.describe('資産管理のタブ', () => {
     }
 
     await page.getByTestId('asset-kind-tab-fund').click();
-    const values = await columnDecimals(page, '基準価額(1万口あたり)');
+    const values = await columnDecimals(page, '基準価額');
     expect(values.length).toBeGreaterThan(1);
     const decimals = values.map(decimalsOf);
     expect(decimals.every((value) => value !== null)).toBe(true);

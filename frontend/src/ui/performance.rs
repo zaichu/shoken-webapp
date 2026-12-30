@@ -207,12 +207,7 @@ fn losses_button(
     }
 }
 
-fn detail(
-    kind: AssetKind,
-    row: &Row,
-    label: &'static str,
-    open: RwSignal<Option<RowKey>>,
-) -> impl IntoView + use<> {
+fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> impl IntoView + use<> {
     let amount = asset_balance::format_row_valuation_amount;
     let row_kind = row.kind();
     let decimals = PriceDecimals::of(std::slice::from_ref(row));
@@ -225,11 +220,7 @@ fn detail(
         DetailCell {
             note: row.price_date().map(|date| labels::price_as_of(Some(date))),
             ..DetailCell::plain(
-                if row.key.domestic {
-                    labels::STOCK_PRICE
-                } else {
-                    labels::BASE_PRICE
-                },
+                performance::Column::Price.heading(row_kind),
                 self::price(row, decimals),
             )
         },
@@ -250,7 +241,7 @@ fn detail(
     let right = vec![
         item(labels::VALUATION_PROFIT_LOSS, row.unrealized),
         item(labels::REALIZED_AFTER_TAX, row.realized),
-        item(self::income_label(kind), Some(row.dividends)),
+        item(self::income_label(row_kind), Some(row.dividends)),
         item(label, row.total).strong(),
     ];
     let code = row.code.clone().unwrap_or_default();
@@ -332,6 +323,7 @@ pub(crate) fn PerformanceList(
         <fieldset class="contents" disabled=move || period.changing.get()>
             <SkeletonSearch>
                 <AssetSearchControls
+                    search_label=labels::PERFORMANCE_SEARCH_REGION
                     search=view.search
                     search_count=search_count
                     account_options=accounts
@@ -365,6 +357,6 @@ pub(crate) fn PerformanceList(
                 </Show>
             </div>
         </Show>
-        {move || opened.get().map(|row| self::detail(kind, &row, total_label.get(), open))}
+        {move || opened.get().map(|row| self::detail(&row, total_label.get(), open))}
     }
 }

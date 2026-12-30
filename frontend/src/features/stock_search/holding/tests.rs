@@ -301,8 +301,8 @@ fn holding_rows_omit_date_note_without_hiding_value() {
     let rows = super::holding_rows(&missing_date, true);
     let price = rows
         .iter()
-        .find(|row| row.label == labels::CURRENT_PRICE)
-        .expect("現在値の行がある");
+        .find(|row| row.label == labels::STOCK_PRICE)
+        .expect("株価の行がある");
     assert_eq!(price.label_note, String::new());
     assert_ne!(price.value, labels::MISSING);
 }
@@ -319,8 +319,8 @@ fn holding_rows_use_single_line_labels_without_parentheses() {
     );
     let price = rows
         .iter()
-        .find(|row| row.label == labels::CURRENT_PRICE)
-        .expect("現在値の行がある");
+        .find(|row| row.label == labels::STOCK_PRICE)
+        .expect("株価の行がある");
     assert!(!price.label_note.contains('('));
     assert!(!price.label_note.contains(')'));
     assert!(!price.label_note.contains("時点"));
@@ -344,7 +344,7 @@ fn holding_rows_keep_dividends_neutral_for_positive_values() {
         labels::ACQUISITION_YIELD,
         labels::AVERAGE_PRICE,
         labels::TOTAL_ACQUISITION,
-        labels::CURRENT_PRICE,
+        labels::STOCK_PRICE,
     ] {
         if let Some(row) = rows.iter().find(|row| row.label == label) {
             assert_eq!(row.tone, SummaryTone::Neutral, "{label}は緑にしない");
@@ -392,17 +392,17 @@ fn holding_rows_hide_common_items_for_accounts() {
     ]);
     let total = HoldingTilesData::total(&group, &DividendMaps::default());
     let rows = super::holding_rows(&total, false);
-    assert!(rows.iter().all(|item| item.label != labels::CURRENT_PRICE));
+    assert!(rows.iter().all(|item| item.label != labels::STOCK_PRICE));
     let total_rows = super::holding_rows(&total, true);
     assert!(
         total_rows
             .iter()
-            .any(|row| row.label == labels::CURRENT_PRICE)
+            .any(|row| row.label == labels::STOCK_PRICE)
     );
     for row in &group.rows {
         let account = HoldingTilesData::account(row, &group, &DividendMaps::default());
         let rows = super::holding_rows(&account, false);
-        assert!(rows.iter().all(|item| item.label != labels::CURRENT_PRICE));
+        assert!(rows.iter().all(|item| item.label != labels::STOCK_PRICE));
         assert!(
             rows.iter()
                 .all(|item| item.label != labels::PER_SHARE_DIVIDEND)

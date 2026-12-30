@@ -144,11 +144,11 @@ fn operation_label(operation: &str) -> &'static str {
 
 fn operation_target_label(target: &str) -> &'static str {
     match target {
-        "dividends" => labels::OPERATION_LOG_TARGET_DIVIDENDS,
-        "domestic_stocks" => labels::OPERATION_LOG_TARGET_DOMESTIC_STOCKS,
-        "mutualfunds" => labels::OPERATION_LOG_TARGET_MUTUAL_FUNDS,
-        "asset_balances" => labels::OPERATION_LOG_TARGET_ASSET_BALANCES,
-        "fund_balances" => labels::OPERATION_LOG_TARGET_FUND_BALANCES,
+        "dividends" => labels::DIVIDEND_AND_DISTRIBUTION,
+        "domestic_stocks" => labels::CSV_KIND_STOCK_TRADE,
+        "mutualfunds" => labels::CSV_KIND_FUND_TRADE,
+        "asset_balances" => labels::CSV_KIND_STOCK_BALANCE,
+        "fund_balances" => labels::CSV_KIND_FUND_BALANCE,
         "sessions" => labels::OPERATION_LOG_TARGET_SESSIONS,
         "device" => labels::OPERATION_LOG_TARGET_DEVICE,
         _ => labels::OPERATION_LOG_TARGET_ACCOUNT,

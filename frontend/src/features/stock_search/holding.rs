@@ -147,7 +147,7 @@ pub(crate) struct HoldingTilesData {
     pub(crate) annual: String,
     pub(crate) yield_text: String,
     pub(crate) account: Option<String>,
-    /// 銘柄共通の項目(現在値・1株配当)を出すか。合計だけに出し、口座ごとには出さない
+    /// 銘柄共通の項目(株価・1株配当)を出すか。合計だけに出し、口座ごとには出さない
     pub(crate) show_common: bool,
 }
 
@@ -234,7 +234,7 @@ struct TileInput<'a> {
     purchase: Decimal,
     maps: &'a DividendMaps,
     account: Option<String>,
-    /// 銘柄共通の項目(現在値・1株配当)を出すか
+    /// 銘柄共通の項目(株価・1株配当)を出すか
     show_common: bool,
 }
 
@@ -309,7 +309,7 @@ fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> 
     ];
     if show_price {
         rows.push(HoldingRow {
-            label: labels::CURRENT_PRICE.to_string(),
+            label: labels::STOCK_PRICE.to_string(),
             label_note: data.price_as_of.clone(),
             value: data.current_price.clone(),
             rate: String::new(),
@@ -437,7 +437,7 @@ pub(crate) fn held_groups_by_market_value(views: &[HoldingView]) -> Vec<HoldingG
     groups
 }
 
-/// 候補の現在値・前日比に使う保有の価格。口座が複数あっても単価は同じため先頭を使う
+/// 候補の株価・前日比に使う保有の価格。口座が複数あっても単価は同じため先頭を使う
 pub(crate) fn price_for_code(
     views: &[HoldingView],
     code: &str,

@@ -1,7 +1,6 @@
 use super::CsvKindRowData;
-use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync;
-use crate::features::csv_sync::{CsvKind, CsvSyncStore};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::disclosure::ChevronIcon;
 use crate::ui::popup_menu::PopupMenu;
@@ -108,7 +107,7 @@ pub(crate) fn CsvKindMenu(csv_sync: CsvSyncStore, action: CsvAction) -> impl Int
                             disabled=disabled
                             on_click=move |_| select(kind)
                         >
-                            {kind.page_label()}
+                            {kind.label()}
                             {matches!(action, CsvAction::Delete { .. }).then(|| view! {
                                 <span class="ml-auto tabular-nums">
                                     {move || count().map_or_else(|| labels::MISSING.to_string(), labels::count)}

@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(
             left_labels,
             [
-                labels::CURRENT_PRICE,
+                labels::STOCK_PRICE,
                 labels::AVERAGE_PRICE,
                 labels::ACQUISITION_YIELD,
                 labels::PER_SHARE_DIVIDEND
@@ -145,7 +145,7 @@ mod tests {
                 labels::TOTAL_ACQUISITION,
                 labels::MARKET_VALUE,
                 labels::ANNUAL_EXPECTED_DIVIDEND,
-                labels::STOCK_PRICE
+                labels::STOCK_PRICE_DATE
             ]
         );
     }

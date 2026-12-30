@@ -132,6 +132,7 @@ fn ConditionButtons(
 
 #[component]
 pub fn ReceiptsSearchBar(
+    placeholder: &'static str,
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     count: Memo<Option<(usize, usize)>>,
@@ -154,7 +155,7 @@ pub fn ReceiptsSearchBar(
         <PcSearchEntry
             label=labels::RECEIPT_SEARCH_REGION
             input=move || view! {
-                <SecuritiesInput search=search />
+                <SecuritiesInput placeholder search=search />
             }
             count=move || view! { <ReceiptSearchCount reviewing count=count testid="receipts-search-count" /> }
             clear=move || view! { <ClearAllButton reviewing search=search has_years=has_years /> }
