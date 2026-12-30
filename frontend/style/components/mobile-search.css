@@ -11,6 +11,12 @@
     @apply mr-2 text-label;
   }
 
+  @media (width >= 22.5rem) {
+    .search-meta-row:has(.losses-button) {
+      @apply flex-nowrap;
+    }
+  }
+
   .search-meta-row .losses-button {
     @apply min-w-0 shrink whitespace-normal text-balance;
   }

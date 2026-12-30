@@ -143,8 +143,8 @@ test('損益の合計は期間の有無にかかわらず表の金額列と同�
       await expect(terms).toHaveCount(4);
       const labels = await terms.allTextContents();
       await expect(page.getByRole('columnheader')).toContainText(period ? labels.slice(0, 3) : labels);
+      await expect(terms.nth(period ? 0 : 1)).toContainText('税引後');
       if (period) {
-        await expect(terms.first()).toContainText('税引後');
         await expect(terms.last()).toContainText('年間の税額(特定口座)');
       }
     }

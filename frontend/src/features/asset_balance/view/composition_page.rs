@@ -248,7 +248,7 @@ fn CompositionContent(
                     current on_select motion tabs tabs_on_desktop=true>
                     {CompositionGroup::ALL.into_iter().enumerate().map(|(index, group)| view! {
                         <SwipeSlide index current motion>
-                            <div class="comp-content">
+                            <div class:comp-content=!empty>
                                 {move || {
                                     if empty {
                                         return view! { <CsvEmptyState title=labels::ASSET_EMPTY_TITLE /> }.into_any();

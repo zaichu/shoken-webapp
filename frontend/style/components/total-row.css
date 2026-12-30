@@ -173,7 +173,7 @@
     }
 
     .list-total-items :is(.metric-note, .amount-note) {
-      @apply text-sm;
+      @apply text-sm leading-tight;
     }
   }
 }

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import { domesticStockTransactions, mutualFundTransactions, securityPerformance } from '../../scripts/ui-shots/data.mjs';
 import { listTotal } from '../support/layout';
@@ -236,17 +236,30 @@ async function searchPosition(page: Page) {
   return { x: field!.x, y: field!.y, left: conditions!.x, top: conditions!.y };
 }
 
+async function setupListMocks(page: Page) {
+  await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+  await setupMocks(page);
+  await page.route('**/domestic-stock-transactions*', route =>
+    route.fulfill(json(paginated(domesticStockTransactions().rows))));
+  await page.route('**/mutual-fund-transactions*', route =>
+    route.fulfill(json(paginated(mutualFundTransactions().rows))));
+}
+
+async function totalStyle(page: Page) {
+  return listTotal(page).evaluate(total => ({
+    height: total.getBoundingClientRect().height,
+    labels: [...new Set(Array.from(total.querySelectorAll('dt'), el => getComputedStyle(el).fontWeight))],
+    values: [...new Set(Array.from(total.querySelectorAll('dd'), el => getComputedStyle(el).fontSize))],
+  }));
+}
+
 for (const width of [1024, 1280]) {
   test(`タブや条件を替えても検索と表の位置が変わらず、横に収まる（${width}px）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
-    await setupMocks(page);
-    await page.route('**/domestic-stock-transactions*', route =>
-      route.fulfill(json(paginated(domesticStockTransactions().rows))));
-    await page.route('**/mutual-fund-transactions*', route =>
-      route.fulfill(json(paginated(mutualFundTransactions().rows))));
+    await setupListMocks(page);
     await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
 
+    let reference: Awaited<ReturnType<typeof totalStyle>> | undefined;
     for (const path of ['/assetbalance', '/receipts', '/performance']) {
       await page.goto(path);
       const surface = page.locator('.asset-list-surface:visible, .receipt-list-surface:visible').first();
@@ -254,6 +267,9 @@ for (const width of [1024, 1280]) {
       await page.evaluate(() => document.fonts.ready);
       const position = await searchPosition(page);
       const top = (await surface.boundingBox())!.y;
+      const style = await totalStyle(page);
+      reference ??= style;
+      expect(style).toEqual(reference);
       expect(position.top).toBeGreaterThan(position.y);
       expect(position.left).toBe(position.x);
       const account = page.getByRole('button', { name: /^口座 / });
@@ -268,6 +284,10 @@ for (const width of [1024, 1280]) {
       expect((await surface.boundingBox())!.y).toBe(top);
       await page.getByRole('search').getByRole('button', { name: '条件をクリア' }).click();
 
+      if (path === '/performance') {
+        await expect(listTotal(page).getByRole('term').last()).toContainText('通算');
+        expect(await totalStyle(page)).toEqual(reference);
+      }
       if (path === '/receipts') {
         await page.getByRole('button', { name: /年を振り返る/ }).click();
         await expect(page.getByRole('button', { name: '明細に戻る' })).toBeVisible();
@@ -280,6 +300,63 @@ for (const width of [1024, 1280]) {
         expect(await searchPosition(page)).toEqual(position);
         expect((await surface.boundingBox())!.y).toBe(top);
       }
+    }
+  });
+}
+
+for (const width of [360, 390]) {
+  test(`取引明細の全タブで件数と合計がそろい、移動と解除を押し分けられる（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await setupListMocks(page);
+    const linkSize = async (link: Locator) => {
+      await expect(link).toBeVisible();
+      const clear = page.getByRole('search').getByRole('button', { name: '条件をクリア' });
+      const box = (await link.boundingBox())!;
+      expect(box.x + box.width).toBeLessThan((await clear.boundingBox())!.x);
+      return link.evaluate(el => getComputedStyle(el).fontSize);
+    };
+    await page.goto('/assetbalance');
+    const size = await linkSize(page.getByRole('link', { name: /構成比を見る/ }));
+    await page.goto('/receipts');
+    const positions = [];
+    for (const name of ['配当・分配金', '国内株式', '投資信託']) {
+      await page.getByRole('tab', { name }).click();
+      await expect(listTotal(page)).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const count = page.getByTestId('receipts-search-count-mobile');
+      positions.push([(await count.boundingBox())!.x, (await listTotal(page).boundingBox())!.y]);
+      if (name !== '投資信託') {
+        const review = page.getByRole('button', { name: /年を振り返る/ });
+        expect(await linkSize(review)).toBe(size);
+        if (name === '国内株式') {
+          await review.click();
+          const back = page.getByRole('button', { name: '明細に戻る' });
+          expect(await linkSize(back)).toBe(size);
+          await back.click();
+        }
+      }
+    }
+    for (const position of positions) expect(position).toEqual(positions[0]);
+  });
+}
+
+for (const width of [390, 1280]) {
+  test(`保存データのない一覧はタブとCSV管理への入口を残し、検索や振り返りを隠す（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.route('**/api/v1/**', route => route.fulfill(json(paginated([]))));
+    await mockSession(page);
+    await page.route('**/security-performance*', route =>
+      route.fulfill(json({ ...securityPerformance(), account_rows: [], available_years: [] })));
+    await page.route('**/dividend-per-share-estimates*', route => route.fulfill(json({ items: [] })));
+    for (const path of ['/assetbalance', '/assetbalance/composition', '/receipts', '/performance']) {
+      await page.goto(path);
+      const empty = page.getByTestId('empty-state').filter({ visible: true });
+      await expect(empty.getByRole('link')).toHaveAttribute('href', '/csv');
+      await expect(empty.getByRole('heading')).toBeVisible();
+      await expect(page.getByRole('tab', { selected: true })).toBeVisible();
+      await expect(page.getByRole('search')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /年を振り返る/ })).toHaveCount(0);
+      await expect(listTotal(page)).toHaveCount(0);
     }
   });
 }
