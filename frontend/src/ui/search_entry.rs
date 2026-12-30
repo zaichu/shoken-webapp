@@ -51,7 +51,6 @@ pub fn MobileSearchEntryShell(
     }
 }
 
-/// PC の条件の行の右端。件数と「条件をクリア」を1つの段にまとめる
 #[component]
 pub fn SearchCountAndClear(
     filtered: impl Fn() -> usize + Copy + 'static + Send + Sync,
@@ -64,7 +63,7 @@ pub fn SearchCountAndClear(
     let testid = testid.unwrap_or("");
     let clear_testid = clear_testid.unwrap_or("");
     view! {
-        <ConditionRowEnd>
+        <ConditionRowEnd after_conditions=true>
             <SearchCount filtered=filtered total=total testid=testid />
             <SearchClearButton disabled=clear_disabled testid=clear_testid on_clear=on_clear />
         </ConditionRowEnd>

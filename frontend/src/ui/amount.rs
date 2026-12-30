@@ -55,6 +55,20 @@ pub fn Amount(
     }
 }
 
+#[component]
+pub fn FittedAmount(
+    text: String,
+    #[prop(optional)] tone: SummaryTone,
+    #[prop(optional)] kind: AmountKind,
+) -> impl IntoView {
+    let chars = text.chars().count();
+    view! {
+        <span class="fitted-amount" style:--chars=chars.to_string()>
+            <Amount text tone kind />
+        </span>
+    }
+}
+
 fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor {
     let text = text
         .trim()

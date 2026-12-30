@@ -1,4 +1,5 @@
 use super::filter::ReceiptSearch;
+use super::review::Year;
 use super::{ReceiptRow, ReceiptsTab};
 use crate::api::dto::Dividend;
 use rust_decimal::Decimal;
@@ -76,11 +77,8 @@ pub(super) fn monthly_dividends(
     let Some((first, last)) = payment_range(rows) else {
         return Review::default();
     };
-    let mut filters = search.clone();
-    filters.selected_queries.period = crate::support::period::Period::default();
-    filters.selected_queries.years.clear();
     let mut history = BTreeMap::new();
-    for row in filters.filter_rows(ReceiptsTab::Dividend, rows) {
+    for row in search.review_rows(ReceiptsTab::Dividend, rows) {
         let ReceiptRow::Dividend(payment) = row else {
             continue;
         };
@@ -135,7 +133,9 @@ pub(super) fn monthly_dividends(
                 (&b.settlement_date, b.net_amount_received)
                     .cmp(&(&a.settlement_date, a.net_amount_received))
             });
-            review.count += payments.len();
+            if current <= today {
+                review.count += b.map_or(0, Vec::len);
+            }
             if current <= today && (a.is_none() || b.is_none()) {
                 let missing = if a.is_none() { previous } else { current };
                 if let Some((date, other)) = adjacent(missing)
@@ -169,6 +169,43 @@ pub(super) fn monthly_dividends(
         });
     }
     review
+}
+
+impl Review {
+    pub fn into_year(self, year: i32, today: YearMonth) -> Year<Month> {
+        let mut months = std::array::from_fn(|_| None);
+        for month in self.months {
+            if month.amounts.current.is_some() && (year, month.number) <= today {
+                let index = month.number as usize - 1;
+                months[index] = Some(month);
+            }
+        }
+        Year {
+            months,
+            count: self.count,
+        }
+    }
+}
+
+impl Year<Month> {
+    pub fn totals(&self) -> Comparison {
+        let sum = |get: fn(Comparison) -> Option<Decimal>| {
+            self.months
+                .iter()
+                .flatten()
+                .filter_map(|m| get(m.amounts))
+                .reduce(|a, b| a + b)
+        };
+        let change = sum(|a| match a.change {
+            Change::Amount(value) => Some(value),
+            _ => None,
+        });
+        Comparison {
+            previous: sum(|a| a.previous),
+            current: sum(|a| a.current),
+            change: change.map_or(Change::Missing, Change::Amount),
+        }
+    }
 }
 
 #[cfg(test)]

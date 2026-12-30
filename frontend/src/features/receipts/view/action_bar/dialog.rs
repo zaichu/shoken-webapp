@@ -1,3 +1,4 @@
+use super::super::years::{ReviewYear, Years};
 use super::condition::search_category_memos;
 use super::search_row::{ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
@@ -58,16 +59,22 @@ fn ReceiptSearchDialog(
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
     on_close: impl Fn() + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
-    let comparing = reviewing && tab.get_untracked() == ReceiptsTab::Dividend;
     let draft = RwSignal::new(search.get_untracked());
     let period = RwSignal::new(search.with_untracked(|s| s.selected_queries.period.clone()));
     let draft_order = RwSignal::new(sort_order.get_untracked());
     let do_search = move || {
         let mut next = draft.get_untracked();
-        next.selected_queries.period = period.get_untracked();
-        next.selected_queries
-            .period
-            .normalize_for_apply(&years.read_untracked());
+        if reviewing {
+            next.selected_queries.period =
+                search.with_untracked(|s| s.selected_queries.period.clone());
+            next.selected_queries.years =
+                search.with_untracked(|s| s.selected_queries.years.clone());
+        } else {
+            next.selected_queries.period = period.get_untracked();
+            next.selected_queries
+                .period
+                .normalize_for_apply(&years.read_untracked());
+        }
         apply_receipt_sheet_draft(search, &next);
         sort_order.set(draft_order.get_untracked());
         on_close();
@@ -75,7 +82,7 @@ fn ReceiptSearchDialog(
     let years_flag = has_years();
     let do_clear = move || {
         clear_receipt_dialog_draft(draft, years_flag);
-        if !comparing {
+        if !reviewing {
             period.set(Period::new(years_flag));
         }
     };
@@ -105,7 +112,7 @@ fn ReceiptSearchDialog(
             on_search=do_search
             on_clear=do_clear
             testid="receipts-search-sheet"
-            period=move || (!comparing).then(|| view! {
+            period=move || (!reviewing).then(|| view! {
                 <SearchDialogPeriod>
                     <PeriodDraftContent draft=period years=years has_years=has_years />
                 </SearchDialogPeriod>
@@ -122,7 +129,8 @@ pub fn ReceiptsMobileSearchEntry(
     store: ReceiptsStore,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
-    comparing: Memo<bool>,
+    review_years: Years,
+    children: Children,
 ) -> impl IntoView {
     let tab = store.active_tab;
     let search = store.search;
@@ -146,9 +154,11 @@ pub fn ReceiptsMobileSearchEntry(
             search_input_testid="receipts-search-input-inline"
             open=open
         >
-            <ConditionTags comparing search=search has_years=has_years />
+            <ConditionTags reviewing search=search has_years=has_years />
             <SearchMetaRow>
-                <ReceiptSearchCount count=count testid="receipts-search-count-mobile" />
+                <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
+                <ReceiptSearchCount count=count reviewing testid="receipts-search-count-mobile" />
+                {children()}
             </SearchMetaRow>
         </MobileSearchEntryShell>
         {move || {

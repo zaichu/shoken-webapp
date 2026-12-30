@@ -10,14 +10,11 @@ use leptos::prelude::*;
 
 #[component]
 pub(crate) fn ConditionTags(
-    comparing: Memo<bool>,
+    reviewing: Memo<bool>,
     search: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let date_value = Memo::new(move |_| {
-        if comparing.get() {
-            return String::new();
-        }
         search.with(|s| period::date_tag_text(&s.selected_queries.period.query))
     });
     let products_value = Memo::new(move |_| search.with(|s| s.selected_queries.products.clone()));
@@ -29,8 +26,10 @@ pub(crate) fn ConditionTags(
     view! {
         <ConditionFields
             period=move || view! {
-                <SearchTag label=labels::PERIOD value=date_value
-                    on_clear=move || search.update(|s| s.clear_key(SearchKey::Date, has_years())) />
+                <div class="contents" class:review-period-space=move || reviewing.get()>
+                    <SearchTag label=labels::PERIOD value=date_value
+                        on_clear=move || search.update(|s| s.clear_key(SearchKey::Date, has_years())) />
+                </div>
             }
             account=move || view! {
                 <SearchTag label=labels::ACCOUNT value=accounts_value
@@ -57,13 +56,18 @@ pub(crate) fn SecuritiesInput(search: RwSignal<ReceiptSearch>) -> impl IntoView 
 
 #[component]
 pub(crate) fn ReceiptSearchCount(
+    reviewing: Memo<bool>,
     count: Memo<Option<(usize, usize)>>,
     #[prop(optional)] testid: Option<&'static str>,
 ) -> impl IntoView {
     move || {
         count.get().map(|(filtered, total)| {
-            view! {
-                <SearchCount filtered=move || filtered total=move || total testid=testid.unwrap_or("") />
+            let testid = testid.unwrap_or("");
+            if reviewing.get() {
+                view! { <SearchCount total=move || filtered testid /> }.into_any()
+            } else {
+                view! { <SearchCount filtered=move || filtered total=move || total testid /> }
+                    .into_any()
             }
         })
     }
@@ -71,13 +75,13 @@ pub(crate) fn ReceiptSearchCount(
 
 #[component]
 pub(crate) fn ClearAllButton(
-    comparing: Memo<bool>,
+    reviewing: Memo<bool>,
     search: RwSignal<ReceiptSearch>,
     has_years: impl Fn() -> bool + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     let nothing_to_clear = move || {
         search.with(|s| {
-            if comparing.get() {
+            if reviewing.get() {
                 s.query.is_empty()
             } else {
                 condition_count(s) == 0 && s.selected_queries.securities.is_empty()
@@ -87,7 +91,7 @@ pub(crate) fn ClearAllButton(
     view! {
         <SearchClearButton
             disabled=nothing_to_clear
-            on_clear=move || search.update(|s| s.clear_visible(has_years(), comparing.get_untracked()))
+            on_clear=move || search.update(|s| s.clear_visible(has_years(), reviewing.get_untracked()))
         />
     }
 }

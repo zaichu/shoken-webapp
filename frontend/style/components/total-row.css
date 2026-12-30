@@ -185,6 +185,10 @@
       @apply border-l border-border;
     }
 
+    .list-total-items:only-child > div {
+      @apply pl-4 first:border-l-0;
+    }
+
     .list-total-main {
       @apply pl-4;
     }

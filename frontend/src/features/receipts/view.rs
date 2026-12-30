@@ -7,6 +7,7 @@ mod review;
 pub(crate) mod summary;
 mod table;
 mod tabs;
+mod years;
 
 pub use action_bar::{ReceiptsMobileSearchEntry, ReceiptsSearchBar};
 pub use main_content::ReceiptsMainContent;
@@ -30,30 +31,10 @@ pub fn ReceiptsPage() -> impl IntoView {
     );
     // 再訪ではストアのキャッシュがそのまま出るので、鮮度だけ裏で更新する
     store.revisit();
-    // URL の `?tab=` が有効なら設定の初期タブより優先する(再読み込み・共有・戻る/進む用)。
-    // URL にタブが無いときは設定の初期タブに戻し、表示と URL を一致させる
-    Effect::new(move |_| {
-        if let Some(tab) = receipts::ReceiptsTab::url_tab() {
-            if store.active_tab.get_untracked() != tab {
-                store.select_tab(tab);
-            }
-        } else {
-            let initial = crate::settings::try_use_settings()
-                .receipts_initial_tab
-                .get_untracked();
-            if store.active_tab.get_untracked() != initial {
-                store.select_tab(initial);
-            }
-        }
-    });
-
+    let path = expect_context::<crate::app::CurrentPath>();
     let active_tab = store.active_tab;
-    let initial_review = ReceiptsTab::url_tab().filter(|_| {
-        crate::urls::tab_query_value(&crate::app::current_location(), "view").as_deref()
-            == Some("review")
-    });
-    let stock_review = RwSignal::new(initial_review == Some(ReceiptsTab::DomesticStock));
-    let dividend_review = RwSignal::new(initial_review == Some(ReceiptsTab::Dividend));
+    let stock_review = RwSignal::new(false);
+    let dividend_review = RwSignal::new(false);
     let review_for = move |tab| {
         if tab == ReceiptsTab::Dividend {
             dividend_review
@@ -61,12 +42,28 @@ pub fn ReceiptsPage() -> impl IntoView {
             stock_review
         }
     };
+    years::provide_selection();
+    Effect::new(move |_| {
+        let url = path.url.get();
+        let tab = ReceiptsTab::url_tab().unwrap_or_else(|| {
+            crate::settings::try_use_settings()
+                .receipts_initial_tab
+                .get_untracked()
+        });
+        if active_tab.get_untracked() != tab {
+            store.select_tab(tab);
+        }
+        if tab != ReceiptsTab::MutualFund {
+            review_for(tab)
+                .set(crate::urls::tab_query_value(&url, "view").as_deref() == Some("review"));
+        }
+    });
     let (motion, current_tab, on_select) = underline_tabs::tab_swipe(
         &ReceiptsTab::ALL,
         active_tab.into(),
         Callback::new(move |tab: ReceiptsTab| {
             store.select_tab(tab);
-            tab.sync_tab_url(review_for(tab).get_untracked());
+            path.replace(tab.href(review_for(tab).get_untracked()));
         }),
         move || (store.search.get(), store.sort_order.get()),
     );
