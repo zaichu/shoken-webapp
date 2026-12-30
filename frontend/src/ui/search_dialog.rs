@@ -12,6 +12,7 @@ pub fn SearchDialog(
     on_search: impl Fn() + Clone + Send + 'static,
     on_clear: impl Fn() + Clone + Send + 'static,
     #[prop(optional, into)] hide_clear: Signal<bool>,
+    #[prop(optional, into)] clear_disabled: Signal<bool>,
     #[prop(optional)] filters_only: bool,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(optional, into)] period: ViewFnOnce,
@@ -50,6 +51,7 @@ pub fn SearchDialog(
                     variant=ButtonVariant::Ghost
                     class="min-h-11"
                     testid="search-dialog-clear"
+                    disabled=clear_disabled
                     attr:hidden=move || hide_clear.get()
                     on_click=move |_| on_clear()
                 >
@@ -100,23 +102,20 @@ pub fn SearchDialogSelectField(
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(into)] value: Signal<String>,
     #[prop(into)] options: Signal<Vec<SearchOption>>,
-    #[prop(optional, into)] summary: Signal<Option<String>>,
     on_select: impl Fn(String) + Copy + Send + Sync + 'static,
 ) -> impl IntoView {
     view! {
         <label class="search-dialog-row">
             <span>{label}</span>
             <Select
-                value=Signal::derive(move || summary.get().unwrap_or_else(|| value.get()))
+                value=value
                 aria_label=label.to_string()
                 testid=testid.unwrap_or("")
                 class="search-dialog-select".to_string()
                 on_change=on_select
             >
                 <option value="">{labels::ALL}</option>
-                {move || summary.get().map(|text| view! {
-                    <option disabled>{text}</option>
-                })}
+
                 {move || {
                     options
                         .get()

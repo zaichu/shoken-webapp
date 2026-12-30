@@ -7,7 +7,7 @@ use leptos::prelude::*;
 use std::collections::{HashMap, HashSet};
 
 #[test]
-fn tab_switch_keeps_only_securities_and_filters_cached_rows() {
+fn tab_switch_keeps_shared_filters_and_filters_cached_rows() {
     let owner = Owner::new();
     owner.with(|| {
         let mut search = ReceiptSearch::default();
@@ -53,7 +53,7 @@ fn tab_switch_keeps_only_securities_and_filters_cached_rows() {
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(store.search.get_untracked(), filtered);
         store.select_tab(ReceiptsTab::DomesticStock);
-        assert_eq!(store.search.get_untracked(), search);
+        assert_eq!(store.search.get_untracked(), filtered);
         store.select_tab(ReceiptsTab::Dividend);
         assert_eq!(
             leptos::prelude::untrack(|| {

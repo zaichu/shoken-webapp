@@ -5,12 +5,13 @@ use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
+use crate::ui::labels;
 use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
     AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, ConditionValue,
+    MultiChoicePanel,
 };
 use crate::ui::search_entry::PcSearchEntry;
-use crate::ui::{badge, labels};
 use leptos::prelude::*;
 
 pub(crate) fn apply_period_draft(search: RwSignal<ReceiptSearch>, period: Period) {
@@ -32,7 +33,7 @@ fn ReceiptAddConditionButton(
                 let selected = &s.selected_queries;
                 match kind {
                     ConditionKind::Period => ConditionValue::period(&selected.period.query),
-                    ConditionKind::Account => ConditionValue::choices(&[badge::account_display_name(selected.accounts.trim_matches('"'))]),
+                    ConditionKind::Account => ConditionValue::choices(&selected.accounts.iter().map(String::as_str).collect::<Vec<_>>()),
                     ConditionKind::Product => ConditionValue::choices(&[selected.products.as_str()]),
                 }
             }))
@@ -62,7 +63,8 @@ fn ConditionPopover(
         search.update(|s| s.select_quick(key, value));
         on_close(kind);
     };
-    let selected_accounts = single_selected(search, |s| s.selected_queries.accounts.clone());
+    let selected_accounts =
+        Memo::new(move |_| search.with(|s| s.selected_queries.accounts.clone()));
     let selected_products = single_selected(search, |s| s.selected_queries.products.clone());
 
     let close = move || on_close(kind);
@@ -76,15 +78,15 @@ fn ConditionPopover(
             />
         }
         .into_any(),
-        ConditionKind::Account | ConditionKind::Product => {
-            let (options, selected, key) = if kind == ConditionKind::Account {
-                (accounts, selected_accounts, SearchKey::Accounts)
-            } else {
-                (products, selected_products, SearchKey::Products)
-            };
+        ConditionKind::Account => view! {
+            <MultiChoicePanel label=kind.label() options=accounts selected=selected_accounts
+                on_toggle=move |value| search.update(|s| s.select_quick(SearchKey::Accounts, value))
+                on_close=close />
+        }.into_any(),
+        ConditionKind::Product => {
             view! {
                 <ConditionPanel title=kind.title() on_close=close>
-                    <ConditionOptionList options=options selected=selected on_toggle=move |value| select_option(key, value) />
+                    <ConditionOptionList options=products selected=selected_products on_toggle=move |value| select_option(SearchKey::Products, value) />
                 </ConditionPanel>
             }.into_any()
         }

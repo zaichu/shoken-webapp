@@ -217,7 +217,7 @@ test.describe('資産管理のタブ', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByTestId('asset-search-sheet-entry').click();
-    const selected = page.getByTestId('asset-dialog-account').locator('option:checked');
+    const selected = page.getByTestId('asset-dialog-account');
     for (const row of STOCK_ROWS) await expect(selected).toContainText(row.account);
     await expect(selected).not.toHaveText(combined.account);
     await page.getByTestId('search-dialog-search').click();

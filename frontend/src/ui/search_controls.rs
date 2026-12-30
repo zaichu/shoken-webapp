@@ -1,6 +1,6 @@
 use crate::support::list_search::SearchOption;
 use crate::support::period;
-use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog;
 use crate::ui::focus;
 use crate::ui::labels;
@@ -64,7 +64,7 @@ pub fn SearchTag(
                     aria_label=aria_label
                     on_click=move |_| on_clear()
                 >
-                    {format!("{label}: {value}")}
+                    <span class="truncate">{format!("{label}: {value}")}</span>
                     <span aria-hidden="true">"✕"</span>
                 </Button>
             }
@@ -235,15 +235,7 @@ impl ConditionValue {
 
     pub fn choices(values: &[&str]) -> Self {
         let full = values.join(labels::CONDITION_SEPARATOR);
-        let short = match values {
-            [labels::ACCOUNT_SPECIFIC_GENERAL] => labels::ACCOUNT_COMBINED.to_owned(),
-            [first, rest @ ..]
-                if rest.len() >= 2 || full.chars().count() > 7 && !rest.is_empty() =>
-            {
-                format!("{first} {}", labels::composition_others(rest.len()))
-            }
-            _ => values.join(labels::TAG_SEPARATOR),
-        };
+        let short = full.clone();
         Self { full, short }
     }
 }
@@ -302,6 +294,7 @@ pub fn AddConditionButton(
     reason = "Leptos component props are owned by the view"
 )]
 pub fn ConditionPanel(
+    #[prop(optional)] nested: bool,
     #[prop(into)] title: String,
     on_close: impl Fn() + Copy + 'static + Send + Sync,
     children: Children,
@@ -309,7 +302,9 @@ pub fn ConditionPanel(
     let panel_ref = NodeRef::<leptos::html::Div>::new();
     let root_ref = NodeRef::<leptos::html::Div>::new();
     let pc = dialog::is_pc_width();
-    crate::app::use_dialog_history(on_close);
+    if !nested {
+        crate::app::use_dialog_history(on_close);
+    }
     if !pc {
         dialog::use_page_scroll_lock();
         dialog::move_root_to_body(root_ref);
@@ -406,6 +401,75 @@ pub fn ConditionPanel(
                 <p class="condition-panel-title">{title.clone()}</p>
                 {children()}
             </div>
+        </div>
+    }
+}
+
+pub(crate) fn retain_accounts<S: Send + Sync + 'static>(
+    search: RwSignal<S>,
+    accounts: fn(&mut S) -> &mut Vec<String>,
+    available: &[String],
+) {
+    search.maybe_update(|state| {
+        let selected = accounts(state);
+        let before = selected.len();
+        selected.retain(|value| available.contains(value));
+        before != selected.len()
+    });
+}
+
+#[component]
+pub fn MultiChoicePanel(
+    label: &'static str,
+    options: Memo<Vec<SearchOption>>,
+    selected: Memo<Vec<String>>,
+    on_toggle: impl Fn(String) + Copy + 'static + Send + Sync,
+    on_close: impl Fn() + Copy + 'static + Send + Sync,
+    #[prop(optional)] nested: bool,
+) -> impl IntoView {
+    view! {
+        <ConditionPanel title=labels::pick_title(label) on_close nested>
+            <ConditionOptionList options selected on_toggle />
+            <div class="condition-panel-actions">
+                <Button variant=ButtonVariant::Secondary(ButtonSize::Md) on_click=move |_| on_close()>
+                    {labels::DIALOG_CLOSE}
+                </Button>
+            </div>
+        </ConditionPanel>
+    }
+}
+
+#[component]
+pub fn DialogMultiChoice(
+    label: &'static str,
+    testid: &'static str,
+    options: Memo<Vec<SearchOption>>,
+    selected: Memo<Vec<String>>,
+    on_toggle: impl Fn(String) + Copy + 'static + Send + Sync,
+) -> impl IntoView {
+    let open = RwSignal::new(false);
+    let trigger = NodeRef::<leptos::html::Button>::new();
+    let close = move || {
+        open.set(false);
+        if let Some(button) = trigger.get() {
+            focus::focus_without_scroll(&button);
+        }
+    };
+    view! {
+        <div class="search-dialog-row">
+            <Button variant=ButtonVariant::Ghost class="search-dialog-select flex items-center gap-2"
+                testid node_ref=trigger aria_haspopup="dialog" aria_expanded=move || open.get()
+                on_click=move |_| open.set(true)>
+                <span class="shrink-0 font-normal text-text-soft">{label}</span>
+                <span class="ml-auto truncate">{move || {
+                    let values = selected.read();
+                    if values.is_empty() { labels::ALL.to_owned() } else { values.join(labels::CONDITION_SEPARATOR) }
+                }}</span>
+                <span aria-hidden="true" class="text-xs">"▼"</span>
+            </Button>
+            <Show when=move || open.get()>
+                <MultiChoicePanel label options selected on_toggle on_close=close nested=true />
+            </Show>
         </div>
     }
 }

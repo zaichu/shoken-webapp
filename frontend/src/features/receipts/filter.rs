@@ -2,14 +2,12 @@ use crate::features::receipts::{ReceiptRow, ReceiptsTab};
 use crate::support::list_search;
 use crate::support::list_search::{DateMatch, SearchOption};
 use crate::support::period::Period;
-use crate::ui::badge;
 use crate::ui::labels;
 use shared::normalize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchKey {
     Securities,
-    Years,
     Products,
     Accounts,
     Date,
@@ -20,27 +18,16 @@ pub struct SelectedQueries {
     pub securities: String,
     pub years: String,
     pub products: String,
-    pub accounts: String,
+    pub accounts: Vec<String>,
     pub period: Period,
 }
 
 impl SelectedQueries {
-    pub fn get(&self, key: SearchKey) -> &str {
-        match key {
-            SearchKey::Securities => &self.securities,
-            SearchKey::Years => &self.years,
-            SearchKey::Products => &self.products,
-            SearchKey::Accounts => &self.accounts,
-            SearchKey::Date => &self.period.query,
-        }
-    }
-
     pub(super) fn set(&mut self, key: SearchKey, value: String) {
         match key {
             SearchKey::Securities => self.securities = value,
-            SearchKey::Years => self.years = value,
             SearchKey::Products => self.products = value,
-            SearchKey::Accounts => self.accounts = value,
+            SearchKey::Accounts => list_search::toggle_choice(&mut self.accounts, value),
             SearchKey::Date => self.period.set_date_query(value),
         }
     }
@@ -64,17 +51,13 @@ fn format_query_token(value: &str) -> String {
 }
 
 fn build_combined_query(queries: &SelectedQueries) -> String {
-    [
-        SearchKey::Securities,
-        SearchKey::Products,
-        SearchKey::Accounts,
-    ]
-    .into_iter()
-    .map(|key| queries.get(key).trim_matches(list_search::is_js_whitespace))
-    .filter(|value| !value.is_empty())
-    .map(format_query_token)
-    .collect::<Vec<_>>()
-    .join(" ")
+    [queries.securities.as_str(), queries.products.as_str()]
+        .into_iter()
+        .map(|value| value.trim_matches(list_search::is_js_whitespace))
+        .filter(|value| !value.is_empty())
+        .map(format_query_token)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,8 +93,8 @@ impl ReceiptSearch {
     }
 
     pub fn select_quick(&mut self, key: SearchKey, value: String) {
-        let should_toggle_off = matches!(key, SearchKey::Products | SearchKey::Accounts)
-            && self.selected_queries.get(key) == value;
+        let should_toggle_off =
+            key == SearchKey::Products && self.selected_queries.products == value;
         self.selected_queries.set(
             key,
             if value.is_empty() || should_toggle_off {
@@ -164,12 +147,7 @@ impl ReceiptSearch {
 
     pub(crate) fn filter_rows(&self, tab: ReceiptsTab, rows: &[ReceiptRow]) -> Vec<ReceiptRow> {
         let selected = &self.selected_queries;
-        let periods = [
-            selected.get(SearchKey::Date),
-            selected.get(SearchKey::Years),
-        ];
-        let account =
-            normalize::normalize_display_name(selected.accounts.trim_matches('"')).to_lowercase();
+        let periods = [selected.period.query.as_str(), selected.years.as_str()];
         let product =
             normalize::normalize_display_name(selected.products.trim_matches('"')).to_lowercase();
         let mut filtered = filter_receipts(tab, rows, &self.query);
@@ -179,8 +157,7 @@ impl ReceiptSearch {
                     || DateMatch::ALL
                         .iter()
                         .any(|kind| kind.matches(row.date(), period))
-            }) && (account.is_empty()
-                || normalize::normalize_display_name(row.account()).to_lowercase() == account)
+            }) && list_search::account_matches(Some(row.account()), &selected.accounts)
                 && (product.is_empty()
                     || normalize::normalize_display_name(row.product()).to_lowercase() == product)
         });
@@ -258,13 +235,9 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
             vec![]
         },
         accounts: if tab.account_category() {
-            list_search::get_unique_values(&sorted, ReceiptRow::account)
-                .into_iter()
-                .map(|value| SearchOption {
-                    label: badge::account_display_name(&value).to_string(),
-                    value,
-                })
-                .collect()
+            to_options(list_search::account_options(
+                rows.iter().map(ReceiptRow::account),
+            ))
         } else {
             vec![]
         },

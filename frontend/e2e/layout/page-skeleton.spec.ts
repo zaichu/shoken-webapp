@@ -139,6 +139,48 @@ async function setupMocks(page: Page) {
   );
 }
 
+for (const width of [390, 1280]) {
+  test(`口座の複数選択と解除を3画面で同じ操作で行える（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+    await setupMocks(page);
+    await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
+    const mobile = width < 1024;
+    for (const path of ['/assetbalance', '/receipts', '/performance']) {
+      await page.goto(path);
+      const search = page.getByRole('search');
+      const clear = search.getByRole('button', { name: '条件をクリア' });
+      if (path === '/performance') await clear.click();
+      await expect(clear).toBeDisabled();
+      if (mobile) await search.getByRole('button', { name: '条件・並べ替え' }).click();
+      const field = (mobile ? page.getByRole('dialog') : search).getByRole('button', { name: /^口座/ });
+      const initial = await field.boundingBox();
+      await field.click();
+      const menu = page.getByRole('dialog', { name: '口座を選ぶ' });
+      const choices = menu.getByRole('button', { pressed: false });
+      const first = choices.first();
+      const second = choices.nth(1);
+      const names = [await first.innerText(), await second.innerText()];
+      const option = (name: string) => menu.getByRole('button', { name, exact: true });
+      for (const name of names) await option(name).click();
+      await expect(menu.getByRole('button', { pressed: true })).toHaveCount(2);
+      await option('閉じる').click();
+      await expect(field).toContainText(names.join('、'));
+      expect(await field.boundingBox()).toEqual(initial);
+      await field.click();
+      for (const name of names) await option(name).click();
+      await expect(option('すべて')).toHaveAttribute('aria-pressed', 'true');
+      await option(names[0]).click();
+      await page.getByTestId('condition-backdrop').click({ position: { x: 4, y: 4 } });
+      await expect(menu).toBeHidden();
+      if (mobile) await page.getByTestId('search-dialog-search').click();
+      await expect(clear).toBeEnabled();
+      await clear.click();
+      await expect(clear).toBeDisabled();
+    }
+  });
+}
+
 // ページの骨格の各段。上下の順と、段どうしの間隔と左端を測る
 type Skeleton = {
   tops: number[];
@@ -212,7 +254,8 @@ for (const width of [1024, 1280]) {
       await account.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: '特定', exact: true }).click();
-      if (path !== '/receipts') await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
       await expect(account).toHaveAccessibleName(/口座 特定/);
       expect(await searchPosition(page)).toEqual(position);
@@ -278,7 +321,7 @@ for (const { path, filters } of screens) {
       }
       if (name === '期間') {
         await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
-      } else if (path !== '/receipts') {
+      } else if (name !== '商品') {
         await page.keyboard.press('Escape');
         await expect(trigger).toBeFocused();
       }
@@ -416,6 +459,7 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: '特定', exact: true }).click();
+    await dialog.getByRole('button', { name: '閉じる' }).click();
     await expect(dialog).toBeHidden();
 
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);

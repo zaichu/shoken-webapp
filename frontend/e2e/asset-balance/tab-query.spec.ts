@@ -85,7 +85,7 @@ test.describe('資産管理のタブと URL', () => {
     await expect(page).toHaveURL('/');
   });
 
-  test('絞り込んだ国内株式タブからホーム経由で全タブを開くと選択条件が消える', async ({
+  test('絞り込んだ国内株式タブからホーム経由で全タブを開いても共通の口座条件が残る', async ({
     page,
   }) => {
     await mockSession(page);
@@ -148,13 +148,12 @@ test.describe('資産管理のタブと URL', () => {
       'aria-selected',
       'true',
     );
-    // 選択条件は消え、両口座の行が出る
     await expect(
       page.getByRole('button', { name: '口座 NISA' }),
-    ).toHaveCount(0);
+    ).toBeVisible();
     const merged = page.getByTestId('asset-merged-table');
     await expect(merged).toBeVisible();
-    await expect(merged).toContainText('架空自動車A');
+    await expect(merged).not.toContainText('架空自動車A');
     await expect(merged).toContainText('架空自動車B');
   });
 });

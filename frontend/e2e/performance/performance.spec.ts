@@ -225,7 +225,7 @@ test('古いURLは一覧を開き、タブはURLに残る', async ({ page }) => 
   await expect(tableRows(page)).toHaveCount(1);
 });
 
-test('タブを変えると口座の条件だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
+test('タブを変えると候補にない口座だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
   await openReport(page);
   await page.getByRole('button', { name: /^保有状況 / }).click();
   await page.getByRole('dialog').getByRole('button', { name: '保有中' }).click();
@@ -1238,12 +1238,12 @@ test('損益と取引明細で条件と並べ替えの共通項目が同じ順�
     await page.getByRole('button', { name: '条件・並べ替え' }).click();
     const dialog = page.getByRole('dialog');
     const period = dialog.getByRole('group', { name: '期間', exact: true });
-    const account = dialog.getByRole('combobox', { name: '口座' });
-    const extra = dialog.getByRole('combobox', { name: /保有状況|商品/ });
+    const account = dialog.getByRole('button', { name: /^口座/ });
+    const extra = dialog.getByRole('button', { name: /^保有状況/ }).or(dialog.getByRole('combobox', { name: '商品' }));
     const sort = dialog.getByRole('group', { name: '並べ替え' });
     for (const field of [period, account, extra, sort]) await expect(field).toBeVisible();
     return period.or(account).or(extra).or(sort).evaluateAll(nodes =>
-      nodes.map(el => el.getAttribute('aria-label')?.replace(/保有状況|商品/, '固有条件')),
+      nodes.map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').match(/期間|口座|並べ替え|保有状況|商品/)?.[0].replace(/保有状況|商品/, '固有条件')),
     );
   };
   await openReport(page);

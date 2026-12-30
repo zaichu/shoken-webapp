@@ -364,11 +364,13 @@ fn sort_labels_distinguish_each_option() {
 }
 
 #[test]
-fn asset_dialog_single_select_replaces_value() {
+fn toggling_choices_keeps_other_values_until_all_is_selected() {
+    use crate::support::list_search;
     let mut list = vec!["特定".to_string(), "一般".to_string()];
-    super::search_bar::set_dialog_single(&mut list, "NISA".to_string());
-    assert_eq!(list, vec!["NISA".to_string()]);
-    super::search_bar::set_dialog_single(&mut list, String::new());
+    list_search::toggle_choice(&mut list, "NISA".into());
+    list_search::toggle_choice(&mut list, "一般".into());
+    assert_eq!(list, ["特定", "NISA"]);
+    list_search::toggle_choice(&mut list, String::new());
     assert_eq!(list, [] as [String; 0]);
 }
 

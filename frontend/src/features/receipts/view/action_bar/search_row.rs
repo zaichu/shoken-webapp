@@ -1,7 +1,6 @@
 use super::condition::condition_count;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::support::period;
-use crate::ui::badge;
 use crate::ui::labels;
 use crate::ui::search_controls::{
     ConditionFields, SearchClearButton, SearchCount, SearchTag, SearchTextInput,
@@ -20,7 +19,9 @@ pub(crate) fn ConditionTags(
     let products_value = Memo::new(move |_| search.with(|s| s.selected_queries.products.clone()));
     let accounts_value = Memo::new(move |_| {
         search.with(|s| {
-            badge::account_display_name(s.selected_queries.accounts.trim_matches('"')).to_string()
+            s.selected_queries
+                .accounts
+                .join(labels::CONDITION_SEPARATOR)
         })
     });
     view! {
@@ -51,7 +52,7 @@ pub(crate) fn SecuritiesInput(
     view! {
         <SearchTextInput
             placeholder
-            value=move || search.with(|s| s.selected_queries.get(SearchKey::Securities).to_string())
+            value=move || search.with(|s| s.selected_queries.securities.clone())
             on_input=move |value| search.update(|s| s.set_securities_query(value))
         />
     }
@@ -85,7 +86,7 @@ pub(crate) fn ClearAllButton(
     let nothing_to_clear = move || {
         search.with(|s| {
             if reviewing.get() {
-                s.query.is_empty()
+                s.query.is_empty() && s.selected_queries.accounts.is_empty()
             } else {
                 condition_count(s) == 0 && s.selected_queries.securities.is_empty()
             }

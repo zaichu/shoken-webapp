@@ -236,23 +236,16 @@ fn loaded_total<T, S>(slot: &LoadedSlotValue<T, S>, generation: Generation) -> O
         .map(|loaded| loaded.total)
 }
 
-fn apply_url_kind(state: &AssetBalanceState) {
-    // URL の `?tab=` が有効なら既定(すべて)より優先する(再読み込み・共有・戻る/進む用)。
-    // URL 指定でタブが変わるときは通常の切替と同じく選択条件だけ消す
-    if let Some(kind) = fund::AssetKind::url_kind() {
-        if state.kind.get_untracked() != kind {
-            state
-                .search
-                .update(|search| *search = fund::text_only_search(search));
-        }
-        state.kind.set(kind);
-    } else if state.kind.get_untracked() != AssetKind::All {
-        // URL にタブが無いときは既定(すべて)に戻し、表示と URL を一致させる
-        state
-            .search
-            .update(|search| *search = fund::text_only_search(search));
-        state.kind.set(AssetKind::All);
+fn select_kind(state: AssetBalanceState, kind: AssetKind) {
+    if state.kind.get_untracked() == kind {
+        return;
     }
+    state.search.update(|search| {
+        if kind != AssetKind::Fund {
+            search.courses.clear();
+        }
+    });
+    state.kind.set(kind);
 }
 
 /// 本文の上に出す知らせ。それぞれ別々に更新する
@@ -300,12 +293,41 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
     }
 }
 
+fn track_accounts(state: AssetBalanceState, session: SessionStore) {
+    let holdings = state.holdings;
+    Effect::new(move |_| {
+        let kind = state.kind.get();
+        let generation = session.generation.get();
+        let options = match kind {
+            AssetKind::All => return,
+            AssetKind::Stock => holdings.balances.with(|slot| {
+                let (cached, loaded) = slot.as_ref()?;
+                let rows = &loaded.as_ref().ok()?.rows;
+                (*cached == generation).then(|| super::search::stock_accounts(rows))
+            }),
+            AssetKind::Fund => holdings.funds.with(|slot| {
+                let (cached, loaded) = slot.as_ref()?;
+                let rows = &loaded.as_ref().ok()?.rows;
+                (*cached == generation).then(|| fund::fund_accounts(rows))
+            }),
+        };
+        if let Some(options) = options {
+            crate::ui::search_controls::retain_accounts(
+                state.search,
+                |s| &mut s.accounts,
+                &options,
+            );
+        }
+    });
+}
+
 #[component]
 pub fn AssetBalancePage() -> impl IntoView {
     let session = session::use_session();
     let state = self::use_asset_balance_state(session, BalancePage::Assets);
     let holdings = state.holdings;
-    apply_url_kind(&state);
+    select_kind(state, AssetKind::url_kind().unwrap_or_default());
+    track_accounts(state, session);
     let busy = move || {
         !session.loaded.get()
             || holdings.data_ops.with(|ops| !ops.inflight.is_empty())
@@ -323,12 +345,7 @@ pub fn AssetBalancePage() -> impl IntoView {
         fund::tab_totals(stock, fund)
     });
     let pick = Callback::new(move |kind: AssetKind| {
-        if state.kind.get_untracked() != kind {
-            state
-                .search
-                .update(|search| *search = fund::text_only_search(search));
-        }
-        state.kind.set(kind);
+        select_kind(state, kind);
         crate::app::replace_url(&crate::urls::asset_balance_tab_href(kind.value()));
     });
     let (motion, current_tab, on_select) =

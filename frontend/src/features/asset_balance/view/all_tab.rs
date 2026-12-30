@@ -18,7 +18,6 @@ use crate::features::asset_balance::store::ResolvedFundBalance;
 use crate::features::dividend_per_share::DividendMaps;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
-use shared::value::Account;
 
 #[derive(Clone, Debug, PartialEq)]
 struct MatchedRows {
@@ -32,20 +31,12 @@ fn matching_rows(
     fund_rows: &[FundBalanceRow],
     search: &AssetSearch,
 ) -> MatchedRows {
-    // 口座は表示名で絞る(表記違いを同じ選択肢にまとめる)。コースは語彙が違うため落とす
-    let scoped = fund::text_only_search(search);
-    let account_matches = |account: Option<&str>| {
-        search.accounts.is_empty()
-            || asset_balance::search::all_account_matches(account, &search.accounts)
-    };
-    let stocks = search::filter_asset_balances(stock_rows, &scoped)
+    let stocks = search::filter_asset_balances(stock_rows, search)
         .into_iter()
-        .filter(|row| account_matches(row.account.as_ref().map(Account::as_str)))
         .cloned()
         .collect();
-    let funds = fund::filter_fund_rows(fund_rows, &scoped)
+    let funds = fund::filter_fund_rows(fund_rows, search)
         .into_iter()
-        .filter(|row| account_matches(Some(row.account.as_str())))
         .cloned()
         .collect();
     MatchedRows { stocks, funds }
@@ -126,7 +117,7 @@ pub(super) fn AllContent(
     let account_options = Memo::new(move |_| {
         let mut accounts = search::stock_accounts(&stock_rows_for_options);
         accounts.extend(fund::fund_accounts(&fund_rows_for_options));
-        asset_balance::search::all_account_options(accounts.iter().map(String::as_str))
+        crate::support::list_search::account_options(accounts.iter().map(String::as_str))
     });
     let stock_rows_for_match = stock_rows.clone();
     let fund_rows_for_match = fund_resolved.rows.clone();

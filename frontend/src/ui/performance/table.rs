@@ -46,13 +46,13 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
     let mut cells: Vec<_> = cells
         .map(|(column, text)| {
             let content = match column {
-                Column::Account => {
-                    asset_balance::all_account_options(rows.iter().map(|r| r.account.as_str()))
-                        .into_iter()
-                        .map(|account| view! { <div><AccountBadge label=account /></div> })
-                        .collect_view()
-                        .into_any()
-                }
+                Column::Account => crate::support::list_search::account_options(
+                    rows.iter().map(|r| r.account.as_str()),
+                )
+                .into_iter()
+                .map(|account| view! { <div><AccountBadge label=account /></div> })
+                .collect_view()
+                .into_any(),
                 Column::Unrealized | Column::Realized | Column::Dividends | Column::Total => {
                     view! { <Amount text=text class="font-bold".to_string() /> }.into_any()
                 }

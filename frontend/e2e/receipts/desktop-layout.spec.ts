@@ -222,6 +222,7 @@ test('PC の検索欄で口座を絞ると一覧・件数・集計が同じ対�
   const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'SBI証券', exact: true }).click();
+  await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: '口座 SBI証券' })).toBeVisible();
 

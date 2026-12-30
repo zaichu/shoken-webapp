@@ -1,7 +1,8 @@
-use super::{all_account_matches, all_account_options, filter_asset_balances, stock_accounts};
+use super::{filter_asset_balances, stock_accounts};
 use crate::api::dto::AssetBalance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::AssetSearch;
+use crate::support::list_search::{account_matches, account_options};
 
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -117,7 +118,10 @@ fn account_filter_and_options() {
         }),
     ];
 
-    assert_eq!(stock_accounts(&rows), ["特定".to_string()]);
+    assert_eq!(
+        stock_accounts(&rows),
+        ["特定", crate::ui::labels::ACCOUNT_UNASSIGNED]
+    );
 
     // 口座を選んだときは口座なしの行は除く
     let search = AssetSearch {
@@ -143,20 +147,37 @@ fn account_filter_and_options() {
 }
 
 #[test]
-fn all_account_options_merges_stock_and_fund_spellings() {
-    assert_eq!(
-        all_account_options(["特定", "特定口座", "NISA", "NISA口座"]),
-        ["特定".to_string(), "NISA".to_string()]
-    );
-    assert_eq!(all_account_options([]), Vec::<String>::new());
+fn account_options_follow_the_same_order_regardless_of_row_order() {
+    let accounts = [
+        "特定",
+        "一般",
+        "NISA成長",
+        "NISAつみたて",
+        "旧NISA",
+        "未設定",
+    ];
+    assert_eq!(account_options(accounts.into_iter().rev()), accounts);
 }
 
 #[test]
-fn all_account_matches_uses_display_name() {
+fn account_options_merges_stock_and_fund_spellings() {
+    assert_eq!(
+        account_options(["特定", "特定口座", "NISA", "NISA口座"]),
+        ["特定".to_string(), "NISA".to_string()]
+    );
+    assert_eq!(account_options([]), Vec::<String>::new());
+}
+
+#[test]
+fn account_matches_uses_display_name() {
     let selected = ["特定".to_string()];
-    assert!(all_account_matches(Some("特定"), &selected));
-    assert!(all_account_matches(Some("特定口座"), &selected));
-    assert!(!all_account_matches(Some("NISA"), &selected));
-    assert!(!all_account_matches(None, &selected));
-    assert!(!all_account_matches(Some("特定"), &[]));
+    assert!(account_matches(Some("特定"), &selected));
+    assert!(account_matches(Some("特定口座"), &selected));
+    assert!(!account_matches(Some("NISA"), &selected));
+    assert!(!account_matches(None, &selected));
+    assert!(account_matches(Some("特定"), &[]));
+    assert!(account_matches(
+        None,
+        &[crate::ui::labels::ACCOUNT_UNASSIGNED.into()]
+    ));
 }

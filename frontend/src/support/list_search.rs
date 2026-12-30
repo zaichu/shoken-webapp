@@ -298,6 +298,47 @@ pub struct SearchOption {
     pub label: String,
 }
 
+pub(crate) fn account_name(account: Option<&str>) -> &str {
+    crate::ui::badge::account_display_name(crate::ui::format::account_or_unassigned(account))
+}
+
+pub(crate) fn account_options<'a>(accounts: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut values: Vec<_> = accounts
+        .into_iter()
+        .map(|value| account_name(Some(value)))
+        .collect();
+    values.sort_unstable_by_key(|&value| {
+        let rank = match value {
+            labels::ACCOUNT_SPECIFIC => 0,
+            labels::ACCOUNT_GENERAL => 1,
+            labels::ACCOUNT_SPECIFIC_GENERAL => 2,
+            crate::csv_input::ACCOUNT_NISA_SHORT => 3,
+            labels::ACCOUNT_NISA_GROWTH => 4,
+            labels::ACCOUNT_NISA_TSUMITATE => 5,
+            labels::ACCOUNT_OLD_NISA => 6,
+            labels::ACCOUNT_UNDECIDED | labels::ACCOUNT_UNASSIGNED => 8,
+            _ => 7,
+        };
+        (rank, value)
+    });
+    values.dedup();
+    values.into_iter().map(str::to_owned).collect()
+}
+
+pub(crate) fn account_matches(account: Option<&str>, selected: &[String]) -> bool {
+    selected.is_empty() || selected.iter().any(|item| item == account_name(account))
+}
+
+pub(crate) fn toggle_choice(list: &mut Vec<String>, value: String) {
+    if value.is_empty() {
+        list.clear();
+    } else if let Some(index) = list.iter().position(|item| *item == value) {
+        list.remove(index);
+    } else {
+        list.push(value);
+    }
+}
+
 pub fn create_year_options<T>(data: &[T], date_getter: impl Fn(&T) -> &str) -> Vec<SearchOption> {
     data.iter()
         .filter_map(|item| date_getter(item).get(..4))

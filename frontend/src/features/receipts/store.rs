@@ -95,13 +95,11 @@ impl ReceiptsStore {
 
     pub fn select_tab(&self, tab: ReceiptsTab) {
         let previous = self.active_tab.get_untracked();
-        // 先に移動元を外し、条件解除で全行が再描画されるのを防ぐ。
         self.active_tab.set(tab);
-        if previous != tab {
+        if previous != tab && !tab.product_category() {
             self.search.update(|search| {
-                let securities = std::mem::take(&mut search.selected_queries.securities);
-                *search = ReceiptSearch::default();
-                search.set_securities_query(securities);
+                search.selected_queries.products.clear();
+                search.rebuild_query();
             });
         }
         self.visited.update(|visited| {

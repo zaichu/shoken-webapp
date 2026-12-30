@@ -124,7 +124,8 @@ test('PC: 口座を選ぶと一覧・件数・集計が同じ対象に絞られ�
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'SBI証券', exact: true }).click();
 
-  // 選ぶとすぐ反映され、小窓が閉じる
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: '閉じる' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('button', { name: '口座 SBI証券' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
@@ -155,7 +156,6 @@ test('PC: すべてで口座の条件を外す', async ({ page }) => {
     .click();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
-  await page.getByRole('button', { name: '口座 SBI証券' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'すべて' }).click();
   await expect(pcSearch(page)).toContainText('2件 / 2件');
   await expect(page.getByRole('button', { name: '口座 SBI証券' })).toHaveCount(0);
@@ -169,6 +169,7 @@ test('PC: 条件をクリアで全条件を外す', async ({ page }) => {
     .getByRole('dialog', { name: '口座を選ぶ' })
     .getByRole('button', { name: 'SBI証券', exact: true })
     .click();
+  await page.keyboard.press('Escape');
   await pcSearch(page).getByRole('button', { name: /^商品 / }).click();
   await page
     .getByRole('dialog', { name: '商品を選ぶ' })
@@ -471,7 +472,8 @@ test('PC: キーボードだけで条件を足して外せる', async ({ page })
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
-  // 選ぶと小窓が閉じてトリガーにフォーカスが戻る
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
@@ -644,7 +646,10 @@ test('スマホ: 口座のダイアログで選んで絞り込める', async ({ 
 
   await page.getByTestId('receipts-search-sheet-entry').click();
   const sheet = page.getByTestId('receipts-search-sheet');
-  await sheet.getByTestId('receipts-dialog-account').selectOption('楽天証券');
+  await sheet.getByTestId('receipts-dialog-account').click();
+  const choices = page.getByRole('dialog', { name: '口座を選ぶ' });
+  await choices.getByRole('button', { name: '楽天証券' }).click();
+  await choices.getByRole('button', { name: '閉じる' }).click();
   await sheet.getByTestId('search-dialog-search').click();
 
   await expect(sheet).toBeHidden();

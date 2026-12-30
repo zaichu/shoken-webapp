@@ -33,7 +33,6 @@ pub(crate) use model::{
 pub(crate) use portfolio::{
     SortKey, SortOrder, SortTarget, composition_color, composition_fill_class,
 };
-pub(crate) use search::all_account_options;
 pub(crate) use store::{
     BalanceKind, BalancePage, Holdings, LoadedAssetBalances, LoadedFundBalances,
     all_portfolio_views, list_error, resolve_asset_balance,
