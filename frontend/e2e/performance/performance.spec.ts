@@ -140,16 +140,18 @@ test('はじめは今年の売却と保有を評価損益の低い順に出し�
   await expect(rows).toHaveCount(4);
   await expect(page.getByRole('columnheader', { name: '評価損益' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(total).toContainText('確定損益');
-  await expect(total).toContainText('+¥1,700');
+  await expect(total).toContainText('確定損益+¥1,200');
   await expect(total).toContainText('¥2,031');
   await expect(rows.nth(0)).toContainText('NISA成長');
   await expect(rows.nth(1)).toContainText('+¥500');
+  await expect(rows.nth(1).getByRole('cell').last()).toContainText('—');
   await expect(rows.nth(1).getByRole('link', { name: specific.security_name })).toHaveAttribute('href', '/search?code=9902');
   await expect(rows.nth(3)).toContainText('価格なし');
   await page.getByRole('columnheader', { name: '確定損益' }).getByRole('button').click();
   await expect(rows.first()).toContainText('架空工業');
   await page.getByRole('searchbox').fill('9902');
   await expect(total).toContainText('+¥500');
+  await expect(total).toContainText('確定損益—');
   await expect(total).toContainText('¥2,031');
   await page.getByRole('searchbox').clear();
   await expect(checkbox(page, /架空投信/)).toBeDisabled();
@@ -472,9 +474,11 @@ test('再取得で開いた詳細と絞り込みを保ち、新しい金額を�
   await page.getByRole('searchbox').fill('9902 特定');
   await page.getByTestId('performance-rows').getByRole('button', { name: /架空商事/ }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.locator('dd').last()).toContainText('+¥500');
+  await expect(dialog.locator('dd').nth(-2)).toContainText('+¥500');
+  await expect(dialog.locator('dd').last()).toHaveText('—');
   release();
-  await expect(dialog.locator('dd').last()).toContainText('+¥800');
+  await expect(dialog.locator('dd').nth(-2)).toContainText('+¥800');
+  await expect(dialog.locator('dd').last()).toHaveText('—');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('searchbox')).toHaveValue('9902 特定');
 });
@@ -997,7 +1001,7 @@ test('年の切り替え中は処理中の印を出し、一覧と位置を保�
   await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '＋ 期間' })).toBeDisabled();
   expect(await boxes(rows)).toEqual(previous);
-  await expect(listTotal(page)).toContainText('+¥1,700');
+  await expect(listTotal(page)).toContainText('+¥1,200');
   respond(json(annual(report)));
   await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeEnabled();
   await expect(periodSpinner(page)).toBeHidden();
@@ -1103,7 +1107,7 @@ test('スマホで年月に絞り、確定損益で並べ替え、条件クリ�
   await dialog.getByRole('button', { name: 'この条件で表示' }).click();
   await response;
   await expect(listTotal(page)).not.toContainText('税金の見込');
-  await expect(page.getByTestId('list-row-button').first()).toContainText('架空商事');
+  await expect(page.getByTestId('list-row-button').first()).toContainText('架空工業');
   await expect(lossesButton(page)).toHaveCount(0);
   await entry.click();
   await dialog.getByRole('button', { name: '条件をクリア' }).click();
@@ -1160,7 +1164,7 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
     ...unpriced, gross_sales: 20000, realized_pnl: 2000, sale_taxes: 406,
   }]);
   const totals = listTotal(page);
-  await expect(totals).toContainText('+¥3,294');
+  await expect(totals).toContainText('+¥2,794');
   const amount = async (cell: Locator) => Number((await cell.innerText()).replace(/[¥,+]/g, ''));
   const realized = await amount(totals.locator('dd').nth(1));
   const dividends = await amount(totals.locator('dd').nth(2));

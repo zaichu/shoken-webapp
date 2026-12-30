@@ -219,7 +219,7 @@ impl Row {
         let realized = realized.map(price::yen);
         let dividends = price::yen(net) - returned;
         let income = realized.unwrap_or_default() + dividends;
-        let total = if unknown_return {
+        let total = if unknown_return || (includes_today.is_some() && realized.is_none()) {
             None
         } else if includes_today.is_some() || holdings.is_empty() {
             Some(income)
