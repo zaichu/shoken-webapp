@@ -2,7 +2,7 @@ use super::{filter_asset_balances, stock_accounts};
 use crate::api::dto::AssetBalance;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::fund::AssetSearch;
-use crate::support::list_search::{account_matches, account_options};
+use crate::support::list_search;
 
 use rust_decimal::Decimal;
 use serde::Deserialize;
@@ -156,27 +156,30 @@ fn account_options_follow_the_same_order_regardless_of_row_order() {
         "旧NISA",
         "未設定",
     ];
-    assert_eq!(account_options(accounts.into_iter().rev()), accounts);
+    assert_eq!(
+        list_search::account_options(accounts.into_iter().rev()),
+        accounts
+    );
 }
 
 #[test]
 fn account_options_merges_stock_and_fund_spellings() {
     assert_eq!(
-        account_options(["特定", "特定口座", "NISA", "NISA口座"]),
+        list_search::account_options(["特定", "特定口座", "NISA", "NISA口座"]),
         ["特定".to_string(), "NISA".to_string()]
     );
-    assert_eq!(account_options([]), Vec::<String>::new());
+    assert_eq!(list_search::account_options([]), Vec::<String>::new());
 }
 
 #[test]
 fn account_matches_uses_display_name() {
     let selected = ["特定".to_string()];
-    assert!(account_matches(Some("特定"), &selected));
-    assert!(account_matches(Some("特定口座"), &selected));
-    assert!(!account_matches(Some("NISA"), &selected));
-    assert!(!account_matches(None, &selected));
-    assert!(account_matches(Some("特定"), &[]));
-    assert!(account_matches(
+    assert!(list_search::account_matches(Some("特定"), &selected));
+    assert!(list_search::account_matches(Some("特定口座"), &selected));
+    assert!(!list_search::account_matches(Some("NISA"), &selected));
+    assert!(!list_search::account_matches(None, &selected));
+    assert!(list_search::account_matches(Some("特定"), &[]));
+    assert!(list_search::account_matches(
         None,
         &[crate::ui::labels::ACCOUNT_UNASSIGNED.into()]
     ));

@@ -145,6 +145,8 @@ for (const width of [390, 1280]) {
     await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
     await setupMocks(page);
     await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
+    await page.route('**/domestic-stock-transactions*', route =>
+      route.fulfill(json(paginated(domesticStockTransactions().rows))));
     const mobile = width < 1024;
     for (const path of ['/assetbalance', '/receipts', '/performance']) {
       await page.goto(path);
@@ -154,10 +156,12 @@ for (const width of [390, 1280]) {
       await expect(clear).toBeDisabled();
       if (mobile) await search.getByRole('button', { name: '条件・並べ替え' }).click();
       const field = (mobile ? page.getByRole('dialog') : search).getByRole('button', { name: /^口座/ });
+      await expect(field).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
       const initial = await field.boundingBox();
       await field.click();
       const menu = page.getByRole('dialog', { name: '口座を選ぶ' });
-      const choices = menu.getByRole('button', { pressed: false });
+      const choices = menu.locator('button[aria-pressed="false"]');
       const first = choices.first();
       const second = choices.nth(1);
       const names = [await first.innerText(), await second.innerText()];
@@ -175,6 +179,8 @@ for (const width of [390, 1280]) {
       await expect(menu).toBeHidden();
       if (mobile) await page.getByTestId('search-dialog-search').click();
       await expect(clear).toBeEnabled();
+      await page.getByRole('tab', { name: /国内株式/ }).click();
+      await expect(search).toContainText(names[0]);
       await clear.click();
       await expect(clear).toBeDisabled();
     }

@@ -172,6 +172,10 @@
     text-align-last: right;
   }
 
+  .search-dialog-select .condition-arrow {
+    @apply ml-0 text-text;
+  }
+
   .search-dialog-select + .search-dialog-select {
     @apply flex-none pl-4;
     field-sizing: content;

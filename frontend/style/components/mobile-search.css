@@ -1,4 +1,8 @@
 @layer components {
+  .search-meta-row {
+    @apply flex w-full flex-wrap items-center justify-between gap-2;
+  }
+
   .mobile-search-row {
     @apply flex;
     gap: var(--space-search-mobile);
@@ -13,6 +17,20 @@
   .mobile-sort-entry {
     @apply min-h-12 shrink-0 whitespace-nowrap rounded-lg border border-border-strong bg-surface px-2.5 text-base font-bold text-text hover:bg-surface-sunken;
     @apply transition-colors focus-visible:ring-2 focus-visible:ring-accent-bright/50;
+  }
+
+  @media (width < 24rem) {
+    .search-meta-row {
+      @apply gap-1;
+    }
+
+    .search-meta-row .add-condition-button {
+      @apply px-1;
+    }
+
+    .search-meta-row :is(.receipts-search-count, .receipts-search-clear) {
+      @apply px-0;
+    }
   }
 
   @media (width < 23rem) {

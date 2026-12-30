@@ -465,7 +465,7 @@ pub fn DialogMultiChoice(
                     let values = selected.read();
                     if values.is_empty() { labels::ALL.to_owned() } else { values.join(labels::CONDITION_SEPARATOR) }
                 }}</span>
-                <span aria-hidden="true" class="text-xs">"▼"</span>
+                <span aria-hidden="true" class="condition-arrow">"▼"</span>
             </Button>
             <Show when=move || open.get()>
                 <MultiChoicePanel label options selected on_toggle on_close=close nested=true />

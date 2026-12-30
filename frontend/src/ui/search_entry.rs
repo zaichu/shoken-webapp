@@ -76,7 +76,7 @@ pub fn PcSearchEntry(
 #[component]
 pub fn SearchMetaRow(#[prop(into)] clear: ViewFnOnce, children: Children) -> impl IntoView {
     view! {
-        <div class="flex w-full flex-wrap items-center justify-between gap-2 max-[23rem]:gap-1">
+        <div class="search-meta-row">
             {children()}
             {clear.run()}
         </div>
