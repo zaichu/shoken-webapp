@@ -139,6 +139,27 @@ fn period_display(
     (applied, display, excludes_today)
 }
 
+fn track_accounts(
+    view: ListView,
+    kind: RwSignal<AssetKind>,
+    ready: Memo<bool>,
+    rows: Memo<Vec<Row>>,
+) {
+    Effect::new(move |_| {
+        if ready.get() {
+            let kind = kind.get();
+            let options = rows.with(|rows| {
+                list_search::account_options(
+                    rows.iter()
+                        .filter(|row| model::in_kind(row, kind))
+                        .map(|row| row.account.as_str()),
+                )
+            });
+            crate::ui::search_controls::retain_accounts(view.search, |s| &mut s.accounts, &options);
+        }
+    });
+}
+
 #[component]
 pub fn PerformancePage() -> impl IntoView {
     let kind = RwSignal::new(AssetKind::url_kind().unwrap_or_default());
@@ -158,6 +179,7 @@ pub fn PerformancePage() -> impl IntoView {
         })
     });
     let ready = Memo::new(move |_| state.with(|state| matches!(state, store::State::Ready(..))));
+    track_accounts(view, kind, ready, rows);
     let filter = PeriodFilter::new(years, period, requested);
     let counts = Memo::new(move |_| {
         AssetKind::ALL.map(|kind| {
@@ -186,8 +208,6 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let pick = Callback::new(move |next: AssetKind| {
         if next != kind.get_untracked() {
-            // タブごとに出る口座が違うため、資産管理と同じく口座の条件は持ち越さない
-            view.search.update(|search| search.accounts.clear());
             view.switch_sort(next);
         }
         kind.set(next);

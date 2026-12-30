@@ -74,10 +74,11 @@ pub fn PcSearchEntry(
 
 /// スマホの件数と入口の行。資産管理と取引明細で同じ並びにする
 #[component]
-pub fn SearchMetaRow(children: Children) -> impl IntoView {
+pub fn SearchMetaRow(#[prop(into)] clear: ViewFnOnce, children: Children) -> impl IntoView {
     view! {
-        <div class="flex w-full flex-wrap items-center justify-between gap-2">
+        <div class="search-meta-row">
             {children()}
+            {clear.run()}
         </div>
     }
 }

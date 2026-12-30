@@ -36,7 +36,7 @@ use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder, SortTarget};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::{
-    BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
+    BalanceKind, BalancePage, BalanceSlot, DataOps, Holdings, LoadedRows, LoadedSlotValue,
 };
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
@@ -59,6 +59,7 @@ struct KindContent {
     state: AssetBalanceState,
     counts: [RwSignal<(usize, usize)>; 3],
     kinds: [RwSignal<AssetKind>; 3],
+    merged_selection: all_list::MergedSelection,
 }
 
 impl KindContent {
@@ -66,6 +67,7 @@ impl KindContent {
         Self {
             session,
             state: *state,
+            merged_selection: RwSignal::new(None),
             counts: std::array::from_fn(|_| RwSignal::new((0usize, 0usize))),
             kinds: std::array::from_fn(|index| RwSignal::new(AssetKind::ALL[index])),
         }
@@ -108,6 +110,7 @@ impl KindContent {
             }
             (Some(resolved), Some(resolved_fund)) => view! {
                 <AssetBalanceMainContent
+                    merged_selection=self.merged_selection
                     stock_rows=resolved.rows
                     fallback_totals=resolved.fallback_totals
                     fund_resolved=resolved_fund
@@ -228,31 +231,25 @@ fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> Asset
     state
 }
 
-/// 今の世代で読み込めた一覧の総件数
-fn loaded_total<T, S>(slot: &LoadedSlotValue<T, S>, generation: Generation) -> Option<usize> {
+fn current_list<T, S>(
+    slot: &LoadedSlotValue<T, S>,
+    generation: Generation,
+) -> Option<&LoadedRows<T, S>> {
     slot.as_ref()
         .filter(|(cached, _)| *cached == generation)
         .and_then(|(_, result)| result.as_ref().ok())
-        .map(|loaded| loaded.total)
 }
 
-fn apply_url_kind(state: &AssetBalanceState) {
-    // URL の `?tab=` が有効なら既定(すべて)より優先する(再読み込み・共有・戻る/進む用)。
-    // URL 指定でタブが変わるときは通常の切替と同じく選択条件だけ消す
-    if let Some(kind) = fund::AssetKind::url_kind() {
-        if state.kind.get_untracked() != kind {
-            state
-                .search
-                .update(|search| *search = fund::text_only_search(search));
-        }
-        state.kind.set(kind);
-    } else if state.kind.get_untracked() != AssetKind::All {
-        // URL にタブが無いときは既定(すべて)に戻し、表示と URL を一致させる
-        state
-            .search
-            .update(|search| *search = fund::text_only_search(search));
-        state.kind.set(AssetKind::All);
+fn select_kind(state: AssetBalanceState, kind: AssetKind) {
+    if state.kind.get_untracked() == kind {
+        return;
     }
+    state.search.update(|search| {
+        if kind != AssetKind::Fund {
+            search.courses.clear();
+        }
+    });
+    state.kind.set(kind);
 }
 
 /// 本文の上に出す知らせ。それぞれ別々に更新する
@@ -300,12 +297,53 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
     }
 }
 
+fn available_accounts(
+    holdings: Holdings,
+    kind: AssetKind,
+    generation: Generation,
+) -> Option<Vec<String>> {
+    let ops = holdings.data_ops.read();
+    let mut accounts = Vec::new();
+    if kind != AssetKind::Fund {
+        if ops.is_fetching(BalanceKind::Stock) {
+            return None;
+        }
+        let stocks = holdings.balances.read();
+        accounts.extend(super::search::stock_accounts(
+            &current_list(&stocks, generation)?.rows,
+        ));
+    }
+    if kind != AssetKind::Stock {
+        if ops.is_fetching(BalanceKind::Fund) {
+            return None;
+        }
+        let funds = holdings.funds.read();
+        accounts.extend(fund::fund_accounts(&current_list(&funds, generation)?.rows));
+    }
+    Some(accounts)
+}
+
+fn track_accounts(state: AssetBalanceState, session: SessionStore) {
+    Effect::new(move |_| {
+        let kind = state.kind.get();
+        let generation = session.generation.get();
+        if let Some(options) = available_accounts(state.holdings, kind, generation) {
+            crate::ui::search_controls::retain_accounts(
+                state.search,
+                |s| &mut s.accounts,
+                &options,
+            );
+        }
+    });
+}
+
 #[component]
 pub fn AssetBalancePage() -> impl IntoView {
     let session = session::use_session();
     let state = self::use_asset_balance_state(session, BalancePage::Assets);
     let holdings = state.holdings;
-    apply_url_kind(&state);
+    select_kind(state, AssetKind::url_kind().unwrap_or_default());
+    track_accounts(state, session);
     let busy = move || {
         !session.loaded.get()
             || holdings.data_ops.with(|ops| !ops.inflight.is_empty())
@@ -318,17 +356,14 @@ pub fn AssetBalancePage() -> impl IntoView {
         let generation = session.generation.get();
         let stock = holdings
             .balances
-            .with(|slot| loaded_total(slot, generation));
-        let fund = holdings.funds.with(|slot| loaded_total(slot, generation));
+            .with(|slot| current_list(slot, generation).map(|list| list.total));
+        let fund = holdings
+            .funds
+            .with(|slot| current_list(slot, generation).map(|list| list.total));
         fund::tab_totals(stock, fund)
     });
     let pick = Callback::new(move |kind: AssetKind| {
-        if state.kind.get_untracked() != kind {
-            state
-                .search
-                .update(|search| *search = fund::text_only_search(search));
-        }
-        state.kind.set(kind);
+        select_kind(state, kind);
         crate::app::replace_url(&crate::urls::asset_balance_tab_href(kind.value()));
     });
     let (motion, current_tab, on_select) =

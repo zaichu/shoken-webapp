@@ -258,6 +258,28 @@ test('別の利用者に切り替わったら配当の選択を消す', async ({
   await expectTipVisible(page.getByTestId('home-dividend-card'), false);
 });
 
+test('ホームの今年と最近で配当明細に引き継ぐ期間が変わる', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await setupHomeMocks(page);
+  const rows = [
+    dividend('this', `${THIS_YEAR}-03-01`, 1000, '架空自動車'),
+    dividend('last', `${LAST_YEAR}-03-01`, 2000, '架空商事'),
+  ];
+  await page.route('**/api/v1/dividends*', route => {
+    const year = new URL(route.request().url()).searchParams.get('year');
+    return route.fulfill(json(paginated(rows.filter(row => !year || row.settlement_date.startsWith(year)))));
+  });
+  await page.goto('/');
+  await page.getByTestId('home-dividend-card').getByRole('link').click();
+  const table = page.getByRole('table');
+  await expect(table).toContainText('架空自動車');
+  await expect(table).not.toContainText('架空商事');
+  await page.goBack();
+  await page.getByTestId('home-recent-card').getByRole('link').click();
+  await expect(table).toContainText('架空自動車');
+  await expect(table).toContainText('架空商事');
+});
+
 test('ホーム再訪時の配当再取得で選択中の月の金額だけが更新される', async ({ page }) => {
   await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
   await setupHomeMocks(page);
@@ -1205,7 +1227,9 @@ test.describe('UTC端末', () => {
     await expect(card.locator('strong').first()).toContainText('¥0');
     await expect(card.locator('.home-cum-summary-previous')).toContainText('1,200');
     await card.getByRole('link').click();
-    await page.getByRole('button', { name: /年を振り返る/ }).click();
+    await expect(page.getByRole('button', { name: /期間 2027年/ })).toBeVisible();
+    await page.getByRole('search').getByRole('button', { name: '条件をクリア' }).click();
+    await page.getByRole('button', { name: /2026年を振り返る/ }).click();
     const january = page.getByRole('button', { name: /^1月/ });
     await expect(january).toContainText('1,200');
     await page.getByRole('button', { name: '翌年へ' }).click();

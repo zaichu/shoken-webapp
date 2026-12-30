@@ -43,7 +43,7 @@ impl ListQuery {
         self.descending = if self.sort_by == column {
             !self.descending
         } else {
-            true
+            sort_kind(column).initial_descending()
         };
         self.sort_by = column;
         self.page = 1;
@@ -104,13 +104,16 @@ const SORT_COLUMNS: [(&str, &str); 4] = [
     ("place", labels::LOGIN_HISTORY_COL_PLACE),
 ];
 
-fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
-    let kind = if sort_by == "occurred_at" {
+fn sort_kind(sort_by: &str) -> labels::SortKind {
+    if sort_by == "occurred_at" {
         labels::SortKind::Date
     } else {
         labels::SortKind::Text
-    };
-    kind.order_label(descending)
+    }
+}
+
+fn sort_order_label(sort_by: &str, descending: bool) -> &'static str {
+    sort_kind(sort_by).order_label(descending)
 }
 
 #[component]
@@ -123,7 +126,7 @@ fn AdminDialogSort(draft: RwSignal<ListQuery>) -> impl IntoView {
             .into(),
         on_change: Callback::new(move |next: String| {
             if let Some((column, _)) = SORT_COLUMNS.iter().find(|(column, _)| *column == next) {
-                draft.update(|query| query.sort_by = column);
+                draft.update(|query| query.select_sort(column));
             }
         }),
     };

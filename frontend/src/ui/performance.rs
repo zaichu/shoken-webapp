@@ -291,7 +291,9 @@ pub(crate) fn PerformanceList(
     Effect::new(move |_| search_count.set((rows.with(Vec::len), all.with(Vec::len))));
     let accounts = Memo::new(move |_| {
         all.with(|rows| {
-            asset_balance::all_account_options(rows.iter().map(|row| row.account.as_str()))
+            crate::support::list_search::account_options(
+                rows.iter().map(|row| row.account.as_str()),
+            )
         })
     });
     let statuses = Memo::new(move |_| Status::ALL.map(|status| status.label().to_owned()).to_vec());

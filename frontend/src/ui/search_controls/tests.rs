@@ -8,20 +8,9 @@ fn short_choices_preserve_the_complete_selection() {
     assert!(pair.short.contains("一般"));
 
     let three = ConditionValue::choices(&["特定", "一般", "NISA"]);
-    assert!(three.short.contains(&labels::composition_others(2)));
+    assert_eq!(three.short, three.full);
     assert!(three.full.contains("一般"));
     assert!(three.full.contains("NISA"));
-}
-
-#[test]
-fn only_long_pairs_and_larger_selections_need_a_count() {
-    let short = ConditionValue::choices(&["特定", "NISA"]);
-    assert!(short.short.contains("NISA"));
-    let long = ConditionValue::choices(&["特定", "NISA成長"]);
-    assert!(long.short.contains(&labels::composition_others(1)));
-    assert!(long.full.contains("NISA成長"));
-    let one = ConditionValue::choices(&["NISAつみたて"]);
-    assert_eq!(one.full, one.short);
 }
 
 #[test]

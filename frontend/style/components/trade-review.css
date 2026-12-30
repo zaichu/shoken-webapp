@@ -16,6 +16,10 @@
     @apply w-10 text-xl disabled:text-border-strong disabled:opacity-40;
   }
 
+  .search-meta-row .review-period {
+    @apply min-w-26 max-w-max flex-1 whitespace-nowrap;
+  }
+
   .receipts-mobile-search:has(.review-link) {
     @apply pb-2;
   }

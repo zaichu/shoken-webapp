@@ -28,7 +28,7 @@ fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> 
             .max_by_key(|value| value.chars().count())
             .unwrap_or_default()
     };
-    let accounts = crate::features::asset_balance::all_account_options(
+    let accounts = crate::support::list_search::account_options(
         views.iter().map(|view| view.account.as_str()),
     );
     let rate =
@@ -118,6 +118,7 @@ pub(super) fn FundDialog(
             view! {
                 <DetailDialog
                     name=dialog.name
+                    fund_href=dialog.id.as_ref().map(urls::fund_holding_href)
                     account=dialog.account
                     left=left
                     right=right

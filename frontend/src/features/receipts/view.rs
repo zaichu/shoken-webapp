@@ -23,6 +23,22 @@ use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::underline_tabs::{self, SwipeArea};
 use leptos::prelude::*;
 
+fn apply_entry_period(store: receipts::ReceiptsStore, url: &str) {
+    if crate::urls::tab_query_value(url, "period").as_deref() == Some("this-year")
+        && ReceiptsTab::url_tab() == Some(ReceiptsTab::Dividend)
+    {
+        let year = crate::support::clock::use_clock().year;
+        Effect::new(move |_| {
+            if store.session_generation.get().is_some() {
+                store.search.update(|s| {
+                    s.selected_queries.period =
+                        crate::support::period::Period::current_year(year.get_untracked());
+                });
+            }
+        });
+    }
+}
+
 #[component]
 pub fn ReceiptsPage() -> impl IntoView {
     let store = receipts::use_receipts_data(
@@ -43,6 +59,7 @@ pub fn ReceiptsPage() -> impl IntoView {
         }
     };
     years::provide_selection();
+    apply_entry_period(store, &path.url.get_untracked());
     Effect::new(move |_| {
         let url = path.url.get();
         let tab = ReceiptsTab::url_tab().unwrap_or_else(|| {

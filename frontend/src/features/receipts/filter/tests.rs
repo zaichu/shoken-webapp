@@ -137,6 +137,26 @@ fn whitespace_returns_all_three_tabs() {
     }
 }
 #[test]
+fn multiple_accounts_match_either_but_still_require_the_search_text() {
+    let mut state = ReceiptSearch::default();
+    let rows = receipts::dividends();
+    let tab = ReceiptsTab::Dividend;
+    state.set_securities_query("9910".into());
+    let expected = state.filter_rows(tab, &rows);
+    state.select_quick(SearchKey::Accounts, "特定".into());
+    let first = state.filter_rows(tab, &rows);
+    state.select_quick(SearchKey::Accounts, "NISA".into());
+    assert_eq!(state.filter_rows(tab, &rows), expected);
+    state.select_quick(SearchKey::Accounts, "特定".into());
+    assert_eq!(
+        first.len() + state.filter_rows(tab, &rows).len(),
+        expected.len()
+    );
+    state.select_quick(SearchKey::Accounts, "NISA".into());
+    assert_eq!(state.selected_queries.accounts, [] as [String; 0]);
+}
+
+#[test]
 fn categories_use_sorted_dates_and_tab_fields() {
     let result = search_categories(ReceiptsTab::Dividend, &receipts::dividends());
     assert!(result.dates);
@@ -189,11 +209,11 @@ fn combined_query_uses_fixed_order_and_quotes_whitespace() {
         securities: "9911: ABCD".into(),
         years: "2025".into(),
         products: "国内 株式".into(),
-        accounts: "特定・一般".into(),
+        accounts: vec!["特定・一般".into()],
     };
     assert_eq!(
         build_combined_query(&queries),
-        "\"9911: ABCD\" \"国内 株式\" 特定・一般"
+        "\"9911: ABCD\" \"国内 株式\""
     );
     assert_eq!(
         format_query_token("  Alpha \"Fund\"  "),
@@ -212,7 +232,7 @@ fn date_and_year_queries_keep_search_keys_separate() {
     assert_eq!(state.selected_queries.period.query, "2026");
     assert_eq!(state.selected_queries.years, "");
 
-    state.select_quick(SearchKey::Years, "2025".into());
+    state.selected_queries.years = "2025".into();
     assert_eq!(state.selected_queries.years, "2025");
     assert_eq!(
         state.filter_rows(ReceiptsTab::Dividend, &receipts::dividends()),
@@ -283,7 +303,7 @@ fn changing_year_to_month_preserves_account_and_year() {
         .selected_queries
         .period
         .change_date_segment(DateSegment::Month);
-    assert_eq!(state.query, "特定");
+    assert_eq!(state.query, "");
     assert_eq!(
         state.selected_queries.period.date_segment,
         DateSegment::Month
@@ -295,7 +315,7 @@ fn changing_year_to_month_preserves_account_and_year() {
             ..DateInputs::default()
         }
     );
-    assert_eq!(state.selected_queries.accounts, "特定");
+    assert_eq!(state.selected_queries.accounts, ["特定"]);
 }
 
 #[test]
@@ -354,7 +374,6 @@ fn selected_queries_is_empty_only_when_all_fields_blank() {
     assert!(SelectedQueries::default().is_empty());
     for key in [
         SearchKey::Securities,
-        SearchKey::Years,
         SearchKey::Products,
         SearchKey::Accounts,
         SearchKey::Date,

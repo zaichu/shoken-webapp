@@ -1,19 +1,17 @@
 use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
-use crate::support::list_search::SearchOption;
+use crate::support::list_search::{self, SearchOption};
 use crate::support::period::{self, Period};
-use crate::ui::badge;
-use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
-    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, ConditionValue,
+    AddConditionButton, ConditionFields, ConditionValue, DialogMultiChoice, MultiChoicePanel,
     SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
-    SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
+    SearchDialog, SearchDialogPeriod, SearchDialogSortSection, SortSelect,
 };
 use crate::ui::search_entry::{MobileSearchEntryShell, PcSearchEntry, SearchMetaRow};
 use leptos::prelude::*;
@@ -34,10 +32,6 @@ impl ConditionKind {
             Self::Course => labels::DISTRIBUTION_COURSE,
             Self::Status => labels::HOLDING_STATUS,
         }
-    }
-
-    fn title(self) -> String {
-        labels::pick_title(self.label())
     }
 
     const fn testid(self) -> &'static str {
@@ -161,77 +155,29 @@ impl ConditionControls {
     }
 }
 
-/// 条件を足す小窓の中身。口座・分配金コースは複数選択でき、
-/// 選んだ状態はすぐ反映する(小窓は開いたまま)
-#[component]
-fn AssetConditionPopover(
-    kind: ConditionKind,
-    search: RwSignal<AssetSearch>,
-    options: Memo<Vec<SearchOption>>,
-    on_close: impl Fn() + Copy + 'static + Send + Sync,
-) -> impl IntoView {
-    let selected = Memo::new(move |_| search.with(|s| kind.selected(s).clone()));
-    let toggle = move |value: String| {
-        search.update(|s| {
-            let list = kind.selected_mut(s);
-            if value.is_empty() {
-                list.clear();
-            } else if let Some(index) = list.iter().position(|item| *item == value) {
-                list.remove(index);
-            } else {
-                list.push(value);
-            }
-        });
-    };
-    view! {
-        <ConditionPanel title=kind.title() on_close=on_close>
-            <ConditionOptionList options=options selected=selected on_toggle=toggle />
-            <div class="condition-panel-actions">
-                <Button
-                    variant=ButtonVariant::Secondary(ButtonSize::Md)
-                    on_click=move |_| on_close()
-                >
-                    {labels::DIALOG_CLOSE}
-                </Button>
-            </div>
-        </ConditionPanel>
-    }
+fn toggle_filter(search: RwSignal<AssetSearch>, kind: ConditionKind, value: String) {
+    search.update(|s| list_search::toggle_choice(kind.selected_mut(s), value));
 }
 
 /// 文字列の選択肢を表示名付きの検索選択肢に変える。口座・分配金コースで使う
-fn search_options(
-    options: Memo<Vec<String>>,
-    to_label: fn(&str) -> &str,
-) -> Memo<Vec<SearchOption>> {
+fn search_options(options: Memo<Vec<String>>) -> Memo<Vec<SearchOption>> {
     Memo::new(move |_| {
         options
             .get()
             .into_iter()
             .map(|value| SearchOption {
-                label: to_label(&value).to_string(),
+                label: value.clone(),
                 value,
             })
             .collect()
     })
 }
 
-fn account_label(accounts: &[String]) -> String {
-    accounts
-        .iter()
-        .map(|value| badge::account_display_name(value))
-        .collect::<Vec<_>>()
-        .join(labels::CONDITION_SEPARATOR)
-}
-
 #[component]
 fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) -> impl IntoView {
     let tag = move |kind: ConditionKind| {
-        let value = Memo::new(move |_| {
-            search.with(|s| match kind {
-                ConditionKind::Account => account_label(&s.accounts),
-                _ => kind.selected(s).join(labels::TAG_SEPARATOR),
-            })
-        });
+        let value =
+            Memo::new(move |_| search.with(|s| kind.selected(s).join(labels::CONDITION_SEPARATOR)));
         view! {
             <SearchTag label=kind.label() value=value
                 on_clear=move || search.update(|s| kind.selected_mut(s).clear()) />
@@ -269,9 +215,9 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     let placeholder = labels::security_search_target(sort.kind == AssetKind::Fund);
     let conditions = Conditions {
         period,
-        accounts: search_options(account_options, badge::account_display_name),
-        courses: course_options.map(|options| search_options(options, |value| value)),
-        statuses: status_options.map(|options| search_options(options, |value| value)),
+        accounts: search_options(account_options),
+        courses: course_options.map(search_options),
+        statuses: status_options.map(search_options),
     };
     view! {
         <AssetSearchBar
@@ -314,10 +260,7 @@ fn AssetSearchBar(
             <AddConditionButton
                 label=kind.label()
                 value=Memo::new(move |_| search.with(|s| {
-                    let values = kind.selected(s).iter().map(|v| match kind {
-                        ConditionKind::Account => badge::account_display_name(v),
-                        _ => v.as_str(),
-                    }).collect::<Vec<_>>();
+                    let values = kind.selected(s).iter().map(String::as_str).collect::<Vec<_>>();
                     ConditionValue::choices(&values)
                 }))
                 expanded=move || controls.open.get() == Some(Popover::Filter(kind))
@@ -375,9 +318,10 @@ fn AssetSearchBar(
                             />
                         }.into_any()),
                         Popover::Filter(kind) => conditions.options(kind).map(|options| view! {
-                            <AssetConditionPopover
-                                kind=kind
-                                search=search
+                            <MultiChoicePanel
+                                label=kind.label()
+                                selected=Memo::new(move |_| search.with(|s| kind.selected(s).clone()))
+                                on_toggle=move |value| toggle_filter(search, kind, value)
                                 options=options
                                 on_close=close
                             />
@@ -386,14 +330,6 @@ fn AssetSearchBar(
                 })
             }}
         </PcSearchEntry>
-    }
-}
-
-/// 下書きの条件を単一選択で置き換える
-pub(crate) fn set_dialog_single(list: &mut Vec<String>, value: String) {
-    list.clear();
-    if !value.is_empty() {
-        list.push(value);
     }
 }
 
@@ -430,7 +366,12 @@ fn AssetMobileSearchEntry<K: SortTarget>(
             open=open
         >
             <ConditionTags search=search period=conditions.period />
-            <SearchMetaRow>
+            <SearchMetaRow clear=move || view! {
+                <SearchClearButton
+                    disabled=move || search.with(AssetSearch::is_empty)
+                    on_clear=move || search.set(AssetSearch::default())
+                />
+            }>
                 <SearchCount
                     filtered=move || search_count.get().0
                     total=move || search_count.get().1
@@ -438,14 +379,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
                 />
                 {action.map_or_else(
                     || self::composition_link("asset-composition-link").into_any(),
-                    |action| view! {
-                        {action.run()}
-                        <SearchClearButton
-                            disabled=move || search.with(AssetSearch::is_empty)
-                            on_clear=move || search.set(AssetSearch::default())
-                        />
-                    }
-                        .into_any(),
+                    |action| action.run(),
                 )}
             </SearchMetaRow>
         </MobileSearchEntryShell>
@@ -504,20 +438,12 @@ fn AssetSearchDialog<K: SortTarget>(
     let field = move |kind: ConditionKind| {
         conditions.options(kind).map(|options| {
             view! {
-                <SearchDialogSelectField
+                <DialogMultiChoice
                     label=kind.label()
                     testid=kind.dialog_testid()
-                    value=Memo::new(move |_| {
-                        draft.with(|s| kind.selected(s).first().cloned().unwrap_or_default())
-                    })
-                    summary=Memo::new(move |_| draft.with(|s| {
-                        (kind == ConditionKind::Account && s.accounts.len() > 1)
-                            .then(|| account_label(&s.accounts))
-                    }))
+                    selected=Memo::new(move |_| draft.with(|s| kind.selected(s).clone()))
                     options=options
-                    on_select=move |next| {
-                        draft.update(|s| set_dialog_single(kind.selected_mut(s), next));
-                    }
+                    on_toggle=move |value| toggle_filter(draft, kind, value)
                 />
             }
         })
@@ -527,6 +453,7 @@ fn AssetSearchDialog<K: SortTarget>(
             on_close=move || open.set(false)
             on_search=do_search
             on_clear=move || {clear_asset_dialog_draft(draft); period.set(Period::default());}
+            clear_disabled=move || draft.with(|s| s.text.is_empty() && s.accounts.is_empty() && s.courses.is_empty() && s.statuses.is_empty()) && period.with(|p| p.date_all)
             testid="asset-search-sheet"
             period=move || conditions.period.map(|filter| view! {
                 <SearchDialogPeriod>
@@ -560,6 +487,7 @@ fn DialogSortSection<K: SortTarget>(sort: ListSort<K>, period: RwSignal<Period>)
         on_change: Callback::new(move |next: String| {
             if let Some(key) = sort.options.iter().find(|key| key.value() == next) {
                 sort.key.set(*key);
+                sort.order.set(key.initial_order());
             }
         }),
     };

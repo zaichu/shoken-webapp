@@ -212,6 +212,10 @@ pub(crate) enum SortKind {
 }
 
 impl SortKind {
+    pub(crate) const fn initial_descending(self) -> bool {
+        matches!(self, Self::Date | Self::Number)
+    }
+
     pub(crate) const fn order_label(self, descending: bool) -> &'static str {
         match (self, descending) {
             (Self::Date, true) => "新しい順",
@@ -940,7 +944,6 @@ pub fn api_status_error(status: u16) -> String {
 pub const ACCOUNT_SPECIFIC: &str = "特定";
 /// 口座区分の連結表示名
 pub const ACCOUNT_SPECIFIC_GENERAL: &str = "特定・一般";
-pub const ACCOUNT_COMBINED: &str = "特定・一般(合算)";
 /// 口座区分の短い表示名(バッジと同じ表記)
 pub const ACCOUNT_GENERAL: &str = "一般";
 /// 口座区分の短い表示名(バッジと同じ表記)

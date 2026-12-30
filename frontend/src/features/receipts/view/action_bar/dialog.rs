@@ -1,12 +1,13 @@
 use super::super::years::{ReviewYear, Years};
 use super::condition::search_category_memos;
-use super::search_row::{ConditionTags, ReceiptSearchCount};
+use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
 use crate::ui::labels;
 use crate::ui::period::PeriodDraftContent;
+use crate::ui::search_controls::DialogMultiChoice;
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
@@ -86,39 +87,33 @@ fn ReceiptSearchDialog(
             period.set(Period::new(years_flag));
         }
     };
-    let field = move |key: SearchKey, label, testid, options: Memo<Vec<SearchOption>>| {
-        let value = Memo::new(move |_| draft.with(|s| s.selected_queries.get(key).to_string()));
-        move || {
-            (!options.read().is_empty()).then(|| {
-                view! {
-                    <SearchDialogSelectField
-                        label=label
-                        testid=testid
-                        value=value
-                        options=options
-                        on_select=move |next| draft.update(|s| {
-                            s.selected_queries.set(key, next);
-                            s.rebuild_query();
-                        })
-                    />
-                }
-            })
-        }
-    };
+    let selected = Memo::new(move |_| draft.with(|s| s.selected_queries.accounts.clone()));
     view! {
         <SearchDialog
             filters_only=reviewing
             on_close=on_close
             on_search=do_search
             on_clear=do_clear
+            clear_disabled=move || draft.with(|s| s.query.is_empty() && s.selected_queries.accounts.is_empty()) && (reviewing || period.with(|p| p.date_all))
             testid="receipts-search-sheet"
             period=move || (!reviewing).then(|| view! {
                 <SearchDialogPeriod>
                     <PeriodDraftContent draft=period years=years has_years=has_years />
                 </SearchDialogPeriod>
             })
-            account=move || field(SearchKey::Accounts, labels::ACCOUNT, "receipts-dialog-account", accounts)
-            extra=move || field(SearchKey::Products, labels::PRODUCT, "receipts-dialog-product", products)
+            account=move || move || (!accounts.read().is_empty()).then(|| view! {
+                <DialogMultiChoice label=labels::ACCOUNT testid="receipts-dialog-account"
+                    options=accounts selected
+                    on_toggle=move |value| draft.update(|s| s.select_quick(SearchKey::Accounts, value)) />
+            })
+            extra=move || move || (!products.read().is_empty()).then(|| view! {
+                <SearchDialogSelectField label=labels::PRODUCT testid="receipts-dialog-product"
+                    value=Memo::new(move |_| draft.with(|s| s.selected_queries.products.clone()))
+                    options=products on_select=move |value| draft.update(|s| {
+                        s.selected_queries.set(SearchKey::Products, value);
+                        s.rebuild_query();
+                    }) />
+            })
             sort=move || (!reviewing).then(|| view! { <ReceiptDialogSort draft_order=draft_order tab=tab /> })
         />
     }
@@ -156,7 +151,9 @@ pub fn ReceiptsMobileSearchEntry(
             open=open
         >
             <ConditionTags reviewing search=search has_years=has_years />
-            <SearchMetaRow>
+            <SearchMetaRow clear=move || view! {
+                <ClearAllButton reviewing search has_years />
+            }>
                 <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
                 <ReceiptSearchCount count=count reviewing testid="receipts-search-count-mobile" />
                 {children()}

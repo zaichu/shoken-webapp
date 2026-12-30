@@ -1,19 +1,21 @@
 use crate::features::receipts::filter;
-use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
+use crate::features::receipts::filter::ReceiptSearch;
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
 use crate::support::list_search::SearchOption;
 use crate::ui::labels;
 use leptos::prelude::*;
 
 // 銘柄名・コードは別の入力欄で検索するため、条件数に含めない
-pub(crate) const CONDITION_KEYS: [SearchKey; 3] =
-    [SearchKey::Date, SearchKey::Products, SearchKey::Accounts];
-
 pub(crate) fn condition_count(search: &ReceiptSearch) -> usize {
-    CONDITION_KEYS
-        .iter()
-        .filter(|key| !search.selected_queries.get(**key).is_empty())
-        .count()
+    let q = &search.selected_queries;
+    [
+        !q.period.query.is_empty(),
+        !q.products.is_empty(),
+        !q.accounts.is_empty(),
+    ]
+    .into_iter()
+    .filter(|active| *active)
+    .count()
 }
 
 #[derive(Clone, Copy, PartialEq)]

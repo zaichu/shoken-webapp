@@ -31,11 +31,13 @@ fn sort_changes_reset_page_and_toggle_direction() {
     query.select_sort("email");
     assert_eq!(
         (query.page, query.sort_by, query.descending),
-        (1, "email", true)
+        (1, "email", false)
     );
     query.select_sort("email");
-    assert!(!query.descending);
+    assert!(query.descending);
     query.select_sort("place");
+    assert!(!query.descending);
+    query.select_sort("occurred_at");
     assert!(query.descending);
 }
 

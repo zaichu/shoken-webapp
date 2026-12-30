@@ -55,7 +55,7 @@ pub(super) fn DividendCard(data: HomeOverviewData) -> impl IntoView {
         <HomeDetailCard testid="home-dividend-card">
             <HomeCardHead
                 title=labels::HOME_THIS_YEAR_DIVIDEND
-                href="/receipts?tab=dividend"
+                href="/receipts?tab=dividend&period=this-year"
                 link_label=labels::HOME_RECEIPTS_LINK
                 on_open=receipts::reset_search()
             />

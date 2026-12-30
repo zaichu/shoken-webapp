@@ -1,6 +1,6 @@
 @layer components {
   .active-condition-chip {
-    @apply inline-flex min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep lg:min-h-9;
+    @apply inline-flex max-w-full min-h-11 items-center gap-1 rounded-full border border-brand-text bg-surface px-2.5 text-xs font-bold text-text-deep lg:min-h-9;
   }
 
   /* 検索欄(銘柄検索・資産管理・取引明細で共有)。

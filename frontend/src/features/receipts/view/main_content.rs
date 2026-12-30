@@ -45,6 +45,23 @@ pub(super) const fn review_available(tab: ReceiptsTab, state: &TabState) -> bool
         && matches!(state, TabState::Ready(data) if !data.truncated)
 }
 
+fn track_accounts(store: ReceiptsStore, tab: ReceiptsTab, state: Memo<TabState>) {
+    Effect::new(move |_| {
+        if store.active_tab.get() == tab
+            && let TabState::Ready(data) = &*state.read()
+        {
+            let options = crate::support::list_search::account_options(
+                data.rows.iter().map(ReceiptRow::account),
+            );
+            crate::ui::search_controls::retain_accounts(
+                store.search,
+                |s| &mut s.selected_queries.accounts,
+                &options,
+            );
+        }
+    });
+}
+
 #[component]
 pub fn ReceiptsMainContent(
     store: ReceiptsStore,
@@ -56,6 +73,7 @@ pub fn ReceiptsMainContent(
     // タブの取得結果は1か所で受け、絞り込み結果は1つの Memo で共有する。
     // 判定・集計・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
+    track_accounts(store, tab, tab_state);
     let can_review = Memo::new(move |_| tab_state.with(|state| review_available(tab, state)));
     let reviewing = Memo::new(move |_| can_review.get() && review.get());
     let filtered_rows = Memo::new(move |_| {

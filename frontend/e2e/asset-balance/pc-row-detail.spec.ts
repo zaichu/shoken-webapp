@@ -244,6 +244,38 @@ test('PCの投信の表はキーボードでも詳細が開く', async ({ page }
   await expect(page.getByTestId('asset-fund-dialog')).toBeVisible();
 });
 
+test('すべての詳細を開いた後に配当が届くと、その銘柄の詳細に反映する', async ({ page }) => {
+  await setupMocks(page);
+  const estimates = Promise.withResolvers<void>();
+  await page.route('**/dividend-per-share-estimates*', async route => {
+    await estimates.promise;
+    await route.fallback();
+  });
+  await page.goto('/assetbalance');
+  const row = page.getByTestId('asset-table-row').filter({ hasText: '架空自動車' });
+  await row.getByRole('cell').last().click({ position: { x: 2, y: 2 } });
+  const dialog = page.getByTestId('asset-merged-dialog');
+  await expect(dialog).toBeVisible();
+  estimates.resolve();
+  await expect(dialog).toContainText('9,000');
+  await expect(dialog.getByRole('heading')).toContainText('架空自動車');
+});
+
+for (const tab of ['all', 'fund']) {
+  test(`投信の詳細から表のファンド名と同じページを開く（${tab}）`, async ({ page }) => {
+    await setupMocks(page);
+    await page.goto(`/assetbalance?tab=${tab}`);
+    const name = '架空バランスファンドA号';
+    const href = await page.getByRole('link', { name }).getAttribute('href');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByTestId('asset-compact-row').filter({ hasText: name }).getByTestId('asset-row-button').click();
+    await page.getByRole('dialog').getByRole('link').click();
+    await expect(page).toHaveURL(href!);
+    await page.goBack();
+    await expect(page.getByTestId('asset-row-button').first()).toBeVisible();
+  });
+}
+
 test('PCのすべての表は行を押すと詳細ダイアログが出る', async ({ page }) => {
   await openTab(page, 'all', 'asset-merged-table');
   const stockRow = page

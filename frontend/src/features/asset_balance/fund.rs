@@ -7,6 +7,7 @@ use super::portfolio::{SortOrder, SortTarget};
 use crate::api::dto::{FundBalance, FundPriceSource};
 use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::support::csv_flow::CsvChunking;
+use crate::support::list_search;
 use crate::ui::{format, labels};
 use rust_decimal::Decimal;
 use shared::value::Account;
@@ -287,15 +288,6 @@ impl AssetSearch {
     }
 }
 
-/// テキストだけの検索条件。口座・コースの選択肢はタブごとに語彙が違うため、
-/// タブ切替の直後はテキストのみ引き継ぐ
-pub(crate) fn text_only_search(search: &AssetSearch) -> AssetSearch {
-    AssetSearch {
-        text: search.text.clone(),
-        ..Default::default()
-    }
-}
-
 /// タブの件数(すべて/国内株式/投資信託の順)。片方でも未確定なら全体は未確定にする
 pub(crate) const fn tab_totals(stock: Option<usize>, fund: Option<usize>) -> [Option<usize>; 3] {
     let all = match (stock, fund) {
@@ -320,9 +312,7 @@ pub(crate) fn filter_fund_rows<'a>(
                     return false;
                 }
             }
-            if !search.accounts.is_empty()
-                && !search.accounts.iter().any(|a| a == row.account.as_str())
-            {
+            if !list_search::account_matches(Some(row.account.as_str()), &search.accounts) {
                 return false;
             }
             if !search.courses.is_empty()
@@ -338,16 +328,8 @@ pub(crate) fn filter_fund_rows<'a>(
         .collect()
 }
 
-/// 行に出ている口座・分配金コースの選択肢(重複なし・出現順)
 pub(crate) fn fund_accounts(rows: &[FundBalanceRow]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for row in rows {
-        let account = row.account.as_str();
-        if !account.is_empty() && !out.iter().any(|a| a == account) {
-            out.push(account.to_string());
-        }
-    }
-    out
+    list_search::account_options(rows.iter().map(|row| row.account.as_str()))
 }
 
 pub(crate) fn fund_courses(rows: &[FundBalanceRow]) -> Vec<String> {

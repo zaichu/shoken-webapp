@@ -264,7 +264,9 @@ test('口座と銘柄を共有し、該当なしのときは今年の空表か�
   await search.fill('架空電機');
   await page.getByTestId('receipts-search-sheet-entry').click();
   const sheet = page.getByTestId('receipts-search-sheet');
-  await sheet.getByTestId('receipts-dialog-account').selectOption({ label: 'NISA' });
+  await sheet.getByTestId('receipts-dialog-account').click();
+  await page.getByRole('dialog', { name: '口座を選ぶ' }).getByRole('button', { name: 'NISA' }).click();
+  await page.keyboard.press('Escape');
   await sheet.getByTestId('search-dialog-search').click();
   const entry = page.getByRole('button', { name: /2026年を振り返る/ });
   await entry.click();

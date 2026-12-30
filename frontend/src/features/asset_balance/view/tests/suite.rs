@@ -364,11 +364,13 @@ fn sort_labels_distinguish_each_option() {
 }
 
 #[test]
-fn asset_dialog_single_select_replaces_value() {
+fn toggling_choices_keeps_other_values_until_all_is_selected() {
+    use crate::support::list_search;
     let mut list = vec!["特定".to_string(), "一般".to_string()];
-    super::search_bar::set_dialog_single(&mut list, "NISA".to_string());
-    assert_eq!(list, vec!["NISA".to_string()]);
-    super::search_bar::set_dialog_single(&mut list, String::new());
+    list_search::toggle_choice(&mut list, "NISA".into());
+    list_search::toggle_choice(&mut list, "一般".into());
+    assert_eq!(list, ["特定", "NISA"]);
+    list_search::toggle_choice(&mut list, String::new());
     assert_eq!(list, [] as [String; 0]);
 }
 
@@ -813,6 +815,60 @@ fn fund_band_pending_replaces_title_notes() {
         fallback_totals: None,
     };
     assert!(super::summary::fund_has_pending(&resolved));
+}
+
+#[test]
+fn all_accounts_wait_for_both_lists_and_drop_only_missing_selections() {
+    fn single<T, S>(row: T) -> LoadedRows<T, S> {
+        LoadedRows {
+            rows: vec![row],
+            total: 1,
+            summary: None,
+            truncated: false,
+        }
+    }
+
+    Owner::new().with(|| {
+        let holdings = Holdings::default();
+        let generation = Generation::default().next();
+        let options = || super::available_accounts(holdings, super::AssetKind::All, generation);
+        let set_stock = |account: &str| {
+            let mut stock = balance_row(9904);
+            stock.account = Some(account.parse().unwrap());
+            holdings.balances.set(Some((generation, Ok(single(stock)))));
+        };
+        set_stock("一般");
+        assert!(options().is_none());
+        let funds = single(fund_row("1100", "100", None));
+        holdings
+            .funds
+            .set(Some((Generation::default(), Ok(funds.clone()))));
+        assert!(options().is_none());
+        holdings.funds.set(Some((generation, Ok(funds))));
+        let search = RwSignal::new(AssetSearch {
+            accounts: vec!["特定".into(), "一般".into(), "旧NISA".into()],
+            ..Default::default()
+        });
+        let apply = || {
+            crate::ui::search_controls::retain_accounts(
+                search,
+                |s| &mut s.accounts,
+                &options().unwrap(),
+            );
+        };
+        apply();
+        assert_eq!(search.get_untracked().accounts, ["特定", "一般"]);
+        holdings
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
+        assert!(options().is_none());
+        set_stock("特定");
+        holdings
+            .data_ops
+            .update(|ops| ops.end_fetch(BalanceKind::Stock, ops.list_rev));
+        apply();
+        assert_eq!(search.get_untracked().accounts, ["特定"]);
+    });
 }
 
 #[test]
