@@ -7,7 +7,7 @@ use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow, Hold
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
-use crate::ui::amount::{Amount, PnlPair};
+use crate::ui::amount::{CopyAmount, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::format;
@@ -150,19 +150,19 @@ fn holding_values(
             )}
         </td>
         <td class="col-num text-text-soft asset-tier-wider">
-            <Amount text=format::format_price(view.average_price, average_price_decimals) />
+            <CopyAmount row=true label=labels::AVERAGE_PRICE yen=view.average_price text=format::format_price(view.average_price, average_price_decimals) />
         </td>
         <td class="col-num text-text-soft">
-            <Amount text=format::format_optional_price(shared::price::available(view.current_price), current_price_decimals) />
+            <CopyAmount row=true label=labels::STOCK_PRICE yen=shared::price::available(view.current_price) text=format::format_optional_price(shared::price::available(view.current_price), current_price_decimals) />
         </td>
         <td class="col-num">
             {day_change_cell(view.day_change, outlier_date)}
         </td>
-        <td class="col-num font-bold text-text-deep"><Amount text=market_text /></td>
+        <td class="col-num font-bold text-text-deep"><CopyAmount row=true label=labels::MARKET_VALUE yen=valuation.market_value text=market_text /></td>
         <td class="col-num">
             {if valuation.profit_loss.amount.is_some() {
                 view! {
-                    <PnlPair
+                    <PnlPair row=true yen=valuation.profit_loss.amount.map(shared::price::yen)
                         amount=pnl_text
                         amount_tone=pnl_tone
                         rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
@@ -179,19 +179,19 @@ fn holding_values(
         </td>
         <td class="col-num asset-tier-wider">
             {dividend_cell(
-                dividend,
+                dividend, labels::PER_SHARE_DIVIDEND, dividend.per_share.and_then(format::f64_to_decimal),
                 holdings::format_dividend_per_share(dividend, dividend_decimals),
             )}
         </td>
         <td class="col-num">
             {dividend_cell(
-                dividend,
+                dividend, labels::ANNUAL_EXPECTED_DIVIDEND, dividend.annual.and_then(format::f64_to_decimal),
                 holdings::format_dividend_annual(dividend),
             )}
         </td>
         <td class="col-num">
             {dividend_cell(
-                dividend,
+                dividend, labels::ACQUISITION_YIELD, None,
                 holdings::format_dividend_yield(dividend),
             )}
             {detail_row::detail_hint()}
@@ -199,9 +199,14 @@ fn holding_values(
     }
 }
 
-fn dividend_cell(dividend: &HoldingDividend, text: String) -> AnyView {
+fn dividend_cell(
+    dividend: &HoldingDividend,
+    label: &'static str,
+    yen: Option<rust_decimal::Decimal>,
+    text: String,
+) -> AnyView {
     holdings::dividend_marker_text(dividend).map_or_else(
-        || view! { <Amount text /> }.into_any(),
+        || view! { <CopyAmount row=true label yen text /> }.into_any(),
         |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
     )
 }

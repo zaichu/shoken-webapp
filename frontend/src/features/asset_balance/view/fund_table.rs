@@ -5,7 +5,7 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::dividend_per_share::DividendMaps;
-use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
@@ -170,7 +170,7 @@ fn FundHoldingRow(
                 <Amount kind=AmountKind::Plain text=shares_text />
             </td>
             <td class="col-num text-text-soft">
-                <Amount kind=AmountKind::Plain text=base_price_text />
+                <CopyAmount row=true label=labels::BASE_PRICE yen=view.base_price text=base_price_text />
             </td>
             <td
                 class="col-num"
@@ -184,7 +184,7 @@ fn FundHoldingRow(
                 }}
             </td>
             <td class="col-num font-bold text-text-deep">
-                <Amount
+                <CopyAmount row=true label=labels::MARKET_VALUE yen=view.market_value.map(shared::price::yen)
                     kind=AmountKind::Plain
                     text=balance_format::format_row_valuation_amount(
                         view.market_value,
@@ -192,7 +192,7 @@ fn FundHoldingRow(
                 />
             </td>
             <td class="col-num">
-                <PnlPair
+                <PnlPair row=true yen=view.profit_loss.map(shared::price::yen)
                     amount=pnl_text
                     amount_tone=pnl_tone
                     rate=pnl_rate_text
@@ -213,9 +213,10 @@ fn FundHoldingRow(
                         }
                             .into_any();
                     }
-                    let text = dividends.with(|maps| self::distribution(&view, maps));
+                    let annual = dividends.with(|maps| view.distribution(maps));
+                    let text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
                     view! {
-                        <Amount kind=AmountKind::Plain text=text />
+                        <CopyAmount row=true label=labels::DISTRIBUTION_AMOUNT yen=annual.and_then(format::f64_to_decimal) text=text />
                     }
                         .into_any()
                 }}

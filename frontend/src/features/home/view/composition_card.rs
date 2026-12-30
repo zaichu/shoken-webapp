@@ -3,7 +3,7 @@ use super::super::store::{Fetched, HomeOverviewData};
 use super::{fund_market, funds_of, stock_market, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
-use crate::ui::amount::Amount;
+use crate::ui::amount::{Amount, CopyAmount};
 use crate::ui::badge;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::format;
@@ -125,7 +125,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
         <HomeCompositionTop>
             <div class="home-composition-total">
                 <span class="text-text-muted">{labels::HOME_COMPOSITION_TOTAL}</span>
-                <Amount class="font-bold" text=asset_balance::format_valuation_amount(format::f64_to_decimal(product_total)) />
+                <CopyAmount label=labels::HOME_COMPOSITION_TOTAL class="font-bold" yen=format::f64_to_decimal(product_total).map(shared::price::yen) text=asset_balance::format_valuation_amount(format::f64_to_decimal(product_total)) />
             </div>
             <HomeStackedBar>{bar}</HomeStackedBar>
             <HomeCompositionRows>{rows}</HomeCompositionRows>

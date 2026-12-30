@@ -20,16 +20,19 @@ pub(super) fn columns(year: i32) -> impl IntoView {
     }
 }
 
-pub(super) fn values(amounts: Comparison, years: Years) -> impl IntoView {
+pub(super) fn values(amounts: Comparison, years: Years, copy: bool) -> impl IntoView {
     let note = |text| view! { <span class="review-note">{text}</span> }.into_any();
-    let amount = |value: Option<Decimal>| {
+    let year = years.selected.get();
+    let amount = |value: Option<Decimal>, year: i32| {
         value.map_or_else(
             || note(labels::MISSING.to_owned()),
-            |v| view! { <FittedAmount text=shared::format::format_row_amount(v) /> }.into_any(),
+            |v| view! { <FittedAmount copy=copy.then(|| (labels::receipt_year_label(&year.to_string()), v)) text=shared::format::format_row_amount(v) /> }.into_any(),
         )
     };
     let change = match amounts.change {
-        Change::Amount(value) => review::money(value).into_any(),
+        Change::Amount(value) => {
+            review::money(value, copy.then_some(labels::YEAR_OVER_YEAR)).into_any()
+        }
         Change::Missing => note(labels::MISSING.to_owned()),
         Change::Shifted((year, month)) => note(labels::shifted_payment(
             year,
@@ -39,8 +42,8 @@ pub(super) fn values(amounts: Comparison, years: Years) -> impl IntoView {
         )),
     };
     view! {
-        {amount(amounts.previous)}
-        {amount(amounts.current)}
+        {amount(amounts.previous, year - 1)}
+        {amount(amounts.current, year)}
         <span class="font-bold">{change}</span>
     }
 }
@@ -65,7 +68,7 @@ pub(super) fn security_list(
         view! {
             <div class="dividend-columns dividend-totals">
                 {columns(year)}
-                {values(month.amounts, years)}
+                {values(month.amounts, years, true)}
             </div>
         }
         .into_any()
@@ -88,7 +91,7 @@ pub(super) fn security_list(
                             testid="review-security" on_click=move |_| selected.set(Some(index))
                         >
                             <span class="dividend-name">{list_row::security_name(Some(code), name)}</span>
-                            {values(amounts, years)}
+                            {values(amounts, years, false)}
                         </Button>
                     </li>
                 }
@@ -114,14 +117,26 @@ pub(super) fn comparison_price_text(price: Option<Decimal>, prices: &[Decimal]) 
     }
 }
 
-fn comparison_cells(total: Option<PaymentTotal<'_>>, prices: &[Decimal]) -> [AnyView; 6] {
+fn comparison_cells(
+    total: Option<PaymentTotal<'_>>,
+    prices: &[Decimal],
+    year: i32,
+    unit: &str,
+) -> [AnyView; 6] {
     let Some(total) = total else {
         return std::array::from_fn(|_| labels::MISSING.into_any());
     };
+    let year = labels::receipt_year_label(&year.to_string());
+    let copy = |label: &str, value| (format!("{year} {label}"), value);
     let money = |label, value| {
         let (text, tone, kind) =
             amounts::amount_display(label, &shared::format::format_row_amount(value), value);
-        view! { <FittedAmount text tone kind /> }.into_any()
+        let yen = if amounts::is_tax_label(label) {
+            -value
+        } else {
+            value
+        };
+        view! { <FittedAmount text tone kind copy=Some(copy(label, yen)) /> }.into_any()
     };
     [
         total
@@ -138,8 +153,10 @@ fn comparison_cells(total: Option<PaymentTotal<'_>>, prices: &[Decimal]) -> [Any
         total
             .prices
             .into_iter()
-            .map(|price| comparison_price_text(price, prices))
-            .map(|text| view! { <FittedAmount text /> })
+            .map(|price| {
+                let text = comparison_price_text(price, prices);
+                view! { <FittedAmount text copy=price.map(|value| copy(unit, value)) /> }
+            })
             .collect_view()
             .into_any(),
         money(labels::BEFORE_TAX, total.gross),
@@ -162,10 +179,11 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
         .into_iter()
         .map(str::to_owned)
         .collect();
+    let unit = labels::dividend_unit(&latest.product);
     let labels = [
         labels::PAYMENT_DATE,
         labels::QUANTITY,
-        labels::dividend_unit(&latest.product),
+        unit,
         labels::BEFORE_TAX,
         labels::TAX,
         labels::AFTER_TAX,
@@ -176,7 +194,9 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
         .flatten()
         .flat_map(|total| total.prices.iter().flatten().copied())
         .collect();
-    let [previous, current] = totals.map(|total| comparison_cells(total, &prices));
+    let [previous, current] = totals;
+    let previous = comparison_cells(previous, &prices, year - 1, unit);
+    let current = comparison_cells(current, &prices, year, unit);
     let rows = labels
         .into_iter()
         .zip(previous)

@@ -13,6 +13,7 @@ pub(crate) struct CardDetail {
     pub(crate) label: String,
     pub(crate) text: String,
     pub(crate) tone: SummaryTone,
+    pub(crate) yen: Option<Decimal>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -68,6 +69,7 @@ pub(crate) fn card_row_data(
                     label: label.to_string(),
                     text,
                     tone,
+                    yen: cells.get(i).and_then(ReceiptCell::yen),
                 }
             })
             .collect(),
@@ -86,7 +88,13 @@ pub(crate) fn receipt_detail_cells(
     card: &CardRowData,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
     let value = |label| self::compact_value(&card.details, label);
-    let plain = |label| DetailCell::plain(label, value(label).0);
+    let yen = |label: &str| {
+        card.details
+            .iter()
+            .find(|item| item.label == label)
+            .and_then(|item| item.yen)
+    };
+    let plain = |label| DetailCell::plain(label, value(label).0).with_yen(yen(label));
     let date = DetailCell::plain(
         tab.date_label(),
         format::format_iso_date(&card.date.replace('/', "-")),
@@ -98,7 +106,8 @@ pub(crate) fn receipt_detail_cells(
                 vec![
                     date,
                     plain(labels::QUANTITY),
-                    DetailCell::plain(unit_label, value(labels::UNIT_PRICE).0),
+                    DetailCell::plain(unit_label, value(labels::UNIT_PRICE).0)
+                        .with_yen(yen(labels::UNIT_PRICE)),
                 ],
                 labels::DIVIDEND_AMOUNT,
             )
@@ -124,6 +133,7 @@ pub(crate) fn receipt_detail_cells(
         value(gross_label),
         value(labels::TAX),
         value(labels::AFTER_TAX),
+        [gross_label, labels::TAX, labels::AFTER_TAX].map(yen),
     );
     (left, right)
 }

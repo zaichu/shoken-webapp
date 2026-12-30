@@ -707,6 +707,11 @@ pub fn copy_aria_label(text: &str) -> String {
     format!("{text} をコピー")
 }
 
+pub fn copy_amount_label(label: &str, amount: rust_decimal::Decimal) -> String {
+    let value = shared::format::format_number(amount, 28);
+    format!("{label} {value}{YEN}をコピー")
+}
+
 /// コピー成功時に押した場所へ一時的に出す反応
 pub const COPY_DONE: &str = "コピーしました";
 

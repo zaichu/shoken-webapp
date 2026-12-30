@@ -325,7 +325,7 @@ fn receipt_rows_stay_in_yen_while_group_summary_follows_the_unit() {
             .cells()
             .into_iter()
             .filter_map(|cell| match cell {
-                ReceiptCell::Text(text) => Some(text),
+                ReceiptCell::Text(text) | ReceiptCell::Money(text, _) => Some(text),
                 _ => None,
             })
             .collect::<Vec<_>>()
@@ -1418,6 +1418,7 @@ fn dividend_unit_zero_is_missing_only_with_a_payment() {
         let (left, _) = receipt_detail_cells(ReceiptsTab::Dividend, &card);
         assert_eq!(left[2].label, labels::PER_SHARE_DIVIDEND);
         assert_eq!(left[2].value, expected);
+        assert_eq!(left[2].yen, gross.is_zero().then_some(Decimal::ZERO));
     }
 }
 
@@ -1437,7 +1438,8 @@ fn receipt_detail_cells_dividend() {
                 crate::ui::format::format_iso_date("2024-06-21"),
             ),
             crate::ui::detail_dialog::DetailCell::plain(labels::QUANTITY, qty),
-            crate::ui::detail_dialog::DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share,),
+            crate::ui::detail_dialog::DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share)
+                .with_yen(Some(dec!(5))),
         ]
     );
     assert_eq!(right.len(), 3);
@@ -1448,6 +1450,7 @@ fn receipt_detail_cells_dividend() {
     assert_eq!(right[0].kind, AmountKind::Delta);
     assert_eq!(right[1].label, labels::TAX);
     assert_eq!(right[1].value, "-¥100");
+    assert_eq!(right[1].yen, Some(dec!(-100)));
     assert_eq!(right[1].tone, SummaryTone::Loss);
     assert_eq!(right[1].kind, AmountKind::Delta);
     assert_eq!(right[2].label, labels::AFTER_TAX);
@@ -1474,10 +1477,12 @@ fn receipt_detail_cells_domestic_stock() {
     assert_eq!(
         left[2],
         crate::ui::detail_dialog::DetailCell::plain(labels::SELLING_AMOUNT, amount)
+            .with_yen(Some(dec!(200000)))
     );
     assert_eq!(
         left[3],
         crate::ui::detail_dialog::DetailCell::plain(labels::ACQUISITION_PRICE, cost)
+            .with_yen(Some(dec!(199000)))
     );
 
     assert_eq!(right[0].label, labels::BEFORE_TAX);

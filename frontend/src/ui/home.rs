@@ -1,5 +1,5 @@
 use crate::session;
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::card::{Card, CardVariant};
 use crate::ui::labels;
@@ -142,6 +142,8 @@ pub fn HomeCompositionRows(children: Children) -> impl IntoView {
 pub fn HomeDividendHead(
     #[prop(into)] received_text: String,
     received_tone: SummaryTone,
+    received_yen: Option<rust_decimal::Decimal>,
+    forecast_yen: Option<rust_decimal::Decimal>,
     forecast_text: String,
     #[prop(into)] progress_text: String,
 ) -> impl IntoView {
@@ -151,7 +153,7 @@ pub fn HomeDividendHead(
                 {labels::DIVIDEND_AND_DISTRIBUTION}
                 {" "}
                 <strong class="text-subhero">
-                    <Amount
+                    <CopyAmount label=labels::HOME_THIS_YEAR_DIVIDEND yen=received_yen
                         kind=AmountKind::Delta
                         text=received_text
                         tone=received_tone
@@ -163,7 +165,7 @@ pub fn HomeDividendHead(
                     <span class="max-sm:hidden">{labels::HOME_FORECAST_SEPARATOR}</span>
                     {labels::HOME_FORECAST_NAME}
                     {" "}
-                    <Amount text=forecast_text />
+                    <CopyAmount label=labels::HOME_FORECAST_NAME yen=forecast_yen text=forecast_text />
                 </span>
                 <span class="sm:hidden">{labels::HOME_COMPOSITION_DETAIL_SEPARATOR}</span>
                 <span class="sm:ml-auto sm:font-bold">

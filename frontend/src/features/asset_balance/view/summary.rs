@@ -52,13 +52,16 @@ pub(crate) fn stock_pending_from_parts(
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DividendForecast {
     pub annual: String,
+    pub yen: Option<Decimal>,
     pub yield_text: String,
 }
 
 impl DividendForecast {
     pub(super) fn new(total: Option<f64>, yield_value: Option<f64>) -> Self {
+        let yen = total.and_then(format::f64_to_decimal);
         Self {
-            annual: total.and_then(format::f64_to_decimal).map_or_else(
+            yen,
+            annual: yen.map_or_else(
                 || labels::MISSING.to_string(),
                 crate::settings::format_amount,
             ),
@@ -71,6 +74,7 @@ impl DividendForecast {
 
     fn no_dividend() -> Self {
         Self {
+            yen: None,
             annual: labels::NO_DIVIDEND.to_string(),
             yield_text: labels::NO_DIVIDEND.to_string(),
         }

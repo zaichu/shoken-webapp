@@ -8,6 +8,7 @@ import {
 } from '../support/csv-page';
 import * as path from 'path';
 import { listTotal } from '../support/layout';
+import { expectCopied } from '../support/amount-copy';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -121,6 +122,22 @@ async function mockApi(page: Page, dividends = DIVIDENDS) {
     }),
   );
 }
+
+test('3タブの合計から税引前・税額・税引後をそれぞれ表示と同じ符号でコピーできる', async ({ page }) => {
+  await mockApi(page, [DIVIDENDS[0]]);
+  await page.goto('/receipts');
+  for (const [tab, values] of [
+    [/配当・分配金/, [3000, -609, 2391]],
+    [/国内株式/, [5000, -1015, 3985]],
+    [/投資信託/, [2000, -406, 1594]],
+  ] as const) {
+    await page.getByRole('tab', { name: tab }).click();
+    const amounts = listTotal(page).getByRole('definition').getByRole('button');
+    for (const [index, value] of values.entries()) {
+      await expectCopied(amounts.nth(index), String(value));
+    }
+  }
+});
 
 test('3タブの合計・月小計・明細・詳細で同じ金額は符号と色が一致する', async ({ page }) => {
   await mockApi(page, [DIVIDENDS[0]]);

@@ -1,3 +1,4 @@
+import { checkAmountCell, expectCopied } from '../support/amount-copy';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
 import {
   domesticStocksFixture,
@@ -9,6 +10,21 @@ test.use({ viewport: { width: 1280, height: 900 } });
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);
+});
+
+test('税引後はコピーだけ、選択はそのまま、余白は明細だけを開く', async ({ page }) => {
+  await mockSession(page);
+  const [row] = domesticStocksFixture(MOCK_USER.id);
+  await page.route('**/api/v1/dividends*', route => route.fulfill(json(paginated([]))));
+  await page.route('**/api/v1/domestic-stock-transactions*', route =>
+    route.fulfill(json(paginated([{ ...row, purchase_price: 123.45 }]))));
+  await page.goto('/receipts');
+  await page.getByRole('tab', { name: '国内株式' }).click();
+  const cells = page.getByRole('row').filter({ hasText: row.security_name }).getByRole('cell');
+  await checkAmountCell(cells.last(), '-123456789');
+  const dialog = page.getByRole('dialog');
+  await expectCopied(dialog.getByRole('button', { name: /123\.45円をコピー/ }), '123.45');
+  await expectCopied(dialog.getByRole('button', { name: /税.* 0円をコピー/ }), '0');
 });
 
 test('銘柄名のコピーでカーソルの右上に完了の札が出る', async ({
@@ -33,7 +49,7 @@ test('銘柄名のコピーでカーソルの右上に完了の札が出る', as
   await page.getByRole('tab', { name: '国内株式' }).click();
   const table = page.getByRole('table');
   await expect(table).toBeVisible();
-  const copyButton = table.getByRole('button', { name: /をコピー/ }).first();
+  const copyButton = table.getByRole('button', { name: /架空.*をコピー/ }).first();
   await expect(copyButton).toBeVisible();
   await copyButton.click();
   // 押した名前は残したまま、カーソルの右上に札が出る
@@ -87,7 +103,7 @@ test('コピー直後に画面を移ってもエラーにならない', async ({
   await page.getByRole('tab', { name: '国内株式' }).click();
   const table = page.getByRole('table');
   await expect(table).toBeVisible();
-  await table.getByRole('button', { name: /をコピー/ }).first().click();
+  await table.getByRole('button', { name: /架空.*をコピー/ }).first().click();
   // 札が出てタイマーが動いている状態でアプリ内遷移する
   await expect(table.getByRole('status')).toContainText('コピーしました');
   await page.getByRole('link', { name: 'ホーム' }).first().click();
@@ -120,7 +136,7 @@ test.describe('スマホ', () => {
     await page.getByTestId('receipt-row-button').first().click();
     const dialog = page.getByTestId('receipt-detail-dialog');
     await expect(dialog).toBeVisible();
-    const copyButton = dialog.getByRole('button', { name: /をコピー/ });
+    const copyButton = dialog.getByRole('heading').getByRole('button', { name: /をコピー/ });
     await copyButton.click();
     const popup = dialog.getByRole('status');
     await expect(popup).toContainText('コピーしました');
@@ -128,6 +144,9 @@ test.describe('スマホ', () => {
     await expect(popup).toHaveCount(0);
     const clip = await page.evaluate(() => navigator.clipboard.readText());
     expect(clip).toBe('架空フィナンシャル・グループ(9907)');
+    await expectCopied(dialog.getByRole('button', { name: /^税引後 / }), '-123456789');
+    await page.clock.fastForward(2_000);
+    await expect(popup).toHaveCount(0);
   });
 
   test('長い銘柄名でも完了の札が画面に収まる', async ({ page, context }) => {
@@ -154,7 +173,7 @@ test.describe('スマホ', () => {
     await page.getByTestId('receipt-row-button').first().click();
     const dialog = page.getByTestId('receipt-detail-dialog');
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /をコピー/ }).click();
+    await dialog.getByRole('heading').getByRole('button', { name: /をコピー/ }).click();
     const popup = dialog.getByRole('status');
     await expect(popup).toContainText('コピーしました');
     const box = await popup.boundingBox();
@@ -186,7 +205,7 @@ test.describe('スマホ', () => {
     await page.getByTestId('receipt-row-button').first().click();
     const dialog = page.getByTestId('receipt-detail-dialog');
     await expect(dialog).toBeVisible();
-    await dialog.getByRole('button', { name: /をコピー/ }).click();
+    await dialog.getByRole('heading').getByRole('button', { name: /をコピー/ }).click();
     const popup = dialog.getByRole('status');
     await expect(popup).toContainText('コピーしました');
     const box = await popup.boundingBox();

@@ -77,6 +77,8 @@ fn stock_quote(stock: &Stock) -> Option<(Decimal, Option<Decimal>)> {
 pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
     let (current, day_change) = stock_quote(stock)?;
     Some(StockPrice {
+        current_yen: current,
+        change_yen: day_change.map(shared::price::yen),
         current: shared::format::format_currency(current),
         day_change: asset_balance::format_signed_row_valuation_amount(day_change),
         day_tone: asset_balance::valuation_tone(day_change),
@@ -130,6 +132,13 @@ pub(crate) fn holding_section_data(
 /// 挙動の単体テストができるようにする
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HoldingTilesData {
+    market_yen: Option<Decimal>,
+    pnl_yen: Option<Decimal>,
+    current_yen: Option<Decimal>,
+    average_yen: Option<Decimal>,
+    purchase_yen: Decimal,
+    per_share_yen: Option<Decimal>,
+    annual_yen: Option<Decimal>,
     pub(crate) market: String,
     pub(crate) pnl: String,
     pub(crate) pnl_rate: String,
@@ -161,6 +170,13 @@ impl HoldingTilesData {
             input.maps,
         );
         Self {
+            market_yen: valuation.market_value.map(shared::price::yen),
+            pnl_yen: valuation.profit_loss.amount.map(shared::price::yen),
+            current_yen: shared::price::available(input.current_price),
+            average_yen: input.average_tile,
+            purchase_yen: input.purchase,
+            per_share_yen: dividend.per_share.and_then(format::f64_to_decimal),
+            annual_yen: dividend.annual.and_then(format::f64_to_decimal),
             market: asset_balance::format_row_valuation_amount(valuation.market_value),
             pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
             pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
@@ -242,6 +258,7 @@ struct TileInput<'a> {
 /// 格子の2列見せはやめる。色は評価損益だけに付け、配当・利回り・単価は付けない
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct HoldingRow {
+    pub(crate) yen: Option<Decimal>,
     pub(crate) label: String,
     pub(crate) label_note: String,
     pub(crate) value: String,
@@ -250,8 +267,9 @@ pub(crate) struct HoldingRow {
     pub(crate) rate_tone: SummaryTone,
 }
 
-const fn plain_row(label: String, value: String) -> HoldingRow {
+const fn plain_row(label: String, value: String, yen: Option<Decimal>) -> HoldingRow {
     HoldingRow {
+        yen,
         label,
         label_note: String::new(),
         value,
@@ -276,17 +294,22 @@ pub(crate) fn holding_columns(
         data.account.as_deref().unwrap_or(labels::MISSING)
     };
     let acquisition = vec![
-        plain_row(labels::ACCOUNT.to_string(), account.to_string()),
+        plain_row(labels::ACCOUNT.to_string(), account.to_string(), None),
         plain_row(
             labels::AVERAGE_PRICE.to_string(),
             average_price_text(group.average_price()),
+            Some(group.average_price()),
         ),
-        plain_row(labels::TOTAL_ACQUISITION.to_string(), data.purchase.clone()),
+        plain_row(
+            labels::TOTAL_ACQUISITION.to_string(),
+            data.purchase.clone(),
+            Some(data.purchase_yen),
+        ),
     ];
     let mut valuation = valuation_rows(data, show_price);
     valuation.insert(
         0,
-        plain_row(labels::QUANTITY.to_string(), data.quantity.clone()),
+        plain_row(labels::QUANTITY.to_string(), data.quantity.clone(), None),
     );
     [
         (labels::STOCK_ACQUISITION, acquisition),
@@ -297,8 +320,13 @@ pub(crate) fn holding_columns(
 
 fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> {
     let mut rows = vec![
-        plain_row(labels::MARKET_VALUE.to_string(), data.market.clone()),
+        plain_row(
+            labels::MARKET_VALUE.to_string(),
+            data.market.clone(),
+            data.market_yen,
+        ),
         HoldingRow {
+            yen: data.pnl_yen,
             label: labels::VALUATION_PROFIT_LOSS.to_string(),
             label_note: String::new(),
             value: data.pnl.clone(),
@@ -309,6 +337,7 @@ fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> 
     ];
     if show_price {
         rows.push(HoldingRow {
+            yen: data.current_yen,
             label: labels::STOCK_PRICE.to_string(),
             label_note: data.price_as_of.clone(),
             value: data.current_price.clone(),
@@ -324,17 +353,23 @@ pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<Hol
     let mut rows = vec![plain_row(
         labels::QUANTITY.to_string(),
         data.quantity.clone(),
+        None,
     )];
     if let Some(average) = data.average_price.clone() {
-        rows.push(plain_row(labels::AVERAGE_PRICE.to_string(), average));
+        rows.push(plain_row(
+            labels::AVERAGE_PRICE.to_string(),
+            average,
+            data.average_yen,
+        ));
     }
     rows.push(plain_row(
         labels::TOTAL_ACQUISITION.to_string(),
         data.purchase.clone(),
+        Some(data.purchase_yen),
     ));
     rows.extend(valuation_rows(data, show_price));
     if let Some(account) = data.show_common.then(|| data.account.clone()).flatten() {
-        rows.push(plain_row(labels::ACCOUNT.to_string(), account));
+        rows.push(plain_row(labels::ACCOUNT.to_string(), account, None));
     }
     rows.extend(dividend_rows(data));
     rows
@@ -346,16 +381,19 @@ fn dividend_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
         rows.push(plain_row(
             labels::PER_SHARE_DIVIDEND.to_string(),
             data.per_share.clone(),
+            data.per_share_yen,
         ));
     }
     rows.push(plain_row(
         labels::ANNUAL_EXPECTED_DIVIDEND.to_string(),
         data.annual.clone(),
+        data.annual_yen,
     ));
     if !data.no_dividend {
         rows.push(plain_row(
             labels::ACQUISITION_YIELD.to_string(),
             data.yield_text.clone(),
+            None,
         ));
     }
     rows

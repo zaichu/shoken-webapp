@@ -8,7 +8,7 @@ use crate::features::asset_balance::{
     self, AssetKind, AssetSearch, AssetSearchControls, ListSort, SortTarget,
 };
 use crate::features::performance::{self, ListView, Row, RowKey, Status, Totals};
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{AmountKind, CopyAmount};
 use crate::ui::asset_balance::AssetFilteredEmpty;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::{DetailCell, DetailDialog};
@@ -28,13 +28,14 @@ fn signed(value: Option<Decimal>) -> String {
     asset_balance::format_signed_row_valuation_amount(value)
 }
 
-fn delta(value: Option<Decimal>) -> impl IntoView {
-    view! { <Amount kind=AmountKind::Delta text=self::signed(value) tone=asset_balance::valuation_tone(value) /> }
+fn delta(label: &'static str, value: Option<Decimal>) -> impl IntoView {
+    view! { <CopyAmount label yen=value.map(shared::price::yen) row=true kind=AmountKind::Delta text=self::signed(value) tone=asset_balance::valuation_tone(value) /> }
 }
 
 fn delta_metric(label: &'static str, value: Option<Decimal>) -> MetricRow {
     MetricRow {
         tone: asset_balance::valuation_tone(value),
+        yen: value.map(shared::price::yen),
         ..MetricRow::new(label, self::signed(value))
     }
 }
@@ -85,10 +86,12 @@ fn total(
         period,
     );
     let extra = period.then(|| {
+        let amount = tax.map(|tax| tax.amount());
         MetricRow::new(
             labels::ESTIMATED_TAX,
-            asset_balance::format_row_valuation_amount(tax.map(|tax| tax.amount())),
+            asset_balance::format_row_valuation_amount(amount),
         )
+        .with_yen(amount.map(shared::price::yen))
     });
     view! { <ListTotal items extra /> }
 }
@@ -216,21 +219,25 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
             performance::Column::Quantity.heading(row_kind),
             self::quantity(row),
         ),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, amount(row.purchase())),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, amount(row.purchase()))
+            .with_yen(row.purchase().map(shared::price::yen)),
         DetailCell {
             note: row.price_date().map(|date| labels::price_as_of(Some(date))),
             ..DetailCell::plain(
                 performance::Column::Price.heading(row_kind),
                 self::price(row, decimals),
             )
+            .with_yen(row.price())
         },
-        DetailCell::plain(labels::MARKET_VALUE, amount(row.market())),
+        DetailCell::plain(labels::MARKET_VALUE, amount(row.market()))
+            .with_yen(row.market().map(shared::price::yen)),
     ];
     let item = |label, value| {
         DetailCell::delta(
             label,
             (self::signed(value), asset_balance::valuation_tone(value)),
         )
+        .with_yen(value.map(shared::price::yen))
     };
     if !row.returned.is_zero() {
         left.push(item(labels::RETURN_OF_CAPITAL, Some(row.returned)));

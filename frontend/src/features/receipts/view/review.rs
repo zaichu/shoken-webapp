@@ -21,32 +21,32 @@ fn display_amount(amount: Decimal) -> amounts::AmountDisplay {
     )
 }
 
-pub(super) fn money(amount: Decimal) -> impl IntoView {
+pub(super) fn money(amount: Decimal, label: Option<&'static str>) -> impl IntoView {
     let (text, tone, kind) = display_amount(amount);
-    view! { <FittedAmount text tone kind /> }
+    view! { <FittedAmount text tone kind copy=label.map(|label| (label.to_owned(), amount)) /> }
 }
 
-fn optional_money(amount: Option<Decimal>) -> impl IntoView {
+fn optional_money(amount: Option<Decimal>, label: Option<&'static str>) -> impl IntoView {
     amount.map_or_else(
         || view! { <span class="font-normal text-text-muted">{labels::MISSING}</span> }.into_any(),
-        |value| money(value).into_any(),
+        |value| money(value, label).into_any(),
     )
 }
 
-fn outcome(count: usize, total: Decimal) -> impl IntoView {
+fn outcome(count: usize, total: Decimal, label: Option<&'static str>) -> impl IntoView {
     view! {
         <span>
             {(count > 0).then(|| view! { <span class="review-count">{labels::count(count)}</span> })}
-            {optional_money((count > 0).then_some(total))}
+            {optional_money((count > 0).then_some(total), label)}
         </span>
     }
 }
 
 fn month_row(month: &Month) -> impl IntoView + use<> {
     view! {
-        {outcome(month.wins, month.profit)}
-        {outcome(month.sales.len() - month.wins, month.loss)}
-        <span class="review-net">{money(month.profit + month.loss)}</span>
+        {outcome(month.wins, month.profit, None)}
+        {outcome(month.sales.len() - month.wins, month.loss, None)}
+        <span class="review-net">{money(month.profit + month.loss, None)}</span>
     }
 }
 
@@ -113,7 +113,7 @@ impl ReviewData {
                     header.into_any(),
                     report.months.each_ref().map(|m| {
                         m.as_ref()
-                            .map(|m| dividends::values(m.amounts, years).into_any())
+                            .map(|m| dividends::values(m.amounts, years, false).into_any())
                     }),
                 )
             }
@@ -132,12 +132,14 @@ impl ReviewData {
             Self::Sales(report) => {
                 let totals = report.read().totals();
                 view! {
-                    {outcome(totals.wins, totals.profit.unwrap_or_default())}
-                    {outcome(totals.losses, totals.loss.unwrap_or_default())}
-                    <span class:review-net=(totals.wins + totals.losses > 0)>{optional_money(totals.net)}</span>
+                    {outcome(totals.wins, totals.profit.unwrap_or_default(), Some(labels::WINS))}
+                    {outcome(totals.losses, totals.loss.unwrap_or_default(), Some(labels::LOSSES))}
+                    <span class:review-net=(totals.wins + totals.losses > 0)>{optional_money(totals.net, Some(labels::REALIZED_PROFIT_LOSS))}</span>
                 }.into_any()
             }
-            Self::Dividends(report) => dividends::values(report.read().totals(), years).into_any(),
+            Self::Dividends(report) => {
+                dividends::values(report.read().totals(), years, true).into_any()
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::badge::AccountBadge;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog::DialogShell;
@@ -6,6 +6,7 @@ use crate::ui::labels;
 use crate::ui::security_link::{CopyableInstrumentName, SecurityCodeLink, SecurityLinkVariant};
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailCell {
@@ -13,6 +14,7 @@ pub struct DetailCell {
     pub prefix: &'static str,
     pub note: Option<String>,
     pub value: String,
+    pub yen: Option<Decimal>,
     pub tone: SummaryTone,
     pub bold: bool,
     pub kind: AmountKind,
@@ -21,6 +23,8 @@ pub struct DetailCell {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetailSub {
+    pub label: &'static str,
+    pub yen: Option<Decimal>,
     pub amount: ToneText,
     pub rate: Option<ToneText>,
 }
@@ -34,6 +38,7 @@ impl DetailCell {
             prefix: "",
             note: None,
             value,
+            yen: None,
             tone: SummaryTone::Neutral,
             bold: false,
             kind: AmountKind::Plain,
@@ -49,35 +54,65 @@ impl DetailCell {
         }
     }
 
+    pub fn with_yen(self, yen: Option<Decimal>) -> Self {
+        Self { yen, ..self }
+    }
+
     pub fn strong(self) -> Self {
         Self { bold: true, ..self }
     }
 
-    pub fn with_sub(self, amount: ToneText, rate: Option<ToneText>) -> Self {
+    pub fn with_sub(
+        self,
+        label: &'static str,
+        yen: Option<Decimal>,
+        amount: ToneText,
+        rate: Option<ToneText>,
+    ) -> Self {
         Self {
-            sub: Some(DetailSub { amount, rate }),
+            sub: Some(DetailSub {
+                label,
+                yen,
+                amount,
+                rate,
+            }),
             ..self
         }
     }
 }
 
 /// 税引前・税金・税引後の3行。税金が0のときは増減として見せない
-pub fn tax_breakdown_cells(gross: ToneText, tax: ToneText, net: ToneText) -> Vec<DetailCell> {
+pub fn tax_breakdown_cells(
+    gross: ToneText,
+    tax: ToneText,
+    net: ToneText,
+    [before, taxes, after]: [Option<Decimal>; 3],
+) -> Vec<DetailCell> {
     vec![
-        DetailCell::delta(labels::BEFORE_TAX, gross),
+        DetailCell::delta(labels::BEFORE_TAX, gross).with_yen(before),
         if tax.1 == SummaryTone::Neutral {
             DetailCell::plain(labels::TAX, tax.0)
         } else {
             DetailCell::delta(labels::TAX, tax)
-        },
-        DetailCell::delta(labels::AFTER_TAX, net).strong(),
+        }
+        .with_yen(taxes.map(|value| -value)),
+        DetailCell::delta(labels::AFTER_TAX, net)
+            .strong()
+            .with_yen(after),
     ]
 }
 
-fn detail_sub(DetailSub { amount, rate }: DetailSub) -> impl IntoView {
+fn detail_sub(
+    DetailSub {
+        label,
+        yen,
+        amount,
+        rate,
+    }: DetailSub,
+) -> impl IntoView {
     view! {
         <span class="detail-dialog-sub pnl-pair flex-wrap">
-            <Amount kind=AmountKind::Delta text=amount.0 tone=amount.1 />
+            <CopyAmount label yen kind=AmountKind::Delta text=amount.0 tone=amount.1 />
             {rate.map(|(text, tone)| view! {
                 <Amount
                     kind=AmountKind::Delta
@@ -104,7 +139,7 @@ fn detail_column(cells: Vec<DetailCell>) -> AnyView {
                             })}
                         </dt>
                         <dd class="detail-dialog-value">
-                            <Amount
+                            <CopyAmount label=cell.label yen=cell.yen
                                 kind=cell.kind
                                 text=cell.value
                                 tone=cell.tone
@@ -249,7 +284,12 @@ mod tests {
     fn sub_tone_does_not_color_the_main_value() {
         let cell = DetailCell::plain(labels::MARKET_VALUE, "¥200,000".to_string())
             .strong()
-            .with_sub(text("-¥50,000", SummaryTone::Loss), None);
+            .with_sub(
+                labels::VALUATION_PROFIT_LOSS,
+                None,
+                text("-¥50,000", SummaryTone::Loss),
+                None,
+            );
         assert!(cell.bold);
         assert_eq!(
             (cell.kind, cell.tone),
@@ -265,6 +305,7 @@ mod tests {
                 text("+¥500", SummaryTone::Gain),
                 tax,
                 text("+¥400", SummaryTone::Gain),
+                [Some(Decimal::ZERO); 3],
             )
             .iter()
             .map(|cell| (cell.kind, cell.bold))

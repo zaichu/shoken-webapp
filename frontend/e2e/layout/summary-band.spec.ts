@@ -566,7 +566,11 @@ for (const width of [1280, 390]) {
         await page.goto(url);
         const root = page.locator(band);
         await expect(root).toBeVisible();
-        await expect(root.getByRole('button')).toHaveCount(0);
+        const buttons = root.getByRole('button');
+        await expect(buttons.first()).toBeVisible();
+        for (const button of await buttons.all()) {
+          await expect(button).toHaveAccessibleName(/円をコピー$/);
+        }
         const rows = root.locator('.summary-item');
         await expect(rows).toHaveCount(labels.length);
         await expect(root.getByRole('term')).toHaveCount(labels.length);
