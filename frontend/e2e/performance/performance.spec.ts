@@ -1313,9 +1313,13 @@ for (const [width, unrealized, realized] of [
     const first = page.getByTestId('list-row-button').first();
     const top = async () => (await first.boundingBox())!.y;
     await expect(first).toBeVisible();
+    const terms = listTotal(page).locator('dt');
+    const periodLabel = await terms.first().innerText();
     const initial = await top();
     await page.getByRole('button', { name: /期間 .*を解除/ }).click();
     await expect(listTotal(page)).toContainText('通算損益');
+    expect(await terms.allInnerTexts()).toEqual(await first.locator('dt').allInnerTexts());
+    expect(await terms.nth(1).innerText()).not.toBe(periodLabel);
     expect(await top()).toBe(initial);
 
     await page.getByTestId('asset-search-sheet-entry').click();
@@ -1324,6 +1328,7 @@ for (const [width, unrealized, realized] of [
     await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2026');
     await dialog.getByRole('button', { name: 'この条件で表示' }).click();
     await expect(listTotal(page)).toContainText('確定損益');
+    await expect(terms.first()).toHaveText(periodLabel);
     expect(await top()).toBe(initial);
   });
 }

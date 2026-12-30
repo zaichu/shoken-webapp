@@ -351,8 +351,14 @@ for (const width of [390, 1280]) {
     for (const path of ['/assetbalance', '/assetbalance/composition', '/receipts', '/performance']) {
       await page.goto(path);
       const empty = page.getByTestId('empty-state').filter({ visible: true });
-      await expect(empty.getByRole('link')).toHaveAttribute('href', '/csv');
+      const link = empty.getByRole('link');
+      await expect(link).toHaveAttribute('href', '/csv');
       await expect(empty.getByRole('heading')).toBeVisible();
+      const area = (await empty.boundingBox())!;
+      const button = (await link.boundingBox())!;
+      expect(button.x).toBe(area.x);
+      if (width >= 1024) expect(button.width).toBeLessThan(area.width);
+      else expect(button.width).toBe(area.width);
       await expect(page.getByRole('tab', { selected: true })).toBeVisible();
       await expect(page.getByRole('search')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /年を振り返る/ })).toHaveCount(0);

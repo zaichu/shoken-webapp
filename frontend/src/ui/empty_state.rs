@@ -23,7 +23,7 @@ impl EmptyStateIcon {
 pub fn CsvEmptyState(title: &'static str) -> impl IntoView {
     view! {
         <EmptyState title=title>
-            <LinkButton variant=ButtonVariant::Primary(ButtonSize::Md) href="/csv">
+            <LinkButton variant=ButtonVariant::Primary(ButtonSize::Md) class="lg:self-start" href="/csv">
                 {labels::CSV_MANAGE_LINK}
             </LinkButton>
         </EmptyState>

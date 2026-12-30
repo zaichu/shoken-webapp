@@ -63,11 +63,17 @@ fn total(
     totals: &Totals,
     period: bool,
     tax: Option<SettlementTax>,
+    desktop: bool,
 ) -> impl IntoView + use<> {
+    let realized_label = if period || desktop {
+        labels::REALIZED_AFTER_TAX
+    } else {
+        labels::REALIZED_PROFIT_LOSS
+    };
     let items = self::breakdown(
         kind,
         totals.unrealized,
-        (labels::REALIZED_AFTER_TAX, totals.realized),
+        (realized_label, totals.realized),
         totals.dividends,
         (
             performance::Column::Total.label_in(kind, period),
@@ -351,7 +357,9 @@ pub(crate) fn PerformanceList(
             </fieldset>
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
-                {move || totals.with(|totals| self::total(kind, totals, has_period.get(), tax.get()))}
+                {move || totals.with(|totals| {
+                    self::total(kind, totals, has_period.get(), tax.get(), desktop.get() || printing.get())
+                })}
                 // 印刷時だけ両方を用意し、画面と異なる用紙の幅で表示を選ぶ。
                 <Show when=move || desktop.get() || printing.get()>
                     {table::table(kind, display, visible, view, open, total_label)}
