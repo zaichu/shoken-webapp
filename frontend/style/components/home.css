@@ -24,6 +24,11 @@
     .home-card-grid .list-row-action {
       @apply py-2;
     }
+
+    .home-card-grid .more-link {
+      min-width: var(--space-tap);
+      justify-content: end;
+    }
   }
 
   .home-card-grid .list-row-item,
