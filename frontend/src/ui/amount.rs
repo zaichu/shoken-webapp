@@ -104,6 +104,10 @@ fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor 
         .trim_start_matches('(')
         .trim_end_matches(')')
         .trim();
+    let text = text
+        .strip_suffix(labels::TAX_REFUND)
+        .unwrap_or(text)
+        .trim_end();
     let mut numeric = text.replace(['¥', ','], "");
     for suffix in [
         labels::THOUSAND_YEN,

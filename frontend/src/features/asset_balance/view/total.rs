@@ -59,10 +59,15 @@ impl AssetTotal {
         balance_format::format_valuation_amount(self.valuation.market)
     }
 
-    pub(super) fn view(&self) -> impl IntoView + use<> {
+    pub(super) fn view(&self, desktop: bool) -> impl IntoView + use<> {
         let profit = self.valuation.profit;
         let rate = self.valuation.profit_rate();
-        let items = vec![
+        let mut items = vec![
+            MetricRow {
+                label_note: self.note(),
+                yen: self.valuation.market.map(shared::price::yen),
+                ..MetricRow::new(labels::MARKET_VALUE, self.market_text())
+            },
             MetricRow {
                 tone: balance_format::valuation_tone(profit),
                 yen: profit.map(shared::price::yen),
@@ -77,9 +82,10 @@ impl AssetTotal {
             },
             self::dividend_item(&self.forecast),
         ];
-        view! {
-            <ListTotal yen=self.valuation.market.map(shared::price::yen) name=labels::MARKET_VALUE value=self.market_text() note=self.note() items=items />
+        if !desktop {
+            items.rotate_left(1);
         }
+        view! { <ListTotal items /> }
     }
 }
 

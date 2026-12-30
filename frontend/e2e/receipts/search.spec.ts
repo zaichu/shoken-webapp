@@ -519,7 +519,7 @@ test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、�
   const sheet = page.getByTestId('receipts-search-sheet');
   const search = sheet.getByTestId('search-dialog-search');
   const cards = page.getByTestId('receipt-card');
-  const total = listTotal(page).locator('.list-total-value');
+  const total = listTotal(page).getByRole('definition').last();
   const day = sheet.getByRole('button', { name: '日', exact: true });
   const range = sheet.getByRole('button', { name: '範囲', exact: true });
   await entry.click();
@@ -533,7 +533,7 @@ test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、�
   await search.click();
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText('架空閏日');
-  await expect(total).toHaveText('¥4,000');
+  await expect(total).toHaveText('+¥4,000');
 
   await entry.click();
   await expect(day).toHaveAttribute('aria-pressed', 'true');
@@ -557,11 +557,11 @@ test('拡大時も閏日と年をまたぐ期間で明細と集計を絞り、�
     await expect(input).toBeInViewport({ ratio: 1 });
   }
   await expect(cards).toHaveCount(1);
-  await expect(total).toHaveText('¥4,000');
+  await expect(total).toHaveText('+¥4,000');
   await search.click();
   await expect(cards).toHaveCount(2);
   await expect(cards).toContainText(['架空元日', '架空年末']);
-  await expect(total).toHaveText('¥3,000');
+  await expect(total).toHaveText('+¥3,000');
   await entry.click();
   await expect(range).toHaveAttribute('aria-pressed', 'true');
   await expect(sheet.getByLabel('開始日')).toHaveValue('2023-12-31');

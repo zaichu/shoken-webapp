@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, test, json, paginated, mockSession } from '../support/test';
 import { expectAmountFits } from '../support/layout';
+import { expectCopied } from '../support/amount-copy';
 
 const jst = new Date(Date.now() + 9 * 3600_000);
 const THIS_YEAR = jst.getUTCFullYear();
@@ -483,6 +484,13 @@ test('投信残高の初回失敗後に実績を保ったまま再取得し、�
   await expect(band).toContainText('¥5,000');
   await expect(notice).toBeHidden();
   expect(await plot.evaluate(element => element.isConnected)).toBe(true);
+});
+
+test('ホームの集計では評価額と評価損益の間から取得総額をコピーできる', async ({ page }) => {
+  await setupHomeMocks(page);
+  await page.goto('/');
+  const values = page.getByTestId('home-overview').getByRole('definition');
+  await expectCopied(values.nth(1).getByRole('button', { name: /^取得総額 / }), '650000');
 });
 
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {

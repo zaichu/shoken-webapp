@@ -14,7 +14,7 @@ use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::{MetricRow, SummaryTone};
-use crate::ui::total_row::{ListTotal, OrderedTotal, TotalDetails};
+use crate::ui::total_row::{ListTotal, TotalDetails};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -58,33 +58,21 @@ fn amount_cell(
 }
 
 fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
-    let [gross, tax, net] = amounts::subtotal_display(tab, total.amounts);
-    let [before, taxes, after] = total.amounts;
-    let tax = MetricRow {
-        tone: tax.1,
-        ..MetricRow::new(labels::TAX, tax.0).with_yen(Some(-taxes))
-    };
-    if tab == ReceiptsTab::Dividend {
-        let items = [
-            MetricRow::new(
-                labels::BEFORE_TAX,
-                gross.0.trim_start_matches('+').to_owned(),
-            )
-            .with_yen(Some(before)),
-            tax,
-            MetricRow::new(labels::AFTER_TAX, net.0.trim_start_matches('+').to_owned())
-                .with_yen(Some(after)),
-        ];
-        return view! { <OrderedTotal items /> }.into_any();
-    }
-    let items = vec![
-        MetricRow {
-            tone: gross.1,
-            ..MetricRow::new(labels::BEFORE_TAX, gross.0).with_yen(Some(before))
-        },
-        tax,
-    ];
-    view! { <ListTotal name=labels::AFTER_TAX value=net.0 yen=Some(after) tone=net.1 items=items /> }.into_any()
+    let items = [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
+        .into_iter()
+        .zip(amounts::subtotal_display(tab, total.amounts))
+        .zip(total.amounts)
+        .map(|((label, (text, tone, _)), value)| MetricRow {
+            yen: Some(if amounts::is_tax_label(label) {
+                -value
+            } else {
+                value
+            }),
+            tone,
+            ..MetricRow::new(label, text)
+        })
+        .collect();
+    view! { <ListTotal items /> }
 }
 
 #[component]

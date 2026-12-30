@@ -23,13 +23,11 @@
     @apply border-b border-border-strong bg-surface px-4 py-2.5 text-text-deep;
   }
 
-  .list-total-label,
-  .list-total-items dt {
+  .list-total dt {
     @apply block text-xs leading-tight text-text-soft;
   }
 
-  .list-total-value,
-  .list-total-items dd {
+  .list-total dd {
     @apply mt-0.5 block font-bold whitespace-nowrap;
   }
 
@@ -42,25 +40,15 @@
       container-type: inline-size;
     }
 
-    .list-total-row {
-      @apply flex flex-col gap-1;
-    }
-
     .list-total-items {
-      @apply contents;
+      @apply flex flex-col gap-1;
     }
 
     .list-total-extra {
       @apply mt-2.5 flex flex-wrap items-baseline justify-end gap-x-3;
     }
 
-    /* 計算の順に読め、下の行の金額と縦にそろうよう、主役を最後に置く */
-    .list-total-main {
-      @apply order-last;
-    }
-
-    .list-total-value,
-    .list-total-items dd {
+    .list-total dd {
       --fitted-total: min(0.875rem, 11cqi);
       font-size: var(--fitted-total);
       line-height: 1.25rem;
@@ -69,22 +57,19 @@
 
   /* 一覧の行と同じ列の幅で、すべて右にそろえる。桁が増えても折り返さずに文字を縮める */
   @media (20rem <= width < 64rem) {
-    .list-total-row {
+    .list-total-items {
       @apply flex-row justify-between gap-3 text-right;
     }
 
-    .list-total-main,
     .list-total-items > div {
       flex: 1 0 20%;
     }
 
     /* 線は列の間に置き、下の行とそろう数字の位置を動かさない */
-    .list-total-main,
     .list-total-items > div + div {
       @apply relative;
     }
 
-    .list-total-main::before,
     .list-total-items > div + div::before {
       @apply absolute inset-y-0.5 -left-1.5 border-l border-border;
       content: "";
@@ -94,18 +79,16 @@
       @apply whitespace-nowrap;
     }
 
-    .list-total-label .total-note {
+    .list-total .total-note {
       @apply ml-0 block;
     }
 
-    .list-total-value,
-    .list-total-items dd {
+    .list-total dd {
       --fitted-total: min(0.875rem, calc((100cqi - 2.25rem) / (var(--chars) * 0.63)));
     }
 
     /* 1つでも入りきらなければ全部の列が縮み、率は金額の下へそろって折り返す */
-    .list-total-row:has(.metric-note) > .list-total-main,
-    .list-total-row:has(.metric-note) .list-total-items > div {
+    .list-total-items:has(.metric-note) > div {
       flex: 1 1 auto;
     }
 
@@ -127,27 +110,27 @@
         @apply block;
       }
 
-      .list-total-row:has(.list-total-items > :nth-child(3)) {
+      .list-total:has(.list-total-extra) .list-total-items,
+      .list-total-items:has(> :nth-child(4)) {
         @apply flex-wrap gap-1 overflow-clip;
 
-        .list-total-main::before,
-        .list-total-items > div + div::before {
+        & > div + div::before {
           @apply -left-0.5;
         }
       }
     }
 
     @container (width < 20rem) {
-      .list-total-row:has(.metric-note) {
+      .list-total-items:has(.metric-note) {
         @apply gap-2;
       }
 
-      .list-total-row:has(.metric-note) dt {
+      .list-total:has(.list-total-extra) .list-total-items dt,
+      .list-total-items:has(.metric-note) dt {
         @apply tracking-tighter;
       }
 
-      .list-total-row:has(.metric-note) > .list-total-main::before,
-      .list-total-row:has(.metric-note) .list-total-items > div + div::before {
+      .list-total-items:has(.metric-note) > div + div::before {
         @apply -left-1;
       }
     }
@@ -156,57 +139,39 @@
   /* どの項目も同じ幅・同じ大きさ。桁が変わっても位置が動かない */
   @media (width >= 64rem) {
     .list-total {
-      @apply px-0 py-3;
+      @apply grid auto-cols-fr grid-flow-col px-0 py-3;
     }
 
-    .list-total:has(.list-total-extra),
-    .list-total-row {
-      @apply grid auto-cols-fr grid-flow-col;
-    }
-
-    .list-total:has(.list-total-extra) .list-total-row,
     .list-total-items {
       @apply contents;
     }
 
     .list-total-extra,
-    .list-total-main,
     .list-total-items > div {
-      @apply px-5;
+      @apply border-l border-border px-5;
+    }
+
+    .list-total-items > div:first-child {
+      @apply border-l-0 pl-4;
     }
 
     .list-total:has(.list-total-extra),
-    .list-total:not(:has(.list-total-extra)) :is(.list-total-main, .list-total-items > div) {
+    .list-total:not(:has(.list-total-extra)) .list-total-items > div {
       container-type: inline-size;
     }
 
-    .list-total-extra,
-    .list-total-items > div {
-      @apply border-l border-border;
-    }
-
-    .list-total-items:only-child > div {
-      @apply pl-4 first:border-l-0;
-    }
-
-    .list-total-main {
-      @apply pl-4;
-    }
-
-    .list-total-label,
-    .list-total-items dt {
+    .list-total dt {
       @apply text-label font-medium;
     }
 
-    .list-total-value,
-    .list-total-items dd {
+    .list-total dd {
       @apply leading-tight;
       --fitted-even: min(1.375rem, 9cqi);
 
       font-size: var(--fitted-even);
     }
 
-    .list-total:has(.list-total-extra) :is(.list-total-value, .list-total-items dd) {
+    .list-total:has(.list-total-extra) dd {
       --fitted-even: min(1.375rem, calc((20cqi - 2.5rem - 1px) * 0.09));
     }
 
