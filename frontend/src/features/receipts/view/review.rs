@@ -33,20 +33,19 @@ fn optional_money(amount: Option<Decimal>) -> impl IntoView {
     )
 }
 
-fn outcome(count: usize, total: Option<Decimal>) -> impl IntoView {
+fn outcome(count: usize, total: Decimal) -> impl IntoView {
     view! {
         <span>
             {(count > 0).then(|| view! { <span class="review-count">{labels::count(count)}</span> })}
-            {optional_money(total)}
+            {optional_money((count > 0).then_some(total))}
         </span>
     }
 }
 
 fn month_row(month: &Month) -> impl IntoView + use<> {
-    let losses = month.sales.len() - month.wins;
     view! {
-        {outcome(month.wins, (month.wins > 0).then_some(month.profit))}
-        {outcome(losses, (losses > 0).then_some(month.loss))}
+        {outcome(month.wins, month.profit)}
+        {outcome(month.sales.len() - month.wins, month.loss)}
         <span class="review-net">{money(month.profit + month.loss)}</span>
     }
 }
@@ -128,13 +127,13 @@ impl ReviewData {
         }
     }
 
-    fn annual_values(self, years: Years) -> AnyView {
+    fn annual_values(self, years: Years) -> impl IntoView {
         match self {
             Self::Sales(report) => {
                 let totals = report.read().totals();
                 view! {
-                    {outcome(totals.wins, totals.profit)}
-                    {outcome(totals.losses, totals.loss)}
+                    {outcome(totals.wins, totals.profit.unwrap_or_default())}
+                    {outcome(totals.losses, totals.loss.unwrap_or_default())}
                     <span class:review-net=(totals.wins + totals.losses > 0)>{optional_money(totals.net)}</span>
                 }.into_any()
             }
