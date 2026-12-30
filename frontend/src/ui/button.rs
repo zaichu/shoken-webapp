@@ -151,9 +151,7 @@ impl ButtonVariant {
             Self::MenuItemDanger => Some(
                 "w-full px-3 py-2 text-left text-body font-bold text-negative hover:bg-negative/10 disabled:opacity-50 disabled:hover:bg-transparent",
             ),
-            Self::RowButton => {
-                Some("list-row-action border-0 bg-transparent cursor-pointer text-left")
-            }
+            Self::RowButton => Some("list-row-action border-0 bg-transparent text-left"),
             Self::GoogleLogin => Some("google-login-button"),
             Self::Primary(_)
             | Self::Header(_)

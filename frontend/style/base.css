@@ -24,6 +24,26 @@
     text-wrap: pretty;
   }
 
+  :where(
+    button,
+    a[href],
+    select,
+    input[type="checkbox"],
+    label:has(> select, > input[type="checkbox"]),
+    summary,
+    tr[tabindex="0"],
+    [role="slider"]
+  ) {
+    cursor: pointer;
+  }
+
+  /* 押せる行の中でも、無効なチェック欄とラベルには行のカーソルを継承させない */
+  :disabled,
+  [aria-disabled="true"],
+  label:has(> :disabled, > [aria-disabled="true"]) {
+    cursor: default;
+  }
+
   :focus-visible {
     @apply outline-2 outline-info-focus outline-offset-2;
   }

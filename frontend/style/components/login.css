@@ -33,7 +33,7 @@
   }
 
   .google-login-button {
-    @apply inline-flex min-h-12 cursor-pointer items-center justify-center gap-2.5 rounded-lg border border-google-border bg-white px-3 text-body font-bold text-google-text hover:shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-google-border bg-white px-3 text-body font-bold text-google-text hover:shadow-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
     min-width: min(100%, calc(var(--spacing) * 47.5));
   }
 

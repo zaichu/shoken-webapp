@@ -417,7 +417,7 @@ fn CandidateTableItem(item: CandidateTableRow, href: String) -> impl IntoView {
     view! {
         <tr
             tabindex="0"
-            class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+            class="focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
             data-testid="stock-candidate-row"
             on:mousedown=move |event| selection.begin(&event)
             on:click=move |event| {
