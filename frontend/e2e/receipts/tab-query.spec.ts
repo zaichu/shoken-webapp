@@ -1,16 +1,17 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, paginated } from '../support/test';
+import { dividends, domesticStockTransactions, mutualFundTransactions } from '../../scripts/ui-shots/data.mjs';
 
 async function setupMocks(page: Page) {
   await mockSession(page);
   await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1 })),
+    route.fulfill(json(paginated(dividends().rows))),
   );
   await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1 })),
+    route.fulfill(json(paginated(domesticStockTransactions().rows))),
   );
   await page.route(/\/api\/v1\/mutual-fund-transactions(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ data: [], total: 0, page: 1, per_page: 1 })),
+    route.fulfill(json(paginated(mutualFundTransactions().rows))),
   );
 }
 

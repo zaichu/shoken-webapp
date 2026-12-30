@@ -114,10 +114,14 @@
       .list-total-items .metric-note {
         @apply block;
       }
+    }
 
-      .list-total:has(.list-total-extra) .list-total-items,
-      .list-total-items:has(> :nth-child(4)) {
-        @apply flex-wrap gap-1 overflow-clip;
+    .list-total:has(.list-total-extra) .list-total-items,
+    .list-total-items:has(> :nth-child(4)) {
+      @apply flex-wrap overflow-clip;
+
+      @container (width < 28rem) {
+        @apply gap-1;
 
         & > div + div::before {
           @apply -left-0.5;
