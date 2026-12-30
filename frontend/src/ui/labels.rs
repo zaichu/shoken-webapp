@@ -138,13 +138,8 @@ pub const DISTRIBUTION_COURSE: &str = "分配金コース";
 pub const FUND_COURSE_TOTAL: &str = "コース合計";
 /// 保有口数(投資信託の口数の列見出し)
 pub const FUND_SHARES: &str = "保有口数";
-/// 現在値
-pub const CURRENT_PRICE: &str = "現在値";
-pub const PRICE_AND_DAY_CHANGE: &str = "現在値/前日比";
-/// 株価の見出し(現在値の日付のラベル。値は日付に「時点」を付けた形で出す)
 pub const STOCK_PRICE: &str = "株価";
-/// 価格基準日(CSV エクスポートの列名。画面では STOCK_PRICE と時点の書き方を使う)
-pub const PRICE_AS_OF: &str = "価格基準日";
+pub const PRICE_AND_DAY_CHANGE: &str = "株価/前日比";
 /// 取得単価(1株・1口あたりの平均取得コスト。資産・取引明細・配当情報・
 /// エクスポートの列名で共通。楽天証券の取込形式の「平均取得価額」と同じ意味)
 pub const AVERAGE_PRICE: &str = "取得単価";
@@ -163,15 +158,13 @@ pub const SELLING_OR_REDEMPTION_AMOUNT: &str = "売却・解約額";
 /// 種別(CSV エクスポートの列)
 pub const KIND: &str = "種別";
 /// 基準価額(投資信託の1万口あたりの価格)
-pub const BASE_PRICE: &str = "基準価額(1万口あたり)";
+pub const BASE_PRICE: &str = "基準価額(1万口)";
 /// 前日比(1万口あたり)。投資信託の表の行・カードに出す
 pub const BASE_PRICE_DAY_CHANGE: &str = "前日比(1万口あたり)";
 /// 1万口あたりの単位注記。投資信託の表の見出しで改行して添える
 pub const PER_10K_UNIT: &str = "(1万口あたり)";
 /// 基準価額の前月比
 pub const BASE_PRICE_MONTH_CHANGE: &str = "基準価額(前月比)";
-/// 基準価額の基準日
-pub const BASE_PRICE_AS_OF: &str = "基準価額の基準日";
 /// トータルリターン(投資信託の累積の損益)
 pub const TOTAL_RETURN: &str = "トータルリターン";
 /// 値が無いときの表示
@@ -232,6 +225,15 @@ impl SortKind {
 }
 
 pub const SECURITY_SEARCH_TARGET: &str = "銘柄名・コード";
+
+pub const fn security_search_target(fund_only: bool) -> &'static str {
+    if fund_only {
+        FUND_NAME
+    } else {
+        SECURITY_SEARCH_TARGET
+    }
+}
+
 /// 拡張機能がログインを待っているときの案内
 pub const CSV_SYNC_LOGIN_WAIT: &str = "楽天証券のタブでログインしてください";
 /// 拡張機能との通信が切れたときのエラー
@@ -312,7 +314,7 @@ pub const FORBIDDEN_TERMS: &[(&str, &str)] = &[
     ("年間配当参考額", ANNUAL_EXPECTED_DIVIDEND),
     ("年間配当(予想)", ANNUAL_EXPECTED_DIVIDEND),
     ("年間予想(税引後)", HOME_FORECAST_NAME),
-    ("価格基準日", STOCK_PRICE),
+    ("価格基準日", PRICE_DATE),
     ("取得額基準利回り", ACQUISITION_YIELD),
     ("一株配当", PER_SHARE_DIVIDEND),
     ("資産残高", ASSET_BALANCE_TITLE),
@@ -454,11 +456,6 @@ pub const OPERATION_LOG_EMPTY: &str = "削除・ログアウトの記録はま�
 pub const OPERATION_LOG_CSV_DELETE: &str = "CSVデータの削除";
 pub const OPERATION_LOG_LOGOUT_ALL: &str = "全端末のログアウト";
 pub const OPERATION_LOG_DEVICE_REVOKE: &str = "端末の解除";
-pub const OPERATION_LOG_TARGET_DIVIDENDS: &str = "配当・分配金";
-pub const OPERATION_LOG_TARGET_DOMESTIC_STOCKS: &str = "国内株式";
-pub const OPERATION_LOG_TARGET_MUTUAL_FUNDS: &str = "投資信託";
-pub const OPERATION_LOG_TARGET_ASSET_BALANCES: &str = "保有銘柄";
-pub const OPERATION_LOG_TARGET_FUND_BALANCES: &str = "保有投資信託";
 pub const OPERATION_LOG_TARGET_ACCOUNT: &str = "アカウント";
 pub const OPERATION_LOG_TARGET_SESSIONS: &str = "すべての端末";
 pub const OPERATION_LOG_TARGET_DEVICE: &str = "端末";
@@ -527,8 +524,6 @@ pub fn device_revoke_description(datetime: &str, current: bool, description: &st
 pub const DEVICE_LOGOUT_ALL: &str = "すべての端末をログアウト";
 /// 登録した端末: 履歴も端末も無いときの空表示
 pub const LOGIN_HISTORY_EMPTY: &str = "ログイン履歴はまだありません";
-/// ログイン履歴: 追加の履歴を読み込む操作
-pub const LOGIN_HISTORY_SHOW_MORE: &str = "もっと見る";
 /// 登録した端末: 有効な端末が無いときの空表示
 pub const DEVICE_EMPTY: &str = "登録した端末はありません";
 
@@ -586,7 +581,6 @@ pub const PERFORMANCE_TOTAL: &str = "通算損益";
 pub const DISTRIBUTION_AMOUNT: &str = "分配金";
 pub const PRICE: &str = "価格";
 pub const BASE_PRICE_SHORT: &str = "基準価額";
-pub const BASE_PRICE_PER_10K: &str = "基準価額(1万口)";
 pub const PRICE_DATE: &str = "価格の日付";
 pub const STOCK_PRICE_DATE: &str = "株価の日付";
 pub const BASE_PRICE_DATE: &str = "基準価額の日付";
@@ -785,39 +779,26 @@ pub const SETTINGS_IDLE_30: &str = "30分";
 /// 設定: 自動ログアウトの選択肢(60分)
 pub const SETTINGS_IDLE_60: &str = "60分";
 pub fn settings_delete_csv_action(target: &str) -> String {
-    format!("{CSV_MANAGE_TITLE}で{target}データを削除する")
+    format!("{CSV_MANAGE_TITLE}で{target}を削除する")
 }
 
-/// 設定: 取引明細(配当・分配金)の削除の行名
-pub const SETTINGS_DELETE_DIVIDEND: &str = "取引明細：配当・分配金を削除";
-/// 設定: 取引明細(配当・分配金)の削除の説明
-pub const SETTINGS_DELETE_DIVIDEND_NOTE: &str =
-    "取り込んだ配当・分配金データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(国内株式)の削除の行名
-pub const SETTINGS_DELETE_STOCK: &str = "取引明細：国内株式を削除";
-/// 設定: 取引明細(国内株式)の削除の説明
-pub const SETTINGS_DELETE_STOCK_NOTE: &str =
-    "取り込んだ国内株式売買データ。アカウントは残ります。取り消せません";
-/// 設定: 取引明細(投資信託)の削除の行名
-pub const SETTINGS_DELETE_FUND: &str = "取引明細：投資信託を削除";
-/// 設定: 取引明細(投資信託)の削除の説明
-pub const SETTINGS_DELETE_FUND_NOTE: &str =
-    "取り込んだ投資信託売買データ。アカウントは残ります。取り消せません";
-/// 設定: 資産管理データの削除の行名
-pub const SETTINGS_DELETE_ASSETS: &str = "資産管理データを削除";
-/// 設定: 資産管理データの削除の説明
-pub const SETTINGS_DELETE_ASSETS_NOTE: &str =
-    "保存済みの保有銘柄データ。アカウントは残ります。取り消せません";
+pub fn settings_delete_csv_title(target: &str) -> String {
+    format!("{target}を削除")
+}
+
+pub const SETTINGS_DELETE_CSV_NOTE: &str = "アカウントは残ります。取り消せません";
+
+pub fn settings_delete_assets_note() -> String {
+    format!("{CSV_KIND_STOCK_BALANCE}・{CSV_KIND_FUND_BALANCE}。{SETTINGS_DELETE_CSV_NOTE}")
+}
+
 /// 設定: アカウント削除の行名
 pub const SETTINGS_DELETE_ACCOUNT: &str = "アカウントを削除";
 /// 設定: アカウント削除ボタンの文言
 pub const SETTINGS_DELETE_ACCOUNT_ACTION: &str = "アカウントを削除する（確認あり）";
 /// 設定: アカウント削除の説明
 pub const SETTINGS_DELETE_ACCOUNT_NOTE: &str = "データもすべて消えます。取り消せません";
-/// CSV エクスポート: 種類名(資産管理)
-pub const EXPORT_ASSET_BALANCE: &str = "資産管理";
-/// CSV エクスポート: 種類名(売買履歴)
-pub const EXPORT_TRANSACTIONS: &str = "売買履歴";
+pub const EXPORT_TRANSACTIONS: &str = "売買";
 /// CSV エクスポート: 件数超過の失敗文
 pub const EXPORT_TRUNCATED: &str = "件数が上限を超えたため、全件を取得できませんでした";
 pub const EXPORT_INCONSISTENT: &str =
@@ -864,6 +845,7 @@ pub const WARNING_PREFIX: &str = "注意:";
 pub const COMPOSITION_UNAVAILABLE: &str = "算出不可";
 /// 資産管理: 検索領域名
 pub const ASSET_SEARCH_REGION: &str = "資産の検索";
+pub const PERFORMANCE_SEARCH_REGION: &str = "損益の検索";
 /// タグの区切り
 pub const TAG_SEPARATOR: &str = "・";
 pub const CONDITION_SEPARATOR: &str = "、";
@@ -964,6 +946,7 @@ pub fn api_status_error(status: u16) -> String {
 pub const ACCOUNT_SPECIFIC: &str = "特定";
 /// 口座区分の連結表示名
 pub const ACCOUNT_SPECIFIC_GENERAL: &str = "特定・一般";
+pub const ACCOUNT_COMBINED: &str = "特定・一般(合算)";
 /// 口座区分の短い表示名(バッジと同じ表記)
 pub const ACCOUNT_GENERAL: &str = "一般";
 /// 口座区分の短い表示名(バッジと同じ表記)
@@ -973,14 +956,12 @@ pub const ACCOUNT_NISA_GROWTH: &str = "NISA成長";
 /// 口座区分の短い表示名(バッジと同じ表記)
 pub const ACCOUNT_NISA_TSUMITATE: &str = "NISAつみたて";
 /// ホーム: 今年の配当カードの見出し
-pub const HOME_THIS_YEAR_DIVIDEND: &str = "今年の配当金(税引後)";
-/// ホーム: 配当カードから取引明細へのリンク名
-pub const HOME_RECEIPTS_VIEW_LINK: &str = "取引明細で見る";
+pub const HOME_THIS_YEAR_DIVIDEND: &str = "今年の配当・分配金(税引後)";
 /// ホーム: 最近の配当カードの見出し
-pub const HOME_RECENT_DIVIDENDS: &str = "最近の配当入金";
-pub const HOME_RECENT_DIVIDENDS_NET: &str = "最近の配当入金(税引後)";
+pub const HOME_RECENT_DIVIDENDS: &str = "最近の配当・分配金";
+pub const HOME_RECENT_DIVIDENDS_NET: &str = "最近の配当・分配金(税引後)";
 /// ホーム: カードの右に出すすべてへのリンク名
-pub const HOME_SEE_ALL: &str = "すべて見る";
+pub const HOME_RECEIPTS_LINK: &str = "明細へ";
 /// ホーム: 損益ランキングの見出し
 pub const HOME_PNL_TITLE: &str = "評価損益の大きい銘柄";
 /// ホーム: 内訳カードの見出し
@@ -991,8 +972,8 @@ pub const HOME_COMPOSITION_DETAIL_SEPARATOR: &str = " ・ ";
 pub const HOME_OVERVIEW_LABEL: &str = "資産の概要";
 /// ホーム: 一部の集計が取れなかったときの注意
 pub const HOME_PARTIAL_ERROR: &str = "一部の集計を取得できませんでした。";
-pub const HOME_PARTIAL_THIS_YEAR_DIVIDEND: &str = "今年の配当";
-pub const HOME_PARTIAL_PREVIOUS_DIVIDEND: &str = "前年の配当";
+pub const HOME_PARTIAL_THIS_YEAR_DIVIDEND: &str = "今年の配当・分配金";
+pub const HOME_PARTIAL_PREVIOUS_DIVIDEND: &str = "前年の配当・分配金";
 pub fn home_partial_error(failed: &[&str]) -> String {
     if failed.is_empty() {
         HOME_PARTIAL_ERROR.to_string()
@@ -1005,19 +986,19 @@ pub fn home_partial_error(failed: &[&str]) -> String {
     }
 }
 /// ホーム: 配当の集計失敗
-pub const HOME_DIVIDEND_FETCH_FAILED: &str = "配当の集計を取得できませんでした";
+pub const HOME_DIVIDEND_FETCH_FAILED: &str = "配当・分配金の集計を取得できませんでした";
 /// ホーム: 資産の集計失敗
 pub const HOME_ASSET_FETCH_FAILED: &str = "資産の集計を取得できませんでした";
 /// ホーム: 保有の集計失敗
 pub const HOME_HOLDING_FETCH_FAILED: &str = "保有の集計を取得できませんでした";
 /// ホーム: 最近の配当の取得失敗
-pub const HOME_RECENT_FETCH_FAILED: &str = "配当入金を取得できませんでした";
+pub const HOME_RECENT_FETCH_FAILED: &str = "配当・分配金を取得できませんでした";
 /// ホーム: 保有が無いときの空表示
 pub const HOME_NO_HOLDINGS: &str = "保有データがありません";
 /// ホーム: 評価額が無いときの空表示
 pub const HOME_NO_MARKET_VALUE: &str = "評価額がありません";
 /// ホーム: 最近の配当が無いときの空表示
-pub const HOME_NO_RECENT: &str = "まだ配当入金がありません";
+pub const HOME_NO_RECENT: &str = "まだ配当・分配金がありません";
 /// ホーム: 保有銘柄が無いときの空表示
 pub const HOME_NO_STOCKS: &str = "保有している銘柄がありません";
 /// ホーム: 損益を出せる銘柄が無いときの空表示
@@ -1089,7 +1070,7 @@ pub fn monthly_year_label(year: u32) -> String {
 }
 
 pub fn home_cumulative_aria(year: u32, previous_year: u32) -> String {
-    format!("月ごとの配当金と累計({year}年と{previous_year}年)")
+    format!("月ごとの配当・分配金と累計({year}年と{previous_year}年)")
 }
 
 pub fn cumulative_slider_valuetext(
@@ -1098,9 +1079,10 @@ pub fn cumulative_slider_valuetext(
     cumulative_text: &str,
     previous: Option<(&str, &str)>,
 ) -> String {
-    let current = format!("{month}月 配当金 {monthly_text} / 累計 {cumulative_text}");
+    let current =
+        format!("{month}月 {DIVIDEND_AND_DISTRIBUTION} {monthly_text} / 累計 {cumulative_text}");
     if let Some((monthly, cumulative)) = previous {
-        format!("{current} / 前年の配当金 {monthly} / 前年累計 {cumulative}")
+        format!("{current} / 前年の{DIVIDEND_AND_DISTRIBUTION} {monthly} / 前年累計 {cumulative}")
     } else {
         current
     }
@@ -1113,8 +1095,7 @@ pub const STOCK_SEARCH_NOT_FOUND_TITLE: &str = "該当する銘柄が見つか�
 /// 銘柄検索: 初期表示の見出し
 pub const STOCK_SEARCH_INITIAL_TITLE: &str = "銘柄を検索";
 
-/// 銘柄検索: 候補の続きを出す操作
-pub const STOCK_SEARCH_SHOW_MORE: &str = "さらに表示";
+pub const SHOW_MORE: &str = "さらに表示";
 /// 銘柄検索: 候補の表の保有の列見出し
 pub const STOCK_SEARCH_HELD_COLUMN: &str = "保有";
 pub const STOCK_RESULTS: &str = "検索結果";
@@ -1215,7 +1196,7 @@ pub const FOOTER_COOKIE: &str = "Cookie ポリシー";
 pub const ACCOUNT_DELETE_TITLE: &str = "アカウント削除の確認";
 /// アカウント削除: 確認ダイアログの説明
 pub const ACCOUNT_DELETE_DESCRIPTION: &str =
-    "アカウントを削除すると、資産管理・配当金・取引履歴などすべてのデータが削除されます。";
+    "アカウントと、資産管理、配当・分配金、売買などの全データを削除します。";
 /// 名前の無い利用者の表示名
 pub const USER_FALLBACK: &str = "ユーザー";
 /// 利用者メニューの読み上げ名
@@ -1224,16 +1205,6 @@ pub const USER_MENU_LABEL: &str = "ユーザーメニュー";
 pub const USER_MENU_EXPORT: &str = "データをエクスポート";
 /// 利用者メニューの項目「ログアウト」
 pub const USER_MENU_LOGOUT: &str = "ログアウト";
-/// CSV管理: 種類名(資産管理・国内株式)
-pub const CSV_PAGE_ASSET_STOCK: &str = "資産管理(国内株式)";
-/// CSV管理: 種類名(資産管理・投資信託)
-pub const CSV_PAGE_ASSET_FUND: &str = "資産管理(投資信託)";
-/// CSV管理: 種類名(取引明細・配当・分配金)
-pub const CSV_PAGE_DIVIDEND: &str = "取引明細(配当・分配金)";
-/// CSV管理: 種類名(取引明細・国内株式)
-pub const CSV_PAGE_DOMESTIC_STOCK: &str = "取引明細(国内株式)";
-/// CSV管理: 種類名(取引明細・投資信託)
-pub const CSV_PAGE_MUTUAL_FUND: &str = "取引明細(投資信託)";
 /// 必須列なしの失敗理由に添える対応形式(資産管理)
 pub const CSV_FORMAT_ASSET_BALANCE: &str = "対応形式: 資産管理CSV(見出し行の先頭は「銘柄コード」)";
 /// 必須列なしの失敗理由に添える対応形式(投資信託の保有残高)
@@ -1316,7 +1287,6 @@ pub fn account_note(account: &str) -> &str {
     }
 }
 
-/// 株価の日付の値(ラベル STOCK_PRICE と合わせて「株価 2026/10/20 時点」と読める)。
 /// 日付として読めない値は取得不能と出す
 pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
     price_iso
@@ -1326,7 +1296,7 @@ pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
         .unwrap_or_else(|| FETCH_UNAVAILABLE.to_string())
 }
 
-/// 株価の日付の短い値(現在値の行のラベルの横に小さく添える「10/20」)
+/// 株価の日付の短い値(株価の行のラベルの横に小さく添える「10/20」)
 /// 括弧は付けない。日付が取れないときは空にし、値が取れないときだけ値の方を「—」にする
 pub fn stock_price_short_value(price_iso: Option<&str>) -> String {
     price_iso.map_or_else(String::new, format::format_price_date)

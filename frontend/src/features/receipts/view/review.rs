@@ -81,7 +81,7 @@ pub(super) enum ReviewData {
 }
 
 impl ReviewData {
-    fn rows(self, years: Years, pc: bool) -> (Option<usize>, AnyView, [Option<AnyView>; 12]) {
+    fn rows(self, years: Years) -> (Option<usize>, AnyView, [Option<AnyView>; 12]) {
         let year = years.selected.get();
         let preferred = years.month();
         match self {
@@ -91,7 +91,7 @@ impl ReviewData {
                     <span class="text-left">{labels::TRADE_MONTH}</span>
                     <span>{labels::WINS}</span>
                     <span>{labels::LOSSES}</span>
-                    <span>{if pc {labels::REALIZED_BEFORE_TAX} else {labels::REALIZED_PROFIT_LOSS}}</span>
+                    <span class="max-sm:tracking-tighter">{labels::REALIZED_BEFORE_TAX}</span>
                 };
                 (
                     report.selected(preferred),
@@ -204,7 +204,7 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
     move || {
         let pc = desktop.get();
         let year = years.selected.get();
-        let (first, header, rows) = data.rows(years, pc);
+        let (first, header, rows) = data.rows(years);
         let selected = RwSignal::new(first.filter(|_| pc));
         let selected_item = RwSignal::new(None);
         let split = NodeRef::<leptos::html::Div>::new();

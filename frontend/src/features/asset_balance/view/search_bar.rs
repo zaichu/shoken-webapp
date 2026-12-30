@@ -1,6 +1,3 @@
-//! 資産管理の検索欄。取引明細と同じタグ入力+「条件を足す」の操作に揃え、
-//! 部品は ui::search_controls を共有する
-
 use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
@@ -12,8 +9,8 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
-    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, SearchClearButton,
-    SearchCount, SearchTag, SearchTextInput,
+    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, ConditionValue,
+    SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
@@ -177,7 +174,9 @@ fn AssetConditionPopover(
     let toggle = move |value: String| {
         search.update(|s| {
             let list = kind.selected_mut(s);
-            if let Some(index) = list.iter().position(|item| *item == value) {
+            if value.is_empty() {
+                list.clear();
+            } else if let Some(index) = list.iter().position(|item| *item == value) {
                 list.remove(index);
             } else {
                 list.push(value);
@@ -224,7 +223,6 @@ fn account_label(accounts: &[String]) -> String {
         .join(labels::CONDITION_SEPARATOR)
 }
 
-/// 選んでいる条件の札。PC・スマホ共通
 #[component]
 fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) -> impl IntoView {
     let tag = move |kind: ConditionKind| {
@@ -256,6 +254,7 @@ fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) ->
 /// PC とスマホの検索欄。資産管理と損益の各タブで使う
 #[component]
 pub(crate) fn AssetSearchControls<K: SortTarget>(
+    #[prop(default = labels::ASSET_SEARCH_REGION)] search_label: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     account_options: Memo<Vec<String>>,
@@ -267,6 +266,7 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     #[prop(optional, into)]
     action: Option<ViewFn>,
 ) -> impl IntoView {
+    let placeholder = labels::security_search_target(sort.kind == AssetKind::Fund);
     let conditions = Conditions {
         period,
         accounts: search_options(account_options, badge::account_display_name),
@@ -275,12 +275,16 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     };
     view! {
         <AssetSearchBar
+            search_label
+            placeholder
             search=search
             search_count=search_count
             conditions=conditions
             action=action.clone()
         />
         <AssetMobileSearchEntry
+            search_label
+            placeholder
             search=search
             search_count=search_count
             conditions=conditions
@@ -292,6 +296,8 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
 
 #[component]
 fn AssetSearchBar(
+    search_label: &'static str,
+    placeholder: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
@@ -307,6 +313,13 @@ fn AssetSearchBar(
         view! {
             <AddConditionButton
                 label=kind.label()
+                value=Memo::new(move |_| search.with(|s| {
+                    let values = kind.selected(s).iter().map(|v| match kind {
+                        ConditionKind::Account => badge::account_display_name(v),
+                        _ => v.as_str(),
+                    }).collect::<Vec<_>>();
+                    ConditionValue::choices(&values)
+                }))
                 expanded=move || controls.open.get() == Some(Popover::Filter(kind))
                 node_ref=controls.trigger(kind)
                 testid=kind.testid()
@@ -318,12 +331,11 @@ fn AssetSearchBar(
     let show_composition = action.is_none();
     view! {
         <PcSearchEntry
-            label=labels::ASSET_SEARCH_REGION
+            label=search_label
             loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())
             input=move || view! {
-                <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
-                    placeholder=labels::SECURITY_SEARCH_TARGET
+                    placeholder
                     testid="asset-search-input-pc"
                     value=input_value
                     on_input=on_input
@@ -338,8 +350,9 @@ fn AssetSearchBar(
             link=move || show_composition.then(|| self::composition_link("asset-composition-link-pc"))
         >
             <ConditionFields
-                period=move || conditions.period.map(|_| view! {
+                period=move || conditions.period.map(|filter| view! {
                     <AddConditionButton label=labels::PERIOD
+                        value=Memo::new(move |_| filter.applied.with(|query| ConditionValue::period(query)))
                         expanded=move || controls.open.get() == Some(Popover::Period)
                         node_ref=controls.period_ref
                         on_click=move || controls.toggle(Popover::Period)
@@ -396,6 +409,8 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
 #[component]
 fn AssetMobileSearchEntry<K: SortTarget>(
+    search_label: &'static str,
+    placeholder: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
@@ -406,8 +421,8 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
-            search_label=labels::ASSET_SEARCH_REGION.to_string()
-            placeholder=labels::SECURITY_SEARCH_TARGET
+            search_label=search_label
+            placeholder
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"

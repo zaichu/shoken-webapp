@@ -74,7 +74,7 @@ const CSV_KIND_TABLE: [CsvKindDef; 5] = [
     },
     CsvKindDef {
         request: "dividend",
-        label: labels::DIVIDEND_AMOUNT,
+        label: labels::DIVIDEND_AND_DISTRIBUTION,
         marker: Some(csv_input::COLUMN_PAYMENT_DATE),
         required: &[
             csv_input::COLUMN_PAYMENT_DATE,

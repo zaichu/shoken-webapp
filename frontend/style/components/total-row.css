@@ -142,6 +142,11 @@
       @apply grid auto-cols-fr grid-flow-col px-0 py-3;
     }
 
+    /* 期間の有無で金額の文字サイズが変わっても表の上端を保つ */
+    .list-total:has(+ .performance-table) {
+      @apply min-h-18 content-center;
+    }
+
     .list-total-items {
       @apply contents;
     }

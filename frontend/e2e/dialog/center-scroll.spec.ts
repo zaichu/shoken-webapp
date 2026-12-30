@@ -126,7 +126,7 @@ test('直前が別文書なら戻る1回で詳細を閉じ、次の戻るで別�
 test('PCの条件の小窓も戻る1回で閉じる', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openReceiptsFromHome(page);
-  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('button', { name: /^口座 / }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('dialog')).toBeHidden();

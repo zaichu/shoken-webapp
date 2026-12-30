@@ -2,8 +2,7 @@ mod delete_flow;
 mod kind_menu;
 mod row_status;
 
-use crate::features::csv_page::CsvPageKindExt;
-use crate::features::csv_sync::{CsvKind, CsvSyncStore, KindStatus};
+use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore, KindStatus};
 use crate::session;
 use crate::support::clock;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
@@ -121,7 +120,7 @@ fn CsvKindRow(
     view! {
         <tr class=row_class data-kind=kind.key()>
             <td class="px-4 py-3 @max-4xl:pr-0 @max-4xl:pb-0">
-                <span class="text-text font-bold">{kind.page_label()}</span>
+                <span class="text-text font-bold">{kind.label()}</span>
             </td>
             <td
                 class="csv-kind-count text-right text-text-muted wrap-anywhere tabular-nums"
@@ -135,7 +134,7 @@ fn CsvKindRow(
             <td class="csv-kind-actions whitespace-nowrap text-right">
                 <Button
                     variant=ButtonVariant::Secondary(ButtonSize::Xs)
-                    aria_label=labels::csv_manage_refetch_label(kind.page_label())
+                    aria_label=labels::csv_manage_refetch_label(kind.label())
                     attr:id=format!("csv-refetch-{}", kind.key())
                     disabled=move || csv_sync.running() || csv_sync.import_blocked(&[kind])
                     on_click=move |_| csv_sync.start_kind(kind)

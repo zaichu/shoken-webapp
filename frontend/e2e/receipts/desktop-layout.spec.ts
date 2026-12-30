@@ -169,7 +169,7 @@ for (const width of [1024, 1280, 1440, 1920]) {
     await expect(page.getByRole('table')).toBeHidden();
     expect(await search.boundingBox()).toEqual(before.search);
     await input.fill('');
-    await search.getByRole('button', { name: '＋ 期間' }).click();
+    await search.getByRole('button', { name: /^期間 / }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: '年', exact: true }).click();
     await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
@@ -218,12 +218,12 @@ test('PC の検索欄で口座を絞ると一覧・件数・集計が同じ対�
   await page.setViewportSize({ width: 1280, height: 900 });
   await gotoReceipts(page);
 
-  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('button', { name: /^口座 / }).click();
   const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'SBI証券', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: '口座 SBI証券 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '口座 SBI証券' })).toBeVisible();
 
   const expected = DIVIDENDS.filter((row) => row.account === 'SBI証券').length;
   await expect(
@@ -259,7 +259,7 @@ test('390px では2行の行表示になり表とPCの検索バーは隠れる',
     page.getByRole('search', { name: '検索', exact: true }).getByPlaceholder('銘柄名・コード'),
   ).toHaveCount(1);
   await expect(
-    page.getByRole('search', { name: '検索', exact: true }).getByRole('button', { name: '＋ 期間' }),
+    page.getByRole('search', { name: '検索', exact: true }).getByRole('button', { name: /^期間 / }),
   ).toHaveCount(0);
   await page.getByTestId('receipts-search-sheet-entry').click();
   const sheet = page.getByTestId('receipts-search-sheet');

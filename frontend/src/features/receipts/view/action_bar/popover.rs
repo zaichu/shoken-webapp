@@ -1,16 +1,16 @@
 use super::super::years::{ReviewYear, Years};
 use super::condition::{ConditionControls, ConditionKind, SearchCategories, search_category_memos};
-use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount, SecuritiesInput};
+use super::search_row::{ClearAllButton, ReceiptSearchCount, SecuritiesInput};
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
-use crate::ui::labels;
 use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
-    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel,
+    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, ConditionValue,
 };
 use crate::ui::search_entry::PcSearchEntry;
+use crate::ui::{badge, labels};
 use leptos::prelude::*;
 
 pub(crate) fn apply_period_draft(search: RwSignal<ReceiptSearch>, period: Period) {
@@ -19,6 +19,7 @@ pub(crate) fn apply_period_draft(search: RwSignal<ReceiptSearch>, period: Period
 
 #[component]
 fn ReceiptAddConditionButton(
+    search: RwSignal<ReceiptSearch>,
     kind: ConditionKind,
     open: RwSignal<Option<ConditionKind>>,
     node_ref: NodeRef<leptos::html::Button>,
@@ -27,6 +28,14 @@ fn ReceiptAddConditionButton(
     view! {
         <AddConditionButton
             label=kind.label()
+            value=Memo::new(move |_| search.with(|s| {
+                let selected = &s.selected_queries;
+                match kind {
+                    ConditionKind::Period => ConditionValue::period(&selected.period.query),
+                    ConditionKind::Account => ConditionValue::choices(&[badge::account_display_name(selected.accounts.trim_matches('"'))]),
+                    ConditionKind::Product => ConditionValue::choices(&[selected.products.as_str()]),
+                }
+            }))
             expanded=move || open.get() == Some(kind)
             node_ref=node_ref
             on_click=move || {
@@ -98,6 +107,7 @@ fn single_selected(
 
 #[component]
 fn ConditionButtons(
+    search: RwSignal<ReceiptSearch>,
     reviewing: Memo<bool>,
     accounts: Memo<Vec<SearchOption>>,
     products: Memo<Vec<SearchOption>>,
@@ -105,7 +115,7 @@ fn ConditionButtons(
 ) -> impl IntoView {
     let button = move |kind, node_ref| {
         view! {
-            <ReceiptAddConditionButton kind=kind open=controls.open node_ref=node_ref />
+            <ReceiptAddConditionButton search kind=kind open=controls.open node_ref=node_ref />
         }
     };
     let optional = move |kind, node_ref, options: Memo<Vec<SearchOption>>| {
@@ -122,6 +132,7 @@ fn ConditionButtons(
 
 #[component]
 pub fn ReceiptsSearchBar(
+    placeholder: &'static str,
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     count: Memo<Option<(usize, usize)>>,
@@ -144,15 +155,14 @@ pub fn ReceiptsSearchBar(
         <PcSearchEntry
             label=labels::RECEIPT_SEARCH_REGION
             input=move || view! {
-                <ConditionTags reviewing search=search has_years=has_years />
-                <SecuritiesInput search=search />
+                <SecuritiesInput placeholder search=search />
             }
             count=move || view! { <ReceiptSearchCount reviewing count=count testid="receipts-search-count" /> }
             clear=move || view! { <ClearAllButton reviewing search=search has_years=has_years /> }
             link=children
         >
             <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
-            <ConditionButtons reviewing accounts=accounts products=products controls=controls />
+            <ConditionButtons search reviewing accounts=accounts products=products controls=controls />
             {move || {
                 controls.open.get().filter(|kind| *kind != ConditionKind::Period || !reviewing.get()).map(|kind| {
                     view! {

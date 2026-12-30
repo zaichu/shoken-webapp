@@ -315,7 +315,7 @@ pub(crate) fn holding_detail_cells(
     let yield_text = holdings::format_dividend_yield(dividend);
     let as_of = labels::stock_price_point_value(view.price_as_of.as_deref());
     let left = vec![
-        DetailCell::plain(labels::CURRENT_PRICE, current_text)
+        DetailCell::plain(labels::STOCK_PRICE, current_text)
             .with_yen(shared::price::available(view.current_price))
             .with_sub(
                 labels::DAY_CHANGE,
@@ -347,7 +347,7 @@ pub(crate) fn holding_detail_cells(
         ),
         DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual)
             .with_yen(dividend.annual.and_then(format::f64_to_decimal)),
-        DetailCell::plain(labels::STOCK_PRICE, as_of),
+        DetailCell::plain(labels::STOCK_PRICE_DATE, as_of),
     ];
     (left, right)
 }
@@ -412,7 +412,7 @@ pub(crate) fn fund_detail_cells(
         ),
         DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text)
             .with_yen(annual.and_then(format::f64_to_decimal)),
-        DetailCell::plain(labels::BASE_PRICE_AS_OF, as_of),
+        DetailCell::plain(labels::BASE_PRICE_DATE, as_of),
     ];
     (left, right)
 }

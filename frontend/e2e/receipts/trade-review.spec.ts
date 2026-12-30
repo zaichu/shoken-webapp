@@ -121,7 +121,7 @@ test('月を選んでも一覧の位置を保ち、スマホでは戻ると月�
 
 test('明細に戻ると期間・並べ替え・スクロール位置が戻り、選んだ年を配当と共有する', async ({ page }) => {
   await openReceipts(page, false);
-  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await page.getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2025');

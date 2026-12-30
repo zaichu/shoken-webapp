@@ -149,7 +149,7 @@ test('再取得で選択年だけ欠けても年を保って前年だけの月�
 test('配当の比較年を変えても明細の期間を保持し、再読み込みで振り返りを開く', async ({ page }) => {
   await page.goto('/');
   await openDividends(page);
-  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await page.getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');

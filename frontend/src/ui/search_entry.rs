@@ -1,6 +1,6 @@
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
-use crate::ui::search_controls::{AddConditionRow, ConditionRowEnd, SearchBox, SearchTextInput};
+use crate::ui::search_controls::{SearchBox, SearchTextInput};
 use leptos::prelude::*;
 
 #[component]
@@ -61,15 +61,13 @@ pub fn PcSearchEntry(
 ) -> impl IntoView {
     view! {
         <div class="pc-list-search hidden lg:grid" role="search" aria-label=label>
-            <SearchBox loading=loading>{input.run()}</SearchBox>
-            <AddConditionRow>
-                {children()}
-                <ConditionRowEnd after_conditions=true>
-                    {count.run()}
-                    {clear.run()}
-                </ConditionRowEnd>
+            <div class="flex items-center gap-2">
+                <SearchBox loading=loading>{input.run()}</SearchBox>
+                {count.run()}
+                {clear.run()}
                 {link.run()}
-            </AddConditionRow>
+            </div>
+            <div class="add-condition-row">{children()}</div>
         </div>
     }
 }
@@ -84,7 +82,7 @@ pub fn SearchMetaRow(children: Children) -> impl IntoView {
     }
 }
 
-/// 一覧の末尾の「もっと見る」。設定のログイン履歴と管理者の一覧で同じ文言・同じ配置にする
+/// 一覧の末尾の「さらに表示」。設定のログイン履歴と管理者の一覧で同じ文言・同じ配置にする
 #[component]
 pub fn ShowMoreButton(
     #[prop(into)] testid: &'static str,
@@ -99,7 +97,7 @@ pub fn ShowMoreButton(
                 disabled=disabled
                 on_click=move |_| on_click()
             >
-                {labels::LOGIN_HISTORY_SHOW_MORE}
+                {labels::SHOW_MORE}
             </Button>
         </div>
     }

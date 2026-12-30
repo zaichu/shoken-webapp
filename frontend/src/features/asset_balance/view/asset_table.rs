@@ -154,7 +154,7 @@ fn holding_values(
             <CopyAmount row=true label=labels::AVERAGE_PRICE yen=view.average_price text=format::format_price(view.average_price, average_price_decimals) />
         </td>
         <td class="col-num text-text-soft">
-            <CopyAmount row=true label=labels::CURRENT_PRICE yen=shared::price::available(view.current_price) text=format::format_optional_price(shared::price::available(view.current_price), current_price_decimals) />
+            <CopyAmount row=true label=labels::STOCK_PRICE yen=shared::price::available(view.current_price) text=format::format_optional_price(shared::price::available(view.current_price), current_price_decimals) />
         </td>
         <td class="col-num">
             {day_change_cell(view.day_change, outlier_date)}

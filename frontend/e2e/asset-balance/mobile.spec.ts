@@ -237,7 +237,7 @@ test('保有行を押すと中央ダイアログで詳細が出る', async ({ pa
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('架空自動車');
   await expect(dialog.locator('dt')).toHaveText([
-    '現在値',
+    '株価',
     '取得単価',
     '取得額利回り',
     '1株配当',
@@ -245,7 +245,7 @@ test('保有行を押すと中央ダイアログで詳細が出る', async ({ pa
     '取得総額',
     '評価額',
     '年間予想配当(税引前)',
-    '株価',
+    '株価の日付',
   ]);
   await dialog.getByTestId('detail-dialog-close').click();
   await expect(dialog).toBeHidden();

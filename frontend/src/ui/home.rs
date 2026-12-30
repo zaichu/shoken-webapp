@@ -150,7 +150,7 @@ pub fn HomeDividendHead(
     view! {
         <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 pt-3">
             <span class="text-subhero">
-                {labels::DIVIDEND_AMOUNT}
+                {labels::DIVIDEND_AND_DISTRIBUTION}
                 {" "}
                 <strong class="text-subhero">
                     <CopyAmount label=labels::HOME_THIS_YEAR_DIVIDEND yen=received_yen

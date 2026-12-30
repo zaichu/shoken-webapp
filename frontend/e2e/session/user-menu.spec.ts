@@ -571,16 +571,14 @@ test('設定ページにアカウント・表示・データ・セキュリテ�
 
   // 危険な操作セクション
   await expect(page.getByRole('heading', { name: '危険な操作' })).toBeVisible();
-  await expect(page.getByText('取引明細：配当・分配金を削除', { exact: true })).toBeVisible();
-  await expect(page.getByText('取引明細：国内株式を削除', { exact: true })).toBeVisible();
-  await expect(page.getByText('取引明細：投資信託を削除', { exact: true })).toBeVisible();
-  await expect(page.getByText('資産管理データを削除', { exact: true })).toBeVisible();
-  await expect(page.getByText('アカウントを削除', { exact: true })).toBeVisible();
-
-  await expect(page.getByRole('link', { name: '配当・分配金データを削除' })).toHaveAttribute('href', '/csv');
-  await expect(page.getByRole('link', { name: '国内株式データを削除' })).toHaveAttribute('href', '/csv');
-  await expect(page.getByRole('link', { name: '投資信託データを削除' })).toHaveAttribute('href', '/csv');
-  await expect(page.getByRole('link', { name: '資産管理データを削除' })).toHaveAttribute('href', '/csv');
+  const danger = page.locator('#danger');
+  for (const target of ['配当・分配金', '国内株式の取引', '投資信託の取引', '資産管理']) {
+    await expect(danger.getByText(new RegExp('^' + target + '.*削除$'))).toBeVisible();
+    const link = danger.getByRole('link', { name: new RegExp(target + '.*削除') });
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute('href', '/csv');
+  }
+  await expect(danger.getByText('アカウントを削除', { exact: true })).toBeVisible();
 
   // 表示・セキュリティセクション
   await expect(page.getByRole('heading', { name: '表示' })).toBeVisible();

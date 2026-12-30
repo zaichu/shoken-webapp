@@ -650,7 +650,7 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   // キーボードで月を移動できる(Home で1月、矢印で1か月ずつ、End で今月)
   await plot.press('Home');
   await expectMonth(1);
-  await expect(plot).toHaveAttribute('aria-valuetext', /1月 配当金/);
+  await expect(plot).toHaveAttribute('aria-valuetext', /1月 配当・分配金/);
   const afterRight = Math.min(2, currentMonth);
   await plot.press('ArrowRight');
   await expectMonth(afterRight);
@@ -671,7 +671,7 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   await expectTipVisible(chart, false);
 
   // Tab だけで操作域に到達し、Enter/Space で吹き出しを開閉できる
-  await dividend.getByRole('link', { name: '取引明細で見る' }).focus();
+  await dividend.getByRole('link', { name: /明細/ }).focus();
   for (let i = 0; i < 10; i++) {
     if (await plot.evaluate((el) => el === document.activeElement)) {
       break;

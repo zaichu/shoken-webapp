@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, paginated } from '../support/test';
 import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -116,6 +116,9 @@ async function setupMocks(page: Page, stocks = STOCK_ROWS) {
       }),
     ),
   );
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: [] })),
   );
@@ -146,13 +149,11 @@ async function columnDecimals(page: Page, columnName: string): Promise<number[]>
 test.describe('資産管理のタブ', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test('国内株式と投資信託は同じ項目・同じ検索欄で出す', async ({
-    page,
-  }) => {
+  test('国内株式と投資信託で共通の集計を出し、検索欄はタブごとの検索対象を案内する', async ({ page }) => {
     await setupMocks(page);
     await page.goto('/assetbalance?tab=stock');
 
-    const placeholders: string[] = [];
+    const input = page.getByTestId('asset-search-input-pc');
 
     for (const tab of ['stock', 'fund'] as const) {
       await page.getByTestId(`asset-kind-tab-${tab}`).click();
@@ -160,18 +161,19 @@ test.describe('資産管理のタブ', () => {
       await expect(band).toBeVisible();
       await expect(band).toContainText('¥');
 
-      // 検索欄の文言は同じ
-      placeholders.push(
-        await page.getByTestId('asset-search-input-pc').getAttribute('placeholder'),
-      );
+      await expect(input).toBeVisible();
+      if (tab === 'stock') {
+        await expect(input).toHaveAttribute('placeholder', /コード/);
+      } else {
+        await expect(input).toHaveAttribute('placeholder', /ファンド/);
+        await expect(input).not.toHaveAttribute('placeholder', /コード/);
+      }
 
       // 注記行は出さず、帯のラベル横に時点も出さない
       await expect(page.locator('.page-skeleton-note')).toHaveCount(0);
       await expect(page.getByText('計算基準を見る')).toHaveCount(0);
       await expect(band).not.toContainText('時点');
     }
-
-    expect(placeholders[0]).toBe(placeholders[1]);
   });
 
   test('PCで選んだ複数口座がスマホの条件欄に残り、適用しても件数が変わらない', async ({ page }) => {
@@ -180,22 +182,37 @@ test.describe('資産管理のタブ', () => {
     await page.goto('/assetbalance?tab=stock');
     const input = page.getByTestId('asset-search-input-pc');
     await expect(input).toBeVisible();
+    const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
+    await expect(rows).toHaveCount(STOCK_ROWS.length + 1);
+    await page.evaluate(() => document.fonts.ready);
     const top = () => input.evaluate(el => el.getBoundingClientRect().top);
     const initialTop = await top();
     await page.getByTestId('asset-condition-account').click();
     const option = (name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true });
-    const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
     await option(combined.account).click();
     await expect(rows).toHaveCount(1);
-    const chip = page.getByRole('button', { name: /特定.*一般/ });
+    const field = page.getByTestId('asset-condition-account');
     await page.keyboard.press('Escape');
-    const single = await chip.innerText();
-    await chip.click();
-    await page.getByTestId('asset-condition-account').click();
+    const single = await field.innerText();
+    await field.click();
+    await option('すべて').click();
     for (const row of STOCK_ROWS) await option(row.account).click();
     await page.keyboard.press('Escape');
     await expect(rows).toHaveCount(STOCK_ROWS.length);
-    expect(await chip.innerText()).not.toBe(single);
+    expect(await field.innerText()).not.toBe(single);
+    await expect(field).toHaveAccessibleName(/口座 特定.*一般/);
+    await field.click();
+    await option(combined.account).click();
+    await expect(field).toHaveAccessibleName(/特定.*一般.*特定・一般/);
+    await option('すべて').click();
+    await expect(option('すべて')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(STOCK_ROWS.length + 1);
+    for (const row of STOCK_ROWS) {
+      await expect(option(row.account)).toHaveAttribute('aria-pressed', 'false');
+      await option(row.account).click();
+    }
+    await expect(option('すべて')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Escape');
     expect(await top()).toBe(initialTop);
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -223,7 +240,7 @@ test.describe('資産管理のタブ', () => {
     }
 
     await page.getByTestId('asset-kind-tab-fund').click();
-    const values = await columnDecimals(page, '基準価額(1万口あたり)');
+    const values = await columnDecimals(page, '基準価額');
     expect(values.length).toBeGreaterThan(1);
     const decimals = values.map(decimalsOf);
     expect(decimals.every((value) => value !== null)).toBe(true);

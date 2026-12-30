@@ -102,6 +102,7 @@ pub fn ReceiptsMainContent(
         })
     });
 
+    let placeholder = labels::security_search_target(tab == ReceiptsTab::MutualFund);
     let details = dividend_details(tab, search, filtered_rows);
     let is_empty = Memo::new(move |_| {
         tab_state.with(|state| matches!(state, TabState::Ready(data) if data.rows.is_empty()))
@@ -128,13 +129,13 @@ pub fn ReceiptsMainContent(
         }}
         <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
-                <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
+                <ReceiptsSearchBar placeholder store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
                     <Show when=move || can_review.get()>
                         <ReviewLink tab years reviewing />
                     </Show>
                 </ReceiptsSearchBar>
                 <div class="receipts-mobile-search">
-                    <ReceiptsMobileSearchEntry store=store count=count reviewing review_years=years>
+                    <ReceiptsMobileSearchEntry placeholder store=store count=count reviewing review_years=years>
                         <Show when=move || can_review.get()>
                             <ReviewLink tab years reviewing />
                         </Show>
