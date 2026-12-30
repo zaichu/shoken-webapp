@@ -118,7 +118,7 @@ fn detail_sums_both_years_across_accounts_and_keeps_distinct_dates_and_prices() 
     assert_eq!(current.gross, dec!(1106.25));
     assert_eq!(current.tax, dec!(121));
     assert_eq!(current.dates, BTreeSet::from(["2026-10-01", "2026-10-02"]));
-    assert_eq!(current.prices, ["¥5", "¥4.25"]);
+    assert_eq!(current.prices, [Some(dec!(5)), Some(dec!(4.25))]);
     assert_eq!(security.payments[0].security_name, "架空新電信");
 }
 
@@ -141,7 +141,25 @@ fn detail_distinguishes_zero_price_from_missing_price_in_the_same_month() {
     );
     let [previous, current] = result.months[0].securities[0].totals(2025);
     assert!(previous.is_none());
-    assert_eq!(current.unwrap().prices, ["¥0", crate::ui::labels::MISSING]);
+    assert_eq!(current.unwrap().prices, [Some(Decimal::ZERO), None]);
+}
+
+#[test]
+fn detail_deduplicates_prices_before_rounding() {
+    let rows = [dec!(4.251), dec!(4.254), dec!(4.2540)]
+        .into_iter()
+        .enumerate()
+        .map(|(index, unit_price)| Dividend {
+            unit_price,
+            ..payment(&format!("2026-10-0{}", index + 1), "9901", dec!(400))
+        })
+        .collect();
+    let result = review(rows, 2026);
+    let [_, current] = result.months[0].securities[0].totals(2026);
+    assert_eq!(
+        current.unwrap().prices,
+        [Some(dec!(4.251)), Some(dec!(4.254))]
+    );
 }
 
 #[test]

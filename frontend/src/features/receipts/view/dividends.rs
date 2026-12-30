@@ -98,7 +98,23 @@ pub(super) fn security_list(
     (heading, list.into_any())
 }
 
-fn comparison_cells(total: Option<PaymentTotal<'_>>) -> [AnyView; 6] {
+pub(super) fn comparison_price_text(price: Option<Decimal>, prices: &[Decimal]) -> String {
+    let Some(price) = price else {
+        return labels::MISSING.to_owned();
+    };
+    let rounded = |value| shared::format::format_currency_with_options(value, "¥", 0, 2);
+    let text = rounded(price);
+    if prices
+        .iter()
+        .any(|&other| other != price && rounded(other) == text)
+    {
+        shared::format::format_currency_with_options(price, "¥", 0, price.scale())
+    } else {
+        text
+    }
+}
+
+fn comparison_cells(total: Option<PaymentTotal<'_>>, prices: &[Decimal]) -> [AnyView; 6] {
     let Some(total) = total else {
         return std::array::from_fn(|_| labels::MISSING.into_any());
     };
@@ -122,6 +138,7 @@ fn comparison_cells(total: Option<PaymentTotal<'_>>) -> [AnyView; 6] {
         total
             .prices
             .into_iter()
+            .map(|price| comparison_price_text(price, prices))
             .map(|text| view! { <FittedAmount text /> })
             .collect_view()
             .into_any(),
@@ -153,7 +170,13 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
         labels::TAX,
         labels::AFTER_TAX,
     ];
-    let [previous, current] = security.totals(year).map(comparison_cells);
+    let totals = security.totals(year);
+    let prices: Vec<_> = totals
+        .iter()
+        .flatten()
+        .flat_map(|total| total.prices.iter().flatten().copied())
+        .collect();
+    let [previous, current] = totals.map(|total| comparison_cells(total, &prices));
     let rows = labels
         .into_iter()
         .zip(previous)

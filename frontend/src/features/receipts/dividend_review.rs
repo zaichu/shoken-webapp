@@ -32,7 +32,7 @@ pub(super) struct Security {
 pub(super) struct PaymentTotal<'a> {
     pub dates: BTreeSet<&'a str>,
     pub shares: Decimal,
-    pub prices: Vec<String>,
+    pub prices: Vec<Option<Decimal>>,
     pub gross: Decimal,
     pub tax: Decimal,
     pub net: Decimal,
@@ -61,10 +61,8 @@ impl Security {
                 total.shares += payment.shares;
                 total.gross += payment.dividends_before_tax;
                 total.tax += payment.taxes;
-                let price = super::dividend_unit_price_text(
-                    payment.unit_price,
-                    payment.dividends_before_tax,
-                );
+                let price =
+                    super::dividend_unit_price(payment.unit_price, payment.dividends_before_tax);
                 if !total.prices.contains(&price) {
                     total.prices.push(price);
                 }
