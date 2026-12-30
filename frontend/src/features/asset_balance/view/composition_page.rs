@@ -96,15 +96,6 @@ fn missing_primary_text(missing: Option<UnavailableKind>) -> String {
         .to_string()
 }
 
-/// 算出不可の区分の割合欄の表示。無配の割合は 0.0% と出す
-fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64) -> String {
-    match missing {
-        Some(UnavailableKind::NoDividend) => format::format_composition_rate(display_percent),
-        Some(kind) => labels::unavailable_text(kind).to_string(),
-        None => labels::MISSING.to_string(),
-    }
-}
-
 #[component]
 pub fn AssetBalanceCompositionPage() -> impl IntoView {
     let session = session::use_session();
@@ -169,8 +160,10 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
 fn rate_text(row: &CompositionRow) -> String {
     if row.computable {
         format::format_composition_rate(row.display_percentage)
+    } else if row.missing == Some(UnavailableKind::Pending) {
+        labels::unavailable_text(UnavailableKind::Pending).to_string()
     } else {
-        self::missing_secondary_text(row.missing, row.display_percentage)
+        labels::MISSING.to_string()
     }
 }
 
@@ -548,7 +541,7 @@ fn account_link(
 
 #[cfg(test)]
 mod tests {
-    use super::{basis_cells, missing_primary_text, missing_secondary_text};
+    use super::{basis_cells, missing_primary_text, rate_text};
     use crate::features::asset_balance::fund::{FundCourses, FundView};
     use crate::features::asset_balance::holdings::HoldingView;
     use crate::features::asset_balance::portfolio::CompositionBasis;
@@ -754,13 +747,41 @@ mod tests {
             "無配"
         );
         assert_eq!(
-            missing_secondary_text(Some(UnavailableKind::NoDividend), 0.0),
-            "0.0%"
-        );
-        assert_eq!(
             missing_primary_text(Some(UnavailableKind::OutOfScope)),
             crate::ui::labels::MISSING
         );
+    }
+
+    #[test]
+    fn no_dividend_rate_requires_a_positive_total() {
+        use crate::ui::{format, labels};
+
+        let views = [holding("9904", dec!(1000)), holding("9914", dec!(1000))];
+        let sources = portfolio::composition_sources(&views, &[]);
+        let group = portfolio::CompositionGroup::Holding;
+        for (maps, expected) in [
+            (
+                maps_with(&[], &[("9904", "zero"), ("9914", "pending")]),
+                labels::MISSING.to_string(),
+            ),
+            (
+                maps_with(&[("9914", 10.0)], &[("9904", "zero"), ("9914", "ok")]),
+                format::format_composition_rate(0.0),
+            ),
+        ] {
+            let (values, causes): (Vec<_>, Vec<_>) =
+                basis_cells(&views, &[], CompositionBasis::Dividend, &maps)
+                    .into_iter()
+                    .unzip();
+            let entries =
+                portfolio::composition_entries_with_causes(&sources, group, &values, &causes);
+            let amounts = entries.iter().map(|entry| entry.value).collect::<Vec<_>>();
+            let (_, rates) = portfolio::composition_percentages(&amounts);
+            let rows = portfolio::composition_rows(group, &entries, &rates);
+            let row = rows.iter().find(|row| row.sub == "9904").unwrap();
+            assert_eq!(missing_primary_text(row.missing), labels::NO_DIVIDEND);
+            assert_eq!(rate_text(row), expected);
+        }
     }
 
     #[test]
