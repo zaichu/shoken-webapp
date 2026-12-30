@@ -1300,6 +1300,34 @@ for (const [realized, dividends, sum] of [
   });
 }
 
+for (const [width, unrealized, realized] of [
+  [390, 200000000, 0],
+  [320, 0, 200000000],
+] as const) {
+  test(`一部の損益だけ桁が多くても期間の解除・再選択で一覧の先頭が動かない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openReport(page, [{
+      ...sold, gross_sales: realized + 100000, realized_pnl: realized, sale_taxes: 0, net_dividends: 0,
+      holdings: [holding('特定', 30000, 10000, unrealized)],
+    }]);
+    const first = page.getByTestId('list-row-button').first();
+    const top = async () => (await first.boundingBox())!.y;
+    await expect(first).toBeVisible();
+    const initial = await top();
+    await page.getByRole('button', { name: /期間 .*を解除/ }).click();
+    await expect(listTotal(page)).toContainText('通算損益');
+    expect(await top()).toBe(initial);
+
+    await page.getByTestId('asset-search-sheet-entry').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: '年', exact: true }).click();
+    await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2026');
+    await dialog.getByRole('button', { name: 'この条件で表示' }).click();
+    await expect(listTotal(page)).toContainText('確定損益');
+    expect(await top()).toBe(initial);
+  });
+}
+
 test('千円表示で桁数の異なる損益の合計がスマホの幅に収まる', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => localStorage.setItem('setting_amount_unit', 'sen'));
