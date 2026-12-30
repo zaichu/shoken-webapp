@@ -114,7 +114,7 @@ pub(super) fn comparison_price_text(price: Option<Decimal>, prices: &[Decimal]) 
     let Some(price) = price else {
         return labels::MISSING.to_owned();
     };
-    let rounded = |value| shared::format::format_currency_with_options(value, "¥", 0, 2);
+    let rounded = format::format_single_price;
     let text = rounded(price);
     if prices
         .iter()

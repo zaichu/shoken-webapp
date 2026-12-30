@@ -15,6 +15,7 @@ use super::ReceiptRow;
 #[derive(PartialEq)]
 pub(crate) struct TableGroup {
     pub(crate) label: String,
+    pub(crate) has_year: bool,
     pub(crate) summary_values: [Decimal; 3],
     pub(crate) rows: Vec<Vec<ReceiptCell>>,
     pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
@@ -70,6 +71,7 @@ fn table_group<'a>(
         .unzip();
     TableGroup {
         label: group_label(key),
+        has_year: crate::support::period::is_date_group_key(key),
         summary_values,
         rows,
         row_amounts,

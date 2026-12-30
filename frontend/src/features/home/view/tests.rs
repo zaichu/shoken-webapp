@@ -1,8 +1,6 @@
 use super::composition_card::{account_chart_swatch, product_chart_swatch};
-use super::recent_dividends::{
-    home_dividend_dialog_cells, home_dividend_row_texts, signed_gross_text, signed_tax_text,
-};
 use crate::api::dto::Dividend;
+use crate::features::receipts::{self, ReceiptsTab};
 use crate::ui::amount::AmountKind;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::Set;
@@ -99,14 +97,19 @@ fn account_chart_swatch_normalizes_csv_names() {
     assert_eq!(swatches.len(), kinds.len());
 }
 
+fn dividend_cells(
+    row: &Dividend,
+) -> (
+    Vec<crate::ui::detail_dialog::DetailCell>,
+    Vec<crate::ui::detail_dialog::DetailCell>,
+) {
+    let tab = ReceiptsTab::Dividend;
+    receipts::cards::receipt_detail_cells(tab, &receipts::cards::card_for(tab, row))
+}
+
 #[test]
 fn dividend_dialog_shows_signed_trio() {
-    let (left, right) = home_dividend_dialog_cells(
-        &test_dividend("9904", 1594, 2000, 406),
-        ("+¥2,000".to_string(), SummaryTone::Gain),
-        ("-¥406".to_string(), SummaryTone::Loss),
-        ("+¥1,594".to_string(), SummaryTone::Gain),
-    );
+    let (left, right) = dividend_cells(&test_dividend("9904", 1594, 2000, 406));
     assert_eq!(left.len(), 3);
     let before_tax = right
         .iter()
@@ -132,12 +135,7 @@ fn dividend_dialog_shows_signed_trio() {
 
 #[test]
 fn dividend_dialog_tax_zero_uses_plain() {
-    let (_, right) = home_dividend_dialog_cells(
-        &test_dividend("9904", 2000, 2000, 0),
-        ("+¥2,000".to_string(), SummaryTone::Gain),
-        ("¥0".to_string(), SummaryTone::Neutral),
-        ("+¥2,000".to_string(), SummaryTone::Gain),
-    );
+    let (_, right) = dividend_cells(&test_dividend("9904", 2000, 2000, 0));
     let tax = right
         .iter()
         .find(|cell| cell.label == "税額")
@@ -149,12 +147,7 @@ fn dividend_dialog_tax_zero_uses_plain() {
 
 #[test]
 fn dividend_dialog_tax_refund_uses_plus() {
-    let (_, right) = home_dividend_dialog_cells(
-        &test_dividend("9904", 2100, 2000, -100),
-        ("+¥2,000".to_string(), SummaryTone::Gain),
-        ("+¥100".to_string(), SummaryTone::Gain),
-        ("+¥2,100".to_string(), SummaryTone::Gain),
-    );
+    let (_, right) = dividend_cells(&test_dividend("9904", 2100, 2000, -100));
     let tax = right
         .iter()
         .find(|cell| cell.label == "税額")
@@ -165,30 +158,25 @@ fn dividend_dialog_tax_refund_uses_plus() {
 }
 
 #[test]
-fn dividend_dialog_signed_helpers_cover_edges() {
-    assert_eq!(signed_gross_text(2000.0, "¥2,000"), "+¥2,000");
-    assert_eq!(signed_gross_text(-1000.0, "-¥1,000"), "-¥1,000");
-    assert_eq!(signed_gross_text(0.0, "¥0"), "¥0");
-    assert_eq!(signed_tax_text(406.0, "¥406"), "-¥406");
-    assert_eq!(signed_tax_text(-100.0, "-¥100"), "+¥100");
-    assert_eq!(signed_tax_text(0.0, "¥0"), "¥0");
-}
-
-#[test]
-fn dividend_row_texts_sign_positive_net() {
-    let texts = home_dividend_row_texts(&test_dividend("9904", 1594, 2000, 406));
-    assert_eq!(texts.code, "9904");
-    assert_eq!(texts.net_signed, "+¥1,594");
-    assert_eq!(texts.net_tone, SummaryTone::Gain);
-    assert_eq!(texts.gross_signed, "+¥2,000");
-    assert_eq!(texts.tax_signed, "-¥406");
-    assert_eq!(texts.tax_tone, SummaryTone::Loss);
-}
-
-#[test]
-fn dividend_row_texts_blank_code_uses_missing() {
-    let texts = home_dividend_row_texts(&test_dividend("", 0, 0, 0));
-    assert_eq!(texts.code, "—");
-    assert_eq!(texts.net_signed, "¥0");
-    assert_eq!(texts.net_tone, SummaryTone::Neutral);
+fn recent_and_receipt_details_keep_the_same_fractional_payment() {
+    for (amount, expected) in [
+        (dec!(100.5), "+¥100.50"),
+        (dec!(100), "+¥100"),
+        (dec!(-100.5), "-¥100.50"),
+        (dec!(0), "¥0"),
+        (dec!(9007199254740993.01), "+¥9,007,199,254,740,993.01"),
+    ] {
+        let mut row = test_dividend("", 0, 0, 0);
+        row.net_amount_received = amount;
+        row.dividends_before_tax = amount;
+        let card = receipts::cards::card_for(ReceiptsTab::Dividend, &row);
+        let (text, tone) =
+            receipts::cards::compact_value(&card.details, crate::ui::labels::AFTER_TAX);
+        let (_, right) = dividend_cells(&row);
+        assert_eq!(text, expected);
+        assert_eq!(right[0].value, text);
+        assert_eq!(right[2].value, text);
+        assert_eq!(right[2].tone, tone);
+        assert_eq!(right[2].yen, Some(amount));
+    }
 }

@@ -7,7 +7,7 @@ use super::portfolio::{SortOrder, SortTarget};
 use crate::api::dto::{FundBalance, FundPriceSource};
 use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::support::csv_flow::CsvChunking;
-use crate::ui::labels;
+use crate::ui::{format, labels};
 use rust_decimal::Decimal;
 use shared::value::Account;
 use std::collections::{HashMap, HashSet};
@@ -186,20 +186,7 @@ impl FundView {
     /// 前日比セルの title。出どころと日付を示し、「更新待ち」は理由を添える
     pub(crate) fn day_change_title(&self) -> Option<String> {
         self.base_price?;
-        let mmdd = |d: &str| {
-            let mut it = d.split('-');
-            match (it.next(), it.next(), it.next()) {
-                (Some(_y), Some(m), Some(d)) => {
-                    format!(
-                        "{}/{}",
-                        m.trim_start_matches('0'),
-                        d.trim_start_matches('0')
-                    )
-                }
-                _ => d.to_string(),
-            }
-        };
-        let as_of = self.price_as_of.as_deref().map(mmdd);
+        let as_of = self.price_as_of.as_deref().map(format::format_iso_date);
         let source = match self.price_source {
             FundPriceSource::Api => labels::FUND_PRICE_SOURCE_AUTO,
             FundPriceSource::Csv => labels::FUND_PRICE_SOURCE_CSV,
@@ -207,7 +194,10 @@ impl FundView {
         if self.is_nav_latest {
             as_of.map(|d| labels::fund_day_change_title(source, &d))
         } else {
-            let expected = self.expected_nav_date.as_deref().map(mmdd);
+            let expected = self
+                .expected_nav_date
+                .as_deref()
+                .map(format::format_iso_date);
             match (expected, as_of) {
                 (Some(e), Some(a)) => Some(labels::fund_pending_detail(&e, source, &a)),
                 _ => Some(labels::PENDING_UPDATE.to_string()),

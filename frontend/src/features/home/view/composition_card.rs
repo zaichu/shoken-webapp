@@ -189,7 +189,7 @@ fn CompositionRow(
                     <span class="block truncate text-body text-text">{label}</span>
                     <span class="block text-cell tabular-nums text-text-muted">
                         <Amount
-                            text=format::format_integer_percent(detail_rate)
+                            text=format::format_composition_rate(detail_rate)
                         />
                         {(!detail_suffix.is_empty()).then(|| view! {
                             {labels::HOME_COMPOSITION_DETAIL_SEPARATOR}{detail_suffix}

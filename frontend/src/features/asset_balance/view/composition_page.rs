@@ -104,7 +104,7 @@ fn missing_primary_text(missing: Option<UnavailableKind>) -> String {
 /// 算出不可の区分の割合欄の表示。無配の割合は 0.0% と出す
 fn missing_secondary_text(missing: Option<UnavailableKind>, display_percent: f64) -> String {
     match missing {
-        Some(UnavailableKind::NoDividend) => format::format_fixed_percent(display_percent, 1),
+        Some(UnavailableKind::NoDividend) => format::format_composition_rate(display_percent),
         Some(kind) => labels::unavailable_text(kind).to_string(),
         None => labels::MISSING.to_string(),
     }
@@ -173,7 +173,7 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
 
 fn rate_text(row: &CompositionRow) -> String {
     if row.computable {
-        format::format_fixed_percent(row.display_percentage, 1)
+        format::format_composition_rate(row.display_percentage)
     } else {
         self::missing_secondary_text(row.missing, row.display_percentage)
     }
@@ -375,6 +375,13 @@ fn CompositionResult(
     let rows = portfolio::composition_rows(group, &entries, &percentages);
     let amount = format::f64_to_decimal(total)
         .filter(|_| basis != CompositionBasis::MarketValue || values.iter().any(Option::is_some));
+    let (yen, text) = match basis {
+        CompositionBasis::MarketValue => (
+            amount.map(shared::price::yen),
+            balance_format::format_valuation_amount(amount),
+        ),
+        CompositionBasis::Dividend => (amount, format::format_rounded_total(amount)),
+    };
     let center = match group {
         CompositionGroup::Holding => labels::composition_total(rows.len()),
         CompositionGroup::Product => labels::composition_kinds(rows.len()),
@@ -382,7 +389,7 @@ fn CompositionResult(
     };
     view! {
         <SkeletonNote note=labels::composition_basis_note(basis.label())>
-            <CopyAmount label=basis.label() yen=amount.map(shared::price::yen) text=balance_format::format_valuation_amount(amount) />
+            <CopyAmount label=basis.label() yen text=text.clone() />
         </SkeletonNote>
         {if total <= 0.0 {
             view! { <EmptyState title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
@@ -396,7 +403,7 @@ fn CompositionResult(
                             .zip(entries)
                             .enumerate()
                             .map(|(index, (row, entry))| view! {
-                                <CompositionListItem row index group accounts=entry.fund_accounts saved />
+                                <CompositionListItem row index group basis accounts=entry.fund_accounts saved />
                             })
                             .collect_view()}
                     </ul>
@@ -408,6 +415,7 @@ fn CompositionResult(
 }
 
 fn row_amount(
+    basis: CompositionBasis,
     group: CompositionGroup,
     value: Option<f64>,
     missing: Option<UnavailableKind>,
@@ -415,13 +423,20 @@ fn row_amount(
     value.map_or_else(
         || self::missing_primary_text(missing).into_any(),
         |value| {
-            let format_amount = match group {
-                CompositionGroup::Holding => balance_format::format_row_valuation_amount,
-                CompositionGroup::Product | CompositionGroup::Account => {
-                    balance_format::format_valuation_amount
+            let text = match (basis, group) {
+                (CompositionBasis::Dividend, CompositionGroup::Holding) => {
+                    format::format_whole_yen(value)
+                }
+                (CompositionBasis::Dividend, _) => {
+                    format::format_rounded_total(format::f64_to_decimal(value))
+                }
+                (CompositionBasis::MarketValue, CompositionGroup::Holding) => {
+                    balance_format::format_row_valuation_amount(format::f64_to_decimal(value))
+                }
+                (CompositionBasis::MarketValue, _) => {
+                    balance_format::format_valuation_amount(format::f64_to_decimal(value))
                 }
             };
-            let text = format_amount(format::f64_to_decimal(value));
             view! { <Amount text /> }.into_any()
         },
     )
@@ -432,10 +447,11 @@ fn CompositionListItem(
     row: CompositionRow,
     index: usize,
     group: CompositionGroup,
+    basis: CompositionBasis,
     accounts: Vec<FundAccount>,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
-    let amount = self::row_amount(group, row.value, row.missing);
+    let amount = self::row_amount(basis, group, row.value, row.missing);
     let rate = self::rate_text(&row);
     let rate = if row.computable {
         view! { <Amount text=rate /> }.into_any()
@@ -488,7 +504,7 @@ fn CompositionListItem(
                             {body}
                         </DisclosureToggle>
                         <div id=id hidden=move || !expanded.get() class="bg-surface">
-                            {accounts.into_iter().map(|account| self::account_link(account, saved)).collect_view()}
+                            {accounts.into_iter().map(|account| self::account_link(account, basis, saved)).collect_view()}
                         </div>
                     }.into_any()
                 }
@@ -499,7 +515,11 @@ fn CompositionListItem(
     }
 }
 
-fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl IntoView {
+fn account_link(
+    account: FundAccount,
+    basis: CompositionBasis,
+    saved: StoredValue<SavedAccounts>,
+) -> impl IntoView {
     let link = NodeRef::<leptos::html::A>::new();
     let href = account.href.clone();
     if href.is_some() && saved.with_value(|state| state.focused_href == href) {
@@ -520,7 +540,7 @@ fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl
     view! {
         <a href=account.href class="comp-account-link" node_ref=link on:click=remember>
             <span>{account.account}</span>
-            {self::row_amount(CompositionGroup::Holding, account.value, account.missing)}
+            {self::row_amount(basis, CompositionGroup::Holding, account.value, account.missing)}
         </a>
     }
 }

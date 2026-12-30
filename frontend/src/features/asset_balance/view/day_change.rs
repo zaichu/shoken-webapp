@@ -1,17 +1,25 @@
 use crate::features::asset_balance::format as balance_format;
 use crate::ui::amount::{AmountKind, CopyAmount};
 use crate::ui::asset_balance::DayChangeNote;
-use crate::ui::format;
 use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
+
+pub(super) fn date_note(date: Option<String>) -> impl IntoView {
+    date.map(|date| {
+        let year = crate::support::clock::use_clock().year;
+        move || {
+            let text = shared::format::format_date_in_year(&date, year.get());
+            view! { <DayChangeNote text=format!("({text})") /> }
+        }
+    })
+}
 
 /// 前日比の列セル。単位あたり(株は1株・投信は基準価額)の円マーク付き金額で、
 /// 前日終値がない行は「—」。基準日が他の行と違うときだけ横に日付を小さく出す
 pub(crate) fn day_change_cell(change: Option<Decimal>, date: Option<String>) -> impl IntoView {
     let tone = balance_format::valuation_tone(change);
     let text = balance_format::format_signed_row_valuation_amount(change);
-    let date_text = date.map(|date| format::format_price_date(&date));
     view! {
         <CopyAmount row=true label=labels::DAY_CHANGE yen=change.map(shared::price::yen)
             kind=AmountKind::Delta
@@ -19,9 +27,7 @@ pub(crate) fn day_change_cell(change: Option<Decimal>, date: Option<String>) -> 
             tone=tone
             class="font-bold"
         />
-        {date_text.map(|date| {
-            view! { <DayChangeNote text=format!("({date})") /> }
-        })}
+        {date_note(date)}
     }
 }
 

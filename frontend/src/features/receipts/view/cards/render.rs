@@ -30,11 +30,15 @@ pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
 }
 
 #[component]
-fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
+fn CompactReceiptRow(has_year: bool, tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
     let (hero_value, hero_tone) = data::compact_value(&card.details, labels::AFTER_TAX);
     let row_code = card.code.clone().filter(|code| !code.is_empty());
     let row_name = list_row::security_name(row_code, card.name.clone());
-    let short_date = format::format_short_date(&card.date.replace('/', "-"));
+    let date = if has_year {
+        format::format_short_date(&card.date)
+    } else {
+        card.date.clone()
+    };
     let sheet_open = RwSignal::new(false);
 
     view! {
@@ -42,7 +46,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
             <ListRowButtonWithDate
                 testid="receipt-row-button"
                 on_click=move |_| sheet_open.set(true)
-                date=short_date
+                date
                 name=row_name
                 primary=view! {
                     <Amount kind=AmountKind::Delta text=hero_value tone=hero_tone />
@@ -59,6 +63,7 @@ fn CompactReceiptRow(tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
 pub(crate) fn CompactReceiptGroup(
     tab: ReceiptsTab,
     label: String,
+    has_year: bool,
     net: AmountDisplay,
     cards: Vec<CardRowData>,
 ) -> impl IntoView {
@@ -76,7 +81,7 @@ pub(crate) fn CompactReceiptGroup(
                 {cards
                     .into_iter()
                     .map(|card| view! {
-                        <CompactReceiptRow tab=tab card=card />
+                        <CompactReceiptRow has_year tab=tab card=card />
                     })
                     .collect_view()}
             </ul>

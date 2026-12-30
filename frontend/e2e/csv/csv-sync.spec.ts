@@ -313,7 +313,7 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
       return route.fulfill(failed ? json({}, 400) : json(paginated(rows.slice(0, count))));
     });
     await page.route(/\/csv-kinds\/stats$/, route => route.fulfill(failed ? json({}, 400) : json({
-      kinds: [{ kind, label: kind, count, date_from: '2026-10-21', date_to: `2026-10-2${count}` }],
+      kinds: [{ kind, label: kind, count, date_from: '2025-12-21', date_to: `2026-10-2${count}` }],
     })));
     await page.goto('/csv');
     await expect(savedCount(page, kind)).toContainText('1件');
@@ -323,7 +323,7 @@ for (const { kind, listPath, row } of SYNC_KINDS) {
     const confirm = dialog.getByRole('button', { name: /削除/ });
     await expect(confirm).toBeEnabled();
     await expect(dialog.getByText(/2件/)).toHaveCount(1);
-    await expect(dialog).toContainText(/10\/21.*10\/22/);
+    await expect(dialog).toContainText(/2025\/12\/21.*2026\/10\/22/);
     await dialog.getByRole('button', { name: 'キャンセル' }).click();
     failed = true;
     await openCsvDelete(page, kind);

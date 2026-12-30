@@ -79,10 +79,10 @@ pub(crate) fn stock_price_display(stock: &Stock) -> Option<StockPrice> {
     Some(StockPrice {
         current_yen: current,
         change_yen: day_change.map(shared::price::yen),
-        current: shared::format::format_currency(current),
+        current: format::format_single_price(current),
         day_change: asset_balance::format_signed_row_valuation_amount(day_change),
         day_tone: asset_balance::valuation_tone(day_change),
-        as_of: labels::stock_price_short_value(stock.price_as_of.as_deref()),
+        as_of: labels::price_as_of(stock.price_as_of.as_deref()),
     })
 }
 
@@ -183,10 +183,10 @@ impl HoldingTilesData {
             pnl_tone: asset_balance::valuation_tone(valuation.profit_loss.amount),
             pnl_rate_tone: asset_balance::rate_tone(valuation.profit_loss.rate),
             current_price: format::format_current_price(input.current_price),
-            price_as_of: labels::stock_price_short_value(input.price_as_of.as_deref()),
+            price_as_of: labels::price_as_of(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
-            average_price: input.average_tile.map(average_price_text),
-            purchase: shared::format::format_currency(input.purchase),
+            average_price: input.average_tile.map(format::format_single_price),
+            purchase: asset_balance::format_row_valuation_amount(Some(input.purchase)),
             no_dividend: asset_balance::is_no_dividend(&dividend),
             per_share: asset_balance::format_dividend_per_share(
                 &dividend,
@@ -279,10 +279,6 @@ const fn plain_row(label: String, value: String, yen: Option<Decimal>) -> Holdin
     }
 }
 
-fn average_price_text(price: Decimal) -> String {
-    format::format_price(price, format::price_decimals(std::iter::once(price)))
-}
-
 pub(crate) fn holding_columns(
     data: &HoldingTilesData,
     group: &HoldingGroup,
@@ -297,7 +293,7 @@ pub(crate) fn holding_columns(
         plain_row(labels::ACCOUNT.to_string(), account.to_string(), None),
         plain_row(
             labels::AVERAGE_PRICE.to_string(),
-            average_price_text(group.average_price()),
+            format::format_single_price(group.average_price()),
             Some(group.average_price()),
         ),
         plain_row(

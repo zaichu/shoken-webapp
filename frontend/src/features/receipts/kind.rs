@@ -21,7 +21,7 @@ use crate::support::pagination;
 use crate::support::pagination::ListEndpoint;
 use crate::ui::format;
 use crate::ui::labels;
-use shared::format::{format_currency_with_options, format_number, format_row_amount};
+use shared::format::{format_number, format_row_amount};
 
 /// 取引明細の一覧行。保存済み(DB の行)を包む。
 pub type ReceiptRow = ReceiptItem;
@@ -203,12 +203,7 @@ impl DividendView<'_> {
             ReceiptCell::Text(self.product.to_string()),
             super::dividend_unit_price(self.unit_price, self.dividends_before_tax).map_or_else(
                 || ReceiptCell::Text(labels::MISSING.to_owned()),
-                |value| {
-                    ReceiptCell::Money(
-                        super::dividend_unit_price_text(value, self.dividends_before_tax),
-                        value,
-                    )
-                },
+                |value| ReceiptCell::Money(format::format_single_price(value), value),
             ),
             ReceiptCell::Text(format_number(self.shares, 2)),
             // 明細の行は1円単位。表示単位は合計欄だけに使う
@@ -289,12 +284,12 @@ impl DomesticStockView<'_> {
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(labels::stock_shares_label(&format_number(self.shares, 2))),
             ReceiptCell::Money(
-                format_currency_with_options(self.asked_price, "¥", 0, 2),
+                format::format_single_price(self.asked_price),
                 self.asked_price,
             ),
             ReceiptCell::Money(format_row_amount(self.proceeds), self.proceeds),
             ReceiptCell::Money(
-                format_currency_with_options(self.purchase_price, "¥", 0, 2),
+                format::format_single_price(self.purchase_price),
                 self.purchase_price,
             ),
             ReceiptCell::Money(
@@ -373,7 +368,7 @@ impl MutualfundView<'_> {
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(labels::fund_units_label(&format_number(self.shares, 2))),
             ReceiptCell::Money(
-                format_currency_with_options(self.cancellation_unit_price_yen, "¥", 0, 2),
+                format::format_single_price(self.cancellation_unit_price_yen),
                 self.cancellation_unit_price_yen,
             ),
             ReceiptCell::Money(
@@ -381,7 +376,7 @@ impl MutualfundView<'_> {
                 self.cancellation_amount_yen,
             ),
             ReceiptCell::Money(
-                format_currency_with_options(self.average_acquisition_price_yen, "¥", 0, 2),
+                format::format_single_price(self.average_acquisition_price_yen),
                 self.average_acquisition_price_yen,
             ),
             ReceiptCell::Money(

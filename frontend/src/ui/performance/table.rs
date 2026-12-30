@@ -69,7 +69,7 @@ fn sizing_rows(kind: AssetKind, rows: &[Row]) -> impl IntoView + use<> {
 fn price_date(row: &Row) -> String {
     row.price_date().map_or_else(
         || labels::MISSING.to_owned(),
-        shared::format::format_price_date,
+        shared::format::format_iso_date,
     )
 }
 

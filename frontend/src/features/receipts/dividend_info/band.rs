@@ -43,10 +43,7 @@ pub(crate) fn holding_details(
     let net = totals.total_net_amount_received.to_f64().unwrap_or(0.0);
     let average_price_text = asset.map_or_else(
         || labels::MISSING.to_string(),
-        |a| {
-            let price = a.average_price();
-            format::format_price(price, format::price_decimals(std::iter::once(price)))
-        },
+        |a| format::format_single_price(a.average_price()),
     );
     let shares_text = asset.map_or_else(
         || labels::MISSING.to_string(),

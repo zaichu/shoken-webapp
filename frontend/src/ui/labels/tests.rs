@@ -600,5 +600,7 @@ fn partial_error_lists_missing_summaries() {
 fn price_as_of_omits_unknown_dates_and_tracks_the_price_day() {
     assert_eq!(super::price_as_of(None), "");
     let date = "2026-12-25";
-    assert!(super::price_as_of(Some(date)).contains(&shared::format::format_price_date(date)));
+    let expected = shared::format::format_iso_date(date);
+    assert_eq!(super::price_as_of(Some(date)), expected);
+    assert_eq!(super::stock_price_point_value(Some(date)), expected);
 }

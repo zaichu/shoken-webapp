@@ -68,10 +68,7 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
 #[component]
 fn FundDetail(view: FundView) -> impl IntoView {
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
-    let average_price_text = format::format_price(
-        view.average_purchase_price,
-        format::price_decimals(std::iter::once(view.average_purchase_price)),
-    );
+    let average_price_text = format::format_single_price(view.average_purchase_price);
     let day_text = if view.nav_pending() {
         labels::PENDING_UPDATE.to_string()
     } else {
@@ -123,7 +120,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE.to_string()>
-                        <CopyAmount label=labels::BASE_PRICE yen=view.base_price text=view.base_price.map_or_else(|| labels::MISSING.to_string(),shared::format::format_currency) />
+                        <CopyAmount label=labels::BASE_PRICE yen=view.base_price text=view.base_price.map_or_else(|| labels::MISSING.to_string(), format::format_single_price) />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE_DAY_CHANGE.to_string()>
                         <CopyAmount label=labels::BASE_PRICE_DAY_CHANGE yen=view.base_price_day_change.map(shared::price::yen)
@@ -142,7 +139,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         <CopyAmount label=labels::AVERAGE_PRICE_PER_10K yen=view.average_purchase_price text=average_price_text />
                     </HoldingTile>
                     <HoldingTile label=labels::TOTAL_ACQUISITION.to_string()>
-                        <CopyAmount label=labels::TOTAL_ACQUISITION yen=view.purchase text=shared::format::format_currency(view.purchase) />
+                        <CopyAmount label=labels::TOTAL_ACQUISITION yen=view.purchase text=balance_format::format_row_valuation_amount(Some(view.purchase)) />
                     </HoldingTile>
                     {optional_delta(labels::TOTAL_RETURN, view.total_return)}
                 </HoldingTiles>

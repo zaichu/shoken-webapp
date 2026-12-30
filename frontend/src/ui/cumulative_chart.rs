@@ -22,26 +22,30 @@ pub fn cumulative_sums(monthly: &[f64; 12]) -> [f64; 12] {
 struct Yen {
     value: f64,
     text: String,
+    tip_text: String,
 }
 
 impl Yen {
     fn new(value: f64) -> Self {
+        let text = format::format_currency(value);
         Self {
             value,
-            text: format::format_currency(value),
+            tip_text: text.clone(),
+            text,
         }
     }
 
     fn cumulative(value: f64) -> Self {
+        let tip_text = format::format_whole_yen(value);
         let text = format::f64_to_decimal(value).map_or_else(
-            || format::format_currency(value),
-            crate::settings::format_amount,
+            || tip_text.clone(),
+            |amount| format::format_rounded_total(Some(amount)),
         );
-        Self { value, text }
-    }
-
-    fn tip_text(&self) -> String {
-        format::format_currency(self.value)
+        Self {
+            value,
+            text,
+            tip_text,
+        }
     }
 }
 
@@ -62,7 +66,7 @@ impl ChartMonth {
         [&self.cumulative, &self.previous_cumulative]
             .into_iter()
             .flatten()
-            .any(|yen| yen.tip_text().chars().count() > TIP_AMOUNT_CHARS)
+            .any(|yen| yen.tip_text.chars().count() > TIP_AMOUNT_CHARS)
     }
 
     fn slider_text(&self) -> Option<String> {
@@ -563,7 +567,9 @@ fn ChartTip(
     let month = Memo::new(move |_| months[state.get().month as usize - 1].clone());
     let amount = move |pick: fn(&ChartMonth) -> Option<&Yen>| {
         Signal::derive(move || {
-            month.with(|row| pick(row).map_or_else(|| labels::MISSING.to_string(), Yen::tip_text))
+            month.with(|row| {
+                pick(row).map_or_else(|| labels::MISSING.to_string(), |yen| yen.tip_text.clone())
+            })
         })
     };
     let x = move || geometry::x_percent(state.get().month);

@@ -229,15 +229,13 @@ fn compact_iso_date_writes_year_month_day() {
 }
 
 #[test]
-fn price_date_formats_month_and_day() {
-    assert_eq!(format_price_date("2026-10-21"), "10/21");
-    assert_eq!(format_price_date("2026-01-05"), "1/5");
-    // 想定外の形式はそのまま返す
-    assert_eq!(format_price_date("2026/10/21"), "2026/10/21");
-    assert_eq!(format_price_date("不明"), "不明");
-    assert_eq!(format_price_date("24-10-10"), "24-10-10");
-    assert_eq!(format_price_date("-10-10"), "-10-10");
-    assert_eq!(format_price_date("2025-"), "2025-");
+fn single_price_matches_a_column_of_the_same_price() {
+    for price in [dec!(1000), dec!(1000.50), dec!(1000.25), dec!(1000.125)] {
+        let digits = price_decimals([price, dec!(0)].into_iter());
+        assert_eq!(format_single_price(price), format_price(price, digits));
+        assert_eq!(format_current_price(price), format_single_price(price));
+    }
+    assert_eq!(format_single_price(dec!(1000.125)), "¥1,000.13");
 }
 
 #[test]
@@ -391,4 +389,28 @@ fn percent_is_rounded_only_once() {
         super::format_percentage_value(409.0 / 10_447.0 * 100.0),
         "3.91%"
     );
+}
+
+#[test]
+fn forecast_rounds_rows_and_totals_from_the_original_amount() {
+    use crate::settings::{self, AmountUnit};
+    use leptos::prelude::{GetUntracked, Set};
+
+    let unit = settings::amount_unit_signal();
+    let previous = unit.get_untracked();
+    unit.set(AmountUnit::Yen);
+    for (amount, expected) in [
+        (0.0, "¥0"),
+        (100.5, "¥101"),
+        (987.6, "¥988"),
+        (52_160.485, "¥52,160"),
+        (136_556.175, "¥136,556"),
+    ] {
+        assert_eq!(format_whole_yen(amount), expected);
+        assert_eq!(format_rounded_total(f64_to_decimal(amount)), expected);
+    }
+    unit.set(AmountUnit::Sen);
+    assert_eq!(format_rounded_total(Some(dec!(1249.999))), "1.2千円");
+    assert_eq!(format_whole_yen(1249.999), "¥1,250");
+    unit.set(previous);
 }

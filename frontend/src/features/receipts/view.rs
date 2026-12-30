@@ -1,6 +1,6 @@
 mod action_bar;
 pub(crate) mod amounts;
-mod cards;
+pub(crate) mod cards;
 mod dividends;
 pub(crate) mod main_content;
 mod review;

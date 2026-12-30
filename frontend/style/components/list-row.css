@@ -37,8 +37,8 @@
   }
 
   .receipt-compact-list .list-row-meta {
-    @apply flex-none text-label tabular-nums;
-    width: 2.6rem;
+    @apply flex-none whitespace-nowrap pr-1 text-label tabular-nums;
+    min-width: 2.6rem;
   }
 
   .receipt-compact-list .list-row-name {
