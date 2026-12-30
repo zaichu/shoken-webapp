@@ -115,7 +115,6 @@ fn year_options(state: Memo<store::State>, year: Memo<i32>) -> Memo<Vec<SearchOp
 fn period_display(
     state: Memo<store::State>,
     requested: Memo<String>,
-    selected: RwSignal<HashSet<RowKey>>,
 ) -> (Memo<String>, Memo<Vec<Row>>, Memo<bool>) {
     let applied = Memo::new(move |_| {
         state.with(|state| match state {
@@ -137,18 +136,6 @@ fn period_display(
             _ => Vec::new(),
         })
     });
-    Effect::watch(
-        move || applied.get(),
-        move |_, _, _| {
-            if !excludes_today.get_untracked() || selected.with_untracked(HashSet::is_empty) {
-                return;
-            }
-            let rows = display.read_untracked();
-            let keys: HashSet<_> = rows.iter().map(|row| &row.key).collect();
-            selected.update(|selected| selected.retain(|key| keys.contains(key)));
-        },
-        false,
-    );
     (applied, display, excludes_today)
 }
 
@@ -163,7 +150,7 @@ pub fn PerformancePage() -> impl IntoView {
     });
     let (state, retry) = store::load(requested, clock.today);
     let years = year_options(state, clock.year);
-    let (period, display, excludes_today) = period_display(state, requested, view.selected);
+    let (period, display, excludes_today) = period_display(state, requested);
     let rows = Memo::new(move |_| {
         state.with(|state| match state {
             store::State::Ready(data, ..) => model::account_rows(data),
@@ -180,15 +167,15 @@ pub fn PerformancePage() -> impl IntoView {
         })
     });
     let sale = Memo::new(move |_| {
-        state.with(|state| {
-            let store::State::Ready(report, date, _) = state else {
-                return None;
-            };
-            rows.with(|rows| {
-                view.selected.with(|selected| {
-                    model::sale(report, date, clock.after_close.get(), rows, selected)
-                })
-            })
+        state.with(|state| match state {
+            store::State::Ready(report, date, _) if !excludes_today.get() => model::sale(
+                report,
+                date,
+                clock.after_close.get(),
+                &rows.read(),
+                &view.selected.read(),
+            ),
+            _ => None,
         })
     });
     let tax = Memo::new(move |_| {

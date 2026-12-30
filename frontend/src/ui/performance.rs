@@ -84,7 +84,7 @@ fn total(
     let extra = period.then(|| {
         let amount = tax.map(|tax| tax.amount());
         MetricRow::new(
-            labels::ESTIMATED_TAX,
+            labels::ANNUAL_SPECIFIC_ACCOUNT_TAX,
             asset_balance::format_valuation_amount(amount),
         )
         .with_yen(amount.map(shared::price::yen))
@@ -184,6 +184,7 @@ fn losses_button(
     losses: Memo<HashSet<RowKey>>,
     selected: RwSignal<HashSet<RowKey>>,
     moved: ReadSignal<bool>,
+    excludes_today: Memo<bool>,
 ) -> impl IntoView {
     let all_selected = Memo::new(move |_| {
         let losses = losses.read();
@@ -192,9 +193,13 @@ fn losses_button(
     view! {
         <Button
             variant=ButtonVariant::AddCondition
-            class="losses-button"
+            class=Signal::derive(move || if excludes_today.get() {
+                "losses-button invisible".to_owned()
+            } else {
+                "losses-button".to_owned()
+            })
             testid="select-losses"
-            disabled=Signal::derive(move || moved.get() || losses.with(HashSet::is_empty))
+            disabled=Signal::derive(move || excludes_today.get() || moved.get() || losses.with(HashSet::is_empty))
             on_click=move |_| selected.update(|selected| performance::toggle(selected, losses.get_untracked()))
         >
             // 文字が変わってもボタンの幅を変えない
@@ -330,11 +335,7 @@ pub(crate) fn PerformanceList(
                     status_options=statuses
                     period=period
                     sort=ListSort { kind, options: performance::Column::for_kind(kind), ..view.sort }
-                    action=move || view! {
-                        <Show when=move || !excludes_today.get()>
-                            {self::losses_button(losses, selected, moved)}
-                        </Show>
-                    }
+                    action=move || self::losses_button(losses, selected, moved, excludes_today)
                 />
             </SkeletonSearch>
         </fieldset>
