@@ -284,8 +284,8 @@ fn yearly_totals_keep_previous_payments_even_for_future_months() {
         vec![
             payment("2025-01-01", "9903", dec!(90)),
             payment("2025-02-01", "9901", dec!(100)),
-            payment("2025-12-01", "9904", dec!(80)),
-            payment("2026-02-01", "9901", dec!(150)),
+            payment("2025-12-01", "9904", dec!(80.25)),
+            payment("2026-02-01", "9901", dec!(150.75)),
             payment("2026-07-01", "9902", dec!(200)),
             payment("2026-12-01", "9904", dec!(300)),
         ],
@@ -301,7 +301,7 @@ fn yearly_totals_keep_previous_payments_even_for_future_months() {
     assert_eq!(january.securities[0].amounts, january.amounts);
     assert_eq!(january.securities[0].payments[0].security_code, "9903");
     let december = report.months[11].as_ref().unwrap();
-    assert_eq!(december.amounts.previous, Some(dec!(80)));
+    assert_eq!(december.amounts.previous, Some(dec!(80.25)));
     assert_eq!(december.amounts.current, None);
     assert_eq!(december.amounts.change, Change::Missing);
     assert_eq!(december.securities[0].payments.len(), 1);
@@ -309,9 +309,9 @@ fn yearly_totals_keep_previous_payments_even_for_future_months() {
     assert_eq!(report.selected(Some(3)), Some(6));
     assert_eq!(report.selected(Some(11)), Some(11));
     let total = report.totals();
-    assert_eq!(total.previous, Some(dec!(270)));
-    assert_eq!(total.current, Some(dec!(350)));
-    assert_eq!(total.change, Change::Amount(dec!(80)));
+    assert_eq!(total.previous, Some(dec!(270.25)));
+    assert_eq!(total.current, Some(dec!(350.75)));
+    assert_eq!(total.change, Change::Amount(dec!(80.50)));
 }
 
 #[test]

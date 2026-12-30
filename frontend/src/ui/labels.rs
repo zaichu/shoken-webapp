@@ -551,9 +551,7 @@ pub fn review_year(year: i32) -> String {
     format!("{year}年を振り返る")
 }
 
-pub fn outcome_count(label: &str, n: usize) -> String {
-    format!("{label} {}", count(n))
-}
+pub const ANNUAL_TOTAL: &str = "年計";
 pub const TRADE_MONTH: &str = "約定月";
 pub const PAYMENT_MONTH: &str = "入金月";
 pub const YEAR_OVER_YEAR: &str = "前年比";

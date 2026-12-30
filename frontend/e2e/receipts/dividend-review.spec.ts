@@ -28,6 +28,17 @@ async function openDividends(page: Page, includeDecember = false) {
 }
 
 for (const width of [1280, 390]) {
+  test(`年計は前年だけの月も含めた両年の配当と差額を示す (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
+    await openDividends(page, true);
+    await page.getByRole('button', { name: /年を振り返る/ }).click();
+    const annual = page.getByRole('group', { name: '年計' });
+    await expect(annual).toContainText(/800.*1,900.*\+¥1,100/);
+    await expect(annual.getByRole('button')).toHaveCount(0);
+    await page.getByRole('button', { name: '前年へ' }).click();
+    await expect(annual).toContainText(/50.*800.*\+¥750/);
+  });
+
   test(`銘柄情報から戻ると比較年と10月の金額を保ち、再読み込みでは今年に戻る (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
     await openDividends(page, true);
@@ -258,6 +269,7 @@ test('口座と銘柄を共有し、該当なしのときは今年の空表か�
   await search.fill('該当なし');
   await entry.click();
   await expect(page.getByTestId('receipts-search-count-mobile')).toHaveText('0件');
+  await expect(page.getByRole('group', { name: '年計' })).toContainText(/—.*—.*—/);
   await expect(page.locator('.trade-review li')).toHaveCount(12);
   await expect(page.getByRole('button', { name: '翌年へ' })).toBeDisabled();
   await page.getByRole('button', { name: '明細に戻る' }).click();
