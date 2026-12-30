@@ -36,7 +36,7 @@ use crate::features::asset_balance::fund::{AssetKind, AssetSearch, FundSortKey};
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder, SortTarget};
 use crate::features::asset_balance::store;
 use crate::features::asset_balance::store::{
-    BalancePage, BalanceSlot, DataOps, Holdings, LoadedSlotValue,
+    BalanceKind, BalancePage, BalanceSlot, DataOps, Holdings, LoadedRows, LoadedSlotValue,
 };
 use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
@@ -231,12 +231,13 @@ fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> Asset
     state
 }
 
-/// 今の世代で読み込めた一覧の総件数
-fn loaded_total<T, S>(slot: &LoadedSlotValue<T, S>, generation: Generation) -> Option<usize> {
+fn current_list<T, S>(
+    slot: &LoadedSlotValue<T, S>,
+    generation: Generation,
+) -> Option<&LoadedRows<T, S>> {
     slot.as_ref()
         .filter(|(cached, _)| *cached == generation)
         .and_then(|(_, result)| result.as_ref().ok())
-        .map(|loaded| loaded.total)
 }
 
 fn select_kind(state: AssetBalanceState, kind: AssetKind) {
@@ -296,25 +297,37 @@ fn AssetWorkspaceNotices(session: SessionStore, state: AssetBalanceState) -> imp
     }
 }
 
+fn available_accounts(
+    holdings: Holdings,
+    kind: AssetKind,
+    generation: Generation,
+) -> Option<Vec<String>> {
+    let ops = holdings.data_ops.read();
+    let mut accounts = Vec::new();
+    if kind != AssetKind::Fund {
+        if ops.is_fetching(BalanceKind::Stock) {
+            return None;
+        }
+        let stocks = holdings.balances.read();
+        accounts.extend(super::search::stock_accounts(
+            &current_list(&stocks, generation)?.rows,
+        ));
+    }
+    if kind != AssetKind::Stock {
+        if ops.is_fetching(BalanceKind::Fund) {
+            return None;
+        }
+        let funds = holdings.funds.read();
+        accounts.extend(fund::fund_accounts(&current_list(&funds, generation)?.rows));
+    }
+    Some(accounts)
+}
+
 fn track_accounts(state: AssetBalanceState, session: SessionStore) {
-    let holdings = state.holdings;
     Effect::new(move |_| {
         let kind = state.kind.get();
         let generation = session.generation.get();
-        let options = match kind {
-            AssetKind::All => return,
-            AssetKind::Stock => holdings.balances.with(|slot| {
-                let (cached, loaded) = slot.as_ref()?;
-                let rows = &loaded.as_ref().ok()?.rows;
-                (*cached == generation).then(|| super::search::stock_accounts(rows))
-            }),
-            AssetKind::Fund => holdings.funds.with(|slot| {
-                let (cached, loaded) = slot.as_ref()?;
-                let rows = &loaded.as_ref().ok()?.rows;
-                (*cached == generation).then(|| fund::fund_accounts(rows))
-            }),
-        };
-        if let Some(options) = options {
+        if let Some(options) = available_accounts(state.holdings, kind, generation) {
             crate::ui::search_controls::retain_accounts(
                 state.search,
                 |s| &mut s.accounts,
@@ -343,8 +356,10 @@ pub fn AssetBalancePage() -> impl IntoView {
         let generation = session.generation.get();
         let stock = holdings
             .balances
-            .with(|slot| loaded_total(slot, generation));
-        let fund = holdings.funds.with(|slot| loaded_total(slot, generation));
+            .with(|slot| current_list(slot, generation).map(|list| list.total));
+        let fund = holdings
+            .funds
+            .with(|slot| current_list(slot, generation).map(|list| list.total));
         fund::tab_totals(stock, fund)
     });
     let pick = Callback::new(move |kind: AssetKind| {

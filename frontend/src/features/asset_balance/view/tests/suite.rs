@@ -818,6 +818,60 @@ fn fund_band_pending_replaces_title_notes() {
 }
 
 #[test]
+fn all_accounts_wait_for_both_lists_and_drop_only_missing_selections() {
+    fn single<T, S>(row: T) -> LoadedRows<T, S> {
+        LoadedRows {
+            rows: vec![row],
+            total: 1,
+            summary: None,
+            truncated: false,
+        }
+    }
+
+    Owner::new().with(|| {
+        let holdings = Holdings::default();
+        let generation = Generation::default().next();
+        let options = || super::available_accounts(holdings, super::AssetKind::All, generation);
+        let set_stock = |account: &str| {
+            let mut stock = balance_row(9904);
+            stock.account = Some(account.parse().unwrap());
+            holdings.balances.set(Some((generation, Ok(single(stock)))));
+        };
+        set_stock("一般");
+        assert!(options().is_none());
+        let funds = single(fund_row("1100", "100", None));
+        holdings
+            .funds
+            .set(Some((Generation::default(), Ok(funds.clone()))));
+        assert!(options().is_none());
+        holdings.funds.set(Some((generation, Ok(funds))));
+        let search = RwSignal::new(AssetSearch {
+            accounts: vec!["特定".into(), "一般".into(), "旧NISA".into()],
+            ..Default::default()
+        });
+        let apply = || {
+            crate::ui::search_controls::retain_accounts(
+                search,
+                |s| &mut s.accounts,
+                &options().unwrap(),
+            );
+        };
+        apply();
+        assert_eq!(search.get_untracked().accounts, ["特定", "一般"]);
+        holdings
+            .data_ops
+            .update(|ops| ops.begin_fetch(BalanceKind::Stock));
+        assert!(options().is_none());
+        set_stock("特定");
+        holdings
+            .data_ops
+            .update(|ops| ops.end_fetch(BalanceKind::Stock, ops.list_rev));
+        apply();
+        assert_eq!(search.get_untracked().accounts, ["特定"]);
+    });
+}
+
+#[test]
 fn invalidating_one_balance_keeps_the_other_and_expires_late_responses() {
     let _ = any_spawner::Executor::init_futures_executor();
     Owner::new().with(|| {
