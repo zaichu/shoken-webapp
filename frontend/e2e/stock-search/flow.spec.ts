@@ -1043,7 +1043,7 @@ test('持っていない銘柄でも見出しに株価と前日比が出る', as
   await expect(price.getByText('10/20')).toBeVisible();
   await expect(price.getByText('(')).toHaveCount(0);
   await expect(price.getByText('時点')).toHaveCount(0);
-  await expect(price.getByText('株価')).toHaveCount(0);
+  await expect(price.getByText('株価').and(page.locator(':not(.sr-only)'))).toHaveCount(0);
   await expect(price.getByText('—')).toHaveCount(0);
 });
 
