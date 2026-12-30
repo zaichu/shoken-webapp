@@ -407,7 +407,7 @@ fn confirmed_totals_sort_missing_sales_last_in_both_directions() {
 }
 
 #[test]
-fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
+fn past_period_requires_activity_and_disables_selection_without_hiding_prices() {
     let mut data = period_report();
     data.account_rows[FUND].performance.holdings[0].market_value = Some(40000.into());
     let original = account_rows(&data);
@@ -419,7 +419,7 @@ fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
     assert!(rows.iter().all(|row| row.unrealized.is_none()));
     assert_eq!(totals(&rows, true).unrealized, None);
     assert_eq!(rows[1].price(), Some(200.into()));
-    assert!(rows[1].selectable());
+    assert!(rows.iter().all(|row| !row.selectable()));
     assert_eq!(rows[3].total, None);
     assert_eq!(rows[3].missing_reason(), Some(labels::RETURN_UNKNOWN));
     assert_eq!(totals(&rows, true).total, Some(380.into()));
@@ -428,6 +428,24 @@ fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
         Some((-197).into())
     );
     assert_eq!(period_rows(&data, "", "2026-06-10"), original);
+}
+
+#[test]
+fn selection_requires_a_period_including_today_or_no_period() {
+    let data = period_report();
+    let today = "2026-06-10";
+    let selected = keys(&account_rows(&data), &[SPECIFIC]);
+    for (period, enabled) in [
+        ("2025", false),
+        ("2026-05", false),
+        ("2026-06-11..", false),
+        ("2026-06-01..2026-06-10", true),
+        ("", true),
+    ] {
+        let rows = period_rows(&data, period, today);
+        let row = rows.iter().find(|row| selected.contains(&row.key)).unwrap();
+        assert_eq!(row.selectable(), enabled, "{period}");
+    }
 }
 
 #[test]

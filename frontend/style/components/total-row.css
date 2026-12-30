@@ -36,6 +36,11 @@
   }
 
   @media (width < 64rem) {
+    /* 期間を外して税額の行が消えても損益の一覧を動かさない */
+    .list-total:has(+ .performance-cards) {
+      @apply min-h-22.5;
+    }
+
     .list-total {
       container-type: inline-size;
     }

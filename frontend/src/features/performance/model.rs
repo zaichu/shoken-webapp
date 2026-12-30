@@ -269,9 +269,8 @@ impl Row {
             .map(asset_balance::holding_stock_href)
     }
 
-    /// 売却の試算に入れられるか。価格が分からない保有は選べない
     pub const fn selectable(&self) -> bool {
-        self.current_unrealized.is_some()
+        self.unrealized.is_some()
     }
 
     /// 保有の数量。取り込んだ後に売った保有は、今の数量が分からない
