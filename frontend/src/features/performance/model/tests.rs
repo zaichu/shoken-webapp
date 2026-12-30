@@ -31,6 +31,7 @@ const SPECIFIC: usize = 1;
 const NISA: usize = 2;
 const UNDECIDED: usize = 3;
 const FUND: usize = 4;
+const DIVIDENDS_ONLY: usize = 5;
 
 fn search(text: &str, statuses: &[Status]) -> AssetSearch {
     AssetSearch {
@@ -124,7 +125,7 @@ fn undecided_dividends_follow_the_security_and_count_once() {
     let rows = account_rows(&report());
     assert_eq!(rows[UNDECIDED].account, labels::ACCOUNT_UNDECIDED);
     assert_eq!(rows[UNDECIDED].status, Status::Held);
-    assert_eq!(rows[5].status, Status::DividendsOnly);
+    assert_eq!(rows[DIVIDENDS_ONLY].status, Status::DividendsOnly);
     let held = visible(
         &rows,
         &search("9902", &[Status::Held]),
@@ -344,17 +345,51 @@ fn period_including_today_keeps_holdings_and_uses_only_settled_amounts() {
     let rows = period_rows(&data, "2026-06-10..", "2026-06-10");
     assert_eq!(rows.len(), 5);
     assert_eq!(rows[SOLD].realized, Some(Decimal::ZERO));
+    assert_eq!(rows[SOLD].total, Some(Decimal::ZERO));
     assert_eq!(rows[NISA].realized, None);
-    assert_eq!(rows[NISA].total, Some(Decimal::ZERO));
+    assert_eq!(rows[NISA].total, None);
     assert_eq!(rows[SPECIFIC].total, Some((-150).into()));
-    assert_eq!(rows[UNDECIDED].total, Some(30.into()));
+    assert_eq!(rows[UNDECIDED].total, None);
     assert_eq!(rows[FUND].returned, 100.into());
-    assert_eq!(rows[FUND].total, Some(300.into()));
+    assert_eq!(rows[FUND].total, None);
     let sum = totals(&rows);
     assert_eq!(sum.unrealized, Some((-3000).into()));
     assert_eq!(sum.realized, Some((-200).into()));
     assert_eq!(sum.dividends, 380.into());
-    assert_eq!(sum.total, Some(180.into()));
+    assert_eq!(sum.total, Some((-150).into()));
+}
+
+#[test]
+fn dividends_without_a_period_sale_count_only_towards_dividends() {
+    let mut data = period_report();
+    data.account_rows[SOLD].period = data.account_rows[UNDECIDED].period.clone();
+    data.account_rows[DIVIDENDS_ONLY].period = data.account_rows[UNDECIDED].period.clone();
+    let rows = period_rows(&data, "2025", "2026-06-10");
+    let unsold = visible(
+        &rows,
+        &search("", &[Status::Sold, Status::DividendsOnly]),
+        Column::Total,
+        SortOrder::Asc,
+    );
+    assert_eq!(unsold.len(), 2);
+    assert!(unsold.iter().all(|row| row.total.is_none()));
+    assert_eq!(totals(&unsold).total, None);
+    assert_eq!(totals(&unsold).dividends, 60.into());
+
+    let lifetime = period_rows(&data, "", "2026-06-10");
+    assert_eq!(lifetime[SOLD].total, Some(500.into()));
+    assert_eq!(lifetime[DIVIDENDS_ONLY].total, Some(30.into()));
+    assert_eq!(lifetime[NISA].total, Some((-2000).into()));
+}
+
+#[test]
+fn confirmed_totals_sort_missing_sales_last_in_both_directions() {
+    let rows = period_rows(&period_report(), "2026", "2026-06-10");
+    for order in [SortOrder::Asc, SortOrder::Desc] {
+        let sorted = visible(&rows, &AssetSearch::default(), Column::Total, order);
+        assert!(sorted[..2].iter().all(|row| row.total.is_some()));
+        assert!(sorted[2..].iter().all(|row| row.total.is_none()));
+    }
 }
 
 #[test]
@@ -362,11 +397,9 @@ fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
     let mut data = period_report();
     data.account_rows[FUND].performance.holdings[0].market_value = Some(40000.into());
     let original = account_rows(&data);
-    data.account_rows[FUND]
-        .period
-        .as_mut()
-        .unwrap()
-        .return_of_capital = None;
+    let fund = data.account_rows[FUND].period.as_mut().unwrap();
+    fund.realized_pnl_after_tax = Some(100.into());
+    fund.return_of_capital = None;
     let rows = period_rows(&data, "2025", "2026-06-10");
     assert_eq!(rows.len(), 4);
     assert!(rows.iter().all(|row| row.unrealized.is_none()));
@@ -375,7 +408,7 @@ fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
     assert!(rows[1].selectable());
     assert_eq!(rows[3].total, None);
     assert_eq!(rows[3].missing_reason(), Some(labels::RETURN_UNKNOWN));
-    assert_eq!(totals(&rows).total, Some((-120).into()));
+    assert_eq!(totals(&rows).total, Some((-150).into()));
     assert_eq!(
         sell(&data, "2026-06-10", false, &[SPECIFIC]).total,
         Some((-197).into())
