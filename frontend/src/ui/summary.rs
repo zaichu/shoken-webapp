@@ -105,17 +105,12 @@ pub fn SummaryItem(
     #[prop(optional)] tone: SummaryTone,
 ) -> impl IntoView {
     let kind = tone_kind(tone);
-    let wide = size == SummarySize::Primary
-        || matches!(
-            label.as_str(),
-            labels::MARKET_VALUE | labels::TOTAL_ACQUISITION
-        );
     let size_class = match size {
         SummarySize::Primary => "summary-value-primary",
         SummarySize::Secondary => "summary-value-secondary",
     };
     view! {
-        <div class="summary-item" class:summary-wide=wide>
+        <div class="summary-item" class:summary-wide={size == SummarySize::Primary}>
             <dt class="summary-label">
                 <span class="summary-label-text">{label}</span>
                 {(!label_note.is_empty())

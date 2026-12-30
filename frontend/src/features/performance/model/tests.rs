@@ -360,6 +360,18 @@ fn period_including_today_keeps_holdings_and_uses_only_settled_amounts() {
 }
 
 #[test]
+fn period_total_distinguishes_no_activity_from_breaking_even() {
+    let rows = period_rows(&period_report(), "2026-06-10..", "2026-06-10");
+    let held = totals(&rows[NISA..=NISA], true);
+    assert_eq!(held.realized, None);
+    assert_eq!(held.dividends, Decimal::ZERO);
+    assert_eq!(held.total, None);
+    let sold = totals(&rows[SOLD..=SOLD], true);
+    assert_eq!(sold.realized, Some(Decimal::ZERO));
+    assert_eq!(sold.total, Some(Decimal::ZERO));
+}
+
+#[test]
 fn dividends_without_a_sale_count_towards_the_period_total_but_not_row_totals() {
     let mut data = period_report();
     data.account_rows[SOLD].period = data.account_rows[UNDECIDED].period.clone();

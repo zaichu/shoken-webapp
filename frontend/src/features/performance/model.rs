@@ -443,10 +443,12 @@ pub fn totals(rows: &[Row], period: bool) -> Totals {
         unrealized: sum(|r| r.unrealized),
         realized,
         dividends,
-        total: if period {
-            Some(realized.unwrap_or_default() + dividends)
-        } else {
+        total: if !period {
             sum(|r| r.total)
+        } else if realized.is_none() && dividends.is_zero() {
+            None
+        } else {
+            Some(realized.unwrap_or_default() + dividends)
         },
     }
 }
