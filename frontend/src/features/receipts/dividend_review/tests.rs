@@ -50,7 +50,7 @@ fn sums_unrounded_net_per_product_and_security_like_home() {
         payment("2026-05-01", "9902", dec!(25)),
     ];
     let result = review(previous.iter().chain(&current).cloned().collect(), 2026);
-    assert_eq!(result.count, 10);
+    assert_eq!(result.count, 7);
     assert_eq!(result.months.len(), 3);
     let october = &result.months[0];
     assert_eq!(october.amounts.current, Some(dec!(1100004.79)));
@@ -235,7 +235,7 @@ fn nearby_payments_are_selectable_without_moving_them_across_months_or_years() {
         payment("2026-01-01", "9901", dec!(90)),
     ];
     let result = review(rows.clone(), 2026);
-    assert_eq!(result.count, 6);
+    assert_eq!(result.count, 3);
     assert_eq!(result.months[1].amounts.change, Change::Amount(dec!(70)));
     assert_eq!(result.months[1].securities[0].payments.len(), 3);
     assert_eq!(
@@ -276,4 +276,83 @@ fn both_years_share_filters_and_ignore_the_detail_period() {
     assert_eq!(result.count, 1);
     assert_eq!(result.months[0].amounts.change, Change::Amount(dec!(400)));
     assert_eq!(search.selected_queries.period.query, "2023");
+}
+
+#[test]
+fn yearly_totals_keep_previous_payments_even_for_future_months() {
+    let report = review(
+        vec![
+            payment("2025-01-01", "9903", dec!(90)),
+            payment("2025-02-01", "9901", dec!(100)),
+            payment("2025-12-01", "9904", dec!(80)),
+            payment("2026-02-01", "9901", dec!(150)),
+            payment("2026-07-01", "9902", dec!(200)),
+            payment("2026-12-01", "9904", dec!(300)),
+        ],
+        2026,
+    )
+    .into_year();
+    assert_eq!(report.count, 2);
+    assert_eq!(report.months.len(), 12);
+    let january = report.months[0].as_ref().unwrap();
+    assert_eq!(january.amounts.previous, Some(dec!(90)));
+    assert_eq!(january.amounts.current, None);
+    assert_eq!(january.amounts.change, Change::Amount(dec!(-90)));
+    assert_eq!(january.securities[0].amounts, january.amounts);
+    assert_eq!(january.securities[0].payments[0].security_code, "9903");
+    let december = report.months[11].as_ref().unwrap();
+    assert_eq!(december.amounts.previous, Some(dec!(80)));
+    assert_eq!(december.amounts.current, None);
+    assert_eq!(december.amounts.change, Change::Missing);
+    assert_eq!(december.securities[0].payments.len(), 1);
+    assert_eq!(report.selected(None), Some(6));
+    assert_eq!(report.selected(Some(3)), Some(6));
+    assert_eq!(report.selected(Some(11)), Some(11));
+    let total = report.totals();
+    assert_eq!(total.previous, Some(dec!(270)));
+    assert_eq!(total.current, Some(dec!(350)));
+    assert_eq!(total.change, Change::Amount(dec!(80)));
+}
+
+#[test]
+fn annual_difference_requires_previous_records_and_distinguishes_empty_years() {
+    let rows = vec![
+        payment("2025-05-01", "9901", dec!(50)),
+        payment("2025-09-01", "9902", dec!(80)),
+    ];
+    let first = review(rows.clone(), 2025).into_year();
+    assert_eq!(
+        first.totals(),
+        Comparison {
+            previous: None,
+            current: Some(dec!(130)),
+            change: Change::Missing,
+        }
+    );
+    let prior_only = review(rows.clone(), 2026).into_year();
+    assert_eq!(prior_only.count, 0);
+    assert_eq!(prior_only.selected(None), Some(8));
+    assert_eq!(
+        prior_only.months[8].as_ref().unwrap().amounts.change,
+        Change::Missing
+    );
+    assert_eq!(
+        prior_only.totals(),
+        Comparison {
+            previous: Some(dec!(130)),
+            current: None,
+            change: Change::Amount(dec!(-130)),
+        }
+    );
+    let empty = review(rows, 2024).into_year();
+    assert!(empty.months.iter().all(Option::is_none));
+    assert_eq!(empty.selected(None), None);
+    assert_eq!(
+        empty.totals(),
+        Comparison {
+            previous: None,
+            current: None,
+            change: Change::Missing,
+        }
+    );
 }

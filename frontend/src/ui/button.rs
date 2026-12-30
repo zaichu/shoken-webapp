@@ -24,6 +24,8 @@ pub enum ButtonVariant {
     DangerSolid(ButtonSize),
     /// 文字だけの静かな操作(絞り込みの解除など)
     Ghost,
+    ReviewLink,
+    YearStep,
     /// 読み込みエラーの再読み込み。失敗行の右に出す青い文字ボタン
     Retry,
     /// メニュー項目(role="menuitem" と一緒に使う)
@@ -105,6 +107,8 @@ impl ButtonVariant {
                 size,
             ),
             Self::Ghost
+            | Self::ReviewLink
+            | Self::YearStep
             | Self::Retry
             | Self::MenuItem
             | Self::CopyName
@@ -126,6 +130,8 @@ impl ButtonVariant {
     /// 見た目群は None を返し、tone_classes が組み立てる
     const fn purpose_class(self) -> Option<&'static str> {
         match self {
+            Self::ReviewLink => Some("review-link"),
+            Self::YearStep => Some("review-step"),
             Self::Ghost => Some("text-body text-text-deep hover:underline"),
             Self::Retry => Some(
                 "inline-flex min-h-11 shrink-0 items-center justify-center px-3 text-body font-bold text-accent-text hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-bright/50 focus-visible:ring-offset-2",

@@ -543,12 +543,19 @@ pub const BEFORE_TAX: &str = "税引前";
 pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
-pub const RECEIPT_DETAILS: &str = "明細";
-pub const TRADE_REVIEW: &str = "振り返り";
+pub const BACK_TO_RECEIPTS: &str = "明細に戻る";
+pub const PREVIOUS_YEAR: &str = "前年へ";
+pub const NEXT_YEAR: &str = "翌年へ";
+
+pub fn review_year(year: i32) -> String {
+    format!("{year}年を振り返る")
+}
+
+pub fn outcome_count(label: &str, n: usize) -> String {
+    format!("{label} {}", count(n))
+}
 pub const TRADE_MONTH: &str = "約定月";
 pub const PAYMENT_MONTH: &str = "入金月";
-pub const COMPARISON_YEAR: &str = "対象年";
-pub const NO_COMPARISON_PAYMENTS: &str = "対象年とその前年に入金がありません";
 pub const YEAR_OVER_YEAR: &str = "前年比";
 pub const FUND_SHORT: &str = "投信";
 
@@ -571,7 +578,6 @@ pub fn shifted_payment(year: i32, month: u32, selected_year: i32, current_year: 
 
 pub const WINS: &str = "勝ち";
 pub const LOSSES: &str = "負け";
-pub const NO_SALES: &str = "振り返る売却がありません";
 
 pub fn sales_heading(month: &str, sales: usize) -> String {
     format!("{month}・{}", count(sales))

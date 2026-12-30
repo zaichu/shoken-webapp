@@ -1,4 +1,5 @@
 use super::filter::ReceiptSearch;
+use super::review::Year;
 use super::{ReceiptRow, ReceiptsTab};
 use crate::api::dto::Dividend;
 use rust_decimal::Decimal;
@@ -76,18 +77,15 @@ pub(super) fn monthly_dividends(
     let Some((first, last)) = payment_range(rows) else {
         return Review::default();
     };
-    let mut filters = search.clone();
-    filters.selected_queries.period = crate::support::period::Period::default();
-    filters.selected_queries.years.clear();
     let mut history = BTreeMap::new();
-    for row in filters.filter_rows(ReceiptsTab::Dividend, rows) {
+    for row in search.review_rows(ReceiptsTab::Dividend, rows) {
         let ReceiptRow::Dividend(payment) = row else {
             continue;
         };
         let Some((y, m, _)) = format::date_parts(&payment.settlement_date) else {
             continue;
         };
-        if !(year - 2..=year + 1).contains(&y) {
+        if !(year - 2..=year + 1).contains(&y) || (y, m) > today {
             continue;
         }
         let code = normalize::normalize_security_code(&payment.security_code);
@@ -135,7 +133,7 @@ pub(super) fn monthly_dividends(
                 (&b.settlement_date, b.net_amount_received)
                     .cmp(&(&a.settlement_date, a.net_amount_received))
             });
-            review.count += payments.len();
+            review.count += b.map_or(0, Vec::len);
             if current <= today && (a.is_none() || b.is_none()) {
                 let missing = if a.is_none() { previous } else { current };
                 if let Some((date, other)) = adjacent(missing)
@@ -169,6 +167,52 @@ pub(super) fn monthly_dividends(
         });
     }
     review
+}
+
+impl Review {
+    pub fn into_year(self) -> Year<Month> {
+        let mut months = std::array::from_fn(|_| None);
+        for month in self.months {
+            let index = month.number as usize - 1;
+            months[index] = Some(month);
+        }
+        Year {
+            months,
+            count: self.count,
+        }
+    }
+}
+
+impl Year<Month> {
+    pub fn selected(&self, preferred: Option<usize>) -> Option<usize> {
+        preferred
+            .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
+            .or_else(|| {
+                self.months
+                    .iter()
+                    .rposition(|month| month.as_ref().is_some_and(|m| m.amounts.current.is_some()))
+            })
+            .or_else(|| self.months.iter().rposition(Option::is_some))
+    }
+
+    pub fn totals(&self) -> Comparison {
+        let sum = |get: fn(Comparison) -> Option<Decimal>| {
+            self.months
+                .iter()
+                .flatten()
+                .filter_map(|m| get(m.amounts))
+                .reduce(|a, b| a + b)
+        };
+        let previous = sum(|a| a.previous);
+        let current = sum(|a| a.current);
+        Comparison {
+            previous,
+            current,
+            change: previous.map_or(Change::Missing, |prior| {
+                Change::Amount(current.unwrap_or_default() - prior)
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

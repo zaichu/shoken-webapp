@@ -1,11 +1,62 @@
 @layer components {
-  .review-switch {
-    @apply mt-2 flex flex-wrap items-center justify-between gap-1;
+  .review-link,
+  .review-step {
+    @apply min-h-11 font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent;
+  }
+
+  .review-link {
+    @apply ml-auto whitespace-nowrap text-body;
+  }
+
+  .review-period {
+    @apply inline-flex h-11 items-center rounded-lg border border-border-strong bg-surface text-body font-bold tabular-nums text-text-deep;
+  }
+
+  .review-step {
+    @apply w-10 text-xl disabled:text-border-strong disabled:opacity-40;
+  }
+
+  .receipts-mobile-search:has(.review-link) {
+    @apply pb-2;
+  }
+
+  .receipts-mobile-search:has(.review-link) .receipts-search-count {
+    @apply px-0;
+  }
+
+  .review-period-space > button {
+    @apply invisible lg:hidden;
+  }
+
+  #receipts-list .list-total {
+    @apply lg:py-3.25;
+  }
+
+  #receipts-list .list-total :is(dt, .list-total-label) {
+    @apply font-normal;
+  }
+
+  .review-total {
+    @apply lg:mb-3;
+  }
+
+  .review-total .list-total {
+    @apply lg:border-b-0;
+  }
+
+  .fitted-amount {
+    @apply block;
+    container-type: inline-size;
+  }
+
+  .fitted-amount .numerals {
+    --fitted-size: min(1em, calc(100cqi / (var(--chars) * 0.61)));
+    font-size: var(--fitted-size);
   }
 
   .review-columns {
     @apply grid items-center gap-x-1 px-3 text-xs font-bold whitespace-nowrap lg:gap-x-3;
-    grid-template-columns: 3rem repeat(3, 1fr);
+    grid-template-columns: 3rem repeat(3, minmax(0, 1fr));
   }
 
   .review-columns > :not(:first-child) {
@@ -16,8 +67,20 @@
     @apply sticky top-0 z-10 min-h-10 border-b border-border-strong bg-surface-sunken text-text-muted lg:min-h-11;
   }
 
-  .review-month {
-    @apply min-h-14 text-label tabular-nums lg:text-sm;
+  .trade-review .stock-side-list .list-row-item {
+    @apply border-border;
+  }
+
+  .trade-review .review-month {
+    @apply min-h-11 py-0.5 text-label tabular-nums lg:min-h-10 lg:text-sm;
+  }
+
+  .trade-review .review-empty {
+    @apply min-h-11.25 text-sm font-normal text-text-muted lg:min-h-10.25;
+  }
+
+  .review-empty > :last-child {
+    @apply col-start-4 text-border-strong;
   }
 
   .trade-review .list-row-item:has(.review-month[aria-current]) {
@@ -28,7 +91,6 @@
     @apply text-accent-text;
   }
 
-  .review-year,
   .review-count {
     @apply block text-xs font-normal text-text-muted;
   }
@@ -37,20 +99,12 @@
     @apply mt-4;
   }
 
-  .review-year-picker {
-    @apply flex items-center gap-2 text-label text-text-muted lg:order-first lg:mr-3;
-  }
-
-  .review-year-picker .period-input {
-    @apply text-sm font-bold text-text-deep;
-  }
-
   .dividend-review .review-columns {
     grid-template-columns: 2.5rem repeat(3, minmax(0, 1fr));
   }
 
   .dividend-review .review-month {
-    @apply min-h-11.25 text-sm lg:min-h-13.5;
+    @apply text-sm;
   }
 
   .review-note {
@@ -128,27 +182,21 @@
       @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
     }
 
-    .trade-review.dividend-review.stock-split:has(.stock-side) {
-      grid-template-columns: clamp(25.625rem, 36%, 30.125rem) minmax(0, 1fr);
-    }
-
     .trade-review.stock-split:has(.stock-side) {
-      grid-template-columns: 26rem minmax(0, 1fr);
+      grid-template-columns: 26.5rem minmax(0, 1fr);
       scroll-margin-top: 3.5rem;
-      min-height: calc(100dvh - 3.5rem);
     }
 
     .trade-review .stock-side {
-      @apply top-14;
-      max-height: max(12rem, round(down, 100dvh - 23.125rem, 3.5625rem) + 2.875rem);
-    }
-
-    .trade-review.dividend-review .stock-side {
-      max-height: max(12rem, round(down, 100dvh - 22rem, 3.4375rem) + 2.875rem);
+      @apply top-14 max-h-none;
     }
 
     .trade-review .stock-side-list {
-      scroll-padding-top: 2.75rem;
+      @apply overflow-visible;
+    }
+
+    .trade-review .review-head {
+      @apply top-14;
     }
 
     .review-sales .list-group-header {
@@ -157,7 +205,11 @@
   }
 
   @media (64rem <= width <= 71.25rem) {
-    .trade-review.dividend-review.stock-split:has(.stock-side) {
+    .review-columns {
+      @apply gap-x-2;
+    }
+
+    .trade-review.stock-split:has(.stock-side) {
       grid-template-columns: 24.125rem minmax(0, 1fr);
     }
 

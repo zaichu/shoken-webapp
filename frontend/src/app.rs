@@ -674,7 +674,19 @@ fn follow_browser_history(path: CurrentPath) {
         if same_route_path(&path.url.get_untracked(), &next) || path.switch_stock(&next) {
             return;
         }
-        path.navigate(next.clone());
+        let receipt_review = path.url.with_untracked(|from| {
+            [from.as_str(), &next]
+                .iter()
+                .all(|url| pathname_of(url) == "/receipts")
+                && [from.as_str(), &next]
+                    .iter()
+                    .any(|url| urls::tab_query_value(url, "view").as_deref() == Some("review"))
+        });
+        if receipt_review {
+            path.url.set(next.clone());
+        } else {
+            path.navigate(next.clone());
+        }
         if let Some(window) = web_sys::window() {
             scroll_top(&window);
             // 戻る/進むでも遷移元のフォーカスがアンマウントされて取り残されないようにする

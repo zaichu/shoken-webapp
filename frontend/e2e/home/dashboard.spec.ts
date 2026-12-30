@@ -1182,7 +1182,7 @@ test('スリープ復帰後の最初の確認で年を更新し、遅れて届�
 test.describe('UTC端末', () => {
   test.use({ timezoneId: 'UTC' });
 
-  test('日本時間の元日0時半に開くとホームと振り返りの比較年が一致する', async ({ page }) => {
+  test('日本時間の元日0時半に最新の入金年から新年まで進める', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2027-01-01T00:30:00+09:00'));
     await setupHomeMocks(page);
     const rows = [dividend('jan', '2026-01-10', 1200, '架空自動車')];
@@ -1197,9 +1197,15 @@ test.describe('UTC端末', () => {
     await expect(card.locator('strong').first()).toContainText('¥0');
     await expect(card.locator('.home-cum-summary-previous')).toContainText('1,200');
     await card.getByRole('link').click();
-    await page.getByRole('button', { name: '振り返り' }).click();
+    await page.getByRole('button', { name: /年を振り返る/ }).click();
+    const january = page.getByRole('button', { name: /^1月/ });
+    await expect(january).toContainText('1,200');
+    await page.getByRole('button', { name: '翌年へ' }).click();
     await expect(page.locator('.review-head')).toContainText(/2026年.*2027年/);
-    await expect(page.getByRole('button', { name: /^1月/ })).toContainText('1,200');
+    await expect(page.getByTestId('receipts-search-count')).toHaveText('0件');
+    await expect(january).toBeEnabled();
+    await expect(january).toContainText(/1,200.*—.*—/);
+    await expect(page.getByTestId('review-security')).toContainText('架空自動車');
   });
 });
 

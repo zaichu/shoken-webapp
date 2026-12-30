@@ -70,13 +70,12 @@ impl ReceiptsTab {
         crate::ui::underline_tabs::url_tab_index(&values).map(|index| Self::ALL[index])
     }
 
-    /// 選んでいるタブを URL の `?tab=` に載せる。履歴は積まない
-    pub(crate) fn sync_tab_url(self, review: bool) {
+    pub(crate) fn href(self, review: bool) -> String {
         let mut url = crate::urls::receipts_tab_href(self.kind_param());
         if self != Self::MutualFund && review {
             url.push_str("&view=review");
         }
-        crate::app::replace_url(&url);
+        url
     }
 }
 

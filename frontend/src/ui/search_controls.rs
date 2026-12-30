@@ -221,12 +221,14 @@ pub fn AddConditionRow(
     }
 }
 
-/// 条件の行の右端に置く件数と「条件をクリア」。
 /// スマホは条件のボタンと1行に並べない(ボタンが狭くなるため次の行に置く)
 #[component]
-pub fn ConditionRowEnd(children: Children) -> impl IntoView {
+pub fn ConditionRowEnd(
+    #[prop(optional)] after_conditions: bool,
+    children: Children,
+) -> impl IntoView {
     view! {
-        <div class="ml-auto flex w-full items-center justify-end gap-2 lg:w-auto">{children()}</div>
+        <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto" class:ml-auto=!after_conditions class:justify-end=!after_conditions class=("lg:ml-2", after_conditions)>{children()}</div>
     }
 }
 

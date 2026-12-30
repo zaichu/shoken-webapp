@@ -155,6 +155,13 @@ impl ReceiptSearch {
         self.query = build_combined_query(&self.selected_queries);
     }
 
+    pub(super) fn review_rows(&self, tab: ReceiptsTab, rows: &[ReceiptRow]) -> Vec<ReceiptRow> {
+        let mut filters = self.clone();
+        filters.selected_queries.period = Period::default();
+        filters.selected_queries.years.clear();
+        filters.filter_rows(tab, rows)
+    }
+
     pub(crate) fn filter_rows(&self, tab: ReceiptsTab, rows: &[ReceiptRow]) -> Vec<ReceiptRow> {
         let selected = &self.selected_queries;
         let periods = [

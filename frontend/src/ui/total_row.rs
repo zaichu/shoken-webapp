@@ -44,6 +44,28 @@ pub fn ListTotal(
     }
 }
 
+#[component]
+pub fn OrderedTotal(items: [(String, String, SummaryTone); 3]) -> impl IntoView {
+    let chars = items
+        .iter()
+        .map(|(_, text, _)| text.chars().count())
+        .sum::<usize>();
+    view! {
+        <div class="list-total" data-testid="list-total" style:--chars=chars.to_string()>
+            <div class="list-total-row">
+                <dl class="list-total-items">
+                    {items.into_iter().enumerate().map(|(index, (label, text, tone))| view! {
+                        <div>
+                            <dt>{label}</dt>
+                            <dd class:list-total-value=index == 2><Amount kind=self::amount_kind(tone) text tone /></dd>
+                        </div>
+                    }).collect_view()}
+                </dl>
+            </div>
+        </div>
+    }
+}
+
 /// 合計のすぐ下に出す補足。1つの銘柄に絞ったときの保有情報など
 #[component]
 pub fn TotalDetails(items: Vec<MetricRow>) -> impl IntoView {

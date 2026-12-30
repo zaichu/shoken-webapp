@@ -1,4 +1,4 @@
-use super::super::dividends::{ReviewYear, Years};
+use super::super::years::{ReviewYear, Years};
 use super::condition::{ConditionControls, ConditionKind, SearchCategories, search_category_memos};
 use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount, SecuritiesInput};
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
@@ -97,7 +97,7 @@ fn single_selected(
 
 #[component]
 fn ConditionButtons(
-    comparing: Memo<bool>,
+    reviewing: Memo<bool>,
     accounts: Memo<Vec<SearchOption>>,
     products: Memo<Vec<SearchOption>>,
     controls: ConditionControls,
@@ -112,7 +112,7 @@ fn ConditionButtons(
     };
     view! {
         <ConditionFields
-            period=move || move || (!comparing.get()).then(|| button(ConditionKind::Period, controls.period_ref))
+            period=move || move || (!reviewing.get()).then(|| button(ConditionKind::Period, controls.period_ref))
             account=move || optional(ConditionKind::Account, controls.account_ref, accounts)
             extra=move || optional(ConditionKind::Product, controls.product_ref, products)
         />
@@ -124,7 +124,7 @@ pub fn ReceiptsSearchBar(
     store: ReceiptsStore,
     #[prop(into)] tab: Signal<ReceiptsTab>,
     count: Memo<Option<(usize, usize)>>,
-    comparing: Memo<bool>,
+    reviewing: Memo<bool>,
     review_years: Years,
     children: Children,
 ) -> impl IntoView {
@@ -142,14 +142,14 @@ pub fn ReceiptsSearchBar(
     view! {
         <div class="pc-search-area no-print">
             <SearchBox>
-                <ConditionTags comparing search=search has_years=has_years />
+                <ConditionTags reviewing search=search has_years=has_years />
                 <SecuritiesInput search=search />
             </SearchBox>
             <AddConditionRow show_label=true>
-                <Show when=move || comparing.get()><ReviewYear years=review_years /></Show>
-                <ConditionButtons comparing accounts=accounts products=products controls=controls />
+                <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
+                <ConditionButtons reviewing accounts=accounts products=products controls=controls />
                 {move || {
-                    controls.open.get().filter(|kind| *kind != ConditionKind::Period || !comparing.get()).map(|kind| {
+                    controls.open.get().filter(|kind| *kind != ConditionKind::Period || !reviewing.get()).map(|kind| {
                         view! {
                             <ConditionPopover
                                 kind=kind
@@ -162,11 +162,11 @@ pub fn ReceiptsSearchBar(
                         }
                     })
                 }}
-                <ConditionRowEnd>
-                    <ReceiptSearchCount count=count testid="receipts-search-count" />
-                    <ClearAllButton comparing search=search has_years=has_years />
-                    {children()}
+                <ConditionRowEnd after_conditions=true>
+                    <ReceiptSearchCount reviewing count=count testid="receipts-search-count" />
+                    <ClearAllButton reviewing search=search has_years=has_years />
                 </ConditionRowEnd>
+                {children()}
             </AddConditionRow>
         </div>
     }
