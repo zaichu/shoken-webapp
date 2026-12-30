@@ -50,7 +50,7 @@
 | 行 | 全一覧で `ListRow`。行の器は左右16px・上下12px・下に区切り線。口座は `AccountBadge`、日付は2段目の先頭に `M/D`。右端に矢印などの印は付けない。スマホでは行をカードで包まない | `ui/list_row.rs` `ListRow`・`ListRowButton`・`ListRowLink`・`ListRowStatic`・`ListGroupHeader`、`ui/badge.rs` `AccountBadge`、行の器 |
 | 行を押したとき | 保有している物(銘柄・ファンド)は詳細画面へ移る。1回の出来事(入金・売買)はダイアログで開く。その場で展開はしない。全部見えている行(ログイン履歴など)は押せなくてよい。行の右端に「›」は付けない(PC の表も同じ) | `<a>` + 行の器 / `ui/detail_dialog.rs` `DetailDialog` |
 | リンクとボタン | 3種類だけ: 上バーの枠つき小ボタン、本文内の移動リンク(下線なし・強調色の文字に「→」)、戻る。下線付きリンクは外部サイトへのリンクだけ | `page-secondary-link-sm`、`more-link`(`ui/more_link.rs` `MoreLink`)、`page-back-link`、`ui/security_link.rs` |
-| 数字 | 金額・率は `Amount` と `format.rs` を通す。表示値がプラスなら緑、マイナスなら赤、0 は色なしとし、税額・配当・利回りも同じにする。画面ごとの例外は作らず、色判定は `Amount` に集約する。符号は色だけに頼らず +/− も表示する。予想額(年間予想配当など)は符号のない通常値で表示する。▲▼は使わない。帯の内訳(PCの横並び・スマホの縦リスト)も同じ決まりで出す。日付は `format_iso_date`("YYYY/MM/DD")か `format_short_date`("M/D")。一覧の月の見出しは YYYY年M月 | `ui/amount.rs` `Amount`、`ui/format.rs` |
+| 数字 | 金額・率は `Amount` と `format.rs` を通す。実際の入出金・損益・増減は、プラスを緑の +、マイナスを赤の − で示す。残高・価格・予想・利回り・比較や進捗に使う値は符号なしの通常色。比較では差額だけに符号と色を付ける。表示桁に丸めて 0 になる値と欠測は符号も色も付けない。▲▼は使わない。帯の内訳(PCの横並び・スマホの縦リスト)も同じ決まりで出す。日付は `format_iso_date`("YYYY/MM/DD")か `format_short_date`("M/D")。一覧の月の見出しは YYYY年M月 | `ui/amount.rs` `Amount`、`ui/format.rs` |
 | 余白 | 文字の左端は画面端から16px。帯・タブ・行は端まで敷き、中の文字だけ16px。`page-gutter` の中にさらに `page-gutter` や余白つきのカードを重ねない | `PageFrame`(`page-gutter`)/`content-gutter` |
 | スクロール | スマホはページ全体(`main.app-scroll`)の1本だけ。本文の内側にスクロール領域を作らない | `PageFrame` |
 | 空・読み込み中・失敗 | 空は `EmptyState`、読み込み中は `ListSkeleton`、失敗は `ListLoadError`(再読み込みつき)。裏の再取得の失敗だけ `Alert` | `ui/empty_state.rs`、`ui/state.rs` |
@@ -89,7 +89,7 @@ Fluent 2 との対応(見た目は変えない): `--space-*`(4/8/12/16px 系)は
 | 切り替え | `ui/segmented.rs` `Segmented` + `segmented`・`segment-option`、条件は `condition-segment`・`condition-option`・`condition-option-list`、年・月は `PeriodNativeSelect`、種別タブは `page-tab-list`・`page-tab`・`badge-count`、下線タブの横 swipe は `tab-swipe-area`・`tab-swipe-track`・`tab-swipe-slide`・`tab-swipe-ink` | `Segmented` と条件の切り替えは同じ `segment-option`。`flex-1` は容器側だけに置く |
 | リンク | `ui/more_link.rs` `MoreLink` + `more-link`、上バーの枠つき小は `page-secondary-link-sm`、戻りは `page-back-link`、銘柄は `ui/security_link.rs` `SecurityCodeLink`・`CopyableInstrumentName` + `security-code-link`・`copyable-name`・`copy-icon` | 本文内の移動は `MoreLink` に寄せる。下線付きは外部リンクだけ |
 | バッジの種別 | `ui/badge.rs` `Badge`(`BadgeVariant::Positive`・`Info`・`Accent`・`Danger`・`AccountSpecific`・`AccountGeneral`・`AccountNisa`・`AccountOldNisa`・`Count`)・`AccountBadge`。クラスは `badge` + `badge-positive`・`badge-info`・`badge-accent`・`badge-danger`・`badge-account`・`badge-account-specific`・`badge-account-nisa`・`badge-account-old-nisa`・`badge-count`。表の薄字コードは `table-code` | 小さな札は `Badge` の種別で表す。角丸・余白の差は variant に集める |
-| 金額・率の色 | `ui/amount.rs` `Amount`(`AmountKind::Plain`・`Delta`、`block`)。正は `text-positive`、負は `data-negative="true"`、0 は無色 | 表示文字列の符号を共通判定する。金額・率とも画面ごとに色を書かない |
+| 金額・率の色 | `ui/amount.rs` `Amount`(`AmountKind::Plain`・`Delta`・`Refund`、`block`)。税の還付と特別分配金は実際の入金。「還付」は金額とは別要素にする | 色の判定は `Amount` に集約し、`CopyAmount` も同じ判定を使う。コピー値は表示用の丸めから独立させる |
 | 保有のタイル | `ui/holding_tiles.rs` `HoldingTiles` + `holding-tiles`・`holding-tile`(`holding-tile-wide` で2列幅)・`holding-tile-label`・`holding-tile-value`。ラベルを上・値を下にしたタイルのグリッド(PC 4列・タブレット 3列・スマホ 2列)。主役(評価額・評価損益)は `wide` で2列幅 | 銘柄画面の保有情報・投資信託の詳細で使う。タイルの並べ方は画面ごとに作らない |
 
 ## 例外として認めるもの

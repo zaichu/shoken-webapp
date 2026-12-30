@@ -7,6 +7,36 @@ pub enum AmountKind {
     #[default]
     Plain,
     Delta,
+    Refund,
+}
+
+impl AmountKind {
+    pub(crate) fn delta(label: &str, text: &str) -> Self {
+        if label == labels::TAX && displayed_value(text).is_some_and(|value| value > 0.0) {
+            Self::Refund
+        } else {
+            Self::Delta
+        }
+    }
+
+    pub(crate) fn display_len(self, text: &str) -> usize {
+        text.chars().count()
+            + if self == Self::Refund {
+                1 + labels::TAX_REFUND.chars().count()
+            } else {
+                0
+            }
+    }
+
+    fn with_note(self, amount: AnyView) -> AnyView {
+        if self != Self::Refund {
+            return amount;
+        }
+        view! {
+            <span class="whitespace-nowrap">{amount}<span>" "{labels::TAX_REFUND}</span></span>
+        }
+        .into_any()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,10 +46,7 @@ enum AmountColor {
     Negative,
 }
 
-/// 金額・率の表示。書式は呼び出し側の format 関数で作った文字列を
-/// 受け取り、この部品が書体(数字と記号だけ Inter)・tabular-nums・nowrap と
-/// 正負の色をまとめる。表示文字列の符号で色を決める。負は種類を問わず赤・正は
-/// Delta か tone が Neutral 以外のとき緑・0 と欠損は色なし。残高・価格などの Plain は正でも通常色のままにする。
+/// 正負は書式化した後の表示値で判定し、コピー用の値と切り離す。
 /// 画面に出る `-` は符号の位置のものだけ `−`(U+2212)にする。データ側の文字は変えない。
 /// block=true のときこの部品が p を出すので、呼び出し側で p で包まない。
 /// block=false(既定)はインラインの span を出し、周囲の要素(dd/td 等)はそのまま残す。
@@ -38,7 +65,7 @@ pub fn Amount(
     let classes = move || amount_classes(color(), &class.get());
     let negative_attr = move || amount_negative_attr(color());
     let text = move || display_text(&text.get());
-    if block {
+    let value = if block {
         view! {
             <p class=classes data-negative=negative_attr>
                 {text}
@@ -52,7 +79,8 @@ pub fn Amount(
             </span>
         }
         .into_any()
-    }
+    };
+    kind.with_note(value)
 }
 
 #[component]
@@ -61,7 +89,7 @@ pub fn FittedAmount(
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional)] kind: AmountKind,
 ) -> impl IntoView {
-    let chars = text.chars().count();
+    let chars = kind.display_len(&text);
     view! {
         <span class="fitted-amount" style:--chars=chars.to_string()>
             <Amount text tone kind />
@@ -69,17 +97,13 @@ pub fn FittedAmount(
     }
 }
 
-fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor {
+fn displayed_value(text: &str) -> Option<f64> {
     let text = text
         .trim()
         .trim_start_matches('(')
         .trim_end_matches(')')
         .trim();
-    let text = text
-        .strip_suffix(labels::TAX_REFUND)
-        .unwrap_or(text)
-        .trim_end();
-    let mut numeric = text.replace(['¥', ','], "");
+    let mut numeric = text.replace(['¥', ','], "").replace('−', "-");
     for suffix in [
         labels::THOUSAND_YEN,
         labels::TEN_THOUSAND_YEN,
@@ -91,15 +115,20 @@ fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor 
             break;
         }
     }
-    let Ok(value) = numeric.parse::<f64>() else {
+    numeric.parse().ok()
+}
+
+pub(crate) fn is_display_zero(text: &str) -> bool {
+    displayed_value(text) == Some(0.0)
+}
+
+fn amount_color(kind: AmountKind, tone: SummaryTone, text: &str) -> AmountColor {
+    let Some(value) = displayed_value(text) else {
         return AmountColor::Neutral;
     };
-    // マイナス表示は種類・tone を問わず赤にする。プラス表示は
-    // 損益・出入りの Delta(または tone が Neutral 以外)のときだけ緑にし、残高・価格などの
-    // Plain は通常色のままにする。0・欠損は常に色なし
     if value < 0.0 {
         AmountColor::Negative
-    } else if value > 0.0 && (kind == AmountKind::Delta || tone != SummaryTone::Neutral) {
+    } else if value > 0.0 && (kind != AmountKind::Plain || tone != SummaryTone::Neutral) {
         AmountColor::Positive
     } else {
         AmountColor::Neutral
@@ -179,6 +208,9 @@ pub fn PnlPair(
 /// 符号の `-`(U+002D)を表示用の `−`(U+2212)にする。文頭・`(` の直後・
 /// 空白の直後のものだけを符号とみなし、日付などの中の `-` は残す。
 fn display_text(text: &str) -> String {
+    if text.contains(['+', '-', '−']) && is_display_zero(text) {
+        return text.replace(['+', '-', '−'], "");
+    }
     let mut out = String::with_capacity(text.len());
     let mut signable = true;
     for ch in text.chars() {

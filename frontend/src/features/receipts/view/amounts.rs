@@ -1,32 +1,13 @@
 use crate::features::receipts::ReceiptsTab;
 use crate::settings;
-use crate::ui::amount::AmountKind;
+use crate::ui::amount::{self, AmountKind};
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::Get;
 use rust_decimal::Decimal;
-use rust_decimal::RoundingStrategy;
 
 pub(crate) fn is_tax_label(label: &str) -> bool {
     label == labels::TAX
-}
-
-pub(crate) fn round_for_summary_display(value: Decimal) -> Decimal {
-    if value <= Decimal::ZERO {
-        return value;
-    }
-    let rounded = match settings::current_amount_unit() {
-        settings::AmountUnit::Yen => {
-            value.round_dp_with_strategy(15, RoundingStrategy::MidpointAwayFromZero)
-        }
-        unit => (value / unit.divisor())
-            .round_dp_with_strategy(1, RoundingStrategy::MidpointAwayFromZero),
-    };
-    if rounded.is_zero() {
-        Decimal::ZERO
-    } else {
-        value
-    }
 }
 
 pub(super) type AmountDisplay = (String, SummaryTone, AmountKind);
@@ -53,19 +34,24 @@ pub(super) fn subtotal_display(tab: ReceiptsTab, amounts: [Decimal; 3]) -> [Amou
     let labels = tab.summary_labels();
     std::array::from_fn(|i| {
         let value = amounts[i];
-        amount_display(labels[i], &format(value), round_for_summary_display(value))
+        amount_display(labels[i], &format(value), value)
     })
 }
 
 pub(super) fn amount_display(label: &str, raw: &str, amount: Decimal) -> AmountDisplay {
+    let (raw, amount) = if amount::is_display_zero(raw) {
+        (raw.trim_start_matches(['-', '+']), Decimal::ZERO)
+    } else {
+        (raw, amount)
+    };
     let tone = SummaryTone::of_sign(amount.cmp(&Decimal::ZERO));
     if is_tax_label(label) {
         return match tone {
             SummaryTone::Gain => (format!("-{raw}"), SummaryTone::Loss, AmountKind::Delta),
             SummaryTone::Loss => (
-                format!("+{} {}", raw.trim_start_matches('-'), labels::TAX_REFUND),
+                format!("+{}", raw.trim_start_matches('-')),
                 SummaryTone::Gain,
-                AmountKind::Delta,
+                AmountKind::Refund,
             ),
             SummaryTone::Neutral => (raw.to_string(), SummaryTone::Neutral, AmountKind::Plain),
         };

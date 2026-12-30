@@ -226,18 +226,15 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
         },
         DetailCell::plain(labels::MARKET_VALUE, amount(row.market())),
     ];
-    if !row.returned.is_zero() {
-        left.push(DetailCell::plain(
-            labels::RETURN_OF_CAPITAL,
-            amount(Some(row.returned)),
-        ));
-    }
     let item = |label, value| {
         DetailCell::delta(
             label,
             (self::signed(value), asset_balance::valuation_tone(value)),
         )
     };
+    if !row.returned.is_zero() {
+        left.push(item(labels::RETURN_OF_CAPITAL, Some(row.returned)));
+    }
     let right = vec![
         item(labels::VALUATION_PROFIT_LOSS, row.unrealized),
         item(labels::REALIZED_AFTER_TAX, row.realized),

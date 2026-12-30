@@ -317,14 +317,8 @@ pub(crate) fn holding_detail_cells(
     let left = vec![
         DetailCell::plain(labels::STOCK_PRICE, current_text).with_sub((day_text, day_tone), None),
         DetailCell::plain(labels::AVERAGE_PRICE, average_text),
-        DetailCell::delta(
-            labels::ACQUISITION_YIELD,
-            (yield_text, balance_format::rate_tone(dividend.yield_value)),
-        ),
-        DetailCell::delta(
-            labels::PER_SHARE_DIVIDEND,
-            (per_share, balance_format::rate_tone(dividend.per_share)),
-        ),
+        DetailCell::plain(labels::ACQUISITION_YIELD, yield_text),
+        DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share),
     ];
     let right = vec![
         DetailCell::plain(labels::QUANTITY, shares_text),

@@ -12,7 +12,7 @@ use crate::ui::labels;
 use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
-use crate::ui::summary::{MetricRow, SummaryTone};
+use crate::ui::summary::MetricRow;
 use crate::ui::total_row::{ListTotal, TotalDetails};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -44,7 +44,6 @@ fn amount_cell((text, tone, kind): &AmountDisplay, class: &str) -> impl IntoView
         <td
             class=format!("col-num whitespace-nowrap{class}")
             title=text.clone()
-            data-negative=(*tone == SummaryTone::Loss).then_some("true")
         >
             <Amount kind=*kind text=text.clone() tone=*tone />
         </td>
@@ -302,7 +301,6 @@ fn receipt_cell(
                 <td
                     class=format!("{align}{extra_class}")
                     title=title
-                    data-negative=(tone == SummaryTone::Loss).then_some("true")
                 >
                     {content}
                 </td>

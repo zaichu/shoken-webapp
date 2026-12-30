@@ -1,3 +1,4 @@
+use crate::ui::amount;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
@@ -85,7 +86,7 @@ pub(crate) fn format_valuation_rate(rate: Option<f64>, decimals: u32) -> String 
 
 fn format_signed_with(amount: Option<Decimal>, format: fn(Option<Decimal>) -> String) -> String {
     let text = format(amount);
-    if valuation_tone(amount) == SummaryTone::Gain {
+    if valuation_tone(amount) == SummaryTone::Gain && !amount::is_display_zero(&text) {
         format!("+{text}")
     } else {
         text
@@ -104,9 +105,12 @@ pub(crate) fn format_signed_row_valuation_amount(amount: Option<Decimal>) -> Str
 
 /// 損益用の率。プラスにも「+」を付け、色だけに頼らず符号で正負を示す。
 pub(crate) fn format_signed_valuation_rate(rate: Option<f64>, decimals: u32) -> String {
-    match rate {
-        Some(value) if value > 0.0 => format!("+{}", format_valuation_rate(rate, decimals)),
-        _ => format_valuation_rate(rate, decimals),
+    let text = format_valuation_rate(rate, decimals);
+    if rate.is_some_and(|value| value.is_finite() && value > 0.0) && !amount::is_display_zero(&text)
+    {
+        format!("+{text}")
+    } else {
+        text
     }
 }
 
