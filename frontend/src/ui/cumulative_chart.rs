@@ -31,6 +31,18 @@ impl Yen {
             text: format::format_currency(value),
         }
     }
+
+    fn cumulative(value: f64) -> Self {
+        let text = format::f64_to_decimal(value).map_or_else(
+            || format::format_currency(value),
+            crate::settings::format_amount,
+        );
+        Self { value, text }
+    }
+
+    fn tip_text(&self) -> String {
+        format::format_currency(self.value)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +62,7 @@ impl ChartMonth {
         [&self.cumulative, &self.previous_cumulative]
             .into_iter()
             .flatten()
-            .any(|yen| yen.text.chars().count() > TIP_AMOUNT_CHARS)
+            .any(|yen| yen.tip_text().chars().count() > TIP_AMOUNT_CHARS)
     }
 
     fn slider_text(&self) -> Option<String> {
@@ -80,11 +92,11 @@ fn chart_months(
             ChartMonth {
                 month,
                 monthly: received.then(|| Yen::new(current[index])),
-                cumulative: received.then(|| Yen::new(cumulative[index])),
+                cumulative: received.then(|| Yen::cumulative(cumulative[index])),
                 previous_monthly: previous.map(|values| Yen::new(values[index])),
                 previous_cumulative: previous_cumulative
                     .as_ref()
-                    .map(|values| Yen::new(values[index])),
+                    .map(|values| Yen::cumulative(values[index])),
             }
         })
         .collect()
@@ -551,9 +563,7 @@ fn ChartTip(
     let month = Memo::new(move |_| months[state.get().month as usize - 1].clone());
     let amount = move |pick: fn(&ChartMonth) -> Option<&Yen>| {
         Signal::derive(move || {
-            month.with(|row| {
-                pick(row).map_or_else(|| labels::MISSING.to_string(), |yen| yen.text.clone())
-            })
+            month.with(|row| pick(row).map_or_else(|| labels::MISSING.to_string(), Yen::tip_text))
         })
     };
     let x = move || geometry::x_percent(state.get().month);

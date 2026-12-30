@@ -21,17 +21,26 @@ pub(super) fn columns(year: i32) -> impl IntoView {
 }
 
 pub(super) fn values(amounts: Comparison, years: Years, copy: bool) -> impl IntoView {
+    comparison(amounts, years, copy, amounts::format_subtotal)
+}
+
+fn comparison(
+    amounts: Comparison,
+    years: Years,
+    copy: bool,
+    format: fn(Decimal) -> String,
+) -> impl IntoView {
     let note = |text| view! { <span class="review-note">{text}</span> }.into_any();
     let year = years.selected.get();
     let amount = |value: Option<Decimal>, year: i32| {
         value.map_or_else(
             || note(labels::MISSING.to_owned()),
-            |v| view! { <FittedAmount copy=copy.then(|| (labels::receipt_year_label(&year.to_string()), v)) text=shared::format::format_row_amount(v) /> }.into_any(),
+            |v| view! { <FittedAmount copy=copy.then(|| (labels::receipt_year_label(&year.to_string()), v)) text=format(v) /> }.into_any(),
         )
     };
     let change = match amounts.change {
         Change::Amount(value) => {
-            review::money(value, copy.then_some(labels::YEAR_OVER_YEAR)).into_any()
+            review::money(value, copy.then_some(labels::YEAR_OVER_YEAR), format).into_any()
         }
         Change::Missing => note(labels::MISSING.to_owned()),
         Change::Shifted((year, month)) => note(labels::shifted_payment(
@@ -91,7 +100,7 @@ pub(super) fn security_list(
                             testid="review-security" on_click=move |_| selected.set(Some(index))
                         >
                             <span class="dividend-name">{list_row::security_name(Some(code), name)}</span>
-                            {values(amounts, years, false)}
+                            {comparison(amounts, years, false, shared::format::format_row_amount)}
                         </Button>
                     </li>
                 }

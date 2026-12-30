@@ -32,28 +32,23 @@ fn delta(label: &'static str, value: Option<Decimal>) -> impl IntoView {
     view! { <CopyAmount label yen=value.map(shared::price::yen) row=true kind=AmountKind::Delta text=self::signed(value) tone=asset_balance::valuation_tone(value) /> }
 }
 
-fn delta_metric(label: &'static str, value: Option<Decimal>) -> MetricRow {
-    MetricRow {
-        tone: asset_balance::valuation_tone(value),
-        yen: value.map(shared::price::yen),
-        ..MetricRow::new(label, self::signed(value))
-    }
-}
-
 fn breakdown(
     kind: AssetKind,
     unrealized: Option<Decimal>,
     realized: Option<Decimal>,
     dividends: Decimal,
-    result: MetricRow,
+    result: (&'static str, Option<Decimal>),
     period_total: bool,
+    format: fn(Option<Decimal>) -> String,
 ) -> Vec<MetricRow> {
+    let metric = |label, value| MetricRow {
+        tone: asset_balance::valuation_tone(value),
+        yen: value.map(shared::price::yen),
+        ..MetricRow::new(label, format(value))
+    };
     let mut items = Vec::with_capacity(4);
     if !period_total {
-        items.push(self::delta_metric(
-            labels::VALUATION_PROFIT_LOSS,
-            unrealized,
-        ));
+        items.push(metric(labels::VALUATION_PROFIT_LOSS, unrealized));
     }
     let realized_label = if period_total {
         labels::REALIZED_AFTER_TAX
@@ -61,9 +56,9 @@ fn breakdown(
         labels::REALIZED_PROFIT_LOSS
     };
     items.extend([
-        self::delta_metric(realized_label, realized),
-        self::delta_metric(self::income_label(kind), Some(dividends)),
-        result,
+        metric(realized_label, realized),
+        metric(self::income_label(kind), Some(dividends)),
+        metric(result.0, result.1),
     ]);
     items
 }
@@ -79,17 +74,18 @@ fn total(
         totals.unrealized,
         totals.realized,
         totals.dividends,
-        self::delta_metric(
+        (
             performance::Column::Total.label_in(kind, period),
             totals.total,
         ),
         period,
+        asset_balance::format_signed_valuation_amount,
     );
     let extra = period.then(|| {
         let amount = tax.map(|tax| tax.amount());
         MetricRow::new(
             labels::ANNUAL_SPECIFIC_ACCOUNT_TAX,
-            asset_balance::format_row_valuation_amount(amount),
+            asset_balance::format_valuation_amount(amount),
         )
         .with_yen(amount.map(shared::price::yen))
     });

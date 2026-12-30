@@ -87,6 +87,34 @@ fn texts(yen: Option<&Yen>) -> Option<&str> {
 }
 
 #[test]
+fn cumulative_text_uses_the_unit_but_monthly_and_tip_values_stay_in_yen() {
+    use crate::settings::{self, AmountUnit};
+
+    let unit = settings::amount_unit_signal();
+    let previous = unit.get_untracked();
+    for (setting, total) in [
+        (AmountUnit::Yen, "¥12,345"),
+        (AmountUnit::Sen, "12.3千円"),
+        (AmountUnit::Man, "1.2万円"),
+    ] {
+        unit.set(setting);
+        let mut payments = [0.0; 12];
+        payments[..2].copy_from_slice(&[12_000.0, 345.0]);
+        let months = chart_months(&payments, Some(&payments), 2);
+        let month = &months[1];
+        assert_eq!(texts(month.monthly.as_ref()), Some("¥345"));
+        for cumulative in [&month.cumulative, &month.previous_cumulative] {
+            assert_eq!(texts(cumulative.as_ref()), Some(total));
+            assert_eq!(
+                cumulative.as_ref().map(Yen::tip_text).as_deref(),
+                Some("¥12,345")
+            );
+        }
+    }
+    unit.set(previous);
+}
+
+#[test]
 fn chart_months_hide_future_receipts_but_keep_previous_year() {
     let current = [
         0.0, 0.0, 5_000.0, 0.0, 0.0, 2_000.0, 0.0, 3_000.0, 0.0, 0.0, 0.0, 0.0,

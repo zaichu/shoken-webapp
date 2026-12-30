@@ -17,8 +17,9 @@ pub(super) fn cards(
             row.unrealized,
             row.realized,
             row.dividends,
-            super::delta_metric(total_label.get(), row.total),
+            (total_label.get(), row.total),
             false,
+            super::signed,
         );
         for item in &mut items {
             item.yen = None;

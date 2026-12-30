@@ -131,7 +131,7 @@ fn BandTiles(
     let daily_text = if loading {
         labels::MISSING.to_string()
     } else {
-        asset_balance::format_signed_row_valuation_amount(daily_value)
+        asset_balance::format_signed_valuation_amount(daily_value)
     };
     let daily_rate_value = summary::daily_rate(market_value, daily_value);
     let daily_rate_text = if loading {

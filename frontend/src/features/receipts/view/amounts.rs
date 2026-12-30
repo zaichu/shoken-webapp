@@ -26,15 +26,18 @@ pub(super) fn row_amount_display(
     amount_display(label, raw, amount)
 }
 
+pub(super) fn format_subtotal(value: Decimal) -> String {
+    match settings::amount_unit_signal().get() {
+        settings::AmountUnit::Yen => shared::format::format_row_amount(value),
+        _ => settings::format_amount(value),
+    }
+}
+
 pub(super) fn subtotal_display(tab: ReceiptsTab, amounts: [Decimal; 3]) -> [AmountDisplay; 3] {
-    let format = match settings::amount_unit_signal().get() {
-        settings::AmountUnit::Yen => shared::format::format_row_amount,
-        _ => settings::format_amount,
-    };
     let labels = tab.summary_labels();
     std::array::from_fn(|i| {
         let value = amounts[i];
-        amount_display(labels[i], &format(value), value)
+        amount_display(labels[i], &format_subtotal(value), value)
     })
 }
 
