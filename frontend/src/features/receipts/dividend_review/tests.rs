@@ -85,6 +85,66 @@ fn sums_unrounded_net_per_product_and_security_like_home() {
 }
 
 #[test]
+fn detail_sums_both_years_across_accounts_and_keeps_distinct_dates_and_prices() {
+    let result = review(
+        vec![
+            payment("2025-10-01", "9901", dec!(400)),
+            payment("2026-10-01", "9901", dec!(400)),
+            Dividend {
+                account: "NISA".parse().unwrap(),
+                taxes: Decimal::ZERO,
+                ..payment("2026-10-01", "9901", dec!(500))
+            },
+            Dividend {
+                security_name: "架空新電信".into(),
+                shares: dec!(25),
+                unit_price: dec!(4.25),
+                dividends_before_tax: dec!(106.25),
+                taxes: dec!(21),
+                ..payment("2026-10-02", "9901", dec!(85.25))
+            },
+        ],
+        2026,
+    );
+    let security = &result.months[0].securities[0];
+    let [Some(previous), Some(current)] = security.totals(2026) else {
+        panic!()
+    };
+    assert_eq!(Some(previous.net), security.amounts.previous);
+    assert_eq!(Some(current.net), security.amounts.current);
+    assert_eq!(previous.gross - previous.tax, previous.net);
+    assert_eq!(current.gross - current.tax, current.net);
+    assert_eq!((previous.shares, current.shares), (dec!(100), dec!(225)));
+    assert_eq!(current.gross, dec!(1106.25));
+    assert_eq!(current.tax, dec!(121));
+    assert_eq!(current.dates, BTreeSet::from(["2026-10-01", "2026-10-02"]));
+    assert_eq!(current.prices, ["¥5", "¥4.25"]);
+    assert_eq!(security.payments[0].security_name, "架空新電信");
+}
+
+#[test]
+fn detail_distinguishes_zero_price_from_missing_price_in_the_same_month() {
+    let result = review(
+        vec![
+            Dividend {
+                unit_price: Decimal::ZERO,
+                dividends_before_tax: Decimal::ZERO,
+                taxes: Decimal::ZERO,
+                ..payment("2025-10-01", "9901", dec!(0))
+            },
+            Dividend {
+                unit_price: Decimal::ZERO,
+                ..payment("2025-10-02", "9901", dec!(400))
+            },
+        ],
+        2025,
+    );
+    let [previous, current] = result.months[0].securities[0].totals(2025);
+    assert!(previous.is_none());
+    assert_eq!(current.unwrap().prices, ["¥0", crate::ui::labels::MISSING]);
+}
+
+#[test]
 fn months_with_history_compare_missing_payments_to_zero_through_today() {
     let rows = vec![
         payment("2025-03-01", "9901", dec!(100)),
@@ -163,7 +223,9 @@ fn current_month_compares_payments_and_recognizes_a_shift_from_the_previous_mont
         november.securities[2].amounts.change,
         Change::Shifted((2025, 10))
     );
-    assert_eq!(november.securities[2].payments.len(), 2);
+    let [previous, current] = november.securities[2].totals(2026);
+    assert!(previous.is_none());
+    assert_eq!(current.unwrap().net, dec!(50));
 }
 
 #[test]
@@ -224,7 +286,7 @@ fn missing_payments_count_as_zero_only_through_the_last_unfiltered_month() {
 }
 
 #[test]
-fn nearby_payments_are_selectable_without_moving_them_across_months_or_years() {
+fn nearby_payments_only_explain_shifts_without_entering_the_detail() {
     let rows = vec![
         payment("2024-12-31", "9901", dec!(30)),
         payment("2026-01-02", "9901", dec!(40)),
@@ -237,7 +299,12 @@ fn nearby_payments_are_selectable_without_moving_them_across_months_or_years() {
     let result = review(rows.clone(), 2026);
     assert_eq!(result.count, 3);
     assert_eq!(result.months[1].amounts.change, Change::Amount(dec!(70)));
-    assert_eq!(result.months[1].securities[0].payments.len(), 3);
+    let [previous, current] = result.months[2].securities[0].totals(2026);
+    assert_eq!(previous.unwrap().net, dec!(60));
+    assert!(current.is_none());
+    let [previous, current] = result.months[3].securities[0].totals(2026);
+    assert!(previous.is_none());
+    assert_eq!(current.unwrap().net, dec!(130));
     assert_eq!(
         result.months[1].securities[0].amounts.change,
         Change::Shifted((2025, 9))

@@ -5,7 +5,7 @@ use crate::api::dto::Dividend;
 use rust_decimal::Decimal;
 use shared::{format, normalize};
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type YearMonth = (i32, u32);
 
@@ -27,6 +27,51 @@ pub(super) struct Comparison {
 pub(super) struct Security {
     pub amounts: Comparison,
     pub payments: Vec<Dividend>,
+}
+
+pub(super) struct PaymentTotal<'a> {
+    pub dates: BTreeSet<&'a str>,
+    pub shares: Decimal,
+    pub prices: Vec<String>,
+    pub gross: Decimal,
+    pub tax: Decimal,
+    pub net: Decimal,
+}
+
+impl Security {
+    pub fn totals(&self, year: i32) -> [Option<PaymentTotal<'_>>; 2] {
+        [
+            (year - 1, self.amounts.previous),
+            (year, self.amounts.current),
+        ]
+        .map(|(year, net)| {
+            let mut total = PaymentTotal {
+                dates: BTreeSet::new(),
+                shares: Decimal::ZERO,
+                prices: Vec::new(),
+                gross: Decimal::ZERO,
+                tax: Decimal::ZERO,
+                net: net?,
+            };
+            for payment in self.payments.iter().rev() {
+                if format::date_parts(&payment.settlement_date).is_none_or(|(y, _, _)| y != year) {
+                    continue;
+                }
+                total.dates.insert(&payment.settlement_date);
+                total.shares += payment.shares;
+                total.gross += payment.dividends_before_tax;
+                total.tax += payment.taxes;
+                let price = super::dividend_unit_price_text(
+                    payment.unit_price,
+                    payment.dividends_before_tax,
+                );
+                if !total.prices.contains(&price) {
+                    total.prices.push(price);
+                }
+            }
+            Some(total)
+        })
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -136,12 +181,11 @@ pub(super) fn monthly_dividends(
             review.count += b.map_or(0, Vec::len);
             if current <= today && (a.is_none() || b.is_none()) {
                 let missing = if a.is_none() { previous } else { current };
-                if let Some((date, other)) = adjacent(missing)
+                if let Some(date) = adjacent(missing)
                     .into_iter()
-                    .find_map(|date| months.get(&date).map(|rows| (date, rows)))
+                    .find(|date| months.contains_key(date))
                 {
                     amounts.change = Change::Shifted(date);
-                    payments.extend_from_slice(other);
                 }
             }
             securities.push(Security { amounts, payments });
