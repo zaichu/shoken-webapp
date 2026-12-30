@@ -7,13 +7,12 @@ use crate::features::asset_balance::holdings::{HoldingDividend, HoldingRow, Hold
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::ValuationInput;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
-use crate::ui::amount::{AmountKind, CopyAmount, PnlPair};
+use crate::ui::amount::{CopyAmount, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
-use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
 
 #[component]
@@ -182,23 +181,18 @@ fn holding_values(
             {dividend_cell(
                 dividend, labels::PER_SHARE_DIVIDEND, dividend.per_share.and_then(format::f64_to_decimal),
                 holdings::format_dividend_per_share(dividend, dividend_decimals),
-                balance_format::rate_tone(dividend.per_share),
             )}
         </td>
         <td class="col-num">
             {dividend_cell(
                 dividend, labels::ANNUAL_EXPECTED_DIVIDEND, dividend.annual.and_then(format::f64_to_decimal),
                 holdings::format_dividend_annual(dividend),
-                balance_format::valuation_tone(
-                    dividend.annual.and_then(format::f64_to_decimal),
-                ),
             )}
         </td>
         <td class="col-num">
             {dividend_cell(
                 dividend, labels::ACQUISITION_YIELD, None,
                 holdings::format_dividend_yield(dividend),
-                balance_format::rate_tone(dividend.yield_value),
             )}
             {detail_row::detail_hint()}
         </td>
@@ -210,13 +204,9 @@ fn dividend_cell(
     label: &'static str,
     yen: Option<rust_decimal::Decimal>,
     text: String,
-    tone: SummaryTone,
 ) -> AnyView {
     holdings::dividend_marker_text(dividend).map_or_else(
-        || {
-            view! { <CopyAmount row=true label yen kind=AmountKind::Delta text=text tone=tone /> }
-                .into_any()
-        },
+        || view! { <CopyAmount row=true label yen text /> }.into_any(),
         |marker| view! { <AssetMarker text=marker.to_string() /> }.into_any(),
     )
 }

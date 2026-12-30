@@ -324,15 +324,9 @@ pub(crate) fn holding_detail_cells(
                 None,
             ),
         DetailCell::plain(labels::AVERAGE_PRICE, average_text).with_yen(Some(view.average_price)),
-        DetailCell::delta(
-            labels::ACQUISITION_YIELD,
-            (yield_text, balance_format::rate_tone(dividend.yield_value)),
-        ),
-        DetailCell::delta(
-            labels::PER_SHARE_DIVIDEND,
-            (per_share, balance_format::rate_tone(dividend.per_share)),
-        )
-        .with_yen(dividend.per_share.and_then(format::f64_to_decimal)),
+        DetailCell::plain(labels::ACQUISITION_YIELD, yield_text),
+        DetailCell::plain(labels::PER_SHARE_DIVIDEND, per_share)
+            .with_yen(dividend.per_share.and_then(format::f64_to_decimal)),
     ];
     let right = vec![
         DetailCell::plain(labels::QUANTITY, shares_text),

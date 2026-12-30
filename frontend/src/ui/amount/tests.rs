@@ -26,8 +26,6 @@ fn positive_display_is_positive_only_for_delta_or_signed_tone() {
         "1.0%",
         "(+1.0%)",
         "+¥1,000",
-        "+¥1,000 還付",
-        "+1.0万円 還付",
         "+1.0%",
     ] {
         assert_eq!(
@@ -99,6 +97,25 @@ fn unsigned_zero_and_missing_values_stay_neutral() {
 }
 
 #[test]
+fn rounded_zero_loses_its_sign_even_with_a_nonzero_tone() {
+    for zero in ["¥0", "¥0.00", "0千円", "0.0万円", "0.0%", "0.00%"] {
+        for (sign, tone) in [
+            ("+", SummaryTone::Gain),
+            ("-", SummaryTone::Loss),
+            ("−", SummaryTone::Loss),
+        ] {
+            let text = format!("{sign}{zero}");
+            assert_eq!(display_text(&text), zero);
+            assert_eq!(display_text(&format!("({text})")), format!("({zero})"));
+            assert_eq!(
+                amount_color(AmountKind::Delta, tone, &text),
+                AmountColor::Neutral
+            );
+        }
+    }
+}
+
+#[test]
 fn quantities_dates_and_labels_remain_neutral() {
     for text in ["100株", "10,000口", "2026/11/18", "特定", "100"] {
         assert_eq!(
@@ -106,6 +123,26 @@ fn quantities_dates_and_labels_remain_neutral() {
             AmountColor::Neutral,
             "{text}"
         );
+    }
+}
+
+#[test]
+fn only_positive_displayed_tax_gets_a_refund_note() {
+    for text in ["+¥203", "+1.5千円", "+1.0万円"] {
+        let kind = AmountKind::delta(labels::TAX, text);
+        assert_eq!(kind, AmountKind::Refund);
+        assert_eq!(
+            amount_color(kind, SummaryTone::Gain, text),
+            AmountColor::Positive
+        );
+        assert_eq!(display_text(text), text);
+        assert_eq!(
+            AmountKind::delta(labels::AFTER_TAX, text),
+            AmountKind::Delta
+        );
+    }
+    for text in ["-¥1", "¥0", "+¥0", "—"] {
+        assert_eq!(AmountKind::delta(labels::TAX, text), AmountKind::Delta);
     }
 }
 

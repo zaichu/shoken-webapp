@@ -11,7 +11,7 @@ pub fn ListTotal(
 ) -> impl IntoView {
     let chars = items
         .iter()
-        .map(|item| item.value.chars().count())
+        .map(|item| amount_kind(item.label, &item.value, item.tone).display_len(&item.value))
         .sum::<usize>();
     view! {
         <div class="list-total" data-testid="list-total" style:--chars=chars.to_string()>
@@ -50,14 +50,14 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                         </dt>
                         <dd>
                             <CopyAmount label=item.label yen=item.yen
-                                kind=self::amount_kind(item.tone)
+                                kind=self::amount_kind(item.label, &item.value, item.tone)
                                 text=item.value
                                 tone=item.tone
                             />
                             {(!item.note.is_empty()).then(|| view! {
                                 " "
                                 <span class="metric-note">
-                                    <Amount kind=self::amount_kind(item.note_tone) text=item.note tone=item.note_tone />
+                                    <Amount kind=self::amount_kind(item.label, &item.note, item.note_tone) text=item.note tone=item.note_tone />
                                 </span>
                             })}
                         </dd>
@@ -68,9 +68,9 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
     }
 }
 
-const fn amount_kind(tone: SummaryTone) -> AmountKind {
+fn amount_kind(label: &str, text: &str, tone: SummaryTone) -> AmountKind {
     match tone {
         SummaryTone::Neutral => AmountKind::Plain,
-        SummaryTone::Gain | SummaryTone::Loss => AmountKind::Delta,
+        SummaryTone::Gain | SummaryTone::Loss => AmountKind::delta(label, text),
     }
 }

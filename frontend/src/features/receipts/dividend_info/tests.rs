@@ -318,8 +318,12 @@ fn details_list_the_holding_then_the_yields() {
             (labels::AVERAGE_PRICE, "¥2,500", SummaryTone::Neutral),
             (labels::QUANTITY, "100", SummaryTone::Neutral),
             (labels::PER_SHARE_DIVIDEND, "¥50", SummaryTone::Neutral),
-            (labels::GROSS_ACQUISITION_YIELD, "1.20%", SummaryTone::Gain),
-            (labels::NET_ACQUISITION_YIELD, "0.96%", SummaryTone::Gain),
+            (
+                labels::GROSS_ACQUISITION_YIELD,
+                "1.20%",
+                SummaryTone::Neutral
+            ),
+            (labels::NET_ACQUISITION_YIELD, "0.96%", SummaryTone::Neutral),
         ]
     );
 }

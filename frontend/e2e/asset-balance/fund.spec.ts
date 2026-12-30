@@ -443,12 +443,13 @@ test('前日比は最新の基準価額の変動だけを出し、件数行に�
   await expect(allBand).toContainText('一部更新待ち');
 
   // 「すべて」タブでは株と投信が混ざるため前日比は騰落率(%)で出す。
-  // 架空バランスファンドA号: 50円×10000口/10000=50円、前日評価額 109,950円 → +0.0%
+  // 架空バランスファンドA号: 50円×10000口/10000=50円、前日評価額 109,950円 → 0.0%
   const mergedLatest = merged.getByRole('row', { name: /架空バランスファンドA号/ });
   await expect(
     merged.getByRole('columnheader', { name: '前日比(%)', exact: true }),
   ).toBeVisible();
-  await expect(mergedLatest).toContainText('+0.0%');
+  await expect(mergedLatest).toContainText('0.0%');
+  await expect(mergedLatest).not.toContainText(/[+−-]0\.0%/);
   await expect(mergedLatest).not.toContainText(/\(\d{1,2}\/\d{1,2}\)/);
 });
 

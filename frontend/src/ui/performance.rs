@@ -232,12 +232,6 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
         DetailCell::plain(labels::MARKET_VALUE, amount(row.market()))
             .with_yen(row.market().map(shared::price::yen)),
     ];
-    if !row.returned.is_zero() {
-        left.push(
-            DetailCell::plain(labels::RETURN_OF_CAPITAL, amount(Some(row.returned)))
-                .with_yen(Some(shared::price::yen(row.returned))),
-        );
-    }
     let item = |label, value| {
         DetailCell::delta(
             label,
@@ -245,6 +239,9 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
         )
         .with_yen(value.map(shared::price::yen))
     };
+    if !row.returned.is_zero() {
+        left.push(item(labels::RETURN_OF_CAPITAL, Some(row.returned)));
+    }
     let right = vec![
         item(labels::VALUATION_PROFIT_LOSS, row.unrealized),
         item(labels::REALIZED_AFTER_TAX, row.realized),

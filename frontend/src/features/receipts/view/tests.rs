@@ -1,6 +1,4 @@
-use super::amounts::{
-    amount_display, round_for_summary_display, row_amount_display, subtotal_display,
-};
+use super::amounts::{amount_display, row_amount_display, subtotal_display};
 use super::cards::*;
 use super::main_content::{self, is_filtered_empty, show_dividend_section};
 use super::tabs::*;
@@ -589,7 +587,7 @@ fn tax_outflow_uses_inverted_sign() {
     );
     assert_eq!(detail_value(&card, "実現損益").1, SummaryTone::Loss);
     let (refund_text, refund_tone) = detail_value(&card, "税額");
-    assert_eq!(refund_text, format!("+¥203 {}", labels::TAX_REFUND));
+    assert_eq!(refund_text, "+¥203");
     assert_eq!(refund_tone, SummaryTone::Gain);
 
     stock.taxes = rust_decimal::Decimal::from(203);
@@ -625,11 +623,7 @@ fn row_amounts_follow_the_label_and_leave_other_columns_unchanged() {
     }
     assert_eq!(
         row_amount_display(labels::TAX, "-¥1", values),
-        (
-            format!("+¥1 {}", labels::TAX_REFUND),
-            SummaryTone::Gain,
-            AmountKind::Delta
-        )
+        ("+¥1".into(), SummaryTone::Gain, AmountKind::Refund)
     );
     assert_eq!(
         row_amount_display(labels::AFTER_TAX, "¥0", values),
@@ -970,7 +964,7 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
         &ReceiptItem::DomesticStock(stock),
     );
     let (refund_text, refund_tone) = detail_value(&card, "税額");
-    assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
+    assert_eq!(refund_text, "+¥100");
     assert_eq!(refund_tone, SummaryTone::Gain);
 }
 
@@ -1111,31 +1105,24 @@ fn row_group_band_share_after_tax_total() {
 }
 
 #[test]
-fn scaled_subtotals_keep_unsigned_zero_for_positive_rounding() {
+fn scaled_subtotals_keep_unsigned_zero_for_both_signs() {
     use crate::settings::AmountUnit;
     use leptos::prelude::Set;
     let unit = crate::settings::amount_unit_signal();
-    let prev = crate::settings::current_amount_unit();
+    let prev = unit.get_untracked();
     for (amount_unit, tiny, visible) in [
         (AmountUnit::Sen, dec!(40), dec!(400)),
         (AmountUnit::Man, dec!(400), dec!(4000)),
     ] {
         unit.set(amount_unit);
-        // 表示がゼロに丸まる正値は符号なし・中立のまま
-        let raw = crate::settings::format_amount(tiny);
-        assert!(
-            raw.starts_with('0'),
-            "{amount_unit:?} {tiny} {raw}: 丸めゼロの表示のはず"
-        );
-        let [_, _, zero] = subtotal_display(ReceiptsTab::Dividend, [tiny; 3]);
-        assert_eq!(zero.0, raw, "{amount_unit:?} {tiny}");
-        assert_eq!(zero.1, SummaryTone::Neutral);
-        // 同じ丸めでも負値は "-0.0" と出て負のまま
-        let raw = crate::settings::format_amount(-tiny);
-        assert!(raw.starts_with("-0"), "{amount_unit:?} {raw}");
-        let [_, _, loss] = subtotal_display(ReceiptsTab::Dividend, [-tiny; 3]);
-        assert_eq!(loss.0, raw, "{amount_unit:?}");
-        assert_eq!(loss.1, SummaryTone::Loss);
+        for value in [tiny, -tiny] {
+            let raw = crate::settings::format_amount(value);
+            assert!(raw.starts_with('0'));
+            for (text, tone, _) in subtotal_display(ReceiptsTab::Dividend, [value; 3]) {
+                assert_eq!(text, raw);
+                assert_eq!(tone, SummaryTone::Neutral);
+            }
+        }
         // "0.4" と残る値は符号を保つ
         let raw = crate::settings::format_amount(visible);
         assert!(raw.starts_with("0.4"), "{amount_unit:?} {raw}");
@@ -1294,11 +1281,11 @@ fn fund_acquisition_uses_per_10k_label_everywhere() {
 }
 
 #[test]
-fn tax_refund_shows_refund_word_and_uses_positive_tone() {
+fn tax_refund_keeps_the_label_out_of_the_signed_amount() {
     let (text, tone, kind) = amount_display(labels::TAX, "-¥100", dec!(-100));
-    assert!(text.contains(labels::TAX_REFUND));
+    assert_eq!(text, "+¥100");
     assert_eq!(tone, SummaryTone::Gain);
-    assert_eq!(kind, AmountKind::Delta);
+    assert_eq!(kind, AmountKind::Refund);
     let (paid_text, paid_tone, paid_kind) = amount_display(labels::TAX, "¥100", dec!(100));
     assert!(!paid_text.contains(labels::TAX_REFUND));
     assert_eq!(paid_tone, SummaryTone::Loss);
@@ -1336,7 +1323,7 @@ fn amount_display_sign_and_tax_rules() {
             labels::TAX,
             "-¥100",
             dec!(-100),
-            ("+¥100 還付", SummaryTone::Gain, AmountKind::Delta),
+            ("+¥100", SummaryTone::Gain, AmountKind::Refund),
         ),
         (
             labels::TAX,
@@ -1348,7 +1335,7 @@ fn amount_display_sign_and_tax_rules() {
             labels::TAX,
             "¥0.00",
             dec!(0.0000000000000001),
-            ("-¥0.00", SummaryTone::Loss, AmountKind::Delta),
+            ("¥0.00", SummaryTone::Neutral, AmountKind::Plain),
         ),
     ];
     for (label, raw, amount, expected) in cases {
@@ -1362,23 +1349,27 @@ fn amount_display_sign_and_tax_rules() {
 }
 
 #[test]
-fn round_for_summary_display_zeroes_tiny_positive_by_unit() {
-    use crate::settings;
-    use crate::settings::AmountUnit;
-    use leptos::prelude::Set;
+fn refund_sign_tracks_the_display_unit_boundary() {
+    use crate::settings::{self, AmountUnit};
     let unit = settings::amount_unit_signal();
     let prev = unit.get_untracked();
-    unit.set(AmountUnit::Yen);
-    assert_eq!(round_for_summary_display(dec!(0)), dec!(0));
-    assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
-    assert_eq!(round_for_summary_display(dec!(1)), dec!(1));
-    assert_eq!(round_for_summary_display(dec!(0.0000000000000001)), dec!(0));
-
-    unit.set(AmountUnit::Man);
-    assert_eq!(round_for_summary_display(dec!(1)), dec!(0));
-    assert_eq!(round_for_summary_display(dec!(499)), dec!(0));
-    assert_eq!(round_for_summary_display(dec!(500)), dec!(500));
-    assert_eq!(round_for_summary_display(dec!(-1)), dec!(-1));
+    for (scale, below, threshold) in [
+        (AmountUnit::Man, dec!(-499), dec!(-500)),
+        (AmountUnit::Sen, dec!(-49), dec!(-50)),
+        (
+            AmountUnit::Yen,
+            dec!(-0.0000000000000001),
+            dec!(-0.0000000000000005),
+        ),
+    ] {
+        unit.set(scale);
+        let [_, tax, _] = subtotal_display(ReceiptsTab::Dividend, [below; 3]);
+        assert_eq!(tax.1, SummaryTone::Neutral);
+        assert!(!tax.0.starts_with(['+', '-']));
+        let [_, tax, _] = subtotal_display(ReceiptsTab::Dividend, [threshold; 3]);
+        assert_eq!(tax.1, SummaryTone::Gain);
+        assert!(tax.0.starts_with('+'));
+    }
     unit.set(prev);
 }
 
