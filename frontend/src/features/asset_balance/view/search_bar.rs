@@ -487,6 +487,7 @@ fn DialogSortSection<K: SortTarget>(sort: ListSort<K>, period: RwSignal<Period>)
         on_change: Callback::new(move |next: String| {
             if let Some(key) = sort.options.iter().find(|key| key.value() == next) {
                 sort.key.set(*key);
+                sort.order.set(key.initial_order());
             }
         }),
     };

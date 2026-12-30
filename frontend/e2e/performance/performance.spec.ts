@@ -1162,7 +1162,12 @@ test('コード順で投信へ移るとコードの選択肢が消え、既定�
   await entry.click();
   const initial = [await target.inputValue(), await order.inputValue()];
   const count = await target.locator('option').count();
+  await target.selectOption('name');
+  await expect(order).toHaveValue('asc');
+  await target.selectOption('price_date');
+  await expect(order).toHaveValue('desc');
   await target.selectOption('code');
+  await expect(order).toHaveValue('asc');
   await order.selectOption('desc');
   await page.getByRole('button', { name: 'この条件で表示' }).click();
   await page.getByRole('tab', { name: /投資信託/ }).click();

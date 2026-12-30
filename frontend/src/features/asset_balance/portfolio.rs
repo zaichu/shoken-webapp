@@ -26,6 +26,13 @@ pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
     fn sort_kind(self) -> labels::SortKind {
         labels::SortKind::Number
     }
+    fn initial_order(self) -> SortOrder {
+        if self.sort_kind().initial_descending() {
+            SortOrder::Desc
+        } else {
+            SortOrder::Asc
+        }
+    }
     fn value(self) -> &'static str;
 }
 

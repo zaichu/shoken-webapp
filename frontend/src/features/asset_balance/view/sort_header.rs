@@ -1,9 +1,9 @@
-use crate::features::asset_balance::portfolio::SortOrder;
+use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
 use crate::ui::search_controls::SortColumnButton;
 use leptos::prelude::*;
 
-/// ソート可能な列見出し。同じキーを再押下で昇降を切り替え、別キーは降順で始める
-pub(crate) fn sort_header<K: Copy + PartialEq + Send + Sync + 'static>(
+/// ソート可能な列見出し。同じキーを再押下で昇降を切り替え
+pub(crate) fn sort_header<K: SortTarget>(
     label: &'static str,
     key: K,
     sort_key: RwSignal<K>,
@@ -15,7 +15,7 @@ pub(crate) fn sort_header<K: Copy + PartialEq + Send + Sync + 'static>(
 /// 算出条件の説明付きのソート列見出し。見た目は sort_header と同じで、
 /// ホバー・読み上げの説明だけ足す。2行目は長い列見出しが1280で表をはみ出さないよう
 /// 改行して添える(読み上げ名は1行の場合とそろえる)
-pub(crate) fn sort_header_titled<K: Copy + PartialEq + Send + Sync + 'static>(
+pub(crate) fn sort_header_titled<K: SortTarget>(
     label: &'static str,
     sub: Option<&'static str>,
     title: Option<&'static str>,
@@ -26,7 +26,7 @@ pub(crate) fn sort_header_titled<K: Copy + PartialEq + Send + Sync + 'static>(
     column_header(label, sub, title, key, sort_key, sort_order, "col-num")
 }
 
-pub(crate) fn column_header<K: Copy + PartialEq + Send + Sync + 'static>(
+pub(crate) fn column_header<K: SortTarget>(
     label: &'static str,
     sub: Option<&'static str>,
     title: Option<&'static str>,
@@ -46,7 +46,7 @@ pub(crate) fn column_header<K: Copy + PartialEq + Send + Sync + 'static>(
             });
         } else {
             sort_key.set(key);
-            sort_order.set(SortOrder::Desc);
+            sort_order.set(key.initial_order());
         }
     };
     view! {

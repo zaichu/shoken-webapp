@@ -212,6 +212,10 @@ pub(crate) enum SortKind {
 }
 
 impl SortKind {
+    pub(crate) const fn initial_descending(self) -> bool {
+        matches!(self, Self::Date | Self::Number)
+    }
+
     pub(crate) const fn order_label(self, descending: bool) -> &'static str {
         match (self, descending) {
             (Self::Date, true) => "新しい順",

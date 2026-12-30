@@ -101,8 +101,6 @@ test('スマホは検索・並べ替えの入口とダイアログを使い、�
   await page.getByTestId('admin-login-search-entry').click();
   const dialog = page.getByTestId('admin-login-search-sheet');
   await expect(dialog).toBeVisible();
-  // 昇順を選んでから対象を変えても、順序の選択は保たれる
-  await dialog.getByTestId('admin-login-dialog-sort-order').selectOption('asc');
   await dialog.getByTestId('admin-login-dialog-sort-target').selectOption('email');
   await expect(dialog.getByTestId('admin-login-dialog-sort-order')).toHaveValue('asc');
   await dialog.getByTestId('search-dialog-search').click();
