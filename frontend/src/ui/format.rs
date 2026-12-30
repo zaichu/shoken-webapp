@@ -114,7 +114,7 @@ pub fn format_currency(value: f64) -> String {
 /// 整数円の値しかない列は0桁になる(不要な .00 を付けない)
 pub fn price_decimals(values: impl Iterator<Item = Decimal>) -> u32 {
     values
-        .filter_map(|value| decimal_places(&format_currency_decimal(value)))
+        .map(|value| value.normalize().scale())
         .max()
         .unwrap_or(0)
         .min(UNIT_PRICE_DECIMALS_MAX)
@@ -128,10 +128,7 @@ pub fn format_optional_price(value: Option<Decimal>, decimals: u32) -> String {
 }
 
 pub fn format_current_price(value: Decimal) -> String {
-    shared::price::available(value).map_or_else(
-        || labels::MISSING.to_string(),
-        shared::format::format_currency,
-    )
+    shared::price::available(value).map_or_else(|| labels::MISSING.to_string(), format_single_price)
 }
 
 /// f64 で届く1株配当の列の小数桁
@@ -139,15 +136,14 @@ pub fn unit_price_decimals(values: impl Iterator<Item = f64>) -> u32 {
     price_decimals(values.filter_map(f64_to_decimal))
 }
 
-fn decimal_places(text: &str) -> Option<u32> {
-    let (_, fraction) = text.split_once('.')?;
-    u32::try_from(fraction.len()).ok()
-}
-
 /// 1株・1口あたりの金額(取得単価・現在値・基準価額)。
 /// 小数点以下は列ごとに決めた桁数(decimals)で固定する
 pub fn format_price(value: Decimal, decimals: u32) -> String {
     format_currency_with_options(value, "¥", decimals, decimals)
+}
+
+pub fn format_single_price(value: Decimal) -> String {
+    format_currency_with_options(value, "¥", 0, UNIT_PRICE_DECIMALS_MAX)
 }
 
 /// f64 で届く1株配当。書式は `format_price` と同じ
@@ -175,6 +171,30 @@ fn format_unit_price_beyond_decimal(value: f64, decimals: u32) -> String {
     }
 }
 
+pub fn format_forecast_row(value: f64) -> String {
+    f64_to_decimal(value).map_or_else(|| format_currency_beyond_decimal(value), forecast_yen)
+}
+
+fn forecast_yen(value: Decimal) -> String {
+    format_currency_with_options(value, "¥", 0, 2)
+}
+
+pub fn format_forecast_total(value: Option<Decimal>) -> String {
+    use crate::settings::{self, AmountUnit};
+    use leptos::prelude::Get;
+    value.map_or_else(
+        || labels::MISSING.to_string(),
+        |value| match settings::amount_unit_signal().get() {
+            AmountUnit::Yen => forecast_yen(value),
+            _ => settings::format_amount(value),
+        },
+    )
+}
+
+pub fn format_composition_rate(value: f64) -> String {
+    format_fixed_percent(value, 1)
+}
+
 /// 率(%)
 pub fn format_fixed_percent(value: f64, decimals: u32) -> String {
     if !value.is_finite() {
@@ -196,11 +216,6 @@ pub fn format_fixed_percent(value: f64, decimals: u32) -> String {
 /// 率(小数2桁)
 pub fn format_percentage_value(value: f64) -> String {
     format_fixed_percent(value, 2)
-}
-
-/// 基準日("YYYY-MM-DD")を "M/D" にする。想定外の形式はそのまま返す
-pub fn format_price_date(as_of: &str) -> String {
-    shared::format::format_price_date(as_of)
 }
 
 /// 日付("YYYY-MM-DD")を "YYYY/MM/DD" にする。日付として読めない値は「—」
@@ -242,9 +257,9 @@ pub fn compact_iso_date(iso: &str) -> Option<String> {
     shared::format::compact_iso_date(iso)
 }
 
-/// 日付("YYYY-MM-DD")を "M/D" にする(取込日など、桁を詰めて出す画面用)
+/// 明細の年月日("YYYY-MM-DD" または "YYYY/MM/DD")を "M/D" にする
 pub fn format_short_date(date: &str) -> String {
-    shared::format::format_short_date(date)
+    shared::format::format_short_date(&date.replace('/', "-"))
 }
 
 /// updated_at(UTC) を JST の日付 "YYYY/MM/DD"(ゼロ埋め)で書く。

@@ -262,7 +262,7 @@ pub(crate) fn unified_day_change_rate(row: &UnifiedRow) -> Option<f64> {
 pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> impl IntoView {
     let tone = balance_format::rate_tone(rate);
     let text = balance_format::format_signed_valuation_rate(rate, 1);
-    let date_text = date.map(|date| format::format_price_date(&date));
+    let date_text = date.map(|date| format::format_iso_date(&date));
     view! {
         <Amount
             kind=AmountKind::Delta
@@ -304,7 +304,7 @@ pub(crate) fn holding_detail_cells(
         balance_format::valuation_tone(view.day_change),
     );
     let current_text = format::format_current_price(view.current_price);
-    let average_text = shared::format::format_currency(view.average_price);
+    let average_text = format::format_single_price(view.average_price);
     let purchase_text = shared::format::format_currency(view.purchase);
     let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
     let per_share = holdings::format_dividend_per_share(
@@ -350,11 +350,11 @@ pub(crate) fn fund_detail_cells(
     view: &FundView,
     annual: Option<f64>,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let annual_text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
-    let base_text = format::format_optional_price(
-        view.base_price,
-        format::price_decimals(view.base_price.into_iter()),
-    );
+    let annual_text =
+        annual.map_or_else(|| labels::MISSING.to_string(), format::format_forecast_row);
+    let base_text = view
+        .base_price
+        .map_or_else(|| labels::MISSING.to_string(), format::format_single_price);
     let day_text = if view.nav_pending() {
         labels::PENDING_UPDATE.to_string()
     } else {
@@ -367,10 +367,7 @@ pub(crate) fn fund_detail_cells(
         balance_format::format_signed_row_valuation_amount(view.base_price_month_change)
     };
     let month_tone = balance_format::valuation_tone(view.base_price_month_change);
-    let average_text = format::format_price(
-        view.average_purchase_price,
-        format::price_decimals(std::iter::once(view.average_purchase_price)),
-    );
+    let average_text = format::format_single_price(view.average_purchase_price);
     let course_text = view
         .course
         .clone()

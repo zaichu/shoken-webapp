@@ -267,7 +267,7 @@ fn holding_total_tiles_keep_large_amounts_and_rates() {
     assert!(data.market.contains("13,200,000"));
     assert!(data.pnl.contains("12,000,000"));
     assert!(data.pnl_rate.contains("1000"));
-    assert_eq!(data.price_as_of, "12/1");
+    assert_eq!(data.price_as_of, "2026/12/01");
     assert!(!data.price_as_of.contains('('));
     assert!(!data.price_as_of.contains("時点"));
 }
@@ -411,10 +411,10 @@ fn holding_rows_hide_common_items_for_accounts() {
 }
 
 #[test]
-fn holding_short_date_formats_two_digit_month_without_year() {
-    assert_eq!(labels::stock_price_short_value(Some("2026-10-20")), "10/20");
-    assert_eq!(labels::stock_price_short_value(Some("2026-01-05")), "1/5");
-    assert_eq!(labels::stock_price_short_value(None), String::new());
+fn holding_price_dates_include_the_year() {
+    assert_eq!(labels::price_as_of(Some("2026-10-20")), "2026/10/20");
+    assert_eq!(labels::price_as_of(Some("2026-01-05")), "2026/01/05");
+    assert_eq!(labels::price_as_of(None), String::new());
     assert_eq!(labels::stock_holding_accounts_label(3), "口座ごと(3)");
 }
 

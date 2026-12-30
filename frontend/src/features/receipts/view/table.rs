@@ -9,6 +9,7 @@ use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::amount::CopyAmount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::focus;
+use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
@@ -74,6 +75,25 @@ fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
     view! { <ListTotal items /> }
 }
 
+fn price_digits(groups: &[TableGroup], column: usize, header: &str) -> Option<u32> {
+    matches!(
+        header,
+        labels::ACQUISITION_PRICE
+            | labels::AVERAGE_PRICE_PER_10K
+            | labels::SELLING_UNIT_PRICE
+            | labels::REDEMPTION_UNIT_PRICE
+            | labels::UNIT_PRICE
+    )
+    .then(|| {
+        format::price_decimals(
+            groups
+                .iter()
+                .flat_map(|group| &group.rows)
+                .filter_map(|row| row[column].yen()),
+        )
+    })
+}
+
 #[component]
 pub fn ReceiptTable(
     tab: ReceiptsTab,
@@ -118,12 +138,21 @@ pub fn ReceiptTable(
     let table = move || {
         desktop.get().then(|| {
             let header = header_row(tab, &desktop_order, &tiers, sort_order, on_sort);
-            let table_groups = groups.read().iter().enumerate().map(|(group_index, group)| {
+            let data = groups.read();
+            let display_columns: Vec<_> = desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
+                let header = columns[i].header;
+                (i, class, header, self::price_digits(&data, i, header))
+            }).collect();
+            let table_groups = data.iter().enumerate().map(|(group_index, group)| {
                 let summary = amounts::subtotal_display(tab, group.summary_values);
                 let header = group_header_row(tab, group, &group_label_spans, &summary);
                 let rows = group.rows.iter().zip(&group.row_amounts).enumerate().map(|(index, (cells, &amounts))| {
-                    let content = desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
-                        receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
+                    let content = display_columns.iter().map(|&(i, class, header, digits)| {
+                        let cell = match (&cells[i], digits) {
+                            (ReceiptCell::Money(_, price), Some(digits)) => ReceiptCell::Money(format::format_price(*price, digits), *price),
+                            (cell, _) => cell.clone(),
+                        };
+                        receipt_cell(cell, header, class, amounts)
                     }).collect_view();
                     view! {
                         <DetailRow on_open=move || groups.with_untracked(|groups| {
@@ -158,7 +187,7 @@ pub fn ReceiptTable(
                     .zip(&group.row_amounts)
                     .map(|(cells, &amounts)| cards::card_row_data(tab, cells, fields, amounts))
                     .collect();
-                view! { <CompactReceiptGroup tab=tab label=label net=net cards=cards /> }
+                view! { <CompactReceiptGroup has_year=group.has_year tab=tab label=label net=net cards=cards /> }
             })
             .collect_view()
     };

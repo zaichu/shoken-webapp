@@ -229,15 +229,13 @@ fn compact_iso_date_writes_year_month_day() {
 }
 
 #[test]
-fn price_date_formats_month_and_day() {
-    assert_eq!(format_price_date("2026-10-21"), "10/21");
-    assert_eq!(format_price_date("2026-01-05"), "1/5");
-    // 想定外の形式はそのまま返す
-    assert_eq!(format_price_date("2026/10/21"), "2026/10/21");
-    assert_eq!(format_price_date("不明"), "不明");
-    assert_eq!(format_price_date("24-10-10"), "24-10-10");
-    assert_eq!(format_price_date("-10-10"), "-10-10");
-    assert_eq!(format_price_date("2025-"), "2025-");
+fn single_price_matches_a_column_of_the_same_price() {
+    for price in [dec!(1000), dec!(1000.50), dec!(1000.25), dec!(1000.125)] {
+        let digits = price_decimals([price, dec!(0)].into_iter());
+        assert_eq!(format_single_price(price), format_price(price, digits));
+        assert_eq!(format_current_price(price), format_single_price(price));
+    }
+    assert_eq!(format_single_price(dec!(1000.125)), "¥1,000.13");
 }
 
 #[test]
@@ -391,4 +389,36 @@ fn percent_is_rounded_only_once() {
         super::format_percentage_value(409.0 / 10_447.0 * 100.0),
         "3.91%"
     );
+}
+
+#[test]
+fn forecast_preserves_cents_across_rows_and_totals() {
+    use crate::settings::{self, AmountUnit};
+    use leptos::prelude::Set;
+
+    let unit = settings::amount_unit_signal();
+    unit.set(AmountUnit::Yen);
+    for amount in [0.0, 100.5, 52.485, 1_234.567] {
+        assert_eq!(
+            format_forecast_row(amount),
+            format_forecast_total(f64_to_decimal(amount))
+        );
+    }
+    let rows = [12.345, 12.344, 100.5].repeat(12);
+    let displayed: Decimal = rows
+        .iter()
+        .map(|&amount| {
+            format_forecast_row(amount)
+                .trim_start_matches('¥')
+                .parse::<Decimal>()
+                .unwrap()
+        })
+        .sum();
+    let total = format_forecast_total(f64_to_decimal(rows.iter().sum()));
+    let total = total.replace(['¥', ','], "").parse::<Decimal>().unwrap();
+    assert!((total - displayed).abs() <= dec!(0.01));
+    unit.set(AmountUnit::Sen);
+    assert_eq!(format_forecast_total(Some(dec!(1249.999))), "1.2千円");
+    assert_eq!(format_forecast_row(1249.999), "¥1,250");
+    unit.set(AmountUnit::Yen);
 }

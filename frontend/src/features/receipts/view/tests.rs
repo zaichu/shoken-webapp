@@ -371,6 +371,7 @@ fn dividend_product_and_account_group_keys_follow_priority() {
         );
         assert_eq!(groups.len(), 1);
         assert_eq!(groups[0].label, expected);
+        assert_eq!(groups[0].has_year, query == "2024");
     }
 }
 #[test]

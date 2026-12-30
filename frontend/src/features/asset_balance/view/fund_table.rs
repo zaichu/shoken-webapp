@@ -18,7 +18,7 @@ use leptos::prelude::*;
 
 fn distribution(view: &FundView, maps: &DividendMaps) -> String {
     view.distribution(maps)
-        .map_or_else(|| labels::MISSING.to_string(), format::format_currency)
+        .map_or_else(|| labels::MISSING.to_string(), format::format_forecast_row)
 }
 
 fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> {
@@ -214,7 +214,7 @@ fn FundHoldingRow(
                             .into_any();
                     }
                     let annual = dividends.with(|maps| view.distribution(maps));
-                    let text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_currency);
+                    let text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_forecast_row);
                     view! {
                         <CopyAmount row=true label=labels::DISTRIBUTION_AMOUNT yen=annual.and_then(format::f64_to_decimal) text=text />
                     }

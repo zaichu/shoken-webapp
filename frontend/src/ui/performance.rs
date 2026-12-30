@@ -214,19 +214,26 @@ fn losses_button(
 fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> impl IntoView + use<> {
     let amount = asset_balance::format_row_valuation_amount;
     let row_kind = row.kind();
-    let decimals = PriceDecimals::of(std::slice::from_ref(row));
+    let purchase = row.purchase();
     let mut left = vec![
         DetailCell::plain(
             performance::Column::Quantity.heading(row_kind),
             self::quantity(row),
         ),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, amount(row.purchase()))
-            .with_yen(row.purchase().map(shared::price::yen)),
+        DetailCell::plain(
+            labels::TOTAL_ACQUISITION,
+            purchase.map_or_else(
+                || labels::MISSING.to_owned(),
+                shared::format::format_currency,
+            ),
+        )
+        .with_yen(purchase),
         DetailCell {
-            note: row.price_date().map(|date| labels::price_as_of(Some(date))),
+            note: row.price_date().map(format::format_iso_date),
             ..DetailCell::plain(
                 performance::Column::Price.heading(row_kind),
-                self::price(row, decimals),
+                row.price()
+                    .map_or_else(|| labels::MISSING.to_owned(), format::format_single_price),
             )
             .with_yen(row.price())
         },

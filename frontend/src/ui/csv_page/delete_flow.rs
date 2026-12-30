@@ -39,7 +39,7 @@ pub(crate) fn CsvDeleteConfirm(
                 None => (labels::CSV_DELETE_CHECKING.to_string(), None),
                 Some(Err(_)) => (labels::CSV_DELETE_COUNT_FAILED.to_string(), None),
                 Some(Ok(row)) => {
-                    let range = self::date_range(kind, &row);
+                    let range = self::date_range(&row);
                     (
                         labels::csv_manage_delete_confirm_description(kind.label(), range.as_deref()),
                         usize::try_from(row.count).ok(),
@@ -64,14 +64,9 @@ pub(crate) fn CsvDeleteConfirm(
     }
 }
 
-fn date_range(kind: CsvKind, stat: &CsvKindStat) -> Option<String> {
-    let date = if kind.receipts_tab().is_some() {
-        format::format_iso_date
-    } else {
-        format::format_price_date
-    };
+fn date_range(stat: &CsvKindStat) -> Option<String> {
     Some(labels::receipt_period_short(
-        &date(stat.date_from.as_deref()?),
-        &date(stat.date_to.as_deref()?),
+        &format::format_iso_date(stat.date_from.as_deref()?),
+        &format::format_iso_date(stat.date_to.as_deref()?),
     ))
 }

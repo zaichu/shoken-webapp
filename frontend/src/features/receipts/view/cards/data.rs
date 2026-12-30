@@ -1,7 +1,6 @@
 use crate::features::receipts::kind::{CardFields, CardRole, ReceiptRowData};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::detail_dialog::{self, DetailCell};
-use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use rust_decimal::Decimal;
@@ -95,10 +94,7 @@ pub(crate) fn receipt_detail_cells(
             .and_then(|item| item.yen)
     };
     let plain = |label| DetailCell::plain(label, value(label).0).with_yen(yen(label));
-    let date = DetailCell::plain(
-        tab.date_label(),
-        format::format_iso_date(&card.date.replace('/', "-")),
-    );
+    let date = DetailCell::plain(tab.date_label(), card.date.clone());
     let (left, gross_label) = match tab {
         ReceiptsTab::Dividend => {
             let unit_label = labels::dividend_unit(&value(labels::PRODUCT).0);

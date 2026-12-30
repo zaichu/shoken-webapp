@@ -11,7 +11,7 @@ use rust_decimal::Decimal;
 pub(crate) fn day_change_cell(change: Option<Decimal>, date: Option<String>) -> impl IntoView {
     let tone = balance_format::valuation_tone(change);
     let text = balance_format::format_signed_row_valuation_amount(change);
-    let date_text = date.map(|date| format::format_price_date(&date));
+    let date_text = date.map(|date| format::format_iso_date(&date));
     view! {
         <CopyAmount row=true label=labels::DAY_CHANGE yen=change.map(shared::price::yen)
             kind=AmountKind::Delta

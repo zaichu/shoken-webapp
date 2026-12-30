@@ -169,7 +169,7 @@
     }
 
     #assetbalance-stock-list .asset-table :is(th, td) {
-      @apply px-1.5;
+      @apply px-1;
     }
 
     #assetbalance-stock-list .asset-table :is(th, td):last-child {

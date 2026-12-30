@@ -1042,7 +1042,7 @@ test('持っていない銘柄でも見出しに株価と前日比が出る', as
   const price = page.getByTestId('stock-price');
   await expect(price).toContainText('¥2,600');
   await expect(price).toContainText('¥50');
-  await expect(price.getByText('10/20')).toBeVisible();
+  await expect(price.getByText('2026/10/20')).toBeVisible();
   await expect(price.getByText('(')).toHaveCount(0);
   await expect(price.getByText('時点')).toHaveCount(0);
   await expect(price.getByText('株価').and(page.locator(':not(.sr-only)'))).toHaveCount(0);

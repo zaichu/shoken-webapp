@@ -156,7 +156,7 @@ fn BandTiles(
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()
     } else {
-        asset_balance::format_valuation_amount(dividend_value)
+        format::format_forecast_total(dividend_value)
     };
     let estimate_pending_text = match (maps, kpi.as_ref().and_then(|k| k.dividend_yield)) {
         (Some(maps), None) if model::has_pending_estimate(maps) => {
@@ -174,7 +174,7 @@ fn BandTiles(
         },
         MetricRow {
             note: estimate_pending_text,
-            yen: dividend_value.map(shared::price::yen),
+            yen: dividend_value,
             note_visibility: NoteVisibility::Mobile,
             ..MetricRow::new(labels::ANNUAL_EXPECTED_DIVIDEND, dividend_text)
         },

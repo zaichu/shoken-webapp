@@ -167,24 +167,11 @@ pub fn compact_iso_date(iso: &str) -> Option<String> {
 }
 
 #[must_use]
-pub fn format_price_date(as_of: &str) -> String {
-    match as_of.split_once('-') {
-        Some((year, month_day)) if year.len() == 4 && !month_day.is_empty() => {
-            let (month, day) = match month_day.split_once('-') {
-                Some((month, day)) => (month, day),
-                None => (month_day, ""),
-            };
-            if day.is_empty() {
-                month_day.replace('-', "/")
-            } else {
-                format!(
-                    "{}/{}",
-                    month.trim_start_matches('0'),
-                    day.trim_start_matches('0')
-                )
-            }
-        }
-        _ => as_of.to_string(),
+pub fn format_date_in_year(date: &str, year: i32) -> String {
+    if is_valid_iso_date(date) && date_parts(date).is_some_and(|(y, _, _)| y == year) {
+        format_short_date(date)
+    } else {
+        format_iso_date(date)
     }
 }
 
@@ -339,14 +326,11 @@ mod tests {
     }
 
     #[test]
-    fn price_date_drops_zero_padding() {
-        assert_eq!(format_price_date("2026-10-21"), "10/21");
-        assert_eq!(format_price_date("2026-01-05"), "1/5");
-        assert_eq!(format_price_date("2026/10/21"), "2026/10/21");
-        assert_eq!(format_price_date("24-10-10"), "24-10-10");
-        assert_eq!(format_price_date("-10-10"), "-10-10");
-        assert_eq!(format_price_date("2025-"), "2025-");
-        assert_eq!(format_price_date("不明"), "不明");
+    fn date_omits_only_the_known_year() {
+        assert_eq!(format_date_in_year("2026-01-05", 2026), "1/5");
+        for date in ["2025-12-31", "2027-01-01", "2026-02-30", "不明"] {
+            assert_eq!(format_date_in_year(date, 2026), format_iso_date(date));
+        }
     }
 
     #[test]
