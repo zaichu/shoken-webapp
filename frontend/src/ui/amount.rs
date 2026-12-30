@@ -37,7 +37,7 @@ impl AmountKind {
             return amount;
         }
         view! {
-            <span class="whitespace-nowrap">{amount}<span>" "{labels::TAX_REFUND}</span></span>
+            <span class="whitespace-nowrap">{amount}<span class="amount-note font-normal">" "{labels::TAX_REFUND}</span></span>
         }
         .into_any()
     }
@@ -192,7 +192,6 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
 
 /// 評価損益の金額と率の組。金額と率を別の枠で右そろえにし、
 /// 率の枠は `rate_sizer`(一覧で一番長い率)を全行で共有して幅をそろえる。
-/// 表では率を小さく・金額を太字にし、一覧の補助行ではそのままの大きさで出す。
 #[component]
 pub fn PnlPair(
     #[prop(into)] amount: String,
@@ -204,19 +203,11 @@ pub fn PnlPair(
     /// 表の評価損益列のように金額を太字にする
     #[prop(optional)]
     bold: bool,
-    /// 表・タイルのように率を小さく出す。一覧の補助行は付けない
-    #[prop(optional)]
-    small_rate: bool,
     /// 一覧で一番長い率の表示文字列。率の枠の幅決めに全行で共有する
     #[prop(optional, into)]
     rate_sizer: String,
 ) -> impl IntoView {
     let amount_class = if bold { "font-bold" } else { "" };
-    let slot_class = if small_rate {
-        "pnl-rate pnl-rate-shared text-cell"
-    } else {
-        "pnl-rate pnl-rate-shared"
-    };
     view! {
         <span class="pnl-pair">
             <CopyAmount label=labels::VALUATION_PROFIT_LOSS yen row
@@ -225,7 +216,7 @@ pub fn PnlPair(
                 tone=amount_tone
                 class=amount_class.to_string()
             />
-            <span class=slot_class>
+            <span class="pnl-rate pnl-rate-shared amount-note">
                 <span class="pnl-sizer" aria-hidden="true">
                     <Amount kind=AmountKind::Delta text=rate_sizer />
                 </span>

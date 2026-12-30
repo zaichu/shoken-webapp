@@ -113,7 +113,6 @@ fn FundDetail(view: FundView) -> impl IntoView {
                             amount_tone=balance_format::valuation_tone(view.profit_loss)
                             rate=view.profit_loss.map_or_default(|_| balance_format::format_signed_valuation_rate(view.profit_loss_rate, 1))
                             rate_tone=balance_format::rate_tone(view.profit_loss_rate)
-                            small_rate=true
                         />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE.to_string()>

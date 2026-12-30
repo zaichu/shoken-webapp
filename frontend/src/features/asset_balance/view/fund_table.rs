@@ -52,7 +52,6 @@ fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> 
                     amount=longest(&|v| balance_format::format_signed_row_valuation_amount(v.profit_loss))
                     rate=rate
                     bold=true
-                    small_rate=true
                 />
             </td>
             <td class="col-num">{longest(&|v| self::distribution(v, maps))}</td>
@@ -194,7 +193,6 @@ fn FundHoldingRow(
                     rate=pnl_rate_text
                     rate_tone=rate_tone
                     bold=true
-                    small_rate=true
                     rate_sizer=rate_sizer
                 />
             </td>

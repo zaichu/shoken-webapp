@@ -35,7 +35,7 @@ fn delta(label: &'static str, value: Option<Decimal>) -> impl IntoView {
 fn breakdown(
     kind: AssetKind,
     unrealized: Option<Decimal>,
-    realized: Option<Decimal>,
+    realized: (&'static str, Option<Decimal>),
     dividends: Decimal,
     result: (&'static str, Option<Decimal>),
     period_total: bool,
@@ -50,13 +50,8 @@ fn breakdown(
     if !period_total {
         items.push(metric(labels::VALUATION_PROFIT_LOSS, unrealized));
     }
-    let realized_label = if period_total {
-        labels::REALIZED_AFTER_TAX
-    } else {
-        labels::REALIZED_PROFIT_LOSS
-    };
     items.extend([
-        metric(realized_label, realized),
+        metric(realized.0, realized.1),
         metric(self::income_label(kind), Some(dividends)),
         metric(result.0, result.1),
     ]);
@@ -72,7 +67,7 @@ fn total(
     let items = self::breakdown(
         kind,
         totals.unrealized,
-        totals.realized,
+        (labels::REALIZED_AFTER_TAX, totals.realized),
         totals.dividends,
         (
             performance::Column::Total.label_in(kind, period),

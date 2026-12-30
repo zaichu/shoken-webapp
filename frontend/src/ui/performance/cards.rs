@@ -15,7 +15,7 @@ pub(super) fn cards(
         let mut items = super::breakdown(
             kind,
             row.unrealized,
-            row.realized,
+            (crate::ui::labels::REALIZED_PROFIT_LOSS, row.realized),
             row.dividends,
             (total_label.get(), row.total),
             false,

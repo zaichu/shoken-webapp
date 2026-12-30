@@ -3,6 +3,18 @@
     @apply flex w-full flex-wrap items-center justify-between gap-2;
   }
 
+  .search-meta-row .receipts-search-count {
+    @apply px-0;
+  }
+
+  .search-meta-row :is(.more-link, .review-link) {
+    @apply mr-2 text-label;
+  }
+
+  .search-meta-row .losses-button {
+    @apply min-w-0 shrink whitespace-normal text-balance;
+  }
+
   .mobile-search-row {
     @apply flex;
     gap: var(--space-search-mobile);
@@ -28,7 +40,7 @@
       @apply px-1;
     }
 
-    .search-meta-row :is(.receipts-search-count, .receipts-search-clear) {
+    .search-meta-row .receipts-search-clear {
       @apply px-0;
     }
   }

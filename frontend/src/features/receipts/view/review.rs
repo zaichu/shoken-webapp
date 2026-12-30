@@ -155,7 +155,7 @@ impl ReviewData {
                 let months = months.read();
                 let month = months.months.get(index)?.as_ref()?;
                 let heading =
-                    labels::sales_heading(&period::group_label(&month.key), month.sales.len());
+                    labels::group_count(&period::group_label(&month.key), month.sales.len());
                 let list = sale_list(month, selected_item);
                 let body = view! {
                     {pc.then(|| view! { <ListGroupHeader label=heading.clone() summary=None /> })}

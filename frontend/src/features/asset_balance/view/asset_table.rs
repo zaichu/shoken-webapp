@@ -168,7 +168,6 @@ fn holding_values(
                         rate=valuation.profit_loss.rate.map_or_default(|_| pnl_rate_text.clone())
                         rate_tone=rate_tone
                         bold=true
-                        small_rate=true
                         rate_sizer=rate_sizer
                     />
                 }
@@ -189,7 +188,7 @@ fn holding_values(
                 holdings::format_dividend_annual(dividend),
             )}
         </td>
-        <td class="col-num">
+        <td class="col-num amount-note">
             {dividend_cell(
                 dividend, labels::ACQUISITION_YIELD, None,
                 holdings::format_dividend_yield(dividend),

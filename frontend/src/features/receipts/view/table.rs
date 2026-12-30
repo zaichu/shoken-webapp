@@ -291,7 +291,7 @@ fn group_header_row(
                         class=format!("col-text receipts-table-group{class} receipts-table-group-label")
                     >
                         <span class="font-bold">{group.label.clone()}</span>
-                        <ReceiptTableGroupCount text=format!("· {}", labels::count(group.rows.len())) />
+                        <ReceiptTableGroupCount text=labels::group_count_suffix(&labels::count(group.rows.len())) />
                     </td>
                 }
             }).collect_view()}

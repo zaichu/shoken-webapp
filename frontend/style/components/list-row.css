@@ -45,6 +45,7 @@
     @apply truncate;
   }
 
+  .list-group-summary > .numerals,
   .list-row-primary {
     @apply shrink-0 whitespace-nowrap text-right text-sm font-bold tabular-nums;
   }
@@ -154,6 +155,10 @@
     justify-content: flex-end;
     gap: var(--space-note);
     max-width: 100%;
+  }
+
+  .amount-note {
+    @apply text-cell;
   }
 
   .pnl-rate {

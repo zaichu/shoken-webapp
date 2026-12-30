@@ -5,7 +5,7 @@
   }
 
   .review-link {
-    @apply ml-auto whitespace-nowrap text-body;
+    @apply ml-auto whitespace-nowrap lg:text-body;
   }
 
   .review-period {
@@ -20,28 +20,8 @@
     @apply min-w-26 max-w-max flex-1 whitespace-nowrap;
   }
 
-  .receipts-mobile-search:has(.review-link) {
-    @apply pb-2;
-  }
-
-  .receipts-mobile-search:has(.review-link) .receipts-search-count {
-    @apply px-0;
-  }
-
   .review-period-space > button {
     @apply invisible lg:hidden;
-  }
-
-  #receipts-list .list-total {
-    @apply lg:py-3.25;
-  }
-
-  #receipts-list .list-total dt {
-    @apply font-normal;
-  }
-
-  #receipts-list .list-total-items > div {
-    @apply lg:pl-4;
   }
 
   .fitted-amount {

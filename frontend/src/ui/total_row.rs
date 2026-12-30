@@ -48,7 +48,9 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                                 <span class="total-note">{item.label_note}</span>
                             })}
                         </dt>
-                        <dd>
+                        <dd class:amount-note=matches!(item.label,
+                            crate::ui::labels::GROSS_ACQUISITION_YIELD | crate::ui::labels::NET_ACQUISITION_YIELD
+                        )>
                             <CopyAmount label=item.label yen=item.yen
                                 kind=self::amount_kind(item.label, &item.value, item.tone)
                                 text=item.value

@@ -344,7 +344,11 @@ pub fn pick_title(target: &str) -> String {
 
 /// グループ見出しの件数(「2026年10月 · 3件」)
 pub fn group_count(label: &str, total: usize) -> String {
-    format!("{label} · {}", count(total))
+    format!("{label} {}", group_count_suffix(&count(total)))
+}
+
+pub fn group_count_suffix(count: &str) -> String {
+    format!("· {count}")
 }
 
 /// 絞り込み中の件数(「4件 / 77件」)
@@ -557,9 +561,9 @@ pub const YEAR_OVER_YEAR: &str = "前年比";
 
 pub fn dividend_heading(month: u32, securities: usize) -> String {
     format!(
-        "{}・{}",
+        "{} {}",
         receipt_month_label(month),
-        composition_total(securities)
+        group_count_suffix(&composition_total(securities))
     )
 }
 
@@ -575,9 +579,6 @@ pub fn shifted_payment(year: i32, month: u32, selected_year: i32, current_year: 
 pub const WINS: &str = "勝ち";
 pub const LOSSES: &str = "負け";
 
-pub fn sales_heading(month: &str, sales: usize) -> String {
-    format!("{month}・{}", count(sales))
-}
 pub const PERFORMANCE_TITLE: &str = "損益";
 pub const CONFIRMED_PROFIT_LOSS: &str = "確定損益";
 pub const PERFORMANCE_TOTAL: &str = "通算損益";
