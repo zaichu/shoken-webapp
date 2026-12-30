@@ -1,8 +1,5 @@
-//! 「タグ入力 + 条件を足す」式の検索欄に共通する部品。
-//! 取引明細と資産管理はこの部品を共有し、条件の中身(期間の入力や
-//! 口座・分配金コースの選択肢)だけを各ページが渡す
-
 use crate::support::list_search::SearchOption;
+use crate::support::period;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::dialog;
 use crate::ui::focus;
@@ -72,7 +69,6 @@ pub fn SearchTag(
     }
 }
 
-/// 検索欄の面。虫眼鏡アイコンとタグ・入力・件数・クリアを1つの箱に収める
 #[component]
 pub fn SearchBox(
     #[prop(into, optional)] loading: Signal<bool>,
@@ -211,22 +207,48 @@ pub fn AddConditionRow(
     }
 }
 
-/// スマホは条件のボタンと1行に並べない(ボタンが狭くなるため次の行に置く)
 #[component]
-pub fn ConditionRowEnd(
-    #[prop(optional)] after_conditions: bool,
-    children: Children,
-) -> impl IntoView {
+pub fn ConditionRowEnd(children: Children) -> impl IntoView {
     view! {
-        <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto" class:ml-auto=!after_conditions class:justify-end=!after_conditions class=("lg:ml-2", after_conditions)>{children()}</div>
+        <div class="ml-auto flex items-center justify-end gap-2">{children()}</div>
     }
 }
 
-/// 「＋ 口座」など条件を足すボタン。開いている小窓は aria-expanded で示し、
-/// node_ref は小窓を閉じた後にフォーカスを戻すために使う
+#[derive(Clone, PartialEq)]
+pub struct ConditionValue {
+    full: String,
+    short: String,
+}
+
+impl ConditionValue {
+    pub fn period(query: &str) -> Self {
+        let full = period::date_tag_text(query);
+        let short = query.split_once("..").map_or_else(
+            || full.clone(),
+            |(start, end)| shared::format::compact_date_range(start, end),
+        );
+        Self { full, short }
+    }
+
+    pub fn choices(values: &[&str]) -> Self {
+        let full = values.join(labels::CONDITION_SEPARATOR);
+        let short = match values {
+            [labels::ACCOUNT_SPECIFIC_GENERAL] => labels::ACCOUNT_COMBINED.to_owned(),
+            [first, rest @ ..]
+                if rest.len() >= 2 || full.chars().count() > 7 && !rest.is_empty() =>
+            {
+                format!("{first} {}", labels::composition_others(rest.len()))
+            }
+            _ => values.join(labels::TAG_SEPARATOR),
+        };
+        Self { full, short }
+    }
+}
+
 #[component]
 pub fn AddConditionButton(
     label: &'static str,
+    #[prop(optional)] value: Option<Memo<ConditionValue>>,
     expanded: impl Fn() -> bool + Copy + 'static + Send + Sync,
     node_ref: NodeRef<leptos::html::Button>,
     #[prop(optional)] testid: Option<&'static str>,
@@ -235,12 +257,32 @@ pub fn AddConditionButton(
     view! {
         <Button
             variant=ButtonVariant::AddCondition
+            class=if value.is_some() { "condition-field" } else { "" }
             aria_expanded=move || expanded()
             testid=testid.unwrap_or("")
             node_ref=node_ref
             on_click=move |_| on_click()
         >
-            {labels::ADD_CONDITION_PREFIX} {label}
+            {value.map_or_else(
+                || view! { {labels::ADD_CONDITION_PREFIX} {label} }.into_any(),
+                |value| view! {
+                    <span class="condition-field-label">{label}</span>
+                    {move || {
+                        let value = value.get();
+                        let range = value.short.contains(labels::RANGE_SEPARATOR);
+                        if value.full.is_empty() {
+                            view! { <span>{labels::ALL}</span> }.into_any()
+                        } else {
+                            view! {
+                                <strong class="truncate" class:condition-range=range
+                                    aria-hidden="true">{value.short}</strong>
+                                <span class="sr-only">{value.full}</span>
+                            }.into_any()
+                        }
+                    }}
+                    <span class="condition-arrow" aria-hidden="true">"▼"</span>
+                }.into_any(),
+            )}
         </Button>
     }
 }
@@ -374,6 +416,13 @@ pub fn ConditionOptionList(
 ) -> impl IntoView {
     view! {
         <div class="condition-option-list">
+            <Button
+                variant=ButtonVariant::ConditionOption
+                aria_pressed=move || selected.read().is_empty().to_string()
+                on_click=move |_| on_toggle(String::new())
+            >
+                {labels::ALL}
+            </Button>
             {move || {
                 options
                     .get()

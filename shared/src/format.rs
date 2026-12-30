@@ -189,6 +189,21 @@ pub fn format_price_date(as_of: &str) -> String {
 }
 
 #[must_use]
+pub fn compact_date_range(start: &str, end: &str) -> String {
+    let start = date_parts(start);
+    let end = date_parts(end);
+    let full = |(year, month, day)| format!("{year}/{month}/{day}");
+    let from = start.map_or_default(full);
+    let to = match (start, end) {
+        (Some((year, ..)), Some((other, month, day))) if year == other => {
+            format!("{month}/{day}")
+        }
+        (_, end) => end.map_or_default(full),
+    };
+    format!("{from}〜{to}")
+}
+
+#[must_use]
 pub fn format_short_date(date: &str) -> String {
     match jst_date(date) {
         Some((_, month, day)) => format!("{month}/{day}"),
@@ -307,6 +322,20 @@ mod tests {
             Some("2025/12/31")
         );
         assert_eq!(compact_iso_date("not-a-date"), None);
+    }
+
+    #[test]
+    fn date_range_omits_only_a_repeated_year() {
+        assert_eq!(
+            compact_date_range("2026-01-01", "2026-12-15"),
+            "2026/1/1〜12/15"
+        );
+        assert_eq!(
+            compact_date_range("2025-12-01", "2026-01-02"),
+            "2025/12/1〜2026/1/2"
+        );
+        assert_eq!(compact_date_range("", "2026-12-15"), "〜2026/12/15");
+        assert_eq!(compact_date_range("2026-01-01", ""), "2026/1/1〜");
     }
 
     #[test]

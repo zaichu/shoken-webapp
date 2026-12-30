@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect } from './test';
 
 export async function applyJuneWithoutYear(page: Page) {
-  const entry = page.getByRole('button', { name: /^(条件・並べ替え|＋ 期間)$/ });
+  const entry = page.getByRole('button', { name: /^(条件・並べ替え$|期間 )/ });
   await entry.click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年月' }).click();

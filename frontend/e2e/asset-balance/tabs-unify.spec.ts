@@ -187,15 +187,28 @@ test.describe('資産管理のタブ', () => {
     const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
     await option(combined.account).click();
     await expect(rows).toHaveCount(1);
-    const chip = page.getByRole('button', { name: /特定.*一般/ });
+    const field = page.getByTestId('asset-condition-account');
     await page.keyboard.press('Escape');
-    const single = await chip.innerText();
-    await chip.click();
-    await page.getByTestId('asset-condition-account').click();
+    const single = await field.innerText();
+    await field.click();
+    await option('すべて').click();
     for (const row of STOCK_ROWS) await option(row.account).click();
     await page.keyboard.press('Escape');
     await expect(rows).toHaveCount(STOCK_ROWS.length);
-    expect(await chip.innerText()).not.toBe(single);
+    expect(await field.innerText()).not.toBe(single);
+    await expect(field).toHaveAccessibleName(/口座 特定.*一般/);
+    await field.click();
+    await option(combined.account).click();
+    await expect(field).toHaveAccessibleName(/特定.*一般.*特定・一般/);
+    await option('すべて').click();
+    await expect(option('すべて')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows).toHaveCount(STOCK_ROWS.length + 1);
+    for (const row of STOCK_ROWS) {
+      await expect(option(row.account)).toHaveAttribute('aria-pressed', 'false');
+      await option(row.account).click();
+    }
+    await expect(option('すべて')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.press('Escape');
     expect(await top()).toBe(initialTop);
 
     await page.setViewportSize({ width: 390, height: 844 });

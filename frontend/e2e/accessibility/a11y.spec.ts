@@ -371,7 +371,7 @@ test('取引明細の検索と条件を足す小窓に moderate 以上の WCAG �
     await scanAxe(page, `取引明細の検索(${name})`);
     // 条件を足すの小窓・シートを開いた状態もスキャンする
     if (name === 'PC') {
-      await page.getByRole('button', { name: '＋ 口座' }).click();
+      await page.getByRole('button', { name: /^口座 / }).click();
       await expect(page.getByRole('dialog', { name: '口座を選ぶ' })).toBeVisible({
         timeout: 10000,
       });

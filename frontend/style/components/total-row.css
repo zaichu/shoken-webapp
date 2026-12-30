@@ -159,6 +159,11 @@
       @apply px-0 py-3;
     }
 
+    /* 期間で税金の列が増減し、金額の文字が縮んでも表の上端を保つ */
+    .list-total:has(+ .performance-table) {
+      @apply min-h-18;
+    }
+
     .list-total:has(.list-total-extra),
     .list-total-row {
       @apply grid auto-cols-fr grid-flow-col;

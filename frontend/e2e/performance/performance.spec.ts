@@ -188,11 +188,11 @@ test('古いURLは一覧を開き、タブはURLに残る', async ({ page }) => 
 
 test('タブを変えると口座の条件だけを外し、検索の文字と保有状況は続ける', async ({ page }) => {
   await openReport(page);
-  await page.getByRole('button', { name: '＋ 保有状況' }).click();
+  await page.getByRole('button', { name: /^保有状況 / }).click();
   await page.getByRole('dialog').getByRole('button', { name: '保有中' }).click();
   await page.getByRole('button', { name: '閉じる' }).click();
   await page.getByRole('searchbox').fill('架空');
-  await page.getByRole('button', { name: '＋ 口座' }).click();
+  await page.getByRole('button', { name: /^口座 / }).click();
   await page.getByRole('dialog', { name: '口座を選ぶ' }).getByRole('button', { name: /NISA/ }).click();
   await page.getByRole('button', { name: '閉じる' }).click();
   await expect(tableRows(page)).toHaveCount(1);
@@ -200,7 +200,7 @@ test('タブを変えると口座の条件だけを外し、検索の文字と�
   await expect(tableRows(page)).toHaveCount(1);
   await expect(tableRows(page)).toContainText('架空投信');
   await expect(page.getByRole('searchbox')).toHaveValue('架空');
-  await expect(page.getByRole('button', { name: '保有状況 保有中 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '保有状況 保有中' })).toBeVisible();
 });
 
 test('評価損の一括選択は特定口座だけを足し引きし、手で選んだ行を残す', async ({ page }) => {
@@ -320,7 +320,7 @@ test('別のタブで検索条件や期間が変わったら古い位置を使�
   await page.getByTestId('performance-rows').waitFor();
   for (const change of [
     () => page.getByRole('searchbox').fill('架空銀行'),
-    () => page.getByRole('button', { name: '期間 2026年 を解除' }).click(),
+    () => clearPeriod(page),
   ]) {
     await stock.click();
     await main.evaluate(el => el.scrollTop = 400);
@@ -902,8 +902,15 @@ test.describe('スマホの損益', () => {
   });
 });
 
+async function clearPeriod(page: Page) {
+  await page.getByRole('button', { name: /^期間 / }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'すべて' }).click();
+  await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+}
+
 async function chooseYear(page: Page, year: number) {
-  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await page.getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption(String(year));
@@ -919,7 +926,7 @@ test('期間から外れた口座だけ選択と試算から外し、全期間�
   await expect(tableRows(page)).toHaveCount(2);
   await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
   await expect(saleBar(page)).toContainText('20,203');
-  await page.getByRole('button', { name: '期間 2025年 を解除' }).click();
+  await clearPeriod(page);
   await expect(checkbox(page, /NISA/)).not.toBeChecked();
   await expect(checkbox(page, /架空商事 特定/)).toBeChecked();
 });
@@ -936,11 +943,11 @@ test('期間変更にすぐに応答したら処理中の印を出さない', as
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(60_000);
   await openReport(page);
-  const tag = page.getByRole('button', { name: '期間 2026年 を解除' });
+  const tag = page.getByRole('button', { name: /^期間 2026年/ });
   await tag.waitFor();
   const respond = await holdPeriod(page);
   const started = page.waitForRequest(endpoint);
-  await tag.click();
+  await clearPeriod(page);
   await started;
   await expect(periodSpinner(page)).toBeHidden();
   respond(json(report));
@@ -953,8 +960,8 @@ for (const width of [390, 1280]) {
   test(`期間解除の処理中は再操作を受け付けず、同じ位置を押し直しても試算しない（${width}px）`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await openReport(page);
-    const tag = page.getByRole('button', { name: '期間 2026年 を解除' });
-    const entry = width === 390 ? page.getByTestId('asset-search-sheet-entry') : page.getByRole('button', { name: '＋ 期間' });
+    const tag = page.getByRole('button', { name: /^期間 2026年/ });
+    const entry = width === 390 ? page.getByTestId('asset-search-sheet-entry') : page.getByRole('button', { name: /^期間 / });
     await tag.waitFor();
     const respond = await holdPeriod(page);
     let requests = 0;
@@ -964,7 +971,8 @@ for (const width of [390, 1280]) {
     const [before] = await boxes(tag);
     const repeat = () => page.mouse.click(before.x + before.width * 0.85, before.y + before.height / 2);
     const total = await listTotal(page).innerText();
-    await repeat();
+    if (width === 390) await repeat();
+    else await clearPeriod(page);
     await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
     await expect(tag).toBeDisabled();
     await expect(entry).toBeDisabled();
@@ -977,6 +985,10 @@ for (const width of [390, 1280]) {
     respond(json(report));
     await tag.waitFor({ state: 'hidden' });
     await repeat();
+    if (width !== 390) {
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
     await expect(periodSpinner(page)).toBeHidden();
     await expect(saleBar(page)).toHaveCount(0);
     await expect(entry).toBeEnabled();
@@ -998,12 +1010,11 @@ test('年の切り替え中は処理中の印を出し、一覧と位置を保�
   await chooseYear(page, 2025);
   await started;
   await expect(periodSpinner(page)).toBeVisible({ timeout: 1000 });
-  await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: '＋ 期間' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '期間 2026年' })).toBeDisabled();
   expect(await boxes(rows)).toEqual(previous);
   await expect(listTotal(page)).toContainText('+¥1,200');
   respond(json(annual(report)));
-  await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: '期間 2025年' })).toBeEnabled();
   await expect(periodSpinner(page)).toBeHidden();
   await page.route('**/security-performance?year=2024', route => route.fulfill(json({
     ...report, available_years: [2025, 2024],
@@ -1021,7 +1032,7 @@ test('年の切り替え中は処理中の印を出し、一覧と位置を保�
   await expect(rows.first().locator('td').nth(7)).toHaveText('—');
   await expect(lossesButton(page)).toHaveCount(0);
   await expect(saleBar(page)).toHaveCount(0);
-  await page.getByRole('button', { name: '期間 2024年 を解除' }).click();
+  await clearPeriod(page);
   await expect(listTotal(page)).toContainText('−¥1,300');
   await expect(checkbox(page, /架空商事 特定/)).not.toBeChecked();
   await lossesButton(page).click();
@@ -1055,7 +1066,7 @@ test('異なる期間の取得に失敗したときは以前の合計を表示�
   await expect(periodSpinner(page)).toBeHidden();
   await expect(listTotal(page)).toHaveCount(0);
   await retry.click();
-  await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '期間 2025年' })).toBeVisible();
   await expect(tableRows(page)).toHaveCount(2);
 });
 
@@ -1172,7 +1183,7 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
   const receiptNet = async (tab: string) => {
     await page.goto('/receipts?tab=' + tab);
     await chooseYear(page, 2026);
-    await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '期間 2026年' })).toBeVisible();
     return amount(totals.locator('.list-total-value'));
   };
   expect(await receiptNet('stock') + await receiptNet('fund')).toBe(realized);
@@ -1255,7 +1266,7 @@ test('履歴に逆順で残っていた範囲も正しい順で損益を再取�
   const params = new URL((await request).url()).searchParams;
   expect(params.get('date_from')).toBe('2026-05-01');
   expect(params.get('date_to')).toBe('2026-06-10');
-  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await page.getByRole('button', { name: /^期間 / }).click();
   await expect(page.getByLabel('開始日')).toHaveValue('2026-05-01');
   await expect(page.getByLabel('終了日')).toHaveValue('2026-06-10');
 });
@@ -1265,7 +1276,7 @@ test('範囲を指定して別画面へ移り、戻ると同じ期間と検索�
   const range = '**/security-performance?date_from=2026-05-01&date_to=2026-06-10';
   await page.route(range, route => route.fulfill(json({ ...annual(report), selected_year_tax: undefined })));
   await page.getByRole('searchbox').fill('9902');
-  await page.getByRole('button', { name: '＋ 期間' }).click();
+  await page.getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '範囲' }).click();
   await dialog.getByLabel('開始日').fill('2026-05-01');
@@ -1295,7 +1306,7 @@ rolloverTests(yearEnd => {
       return route.fulfill(json({ ...yearEndReport, available_years: [2026], account_rows: [row] }));
     });
     await page.goto('/performance');
-    const period = page.getByRole('button', { name: /期間 \d+年 を解除/ });
+    const period = page.getByRole('button', { name: /期間 \d+年/ });
     await expect(period).toContainText(yearEnd ? '2026' : '2027');
     await page.getByRole('searchbox').fill('9902');
     const header = page.getByRole('columnheader', { name: '評価損益' });
@@ -1323,7 +1334,7 @@ test('年越し後に再読み込みしても手動で指定した年を保つ',
   await page.route(endpoint, route => route.fulfill(json(annual(yearEndReport))));
   await page.goto('/performance');
   await chooseYear(page, 2025);
-  const period = page.getByRole('button', { name: /期間 2025年 を解除/ });
+  const period = page.getByRole('button', { name: /期間 2025年/ });
   await expect(period).toBeVisible();
   const refresh = page.waitForRequest(endpoint);
   await crossMidnight(page);
@@ -1340,13 +1351,13 @@ test('手動で今年を選んだ場合は年越し後も指定年と保有の�
   })));
   await page.goto('/performance');
   await chooseYear(page, 2025);
-  await expect(page.getByRole('button', { name: /期間 2025年 を解除/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /期間 2025年/ })).toBeVisible();
   await chooseYear(page, 2026);
   await checkbox(page, /NISA/).check();
   await expect(saleBar(page)).toBeVisible();
   const refreshed = page.waitForResponse(endpoint);
   await crossMidnight(page);
   await (await refreshed).finished();
-  await expect(page.getByRole('button', { name: /期間 2026年 を解除/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /期間 2026年/ })).toBeVisible();
   await expect(saleBar(page)).toBeVisible();
 });

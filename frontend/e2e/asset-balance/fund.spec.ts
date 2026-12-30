@@ -304,13 +304,15 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
   await expect(table).toContainText('架空インデックスファンドB号');
   await page.getByTestId('asset-search-clear').click();
 
-  // 口座チップで絞り込む
+  // 口座で絞り込む
   await page.getByTestId('asset-condition-account').click();
   await page.getByRole('button', { name: 'NISA' }).click();
   await page.getByRole('button', { name: '閉じる' }).click();
   await expect(table).not.toContainText('架空バランスファンドA号');
   await expect(table).toContainText('架空インデックスファンドB号');
-  await page.getByRole('button', { name: '口座 NISA を解除' }).click();
+  await page.getByRole('button', { name: '口座 NISA' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'すべて' }).click();
+  await page.keyboard.press('Escape');
   await expect(table).toContainText('架空バランスファンドA号');
 
   // 列見出しクリックで評価額順が切り替わる

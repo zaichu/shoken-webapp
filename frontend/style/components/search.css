@@ -49,27 +49,20 @@
   }
 
   .pc-list-search {
-    @apply items-start gap-x-1.5 gap-y-2;
+    @apply gap-2;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 振り返りの年送りや損益の操作が増減しても、段数は画面幅だけで決める */
-  @media (width >= 72rem) {
-    .pc-list-search {
-      grid-template-columns: 22.5rem minmax(0, 1fr);
-    }
-  }
-
   .pc-list-search .search-field {
-    @apply min-w-0 py-0.75;
+    @apply mr-2 w-90 flex-nowrap py-0.75;
   }
 
-  .pc-list-search .search-field-input {
-    @apply min-w-24;
+  .pc-list-search .receipts-search-count:has(b:not([data-total])) {
+    @apply min-w-16;
   }
 
   .pc-list-search .more-link {
-    @apply min-h-11 gap-0.75 text-body;
+    @apply ml-auto min-h-11 gap-0.75 text-body;
   }
 
   .add-condition-row {
@@ -88,9 +81,49 @@
     @apply inline-flex min-h-11 items-center gap-0.5 rounded-lg border border-border-strong bg-surface px-3 text-label font-bold text-text transition-colors hover:bg-surface-sunken;
   }
 
-  @media (width < 64rem) {
-    .add-condition-row .add-condition-button {
-      @apply flex-1 justify-center;
-    }
+  .pc-list-search .add-condition-row {
+    @apply flex-nowrap gap-2;
+  }
+
+  .pc-list-search .add-condition-button,
+  .pc-list-search .review-period {
+    @apply h-9.5 min-h-0 w-44 shrink-0;
+  }
+
+  .pc-list-search .review-period {
+    @apply justify-between;
+  }
+
+  .pc-list-search .review-step {
+    @apply h-full min-h-0;
+  }
+
+  .pc-list-search .losses-button {
+    @apply ml-auto w-auto;
+  }
+
+  .condition-field {
+    @apply gap-2.5 whitespace-nowrap font-normal text-text-deep focus-visible:outline-2 focus-visible:outline-accent;
+  }
+
+  .condition-field:has(strong) {
+    @apply border-brand-text;
+  }
+
+  .condition-field:has(.condition-range) {
+    @apply gap-1 pr-2;
+  }
+
+  .condition-range {
+    @apply text-xs tracking-tight;
+  }
+
+  .condition-field-label,
+  .condition-arrow {
+    @apply shrink-0 text-xs text-text-soft;
+  }
+
+  .condition-arrow {
+    @apply ml-auto;
   }
 }

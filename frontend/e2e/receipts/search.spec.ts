@@ -64,26 +64,10 @@ function pcSearch(page: Page) {
   return page.getByRole('search', { name: '取引明細の検索' });
 }
 
-// 閉じた後でトリガーのボタンへフォーカスが戻る。そこから Shift+Tab で
-// 検索欄内の解除ボタンまで戻り、Enter で外せることを確かめる
-async function shiftTabTo(page: Page, name: string, maxSteps = 12) {
-  for (let step = 0; step < maxSteps; step += 1) {
-    const label = await page.evaluate(() => {
-      const element = document.activeElement as HTMLElement | null;
-      return element?.getAttribute('aria-label') ?? element?.textContent ?? '';
-    });
-    if (label === name) {
-      return;
-    }
-    await page.keyboard.press('Shift+Tab');
-  }
-  throw new Error(`フォーカスが「${name}」に届かない`);
-}
-
 test('PC: 条件の小窓はどのボタンでもその行のすぐ下に出る', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  for (const name of ['＋ 期間', '＋ 口座', '＋ 商品']) {
+  for (const name of [/^期間 /, /^口座 /, /^商品 /]) {
     const trigger = pcSearch(page).getByRole('button', { name });
     await trigger.click();
     const dialog = page.getByRole('dialog');
@@ -111,7 +95,7 @@ test('PC: 条件の小窓はどのボタンでもその行のすぐ下に出る'
   }
 
   // PC は後ろを暗くしない・後ろのスクロールを止めない
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   const backdrop = await page
@@ -132,17 +116,17 @@ test('PC: 条件の小窓はどのボタンでもその行のすぐ下に出る'
   await expect(dialog).toBeHidden();
 });
 
-test('PC: 口座の条件を足すとタグが出て一覧・件数・集計が同じ対象に絞られる', async ({ page }) => {
+test('PC: 口座を選ぶと一覧・件数・集計が同じ対象に絞られる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: 'SBI証券', exact: true }).click();
 
-  // 選ぶとすぐ反映され、小窓が閉じてタグが出る
+  // 選ぶとすぐ反映され、小窓が閉じる
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: '口座 SBI証券 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '口座 SBI証券' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
   const table = page.getByRole('table');
@@ -150,7 +134,7 @@ test('PC: 口座の条件を足すとタグが出て一覧・件数・集計が�
   await expect(table).not.toContainText('架空電信電話');
 
   // 開き直すと選択中の選択肢が分かる(もう一度押すと外れる操作の対象)
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   const reopened = page.getByRole('dialog', { name: '口座を選ぶ' });
   await expect(
     reopened.getByRole('button', { name: 'SBI証券', exact: true }),
@@ -161,30 +145,31 @@ test('PC: 口座の条件を足すとタグが出て一覧・件数・集計が�
   await page.keyboard.press('Escape');
 });
 
-test('PC: タグの × で条件を外す', async ({ page }) => {
+test('PC: すべてで口座の条件を外す', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   await page
     .getByRole('dialog', { name: '口座を選ぶ' })
     .getByRole('button', { name: 'SBI証券', exact: true })
     .click();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
-  await page.getByRole('button', { name: '口座 SBI証券 を解除' }).click();
+  await page.getByRole('button', { name: '口座 SBI証券' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'すべて' }).click();
   await expect(pcSearch(page)).toContainText('2件 / 2件');
-  await expect(page.getByRole('button', { name: '口座 SBI証券 を解除' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '口座 SBI証券' })).toHaveCount(0);
 });
 
 test('PC: 条件をクリアで全条件を外す', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   await page
     .getByRole('dialog', { name: '口座を選ぶ' })
     .getByRole('button', { name: 'SBI証券', exact: true })
     .click();
-  await pcSearch(page).getByRole('button', { name: '＋ 商品' }).click();
+  await pcSearch(page).getByRole('button', { name: /^商品 / }).click();
   await page
     .getByRole('dialog', { name: '商品を選ぶ' })
     .getByRole('button', { name: '特定口座', exact: true })
@@ -198,21 +183,23 @@ test('PC: 条件をクリアで全条件を外す', async ({ page }) => {
 test('PC: 年の選択では別の年の金額に一致しない', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '年', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: '期間 2024年 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '期間 2024年' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
   await expect(page.getByRole('table')).toContainText('架空自動車');
   await expect(page.getByRole('table')).not.toContainText('架空電信電話');
 
   await pcSearch(page).getByPlaceholder('銘柄名・コード').fill('20240');
   await expect(pcSearch(page)).toContainText('0件 / 2件');
-  await page.getByRole('button', { name: '期間 2024年 を解除' }).click();
+  await page.getByRole('button', { name: '期間 2024年' }).click();
+  await dialog.getByRole('button', { name: 'すべて' }).click();
+  await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
   await expect(page.getByRole('table')).toContainText('架空電信電話');
 });
 
@@ -291,7 +278,7 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
   await expect(summary.getByText(/^3(?:\.0+)?%$/).first()).toBeAttached();
   expect(dividendSummary).toBe('true');
   expect(lookupSummary).toBe(false);
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'NISA', exact: true }).click();
   await expect(summary.getByText(/^2(?:\.0+)?%$/).first()).toBeAttached();
   await expect(listTotal(page)).toContainText('3,000');
@@ -301,7 +288,7 @@ test('PC: 同じ銘柄の配当利回りは表示対象の口座の取得額で�
 
 test('月だけ選ぶと最新の年が入り、その年月の明細に絞れる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button', { name: '年月' }).click();
   await dialog.getByRole('combobox', { name: '月' }).selectOption('03');
@@ -331,21 +318,21 @@ for (const width of [390, 1280]) {
 test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '年月', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年' }).selectOption('2023');
   await dialog.getByRole('combobox', { name: '月' }).selectOption('06');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 
-  await expect(page.getByRole('button', { name: '期間 2023年6月 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '期間 2023年6月' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
   await expect(page.getByRole('table')).toContainText('架空電信電話');
   const group = page.getByTestId('receipt-card-group');
   await expect(group.locator('.list-group-header')).toContainText(/2023年6月.*20,240/);
   await expect(listTotal(page)).toContainText('20,240');
   const card = await page.getByTestId('receipt-card').elementHandle();
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
   expect(await card.evaluate(el => el.isConnected)).toBe(true);
 });
@@ -353,20 +340,20 @@ test('PC: 期間の小窓で「年月」を選んで絞り込める', async ({ p
 test('PC: 期間の小窓で「日」を選んで絞り込める', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '日', exact: true }).click();
   await dialog.getByLabel('日付').fill('2024-03-01');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 
-  await expect(page.getByRole('button', { name: '期間 2024年3月1日 を解除' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '期間 2024年3月1日' })).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 });
 
 test('PC: 期間の小窓で「範囲」を選んで絞り込める', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '範囲', exact: true }).click();
   await dialog.getByLabel('開始日').fill('2023-01-01');
@@ -374,7 +361,7 @@ test('PC: 期間の小窓で「範囲」を選んで絞り込める', async ({ p
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
 
   await expect(
-    page.getByRole('button', { name: '期間 2023年1月1日〜2023年12月31日 を解除' }),
+    page.getByRole('button', { name: '期間 2023年1月1日〜2023年12月31日' }),
   ).toBeVisible();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 });
@@ -382,39 +369,39 @@ test('PC: 期間の小窓で「範囲」を選んで絞り込める', async ({ p
 test('PC: 期間の小窓で「すべて」に戻すと期間の条件が外れる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await dialog.getByRole('button', { name: '年', exact: true }).click();
   await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
   await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const reopened = page.getByRole('dialog', { name: '期間を選ぶ' });
   await reopened.getByRole('button', { name: 'すべて', exact: true }).click();
   await reopened.getByRole('button', { name: 'この期間で絞る' }).click();
 
   await expect(pcSearch(page)).toContainText('2件 / 2件');
-  await expect(page.getByRole('button', { name: /期間 .* を解除/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '期間 すべて' })).toBeVisible();
 });
 
 test('PC: Esc で小窓が閉じ、条件は反映されない', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
 
   await expect(dialog).toBeHidden();
   await expect(pcSearch(page)).toContainText('2件 / 2件');
-  await expect(page.getByRole('button', { name: /期間 .* を解除/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '期間 すべて' })).toBeVisible();
 });
 
 test('PC: 外側のクリックで小窓が閉じる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   await expect(page.getByRole('dialog', { name: '期間を選ぶ' })).toBeVisible();
 
   // 背景の面(小窓の外)をクリックすると閉じる
@@ -425,7 +412,7 @@ test('PC: 外側のクリックで小窓が閉じる', async ({ page }) => {
 test('PC: 小窓の中で Tab が周回し外の要素にフォーカスが出ない', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  await pcSearch(page).getByRole('button', { name: '＋ 口座' }).click();
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
   const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
   await expect(dialog).toBeFocused();
 
@@ -439,7 +426,7 @@ test('PC: 小窓の中で Tab が周回し外の要素にフォーカスが出�
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(pcSearch(page).getByRole('button', { name: '＋ 口座' })).toBeFocused();
+  await expect(pcSearch(page).getByRole('button', { name: /^口座 / })).toBeFocused();
 });
 
 test('PC: 銘柄名の入力で絞り込める', async ({ page }) => {
@@ -453,12 +440,12 @@ test('PC: 銘柄名の入力で絞り込める', async ({ page }) => {
 test('PC: キーボードだけで条件を足して外せる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 
-  const trigger = pcSearch(page).getByRole('button', { name: '＋ 口座' });
+  const trigger = pcSearch(page).getByRole('button', { name: /^口座 / });
   await trigger.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
-  // 開いたら小窓にフォーカスが移る
   await expect(dialog).toBeFocused();
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   // 選ぶと小窓が閉じてトリガーにフォーカスが戻る
@@ -466,8 +453,10 @@ test('PC: キーボードだけで条件を足して外せる', async ({ page })
   await expect(trigger).toBeFocused();
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 
-  // 検索欄のタグまで戻って Enter で外せる
-  await shiftTabTo(page, '口座 SBI証券 を解除');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'すべて' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(pcSearch(page)).toContainText('2件 / 2件');
 });
@@ -665,7 +654,7 @@ test('スマホ: クリアして閉じると検索語が残り、確定すると
 
 test('PC で範囲を選んだ期間はスマホのダイアログでも同じ範囲で開き、選び直せる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
-  await pcSearch(page).getByRole('button', { name: '＋ 期間' }).click();
+  await pcSearch(page).getByRole('button', { name: /^期間 / }).click();
   const popover = page.getByRole('dialog', { name: '期間を選ぶ' });
   await popover.getByRole('button', { name: '範囲', exact: true }).click();
   await popover.getByLabel('開始日').fill('2023-01-01');
