@@ -46,7 +46,13 @@ test('取引明細で Shift+Tab で戻ったリンクが固定見出しに隠れ
     const main = document.querySelector('main')!;
     main.scrollTop += el.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 12;
   });
-  for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+Tab');
+  const row = page.getByRole('row').filter({ has: copy });
+  await page.keyboard.press('Shift+Tab');
+  await expect(row.getByRole('link')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
   const link = page.locator('tbody a:focus-visible');
   await expect(link).toBeVisible();
   const visible = await link.evaluate(el => {
@@ -71,13 +77,14 @@ async function selectText(page: Page, amount: Locator) {
 }
 
 for (const [path, column] of [['assetbalance', 7], ['performance', 9]] as const) {
-  test(`${path} で金額を選択しても詳細は開かず、次のクリックで開く`, async ({ page }) => {
+  test(`${path} で金額を選択しても詳細は開かず、次にセルの余白を押すと開く`, async ({ page }) => {
     await page.goto(`/${path}?tab=stock`);
     const row = page.getByTestId('asset-table-row').first();
-    const amount = row.locator('td').nth(column).locator('span').last();
+    const cell = row.locator('td').nth(column);
+    const amount = cell.getByRole('button', { name: /円をコピー$/ });
     await selectText(page, amount);
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await amount.click();
+    await cell.click({ position: { x: 2, y: 2 } });
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 }

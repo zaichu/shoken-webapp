@@ -526,7 +526,7 @@ test('帯は5項目で株式と投信を合算し、カード群が埋まる', a
   await expect(compositionRows).toHaveCount(2);
   const compositionAmounts = await compositionRows.locator('> span').allTextContents();
   expect(compositionAmounts).toEqual(['¥360,000', '¥300,000']);
-  const compositionTotal = composition.locator('.home-composition-total > span').last();
+  const compositionTotal = composition.getByRole('button', { name: /^合計 .*円をコピー$/ });
   await expect(compositionTotal).toHaveText('¥660,000');
   expect(
     compositionAmounts.reduce((sum, amount) => sum + Number(amount.replace(/[^\d-]/g, '')), 0),

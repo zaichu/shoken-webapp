@@ -71,7 +71,7 @@ for (const width of [1280, 390]) {
     await expect(year).toContainText('2026');
   });
 
-  test(`入金の選び直しで位置が動かず、次のTabで銘柄情報に進める (${width})`, async ({ page }) => {
+  test(`入金の選び直しで位置が動かず、Tabで金額から銘柄情報に進める (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
     await openDividends(page);
     await page.getByRole('button', { name: /年を振り返る/ }).click();
@@ -92,6 +92,12 @@ for (const width of [1280, 390]) {
     await expect(dialog).toHaveAccessibleName(/旧架空電機/);
     await expect(payment).toBeFocused();
     expect(await top()).toBe(before);
+    const amounts = dialog.getByRole('button', { name: /円をコピー$/ });
+    await expect(amounts).toHaveCount(4);
+    for (const amount of await amounts.all()) {
+      await page.keyboard.press('Tab');
+      await expect(amount).toBeFocused();
+    }
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('link')).toBeFocused();
   });

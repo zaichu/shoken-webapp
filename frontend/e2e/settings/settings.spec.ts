@@ -142,7 +142,9 @@ test('金額の表示単位設定は合計欄だけに効き、明細の行は1�
   // 単価(1株配当 30 円)も円のまま出る。単価は PC の表に出ないため、
   // スマホ幅で行の詳細シートを開いて確かめる
   await expect(page.getByText('2.4千円').first()).toBeVisible();
-  await expect(page.getByRole('cell', { name: '¥2,391' }).first()).toBeVisible();
+  const rowAmount = page.getByTestId('asset-table-row').getByRole('button', { name: /^税引後 / });
+  await expect(rowAmount).toBeVisible();
+  await expect(rowAmount).toContainText('¥2,391');
   await page.setViewportSize({ width: 390, height: 844 });
   const card = page.getByTestId('receipt-card').first();
   const rowButton = card.getByTestId('receipt-row-button');

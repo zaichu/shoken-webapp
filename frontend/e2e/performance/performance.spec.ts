@@ -771,7 +771,7 @@ test.describe('スマホの損益', () => {
     await openReport(page, securities);
     await lossesButton(page).click();
     const bar = saleBar(page);
-    const reset = bar.getByRole('button');
+    const reset = bar.getByRole('button', { name: '試算をリセット' });
     const { x, y, width, height } = (await boxes(reset))[0];
     const center = { x: x + width / 2, y: y + height / 2 };
     const area = await bounds(bar);

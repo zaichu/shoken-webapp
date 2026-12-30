@@ -496,6 +496,7 @@ test('フォーカスが見えてスキップリンクが使える', async ({ pa
 
 interface TargetOffender {
   tag: string;
+  coversText: boolean;
   name: string;
   testid: string;
   cls: string;
@@ -509,7 +510,14 @@ interface TargetExclusion {
   match: (t: TargetOffender) => boolean;
 }
 
-const TARGET_EXCLUSIONS: TargetExclusion[] = [];
+const TARGET_EXCLUSIONS: TargetExclusion[] = [
+  {
+    issue: 2879,
+    mobileOnly: false,
+    // 密に並ぶ金額は隣の値や余白を押したときに誤コピーしないよう、文字の範囲だけで操作する。
+    match: (t) => t.tag === 'BUTTON' && t.cls.split(' ').includes('copy-amount') && t.coversText,
+  },
+];
 
 function targetExcluded(t: TargetOffender, mobile: boolean): number | null {
   const hit = TARGET_EXCLUSIONS.find((e) => (mobile || !e.mobileOnly) && e.match(t));
@@ -555,8 +563,14 @@ async function collectSmallTargets(page: Page, min: number): Promise<TargetOffen
       }
       if (rect.width < threshold || rect.height < threshold) {
         const cls = h.className && typeof h.className === 'string' ? h.className : '';
+        const range = document.createRange();
+        range.selectNodeContents(h);
+        const text = range.getBoundingClientRect();
         list.push({
           tag: h.tagName,
+          coversText: text.width > 0 && text.height > 0 &&
+            rect.left <= text.left + 1 && rect.right >= text.right - 1 &&
+            rect.top <= text.top + 1 && rect.bottom >= text.bottom - 1,
           name: (h.getAttribute('aria-label') ?? (h as HTMLElement).innerText ?? '').trim().slice(0, 32),
           testid: h.dataset.testid ?? '',
           cls: cls.slice(0, 80),

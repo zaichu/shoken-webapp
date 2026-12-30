@@ -261,9 +261,11 @@ test('文字拡大時も外部リンクの名前が枠内に収まりTabで順�
   expect(overflow).toEqual([]);
   await expect(page.getByTestId('stock-search-result-heading')).toBeFocused();
   await page.getByRole('searchbox').focus();
-  for (const link of await links.all()) {
+  const prices = page.getByTestId('stock-price').getByRole('button', { name: /円をコピー$/ });
+  await expect(prices).toHaveCount(2);
+  for (const target of [...await prices.all(), ...await links.all()]) {
     await page.keyboard.press('Tab');
-    await expect(link).toBeFocused();
+    await expect(target).toBeFocused();
   }
 });
 

@@ -351,9 +351,16 @@ test('PCの数値列は折り返さず1行で表示され、表は枠に収ま�
         const numericCells = Array.from(document.querySelectorAll('td.col-num')).filter(visible);
         return numericCells.some((cell) => {
           const range = document.createRange();
-          range.selectNodeContents(cell);
-          const lineTops = new Set(Array.from(range.getClientRects())
-            .filter((rect) => rect.height > 0).map((rect) => Math.round(rect.top)));
+          // ボタンの外枠と数字の上端は異なるので、文字の行だけを数える。
+          const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          const lineTops = new Set<number>();
+          while (walker.nextNode()) {
+            if (!walker.currentNode.textContent?.trim()) continue;
+            range.selectNodeContents(walker.currentNode);
+            for (const rect of range.getClientRects()) {
+              if (rect.height > 0) lineTops.add(Math.round(rect.top));
+            }
+          }
           return lineTops.size > 1;
         });
       });

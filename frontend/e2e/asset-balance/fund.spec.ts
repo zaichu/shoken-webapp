@@ -314,9 +314,7 @@ test('投資信託タブでファンド一覧が表示され、検索と並べ�
   await expect(table).toContainText('架空バランスファンドA号');
 
   // 列見出しクリックで評価額順が切り替わる
-  await page
-    .getByRole('button', { name: /^評価額/ })
-    .click();
+  await table.getByRole('columnheader').getByRole('button', { name: /^評価額/ }).click();
   await expect(table).toContainText('架空バランスファンドA号');
 
   // ファンド詳細ページに遷移する
