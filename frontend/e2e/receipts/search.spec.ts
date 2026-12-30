@@ -366,6 +366,29 @@ test('PC: 期間の小窓で「範囲」を選んで絞り込める', async ({ p
   await expect(pcSearch(page)).toContainText('1件 / 2件');
 });
 
+test('PC: 2桁の月日と年をまたぐ範囲が期間欄に収まる', async ({ page }) => {
+  await gotoReceipts(page, 1024, 800);
+  const period = pcSearch(page).getByRole('button', { name: /^期間 / });
+  const dialog = page.getByRole('dialog', { name: '期間を選ぶ' });
+  for (const mode of ['日', '範囲']) {
+    await period.click();
+    await dialog.getByRole('button', { name: mode, exact: true }).click();
+    if (mode === '日') {
+      await dialog.getByLabel('日付').fill('2024-12-31');
+    } else {
+      await dialog.getByLabel('開始日').fill('2023-12-31');
+      await dialog.getByLabel('終了日').fill('2024-12-31');
+    }
+    await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(period).toHaveAccessibleName(mode === '日' ? /2024年12月31日/ : /2023年12月31日〜2024年12月31日/);
+    const value = period.locator('strong');
+    await expect(value).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await value.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
 test('PC: 期間の小窓で「すべて」に戻すと期間の条件が外れる', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 

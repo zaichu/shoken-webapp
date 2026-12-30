@@ -272,12 +272,13 @@ pub fn AddConditionButton(
                     <span class="condition-field-label">{label}</span>
                     {move || {
                         let value = value.get();
-                        let range = value.short.contains(labels::RANGE_SEPARATOR);
+                        let date = value.short.contains(labels::RANGE_SEPARATOR)
+                            || value.short.ends_with(labels::PERIOD_DAY);
                         if value.full.is_empty() {
                             view! { <span>{labels::ALL}</span> }.into_any()
                         } else {
                             view! {
-                                <strong class="truncate" class:condition-range=range
+                                <strong class="truncate" class:condition-date=date
                                     aria-hidden="true">{value.short}</strong>
                                 <span class="sr-only">{value.full}</span>
                             }.into_any()

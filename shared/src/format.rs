@@ -190,15 +190,15 @@ pub fn format_price_date(as_of: &str) -> String {
 
 #[must_use]
 pub fn compact_date_range(start: &str, end: &str) -> String {
-    let start = date_parts(start);
-    let end = date_parts(end);
     let full = |(year, month, day)| format!("{year}/{month}/{day}");
-    let from = start.map_or_default(full);
-    let to = match (start, end) {
-        (Some((year, ..)), Some((other, month, day))) if year == other => {
-            format!("{month}/{day}")
+    let short =
+        |(year, month, day): (i32, u32, u32)| format!("{:02}/{month:02}/{day:02}", year % 100);
+    let (from, to) = match (date_parts(start), date_parts(end)) {
+        (Some(from), Some((year, month, day))) if from.0 == year => {
+            (full(from), format!("{month}/{day}"))
         }
-        (_, end) => end.map_or_default(full),
+        (Some(from), Some(to)) => (short(from), short(to)),
+        (from, to) => (from.map_or_default(full), to.map_or_default(full)),
     };
     format!("{from}〜{to}")
 }
@@ -325,14 +325,14 @@ mod tests {
     }
 
     #[test]
-    fn date_range_omits_only_a_repeated_year() {
+    fn date_range_distinguishes_repeated_and_different_years() {
         assert_eq!(
             compact_date_range("2026-01-01", "2026-12-15"),
             "2026/1/1〜12/15"
         );
         assert_eq!(
             compact_date_range("2025-12-01", "2026-01-02"),
-            "2025/12/1〜2026/1/2"
+            "25/12/01〜26/01/02"
         );
         assert_eq!(compact_date_range("", "2026-12-15"), "〜2026/12/15");
         assert_eq!(compact_date_range("2026-01-01", ""), "2026/1/1〜");

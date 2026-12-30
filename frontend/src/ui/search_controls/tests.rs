@@ -29,4 +29,9 @@ fn period_keeps_both_years_for_screen_readers() {
     let range = ConditionValue::period("2026-01-01..2026-12-15");
     assert_eq!(range.short.matches("2026").count(), 1);
     assert_eq!(range.full.matches("2026").count(), 2);
+
+    let cross_year = ConditionValue::period("2025-12-31..2026-12-31");
+    assert!(cross_year.full.contains("2025"));
+    assert!(cross_year.full.contains("2026"));
+    assert_eq!(cross_year.short.matches("12/31").count(), 2);
 }

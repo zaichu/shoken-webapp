@@ -110,12 +110,12 @@
     @apply border-brand-text;
   }
 
-  .condition-field:has(.condition-range) {
-    @apply gap-1 pr-2;
+  .condition-field:has(.condition-date) {
+    @apply gap-1 px-2;
   }
 
-  .condition-range {
-    @apply text-xs tracking-tight;
+  .condition-date {
+    @apply text-xs tracking-tighter;
   }
 
   .condition-field-label,
