@@ -206,21 +206,15 @@ for (const width of [1024, 1280]) {
       await page.evaluate(() => document.fonts.ready);
       const position = await searchPosition(page);
       const top = (await surface.boundingBox())!.y;
-      if (width === 1280) {
-        expect(position.top).toBe(position.y);
-        expect(position.left).toBeGreaterThan(position.x);
-      } else {
-        expect(position.top).toBeGreaterThan(position.y);
-        expect(position.left).toBe(position.x);
-      }
-
-      const account = page.getByRole('button', { name: '＋ 口座' });
+      expect(position.top).toBeGreaterThan(position.y);
+      expect(position.left).toBe(position.x);
+      const account = page.getByRole('button', { name: /^口座 / });
       await account.click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: '特定', exact: true }).click();
       if (path !== '/receipts') await page.keyboard.press('Escape');
       await expect(dialog).toBeHidden();
-      await expect(page.getByRole('button', { name: /口座.*特定.*解除/ })).toBeVisible();
+      await expect(account).toHaveAccessibleName(/口座 特定/);
       expect(await searchPosition(page)).toEqual(position);
       expect((await surface.boundingBox())!.y).toBe(top);
       await page.getByRole('search').getByRole('button', { name: '条件をクリア' }).click();
@@ -238,6 +232,72 @@ for (const width of [1024, 1280]) {
         expect((await surface.boundingBox())!.y).toBe(top);
       }
     }
+  });
+}
+
+const screens = [
+  { path: '/assetbalance?tab=fund', filters: [['口座', '特定'], ['分配金コース', '受取型']] },
+  { path: '/receipts', filters: [['期間', '2026年'], ['口座', '特定'], ['商品', '国内株式']] },
+  { path: '/performance', filters: [['期間', '2026年'], ['口座', '特定'], ['保有状況', '保有中']] },
+];
+
+for (const { path, filters } of screens) {
+  test(`全条件の選択・個別解除・一括解除で検索と表が動かない（${path}）`, async ({ page }) => {
+    await page.setViewportSize({ width: 1152, height: 800 });
+    await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+    await setupMocks(page);
+    await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
+    await page.goto(path);
+    const search = page.getByRole('search');
+    const dialog = page.getByRole('dialog');
+    const clear = search.getByRole('button', { name: '条件をクリア' });
+    const field = (name: string) => search.getByRole('button', { name: new RegExp('^' + name + ' ') });
+    const table = page.getByRole('table');
+    await expect(table).toBeVisible();
+    if (path === '/performance') await clear.click();
+    await expect(clear).toBeDisabled();
+    await expect(field('口座')).toBeEnabled();
+    await page.evaluate(() => document.fonts.ready);
+    const layout = async () => ({
+      input: await search.getByRole('searchbox').boundingBox(),
+      count: await search.locator('.receipts-search-count').boundingBox(),
+      clear: await clear.boundingBox(),
+      fields: await Promise.all(filters.map(([name]) => field(name).boundingBox())),
+      table: (await table.boundingBox())!.y,
+    });
+    const initial = await layout();
+    const choose = async (name: string, value: string) => {
+      const trigger = field(name);
+      await trigger.click();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      if (name === '期間' && value !== 'すべて') {
+        await dialog.getByRole('button', { name: '年', exact: true }).click();
+        await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2026');
+      } else {
+        await dialog.getByRole('button', { name: value, exact: true }).click();
+      }
+      if (name === '期間') {
+        await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+      } else if (path !== '/receipts') {
+        await page.keyboard.press('Escape');
+        await expect(trigger).toBeFocused();
+      }
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await expect(trigger).toHaveAccessibleName(name + ' ' + value);
+      expect(await layout()).toEqual(initial);
+    };
+    for (const [name, value] of filters) await choose(name, value);
+    for (const [name, value] of filters) {
+      await choose(name, 'すべて');
+      for (const [other, selected] of filters) {
+        if (other !== name) await expect(field(other)).toHaveAccessibleName(other + ' ' + selected);
+      }
+      await choose(name, value);
+    }
+    await clear.click();
+    for (const [name] of filters) await expect(field(name)).toHaveAccessibleName(name + ' すべて');
+    await expect(clear).toBeDisabled();
+    expect(await layout()).toEqual(initial);
   });
 }
 
@@ -329,12 +389,11 @@ test.describe('資産管理と取引明細のページの骨格', () => {
     );
   });
 
-  test('絞り込み中は注記に件数が出て、条件を消すと消える', async ({ page }) => {
+  test('絞り込みと解除で検索欄の件数だけが変わる', async ({ page }) => {
     await setupMocks(page);
 
     await page.goto('/assetbalance?tab=stock');
     await expect(listTotal(page)).toBeVisible();
-    // 資産管理の件数は条件の行の右だけに出す
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
     await expect(page.getByTestId('asset-search-count')).toContainText('2件 / 2件');
 
@@ -348,13 +407,12 @@ test.describe('資産管理と取引明細のページの骨格', () => {
 
     await page.goto('/receipts');
     await expect(listTotal(page)).toBeVisible();
-    // 取引明細の件数は条件の行の右だけに出す
     await expect(page.getByTestId('page-filtering-count')).toHaveCount(0);
     await expect(page.getByTestId('receipts-search-count')).toContainText(
       '30件 / 30件',
     );
 
-    await page.getByRole('button', { name: '＋ 口座' }).click();
+    await page.getByRole('button', { name: /^口座 / }).click();
     const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: '特定', exact: true }).click();

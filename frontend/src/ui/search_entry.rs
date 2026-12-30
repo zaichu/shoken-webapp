@@ -1,6 +1,6 @@
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
-use crate::ui::search_controls::{AddConditionRow, ConditionRowEnd, SearchBox, SearchTextInput};
+use crate::ui::search_controls::{SearchBox, SearchTextInput};
 use leptos::prelude::*;
 
 #[component]
@@ -61,15 +61,13 @@ pub fn PcSearchEntry(
 ) -> impl IntoView {
     view! {
         <div class="pc-list-search hidden lg:grid" role="search" aria-label=label>
-            <SearchBox loading=loading>{input.run()}</SearchBox>
-            <AddConditionRow>
-                {children()}
-                <ConditionRowEnd after_conditions=true>
-                    {count.run()}
-                    {clear.run()}
-                </ConditionRowEnd>
+            <div class="flex items-center gap-2">
+                <SearchBox loading=loading>{input.run()}</SearchBox>
+                {count.run()}
+                {clear.run()}
                 {link.run()}
-            </AddConditionRow>
+            </div>
+            <div class="add-condition-row">{children()}</div>
         </div>
     }
 }
