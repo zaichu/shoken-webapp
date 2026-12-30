@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, json, mockSession } from '../support/test';
+import { expect, test, json, mockSession, paginated } from '../support/test';
 import { listTotal } from '../support/layout';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -116,6 +116,9 @@ async function setupMocks(page: Page, stocks = STOCK_ROWS) {
       }),
     ),
   );
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated([]))),
+  );
   await page.route(/\/api\/v1\/dividend-per-share-estimates(?:\?.*)?$/, (route) =>
     route.fulfill(json({ items: [] })),
   );
@@ -180,11 +183,13 @@ test.describe('資産管理のタブ', () => {
     await page.goto('/assetbalance?tab=stock');
     const input = page.getByTestId('asset-search-input-pc');
     await expect(input).toBeVisible();
+    const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
+    await expect(rows).toHaveCount(STOCK_ROWS.length + 1);
+    await page.evaluate(() => document.fonts.ready);
     const top = () => input.evaluate(el => el.getBoundingClientRect().top);
     const initialTop = await top();
     await page.getByTestId('asset-condition-account').click();
     const option = (name: string) => page.getByRole('dialog').getByRole('button', { name, exact: true });
-    const rows = page.getByTestId('asset-holdings-table').locator('tbody tr');
     await option(combined.account).click();
     await expect(rows).toHaveCount(1);
     const field = page.getByTestId('asset-condition-account');
