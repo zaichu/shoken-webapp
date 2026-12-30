@@ -182,7 +182,7 @@ pub(super) fn RecentDividendsCard(data: HomeOverviewData) -> impl IntoView {
             <HomeCardHead
                 title=labels::HOME_RECENT_DIVIDENDS_NET
                 href="/receipts?tab=dividend"
-                link_label=labels::HOME_SEE_ALL
+                link_label=labels::HOME_RECEIPTS_LINK
                 on_open=receipts::reset_search()
             />
             {move || match card.get() {

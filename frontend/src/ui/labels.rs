@@ -955,7 +955,7 @@ pub const HOME_THIS_YEAR_DIVIDEND: &str = "今年の配当・分配金(税引後
 pub const HOME_RECENT_DIVIDENDS: &str = "最近の配当・分配金";
 pub const HOME_RECENT_DIVIDENDS_NET: &str = "最近の配当・分配金(税引後)";
 /// ホーム: カードの右に出すすべてへのリンク名
-pub const HOME_SEE_ALL: &str = "すべて見る";
+pub const HOME_RECEIPTS_LINK: &str = "明細へ";
 /// ホーム: 損益ランキングの見出し
 pub const HOME_PNL_TITLE: &str = "評価損益の大きい銘柄";
 /// ホーム: 内訳カードの見出し

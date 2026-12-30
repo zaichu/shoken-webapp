@@ -36,7 +36,7 @@ test.describe('取引明細のタブと URL', () => {
     await expect(search).toHaveValue('架空自動車');
   });
 
-  test('ホームの「すべて見る」は絞り込みを解除し、戻る操作では残す', async ({ page }) => {
+  test('ホームの「明細へ」は絞り込みを解除し、戻る操作では残す', async ({ page }) => {
     await setupMocks(page);
     const search = page.getByRole('tabpanel').getByRole('searchbox');
     const receipts = page.getByRole('navigation').getByRole('link', { name: '取引明細' }).first();

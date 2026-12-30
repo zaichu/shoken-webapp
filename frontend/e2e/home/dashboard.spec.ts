@@ -663,7 +663,7 @@ test('配当グラフは配当金の累計の折れ線で、点からその月�
   await expectTipVisible(chart, false);
 
   // Tab だけで操作域に到達し、Enter/Space で吹き出しを開閉できる
-  await dividend.getByRole('link', { name: 'すべて見る' }).focus();
+  await dividend.getByRole('link', { name: /明細/ }).focus();
   for (let i = 0; i < 10; i++) {
     if (await plot.evaluate((el) => el === document.activeElement)) {
       break;
