@@ -36,14 +36,6 @@
     @apply font-normal;
   }
 
-  .review-total {
-    @apply lg:mb-3;
-  }
-
-  .review-total .list-total {
-    @apply lg:border-b-0;
-  }
-
   .fitted-amount {
     @apply block;
     container-type: inline-size;
@@ -65,6 +57,10 @@
 
   .review-head {
     @apply sticky top-0 z-10 min-h-10 border-b border-border-strong bg-surface-sunken text-text-muted lg:min-h-11;
+  }
+
+  .review-annual {
+    @apply min-h-13 border-b border-border-strong bg-surface-sunken text-sm tabular-nums;
   }
 
   .trade-review .stock-side-list .list-row-item {

@@ -32,6 +32,23 @@ async function openReceipts(page: Page, enter = true) {
   if (enter) await page.getByRole('button', { name: /年を振り返る/ }).click();
 }
 
+test('年計は同日の同一銘柄・口座をまとめた勝敗と実現損益を示し、月の選択では変わらない', async ({ page }) => {
+  await openReceipts(page, false);
+  const top = await page.getByTestId('receipt-table-card').evaluate(el => el.getBoundingClientRect().top);
+  await page.getByRole('button', { name: /年を振り返る/ }).click();
+  const annual = page.getByRole('group', { name: '年計' });
+  await expect(annual).toContainText(/12件.*120,000.*1件.*−¥5,000.*115,000/);
+  await expect(annual.getByRole('button')).toHaveCount(0);
+  for (const section of ['.stock-side', '.review-sales']) {
+    expect(await page.locator(section).evaluate(el => el.getBoundingClientRect().top)).toBe(top);
+  }
+  const values = await annual.textContent();
+  await page.getByRole('button', { name: /^1月/ }).click();
+  await expect(annual).toHaveText(values!);
+  await page.getByRole('button', { name: '前年へ' }).click();
+  await expect(annual).toContainText(/12件.*120,000.*—.*120,000/);
+});
+
 test('明細と絞り込みを共有し、投信を経由しても一度で明細へ戻る', async ({ page }) => {
   await page.goto('/');
   await openReceipts(page);
@@ -142,13 +159,12 @@ test('明細に戻ると期間・並べ替え・スクロール位置が戻り�
   await expect(page.getByRole('button', { name: /2025年を振り返る/ })).toBeVisible();
 });
 
-test('スマホでも期間の有無で往復時の合計位置が動かず、条件を保つ', async ({ page }) => {
+test('スマホでも期間の有無にかかわらず明細の合計と振り返りの表の上端がそろい、条件を保つ', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await openReceipts(page, false);
   const sheet = page.getByTestId('receipts-search-sheet');
   const entry = page.getByTestId('receipts-search-sheet-entry');
-  const total = page.getByTestId('list-total');
-  const top = () => total.evaluate(el => el.getBoundingClientRect().top);
+  const top = () => page.getByTestId('list-total').evaluate(el => el.getBoundingClientRect().top);
   for (const filter of [false, true]) {
     if (filter) {
       await entry.click();
@@ -161,8 +177,9 @@ test('スマホでも期間の有無で往復時の合計位置が動かず、�
     }
     const before = await top();
     await page.getByRole('button', { name: /年を振り返る/ }).click();
-    await expect(page.locator('.trade-review')).toBeVisible();
-    await expect.poll(top).toBe(before);
+    const table = page.locator('.stock-side');
+    await expect(table).toBeVisible();
+    await expect.poll(() => table.evaluate(el => el.getBoundingClientRect().top)).toBe(before);
     await entry.click();
     await expect(sheet.getByTestId('receipts-dialog-period')).toHaveCount(0);
     await sheet.getByTestId('search-dialog-search').click();

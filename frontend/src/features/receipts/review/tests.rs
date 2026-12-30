@@ -164,6 +164,8 @@ fn annual_sales_fill_the_calendar_and_only_total_visible_months() {
     assert_eq!(report.selected(Some(2)), Some(2));
     let total = report.totals();
     assert_eq!((total.wins, total.losses), (1, 1));
+    assert_eq!(total.profit, Some(dec!(200)));
+    assert_eq!(total.loss, Some(dec!(-30)));
     assert_eq!(total.net, Some(dec!(170)));
     assert_eq!(
         total.net.unwrap(),

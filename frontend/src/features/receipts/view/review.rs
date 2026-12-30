@@ -9,8 +9,6 @@ use crate::ui::amount::{Amount, FittedAmount};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::DetailListDialog;
 use crate::ui::list_row::{self, ListGroupHeader, ListRowButtonWithDate};
-use crate::ui::summary::SummaryTone;
-use crate::ui::total_row::OrderedTotal;
 use crate::ui::{format, labels};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -28,23 +26,27 @@ pub(super) fn money(amount: Decimal) -> impl IntoView {
     view! { <FittedAmount text tone kind /> }
 }
 
-fn outcome(count: usize, total: Decimal) -> impl IntoView {
+fn optional_money(amount: Option<Decimal>) -> impl IntoView {
+    amount.map_or_else(
+        || view! { <span class="font-normal text-text-muted">{labels::MISSING}</span> }.into_any(),
+        |value| money(value).into_any(),
+    )
+}
+
+fn outcome(count: usize, total: Option<Decimal>) -> impl IntoView {
     view! {
         <span>
             {(count > 0).then(|| view! { <span class="review-count">{labels::count(count)}</span> })}
-            {if count == 0 {
-                view! { <span class="font-normal text-text-muted">{labels::MISSING}</span> }.into_any()
-            } else {
-                money(total).into_any()
-            }}
+            {optional_money(total)}
         </span>
     }
 }
 
 fn month_row(month: &Month) -> impl IntoView + use<> {
+    let losses = month.sales.len() - month.wins;
     view! {
-        {outcome(month.wins, month.profit)}
-        {outcome(month.sales.len() - month.wins, month.loss)}
+        {outcome(month.wins, (month.wins > 0).then_some(month.profit))}
+        {outcome(losses, (losses > 0).then_some(month.loss))}
         <span class="review-net">{money(month.profit + month.loss)}</span>
     }
 }
@@ -126,55 +128,18 @@ impl ReviewData {
         }
     }
 
-    fn total(self, year: i32) -> impl IntoView {
-        let delta = |label: String, amount: Option<Decimal>| {
-            let Some(amount) = amount else {
-                return (label, labels::MISSING.into(), SummaryTone::Neutral);
-            };
-            let (text, tone, _) = display_amount(amount);
-            (label, text, tone)
-        };
-        let items = match self {
+    fn annual_values(self, years: Years) -> AnyView {
+        match self {
             Self::Sales(report) => {
                 let totals = report.read().totals();
-                [
-                    delta(
-                        labels::outcome_count(labels::WINS, totals.wins),
-                        totals.profit,
-                    ),
-                    delta(
-                        labels::outcome_count(labels::LOSSES, totals.losses),
-                        totals.loss,
-                    ),
-                    delta(labels::REALIZED_BEFORE_TAX.into(), totals.net),
-                ]
+                view! {
+                    {outcome(totals.wins, totals.profit)}
+                    {outcome(totals.losses, totals.loss)}
+                    <span class:review-net=(totals.wins + totals.losses > 0)>{optional_money(totals.net)}</span>
+                }.into_any()
             }
-            Self::Dividends(report) => {
-                let totals = report.read().totals();
-                let amount = |year: i32, value: Option<Decimal>| {
-                    (
-                        labels::receipt_year_label(&year.to_string()),
-                        value.map_or_else(
-                            || labels::MISSING.into(),
-                            shared::format::format_row_amount,
-                        ),
-                        SummaryTone::Neutral,
-                    )
-                };
-                [
-                    amount(year - 1, totals.previous),
-                    amount(year, totals.current),
-                    delta(
-                        labels::YEAR_OVER_YEAR.into(),
-                        match totals.change {
-                            dividend_review::Change::Amount(change) => Some(change),
-                            _ => None,
-                        },
-                    ),
-                ]
-            }
-        };
-        view! { <div class="receipt-list-surface review-total"><OrderedTotal items /></div> }
+            Self::Dividends(report) => dividends::values(report.read().totals(), years).into_any(),
+        }
     }
 
     fn list(
@@ -296,11 +261,14 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
         };
         let detail = move || data.detail(selected.get()?, selected_item);
         view! {
-            {data.total(year)}
             <div class="stock-split trade-review" class:dividend-review=matches!(data,ReviewData::Dividends(..)) node_ref=split>
                 <div class="stock-side receipt-list-surface" node_ref=side>
                     <div class="stock-side-list">
                         <div class="review-columns review-head">{header}</div>
+                        <div class="review-columns review-annual" role="group" aria-label=labels::ANNUAL_TOTAL>
+                            <span aria-hidden="true">{labels::ANNUAL_TOTAL}</span>
+                            {data.annual_values(years)}
+                        </div>
                         <ul>{rows}</ul>
                     </div>
                 </div>
