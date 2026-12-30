@@ -1,6 +1,3 @@
-//! 資産管理の検索欄。取引明細と同じタグ入力+「条件を足す」の操作に揃え、
-//! 部品は ui::search_controls を共有する
-
 use crate::features::asset_balance::AssetKind;
 use crate::features::asset_balance::fund::AssetSearch;
 use crate::features::asset_balance::portfolio::{SortOrder, SortTarget};
@@ -12,8 +9,8 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
-    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, SearchClearButton,
-    SearchCount, SearchTag, SearchTextInput,
+    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, ConditionValue,
+    SearchClearButton, SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
@@ -177,7 +174,9 @@ fn AssetConditionPopover(
     let toggle = move |value: String| {
         search.update(|s| {
             let list = kind.selected_mut(s);
-            if let Some(index) = list.iter().position(|item| *item == value) {
+            if value.is_empty() {
+                list.clear();
+            } else if let Some(index) = list.iter().position(|item| *item == value) {
                 list.remove(index);
             } else {
                 list.push(value);
@@ -224,7 +223,6 @@ fn account_label(accounts: &[String]) -> String {
         .join(labels::CONDITION_SEPARATOR)
 }
 
-/// 選んでいる条件の札。PC・スマホ共通
 #[component]
 fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) -> impl IntoView {
     let tag = move |kind: ConditionKind| {
@@ -315,6 +313,13 @@ fn AssetSearchBar(
         view! {
             <AddConditionButton
                 label=kind.label()
+                value=Memo::new(move |_| search.with(|s| {
+                    let values = kind.selected(s).iter().map(|v| match kind {
+                        ConditionKind::Account => badge::account_display_name(v),
+                        _ => v.as_str(),
+                    }).collect::<Vec<_>>();
+                    ConditionValue::choices(&values)
+                }))
                 expanded=move || controls.open.get() == Some(Popover::Filter(kind))
                 node_ref=controls.trigger(kind)
                 testid=kind.testid()
@@ -329,7 +334,6 @@ fn AssetSearchBar(
             label=search_label
             loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())
             input=move || view! {
-                <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
                     placeholder
                     testid="asset-search-input-pc"
@@ -346,8 +350,9 @@ fn AssetSearchBar(
             link=move || show_composition.then(|| self::composition_link("asset-composition-link-pc"))
         >
             <ConditionFields
-                period=move || conditions.period.map(|_| view! {
+                period=move || conditions.period.map(|filter| view! {
                     <AddConditionButton label=labels::PERIOD
+                        value=Memo::new(move |_| filter.applied.with(|query| ConditionValue::period(query)))
                         expanded=move || controls.open.get() == Some(Popover::Period)
                         node_ref=controls.period_ref
                         on_click=move || controls.toggle(Popover::Period)

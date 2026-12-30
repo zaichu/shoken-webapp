@@ -137,7 +137,7 @@ test.describe('資産管理のタブと URL', () => {
     await page.getByRole('button', { name: 'NISA' }).click();
     await page.getByRole('button', { name: '閉じる' }).click();
     await expect(
-      page.getByRole('button', { name: '口座 NISA を解除' }),
+      page.getByRole('button', { name: '口座 NISA' }),
     ).toBeVisible();
     await expect(table).not.toContainText('架空自動車A');
     // ホームの評価損益の大きい銘柄から全タブを開く(SPA 遷移のため絞り込みが残る)
@@ -150,7 +150,7 @@ test.describe('資産管理のタブと URL', () => {
     );
     // 選択条件は消え、両口座の行が出る
     await expect(
-      page.getByRole('button', { name: '口座 NISA を解除' }),
+      page.getByRole('button', { name: '口座 NISA' }),
     ).toHaveCount(0);
     const merged = page.getByTestId('asset-merged-table');
     await expect(merged).toBeVisible();
