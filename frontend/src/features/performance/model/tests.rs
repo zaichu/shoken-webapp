@@ -78,7 +78,7 @@ fn stock_yen_rounding_applies_to_sale_and_tax() {
         })
         .to_vec();
     assert_eq!(
-        totals(&account_rows(&data)).unrealized,
+        totals(&account_rows(&data), false).unrealized,
         Some(Decimal::from(5))
     );
     let result = sell(&data, "2026-06-10", false, &[0, 1]);
@@ -108,12 +108,12 @@ fn row_adds_up_from_left_to_right_and_missing_price_has_no_total() {
 #[test]
 fn totals_match_the_sum_of_the_rows_and_leave_out_unknown_ones() {
     let rows = account_rows(&report());
-    let all = totals(&rows);
+    let all = totals(&rows, false);
     assert_eq!(all.unrealized, Some((-3000).into()));
     assert_eq!(all.realized, Some(500.into()));
     assert_eq!(all.dividends, 700.into());
     assert_eq!(all.total, Some((-1800).into()));
-    let fund = totals(&rows[FUND..=FUND]);
+    let fund = totals(&rows[FUND..=FUND], false);
     assert_eq!(
         (fund.unrealized, fund.realized, fund.total),
         (None, None, None)
@@ -133,7 +133,7 @@ fn undecided_dividends_follow_the_security_and_count_once() {
         SortOrder::Asc,
     );
     assert_eq!(held.len(), 3);
-    assert_eq!(totals(&held).dividends, 570.into());
+    assert_eq!(totals(&held, false).dividends, 570.into());
 }
 
 #[test]
@@ -352,15 +352,27 @@ fn period_including_today_keeps_holdings_and_uses_only_settled_amounts() {
     assert_eq!(rows[UNDECIDED].total, None);
     assert_eq!(rows[FUND].returned, 100.into());
     assert_eq!(rows[FUND].total, None);
-    let sum = totals(&rows);
+    let sum = totals(&rows, true);
     assert_eq!(sum.unrealized, Some((-3000).into()));
     assert_eq!(sum.realized, Some((-200).into()));
     assert_eq!(sum.dividends, 380.into());
-    assert_eq!(sum.total, Some((-150).into()));
+    assert_eq!(sum.total, Some(180.into()));
 }
 
 #[test]
-fn dividends_without_a_period_sale_count_only_towards_dividends() {
+fn period_total_distinguishes_no_activity_from_breaking_even() {
+    let rows = period_rows(&period_report(), "2026-06-10..", "2026-06-10");
+    let held = totals(&rows[NISA..=NISA], true);
+    assert_eq!(held.realized, None);
+    assert_eq!(held.dividends, Decimal::ZERO);
+    assert_eq!(held.total, None);
+    let sold = totals(&rows[SOLD..=SOLD], true);
+    assert_eq!(sold.realized, Some(Decimal::ZERO));
+    assert_eq!(sold.total, Some(Decimal::ZERO));
+}
+
+#[test]
+fn dividends_without_a_sale_count_towards_the_period_total_but_not_row_totals() {
     let mut data = period_report();
     data.account_rows[SOLD].period = data.account_rows[UNDECIDED].period.clone();
     data.account_rows[DIVIDENDS_ONLY].period = data.account_rows[UNDECIDED].period.clone();
@@ -373,8 +385,10 @@ fn dividends_without_a_period_sale_count_only_towards_dividends() {
     );
     assert_eq!(unsold.len(), 2);
     assert!(unsold.iter().all(|row| row.total.is_none()));
-    assert_eq!(totals(&unsold).total, None);
-    assert_eq!(totals(&unsold).dividends, 60.into());
+    let sum = totals(&unsold, true);
+    assert_eq!(sum.realized, None);
+    assert_eq!(sum.dividends, 60.into());
+    assert_eq!(sum.total, Some(60.into()));
 
     let lifetime = period_rows(&data, "", "2026-06-10");
     assert_eq!(lifetime[SOLD].total, Some(500.into()));
@@ -403,12 +417,12 @@ fn past_period_requires_activity_and_hides_valuation_without_changing_sale() {
     let rows = period_rows(&data, "2025", "2026-06-10");
     assert_eq!(rows.len(), 4);
     assert!(rows.iter().all(|row| row.unrealized.is_none()));
-    assert_eq!(totals(&rows).unrealized, None);
+    assert_eq!(totals(&rows, true).unrealized, None);
     assert_eq!(rows[1].price(), Some(200.into()));
     assert!(rows[1].selectable());
     assert_eq!(rows[3].total, None);
     assert_eq!(rows[3].missing_reason(), Some(labels::RETURN_UNKNOWN));
-    assert_eq!(totals(&rows).total, Some((-150).into()));
+    assert_eq!(totals(&rows, true).total, Some(380.into()));
     assert_eq!(
         sell(&data, "2026-06-10", false, &[SPECIFIC]).total,
         Some((-197).into())

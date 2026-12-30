@@ -92,7 +92,8 @@
 
     .summary-band .summary-item {
       @apply grid min-w-0 whitespace-nowrap border-l border-border;
-      --weight: 5;
+      /* 評価額と文字の縮小率を保ち、残る4列で従来の幅を等分する */
+      --weight: calc((6 + 5 * 3) / 4);
       flex: var(--weight) 1 0;
       container-type: inline-size;
       grid-template-rows: auto 1fr;

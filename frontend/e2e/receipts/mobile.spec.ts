@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test, paginated, mockSession } from '../support/test';
 import {
   csvRow,
@@ -121,6 +121,41 @@ async function mockApi(page: Page, dividends = DIVIDENDS) {
     }),
   );
 }
+
+test('3タブの合計・月小計・明細・詳細で同じ金額は符号と色が一致する', async ({ page }) => {
+  await mockApi(page, [DIVIDENDS[0]]);
+  await page.goto('/receipts');
+  const amounts = (cells: Locator) => cells.locator('.numerals').evaluateAll(nodes =>
+    nodes.map(node => ({ text: node.textContent, color: getComputedStyle(node).color })),
+  );
+  for (const tab of [/配当・分配金/, /国内株式/, /投資信託/]) {
+    await page.getByRole('tab', { name: tab }).click();
+    const total = listTotal(page);
+    await expect(total.getByRole('definition')).toHaveCount(3);
+    const values = await amounts(total);
+    expect(values.map(value => value.text?.[0])).toEqual(['+', '−', '+']);
+    expect(values[0].color).not.toBe(values[1].color);
+    const group = page.getByTestId('receipt-card-group').filter({ visible: true });
+    expect(await amounts(group.locator('.list-group-summary'))).toEqual([values[2]]);
+    const row = group.getByTestId('receipt-row-button');
+    expect(await amounts(row.locator('.list-row-primary'))).toEqual([values[2]]);
+    await row.click();
+    const dialog = page.getByTestId('receipt-detail-dialog');
+    await expect(dialog).toBeVisible();
+    expect((await amounts(dialog.locator('dd'))).slice(-3)).toEqual(values);
+    await dialog.getByTestId('detail-dialog-close').click();
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const rows = page.getByRole('table').locator('tbody tr');
+    await expect(rows).toHaveCount(2);
+    expect(await amounts(total)).toEqual(values);
+    for (const line of await rows.all()) {
+      expect(await amounts(line.locator('td:nth-last-child(-n+3)'))).toEqual(values);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(group).toBeVisible();
+  }
+});
 
 test('スマホでは配当の明細を1行で表示し、口座は詳細で確認できる', async ({ page }) => {
   await mockApi(page);

@@ -133,6 +133,24 @@ test('PCで行の金額は詳細を開き、コードは銘柄へ移る', async 
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('損益の合計は期間の有無にかかわらず表の金額列と同じ順で、年の税金は末尾に出る', async ({ page }) => {
+  await openReport(page);
+  const terms = listTotal(page).getByRole('term');
+  for (const period of [true, false]) {
+    if (!period) await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
+    for (const tab of [/すべて/, /国内株式/, /投資信託/]) {
+      await page.getByRole('tab', { name: tab }).click();
+      await expect(terms).toHaveCount(4);
+      const labels = await terms.allTextContents();
+      await expect(page.getByRole('columnheader')).toContainText(period ? labels.slice(0, 3) : labels);
+      if (period) {
+        await expect(terms.first()).toContainText('税引後');
+        await expect(terms.last()).toContainText('税金支払見込み');
+      }
+    }
+  }
+});
+
 test('はじめは今年の売却と保有を評価損益の低い順に出し、合計は絞り込んだ行の和になる', async ({ page }) => {
   await openReport(page);
   const rows = tableRows(page);
@@ -140,7 +158,7 @@ test('はじめは今年の売却と保有を評価損益の低い順に出し�
   await expect(rows).toHaveCount(4);
   await expect(page.getByRole('columnheader', { name: '評価損益' })).toHaveAttribute('aria-sort', 'ascending');
   await expect(total).toContainText('確定損益');
-  await expect(total).toContainText('確定損益+¥1,200');
+  await expect(total).toContainText('確定損益+¥1,700');
   await expect(total).toContainText('¥2,031');
   await expect(rows.nth(0)).toContainText('NISA成長');
   await expect(rows.nth(1)).toContainText('+¥500');
@@ -151,14 +169,14 @@ test('はじめは今年の売却と保有を評価損益の低い順に出し�
   await expect(rows.first()).toContainText('架空工業');
   await page.getByRole('searchbox').fill('9902');
   await expect(total).toContainText('+¥500');
-  await expect(total).toContainText('確定損益—');
+  await expect(total).toContainText('確定損益+¥500');
   await expect(total).toContainText('¥2,031');
   await page.getByRole('searchbox').clear();
   await expect(checkbox(page, /架空投信/)).toBeDisabled();
   await page.getByRole('button', { name: '条件をクリア' }).filter({ visible: true }).click();
   await expect(rows).toHaveCount(4);
   await expect(total).toContainText('通算損益');
-  await expect(total).not.toContainText('税金の見込');
+  await expect(total).not.toContainText('税金支払見込み');
   await expect(total).toContainText('−¥1,300');
   await page.getByRole('searchbox').fill('9901');
   await expect(rows).toHaveCount(1);
@@ -1001,7 +1019,7 @@ test('年の切り替え中は処理中の印を出し、一覧と位置を保�
   await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeDisabled();
   await expect(page.getByRole('button', { name: '＋ 期間' })).toBeDisabled();
   expect(await boxes(rows)).toEqual(previous);
-  await expect(listTotal(page)).toContainText('+¥1,200');
+  await expect(listTotal(page)).toContainText('+¥1,700');
   respond(json(annual(report)));
   await expect(page.getByRole('button', { name: '期間 2025年 を解除' })).toBeEnabled();
   await expect(periodSpinner(page)).toBeHidden();
@@ -1016,8 +1034,8 @@ test('年の切り替え中は処理中の印を出し、一覧と位置を保�
   await chooseYear(page, 2024);
   await expect(rows).toHaveCount(1);
   await expect(listTotal(page)).toContainText('−¥300');
-  await expect(listTotal(page)).toContainText('税金の見込¥0');
-  await expect(listTotal(page)).toContainText('評価損益—');
+  await expect(listTotal(page)).toContainText('税金支払見込み¥0');
+  await expect(listTotal(page)).not.toContainText('評価損益');
   await expect(rows.first().locator('td').nth(7)).toHaveText('—');
   await expect(lossesButton(page)).toHaveCount(0);
   await expect(saleBar(page)).toHaveCount(0);
@@ -1106,7 +1124,7 @@ test('スマホで年月に絞り、確定損益で並べ替え、条件クリ�
   const response = page.waitForResponse(month);
   await dialog.getByRole('button', { name: 'この条件で表示' }).click();
   await response;
-  await expect(listTotal(page)).not.toContainText('税金の見込');
+  await expect(listTotal(page)).toContainText('税金支払見込み—');
   await expect(page.getByTestId('list-row-button').first()).toContainText('架空工業');
   await expect(lossesButton(page)).toHaveCount(0);
   await entry.click();
@@ -1164,16 +1182,17 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
     ...unpriced, gross_sales: 20000, realized_pnl: 2000, sale_taxes: 406,
   }]);
   const totals = listTotal(page);
-  await expect(totals).toContainText('+¥2,794');
+  await expect(totals).toContainText('確定損益+¥3,294');
   const amount = async (cell: Locator) => Number((await cell.innerText()).replace(/[¥,+]/g, ''));
-  const realized = await amount(totals.locator('dd').nth(1));
-  const dividends = await amount(totals.locator('dd').nth(2));
+  const realized = await amount(totals.locator('dd').nth(0));
+  const dividends = await amount(totals.locator('dd').nth(1));
+  expect(await amount(totals.locator('dd').nth(2))).toBe(realized + dividends);
   await mockTransactions(page);
   const receiptNet = async (tab: string) => {
     await page.goto('/receipts?tab=' + tab);
     await chooseYear(page, 2026);
     await expect(page.getByRole('button', { name: '期間 2026年 を解除' })).toBeVisible();
-    return amount(totals.locator('.list-total-value'));
+    return amount(totals.getByRole('definition').last());
   };
   expect(await receiptNet('stock') + await receiptNet('fund')).toBe(realized);
   expect(await receiptNet('dividend')).toBe(dividends);
@@ -1188,9 +1207,10 @@ for (const [realized, dividends, sum] of [
     await openReport(page, [{ ...sold, realized_pnl: realized + sold.sale_taxes, net_dividends: dividends }]);
     const total = listTotal(page);
     const figures = total.locator('.numerals:visible');
-    for (const count of [5, 4]) {
-      if (count === 4) await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
-      await expect(figures).toHaveCount(count);
+    for (const period of [true, false]) {
+      if (!period) await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
+      await expect(total).toContainText(period ? '確定損益' : '通算損益');
+      await expect(figures).toHaveCount(4);
       await expect(total).toContainText(sum);
       const sizes = await figures.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize));
       expect(new Set(sizes).size).toBe(1);
@@ -1205,7 +1225,7 @@ test('320pxで億単位の金額と税金を重ねずに表示する', async ({ 
   const total = listTotal(page);
   await expect(total).toContainText('¥2,031');
   const figures = await boxes(total.locator('.numerals:visible'));
-  expect(figures).toHaveLength(5);
+  expect(figures).toHaveLength(4);
   for (const [i, a] of figures.entries()) {
     expect(a.x).toBeGreaterThanOrEqual(0);
     expect(a.x + a.width).toBeLessThanOrEqual(320);
@@ -1274,8 +1294,8 @@ test('範囲を指定して別画面へ移り、戻ると同じ期間と検索�
   const tag = page.getByRole('button', { name: /期間 2026年5月1日〜2026年6月10日/ });
   await expect(tag).toBeVisible();
   await expect(lossesButton(page)).toBeEnabled();
-  await expect(listTotal(page)).not.toContainText('税金の見込');
-  await expect(listTotal(page)).toContainText('−¥3,000');
+  await expect(listTotal(page)).toContainText('税金支払見込み—');
+  await expect(listTotal(page)).toContainText('確定損益+¥500');
   await navigate(page, 'assetbalance');
   const response = page.waitForResponse(range);
   await page.goBack();
