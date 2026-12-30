@@ -21,7 +21,10 @@ impl AmountKind {
     }
 
     pub(crate) fn display_len(self, text: &str) -> usize {
-        text.chars().count()
+        // 金額の単位に使う全角文字は、幅の見積もりで数字2桁分とする。
+        text.chars()
+            .map(|c| if c.is_alphabetic() { 2 } else { 1 })
+            .sum::<usize>()
             + if self == Self::Refund {
                 1 + labels::TAX_REFUND.chars().count()
             } else {

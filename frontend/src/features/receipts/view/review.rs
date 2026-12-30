@@ -13,23 +13,20 @@ use crate::ui::{format, labels};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
-fn display_amount(amount: Decimal) -> amounts::AmountDisplay {
-    amounts::amount_display(
-        labels::REALIZED_PROFIT_LOSS,
-        &shared::format::format_row_amount(amount),
-        amount,
-    )
-}
-
-pub(super) fn money(amount: Decimal, label: Option<&'static str>) -> impl IntoView {
-    let (text, tone, kind) = display_amount(amount);
+pub(super) fn money(
+    amount: Decimal,
+    label: Option<&'static str>,
+    format: fn(Decimal) -> String,
+) -> impl IntoView {
+    let (text, tone, kind) =
+        amounts::amount_display(labels::REALIZED_PROFIT_LOSS, &format(amount), amount);
     view! { <FittedAmount text tone kind copy=label.map(|label| (label.to_owned(), amount)) /> }
 }
 
 fn optional_money(amount: Option<Decimal>, label: Option<&'static str>) -> impl IntoView {
     amount.map_or_else(
         || view! { <span class="font-normal text-text-muted">{labels::MISSING}</span> }.into_any(),
-        |value| money(value, label).into_any(),
+        |value| money(value, label, amounts::format_subtotal).into_any(),
     )
 }
 
@@ -46,7 +43,7 @@ fn month_row(month: &Month) -> impl IntoView + use<> {
     view! {
         {outcome(month.wins, month.profit, None)}
         {outcome(month.sales.len() - month.wins, month.loss, None)}
-        <span class="review-net">{money(month.profit + month.loss, None)}</span>
+        <span class="review-net">{money(month.profit + month.loss, None, amounts::format_subtotal)}</span>
     }
 }
 
@@ -62,7 +59,10 @@ fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl Into
                             shared::normalize::normalize_display_name(sale.name()),
                         )
                         primary={
-                            let (text, tone, kind) = display_amount(sale.realized_profit_and_loss);
+                            let value = sale.realized_profit_and_loss;
+                            let (text, tone, kind) = amounts::amount_display(
+                                labels::REALIZED_PROFIT_LOSS, &shared::format::format_row_amount(value), value,
+                            );
                             view! { <Amount text tone kind /> }
                         }
                         testid="review-sale"

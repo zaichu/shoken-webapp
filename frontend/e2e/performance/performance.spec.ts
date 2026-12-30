@@ -1251,6 +1251,21 @@ for (const [realized, dividends, sum] of [
   });
 }
 
+test('千円表示で桁数の異なる損益の合計がスマホの幅に収まる', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => localStorage.setItem('setting_amount_unit', 'sen'));
+  await openReport(page, [{
+    ...sold, realized_pnl: 650200, net_dividends: 13004878,
+    holdings: [holding('特定', 1000, 1000, 528000)],
+  }]);
+  await page.getByRole('button', { name: '期間 2026年 を解除' }).click();
+  const total = listTotal(page);
+  await expect(total).toContainText('通算損益');
+  const figures = total.getByRole('button', { name: /円をコピー/ });
+  await expect(figures).toHaveCount(4);
+  for (const figure of await figures.all()) await expectAmountFits(figure);
+});
+
 test('320pxで億単位の金額と税金を重ねずに表示する', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openReport(page, [fund, { ...sold, realized_pnl: 123456789, net_dividends: 987654321 }]);

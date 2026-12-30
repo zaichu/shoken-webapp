@@ -396,7 +396,7 @@ fn CompositionResult(
                             .zip(entries)
                             .enumerate()
                             .map(|(index, (row, entry))| view! {
-                                <CompositionListItem row index accounts=entry.fund_accounts saved />
+                                <CompositionListItem row index group accounts=entry.fund_accounts saved />
                             })
                             .collect_view()}
                     </ul>
@@ -407,11 +407,21 @@ fn CompositionResult(
     }
 }
 
-fn row_amount(value: Option<f64>, missing: Option<UnavailableKind>) -> impl IntoView {
+fn row_amount(
+    group: CompositionGroup,
+    value: Option<f64>,
+    missing: Option<UnavailableKind>,
+) -> impl IntoView {
     value.map_or_else(
         || self::missing_primary_text(missing).into_any(),
         |value| {
-            let text = balance_format::format_row_valuation_amount(format::f64_to_decimal(value));
+            let format_amount = match group {
+                CompositionGroup::Holding => balance_format::format_row_valuation_amount,
+                CompositionGroup::Product | CompositionGroup::Account => {
+                    balance_format::format_valuation_amount
+                }
+            };
+            let text = format_amount(format::f64_to_decimal(value));
             view! { <Amount text /> }.into_any()
         },
     )
@@ -421,10 +431,11 @@ fn row_amount(value: Option<f64>, missing: Option<UnavailableKind>) -> impl Into
 fn CompositionListItem(
     row: CompositionRow,
     index: usize,
+    group: CompositionGroup,
     accounts: Vec<FundAccount>,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
-    let amount = self::row_amount(row.value, row.missing);
+    let amount = self::row_amount(group, row.value, row.missing);
     let rate = self::rate_text(&row);
     let rate = if row.computable {
         view! { <Amount text=rate /> }.into_any()
@@ -509,7 +520,7 @@ fn account_link(account: FundAccount, saved: StoredValue<SavedAccounts>) -> impl
     view! {
         <a href=account.href class="comp-account-link" node_ref=link on:click=remember>
             <span>{account.account}</span>
-            {self::row_amount(account.value, account.missing)}
+            {self::row_amount(CompositionGroup::Holding, account.value, account.missing)}
         </a>
     }
 }
