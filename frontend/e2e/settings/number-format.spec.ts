@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/v1/asset-balances*', route => route.fulfill(json(paginated([stock]))));
   await page.route('**/api/v1/fund-balances*', route => route.fulfill(json(paginated([fund]))));
   await page.route('**/api/v1/dividend-per-share-estimates*', route => route.fulfill(json({
-    items: [{ security_code: stock.security_code, dividend_per_share: 52.485, status: 'ok' }],
+    items: [{ security_code: stock.security_code, dividend_per_share: 52.685, status: 'ok' }],
   })));
   await page.route('**/api/v1/dividends*', route => {
     const params = new URL(route.request().url()).searchParams;
@@ -62,7 +62,7 @@ test('年を示す見出しのないスマホの絞り込み結果に入金年�
 });
 
 test('予想配当と構成比がホーム・資産管理・構成比で一致する', async ({ page }) => {
-  const annual = '¥52.49';
+  const annual = '¥53';
   const ratio = '48.3%';
   await page.goto('/');
   await expect(page.getByTestId('home-overview')).toContainText(annual);
@@ -113,7 +113,7 @@ test('投信の基準価額・取得総額・日付が保有詳細・ファン�
       }],
     }],
   })));
-  const values = ['¥1,500.13', '¥1,234.56', '2026/10/20'];
+  const values = ['¥1,500.13', '¥1,235', '2026/10/20'];
   await page.goto('/assetbalance/funds/fund');
   for (const value of values) await expect(page.getByRole('main')).toContainText(value);
   for (const path of ['/assetbalance?tab=fund', '/performance?tab=fund']) {

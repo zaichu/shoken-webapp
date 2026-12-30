@@ -186,7 +186,7 @@ impl HoldingTilesData {
             price_as_of: labels::price_as_of(input.price_as_of.as_deref()),
             quantity: labels::stock_shares_label(&shared::format::format_number(input.shares, 2)),
             average_price: input.average_tile.map(format::format_single_price),
-            purchase: shared::format::format_currency(input.purchase),
+            purchase: asset_balance::format_row_valuation_amount(Some(input.purchase)),
             no_dividend: asset_balance::is_no_dividend(&dividend),
             per_share: asset_balance::format_dividend_per_share(
                 &dividend,

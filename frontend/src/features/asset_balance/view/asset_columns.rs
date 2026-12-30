@@ -10,7 +10,6 @@ use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{SortKey, SortOrder};
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind};
-use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::detail_dialog::{DetailCell, ToneText};
 use crate::ui::format;
 use crate::ui::labels;
@@ -262,7 +261,6 @@ pub(crate) fn unified_day_change_rate(row: &UnifiedRow) -> Option<f64> {
 pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> impl IntoView {
     let tone = balance_format::rate_tone(rate);
     let text = balance_format::format_signed_valuation_rate(rate, 1);
-    let date_text = date.map(|date| format::format_iso_date(&date));
     view! {
         <Amount
             kind=AmountKind::Delta
@@ -270,9 +268,7 @@ pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> i
             tone=tone
             class="font-bold"
         />
-        {date_text.map(|date| {
-            view! { <DayChangeNote text=format!("({date})") /> }
-        })}
+        {super::day_change::date_note(date)}
     }
 }
 
@@ -305,7 +301,7 @@ pub(crate) fn holding_detail_cells(
     );
     let current_text = format::format_current_price(view.current_price);
     let average_text = format::format_single_price(view.average_price);
-    let purchase_text = shared::format::format_currency(view.purchase);
+    let purchase_text = balance_format::format_row_valuation_amount(Some(view.purchase));
     let shares_text = labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
     let per_share = holdings::format_dividend_per_share(
         dividend,
@@ -350,8 +346,7 @@ pub(crate) fn fund_detail_cells(
     view: &FundView,
     annual: Option<f64>,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let annual_text =
-        annual.map_or_else(|| labels::MISSING.to_string(), format::format_forecast_row);
+    let annual_text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_whole_yen);
     let base_text = view
         .base_price
         .map_or_else(|| labels::MISSING.to_string(), format::format_single_price);
@@ -373,7 +368,7 @@ pub(crate) fn fund_detail_cells(
         .clone()
         .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
-    let purchase_text = shared::format::format_currency(view.purchase);
+    let purchase_text = balance_format::format_row_valuation_amount(Some(view.purchase));
     let as_of = view.price_as_of.clone().map_or_else(
         || labels::FETCH_UNAVAILABLE.to_string(),
         |date| format::format_iso_date(&date),

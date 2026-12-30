@@ -220,14 +220,7 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
             performance::Column::Quantity.heading(row_kind),
             self::quantity(row),
         ),
-        DetailCell::plain(
-            labels::TOTAL_ACQUISITION,
-            purchase.map_or_else(
-                || labels::MISSING.to_owned(),
-                shared::format::format_currency,
-            ),
-        )
-        .with_yen(purchase),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, amount(purchase)).with_yen(purchase),
         DetailCell {
             note: row.price_date().map(format::format_iso_date),
             ..DetailCell::plain(

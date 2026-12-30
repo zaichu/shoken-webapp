@@ -380,7 +380,7 @@ fn CompositionResult(
             amount.map(shared::price::yen),
             balance_format::format_valuation_amount(amount),
         ),
-        CompositionBasis::Dividend => (amount, format::format_forecast_total(amount)),
+        CompositionBasis::Dividend => (amount, format::format_rounded_total(amount)),
     };
     let center = match group {
         CompositionGroup::Holding => labels::composition_total(rows.len()),
@@ -425,10 +425,10 @@ fn row_amount(
         |value| {
             let text = match (basis, group) {
                 (CompositionBasis::Dividend, CompositionGroup::Holding) => {
-                    format::format_forecast_row(value)
+                    format::format_whole_yen(value)
                 }
                 (CompositionBasis::Dividend, _) => {
-                    format::format_forecast_total(format::f64_to_decimal(value))
+                    format::format_rounded_total(format::f64_to_decimal(value))
                 }
                 (CompositionBasis::MarketValue, CompositionGroup::Holding) => {
                     balance_format::format_row_valuation_amount(format::f64_to_decimal(value))

@@ -392,33 +392,25 @@ fn percent_is_rounded_only_once() {
 }
 
 #[test]
-fn forecast_preserves_cents_across_rows_and_totals() {
+fn forecast_rounds_rows_and_totals_from_the_original_amount() {
     use crate::settings::{self, AmountUnit};
-    use leptos::prelude::Set;
+    use leptos::prelude::{GetUntracked, Set};
 
     let unit = settings::amount_unit_signal();
+    let previous = unit.get_untracked();
     unit.set(AmountUnit::Yen);
-    for amount in [0.0, 100.5, 52.485, 1_234.567] {
-        assert_eq!(
-            format_forecast_row(amount),
-            format_forecast_total(f64_to_decimal(amount))
-        );
+    for (amount, expected) in [
+        (0.0, "¥0"),
+        (100.5, "¥101"),
+        (987.6, "¥988"),
+        (52_160.485, "¥52,160"),
+        (136_556.175, "¥136,556"),
+    ] {
+        assert_eq!(format_whole_yen(amount), expected);
+        assert_eq!(format_rounded_total(f64_to_decimal(amount)), expected);
     }
-    let rows = [12.345, 12.344, 100.5].repeat(12);
-    let displayed: Decimal = rows
-        .iter()
-        .map(|&amount| {
-            format_forecast_row(amount)
-                .trim_start_matches('¥')
-                .parse::<Decimal>()
-                .unwrap()
-        })
-        .sum();
-    let total = format_forecast_total(f64_to_decimal(rows.iter().sum()));
-    let total = total.replace(['¥', ','], "").parse::<Decimal>().unwrap();
-    assert!((total - displayed).abs() <= dec!(0.01));
     unit.set(AmountUnit::Sen);
-    assert_eq!(format_forecast_total(Some(dec!(1249.999))), "1.2千円");
-    assert_eq!(format_forecast_row(1249.999), "¥1,250");
-    unit.set(AmountUnit::Yen);
+    assert_eq!(format_rounded_total(Some(dec!(1249.999))), "1.2千円");
+    assert_eq!(format_whole_yen(1249.999), "¥1,250");
+    unit.set(previous);
 }

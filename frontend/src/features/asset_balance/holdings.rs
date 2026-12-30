@@ -194,7 +194,7 @@ pub(crate) fn format_dividend_per_share(dividend: &HoldingDividend, decimals: u3
 
 pub(crate) fn format_dividend_annual(dividend: &HoldingDividend) -> String {
     // 行ごとの年間配当は1円単位。表示単位は集計(サマリー)だけに使う
-    format_dividend_value(dividend, dividend.annual, format::format_forecast_row)
+    format_dividend_value(dividend, dividend.annual, format::format_whole_yen)
 }
 
 pub(crate) fn format_dividend_yield(dividend: &HoldingDividend) -> String {

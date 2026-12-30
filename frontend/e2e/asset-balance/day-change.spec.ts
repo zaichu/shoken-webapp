@@ -100,6 +100,7 @@ test('国内株式テーブルに1株あたりの前日比が出て、前日終�
 });
 
 test('基準日が他の行と違う行だけ、前日比の横に日付を出す', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(`${THIS_YEAR}-01-03T03:00:00Z`));
   const DIFFERENT = {
     ...HAS_PREV_CLOSE,
     id: 'asset-balance-3',
@@ -111,8 +112,13 @@ test('基準日が他の行と違う行だけ、前日比の横に日付を出�
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(
       json({
-        data: [HAS_PREV_CLOSE, NO_PREV_CLOSE, DIFFERENT],
-        total: 3,
+        data: [
+          { ...HAS_PREV_CLOSE, price_as_of: `${THIS_YEAR}-01-02` },
+          { ...NO_PREV_CLOSE, price_as_of: `${THIS_YEAR}-01-02` },
+          DIFFERENT,
+          { ...HAS_PREV_CLOSE, id: 'asset-balance-4', security_code: '9920', security_name: '架空機械' },
+        ],
+        total: 4,
         page: 1,
         per_page: 1000,
       }),
@@ -123,11 +129,14 @@ test('基準日が他の行と違う行だけ、前日比の横に日付を出�
 
   const table = page.getByTestId('asset-holdings-table');
   const different = table.getByRole('row', { name: /架空精密機器/ });
-  await expect(different).toContainText('12/30');
+  await expect(different).toContainText(`${LAST_YEAR}/12/30`);
+  const thisYear = table.getByRole('row', { name: /架空機械/ });
+  await expect(thisYear).toContainText('(1/1)');
 
   // 多数派と同じ日付の行は行内に日付を出さない
   const same = table.getByRole('row', { name: /架空自動車/ });
-  await expect(same).not.toContainText('1/1');
+  await expect(same).not.toContainText('1/2');
+  await expect(same).not.toContainText('01/02');
 
   // 件数行は件数だけ。帯のラベル横に時点は出さない
   await expect(page.getByTestId('asset-search-count')).not.toContainText('価格基準日');

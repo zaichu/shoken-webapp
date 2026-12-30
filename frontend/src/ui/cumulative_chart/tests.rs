@@ -93,21 +93,22 @@ fn cumulative_text_uses_the_unit_but_monthly_and_tip_values_stay_in_yen() {
     let unit = settings::amount_unit_signal();
     let previous = unit.get_untracked();
     for (setting, total) in [
-        (AmountUnit::Yen, "¥12,345"),
+        (AmountUnit::Yen, "¥12,346"),
         (AmountUnit::Sen, "12.3千円"),
         (AmountUnit::Man, "1.2万円"),
     ] {
         unit.set(setting);
         let mut payments = [0.0; 12];
-        payments[..2].copy_from_slice(&[12_000.0, 345.0]);
+        payments[..2].copy_from_slice(&[12_000.0, 345.5]);
         let months = chart_months(&payments, Some(&payments), 2);
         let month = &months[1];
-        assert_eq!(texts(month.monthly.as_ref()), Some("¥345"));
+        assert_eq!(texts(month.monthly.as_ref()), Some("¥345.5"));
+        assert!(month.slider_text().unwrap().contains(total));
         for cumulative in [&month.cumulative, &month.previous_cumulative] {
             assert_eq!(texts(cumulative.as_ref()), Some(total));
             assert_eq!(
-                cumulative.as_ref().map(Yen::tip_text).as_deref(),
-                Some("¥12,345")
+                cumulative.as_ref().map(|yen| yen.tip_text.as_str()),
+                Some("¥12,346")
             );
         }
     }

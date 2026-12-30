@@ -156,7 +156,7 @@ fn BandTiles(
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()
     } else {
-        format::format_forecast_total(dividend_value)
+        format::format_rounded_total(dividend_value)
     };
     let estimate_pending_text = match (maps, kpi.as_ref().and_then(|k| k.dividend_yield)) {
         (Some(maps), None) if model::has_pending_estimate(maps) => {

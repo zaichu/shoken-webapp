@@ -61,7 +61,7 @@ impl DividendForecast {
         let yen = total.and_then(format::f64_to_decimal);
         Self {
             yen,
-            annual: format::format_forecast_total(yen),
+            annual: format::format_rounded_total(yen),
             yield_text: yield_value.map_or_else(
                 || labels::MISSING.to_string(),
                 format::format_percentage_value,

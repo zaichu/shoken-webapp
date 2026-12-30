@@ -231,6 +231,21 @@ fn holding_single_account_tiles_keep_unit_price_and_badge() {
 }
 
 #[test]
+fn holding_and_account_round_amounts_but_copy_original_yen() {
+    let group = tile_group(vec![tile_row("特定", dec!(3), dec!(7501.5))]);
+    let maps = ok_maps("9904", 10.25);
+    for data in [
+        HoldingTilesData::total(&group, &maps),
+        HoldingTilesData::account(&group.rows[0], &group, &maps),
+    ] {
+        assert_eq!(data.purchase, "¥7,502");
+        assert_eq!(data.purchase_yen, dec!(7501.5));
+        assert_eq!(data.annual, "¥31");
+        assert_eq!(data.annual_yen, Some(dec!(30.75)));
+    }
+}
+
+#[test]
 fn holding_average_price_shows_at_most_two_decimals() {
     for (purchase, expected) in [
         (dec!(1000), "¥333.33"),

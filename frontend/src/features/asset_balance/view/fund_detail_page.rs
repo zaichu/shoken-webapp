@@ -139,7 +139,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         <CopyAmount label=labels::AVERAGE_PRICE_PER_10K yen=view.average_purchase_price text=average_price_text />
                     </HoldingTile>
                     <HoldingTile label=labels::TOTAL_ACQUISITION.to_string()>
-                        <CopyAmount label=labels::TOTAL_ACQUISITION yen=view.purchase text=shared::format::format_currency(view.purchase) />
+                        <CopyAmount label=labels::TOTAL_ACQUISITION yen=view.purchase text=balance_format::format_row_valuation_amount(Some(view.purchase)) />
                     </HoldingTile>
                     {optional_delta(labels::TOTAL_RETURN, view.total_return)}
                 </HoldingTiles>

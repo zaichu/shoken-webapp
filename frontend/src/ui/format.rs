@@ -171,21 +171,20 @@ fn format_unit_price_beyond_decimal(value: f64, decimals: u32) -> String {
     }
 }
 
-pub fn format_forecast_row(value: f64) -> String {
-    f64_to_decimal(value).map_or_else(|| format_currency_beyond_decimal(value), forecast_yen)
+pub fn format_whole_yen(value: f64) -> String {
+    f64_to_decimal(value).map_or_else(
+        || format_currency_beyond_decimal(value),
+        |value| format_currency_decimal(shared::price::yen(value)),
+    )
 }
 
-fn forecast_yen(value: Decimal) -> String {
-    format_currency_with_options(value, "¥", 0, 2)
-}
-
-pub fn format_forecast_total(value: Option<Decimal>) -> String {
+pub fn format_rounded_total(value: Option<Decimal>) -> String {
     use crate::settings::{self, AmountUnit};
     use leptos::prelude::Get;
     value.map_or_else(
         || labels::MISSING.to_string(),
         |value| match settings::amount_unit_signal().get() {
-            AmountUnit::Yen => forecast_yen(value),
+            AmountUnit::Yen => format_currency_decimal(shared::price::yen(value)),
             _ => settings::format_amount(value),
         },
     )
