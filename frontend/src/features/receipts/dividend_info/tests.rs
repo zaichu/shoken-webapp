@@ -159,9 +159,19 @@ fn per_share_display_uses_short_decimal_digits() {
     assert_eq!(per_share_display(Some(50.1), false), "¥50.1");
     assert_eq!(per_share_display(Some(50.0), false), "¥50");
     assert_eq!(per_share_display(Some(50.12345), false), "¥50.12");
-    assert_eq!(per_share_display(None, false), "—");
-    assert_eq!(per_share_display(Some(50.1), true), "取得中…");
-    assert_eq!(per_share_display(Some(f64::NAN), false), "—");
+    assert_eq!(per_share_display(Some(f64::NAN), false), labels::MISSING);
+}
+
+#[test]
+fn per_share_display_distinguishes_no_dividend_from_missing_and_loading() {
+    assert_eq!(per_share_display(Some(0.0), false), labels::NO_DIVIDEND);
+    assert_eq!(per_share_display(None, false), labels::MISSING);
+    for value in [None, Some(0.0), Some(50.1)] {
+        assert_eq!(
+            per_share_display(value, true),
+            labels::CSV_MANAGE_FETCH_RUNNING
+        );
+    }
 }
 
 #[test]

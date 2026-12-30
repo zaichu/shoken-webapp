@@ -17,6 +17,8 @@ pub(crate) fn dividend_rate(amount: f64, investment: f64) -> f64 {
 pub(crate) fn per_share_display(per_share: Option<f64>, loading: bool) -> String {
     if loading {
         labels::CSV_MANAGE_FETCH_RUNNING.to_string()
+    } else if per_share == Some(0.0) {
+        labels::NO_DIVIDEND.to_string()
     } else {
         per_share.map_or_else(
             || labels::MISSING.to_string(),
