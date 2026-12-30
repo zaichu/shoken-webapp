@@ -1,4 +1,10 @@
 @layer components {
+  /* 期間の札がないときも件数と一括選択の行を同じ位置に置く */
+  .search-sort-entry-tags:has(.losses-button):not(:has(.active-condition-chip))::before {
+    @apply h-11 w-full;
+    content: "";
+  }
+
   /* 選んだ行。行の高さと列の位置は変えず、地の色と左の線だけで示す */
   .row-picked,
   .asset-table tbody .row-picked:hover {
