@@ -75,19 +75,11 @@ pub fn SearchTag(
 /// 検索欄の面。虫眼鏡アイコンとタグ・入力・件数・クリアを1つの箱に収める
 #[component]
 pub fn SearchBox(
-    #[prop(into, optional)] class: Signal<String>,
     #[prop(into, optional)] loading: Signal<bool>,
     children: Children,
 ) -> impl IntoView {
     view! {
-        <div class=move || {
-            let extra = class.get();
-            if extra.is_empty() {
-                "search-field".to_string()
-            } else {
-                format!("search-field {extra}")
-            }
-        }>
+        <div class="search-field">
             <Show when=move || loading.get() fallback=|| view! {
                 <svg aria-hidden="true" class="size-4 shrink-0 ml-2 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <circle cx="11" cy="11" r="7"></circle>
@@ -204,8 +196,6 @@ pub fn SearchClearButton(
     }
 }
 
-/// 「条件を足す:」の行。中身の条件ボタンは各ページが渡す。
-/// 開いた小窓(ConditionPanel)もこの中に置く。小窓はこの行の座標を基準に出る
 #[component]
 pub fn AddConditionRow(
     /// 条件を足すボタンがあるときだけ「条件を足す:」の文言を出す
@@ -257,7 +247,7 @@ pub fn AddConditionButton(
 
 /// 条件を選ぶ小窓の外枠。開くたびに作り直され、中身は各ページが渡す。
 /// 背景クリック・Esc で閉じ、面の裏へ Tab で出ないようフォーカスを閉じ込める。
-/// PC は「条件を足す」の行のすぐ下に小窓で出し、後ろを暗くしない・後ろの
+/// PC は押したボタンのすぐ下に小窓で出し、後ろを暗くしない・後ろの
 /// スクロールを止めない。スマホは中央のダイアログで出し、後ろを暗くして
 /// 止める。出し分けはこの部品だけが持ち、画面ごとには書かない
 #[component]
@@ -278,7 +268,7 @@ pub fn ConditionPanel(
         dialog::use_page_scroll_lock();
         dialog::move_root_to_body(root_ref);
     }
-    // PC: 行の座標をビューポート座標のまま top/left に写す。右端からはみ
+    // PC: ボタンの座標をビューポート座標のまま top/left に写す。右端からはみ
     // 出さないよう寄せる。スマホは中央の配置に任せるので座標を消す
     let sync_position = move || {
         let (Some(panel), Some(window)) = (panel_ref.get(), web_sys::window()) else {
@@ -291,21 +281,21 @@ pub fn ConditionPanel(
             let _ = style.remove_property("left");
             return;
         }
-        let row = panel
+        let Some(trigger) = panel
             .closest(".add-condition-row")
             .ok()
             .flatten()
-            .and_then(|row| row.dyn_into::<web_sys::HtmlElement>().ok());
-        let Some(row) = row else {
+            .and_then(|row| row.query_selector("[aria-expanded=true]").ok().flatten())
+        else {
             return;
         };
-        let rect = row.get_bounding_client_rect();
+        let rect = trigger.get_bounding_client_rect();
         let viewport = window
             .inner_width()
             .ok()
             .and_then(|width| width.as_f64())
             .unwrap_or_default();
-        let panel_width = (viewport - 32.0).min(416.0);
+        let panel_width = f64::from(panel.offset_width());
         let max_left = (viewport - panel_width - 8.0).max(8.0);
         let _ = style.set_property("top", &format!("{}px", rect.bottom()));
         let _ = style.set_property("left", &format!("{}px", rect.left().clamp(8.0, max_left)));

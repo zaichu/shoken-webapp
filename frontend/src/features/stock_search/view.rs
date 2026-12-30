@@ -6,7 +6,7 @@ use crate::features::dividend_per_share::DividendMaps;
 use crate::session;
 use crate::session::SessionStore;
 use crate::ui::labels;
-use crate::ui::page_frame::{BackLink, PageFrame};
+use crate::ui::page_frame::PageFrame;
 use crate::ui::state::{Alert, AlertVariant, ListLoadError, ListSkeleton, ListSkeletonVariant};
 use crate::ui::stock_search;
 use crate::ui::summary::{SummaryItem, SummarySize};
@@ -292,18 +292,16 @@ pub(crate) fn StockSearchPage(balance_state: AssetBalanceState) -> impl IntoView
         path.url.track();
         crate::app::back_origin()
     });
-    let back = Signal::derive(move || !pc.get() && origin.with(Option::is_some));
-    let links: Children = Box::new(move || {
-        view! {
-            {move || origin.get().filter(|(from, _)| {
-                pc.get() && crate::app::pathname_of(from) != "/search"
-            }).map(|_| view! { <BackLink /> })}
-        }
-        .into_any()
+    let back = Signal::derive(move || {
+        origin.with(|origin| {
+            origin
+                .as_ref()
+                .is_some_and(|(from, _)| !pc.get() || crate::app::pathname_of(from) != "/search")
+        })
     });
 
     view! {
-        <PageFrame title=labels::STOCK_SEARCH_TITLE back=back links=links>
+        <PageFrame title=labels::STOCK_SEARCH_TITLE menu_page=true back=back>
             <SearchPageBody
                 pc=pc
                 stock_search=stock_search

@@ -24,7 +24,7 @@
     }
 
     .stock-side {
-      @apply sticky top-4 flex min-h-0 flex-col;
+      @apply sticky top-18 flex min-h-0 flex-col;
       max-height: max(12rem, 100dvh - 13.25rem);
     }
 

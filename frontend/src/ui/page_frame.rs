@@ -49,7 +49,7 @@ fn PcHeader() -> impl IntoView {
 }
 
 #[component]
-pub(crate) fn BackLink() -> impl IntoView {
+fn BackLink() -> impl IntoView {
     let origin = app::back_origin();
     let from_history = origin.is_some();
     let (href, title) =
@@ -62,7 +62,6 @@ pub(crate) fn BackLink() -> impl IntoView {
 }
 
 /// 全ページ共通の型(ページ名・戻る・本文)。下部ナビは App が描く。
-/// ページ名は幅によらず 1 つだけ出し、PC はヘッダーの下・モバイルは各ページの内容の直前に出る
 #[component]
 pub fn PageFrame(
     /// ページ名(h1)
@@ -71,9 +70,7 @@ pub fn PageFrame(
     /// true のとき、来た画面へ戻る文字リンクを出す(来た画面が分からなければ資産管理)
     #[prop(into, optional)]
     back: Signal<bool>,
-    /// ページ名の右に置く低頻度操作への文字リンク
-    #[prop(optional)]
-    links: Option<Children>,
+    #[prop(optional)] menu_page: bool,
     /// true のとき本文の余白を各部品に任せる(ワークスペース系ページ)
     #[prop(optional)]
     full_bleed: bool,
@@ -97,25 +94,23 @@ pub fn PageFrame(
             </Show>
             <header
                 class="page-frame-head no-print"
+                class=("lg:sr-only", menu_page)
                 class:is-scrolled-away=move || head_hidden.get()
                 class:hidden=move || guest_header_hidden()
                 node_ref=head
             >
-                <div class="page-gutter flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2">
+                <div class="page-gutter flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2" class=("lg:contents", menu_page)>
                     <Show when=move || !guest_header_hidden()>
                         <h1 class="page-frame-title order-1 min-w-0 break-words">{title.clone()}</h1>
                     </Show>
-                    <div class="order-2 ml-auto flex shrink-0 items-center gap-3 lg:order-3">
-                        {links.map(|links| links())}
-                        <div class="lg:hidden">
-                            <Show when=move || !guest_header_hidden()>
-                                <AccountMenu hide_name=true />
-                            </Show>
-                        </div>
+                    <div class="order-2 ml-auto shrink-0 lg:hidden">
+                        <Show when=move || !guest_header_hidden()>
+                            <AccountMenu hide_name=true />
+                        </Show>
                     </div>
                 </div>
             </header>
-            <div id="page-start" tabindex="-1" class="page-gutter">
+            <div id="page-start" tabindex="-1" class="page-gutter lg:scroll-mt-14">
                 {move || back.get().then(|| view! { <BackLink /> })}
             </div>
             {if full_bleed {
