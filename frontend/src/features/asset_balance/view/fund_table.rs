@@ -336,7 +336,7 @@ mod tests {
                 labels::TOTAL_ACQUISITION,
                 labels::MARKET_VALUE,
                 labels::ANNUAL_EXPECTED_DIVIDEND,
-                labels::BASE_PRICE_AS_OF
+                labels::BASE_PRICE_DATE
             ]
         );
     }

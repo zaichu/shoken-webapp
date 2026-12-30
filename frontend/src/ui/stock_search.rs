@@ -178,7 +178,7 @@ pub fn StockHeading(
             </div>
             {price.map(|price| view! {
                 <p class="mt-3 flex flex-wrap items-baseline gap-x-2.5 lg:mt-0 lg:shrink-0 lg:max-w-1/2 lg:justify-end font-bold text-text-deep" data-testid="stock-price">
-                    <span class="sr-only">{labels::CURRENT_PRICE}</span>
+                    <span class="sr-only">{labels::STOCK_PRICE}</span>
                     <Amount text=price.current class="text-summary-secondary" />
                     <span class="sr-only">{labels::DAY_CHANGE}</span>
                     <Amount kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
@@ -373,7 +373,7 @@ pub fn CandidatesShowMore(
                     disabled=loading
                     on_click=move |_| on_more()
                 >
-                    {labels::STOCK_SEARCH_SHOW_MORE}
+                    {labels::SHOW_MORE}
                 </Button>
             </div>
         </Show>
@@ -569,7 +569,7 @@ pub fn CandidatesTable(
                         <th scope="col" class="col-text">{labels::CODE_COLUMN}</th>
                         <th scope="col" class="col-text">{labels::SECURITY_NAME}</th>
                         <th scope="col" class="col-text">{labels::STOCK_SEARCH_HELD_COLUMN}</th>
-                        <th scope="col" class="col-num">{labels::CURRENT_PRICE}</th>
+                        <th scope="col" class="col-num">{labels::STOCK_PRICE}</th>
                         <th scope="col" class="col-num">{labels::DAY_CHANGE}</th>
                     </tr>
                 </thead>

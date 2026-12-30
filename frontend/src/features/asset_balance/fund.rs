@@ -370,7 +370,7 @@ impl SortTarget for FundSortKey {
             Self::MarketValue => labels::MARKET_VALUE,
             Self::ProfitLoss => labels::VALUATION_PROFIT_LOSS,
             Self::Shares => labels::FUND_SHARES,
-            Self::BasePrice => labels::BASE_PRICE,
+            Self::BasePrice => labels::BASE_PRICE_SHORT,
         }
     }
 

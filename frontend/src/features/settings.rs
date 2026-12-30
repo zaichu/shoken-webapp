@@ -496,29 +496,6 @@ const IDLE_SEGMENTS: [(&str, &str); 3] = [
     ("60", labels::SETTINGS_IDLE_60),
 ];
 
-const DANGER_CSV_ROWS: [(&str, &str, &str); 4] = [
-    (
-        labels::SETTINGS_DELETE_DIVIDEND,
-        labels::SETTINGS_DELETE_DIVIDEND_NOTE,
-        labels::DIVIDEND_AND_DISTRIBUTION,
-    ),
-    (
-        labels::SETTINGS_DELETE_STOCK,
-        labels::SETTINGS_DELETE_STOCK_NOTE,
-        labels::DOMESTIC_STOCK,
-    ),
-    (
-        labels::SETTINGS_DELETE_FUND,
-        labels::SETTINGS_DELETE_FUND_NOTE,
-        labels::MUTUAL_FUND,
-    ),
-    (
-        labels::SETTINGS_DELETE_ASSETS,
-        labels::SETTINGS_DELETE_ASSETS_NOTE,
-        labels::ASSET_BALANCE_TITLE,
-    ),
-];
-
 const THEME_SEGMENTS: [(&str, &str); 3] = [
     ("system", labels::SETTINGS_THEME_SYSTEM),
     ("light", labels::SETTINGS_THEME_LIGHT),
@@ -540,9 +517,14 @@ fn SectionDanger() -> impl IntoView {
             <settings_ui::SettingsPanel tone=settings_ui::SettingsSectionTone::Danger>
                 <SectionHeading id="danger-heading" tone=SectionHeadingTone::Danger>{labels::SETTINGS_DANGER_SECTION}</SectionHeading>
                 <settings_ui::SettingsDangerRows>
-                    {DANGER_CSV_ROWS.iter().map(|(title, note, target)| {
+                    {[
+                        (labels::DIVIDEND_AND_DISTRIBUTION, labels::SETTINGS_DELETE_CSV_NOTE.to_string()),
+                        (labels::CSV_KIND_STOCK_TRADE, labels::SETTINGS_DELETE_CSV_NOTE.to_string()),
+                        (labels::CSV_KIND_FUND_TRADE, labels::SETTINGS_DELETE_CSV_NOTE.to_string()),
+                        (labels::ASSET_BALANCE_TITLE, labels::settings_delete_assets_note()),
+                    ].into_iter().map(|(target, note)| {
                         view! {
-                            <settings_ui::SettingsDangerRow title=*title note=*note>
+                            <settings_ui::SettingsDangerRow title=labels::settings_delete_csv_title(target) note=note>
                                 <LinkButton
                                     variant=ButtonVariant::SecondaryDanger(ButtonSize::Sm)
                                     href="/csv"

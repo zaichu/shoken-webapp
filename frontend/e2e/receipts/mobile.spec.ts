@@ -410,7 +410,7 @@ test('全件削除はカード内の「すべて削除…」ボタンから確�
   // 確認モーダルに種類と件数が出る
   const modal = page.getByRole('dialog');
   await expect(modal).toBeVisible();
-  await expect(modal).toContainText('取引明細(配当・分配金)を削除しますか?');
+  await expect(modal).toContainText(/配当・分配金.*削除/);
   await expect(modal).toContainText('元に戻せません');
   await expect(modal).toContainText('3件');
 

@@ -256,6 +256,7 @@ fn ConditionTags(search: RwSignal<AssetSearch>, period: Option<PeriodFilter>) ->
 /// PC とスマホの検索欄。資産管理と損益の各タブで使う
 #[component]
 pub(crate) fn AssetSearchControls<K: SortTarget>(
+    #[prop(default = labels::ASSET_SEARCH_REGION)] search_label: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     account_options: Memo<Vec<String>>,
@@ -267,6 +268,7 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     #[prop(optional, into)]
     action: Option<ViewFn>,
 ) -> impl IntoView {
+    let placeholder = labels::security_search_target(sort.kind == AssetKind::Fund);
     let conditions = Conditions {
         period,
         accounts: search_options(account_options, badge::account_display_name),
@@ -275,12 +277,16 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     };
     view! {
         <AssetSearchBar
+            search_label
+            placeholder
             search=search
             search_count=search_count
             conditions=conditions
             action=action.clone()
         />
         <AssetMobileSearchEntry
+            search_label
+            placeholder
             search=search
             search_count=search_count
             conditions=conditions
@@ -292,6 +298,8 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
 
 #[component]
 fn AssetSearchBar(
+    search_label: &'static str,
+    placeholder: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
@@ -318,12 +326,12 @@ fn AssetSearchBar(
     let show_composition = action.is_none();
     view! {
         <PcSearchEntry
-            label=labels::ASSET_SEARCH_REGION
+            label=search_label
             loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())
             input=move || view! {
                 <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
-                    placeholder=labels::SECURITY_SEARCH_TARGET
+                    placeholder
                     testid="asset-search-input-pc"
                     value=input_value
                     on_input=on_input
@@ -396,6 +404,8 @@ pub(crate) fn clear_asset_dialog_draft(draft: RwSignal<AssetSearch>) {
 /// スマホの検索欄と並べ替えのダイアログ。PC の検索欄・条件の行は変えない
 #[component]
 fn AssetMobileSearchEntry<K: SortTarget>(
+    search_label: &'static str,
+    placeholder: &'static str,
     search: RwSignal<AssetSearch>,
     search_count: RwSignal<(usize, usize)>,
     conditions: Conditions,
@@ -406,8 +416,8 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     view! {
         <MobileSearchEntryShell
             entry_testid="asset-search-sheet-entry"
-            search_label=labels::ASSET_SEARCH_REGION.to_string()
-            placeholder=labels::SECURITY_SEARCH_TARGET
+            search_label=search_label
+            placeholder
             value=Signal::derive(move || search.with(|s| s.text.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.text = value))
             search_input_testid="asset-search-input-inline"

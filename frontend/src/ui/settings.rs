@@ -99,8 +99,8 @@ pub fn SettingsDangerRows(children: Children) -> impl IntoView {
 
 #[component]
 pub fn SettingsDangerRow(
-    title: &'static str,
-    note: &'static str,
+    #[prop(into)] title: String,
+    #[prop(into)] note: String,
     children: Children,
 ) -> impl IntoView {
     view! {

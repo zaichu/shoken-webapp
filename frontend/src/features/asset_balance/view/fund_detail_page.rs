@@ -134,7 +134,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         />
                     </HoldingTile>
                     {optional_delta(labels::BASE_PRICE_MONTH_CHANGE, view.base_price_month_change)}
-                    <HoldingTile label=labels::BASE_PRICE_AS_OF.to_string()>{as_of_text}</HoldingTile>
+                    <HoldingTile label=labels::BASE_PRICE_DATE.to_string()>{as_of_text}</HoldingTile>
                     <HoldingTile label=labels::FUND_SHARES.to_string()>
                         <span class="tabular-nums">{shares_text}</span>
                     </HoldingTile>

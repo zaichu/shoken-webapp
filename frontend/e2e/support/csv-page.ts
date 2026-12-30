@@ -10,11 +10,11 @@ export type CsvKindParam =
   | 'mutualfund';
 
 const KIND_LABELS: Record<CsvKindParam, string> = {
-  assetbalance: '資産管理(国内株式)',
-  fundbalance: '資産管理(投資信託)',
-  dividend: '取引明細(配当・分配金)',
-  domesticstock: '取引明細(国内株式)',
-  mutualfund: '取引明細(投資信託)',
+  assetbalance: '国内株式の保有',
+  fundbalance: '投資信託の保有',
+  dividend: '配当・分配金',
+  domesticstock: '国内株式の取引',
+  mutualfund: '投資信託の取引',
 };
 
 /** CSV 管理ページの1行 */

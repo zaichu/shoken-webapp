@@ -1031,7 +1031,7 @@ test('候補が1件だけのクエリURLを直接開くと結果に置き換わ�
   await expect(page.getByText('架空エレクトロニクス')).toBeVisible();
 });
 
-test('持っていない銘柄でも見出しに現在値と前日比が出る', async ({ page }) => {
+test('持っていない銘柄でも見出しに株価と前日比が出る', async ({ page }) => {
   await setupHoldingMocks(page, []);
 
   await page.goto('/search?code=9905');
@@ -1047,7 +1047,7 @@ test('持っていない銘柄でも見出しに現在値と前日比が出る',
   await expect(price.getByText('—')).toHaveCount(0);
 });
 
-test('持っている銘柄の現在値は見出しだけに出て保有情報が外部サイトの前にある', async ({ page }) => {
+test('持っている銘柄の株価は見出しだけに出て保有情報が外部サイトの前にある', async ({ page }) => {
   await setupHoldingMocks(page, [holdingRow('holding-1', '特定')]);
 
   await page.goto('/search?code=9905');
@@ -1056,13 +1056,13 @@ test('持っている銘柄の現在値は見出しだけに出て保有情報�
   const price = page.getByTestId('stock-price');
   await expect(price).toContainText('¥2,600');
   const section = page.getByLabel('保有情報', { exact: true });
-  await expect(section.getByText('現在値')).toHaveCount(0);
+  await expect(section.getByText('株価')).toHaveCount(0);
   const links = page.getByTestId('stock-links');
   expect((await section.boundingBox())!.y).toBeLessThan((await links.boundingBox())!.y);
 });
 
 for (const held of [false, true]) {
-  test(`共有株価がないときは${held ? '保有情報にCSVの現在値を残す' : '株価の行を省く'}`, async ({ page }) => {
+  test(`共有株価がないときは${held ? '保有情報にCSVの株価を残す' : '株価の行を省く'}`, async ({ page }) => {
     const rows = held ? [holdingRow('holding-1', '特定')] : [];
     await setupHoldingMocks(page, rows);
     await page.route(ROUTES.stock, (route) =>

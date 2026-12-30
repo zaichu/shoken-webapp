@@ -1,4 +1,3 @@
-use crate::features::csv_page::CsvPageKindExt;
 use crate::features::csv_sync::{CsvKind, CsvKindExt, CsvSyncStore};
 use crate::ui::confirm_modal::ConfirmDeleteModal;
 use crate::ui::{format, labels};
@@ -42,14 +41,14 @@ pub(crate) fn CsvDeleteConfirm(
                 Some(Ok(row)) => {
                     let range = self::date_range(kind, &row);
                     (
-                        labels::csv_manage_delete_confirm_description(kind.page_label(), range.as_deref()),
+                        labels::csv_manage_delete_confirm_description(kind.label(), range.as_deref()),
                         usize::try_from(row.count).ok(),
                     )
                 }
             };
             view! {
                 <ConfirmDeleteModal
-                    title=labels::csv_manage_delete_confirm_title(kind.page_label())
+                    title=labels::csv_manage_delete_confirm_title(kind.label())
                     description=description
                     warning=|| view! { <strong>{labels::CSV_DELETE_WARNING}</strong> }
                     item_count=count

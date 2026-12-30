@@ -31,7 +31,7 @@ for (const permission of [undefined, false]) {
   });
 }
 
-test('管理者メニューから開き、検索・並べ替え・もっと見るを API に渡す', async ({ page }) => {
+test('管理者メニューから開き、検索・並べ替え・さらに表示を API に渡す', async ({ page }) => {
   let failMore = true;
   await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(json({ ...MOCK_USER, is_admin: true })));
   await page.route(/\/api\/v1\/admin\/logins(?:\?.*)?$/, (route) => {
@@ -77,7 +77,7 @@ test('管理者メニューから開き、検索・並べ替え・もっと見�
   await expect(table.locator('tbody tr')).toHaveCount(50);
 });
 
-test('スマホは検索・並べ替えの入口とダイアログを使い、もっと見るで増やす', async ({ page }) => {
+test('スマホは検索・並べ替えの入口とダイアログを使い、さらに表示で増やす', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route(/\/api\/v1\/session$/, (route) => route.fulfill(json({ ...MOCK_USER, is_admin: true })));
   await page.route(/\/api\/v1\/admin\/logins(?:\?.*)?$/, (route) => {

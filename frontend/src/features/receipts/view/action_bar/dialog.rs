@@ -126,6 +126,7 @@ fn ReceiptSearchDialog(
 
 #[component]
 pub fn ReceiptsMobileSearchEntry(
+    placeholder: &'static str,
     store: ReceiptsStore,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
@@ -148,7 +149,7 @@ pub fn ReceiptsMobileSearchEntry(
             filters_only=reviewing
             entry_testid="receipts-search-sheet-entry"
             search_label=labels::SEARCH.to_string()
-            placeholder=labels::SECURITY_SEARCH_TARGET
+            placeholder
             value=Signal::derive(move || search.with(|s| s.selected_queries.securities.clone()))
             on_input=Callback::new(move |value| search.update(|s| s.set_securities_query(value)))
             search_input_testid="receipts-search-input-inline"

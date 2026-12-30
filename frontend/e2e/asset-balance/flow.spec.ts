@@ -223,7 +223,7 @@ test('全件削除は行の⋯メニューから確認モーダルで行う', as
   await openCsvDelete(page, 'assetbalance');
 
   const modal = page.getByRole('dialog');
-  await expect(modal).toContainText('資産管理(国内株式)を削除しますか?');
+  await expect(modal).toContainText(/国内株式の保有.*削除/);
   await expect(modal).toContainText('元に戻せません');
   await expect(modal).toContainText('1件');
   expect(mocks.getDeleteRequestCount()).toBe(0);

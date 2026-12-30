@@ -153,7 +153,7 @@ pub(crate) fn effective_tax_rate(primary: &[Dividend], fallback: &[Dividend]) ->
     Some(tax / before)
 }
 
-/// 今年の配当金カードの表示モデル。
+/// 今年の配当・分配金カードの表示モデル。
 #[derive(Clone, PartialEq)]
 pub(crate) struct DividendCardModel {
     /// 今年の税引後受取額
