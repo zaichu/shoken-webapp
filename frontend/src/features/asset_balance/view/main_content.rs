@@ -29,6 +29,7 @@ pub(super) fn EmptyFilteredSearch(search: RwSignal<AssetSearch>) -> impl IntoVie
 
 #[component]
 pub(crate) fn AssetBalanceMainContent(
+    merged_selection: super::all_list::MergedSelection,
     stock_rows: Vec<AssetBalanceRow>,
     fallback_totals: Option<AssetBalanceSummary>,
     fund_resolved: ResolvedFundBalance,
@@ -75,6 +76,7 @@ pub(crate) fn AssetBalanceMainContent(
             AssetKind::All => {
                 view! {
                     <AllContent
+                        selected=merged_selection
                         stock_rows=stock_rows.clone()
                         stock_fallback=fallback_totals.clone()
                         fund_resolved=fund_resolved.clone()

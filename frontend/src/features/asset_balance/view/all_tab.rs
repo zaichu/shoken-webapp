@@ -98,6 +98,7 @@ fn matched_forecast(
 
 #[component]
 pub(super) fn AllContent(
+    selected: super::all_list::MergedSelection,
     stock_rows: Vec<AssetBalanceRow>,
     stock_fallback: Option<AssetBalanceSummary>,
     fund_resolved: ResolvedFundBalance,
@@ -176,8 +177,6 @@ pub(super) fn AllContent(
             })
         })
     });
-    let selected = RwSignal::new(None);
-    let mobile = RwSignal::new(None);
     let total = total::filtered_total(move || filtered.with(Vec::len), summary, forecast, pending);
     view! {
         <AssetTabFrame
@@ -189,7 +188,7 @@ pub(super) fn AllContent(
             }
             list=move || {
                 let rows = sorted.get();
-                view! { <AssetMergedList rows=rows selected=mobile /> }
+                view! { <AssetMergedList rows=rows selected /> }
             }
             search=search
             no_match=Signal::derive(move || filtered.with(std::vec::Vec::is_empty))
@@ -201,7 +200,7 @@ pub(super) fn AllContent(
                 sort=ListSort { kind: AssetKind::All, options: &FundSortKey::MERGED, key: sort_key, order: sort_order }
             />
         </AssetTabFrame>
-        <MergedDialog rows=sorted selected mobile />
+        <MergedDialog rows=sorted selected />
     }
 }
 

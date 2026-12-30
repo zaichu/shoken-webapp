@@ -59,6 +59,7 @@ struct KindContent {
     state: AssetBalanceState,
     counts: [RwSignal<(usize, usize)>; 3],
     kinds: [RwSignal<AssetKind>; 3],
+    merged_selection: all_list::MergedSelection,
 }
 
 impl KindContent {
@@ -66,6 +67,7 @@ impl KindContent {
         Self {
             session,
             state: *state,
+            merged_selection: RwSignal::new(None),
             counts: std::array::from_fn(|_| RwSignal::new((0usize, 0usize))),
             kinds: std::array::from_fn(|index| RwSignal::new(AssetKind::ALL[index])),
         }
@@ -108,6 +110,7 @@ impl KindContent {
             }
             (Some(resolved), Some(resolved_fund)) => view! {
                 <AssetBalanceMainContent
+                    merged_selection=self.merged_selection
                     stock_rows=resolved.rows
                     fallback_totals=resolved.fallback_totals
                     fund_resolved=resolved_fund

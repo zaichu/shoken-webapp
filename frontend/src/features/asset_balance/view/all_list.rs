@@ -16,10 +16,12 @@ use crate::ui::list_row::{self, ListRowButton};
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
 use leptos::prelude::*;
 
+pub(super) type MergedSelection = RwSignal<Option<(&'static str, Option<String>)>>;
+
 #[component]
 pub(super) fn AssetMergedTable(
     rows: Memo<Vec<UnifiedRow>>,
-    selected: RwSignal<Option<UnifiedRow>>,
+    selected: MergedSelection,
     sort_key: RwSignal<FundSortKey>,
     sort_order: RwSignal<SortOrder>,
 ) -> impl IntoView {
@@ -58,23 +60,22 @@ pub(super) fn AssetMergedTable(
 #[component]
 pub(super) fn MergedDialog(
     rows: Memo<Vec<UnifiedRow>>,
-    selected: RwSignal<Option<UnifiedRow>>,
-    mobile: RwSignal<Option<(&'static str, Option<String>)>>,
+    selected: MergedSelection,
 ) -> impl IntoView {
-    // PC で開いた詳細は写しなので、配当の推定が届いたら古い値を見せずに閉じる。
+    let opened = Memo::new(move |_| {
+        let (kind, id) = selected.get()?;
+        rows.read()
+            .iter()
+            .find(|row| row.kind == kind && row.id == id)
+            .cloned()
+    });
     Effect::new(move |_| {
-        rows.track();
-        selected.set(None);
+        if opened.with(Option::is_none) && selected.with_untracked(Option::is_some) {
+            selected.set(None);
+        }
     });
     move || {
-        let dialog = selected.get().or_else(|| {
-            let (kind, id) = mobile.get()?;
-            rows.read()
-                .iter()
-                .find(|row| row.kind == kind && row.id == id)
-                .cloned()
-        });
-        dialog.map(|row| {
+        opened.get().map(|row| {
             let (left, right) = asset_columns::unified_detail_cells(&row);
             view! {
                 <DetailDialog
@@ -83,10 +84,8 @@ pub(super) fn MergedDialog(
                     account=crate::ui::format::account_or_unassigned(row.account.as_deref()).to_owned()
                     left=left
                     right=right
-                    on_close=move || {
-                        selected.set(None);
-                        mobile.set(None);
-                    }
+                    fund_href=row.href.filter(|_| row.kind == labels::MUTUAL_FUND)
+                    on_close=move || selected.set(None)
                     testid="asset-merged-dialog"
                 />
             }
@@ -99,7 +98,7 @@ fn AssetMergedRow(
     row: UnifiedRow,
     dividend_decimals: u32,
     rate_sizer: String,
-    selected: RwSignal<Option<UnifiedRow>>,
+    selected: MergedSelection,
 ) -> impl IntoView {
     let pnl_text = balance_format::format_signed_row_valuation_amount(row.profit);
     let rate_text = balance_format::format_signed_valuation_rate(row.rate, 1);
@@ -110,9 +109,9 @@ fn AssetMergedRow(
     } else {
         None
     };
-    let open_row = row.clone();
+    let key = (row.kind, row.id.clone());
     view! {
-        <DetailRow on_open=move || selected.set(Some(open_row.clone()))>
+        <DetailRow on_open=move || selected.set(Some(key.clone()))>
             <td class="col-text">
                 <TableSecurityCode
                     code=row.code.clone().unwrap_or_default()
@@ -193,10 +192,7 @@ fn AssetMergedRow(
 }
 
 #[component]
-pub fn AssetMergedList(
-    rows: Vec<UnifiedRow>,
-    selected: RwSignal<Option<(&'static str, Option<String>)>>,
-) -> impl IntoView {
+pub fn AssetMergedList(rows: Vec<UnifiedRow>, selected: MergedSelection) -> impl IntoView {
     let rate_sizer = balance_format::longest_valuation_rate_text(rows.iter().map(|row| row.rate));
     view! {
         <>

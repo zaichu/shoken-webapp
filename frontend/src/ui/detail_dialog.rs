@@ -199,9 +199,10 @@ pub fn DetailDialog(
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(into, optional)] product: String,
+    #[prop(default = None)] fund_href: Option<String>,
 ) -> impl IntoView {
     view! {
-        <DetailDialogShell name code product accounts=vec![account] on_close
+        <DetailDialogShell name code product fund_href accounts=vec![account] on_close
             testid=testid.unwrap_or("detail-dialog")>
             <div class="detail-dialog-grid" class:detail-dialog-stacked=stacked>
                 {detail_column(left)}
@@ -221,6 +222,7 @@ pub fn DetailDialogShell(
     code: String,
     product: String,
     accounts: Vec<String>,
+    #[prop(default = None)] fund_href: Option<String>,
     on_close: impl Fn() + Clone + Send + 'static,
     testid: &'static str,
     children: Children,
@@ -257,6 +259,11 @@ pub fn DetailDialogShell(
                 {children()}
             </div>
             <div class="detail-dialog-footer">
+                {fund_href.map(|href| view! {
+                    <span class="lg:hidden">
+                        <crate::ui::more_link::MoreLink href label=labels::ASSET_FUND_DETAIL_TITLE />
+                    </span>
+                })}
                 {link_view
                     .map(|code| {
                         view! {

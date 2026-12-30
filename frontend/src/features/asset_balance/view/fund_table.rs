@@ -118,6 +118,7 @@ pub(super) fn FundDialog(
             view! {
                 <DetailDialog
                     name=dialog.name
+                    fund_href=dialog.id.as_ref().map(urls::fund_holding_href)
                     account=dialog.account
                     left=left
                     right=right
