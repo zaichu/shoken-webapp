@@ -1,14 +1,16 @@
 use super::years::Years;
-use super::{cards, review};
-use crate::api::dto::Dividend;
-use crate::features::receipts::ReceiptsTab;
-use crate::features::receipts::dividend_review::{Change, Comparison, Month};
-use crate::ui::amount::{Amount, FittedAmount};
+use super::{amounts, review};
+use crate::features::receipts::dividend_review::{
+    Change, Comparison, Month, PaymentTotal, Security,
+};
+use crate::ui::amount::FittedAmount;
 use crate::ui::button::{Button, ButtonVariant};
+use crate::ui::detail_dialog::DetailDialogShell;
 use crate::ui::{badge, format, labels, list_row};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use shared::normalize;
+use std::collections::BTreeSet;
 
 pub(super) fn columns(year: i32) -> impl IntoView {
     view! {
@@ -96,42 +98,118 @@ pub(super) fn security_list(
     (heading, list.into_any())
 }
 
-pub(super) fn payment_detail<F: Fn() + Clone + Send + 'static>(
-    payments: &[Dividend],
+pub(super) fn comparison_price_text(price: Option<Decimal>, prices: &[Decimal]) -> String {
+    let Some(price) = price else {
+        return labels::MISSING.to_owned();
+    };
+    let rounded = |value| shared::format::format_currency_with_options(value, "¥", 0, 2);
+    let text = rounded(price);
+    if prices
+        .iter()
+        .any(|&other| other != price && rounded(other) == text)
+    {
+        shared::format::format_currency_with_options(price, "¥", 0, price.scale())
+    } else {
+        text
+    }
+}
+
+fn comparison_cells(total: Option<PaymentTotal<'_>>, prices: &[Decimal]) -> [AnyView; 6] {
+    let Some(total) = total else {
+        return std::array::from_fn(|_| labels::MISSING.into_any());
+    };
+    let money = |label, value| {
+        let (text, tone, kind) =
+            amounts::amount_display(label, &shared::format::format_row_amount(value), value);
+        view! { <FittedAmount text tone kind /> }.into_any()
+    };
+    [
+        total
+            .dates
+            .into_iter()
+            .map(|date| {
+                view! {
+                    <span class="block">{format::format_iso_date(date)}</span>
+                }
+            })
+            .collect_view()
+            .into_any(),
+        view! { <FittedAmount text=shared::format::format_number(total.shares, 2) /> }.into_any(),
+        total
+            .prices
+            .into_iter()
+            .map(|price| comparison_price_text(price, prices))
+            .map(|text| view! { <FittedAmount text /> })
+            .collect_view()
+            .into_any(),
+        money(labels::BEFORE_TAX, total.gross),
+        money(labels::TAX, total.tax),
+        money(labels::AFTER_TAX, total.net),
+    ]
+}
+
+pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
+    security: &Security,
+    year: i32,
     close: F,
 ) -> impl IntoView + use<F> {
-    let selected = RwSignal::new(0usize);
-    let picker = (payments.len() > 1).then(|| view! {
-        <ul class="review-payments">
-            {payments.iter().enumerate().map(|(i, payment)| {
-                let date = format::format_iso_date(&payment.settlement_date);
-                let account = badge::account_display_name(payment.account.as_str()).to_string();
-                let net = shared::format::format_row_amount(payment.net_amount_received);
-                let button = NodeRef::<leptos::html::Button>::new();
-                view! {
-                    <li>
-                        <Button variant=ButtonVariant::RowButton class="review-payment"
-                            node_ref=button
-                            aria_pressed=Signal::derive(move || (selected.get() == i).to_string())
-                            on_click=move |_| {
-                                selected.set(i);
-                                if let Some(button) = button.get_untracked() {
-                                    crate::ui::focus::focus_without_scroll(&button);
-                                }
-                            }>
-                            <span>{date}</span>
-                            <span>{account}</span>
-                            <Amount text=net />
-                        </Button>
-                    </li>
-                }
-            }).collect_view()}
-        </ul>
-    });
-    let tab = ReceiptsTab::Dividend;
-    let payments = StoredValue::new(payments.to_vec());
-    let card = Memo::new(move |_| {
-        payments.with_value(|payments| cards::card_for(tab, &payments[selected.get()]))
-    });
-    cards::receipt_detail(tab, card.into(), (move || picker).into(), close)
+    let latest = &security.payments[0];
+    let accounts = security
+        .payments
+        .iter()
+        .map(|payment| badge::account_display_name(payment.account.as_str()))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let labels = [
+        labels::PAYMENT_DATE,
+        labels::QUANTITY,
+        labels::dividend_unit(&latest.product),
+        labels::BEFORE_TAX,
+        labels::TAX,
+        labels::AFTER_TAX,
+    ];
+    let totals = security.totals(year);
+    let prices: Vec<_> = totals
+        .iter()
+        .flatten()
+        .flat_map(|total| total.prices.iter().flatten().copied())
+        .collect();
+    let [previous, current] = totals.map(|total| comparison_cells(total, &prices));
+    let rows = labels
+        .into_iter()
+        .zip(previous)
+        .zip(current)
+        .map(|((label, a), b)| {
+            view! {
+                <tr>
+                    <th scope="row" class="detail-dialog-label">{label}</th>
+                    <td>{a}</td>
+                    <td>{b}</td>
+                </tr>
+            }
+        })
+        .collect_view();
+    view! {
+        <DetailDialogShell
+            name=normalize::normalize_display_name(&latest.security_name)
+            code=normalize::normalize_security_code(&latest.security_code)
+            product=latest.product.clone()
+            accounts
+            on_close=close
+            testid="receipt-detail-dialog"
+        >
+            <table class="dividend-comparison">
+                <thead>
+                    <tr>
+                        <td></td>
+                        <th scope="col">{labels::receipt_year_label(&(year-1).to_string())}</th>
+                        <th scope="col">{labels::receipt_year_label(&year.to_string())}</th>
+                    </tr>
+                </thead>
+                <tbody>{rows}</tbody>
+            </table>
+        </DetailDialogShell>
+    }
 }
