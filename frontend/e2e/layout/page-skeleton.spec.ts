@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, MOCK_USER, mockSession } from '../support/test';
+import { domesticStockTransactions, mutualFundTransactions, securityPerformance } from '../../scripts/ui-shots/data.mjs';
 import { listTotal } from '../support/layout';
 
 const STOCKS = [
@@ -165,17 +166,93 @@ async function measureSkeleton(page: Page, selectors: string[]): Promise<Skeleto
 
 const ASSET_SELECTORS = [
   '.page-skeleton-tabs',
-  '.search-field',
-  '.add-condition-row',
+  '.page-skeleton-search',
   '.asset-table',
 ];
 
 const RECEIPT_SELECTORS = [
   '.page-skeleton-tabs',
-  '.search-field',
-  '.add-condition-row',
+  '.page-skeleton-search',
   '.receipts-table',
 ];
+
+async function searchPosition(page: Page) {
+  const search = page.getByRole('search');
+  await expect(search).toBeVisible();
+  const field = await search.locator('.search-field').boundingBox();
+  const conditions = await search.locator('.add-condition-row').boundingBox();
+  await expect(page.getByRole('main')).toHaveJSProperty('scrollLeft', 0);
+  for (const area of [page.getByRole('main'), search]) {
+    expect(await area.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+  return { x: field!.x, y: field!.y, left: conditions!.x, top: conditions!.y };
+}
+
+for (const width of [1024, 1280]) {
+  test(`タブや条件を替えても検索と表の位置が変わらず、横に収まる（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.clock.setFixedTime(new Date('2026-12-10T03:00:00Z'));
+    await setupMocks(page);
+    await page.route('**/domestic-stock-transactions*', route =>
+      route.fulfill(json(paginated(domesticStockTransactions().rows))));
+    await page.route('**/mutual-fund-transactions*', route =>
+      route.fulfill(json(paginated(mutualFundTransactions().rows))));
+    await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
+
+    for (const path of ['/assetbalance', '/receipts', '/performance']) {
+      await page.goto(path);
+      const surface = page.locator('.asset-list-surface:visible, .receipt-list-surface:visible').first();
+      await expect(surface).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const position = await searchPosition(page);
+      const top = (await surface.boundingBox())!.y;
+      if (width === 1280) {
+        expect(position.top).toBe(position.y);
+        expect(position.left).toBeGreaterThan(position.x);
+      } else {
+        expect(position.top).toBeGreaterThan(position.y);
+        expect(position.left).toBe(position.x);
+      }
+
+      const account = page.getByRole('button', { name: '＋ 口座' });
+      await account.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: '特定', exact: true }).click();
+      if (path !== '/receipts') await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole('button', { name: /口座.*特定.*解除/ })).toBeVisible();
+      expect(await searchPosition(page)).toEqual(position);
+      expect((await surface.boundingBox())!.y).toBe(top);
+      await page.getByRole('search').getByRole('button', { name: '条件をクリア' }).click();
+
+      if (path === '/receipts') {
+        await page.getByRole('button', { name: /年を振り返る/ }).click();
+        await expect(page.getByRole('button', { name: '明細に戻る' })).toBeVisible();
+        expect(await searchPosition(page)).toEqual(position);
+        await page.getByRole('button', { name: '明細に戻る' }).click();
+      }
+      for (const name of ['国内株式', '投資信託']) {
+        await page.getByRole('tab', { name }).click();
+        await expect(surface).toBeVisible();
+        expect(await searchPosition(page)).toEqual(position);
+        expect((await surface.boundingBox())!.y).toBe(top);
+      }
+    }
+  });
+}
+
+test('メニューの各画面に読み上げ用のページ名が1つだけある', async ({ page }) => {
+  await setupMocks(page);
+  await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance())));
+  await page.route('**/csv-kinds/stats', route => route.fulfill(json({ kinds: [] })));
+  for (const path of ['/assetbalance', '/receipts', '/performance', '/search', '/csv']) {
+    await page.goto(path);
+    const active = page.getByRole('navigation').locator('a[aria-current="page"]');
+    await expect(active).toBeVisible();
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveAccessibleName(await active.innerText());
+  }
+});
 
 test.describe('資産管理と取引明細のページの骨格', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -245,7 +322,7 @@ test.describe('資産管理と取引明細のページの骨格', () => {
       '2件 / 2件',
     );
 
-    // 取引明細は検索の下に件数が出る
+    // 取引明細の件数も検索領域に出る
     await page.goto('/receipts');
     await expect(page.getByRole('search', { name: '取引明細の検索' })).toContainText(
       '30件 / 30件',

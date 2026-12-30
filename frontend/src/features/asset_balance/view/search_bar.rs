@@ -12,13 +12,13 @@ use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use crate::ui::period::{PeriodDraftContent, PeriodFilter, PeriodPopover};
 use crate::ui::search_controls::{
-    AddConditionButton, AddConditionRow, ConditionFields, ConditionOptionList, ConditionPanel,
-    SearchBox, SearchClearButton, SearchCount, SearchTag, SearchTextInput,
+    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel, SearchClearButton,
+    SearchCount, SearchTag, SearchTextInput,
 };
 use crate::ui::search_dialog::{
     SearchDialog, SearchDialogPeriod, SearchDialogSelectField, SearchDialogSortSection, SortSelect,
 };
-use crate::ui::search_entry::{MobileSearchEntryShell, SearchCountAndClear, SearchMetaRow};
+use crate::ui::search_entry::{MobileSearchEntryShell, PcSearchEntry, SearchMetaRow};
 use leptos::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -290,7 +290,6 @@ pub(crate) fn AssetSearchControls<K: SortTarget>(
     }
 }
 
-/// 検索欄(タグ入力+条件を足す)。PC・スマホ共通。
 #[component]
 fn AssetSearchBar(
     search: RwSignal<AssetSearch>,
@@ -316,10 +315,12 @@ fn AssetSearchBar(
         }
     };
 
+    let show_composition = action.is_none();
     view! {
-        <div class="no-print" role="search" aria-label=labels::ASSET_SEARCH_REGION>
-            // PC: タグ入力+条件を足す+件数を1つの段にまとめる(取引明細と同じ構造)
-            <SearchBox class="hidden lg:flex" loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())>
+        <PcSearchEntry
+            label=labels::ASSET_SEARCH_REGION
+            loading=move || conditions.period.is_some_and(|p| p.show_spinner.get())
+            input=move || view! {
                 <ConditionTags search=search period=conditions.period />
                 <SearchTextInput
                     placeholder=labels::SECURITY_SEARCH_TARGET
@@ -327,55 +328,51 @@ fn AssetSearchBar(
                     value=input_value
                     on_input=on_input
                 />
-            </SearchBox>
-            <div class="hidden lg:block">
-                <AddConditionRow show_label=true>
-                    <ConditionFields
-                        period=move || conditions.period.map(|_| view! {
-                            <AddConditionButton label=labels::PERIOD
-                                expanded=move || controls.open.get() == Some(Popover::Period)
-                                node_ref=controls.period_ref
-                                on_click=move || controls.toggle(Popover::Period)
+            }
+            count=move || view! {
+                <SearchCount filtered=move || search_count.get().0 total=move || search_count.get().1 testid="asset-search-count" />
+            }
+            clear=move || view! {
+                <SearchClearButton disabled=move || !has_anything.get() on_clear=on_clear_all testid="asset-search-clear" />
+            }
+            link=move || show_composition.then(|| self::composition_link("asset-composition-link-pc"))
+        >
+            <ConditionFields
+                period=move || conditions.period.map(|_| view! {
+                    <AddConditionButton label=labels::PERIOD
+                        expanded=move || controls.open.get() == Some(Popover::Period)
+                        node_ref=controls.period_ref
+                        on_click=move || controls.toggle(Popover::Period)
+                    />
+                })
+                account=move || condition_button(ConditionKind::Account)
+                extra=move || conditions.extras().map(condition_button).collect_view()
+            />
+            {action.map(|action| action.run())}
+            {move || {
+                controls.open.get().and_then(|popup| {
+                    let close = move || controls.finish(popup);
+                    match popup {
+                        Popover::Period => conditions.period.map(|filter| view! {
+                            <PeriodPopover
+                                period=search.with_untracked(|s| s.period.clone())
+                                years=filter.years
+                                on_apply=move |period| search.update(|s| s.period = period)
+                                on_close=close
                             />
-                        })
-                        account=move || condition_button(ConditionKind::Account)
-                        extra=move || conditions.extras().map(condition_button).collect_view()
-                    />
-                    {action.map(|action| action.run())}
-                    {move || {
-                        controls.open.get().and_then(|popup| {
-                            let close = move || controls.finish(popup);
-                            match popup {
-                                Popover::Period => conditions.period.map(|filter| view! {
-                                    <PeriodPopover
-                                        period=search.with_untracked(|s| s.period.clone())
-                                        years=filter.years
-                                        on_apply=move |period| search.update(|s| s.period = period)
-                                        on_close=close
-                                    />
-                                }.into_any()),
-                                Popover::Filter(kind) => conditions.options(kind).map(|options| view! {
-                                    <AssetConditionPopover
-                                        kind=kind
-                                        search=search
-                                        options=options
-                                        on_close=close
-                                    />
-                                }.into_any()),
-                            }
-                        })
-                    }}
-                    <SearchCountAndClear
-                        filtered=move || search_count.get().0
-                        total=move || search_count.get().1
-                        clear_disabled=move || !has_anything.get()
-                        on_clear=on_clear_all
-                        testid="asset-search-count"
-                        clear_testid="asset-search-clear"
-                    />
-                </AddConditionRow>
-            </div>
-        </div>
+                        }.into_any()),
+                        Popover::Filter(kind) => conditions.options(kind).map(|options| view! {
+                            <AssetConditionPopover
+                                kind=kind
+                                search=search
+                                options=options
+                                on_close=close
+                            />
+                        }.into_any()),
+                    }
+                })
+            }}
+        </PcSearchEntry>
     }
 }
 
@@ -425,7 +422,7 @@ fn AssetMobileSearchEntry<K: SortTarget>(
                     testid="asset-search-count-mobile"
                 />
                 {action.map_or_else(
-                    || self::composition_link().into_any(),
+                    || self::composition_link("asset-composition-link").into_any(),
                     |action| view! {
                         {action.run()}
                         <SearchClearButton
@@ -453,12 +450,12 @@ fn AssetMobileSearchEntry<K: SortTarget>(
     }
 }
 
-fn composition_link() -> impl IntoView {
+pub(super) fn composition_link(testid: &'static str) -> impl IntoView {
     view! {
         <MoreLink
             href="/assetbalance/composition"
             label=labels::COMPOSITION_VIEW_LINK
-            testid="asset-composition-link"
+            testid=testid
         />
     }
 }

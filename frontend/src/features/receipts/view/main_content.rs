@@ -128,13 +128,11 @@ pub fn ReceiptsMainContent(
         }}
         <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
-                <div class="hidden lg:block" role="search" aria-label=labels::RECEIPT_SEARCH_REGION>
-                    <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
-                        <Show when=move || can_review.get()>
-                            <ReviewLink tab years reviewing />
-                        </Show>
-                    </ReceiptsSearchBar>
-                </div>
+                <ReceiptsSearchBar store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
+                    <Show when=move || can_review.get()>
+                        <ReviewLink tab years reviewing />
+                    </Show>
+                </ReceiptsSearchBar>
                 <div class="receipts-mobile-search">
                     <ReceiptsMobileSearchEntry store=store count=count reviewing review_years=years>
                         <Show when=move || can_review.get()>

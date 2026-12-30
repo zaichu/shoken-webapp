@@ -1,8 +1,6 @@
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::labels;
-use crate::ui::search_controls::{
-    ConditionRowEnd, SearchBox, SearchClearButton, SearchCount, SearchTextInput,
-};
+use crate::ui::search_controls::{AddConditionRow, ConditionRowEnd, SearchBox, SearchTextInput};
 use leptos::prelude::*;
 
 #[component]
@@ -52,21 +50,27 @@ pub fn MobileSearchEntryShell(
 }
 
 #[component]
-pub fn SearchCountAndClear(
-    filtered: impl Fn() -> usize + Copy + 'static + Send + Sync,
-    total: impl Fn() -> usize + Copy + 'static + Send + Sync,
-    clear_disabled: impl Fn() -> bool + Copy + 'static + Send + Sync,
-    on_clear: impl Fn() + Copy + 'static + Send + Sync,
-    #[prop(optional)] testid: Option<&'static str>,
-    #[prop(optional)] clear_testid: Option<&'static str>,
+pub fn PcSearchEntry(
+    label: &'static str,
+    #[prop(optional, into)] loading: Signal<bool>,
+    #[prop(into)] input: ViewFnOnce,
+    #[prop(into)] count: ViewFnOnce,
+    #[prop(into)] clear: ViewFnOnce,
+    #[prop(optional, into)] link: ViewFnOnce,
+    children: Children,
 ) -> impl IntoView {
-    let testid = testid.unwrap_or("");
-    let clear_testid = clear_testid.unwrap_or("");
     view! {
-        <ConditionRowEnd after_conditions=true>
-            <SearchCount filtered=filtered total=total testid=testid />
-            <SearchClearButton disabled=clear_disabled testid=clear_testid on_clear=on_clear />
-        </ConditionRowEnd>
+        <div class="pc-list-search hidden lg:grid" role="search" aria-label=label>
+            <SearchBox loading=loading>{input.run()}</SearchBox>
+            <AddConditionRow>
+                {children()}
+                <ConditionRowEnd after_conditions=true>
+                    {count.run()}
+                    {clear.run()}
+                </ConditionRowEnd>
+                {link.run()}
+            </AddConditionRow>
+        </div>
     }
 }
 

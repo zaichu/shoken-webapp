@@ -48,9 +48,35 @@
     @apply inline-flex min-h-11 shrink-0 items-center px-1.5 text-label font-bold text-info hover:text-info-deep disabled:text-text-soft lg:min-h-8;
   }
 
-  /* 検索欄のすぐ下に常設する「条件を足す」。押すと小窓(PC)/シート(スマホ)を出す */
+  .pc-list-search {
+    @apply items-start gap-x-1.5 gap-y-2;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 振り返りの年送りや損益の操作が増減しても、段数は画面幅だけで決める */
+  @media (width >= 72rem) {
+    .pc-list-search {
+      grid-template-columns: 22.5rem minmax(0, 1fr);
+    }
+  }
+
+  .pc-list-search .search-field {
+    @apply min-w-0 py-0.75;
+  }
+
+  .pc-list-search .search-field-input {
+    @apply min-w-24;
+  }
+
+  .pc-list-search .more-link {
+    @apply min-h-11 gap-0.75 text-body;
+  }
+
   .add-condition-row {
     @apply relative flex flex-wrap items-center gap-1.5;
+  }
+
+  .pc-search-area .add-condition-row {
     margin-top: var(--space-condition);
   }
 

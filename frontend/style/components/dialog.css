@@ -12,7 +12,7 @@
     @apply flex-1 text-base font-bold text-text;
   }
 
-  /* 条件パネル。PC は「条件を足す」の行のすぐ下に出る小窓、スマホは
+  /* 条件パネル。PC は押したボタンのすぐ下に出る小窓、スマホは
      中央のダイアログ。どちらも共通の ConditionPanel が出す。PC は後ろを
      暗くしない・後ろのスクロールを止めない */
   .condition-root {

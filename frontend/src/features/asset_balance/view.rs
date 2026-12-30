@@ -353,14 +353,8 @@ pub fn AssetBalancePage() -> impl IntoView {
         }
         .into_any()
     });
-    let composition_link: Children = Box::new(move || {
-        view! {
-            <a class="page-secondary-link-sm max-lg:hidden" href="/assetbalance/composition">{labels::COMPOSITION_VIEW_LINK}</a>
-        }
-        .into_any()
-    });
     view! {
-        <PageFrame title=labels::ASSET_BALANCE_TITLE full_bleed=true links=composition_link>
+        <PageFrame title=labels::ASSET_BALANCE_TITLE menu_page=true full_bleed=true>
         <div
             class="flex flex-1 flex-col min-h-0 lg:flex-none"
             data-testid="assetbalance-workspace"

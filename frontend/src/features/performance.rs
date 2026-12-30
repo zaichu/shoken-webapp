@@ -227,7 +227,7 @@ pub fn PerformancePage() -> impl IntoView {
         .into_any()
     });
     view! {
-        <PageFrame title=labels::PERFORMANCE_TITLE full_bleed=true>
+        <PageFrame title=labels::PERFORMANCE_TITLE menu_page=true full_bleed=true>
             <div class="content-gutter no-print max-lg:hidden">
                 <SkeletonTabs>
                     <AssetKindTabs kind=kind on_select motion=motion counts=counts />

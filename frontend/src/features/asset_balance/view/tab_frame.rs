@@ -22,7 +22,10 @@ pub(super) fn AssetTabFrame(
 ) -> impl IntoView {
     let desktop = crate::ui::list_row::use_table_layout();
     view! {
-        {empty.then(|| view! { <CsvEmptyState title=labels::ASSET_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> })}
+        {empty.then(|| view! {
+            <div class="hidden lg:flex">{super::search_bar::composition_link("asset-composition-link-pc")}</div>
+            <CsvEmptyState title=labels::ASSET_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION />
+        })}
         <section id=section_id>
             {(!empty).then(|| view! {
                 <SkeletonSearch>{children()}</SkeletonSearch>

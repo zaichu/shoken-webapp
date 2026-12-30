@@ -143,7 +143,7 @@ pub(crate) fn CsvPage() -> impl IntoView {
     });
 
     view! {
-        <PageFrame title=labels::CSV_MANAGE_TITLE>
+        <PageFrame title=labels::CSV_MANAGE_TITLE menu_page=true>
             <CsvManageStack>
                 <CsvManageFetchCard csv_sync />
                 <CsvSyncBody />

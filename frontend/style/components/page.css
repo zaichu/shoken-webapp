@@ -127,10 +127,6 @@
     @apply inline-flex min-h-11 items-center text-sm font-bold text-info underline underline-offset-2 hover:text-info-deep;
   }
 
-  .page-secondary-link-sm {
-    @apply inline-flex min-h-8 shrink-0 items-center whitespace-nowrap rounded-md border border-border-link bg-surface px-3 text-label text-text-deep no-underline transition-colors hover:bg-surface-sunken;
-  }
-
   .app-bottom-nav {
     @apply flex flex-wrap border-t border-ink/10 bg-surface;
     padding-bottom: env(safe-area-inset-bottom);

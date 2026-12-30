@@ -5,11 +5,12 @@ use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
+use crate::ui::labels;
 use crate::ui::period::PeriodPopover;
 use crate::ui::search_controls::{
-    AddConditionButton, AddConditionRow, ConditionFields, ConditionOptionList, ConditionPanel,
-    ConditionRowEnd, SearchBox,
+    AddConditionButton, ConditionFields, ConditionOptionList, ConditionPanel,
 };
+use crate::ui::search_entry::PcSearchEntry;
 use leptos::prelude::*;
 
 pub(crate) fn apply_period_draft(search: RwSignal<ReceiptSearch>, period: Period) {
@@ -140,34 +141,32 @@ pub fn ReceiptsSearchBar(
     let on_close = move |kind: ConditionKind| controls.finish(kind);
 
     view! {
-        <div class="pc-search-area no-print">
-            <SearchBox>
+        <PcSearchEntry
+            label=labels::RECEIPT_SEARCH_REGION
+            input=move || view! {
                 <ConditionTags reviewing search=search has_years=has_years />
                 <SecuritiesInput search=search />
-            </SearchBox>
-            <AddConditionRow show_label=true>
-                <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
-                <ConditionButtons reviewing accounts=accounts products=products controls=controls />
-                {move || {
-                    controls.open.get().filter(|kind| *kind != ConditionKind::Period || !reviewing.get()).map(|kind| {
-                        view! {
-                            <ConditionPopover
-                                kind=kind
-                                search=search
-                                years=years
-                                products=products
-                                accounts=accounts
-                                on_close=on_close
-                            />
-                        }
-                    })
-                }}
-                <ConditionRowEnd after_conditions=true>
-                    <ReceiptSearchCount reviewing count=count testid="receipts-search-count" />
-                    <ClearAllButton reviewing search=search has_years=has_years />
-                </ConditionRowEnd>
-                {children()}
-            </AddConditionRow>
-        </div>
+            }
+            count=move || view! { <ReceiptSearchCount reviewing count=count testid="receipts-search-count" /> }
+            clear=move || view! { <ClearAllButton reviewing search=search has_years=has_years /> }
+            link=children
+        >
+            <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
+            <ConditionButtons reviewing accounts=accounts products=products controls=controls />
+            {move || {
+                controls.open.get().filter(|kind| *kind != ConditionKind::Period || !reviewing.get()).map(|kind| {
+                    view! {
+                        <ConditionPopover
+                            kind=kind
+                            search=search
+                            years=years
+                            products=products
+                            accounts=accounts
+                            on_close=on_close
+                        />
+                    }
+                })
+            }}
+        </PcSearchEntry>
     }
 }

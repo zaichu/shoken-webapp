@@ -79,7 +79,7 @@ pub fn ReceiptsPage() -> impl IntoView {
 
     // タブはページ名の下の行に置く(資産管理と同じ順序)
     view! {
-        <PageFrame title=labels::RECEIPTS_TITLE full_bleed=true>
+        <PageFrame title=labels::RECEIPTS_TITLE menu_page=true full_bleed=true>
             <div
                 class="flex flex-1 flex-col min-h-0 lg:flex-none"
                 aria-busy=move || {
