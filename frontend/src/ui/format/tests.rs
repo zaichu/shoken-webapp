@@ -3,6 +3,15 @@ use rust_decimal::prelude::ToPrimitive;
 use rust_decimal_macros::dec;
 
 #[test]
+fn absent_and_blank_account_and_text_have_distinct_defaults() {
+    for value in [None, Some(""), Some("  ")] {
+        assert_eq!(account_or_unassigned(value), labels::ACCOUNT_UNASSIGNED);
+        assert_eq!(text_or_missing(value), labels::MISSING);
+    }
+    assert_eq!(account_or_unassigned(Some("一般")), "一般");
+}
+
+#[test]
 fn missing_current_price_is_distinct_from_a_zero_amount() {
     assert_eq!(format_current_price(dec!(-1)), labels::MISSING);
     assert_eq!(format_current_price(dec!(0)), labels::MISSING);

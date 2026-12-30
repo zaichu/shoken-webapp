@@ -747,12 +747,7 @@ fn HoldingSection(
                         .into_iter()
                         .enumerate()
                         .map(|(index, (account, tiles))| {
-                            let label = account
-                                .clone()
-                                .unwrap_or_else(|| {
-                                    labels::unavailable_text(labels::UnavailableKind::Unassigned)
-                                        .to_string()
-                                });
+                            let label = crate::ui::format::account_or_unassigned(account.as_deref()).to_owned();
                             let rows = super::holding::holding_rows(&tiles, false);
                             let expanded = expanded[index];
                             let details_id = format!("holding-account-{index}");

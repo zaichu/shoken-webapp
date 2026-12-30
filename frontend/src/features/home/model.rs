@@ -458,6 +458,9 @@ pub(crate) fn pnl_extremes(
         .iter()
         .filter(|h| h.profit_loss > Decimal::ZERO)
         .collect();
+    if holdings.iter().all(|holding| holding.profit_loss.is_zero()) {
+        gains.extend(holdings);
+    }
     gains.sort_by(|a, b| by_amount_desc(a, b));
     let mut losses: Vec<&HoldingPnl> = holdings
         .iter()

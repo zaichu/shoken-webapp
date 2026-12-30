@@ -1,7 +1,6 @@
 use crate::api::dto::AssetBalanceSummary;
 use crate::features::asset_balance::csv::AssetBalanceRow;
 use crate::features::asset_balance::format as balance_format;
-use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
 use crate::features::asset_balance::model::{KpiHolding, PortfolioKpi};
@@ -69,11 +68,12 @@ impl DividendForecast {
         }
     }
 
-    fn no_dividend() -> Self {
+    pub(super) fn pending() -> Self {
+        let text = labels::unavailable_text(labels::UnavailableKind::Pending).to_owned();
         Self {
             yen: None,
-            annual: labels::NO_DIVIDEND.to_string(),
-            yield_text: labels::NO_DIVIDEND.to_string(),
+            annual: text.clone(),
+            yield_text: text,
         }
     }
 }
@@ -91,12 +91,21 @@ pub(crate) fn stock_kpi(views: &[HoldingView], dividends: &DividendMaps) -> Port
 }
 
 pub(crate) fn stock_forecast(views: &[HoldingView], dividends: &DividendMaps) -> DividendForecast {
-    let kpi = stock_kpi(views, dividends);
-    if kpi.total_annual_dividends.is_none() && is_stock_views_no_dividend_only(views, dividends) {
-        DividendForecast::no_dividend()
-    } else {
-        DividendForecast::new(kpi.total_annual_dividends, kpi.dividend_yield)
+    if self::forecast_pending(views, dividends) {
+        return DividendForecast::pending();
     }
+    let kpi = stock_kpi(views, dividends);
+    DividendForecast::new(kpi.total_annual_dividends, kpi.dividend_yield)
+}
+
+pub(super) fn forecast_pending(views: &[HoldingView], dividends: &DividendMaps) -> bool {
+    !dividends.responded
+        || views.iter().any(|view| {
+            dividends
+                .status
+                .get(&view.code)
+                .is_some_and(|s| s == "pending")
+        })
 }
 
 pub(crate) fn forecast_yield(total: Option<f64>, purchase: Decimal) -> Option<f64> {
@@ -106,38 +115,16 @@ pub(crate) fn forecast_yield(total: Option<f64>, purchase: Decimal) -> Option<f6
         .map(|amount| amount / purchase * 100.0)
 }
 
-pub(crate) fn is_stock_views_no_dividend_only(
-    views: &[HoldingView],
-    dividends: &DividendMaps,
-) -> bool {
-    if views.is_empty() || !dividends.responded {
-        return false;
-    }
-    views.iter().all(|view| {
-        holdings::is_no_dividend(&holdings::holding_dividend(
-            &view.code,
-            balance_format::dec_to_f64(&view.shares),
-            balance_format::dec_to_f64(&view.average_price),
-            dividends,
-        ))
-    })
-}
-
 pub(crate) fn fund_forecast(distributions: Decimal, purchase: Decimal) -> DividendForecast {
-    self::all_forecast(None, distributions, purchase, false)
+    self::all_forecast(None, Some(distributions), purchase)
 }
 
 pub(crate) fn all_forecast(
     stock_total: Option<f64>,
-    distributions: Decimal,
+    distributions: Option<Decimal>,
     purchase: Decimal,
-    is_no_dividend: bool,
 ) -> DividendForecast {
     let total =
         crate::features::dividend_per_share::combine_annual_forecast(stock_total, distributions);
-    if total.is_none() && is_no_dividend {
-        DividendForecast::no_dividend()
-    } else {
-        DividendForecast::new(total, forecast_yield(total, purchase))
-    }
+    DividendForecast::new(total, forecast_yield(total, purchase))
 }

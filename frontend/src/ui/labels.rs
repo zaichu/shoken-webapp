@@ -168,7 +168,7 @@ pub const BASE_PRICE_MONTH_CHANGE: &str = "基準価額(前月比)";
 /// トータルリターン(投資信託の累積の損益)
 pub const TOTAL_RETURN: &str = "トータルリターン";
 /// 値が無いときの表示
-pub const MISSING: &str = "—";
+pub const MISSING: &str = shared::format::MISSING;
 /// 基準価額の更新を待つ行の表示
 pub const PENDING_UPDATE: &str = "更新待ち";
 /// 条件に合う行が無いときの空状態の見出し
@@ -550,7 +550,6 @@ pub const ANNUAL_TOTAL: &str = "年計";
 pub const TRADE_MONTH: &str = "約定月";
 pub const PAYMENT_MONTH: &str = "入金月";
 pub const YEAR_OVER_YEAR: &str = "前年比";
-pub const FUND_SHORT: &str = "投信";
 
 pub fn dividend_heading(month: u32, securities: usize) -> String {
     format!(
@@ -1003,8 +1002,6 @@ pub const HOME_LOSS_GROUP: &str = "含み損";
 /// ホーム: 商品別内訳の図の読み上げ名
 /// ホーム: 口座別内訳の見出し
 pub const HOME_ACCOUNT_FUND_LABEL: &str = "口座別(投資信託)";
-/// ホーム: 予想の取得待ち(帯の内訳)
-pub const HOME_ESTIMATE_PENDING: &str = "予想を取得中です";
 /// ホーム: 今年の受取予想(税引後)の名前(スマホのまとめ行)
 pub const HOME_FORECAST_NAME: &str = "今年の受取予想(税引後)";
 /// ホーム: 累計グラフのまとめ行
@@ -1231,10 +1228,6 @@ pub fn user_menu_button_label(initials: &str, aria_name: &str) -> String {
     format!("{initials} {ACCOUNT_BUTTON} {aria_name}のアカウントメニュー")
 }
 
-/// 値なし表示の書き分け(「—」の使い分け。PC 1280 で横スクロールを増やさない短い語)
-/// 対象外・取得不能・口座未割当・無配を区別する
-pub const OUT_OF_SCOPE: &str = "対象外";
-pub const FETCH_UNAVAILABLE: &str = "取得できません";
 pub const ACCOUNT_UNASSIGNED: &str = "未設定";
 pub const NO_DIVIDEND: &str = "無配";
 
@@ -1252,9 +1245,9 @@ pub enum UnavailableKind {
 /// 値なし表示の文言。どの場面がどれかをここで決める
 pub const fn unavailable_text(kind: UnavailableKind) -> &'static str {
     match kind {
-        UnavailableKind::Missing => MISSING,
-        UnavailableKind::OutOfScope => OUT_OF_SCOPE,
-        UnavailableKind::Unavailable => FETCH_UNAVAILABLE,
+        UnavailableKind::Missing | UnavailableKind::Unavailable | UnavailableKind::OutOfScope => {
+            MISSING
+        }
         UnavailableKind::Unassigned => ACCOUNT_UNASSIGNED,
         UnavailableKind::NoDividend => NO_DIVIDEND,
         UnavailableKind::Pending => CSV_MANAGE_FETCH_RUNNING,
@@ -1286,7 +1279,7 @@ pub fn account_note(account: &str) -> &str {
 pub fn stock_price_point_value(price_iso: Option<&str>) -> String {
     price_iso
         .and_then(format::compact_iso_date)
-        .unwrap_or_else(|| FETCH_UNAVAILABLE.to_string())
+        .unwrap_or_else(|| MISSING.to_string())
 }
 
 /// 銘柄検索の保有情報で口座ごとを折りたたむときの見出し(「口座ごと(2)」)

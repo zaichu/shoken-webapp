@@ -203,36 +203,25 @@ pub fn total_purchase_amount(holdings: &[KpiHolding]) -> f64 {
 
 /// 合計取得総額・年間配当・配当利回り・銘柄数を求める。
 /// 年間配当 = Σ(1株配当 × 保有株数)、配当利回り = 年間配当 / 配当が判明した銘柄の取得総額 × 100。
-/// 配当マップが空、または合計が 0 の場合は配当・利回りとも算出不可（`None`）。
 pub fn calculate_portfolio_kpi(
     holdings: &[KpiHolding],
     dividends_per_share: &HashMap<String, f64>,
 ) -> PortfolioKpi {
     let total_purchase_amount = total_purchase_amount(holdings);
-    let mut total = 0.0;
+    let mut total = None;
     let mut dividend_purchase = 0.0;
     for item in holdings {
         if let Some(per_share) = dividends_per_share.get(&item.security_code) {
-            total += per_share * item.shares;
+            *total.get_or_insert(0.0) += per_share * item.shares;
             dividend_purchase = safe_add(dividend_purchase, item.total_purchase_amount);
         }
     }
-    if total == 0.0 {
-        return PortfolioKpi {
-            total_purchase_amount,
-            total_annual_dividends: None,
-            dividend_yield: None,
-            holdings_count: holdings.len(),
-        };
-    }
-    let dividend_yield = if dividend_purchase > 0.0 {
-        Some(total / dividend_purchase * 100.0)
-    } else {
-        None
-    };
+    let dividend_yield = total
+        .filter(|_| dividend_purchase > 0.0)
+        .map(|amount| amount / dividend_purchase * 100.0);
     PortfolioKpi {
         total_purchase_amount,
-        total_annual_dividends: Some(total),
+        total_annual_dividends: total,
         dividend_yield,
         holdings_count: holdings.len(),
     }

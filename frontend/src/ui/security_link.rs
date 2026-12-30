@@ -59,18 +59,9 @@ pub(crate) fn SecurityCodeLink(
     view! { <a href=href class=classes data-search=code>{label}</a> }.into_any()
 }
 
-/// 表のコード列の中身。コードを持たない行(投資信託など)は空欄にする
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub(crate) fn TableSecurityCode(#[prop(into)] code: String) -> impl IntoView {
-    let code = normalize_security_code(&code);
-    if code.is_empty() {
-        return ().into_any();
-    }
-    view! { <SecurityCodeLink value=code class="table-code font-normal".to_string() has_font_weight=true /> }.into_any()
+    view! { <SecurityCodeLink value=code class="table-code font-normal".to_string() has_font_weight=true /> }
 }
 
 /// 資産管理の表の名前列。リンクなしの行も同じ flex+min-w-0 の構造にして、

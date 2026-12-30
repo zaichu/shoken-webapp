@@ -24,18 +24,22 @@ fn fund_receipts_add_to_stocks_by_settlement_date() {
     let distributions = super::fund_distributions(&rows, "2025-11-28", "2026-11-28");
     assert_eq!(distributions.total, 700.into());
     assert_eq!(
-        super::combine_annual_forecast(Some(1_000.0), distributions.total),
+        super::combine_annual_forecast(Some(1_000.0), Some(distributions.total)),
         Some(1_700.0)
     );
     assert_eq!(
-        super::combine_annual_forecast(None, distributions.total),
+        super::combine_annual_forecast(None, Some(distributions.total)),
         Some(700.0)
     );
     assert_eq!(
-        combine_annual_forecast(Some(1_000.0), Decimal::ZERO),
+        combine_annual_forecast(Some(1_000.0), Some(Decimal::ZERO)),
         Some(1_000.0)
     );
-    assert_eq!(combine_annual_forecast(None, Decimal::ZERO), None);
+    assert_eq!(
+        combine_annual_forecast(None, Some(Decimal::ZERO)),
+        Some(0.0)
+    );
+    assert_eq!(combine_annual_forecast(None, None), None);
 }
 
 #[test]

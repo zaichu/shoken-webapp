@@ -111,7 +111,7 @@ impl FundCourses {
         rows.iter().map(|row| self.view(row)).collect()
     }
 
-    fn is_partial(&self, selected: &[FundBalanceRow]) -> bool {
+    pub(super) fn is_partial(&self, selected: &[FundBalanceRow]) -> bool {
         selected.len() < self.total_rows
             && Self::new(selected).by_account.iter().any(|(key, courses)| {
                 self.by_account
@@ -128,12 +128,12 @@ impl FundCourses {
         if self.is_partial(selected) {
             return None;
         }
-        Some(dividend_per_share::filtered_fund_distributions(
+        dividend_per_share::filtered_fund_distributions(
             selected
                 .iter()
                 .map(|row| (row.fund_name.as_str(), row.account.as_str())),
             maps,
-        ))
+        )
     }
 }
 
@@ -162,11 +162,42 @@ pub(crate) struct FundView {
 }
 
 impl FundView {
-    pub(super) fn distribution(&self, maps: &DividendMaps) -> Option<f64> {
-        if self.multiple_courses {
-            return None;
+    pub(super) fn distribution(&self, maps: &DividendMaps) -> Result<f64, labels::UnavailableKind> {
+        let amount = (!self.multiple_courses)
+            .then(|| dividend_per_share::fund_distribution_for(&self.name, &self.account, maps))
+            .flatten();
+        format::distribution_value(amount, maps.responded)
+    }
+
+    pub(crate) fn month_pending(&self) -> bool {
+        self.nav_pending() && self.price_source == FundPriceSource::Csv
+    }
+
+    pub(crate) fn view_month_change(&self) -> Option<Decimal> {
+        self.base_price_month_change
+            .filter(|_| !self.month_pending())
+    }
+
+    pub(crate) fn month_change_text(&self) -> String {
+        if self.month_pending() {
+            labels::PENDING_UPDATE.to_owned()
+        } else {
+            super::format::format_signed_row_valuation_amount(self.view_month_change())
         }
-        dividend_per_share::fund_distribution_for(&self.name, &self.account, maps)
+    }
+
+    pub(crate) fn day_change_text(&self) -> String {
+        if self.nav_pending() {
+            labels::PENDING_UPDATE.to_owned()
+        } else {
+            super::format::format_signed_row_valuation_amount(self.view_day_change())
+        }
+    }
+
+    pub(crate) fn price_date_text(&self) -> String {
+        self.price_as_of
+            .as_deref()
+            .map_or_else(|| labels::MISSING.to_owned(), format::format_iso_date)
     }
 
     /// 「更新待ち」の行。前日比は最新の基準価額の日の変動でないため出さない

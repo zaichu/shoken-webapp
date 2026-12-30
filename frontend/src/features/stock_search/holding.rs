@@ -149,8 +149,6 @@ pub(crate) struct HoldingTilesData {
     pub(crate) quantity: String,
     pub(crate) average_price: Option<String>,
     pub(crate) purchase: String,
-    /// 無配のときだけ真。1株配当・年間予想配当(税引前)・取得額利回りの3項目を
-    /// 「無配」の1項目にまとめる(値はどれも無配と出るため)
     pub(crate) no_dividend: bool,
     pub(crate) per_share: String,
     pub(crate) annual: String,
@@ -287,7 +285,7 @@ pub(crate) fn holding_columns(
     let account = if group.rows.len() > 1 {
         labels::STOCK_HOLDING_TOTAL
     } else {
-        data.account.as_deref().unwrap_or(labels::MISSING)
+        format::account_or_unassigned(data.account.as_deref())
     };
     let acquisition = vec![
         plain_row(labels::ACCOUNT.to_string(), account.to_string(), None),
@@ -373,7 +371,7 @@ pub(crate) fn holding_rows(data: &HoldingTilesData, show_price: bool) -> Vec<Hol
 
 fn dividend_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
     let mut rows = Vec::new();
-    if !data.no_dividend && data.show_common {
+    if data.show_common || data.no_dividend {
         rows.push(plain_row(
             labels::PER_SHARE_DIVIDEND.to_string(),
             data.per_share.clone(),
@@ -385,13 +383,11 @@ fn dividend_rows(data: &HoldingTilesData) -> Vec<HoldingRow> {
         data.annual.clone(),
         data.annual_yen,
     ));
-    if !data.no_dividend {
-        rows.push(plain_row(
-            labels::ACQUISITION_YIELD.to_string(),
-            data.yield_text.clone(),
-            None,
-        ));
-    }
+    rows.push(plain_row(
+        labels::ACQUISITION_YIELD.to_string(),
+        data.yield_text.clone(),
+        None,
+    ));
     rows
 }
 

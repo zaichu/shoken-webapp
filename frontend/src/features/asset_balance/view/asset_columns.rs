@@ -1,5 +1,4 @@
 use super::sort_header::{sort_header, sort_header_titled};
-use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::holdings;
@@ -162,7 +161,7 @@ pub(crate) fn merged_table_head(
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum HoldingSource {
     Stock(HoldingRow),
-    Fund(FundView, Option<f64>),
+    Fund(FundView, Result<f64, labels::UnavailableKind>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -344,35 +343,21 @@ pub(crate) fn holding_detail_cells(
 
 pub(crate) fn fund_detail_cells(
     view: &FundView,
-    annual: Option<f64>,
+    annual: Result<f64, labels::UnavailableKind>,
 ) -> (Vec<DetailCell>, Vec<DetailCell>) {
-    let annual_text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_whole_yen);
+    let annual_text = format::distribution_text(annual);
     let base_text = view
         .base_price
         .map_or_else(|| labels::MISSING.to_string(), format::format_single_price);
-    let day_text = if view.nav_pending() {
-        labels::PENDING_UPDATE.to_string()
-    } else {
-        balance_format::format_signed_row_valuation_amount(view.view_day_change())
-    };
+    let day_text = view.day_change_text();
     let day_tone = balance_format::valuation_tone(view.view_day_change());
-    let month_text = if view.nav_pending() && view.price_source == FundPriceSource::Csv {
-        labels::PENDING_UPDATE.to_string()
-    } else {
-        balance_format::format_signed_row_valuation_amount(view.base_price_month_change)
-    };
-    let month_tone = balance_format::valuation_tone(view.base_price_month_change);
+    let month_text = view.month_change_text();
+    let month_tone = balance_format::valuation_tone(view.view_month_change());
     let average_text = format::format_single_price(view.average_purchase_price);
-    let course_text = view
-        .course
-        .clone()
-        .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string());
+    let course_text = format::text_or_missing(view.course.as_deref()).to_owned();
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
     let purchase_text = balance_format::format_row_valuation_amount(Some(view.purchase));
-    let as_of = view.price_as_of.clone().map_or_else(
-        || labels::FETCH_UNAVAILABLE.to_string(),
-        |date| format::format_iso_date(&date),
-    );
+    let as_of = view.price_date_text();
     let left = vec![
         DetailCell::plain(labels::BASE_PRICE, base_text)
             .with_yen(view.base_price)
@@ -383,7 +368,7 @@ pub(crate) fn fund_detail_cells(
                 None,
             ),
         DetailCell::delta(labels::BASE_PRICE_MONTH_CHANGE, (month_text, month_tone))
-            .with_yen(view.base_price_month_change.map(shared::price::yen)),
+            .with_yen(view.view_month_change().map(shared::price::yen)),
         DetailCell::plain(labels::AVERAGE_PRICE_PER_10K, average_text)
             .with_yen(Some(view.average_purchase_price)),
         DetailCell::plain(labels::DISTRIBUTION_COURSE, course_text),
@@ -397,7 +382,7 @@ pub(crate) fn fund_detail_cells(
             Some(self::signed_rate(view.profit_loss_rate)),
         ),
         DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text)
-            .with_yen(annual.and_then(format::f64_to_decimal)),
+            .with_yen(annual.ok().and_then(format::f64_to_decimal)),
         DetailCell::plain(labels::BASE_PRICE_DATE, as_of),
     ];
     (left, right)

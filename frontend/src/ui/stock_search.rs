@@ -178,15 +178,17 @@ pub fn StockHeading(
                     <p class="stock-meta">{meta}</p>
                 })}
             </div>
-            {price.map(|price| view! {
-                <p class="mt-3 flex flex-wrap items-baseline gap-x-2.5 lg:mt-0 lg:shrink-0 lg:max-w-1/2 lg:justify-end font-bold text-text-deep" data-testid="stock-price">
-                    <span class="sr-only">{labels::STOCK_PRICE}</span>
-                    <CopyAmount label=labels::STOCK_PRICE yen=price.current_yen text=price.current class="text-summary-secondary" />
-                    <span class="sr-only">{labels::DAY_CHANGE}</span>
-                    <CopyAmount label=labels::DAY_CHANGE yen=price.change_yen kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
-                    <span class="text-label font-normal text-text-soft">{price.as_of}</span>
-                </p>
-            })}
+            <p class="mt-3 flex flex-wrap items-baseline gap-x-2.5 lg:mt-0 lg:shrink-0 lg:max-w-1/2 lg:justify-end font-bold text-text-deep" data-testid="stock-price">
+                <span class="sr-only">{labels::STOCK_PRICE}</span>
+                {price.map_or_else(
+                    || view! { <span class="text-summary-secondary">{labels::MISSING}</span> }.into_any(),
+                    |price| view! {
+                        <CopyAmount label=labels::STOCK_PRICE yen=price.current_yen text=price.current class="text-summary-secondary" />
+                        <span class="sr-only">{labels::DAY_CHANGE}</span>
+                        <CopyAmount label=labels::DAY_CHANGE yen=price.change_yen kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
+                        <span class="text-label font-normal text-text-soft">{price.as_of}</span>
+                    }.into_any())}
+            </p>
         </div>
     }
 }

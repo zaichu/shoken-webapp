@@ -224,7 +224,8 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
                 let Some(row) = row else {
                     return view! {
                         <li class="list-row-item review-columns review-empty">
-                            <span>{label}</span><span>{labels::MISSING}</span>
+                            <span>{label}</span>
+                            {std::array::from_fn::<_, 3, _>(|_| view! { <span>{labels::MISSING}</span> })}
                         </li>
                     }.into_any();
                 };

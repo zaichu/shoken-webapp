@@ -70,19 +70,13 @@ fn dividend_display_distinguishes_no_dividend_and_unavailable() {
         dividend_display_kind(&error),
         Some(UnavailableKind::Unavailable)
     );
-    assert_eq!(
-        format_dividend_per_share(&error, 0),
-        labels::FETCH_UNAVAILABLE
-    );
+    assert_eq!(format_dividend_per_share(&error, 0), labels::MISSING);
     let missing = holding_dividend("missing-code", 100.0, 2500.0, &maps);
     assert_eq!(
         dividend_display_kind(&missing),
         Some(UnavailableKind::Unavailable)
     );
-    assert_eq!(
-        format_dividend_per_share(&missing, 0),
-        labels::FETCH_UNAVAILABLE
-    );
+    assert_eq!(format_dividend_per_share(&missing, 0), labels::MISSING);
     let ok = holding_dividend("ok-code", 100.0, 2500.0, &maps);
     assert_eq!(dividend_display_kind(&ok), None);
 }

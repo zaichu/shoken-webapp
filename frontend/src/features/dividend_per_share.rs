@@ -97,11 +97,11 @@ fn fund_distributions(rows: &[Dividend], from: &str, to: &str) -> FundDistributi
     }
 }
 
-pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Decimal) -> Option<f64> {
-    funds
-        .to_f64()
-        .filter(|amount| *amount != 0.0)
-        .map_or(stocks, |funds| Some(stocks.unwrap_or_default() + funds))
+pub(crate) fn combine_annual_forecast(stocks: Option<f64>, funds: Option<Decimal>) -> Option<f64> {
+    stocks
+        .into_iter()
+        .chain(funds.and_then(|value| value.to_f64()))
+        .reduce(|a, b| a + b)
 }
 
 pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiError> {
@@ -133,29 +133,27 @@ pub(crate) async fn fetch_fund_distributions() -> Result<FundDistributions, ApiE
 pub(crate) fn filtered_fund_distributions<'a>(
     holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
     maps: &DividendMaps,
-) -> Decimal {
-    self::fund_distributions_by_holding(holdings, maps).sum()
+) -> Option<Decimal> {
+    self::fund_distributions_by_holding(holdings, maps)
+        .flatten()
+        .reduce(|a, b| a + b)
 }
 
 pub(crate) fn fund_distributions_by_holding<'a>(
     holdings: impl IntoIterator<Item = (&'a str, &'a str)>,
     maps: &DividendMaps,
-) -> impl Iterator<Item = Decimal> {
+) -> impl Iterator<Item = Option<Decimal>> {
     let mut seen = std::collections::HashSet::new();
     holdings.into_iter().map(move |(name, account)| {
         self::fund_distribution_keys_for_holding(name, account)
             .filter_map(|key| maps.fund_distributions.by_account.get_key_value(&key))
-            .filter_map(|(key, value)| seen.insert(key).then_some(value))
-            .sum()
+            .filter_map(|(key, value)| seen.insert(key).then_some(*value))
+            .reduce(|a, b| a + b)
     })
 }
 
 pub(crate) fn fund_distribution_for(name: &str, account: &str, maps: &DividendMaps) -> Option<f64> {
-    self::fund_distribution_keys_for_holding(name, account)
-        .filter_map(|key| maps.fund_distributions.by_account.get(&key))
-        .sum::<Decimal>()
-        .to_f64()
-        .filter(|amount| *amount != 0.0)
+    self::filtered_fund_distributions([(name, account)], maps)?.to_f64()
 }
 
 #[derive(Clone, Debug, Deserialize)]

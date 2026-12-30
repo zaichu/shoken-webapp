@@ -2,6 +2,8 @@ use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::login_display;
 
+pub const MISSING: &str = "—";
+
 /// 整数部の桁区切り。呼び出し側の数値型（Decimal/f64 の表示文字列）によらず使う単一実装
 #[must_use]
 pub fn group_integer_digits(digits: &str) -> String {
@@ -156,7 +158,7 @@ pub fn format_iso_date(value: &str) -> String {
     if is_valid_iso_date(value) {
         format!("{}/{}/{}", &value[..4], &value[5..7], &value[8..])
     } else {
-        "—".to_string()
+        MISSING.to_string()
     }
 }
 
@@ -194,14 +196,14 @@ pub fn compact_date_range(start: &str, end: &str) -> String {
 pub fn format_short_date(date: &str) -> String {
     match jst_date(date) {
         Some((_, month, day)) => format!("{month}/{day}"),
-        None => "—".to_string(),
+        None => MISSING.to_string(),
     }
 }
 
 #[must_use]
 pub fn format_full_jst_date(iso: &str) -> String {
     jst_date(iso).map_or_else(
-        || "—".to_string(),
+        || MISSING.to_string(),
         |(year, month, day)| format!("{year:04}/{month:02}/{day:02}"),
     )
 }
@@ -210,10 +212,10 @@ pub fn format_full_jst_date(iso: &str) -> String {
 pub fn format_jst_time(iso: &str) -> String {
     let bytes = iso.as_bytes();
     if bytes.len() < 16 || bytes[13] != b':' {
-        return "—".to_string();
+        return MISSING.to_string();
     }
     let (Ok(hour), Ok(minute)) = (iso[11..13].parse::<u32>(), iso[14..16].parse::<u32>()) else {
-        return "—".to_string();
+        return MISSING.to_string();
     };
     format!(
         "{:02}:{:02}",

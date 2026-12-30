@@ -51,7 +51,12 @@ pub(crate) fn holding_view(row: &AssetBalanceRow) -> HoldingView {
         id: Some(row.id.to_string()),
         code: row.security_code.as_str().to_string(),
         name: model::normalize_display_name(name_source),
-        account: row.account.as_ref().map(|a| a.as_str().to_string()),
+        account: row
+            .account
+            .as_ref()
+            .map(shared::value::Account::as_str)
+            .filter(|account| !account.trim().is_empty())
+            .map(str::to_owned),
         shares: row.shares,
         average_price: row.average_purchase_price,
         purchase: row.total_purchase_amount,
@@ -137,7 +142,6 @@ pub(crate) fn is_no_dividend(dividend: &HoldingDividend) -> bool {
     dividend.status.as_deref() == Some("zero") || dividend.per_share == Some(0.0)
 }
 
-/// 配当表示が値なしのときの文言(対象外・取得できません・無配・取得中)。
 /// 値があるときは `None`。表のセルは値なしを折り返しの印で出す
 pub(crate) fn dividend_marker_text(dividend: &HoldingDividend) -> Option<&'static str> {
     dividend_display_kind(dividend).map(crate::ui::labels::unavailable_text)
@@ -148,11 +152,8 @@ pub(crate) fn dividend_marker_text(dividend: &HoldingDividend) -> Option<&'stati
 pub(crate) fn dividend_display_kind(
     dividend: &HoldingDividend,
 ) -> Option<crate::ui::labels::UnavailableKind> {
-    if !dividend.responded {
-        return Some(crate::ui::labels::UnavailableKind::Pending);
-    }
-    if dividend.status.as_deref() == Some("pending") {
-        return None;
+    if !dividend.responded || dividend.status.as_deref() == Some("pending") {
+        return Some(labels::UnavailableKind::Pending);
     }
     if dividend.status.as_deref() == Some("unknown") {
         return Some(labels::UnavailableKind::Missing);
@@ -171,9 +172,6 @@ fn format_dividend_value(
     value: Option<f64>,
     format: impl Fn(f64) -> String,
 ) -> String {
-    if dividend.status.as_deref() == Some("pending") {
-        return labels::CSV_MANAGE_FETCH_RUNNING.to_string();
-    }
     dividend_display_kind(dividend).map_or_else(
         || {
             value.map_or_else(

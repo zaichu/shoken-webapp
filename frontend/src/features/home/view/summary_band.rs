@@ -8,9 +8,7 @@ use crate::session;
 use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
-use crate::ui::summary::{
-    AuxLine, DateNote, MetricRow, NoteVisibility, SummaryBand as UiSummaryBand, SummaryItem,
-};
+use crate::ui::summary::{AuxLine, DateNote, MetricRow, SummaryBand as UiSummaryBand, SummaryItem};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 
@@ -153,17 +151,8 @@ fn BandTiles(
         .as_ref()
         .and_then(|kpi| kpi.total_annual_dividends)
         .and_then(format::f64_to_decimal);
-    let dividend_text = if estimates_pending || maps.is_none() {
-        labels::MISSING.to_string()
-    } else {
-        format::format_rounded_total(dividend_value)
-    };
-    let estimate_pending_text = match (maps, kpi.as_ref().and_then(|k| k.dividend_yield)) {
-        (Some(maps), None) if model::has_pending_estimate(maps) => {
-            labels::HOME_ESTIMATE_PENDING.to_string()
-        }
-        _ => String::new(),
-    };
+    let pending = estimates_pending || maps.is_some_and(model::has_pending_estimate);
+    let dividend_text = format::forecast_text(dividend_value, pending);
     let items = vec![
         MetricRow {
             tone: daily_tone,
@@ -173,9 +162,7 @@ fn BandTiles(
             ..MetricRow::new(labels::DAY_CHANGE, daily_text)
         },
         MetricRow {
-            note: estimate_pending_text,
-            yen: dividend_value,
-            note_visibility: NoteVisibility::Mobile,
+            yen: dividend_value.filter(|_| !pending),
             ..MetricRow::new(labels::ANNUAL_EXPECTED_DIVIDEND, dividend_text)
         },
     ];

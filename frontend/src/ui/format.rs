@@ -20,6 +20,44 @@ use shared::format::{
     format_percentage_value as format_percentage_value_decimal, group_integer_digits,
 };
 
+pub fn account_or_unassigned(account: Option<&str>) -> &str {
+    account
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or(labels::ACCOUNT_UNASSIGNED)
+}
+
+pub fn text_or_missing(value: Option<&str>) -> &str {
+    value
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or(labels::MISSING)
+}
+
+pub fn distribution_value(
+    value: Option<f64>,
+    responded: bool,
+) -> Result<f64, labels::UnavailableKind> {
+    value.ok_or(if responded {
+        labels::UnavailableKind::Missing
+    } else {
+        labels::UnavailableKind::Pending
+    })
+}
+
+pub fn distribution_text(value: Result<f64, labels::UnavailableKind>) -> String {
+    value.map_or_else(
+        |kind| labels::unavailable_text(kind).to_owned(),
+        format_whole_yen,
+    )
+}
+
+pub fn forecast_text(value: Option<Decimal>, pending: bool) -> String {
+    if pending {
+        labels::unavailable_text(labels::UnavailableKind::Pending).to_owned()
+    } else {
+        format_rounded_total(value)
+    }
+}
+
 /// 1株・1口あたりの金額(取得単価・現在値・基準価額・1株配当)の小数桁の上限
 const UNIT_PRICE_DECIMALS_MAX: u32 = 2;
 

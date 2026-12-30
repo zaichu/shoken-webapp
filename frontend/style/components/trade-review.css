@@ -79,8 +79,8 @@
     @apply min-h-11.25 text-sm font-normal text-text-muted lg:min-h-10.25;
   }
 
-  .review-empty > :last-child {
-    @apply col-start-4 text-border-strong;
+  .review-empty > :not(:first-child) {
+    @apply text-border-strong;
   }
 
   .trade-review .list-row-item:has(.review-month[aria-current]) {

@@ -278,17 +278,12 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             product: CompositionProduct::Stock,
             href: Some(holdings::holding_stock_href(&view.code)),
         })
-        .chain(funds.iter().map(|view| {
-            CompositionSource {
-                name: view.name.clone(),
-                sub: view
-                    .course
-                    .clone()
-                    .unwrap_or_else(|| labels::FETCH_UNAVAILABLE.to_string()),
-                account: Some(view.account.clone()),
-                product: CompositionProduct::Fund,
-                href: view.id.as_ref().map(urls::fund_holding_href),
-            }
+        .chain(funds.iter().map(|view| CompositionSource {
+            name: view.name.clone(),
+            sub: crate::ui::format::text_or_missing(view.course.as_deref()).to_owned(),
+            account: Some(view.account.clone()),
+            product: CompositionProduct::Fund,
+            href: view.id.as_ref().map(urls::fund_holding_href),
         }))
         .collect()
 }
@@ -388,7 +383,7 @@ pub fn composition_entries(
 }
 
 /// `composition_entries` に行ごとの算出不可の理由を添える版。区分の理由は
-/// 行の理由を `combine_missing_causes` でまとめる。値がある区分の理由は `None`
+/// 行の理由を `combine_missing_causes` でまとめる。取得中の区分は部分合計を出さない
 pub fn composition_entries_with_causes(
     sources: &[CompositionSource],
     group: CompositionGroup,
@@ -403,7 +398,6 @@ pub fn composition_entries_with_causes(
         .zip(basis.iter().copied())
         .zip(causes.iter().copied().chain(std::iter::repeat(None)))
     {
-        let value = value.filter(|value| *value != 0.0);
         let account_label = || {
             source.account.as_deref().map_or_else(
                 || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
@@ -464,7 +458,7 @@ pub fn composition_entries_with_causes(
         } else if let Some(value) = value {
             entry.value = Some(entry.value.unwrap_or(0.0) + value);
         }
-        if let Some(cause) = cause.filter(|_| value.is_none()) {
+        if let Some(cause) = cause {
             member_causes[position].push(cause);
         }
         entry.holdings += 1;
@@ -473,8 +467,16 @@ pub fn composition_entries_with_causes(
         }
     }
     for (entry, causes) in entries.iter_mut().zip(member_causes.iter()) {
+        if causes.contains(&UnavailableKind::Pending) {
+            entry.value = None;
+        }
         if entry.value.is_none() && !causes.is_empty() {
             entry.missing = Some(combine_missing_causes(causes));
+        } else if group == CompositionGroup::Holding
+            && entry.value == Some(0.0)
+            && causes.contains(&UnavailableKind::NoDividend)
+        {
+            entry.missing = Some(UnavailableKind::NoDividend);
         }
     }
     sort_composition_entries(&mut entries);
@@ -519,23 +521,16 @@ pub(super) fn merge_dividend_courses(entries: Vec<CompositionEntry>) -> Vec<Comp
     merged
 }
 
-/// 基準の合計と区分ごとの未丸め構成比。基準が0の区分は `None`、
-/// 合計が0以下なら算出不可(全て `None`)
 pub fn composition_percentages(values: &[Option<f64>]) -> (f64, Vec<Option<f64>>) {
     let raw: Vec<f64> = values.iter().map(|value| value.unwrap_or(0.0)).collect();
     let total: f64 = raw.iter().map(|value| value.abs()).sum();
     if total <= 0.0 {
         return (total, vec![None; values.len()]);
     }
-    let percentages = model::chart_percentages(&raw);
-    let percentages = percentages
+    let percentages = model::chart_percentages(&raw)
         .into_iter()
-        .enumerate()
-        .map(
-            |(index, percentage)| {
-                if raw[index] == 0.0 { None } else { percentage }
-            },
-        )
+        .zip(values)
+        .map(|(percentage, value)| value.and(percentage))
         .collect();
     (total, percentages)
 }

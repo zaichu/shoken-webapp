@@ -199,7 +199,7 @@ impl DividendView<'_> {
                 name: normalize_display_name(self.name),
                 code: Some(self.code.to_string()),
             },
-            ReceiptCell::Text(self.account.to_string()),
+            ReceiptCell::Text(format::account_or_unassigned(Some(self.account)).to_owned()),
             ReceiptCell::Text(self.product.to_string()),
             super::dividend_unit_price(self.unit_price, self.dividends_before_tax).map_or_else(
                 || ReceiptCell::Text(labels::MISSING.to_owned()),
@@ -281,7 +281,7 @@ impl DomesticStockView<'_> {
                 name: normalize_display_name(self.name),
                 code: Some(self.code.to_string()),
             },
-            ReceiptCell::Text(self.account.to_string()),
+            ReceiptCell::Text(format::account_or_unassigned(Some(self.account)).to_owned()),
             ReceiptCell::Text(labels::stock_shares_label(&format_number(self.shares, 2))),
             ReceiptCell::Money(
                 format::format_single_price(self.asked_price),
@@ -365,7 +365,7 @@ impl MutualfundView<'_> {
                 name: normalize_display_name(self.name),
                 code: None,
             },
-            ReceiptCell::Text(self.account.to_string()),
+            ReceiptCell::Text(format::account_or_unassigned(Some(self.account)).to_owned()),
             ReceiptCell::Text(labels::fund_units_label(&format_number(self.shares, 2))),
             ReceiptCell::Money(
                 format::format_single_price(self.cancellation_unit_price_yen),

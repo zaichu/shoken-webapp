@@ -361,9 +361,9 @@ test('ファンド詳細は空の前月比とトータルリターンだけを�
   const fields = page.locator('dt').filter({ hasText: /前月比|トータルリターン/ });
   expect.soft(await fields.count()).toBe(0);
   await page.goto('/assetbalance/funds/fund-2');
-  await expect(page.getByText('更新待ち')).toBeVisible();
+  await expect(page.locator('dd').filter({ hasText: '更新待ち' })).toHaveCount(2);
   await expect(fields).toHaveCount(2);
-  await expect(page.locator('dd').filter({ hasText: /¥0/ })).toHaveCount(2);
+  await expect(page.locator('dd').filter({ hasText: /¥0/ })).toHaveCount(1);
 });
 
 test('帯の更新待ちは絞り込んだファンドに合わせて変わる', async ({ page }) => {
