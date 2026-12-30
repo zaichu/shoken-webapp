@@ -172,7 +172,12 @@ impl ReviewData {
         })
     }
 
-    fn detail(self, index: usize, selected_item: RwSignal<Option<usize>>) -> Option<AnyView> {
+    fn detail(
+        self,
+        year: i32,
+        index: usize,
+        selected_item: RwSignal<Option<usize>>,
+    ) -> Option<AnyView> {
         let item = selected_item.get()?;
         let close = move || selected_item.set(None);
         Some(match self {
@@ -181,13 +186,12 @@ impl ReviewData {
                 let sale = months.months.get(index)?.as_ref()?.sales.get(item)?;
                 let tab = ReceiptsTab::DomesticStock;
                 let card = cards::card_for(tab, sale);
-                cards::receipt_detail(tab, Signal::stored(card), ViewFnOnce::default(), close)
-                    .into_any()
+                cards::receipt_detail(tab, card, close).into_any()
             }
             Self::Dividends(report) => {
                 let report = report.read();
                 let security = report.months.get(index)?.as_ref()?.securities.get(item)?;
-                dividends::payment_detail(&security.payments, close).into_any()
+                dividends::comparison_detail(security, year, close).into_any()
             }
         })
     }
@@ -260,7 +264,7 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
                 .into_any()
             })
         };
-        let detail = move || data.detail(selected.get()?, selected_item);
+        let detail = move || data.detail(year, selected.get()?, selected_item);
         view! {
             <div class="stock-split trade-review" class:dividend-review=matches!(data,ReviewData::Dividends(..)) node_ref=split>
                 <div class="stock-side receipt-list-surface" node_ref=side>

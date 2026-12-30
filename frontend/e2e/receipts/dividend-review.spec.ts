@@ -1,3 +1,4 @@
+import { expectCopied } from '../support/amount-copy';
 import type { Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
@@ -71,35 +72,39 @@ for (const width of [1280, 390]) {
     await expect(year).toContainText('2026');
   });
 
-  test(`入金の選び直しで位置が動かず、Tabで金額から銘柄情報に進める (${width})`, async ({ page }) => {
+  test(`詳細では両年の税引後が押した行と一致し、複数口座の入金をまとめる (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
     await openDividends(page);
     await page.getByRole('button', { name: /年を振り返る/ }).click();
     await page.getByRole('button', { name: /^10月/ }).click();
-    await page.getByTestId('review-security').filter({ hasText: '架空電機' }).click();
+    const security = page.getByTestId('review-security').filter({ hasText: '架空電機' });
+    await expect(security).toBeVisible();
+    const amounts = await security.locator('.fitted-amount').allTextContents();
+    await security.click();
     const dialog = page.getByRole('dialog');
-    const payment = dialog.getByRole('button', { name: /2025.10.09/ });
-    const top = () => page.locator('#main-content').evaluate(main => main.scrollTop);
-    const before = await top();
-    if (width === 390) {
-      await payment.click();
-    } else {
-      for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
-      await expect(payment).toBeFocused();
-      await page.keyboard.press('Enter');
-    }
-    await expect(payment).toHaveAttribute('aria-pressed', 'true');
-    await expect(dialog).toHaveAccessibleName(/旧架空電機/);
-    await expect(payment).toBeFocused();
-    expect(await top()).toBe(before);
-    const amounts = dialog.getByRole('button', { name: /円をコピー$/ });
-    await expect(amounts).toHaveCount(4);
-    for (const amount of await amounts.all()) {
+    await expect(dialog).toHaveAccessibleName('架空電機');
+    await expect(dialog).toContainText('NISA');
+    await expect(dialog).toContainText('特定');
+    const table = dialog.getByRole('table');
+    await expect(table.getByRole('columnheader')).toHaveText([/2025/, /2026/]);
+    const cells = (name: string) => table.getByRole('row', { name: new RegExp(name) }).getByRole('cell');
+    await expect(cells('税引後')).toHaveText(amounts.slice(0, 2).map(amount => '+' + amount));
+    await expect(cells('入金日').last()).toContainText(/2026.10.08.*2026.10.09/);
+    await expect(cells('数量')).toHaveText(['100', '200']);
+    await expect(cells('1株配当').last()).toContainText(/¥5.*¥8/);
+
+    const copies = table.getByRole('button', { name: /円をコピー$/ });
+    await expect(copies).toHaveCount(9);
+    await dialog.getByRole('button', { name: /架空電機/ }).focus();
+    for (const amount of await copies.all()) {
       await page.keyboard.press('Tab');
       await expect(amount).toBeFocused();
     }
     await page.keyboard.press('Tab');
     await expect(dialog.getByRole('link')).toBeFocused();
+    await expectCopied(cells('1株配当').last().getByRole('button').first(), '5');
+    await expectCopied(cells('税引後').first().getByRole('button'), '100');
+    await expectCopied(cells('税引後').last().getByRole('button'), '1300');
   });
 }
 
@@ -169,7 +174,7 @@ test('配当の比較年を変えても明細の期間を保持し、再読み�
   await expect(page.getByTestId('receipt-table-card')).toBeVisible();
 });
 
-test('月ずれと複数口座の入金を選べて、明細と同じ詳細から選択月へ戻れる', async ({ page }) => {
+test('月ずれの入金は詳細の金額に含めず、閉じると選択月へ戻れる', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openDividends(page);
   await page.getByRole('button', { name: /年を振り返る/ }).click();
@@ -186,14 +191,12 @@ test('月ずれと複数口座の入金を選べて、明細と同じ詳細か�
   const railway = securities.filter({ hasText: '架空鉄道' });
   await expect(railway).toContainText('前年9月');
   await railway.click();
-  await dialog.getByRole('button', { name: /2025.09.30/ }).click();
-  const fields = dialog.locator('dt, dd');
-  await expect(fields.filter({ hasText: '400' }).first()).toBeVisible();
+  const rows = dialog.getByRole('table').locator('tbody tr');
+  await expect(rows.locator('td:first-of-type')).toHaveText(Array(6).fill('—'));
+  await expect(rows.locator('td:first-of-type').getByRole('button')).toHaveCount(0);
+  await expect(rows.last().getByRole('cell').last()).toContainText('600');
   await page.goBack();
   await securities.filter({ hasText: '架空電機' }).click();
-  await dialog.getByRole('button', { name: /2026.10.08/ }).click();
-  await expect(fields.filter({ hasText: '500' }).first()).toBeVisible();
-  const review = await fields.allTextContents();
   const link = dialog.getByRole('link');
   await expect(link).toHaveAttribute('href', /9901/);
   await page.getByTestId('detail-dialog-close').click();
@@ -201,7 +204,7 @@ test('月ずれと複数口座の入金を選べて、明細と同じ詳細か�
   await page.getByTestId('detail-dialog-close').click();
   await page.getByRole('button', { name: '明細に戻る' }).click();
   await page.getByTestId('receipt-row-button').filter({ hasText: '架空電機' }).filter({ hasText: '500' }).click();
-  await expect(fields).toHaveText(review);
+  await expect(dialog.locator('dd').last()).toContainText('500');
   await expect(link).toHaveAttribute('href', /9901/);
 });
 

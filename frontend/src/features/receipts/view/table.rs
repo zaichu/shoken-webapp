@@ -173,7 +173,7 @@ pub fn ReceiptTable(
                     <div>{card_groups}</div>
                 </div>
             </ReceiptTableBody>
-            {move || selected.get().map(|card| cards::receipt_detail(tab, Signal::stored(card), ViewFnOnce::default(), move || selected.set(None)))}
+            {move || selected.get().map(|card| cards::receipt_detail(tab, card, move || selected.set(None)))}
         </div>
     }
 }

@@ -189,61 +189,72 @@ pub fn DetailListDialog(
 }
 
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "Leptos component props are owned by the view"
-)]
 pub fn DetailDialog(
-    #[prop(optional, into)] before_fields: ViewFnOnce,
-    #[prop(into)] name: Signal<String>,
+    #[prop(into)] name: String,
     #[prop(into, optional)] code: String,
-    #[prop(into, optional)] account: Signal<String>,
-    #[prop(into)] left: Signal<Vec<DetailCell>>,
-    #[prop(into)] right: Signal<Vec<DetailCell>>,
+    #[prop(into, optional)] account: String,
+    left: Vec<DetailCell>,
+    right: Vec<DetailCell>,
     #[prop(optional)] stacked: bool,
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(into, optional)] product: String,
 ) -> impl IntoView {
-    let panel_testid = testid.unwrap_or("detail-dialog");
+    view! {
+        <DetailDialogShell name code product accounts=vec![account] on_close
+            testid=testid.unwrap_or("detail-dialog")>
+            <div class="detail-dialog-grid" class:detail-dialog-stacked=stacked>
+                {detail_column(left)}
+                {detail_column(right)}
+            </div>
+        </DetailDialogShell>
+    }
+}
+
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Leptos component props are owned by the view"
+)]
+pub fn DetailDialogShell(
+    name: String,
+    code: String,
+    product: String,
+    accounts: Vec<String>,
+    on_close: impl Fn() + Clone + Send + 'static,
+    testid: &'static str,
+    children: Children,
+) -> impl IntoView {
     let footer_close = on_close.clone();
-    let code_text = code.clone();
-    let code_for_copy = code.clone();
-    let code_view = (!code_text.trim().is_empty()).then(|| code_text.clone());
+    let code_view = (!code.trim().is_empty()).then(|| code.clone());
     let normalized = shared::normalize::normalize_security_code(&code);
     let link_view = (product.trim() != labels::MUTUAL_FUND
         && crate::support::list_search::is_searchable_code(&normalized))
     .then_some(normalized);
     view! {
-        <DialogShell title=name on_close=on_close testid=panel_testid>
+        <DialogShell title=name.clone() on_close testid>
             <div class="detail-dialog-head">
                 <h2 class="dialog-title">
                     // 行全体が1つのボタンのため、銘柄名のコピーは行が開くこのダイアログの題名で行う
-                    {move || view! {
-                        <CopyableInstrumentName
-                            name=name.get()
-                            code=code_for_copy.clone()
-                            class="hit-area-44-y".to_string()
-                        />
-                    }}
+                    <CopyableInstrumentName
+                        name
+                        code
+                        class="hit-area-44-y".to_string()
+                    />
                 </h2>
                 <p class="detail-dialog-badges">
                     {code_view
                         .map(|code| {
                             view! { <span class="detail-dialog-code">{code}</span> }
                         })}
-                    {move || {
-                        let account = account.get();
-                        (!account.trim().is_empty()).then(|| view! { <AccountBadge label=account /> })
-                    }}
+                    {accounts.into_iter()
+                        .filter(|account| !account.trim().is_empty())
+                        .map(|account| view! { <AccountBadge label=account /> })
+                        .collect_view()}
                 </p>
             </div>
             <div class="detail-dialog-body">
-                {before_fields.run()}
-                <div class="detail-dialog-grid" class:detail-dialog-stacked=stacked>
-                    {move || detail_column(left.get())}
-                    {move || detail_column(right.get())}
-                </div>
+                {children()}
             </div>
             <div class="detail-dialog-footer">
                 {link_view

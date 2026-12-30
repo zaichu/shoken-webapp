@@ -1401,6 +1401,16 @@ fn dividend_unit_uses_product_even_with_a_security_code() {
 }
 
 #[test]
+fn comparison_prices_expand_only_when_distinct_prices_would_look_identical() {
+    let prices = [dec!(4.251), dec!(4.254), dec!(5.111), dec!(5.111)];
+    let display = |price| super::dividends::comparison_price_text(price, &prices);
+    assert_eq!(display(Some(prices[0])), "¥4.251");
+    assert_eq!(display(Some(prices[1])), "¥4.254");
+    assert_eq!(display(Some(prices[2])), "¥5.11");
+    assert_eq!(display(None), labels::MISSING);
+}
+
+#[test]
 fn dividend_unit_zero_is_missing_only_with_a_payment() {
     let ReceiptItem::Dividend(mut row) = receipts::dividends().remove(0) else {
         unreachable!()
