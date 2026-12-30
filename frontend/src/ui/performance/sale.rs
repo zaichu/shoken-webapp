@@ -1,6 +1,6 @@
 use crate::features::asset_balance;
 use crate::features::performance::{RowKey, Sale};
-use crate::ui::amount::Amount;
+use crate::ui::amount::CopyAmount;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
@@ -11,19 +11,24 @@ use send_wrapper::SendWrapper;
 use std::collections::HashSet;
 use wasm_bindgen::{JsCast, closure::Closure};
 
-fn plain(label: &'static str, value: Option<Decimal>) -> (String, String, SummaryTone) {
+fn plain(
+    label: &'static str,
+    value: Option<Decimal>,
+) -> (String, String, SummaryTone, Option<Decimal>) {
     (
         label.to_owned(),
         asset_balance::format_row_valuation_amount(value),
         SummaryTone::Neutral,
+        value.map(shared::price::yen),
     )
 }
 
-fn change(label: String, value: Option<Decimal>) -> (String, String, SummaryTone) {
+fn change(label: String, value: Option<Decimal>) -> (String, String, SummaryTone, Option<Decimal>) {
     (
         label,
         super::signed(value),
         asset_balance::valuation_tone(value),
+        value.map(shared::price::yen),
     )
 }
 
@@ -42,14 +47,14 @@ fn result(sale: &Sale, selected: RwSignal<HashSet<RowKey>>) -> impl IntoView + u
         self::plain(labels::NET_PROCEEDS, sale.proceeds),
         self::change(labels::TOTAL_WITH_TAX.to_owned(), sale.total),
     ];
-    let chars: usize = items.iter().map(|(_, text, _)| text.chars().count()).sum();
+    let chars: usize = items.iter().map(|(_, text, ..)| text.chars().count()).sum();
     view! {
         <h2 class="sale-bar-title">{labels::sale_title(sale.count)}</h2>
         <dl class="sale-bar-items" style:--chars=chars.to_string()>
-            {items.map(|(label, text, tone)| view! {
+            {items.map(|(label, text, tone, yen)| view! {
                 <div>
-                    <dt>{label}</dt>
-                    <dd><Amount text=text tone=tone /></dd>
+                    <dt>{label.clone()}</dt>
+                    <dd><CopyAmount label yen text tone /></dd>
                 </div>
             })}
         </dl>

@@ -41,6 +41,7 @@ fn dividend_item(forecast: &DividendForecast) -> MetricRow {
     };
     MetricRow {
         note,
+        yen: forecast.yen,
         ..MetricRow::new(labels::ANNUAL_DIVIDEND_AND_YIELD, forecast.annual.clone())
     }
 }
@@ -64,10 +65,12 @@ impl AssetTotal {
         let mut items = vec![
             MetricRow {
                 label_note: self.note(),
+                yen: self.valuation.market.map(shared::price::yen),
                 ..MetricRow::new(labels::MARKET_VALUE, self.market_text())
             },
             MetricRow {
                 tone: balance_format::valuation_tone(profit),
+                yen: profit.map(shared::price::yen),
                 note: rate.map_or_default(|rate| {
                     balance_format::format_signed_valuation_rate(Some(rate), 1)
                 }),
@@ -94,6 +97,7 @@ mod tests {
     fn value_and_note(annual: &str, yield_text: &str) -> (String, String) {
         let item = super::dividend_item(&DividendForecast {
             annual: annual.to_owned(),
+            yen: None,
             yield_text: yield_text.to_owned(),
         });
         (item.value, item.note)

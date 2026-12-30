@@ -1,3 +1,4 @@
+import { checkAmountCell, expectCopied } from '../support/amount-copy';
 import type { Locator, Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { applyJuneWithoutYear } from '../support/period';
@@ -121,11 +122,10 @@ for (const width of [1024, 1280, 1920]) {
   });
 }
 
-test('PCで行の金額は詳細を開き、コードは銘柄へ移る', async ({ page }) => {
+test('PCで金額はコピー、余白は詳細、コードは銘柄へ移り、文字選択ではどれも起きない', async ({ page }) => {
   await openReport(page);
   const row = tableRows(page).filter({ hasText: sold.security_name });
-  await row.getByRole('cell').last().click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await checkAmountCell(row.getByRole('cell').last(), '1200');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await row.getByRole('link', { name: sold.security_code }).click();
@@ -149,6 +149,27 @@ test('損益の合計は期間の有無にかかわらず表の金額列と同�
       }
     }
   }
+});
+
+test('期間の確定損益には売却のない配当も含め、期間を外すと通算損益をコピーできる', async ({ page }) => {
+  await openReport(page);
+  const amounts = listTotal(page).getByRole('definition').getByRole('button');
+  for (const [index, value] of ['1000', '700', '1700', '2031'].entries()) {
+    await expectCopied(amounts.nth(index), value);
+  }
+  await clearPeriod(page);
+  await expect(listTotal(page)).toContainText('通算損益');
+  for (const [index, value] of ['-3000', '1000', '700', '-1300'].entries()) {
+    await expectCopied(amounts.nth(index), value);
+  }
+});
+
+test('売却も配当もない期間は確定損益をコピーできず、配当の0円はコピーできる', async ({ page }) => {
+  await openReport(page, [nisa]);
+  const values = listTotal(page).getByRole('definition');
+  await expect(values.nth(2)).toHaveText('—');
+  await expect(values.nth(2).getByRole('button')).toHaveCount(0);
+  await expectCopied(values.nth(1).getByRole('button'), '0');
 });
 
 test('はじめは今年の売却と保有を評価損益の低い順に出し、合計は絞り込んだ行の和になる', async ({ page }) => {
@@ -789,7 +810,7 @@ test.describe('スマホの損益', () => {
     await openReport(page, securities);
     await lossesButton(page).click();
     const bar = saleBar(page);
-    const reset = bar.getByRole('button');
+    const reset = bar.getByRole('button', { name: '試算をリセット' });
     const { x, y, width, height } = (await boxes(reset))[0];
     const center = { x: x + width / 2, y: y + height / 2 };
     const area = await bounds(bar);

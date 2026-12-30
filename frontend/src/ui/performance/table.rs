@@ -1,7 +1,7 @@
 use super::PriceDecimals;
 use crate::features::asset_balance::{self, AssetKind, DetailRow};
 use crate::features::performance::{Column, ListView, Row, RowKey};
-use crate::ui::amount::Amount;
+use crate::ui::amount::{Amount, CopyAmount};
 use crate::ui::badge::AccountBadge;
 use crate::ui::labels;
 use crate::ui::security_link::{TableNameLink, TableSecurityCode};
@@ -77,6 +77,7 @@ fn desktop_row(
     kind: AssetKind,
     (row, picked): (Row, RwSignal<bool>),
     decimals: PriceDecimals,
+    total_label: &'static str,
     view: ListView,
     open: RwSignal<Option<RowKey>>,
 ) -> impl IntoView {
@@ -99,12 +100,12 @@ fn desktop_row(
             </td>
             <td class="col-text"><AccountBadge label=row.account.clone() /></td>
             <td class="col-num">{super::quantity(&row)}</td>
-            <td class="col-num">{super::price(&row, decimals)}</td>
+            <td class="col-num"><CopyAmount row=true label=Column::Price.heading(row.kind()) yen=row.price() text=super::price(&row, decimals) /></td>
             <td class="col-num">{self::price_date(&row)}</td>
-            <td class="col-num">{super::delta(row.unrealized)}</td>
-            <td class="col-num">{super::delta(row.realized)}</td>
-            <td class="col-num">{super::delta(Some(row.dividends))}</td>
-            <td class="col-num">{super::delta(row.total)}{asset_balance::detail_hint()}</td>
+            <td class="col-num">{super::delta(labels::VALUATION_PROFIT_LOSS, row.unrealized)}</td>
+            <td class="col-num">{super::delta(labels::REALIZED_AFTER_TAX, row.realized)}</td>
+            <td class="col-num">{super::delta(super::income_label(kind), Some(row.dividends))}</td>
+            <td class="col-num">{super::delta(total_label, row.total)}{asset_balance::detail_hint()}</td>
         </DetailRow>
     }
 }
@@ -133,7 +134,7 @@ pub(super) fn table(
             <tbody>
                 {move || rows.get()
                     .into_iter()
-                    .map(|row| self::desktop_row(kind, row, decimals.get(), view, open))
+                    .map(|row| self::desktop_row(kind, row, decimals.get(), total_label.get(), view, open))
                     .collect_view()}
             </tbody>
             <tfoot aria-hidden="true">{move || all.with(|rows| self::sizing_rows(kind, rows))}</tfoot>

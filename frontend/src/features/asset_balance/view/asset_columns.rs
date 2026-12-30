@@ -315,8 +315,15 @@ pub(crate) fn holding_detail_cells(
     let yield_text = holdings::format_dividend_yield(dividend);
     let as_of = labels::stock_price_point_value(view.price_as_of.as_deref());
     let left = vec![
-        DetailCell::plain(labels::STOCK_PRICE, current_text).with_sub((day_text, day_tone), None),
-        DetailCell::plain(labels::AVERAGE_PRICE, average_text),
+        DetailCell::plain(labels::STOCK_PRICE, current_text)
+            .with_yen(shared::price::available(view.current_price))
+            .with_sub(
+                labels::DAY_CHANGE,
+                view.day_change.map(shared::price::yen),
+                (day_text, day_tone),
+                None,
+            ),
+        DetailCell::plain(labels::AVERAGE_PRICE, average_text).with_yen(Some(view.average_price)),
         DetailCell::delta(
             labels::ACQUISITION_YIELD,
             (yield_text, balance_format::rate_tone(dividend.yield_value)),
@@ -324,11 +331,12 @@ pub(crate) fn holding_detail_cells(
         DetailCell::delta(
             labels::PER_SHARE_DIVIDEND,
             (per_share, balance_format::rate_tone(dividend.per_share)),
-        ),
+        )
+        .with_yen(dividend.per_share.and_then(format::f64_to_decimal)),
     ];
     let right = vec![
         DetailCell::plain(labels::QUANTITY, shares_text),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text).with_yen(Some(view.purchase)),
         self::market_cell(
             valuation.market_value,
             valuation.profit_loss.amount,
@@ -337,7 +345,8 @@ pub(crate) fn holding_detail_cells(
                 .rate
                 .map(|_| self::signed_rate(valuation.profit_loss.rate)),
         ),
-        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual),
+        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual)
+            .with_yen(dividend.annual.and_then(format::f64_to_decimal)),
         DetailCell::plain(labels::STOCK_PRICE_DATE, as_of),
     ];
     (left, right)
@@ -379,20 +388,30 @@ pub(crate) fn fund_detail_cells(
         |date| format::format_iso_date(&date),
     );
     let left = vec![
-        DetailCell::plain(labels::BASE_PRICE, base_text).with_sub((day_text, day_tone), None),
-        DetailCell::delta(labels::BASE_PRICE_MONTH_CHANGE, (month_text, month_tone)),
-        DetailCell::plain(labels::AVERAGE_PRICE_PER_10K, average_text),
+        DetailCell::plain(labels::BASE_PRICE, base_text)
+            .with_yen(view.base_price)
+            .with_sub(
+                labels::BASE_PRICE_DAY_CHANGE,
+                view.view_day_change().map(shared::price::yen),
+                (day_text, day_tone),
+                None,
+            ),
+        DetailCell::delta(labels::BASE_PRICE_MONTH_CHANGE, (month_text, month_tone))
+            .with_yen(view.base_price_month_change.map(shared::price::yen)),
+        DetailCell::plain(labels::AVERAGE_PRICE_PER_10K, average_text)
+            .with_yen(Some(view.average_purchase_price)),
         DetailCell::plain(labels::DISTRIBUTION_COURSE, course_text),
     ];
     let right = vec![
         DetailCell::plain(labels::FUND_SHARES, shares_text),
-        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text),
+        DetailCell::plain(labels::TOTAL_ACQUISITION, purchase_text).with_yen(Some(view.purchase)),
         self::market_cell(
             view.market_value,
             view.profit_loss,
             Some(self::signed_rate(view.profit_loss_rate)),
         ),
-        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text),
+        DetailCell::plain(labels::ANNUAL_EXPECTED_DIVIDEND, annual_text)
+            .with_yen(annual.and_then(format::f64_to_decimal)),
         DetailCell::plain(labels::BASE_PRICE_DATE, as_of),
     ];
     (left, right)
@@ -421,11 +440,14 @@ fn market_cell(
     let cell = DetailCell::plain(
         labels::MARKET_VALUE,
         balance_format::format_row_valuation_amount(market),
-    );
+    )
+    .with_yen(market.map(shared::price::yen));
     if profit.is_none() {
         return cell;
     }
     cell.strong().with_sub(
+        labels::VALUATION_PROFIT_LOSS,
+        profit.map(shared::price::yen),
         (
             balance_format::format_signed_row_valuation_amount(profit),
             balance_format::valuation_tone(profit),

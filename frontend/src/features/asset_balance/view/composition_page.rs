@@ -15,7 +15,7 @@ use crate::features::asset_balance::portfolio::{
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::session;
-use crate::ui::amount::Amount;
+use crate::ui::amount::{Amount, CopyAmount};
 use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
 use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
@@ -382,7 +382,7 @@ fn CompositionResult(
     };
     view! {
         <SkeletonNote note=labels::composition_basis_note(basis.label())>
-            <Amount text=balance_format::format_valuation_amount(amount) />
+            <CopyAmount label=basis.label() yen=amount.map(shared::price::yen) text=balance_format::format_valuation_amount(amount) />
         </SkeletonNote>
         {if total <= 0.0 {
             view! { <EmptyState title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()

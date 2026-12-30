@@ -201,15 +201,26 @@ impl DividendView<'_> {
             },
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(self.product.to_string()),
-            ReceiptCell::Text(super::dividend_unit_price_text(
-                self.unit_price,
-                self.dividends_before_tax,
-            )),
+            super::dividend_unit_price(self.unit_price, self.dividends_before_tax).map_or_else(
+                || ReceiptCell::Text(labels::MISSING.to_owned()),
+                |value| {
+                    ReceiptCell::Money(
+                        super::dividend_unit_price_text(value, self.dividends_before_tax),
+                        value,
+                    )
+                },
+            ),
             ReceiptCell::Text(format_number(self.shares, 2)),
             // 明細の行は1円単位。表示単位は合計欄だけに使う
-            ReceiptCell::Text(format_row_amount(self.dividends_before_tax)),
-            ReceiptCell::Text(format_row_amount(self.taxes)),
-            ReceiptCell::Text(format_row_amount(self.net_amount_received)),
+            ReceiptCell::Money(
+                format_row_amount(self.dividends_before_tax),
+                self.dividends_before_tax,
+            ),
+            ReceiptCell::Money(format_row_amount(self.taxes), self.taxes),
+            ReceiptCell::Money(
+                format_row_amount(self.net_amount_received),
+                self.net_amount_received,
+            ),
         ]
     }
 
@@ -277,12 +288,24 @@ impl DomesticStockView<'_> {
             },
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(labels::stock_shares_label(&format_number(self.shares, 2))),
-            ReceiptCell::Text(format_currency_with_options(self.asked_price, "¥", 0, 2)),
-            ReceiptCell::Text(format_row_amount(self.proceeds)),
-            ReceiptCell::Text(format_currency_with_options(self.purchase_price, "¥", 0, 2)),
-            ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss)),
-            ReceiptCell::Text(format_row_amount(self.taxes)),
-            ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss_after_tax)),
+            ReceiptCell::Money(
+                format_currency_with_options(self.asked_price, "¥", 0, 2),
+                self.asked_price,
+            ),
+            ReceiptCell::Money(format_row_amount(self.proceeds), self.proceeds),
+            ReceiptCell::Money(
+                format_currency_with_options(self.purchase_price, "¥", 0, 2),
+                self.purchase_price,
+            ),
+            ReceiptCell::Money(
+                format_row_amount(self.realized_profit_and_loss),
+                self.realized_profit_and_loss,
+            ),
+            ReceiptCell::Money(format_row_amount(self.taxes), self.taxes),
+            ReceiptCell::Money(
+                format_row_amount(self.realized_profit_and_loss_after_tax),
+                self.realized_profit_and_loss_after_tax,
+            ),
         ]
     }
 
@@ -349,22 +372,27 @@ impl MutualfundView<'_> {
             },
             ReceiptCell::Text(self.account.to_string()),
             ReceiptCell::Text(labels::fund_units_label(&format_number(self.shares, 2))),
-            ReceiptCell::Text(format_currency_with_options(
+            ReceiptCell::Money(
+                format_currency_with_options(self.cancellation_unit_price_yen, "¥", 0, 2),
                 self.cancellation_unit_price_yen,
-                "¥",
-                0,
-                2,
-            )),
-            ReceiptCell::Text(format_row_amount(self.cancellation_amount_yen)),
-            ReceiptCell::Text(format_currency_with_options(
+            ),
+            ReceiptCell::Money(
+                format_row_amount(self.cancellation_amount_yen),
+                self.cancellation_amount_yen,
+            ),
+            ReceiptCell::Money(
+                format_currency_with_options(self.average_acquisition_price_yen, "¥", 0, 2),
                 self.average_acquisition_price_yen,
-                "¥",
-                0,
-                2,
-            )),
-            ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss)),
-            ReceiptCell::Text(format_row_amount(self.taxes)),
-            ReceiptCell::Text(format_row_amount(self.realized_profit_and_loss_after_tax)),
+            ),
+            ReceiptCell::Money(
+                format_row_amount(self.realized_profit_and_loss),
+                self.realized_profit_and_loss,
+            ),
+            ReceiptCell::Money(format_row_amount(self.taxes), self.taxes),
+            ReceiptCell::Money(
+                format_row_amount(self.realized_profit_and_loss_after_tax),
+                self.realized_profit_and_loss_after_tax,
+            ),
         ]
     }
 

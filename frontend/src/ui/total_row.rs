@@ -1,6 +1,6 @@
 //! 一覧の先頭に置く合計。PC の表とスマホの一覧で同じものを出す
 
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::summary::{MetricRow, SummaryTone};
 use leptos::prelude::*;
 
@@ -19,7 +19,7 @@ pub fn ListTotal(
             {extra.map(|item| view! {
                 <dl class="list-total-extra">
                     <dt>{item.label}</dt>
-                    <dd><Amount text=item.value /></dd>
+                    <dd><CopyAmount label=item.label yen=item.yen text=item.value /></dd>
                 </dl>
             })}
         </div>
@@ -49,7 +49,7 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                             })}
                         </dt>
                         <dd>
-                            <Amount
+                            <CopyAmount label=item.label yen=item.yen
                                 kind=self::amount_kind(item.tone)
                                 text=item.value
                                 tone=item.tone

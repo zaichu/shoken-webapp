@@ -1,3 +1,4 @@
+import { expectCopied } from '../support/amount-copy';
 import type { Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, json, MOCK_USER, mockSession, paginated, test } from '../support/test';
@@ -34,7 +35,7 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: /年を振り返る/ }).click();
     const annual = page.getByRole('group', { name: '年計' });
     await expect(annual).toContainText(/800.*1,900.*\+¥1,100/);
-    await expect(annual.getByRole('button')).toHaveCount(0);
+    await expect(annual.getByRole('button', { name: /円をコピー/ })).toHaveCount(3);
     await page.getByRole('button', { name: '前年へ' }).click();
     await expect(annual).toContainText(/50.*800.*\+¥750/);
   });
@@ -91,6 +92,19 @@ for (const width of [1280, 390]) {
     await expect(cells('入金日').last()).toContainText(/2026.10.08.*2026.10.09/);
     await expect(cells('数量')).toHaveText(['100', '200']);
     await expect(cells('1株配当').last()).toContainText(/¥5.*¥8/);
+
+    const copies = table.getByRole('button', { name: /円をコピー$/ });
+    await expect(copies).toHaveCount(9);
+    await dialog.getByRole('button', { name: /架空電機/ }).focus();
+    for (const amount of await copies.all()) {
+      await page.keyboard.press('Tab');
+      await expect(amount).toBeFocused();
+    }
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('link')).toBeFocused();
+    await expectCopied(cells('1株配当').last().getByRole('button').first(), '5');
+    await expectCopied(cells('税引後').first().getByRole('button'), '100');
+    await expectCopied(cells('税引後').last().getByRole('button'), '1300');
   });
 }
 
@@ -179,6 +193,7 @@ test('月ずれの入金は詳細の金額に含めず、閉じると選択月�
   await railway.click();
   const rows = dialog.getByRole('table').locator('tbody tr');
   await expect(rows.locator('td:first-of-type')).toHaveText(Array(6).fill('—'));
+  await expect(rows.locator('td:first-of-type').getByRole('button')).toHaveCount(0);
   await expect(rows.last().getByRole('cell').last()).toContainText('600');
   await page.goBack();
   await securities.filter({ hasText: '架空電機' }).click();

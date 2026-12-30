@@ -1,5 +1,5 @@
 use crate::features::asset_balance::format as balance_format;
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{AmountKind, CopyAmount};
 use crate::ui::asset_balance::DayChangeNote;
 use crate::ui::format;
 use crate::ui::labels;
@@ -13,7 +13,7 @@ pub(crate) fn day_change_cell(change: Option<Decimal>, date: Option<String>) -> 
     let text = balance_format::format_signed_row_valuation_amount(change);
     let date_text = date.map(|date| format::format_price_date(&date));
     view! {
-        <Amount
+        <CopyAmount row=true label=labels::DAY_CHANGE yen=change.map(shared::price::yen)
             kind=AmountKind::Delta
             text=text
             tone=tone

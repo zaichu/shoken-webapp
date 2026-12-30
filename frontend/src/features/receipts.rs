@@ -91,14 +91,22 @@ pub enum ReceiptItem {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReceiptCell {
     Text(String),
+    Money(String, Decimal),
     SecurityCode(String),
     InstrumentName { name: String, code: Option<String> },
 }
 
 impl ReceiptCell {
+    pub const fn yen(&self) -> Option<Decimal> {
+        match self {
+            Self::Money(_, yen) => Some(*yen),
+            _ => None,
+        }
+    }
+
     pub fn text(&self) -> &str {
         match self {
-            Self::Text(value) | Self::SecurityCode(value) => value,
+            Self::Text(value) | Self::Money(value, _) | Self::SecurityCode(value) => value,
             Self::InstrumentName { name, .. } => name,
         }
     }

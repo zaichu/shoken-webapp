@@ -33,9 +33,21 @@ pub(super) fn home_dividend_dialog_cells(
         DetailCell::plain(
             labels::dividend_unit(&row.product),
             receipts::dividend_unit_price_text(row.unit_price, row.dividends_before_tax),
-        ),
+        )
+        .with_yen(receipts::dividend_unit_price(
+            row.unit_price,
+            row.dividends_before_tax,
+        )),
     ];
-    (left, detail_dialog::tax_breakdown_cells(gross, tax, net))
+    (
+        left,
+        detail_dialog::tax_breakdown_cells(
+            gross,
+            tax,
+            net,
+            [row.dividends_before_tax, row.taxes, row.net_amount_received].map(Some),
+        ),
+    )
 }
 
 pub(super) fn signed_gross_text(value: f64, text: &str) -> String {

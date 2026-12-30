@@ -149,14 +149,14 @@ fn BandTiles(
     };
     let estimates_pending = estimates.is_none();
     let maps = estimates.as_ref().and_then(Fetched::loaded);
+    let dividend_value = kpi
+        .as_ref()
+        .and_then(|kpi| kpi.total_annual_dividends)
+        .and_then(format::f64_to_decimal);
     let dividend_text = if estimates_pending || maps.is_none() {
         labels::MISSING.to_string()
     } else {
-        asset_balance::format_valuation_amount(
-            kpi.as_ref()
-                .and_then(|kpi| kpi.total_annual_dividends)
-                .and_then(format::f64_to_decimal),
-        )
+        asset_balance::format_valuation_amount(dividend_value)
     };
     let estimate_pending_text = match (maps, kpi.as_ref().and_then(|k| k.dividend_yield)) {
         (Some(maps), None) if model::has_pending_estimate(maps) => {
@@ -167,12 +167,14 @@ fn BandTiles(
     let items = vec![
         MetricRow {
             tone: daily_tone,
+            yen: daily_value.map(shared::price::yen),
             note: daily_rate_text,
             note_tone: asset_balance::rate_tone(daily_rate_value),
             ..MetricRow::new(labels::DAY_CHANGE, daily_text)
         },
         MetricRow {
             note: estimate_pending_text,
+            yen: dividend_value.map(shared::price::yen),
             note_visibility: NoteVisibility::Mobile,
             ..MetricRow::new(labels::ANNUAL_EXPECTED_DIVIDEND, dividend_text)
         },
@@ -185,18 +187,19 @@ fn BandTiles(
     view! {
         <UiSummaryBand max_digits=max_digits
             primary_label=labels::MARKET_VALUE
-            primary_value=market_text
+            primary_value=market_text primary_yen=market_value.map(shared::price::yen)
             date_note=DateNote { show_pending }
             aux=AuxLine {
                 label: labels::VALUATION_PROFIT_LOSS.to_string(),
                 value: profit_text,
+                yen: pnl_amount.map(shared::price::yen),
                 rate: profit_rate,
                 rate_tone: asset_balance::rate_tone(profit_rate_value),
                 tone: pnl_tone,
             }
             items=items
         >
-            <SummaryItem label=labels::TOTAL_ACQUISITION value=purchase_text />
+            <SummaryItem label=labels::TOTAL_ACQUISITION value=purchase_text yen=purchase_value.map(shared::price::yen) />
         </UiSummaryBand>
     }
 }

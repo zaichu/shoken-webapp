@@ -38,7 +38,7 @@ test('年計は同日の同一銘柄・口座をまとめた勝敗と実現損�
   await page.getByRole('button', { name: /年を振り返る/ }).click();
   const annual = page.getByRole('group', { name: '年計' });
   await expect(annual).toContainText(/12件.*120,000.*1件.*−¥5,000.*115,000/);
-  await expect(annual.getByRole('button')).toHaveCount(0);
+  await expect(annual.getByRole('button', { name: /円をコピー/ })).toHaveCount(3);
   for (const section of ['.stock-side', '.review-sales']) {
     expect(await page.locator(section).evaluate(el => el.getBoundingClientRect().top)).toBe(top);
   }
