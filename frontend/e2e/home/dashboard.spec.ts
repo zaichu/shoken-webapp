@@ -1198,10 +1198,14 @@ test.describe('UTC端末', () => {
     await expect(card.locator('.home-cum-summary-previous')).toContainText('1,200');
     await card.getByRole('link').click();
     await page.getByRole('button', { name: /年を振り返る/ }).click();
-    await expect(page.getByRole('button', { name: /^1月/ })).toContainText('1,200');
+    const january = page.getByRole('button', { name: /^1月/ });
+    await expect(january).toContainText('1,200');
     await page.getByRole('button', { name: '翌年へ' }).click();
     await expect(page.locator('.review-head')).toContainText(/2026年.*2027年/);
-    await expect(page.getByRole('button', { name: /^1月/ })).toHaveCount(0);
+    await expect(page.getByTestId('receipts-search-count')).toHaveText('0件');
+    await expect(january).toBeEnabled();
+    await expect(january).toContainText(/1,200.*—.*—/);
+    await expect(page.getByTestId('review-security')).toContainText('架空自動車');
   });
 });
 

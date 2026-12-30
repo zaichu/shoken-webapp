@@ -18,7 +18,7 @@ async function openReceipts(page: Page, enter = true) {
   await mockSession(page);
   await page.route(/\/api\/v1\/mutual-fund-transactions/, route => route.fulfill(json(paginated([]))));
   await page.route(/\/api\/v1\/dividends/, route => route.fulfill(json(paginated(
-    [2023, 2025, 2026].map(year => ({
+    [2022, 2025, 2026].map(year => ({
       id: String(year), settlement_date: `${year}-01-02`, product: '国内株式', account: '特定',
       security_code: '9902', security_name: '架空電機', shares: 100, unit_price: 3,
       dividends_before_tax: 300, taxes: 0, net_amount_received: 300, created_at: `${year}-01-02`,
@@ -132,6 +132,7 @@ test('明細に戻ると期間・並べ替え・スクロール位置が戻り�
   await page.getByRole('button', { name: /2025年を振り返る/ }).click();
   await expect(page.locator('.review-head')).toContainText('2025年');
   await page.getByRole('button', { name: '前年へ' }).click();
+  await expect(page.locator('.review-head')).toContainText(/2023年.*2024年/);
   await expect(page.getByTestId('review-security')).toHaveCount(0);
   await expect(page.locator('.trade-review li')).toHaveCount(12);
   await expect(page.locator('.trade-review button')).toHaveCount(0);
