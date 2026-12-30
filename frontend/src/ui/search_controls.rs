@@ -34,6 +34,9 @@ pub fn SortColumnButton(
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 #[component]
 pub fn ConditionFields(
     #[prop(optional, into)] period: ViewFnOnce,
