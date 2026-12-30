@@ -28,7 +28,7 @@ pub(crate) fn DetailRow(
     view! {
         <tr
             tabindex="0"
-            class="cursor-pointer focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
+            class="focus-visible:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-info-focus"
             class:row-picked=picked
             data-testid="asset-table-row"
             on:mousedown=move |event| selection.begin(&event)

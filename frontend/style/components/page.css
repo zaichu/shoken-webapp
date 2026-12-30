@@ -214,7 +214,7 @@
   }
 
   .copyable-name {
-    @apply inline-flex min-h-6 cursor-pointer items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
+    @apply inline-flex min-h-6 items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
     anchor-name: --copy-popup;
     anchor-scope: --copy-popup;
   }

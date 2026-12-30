@@ -14,7 +14,7 @@
   }
 
   .performance-check > label {
-    @apply flex min-h-11 w-12 cursor-pointer items-center justify-center;
+    @apply flex min-h-11 w-12 items-center justify-center;
   }
 
   .performance-table :is(th, td):nth-child(2) {
@@ -80,7 +80,7 @@
   }
 
   .performance-card-check {
-    @apply absolute top-0 left-0 flex size-12 cursor-pointer items-center pl-4;
+    @apply absolute top-0 left-0 flex size-12 items-center pl-4;
   }
 
   .performance-card .list-row-heading {
