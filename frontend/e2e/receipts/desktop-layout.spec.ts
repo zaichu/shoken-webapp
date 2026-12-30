@@ -78,6 +78,18 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page);
 });
 
+test('3タブで合計の項目を同じ順に読み、対応する表の列も同じ順に並ぶ', async ({ page }) => {
+  await gotoReceipts(page);
+  const terms = listTotal(page).getByRole('term');
+  await expect(terms).toHaveCount(3);
+  const labels = await terms.allTextContents();
+  for (const tab of RECEIPT_TABS) {
+    await page.getByRole('tab', { name: tab.label }).click();
+    await expect(terms).toHaveText(labels);
+    await expect(page.getByRole('columnheader')).toContainText(labels);
+  }
+});
+
 test('国内株式の検索結果が同じなら表とカードの行を保ち、変われば更新する', async ({ page }) => {
   await page.goto('/receipts?tab=stock');
   const input = page.getByRole('searchbox');
