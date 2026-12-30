@@ -153,18 +153,45 @@ pub(crate) async fn try_copy_to_clipboard(text: String) -> bool {
     }
 }
 
-/// コピー成功時に押したボタンの右上へ2秒出す札。カーソルはボタンの上にあるため、
-/// ボタン基準の配置でカーソルの右上に出る。座標のインライン指定は使わない。
-#[component]
-pub(crate) fn CopyDonePopup(show: bool) -> impl IntoView {
-    view! {
-        {show
-            .then(|| view! {
-                <span role="status" class="copy-done-cursor">
-                    {labels::COPY_DONE}
-                </span>
-            })}
+pub(crate) fn copy_with_feedback(event: &web_sys::MouseEvent, text: String) {
+    if event.detail() > 1 {
+        return;
     }
+    let Some(button) = event
+        .target()
+        .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
+        .and_then(|element| element.closest("button").ok().flatten())
+    else {
+        return;
+    };
+    if event.detail() != 0
+        && window()
+            .get_selection()
+            .ok()
+            .flatten()
+            .is_some_and(|selection| {
+                !selection.is_collapsed() && button.contains(selection.anchor_node().as_ref())
+            })
+    {
+        return;
+    }
+    leptos::task::spawn_local(async move {
+        if !try_copy_to_clipboard(text).await || !button.is_connected() {
+            return;
+        }
+        if let Ok(Some(previous)) = document().query_selector(".copy-done-cursor") {
+            previous.remove();
+        }
+        let Ok(popup) = document().create_element("span") else {
+            return;
+        };
+        popup.set_class_name("copy-done-cursor");
+        let _ = popup.set_attribute("role", "status");
+        popup.set_text_content(Some(labels::COPY_DONE));
+        let _ = button.append_child(&popup);
+        gloo_timers::future::TimeoutFuture::new(2000).await;
+        popup.remove();
+    });
 }
 
 #[component]
@@ -181,43 +208,14 @@ pub(crate) fn CopyableInstrumentName(
     let copy_text = instrument_copy_text(&name, code.as_deref());
     let aria_label = labels::copy_aria_label(&copy_text);
     let button_class = class.unwrap_or_default();
-    let copied = RwSignal::new(false);
-    // 連打時は世代で最新だけ消し、画面離脱後は生存フラグで更新しない
-    let epoch = RwSignal::new(0u32);
-    let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    on_cleanup({
-        let alive = alive.clone();
-        move || alive.store(false, std::sync::atomic::Ordering::Relaxed)
-    });
     view! {
         <Button
             variant=ButtonVariant::CopyName
             class=move || format!("group {button_class}")
             aria_label=aria_label
-            on_click=move |_| {
-                let text = copy_text.clone();
-                let alive = alive.clone();
-                let now = epoch.get_untracked().wrapping_add(1);
-                epoch.set(now);
-                leptos::task::spawn_local(async move {
-                    let current =
-                        |now: u32| alive.load(std::sync::atomic::Ordering::Relaxed) && epoch.get_untracked() == now;
-                    if try_copy_to_clipboard(text).await {
-                        if current(now) {
-                            copied.set(true);
-                            gloo_timers::future::TimeoutFuture::new(2000).await;
-                            if current(now) {
-                                copied.set(false);
-                            }
-                        }
-                    } else if current(now) {
-                        copied.set(false);
-                    }
-                });
-            }
+            on_click=move |event| self::copy_with_feedback(&event, copy_text.clone())
         >
             <span>{display}</span>
-            {move || view! { <CopyDonePopup show=copied.get() /> }}
             <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="12"

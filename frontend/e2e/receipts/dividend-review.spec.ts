@@ -34,7 +34,7 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: /年を振り返る/ }).click();
     const annual = page.getByRole('group', { name: '年計' });
     await expect(annual).toContainText(/800.*1,900.*\+¥1,100/);
-    await expect(annual.getByRole('button')).toHaveCount(0);
+    await expect(annual.getByRole('button', { name: /円をコピー/ })).toHaveCount(3);
     await page.getByRole('button', { name: '前年へ' }).click();
     await expect(annual).toContainText(/50.*800.*\+¥750/);
   });

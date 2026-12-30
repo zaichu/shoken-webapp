@@ -3,7 +3,7 @@ use crate::features::asset_balance::fund;
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::store;
 use crate::session;
-use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::amount::{AmountKind, CopyAmount, PnlPair};
 use crate::ui::asset_balance::{
     AssetPageError, FundDetailBody, FundDetailCard, FundDetailHeader, FundDetailMeta,
 };
@@ -81,11 +81,11 @@ fn FundDetail(view: FundView) -> impl IntoView {
         || labels::MISSING.to_string(),
         |date| format::format_iso_date(&date),
     );
-    let optional_delta = |label: &str, amount: Option<rust_decimal::Decimal>| {
+    let optional_delta = |label: &'static str, amount: Option<rust_decimal::Decimal>| {
         amount.map(|value| {
             view! {
                 <HoldingTile label=label.to_string()>
-                    <Amount
+                    <CopyAmount label=label yen=shared::price::yen(value)
                         kind=AmountKind::Delta
                         class="tabular-nums"
                         text=balance_format::format_signed_row_valuation_amount(Some(value))
@@ -107,12 +107,12 @@ fn FundDetail(view: FundView) -> impl IntoView {
             <FundDetailBody>
                 <HoldingTiles>
                     <HoldingTile label=labels::MARKET_VALUE.to_string() wide=true>
-                        <Amount text=balance_format::format_row_valuation_amount(
+                        <CopyAmount label=labels::MARKET_VALUE yen=view.market_value.map(shared::price::yen) text=balance_format::format_row_valuation_amount(
                             view.market_value,
                         ) />
                     </HoldingTile>
                     <HoldingTile label=labels::VALUATION_PROFIT_LOSS.to_string() wide=true>
-                        <PnlPair
+                        <PnlPair yen=view.profit_loss.map(shared::price::yen)
                             amount=balance_format::format_signed_row_valuation_amount(
                                 view.profit_loss,
                             )
@@ -123,10 +123,10 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE.to_string()>
-                        <Amount text=view.base_price.map_or_else(|| labels::MISSING.to_string(),shared::format::format_currency) />
+                        <CopyAmount label=labels::BASE_PRICE yen=view.base_price text=view.base_price.map_or_else(|| labels::MISSING.to_string(),shared::format::format_currency) />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE_DAY_CHANGE.to_string()>
-                        <Amount
+                        <CopyAmount label=labels::BASE_PRICE_DAY_CHANGE yen=view.base_price_day_change.map(shared::price::yen)
                             kind=AmountKind::Delta
                             class="tabular-nums"
                             text=day_text
@@ -139,10 +139,10 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         <span class="tabular-nums">{shares_text}</span>
                     </HoldingTile>
                     <HoldingTile label=labels::AVERAGE_PRICE_PER_10K.to_string()>
-                        <Amount text=average_price_text />
+                        <CopyAmount label=labels::AVERAGE_PRICE_PER_10K yen=view.average_purchase_price text=average_price_text />
                     </HoldingTile>
                     <HoldingTile label=labels::TOTAL_ACQUISITION.to_string()>
-                        <Amount text=shared::format::format_currency(view.purchase) />
+                        <CopyAmount label=labels::TOTAL_ACQUISITION yen=view.purchase text=shared::format::format_currency(view.purchase) />
                     </HoldingTile>
                     {optional_delta(labels::TOTAL_RETURN, view.total_return)}
                 </HoldingTiles>

@@ -1,3 +1,4 @@
+import { checkAmountCell } from '../support/amount-copy';
 import type { Locator, Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { applyJuneWithoutYear } from '../support/period';
@@ -121,11 +122,10 @@ for (const width of [1024, 1280, 1920]) {
   });
 }
 
-test('PCで行の金額は詳細を開き、コードは銘柄へ移る', async ({ page }) => {
+test('PCで金額はコピー、余白は詳細、コードは銘柄へ移り、文字選択ではどれも起きない', async ({ page }) => {
   await openReport(page);
   const row = tableRows(page).filter({ hasText: sold.security_name });
-  await row.getByRole('cell').last().click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  await checkAmountCell(row.getByRole('cell').last(), '1200');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await row.getByRole('link', { name: sold.security_code }).click();

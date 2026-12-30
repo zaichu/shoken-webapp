@@ -1,11 +1,12 @@
 use super::amounts::{self, AmountDisplay};
 use super::cards::{self, CompactReceiptGroup};
+use crate::features::asset_balance::DetailRow;
 use crate::features::receipts::filter::ReceiptSortOrder;
 use crate::features::receipts::kind::CardRole;
 use crate::features::receipts::kind::ColumnTier;
 use crate::features::receipts::kind::TableGroup;
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
-use crate::ui::amount::Amount;
+use crate::ui::amount::CopyAmount;
 use crate::ui::badge::AccountBadge;
 use crate::ui::focus;
 use crate::ui::labels;
@@ -39,43 +40,51 @@ pub struct ReceiptTotal {
     pub amounts: [Decimal; 3],
 }
 
-fn amount_cell((text, tone, kind): &AmountDisplay, class: &str) -> impl IntoView + use<> {
+fn amount_cell(
+    (text, tone, kind): &AmountDisplay,
+    class: &str,
+    label: &'static str,
+    yen: Decimal,
+) -> impl IntoView + use<> {
     view! {
         <td
             class=format!("col-num whitespace-nowrap{class}")
             title=text.clone()
             data-negative=(*tone == SummaryTone::Loss).then_some("true")
         >
-            <Amount kind=*kind text=text.clone() tone=*tone />
+            <CopyAmount label yen kind=*kind text=text.clone() tone=*tone />
         </td>
     }
 }
 
 fn list_total(tab: ReceiptsTab, total: ReceiptTotal) -> impl IntoView {
     let [gross, tax, net] = amounts::subtotal_display(tab, total.amounts);
+    let [before, taxes, after] = total.amounts;
+    let tax = MetricRow {
+        tone: tax.1,
+        ..MetricRow::new(labels::TAX, tax.0).with_yen(Some(-taxes))
+    };
     if tab == ReceiptsTab::Dividend {
-        let plain = |name: &str, text: String| {
-            (
-                name.to_owned(),
-                text.trim_start_matches('+').to_owned(),
-                SummaryTone::Neutral,
-            )
-        };
         let items = [
-            plain(labels::BEFORE_TAX, gross.0),
-            (labels::TAX.to_owned(), tax.0, tax.1),
-            plain(labels::AFTER_TAX, net.0),
+            MetricRow::new(
+                labels::BEFORE_TAX,
+                gross.0.trim_start_matches('+').to_owned(),
+            )
+            .with_yen(Some(before)),
+            tax,
+            MetricRow::new(labels::AFTER_TAX, net.0.trim_start_matches('+').to_owned())
+                .with_yen(Some(after)),
         ];
         return view! { <OrderedTotal items /> }.into_any();
     }
-    let items = [(labels::BEFORE_TAX, gross), (labels::TAX, tax)]
-        .into_iter()
-        .map(|(label, (text, tone, _))| MetricRow {
-            tone,
-            ..MetricRow::new(label, text)
-        })
-        .collect();
-    view! { <ListTotal name=labels::AFTER_TAX value=net.0 tone=net.1 items=items /> }.into_any()
+    let items = vec![
+        MetricRow {
+            tone: gross.1,
+            ..MetricRow::new(labels::BEFORE_TAX, gross.0).with_yen(Some(before))
+        },
+        tax,
+    ];
+    view! { <ListTotal name=labels::AFTER_TAX value=net.0 yen=Some(after) tone=net.1 items=items /> }.into_any()
 }
 
 #[component]
@@ -117,20 +126,23 @@ pub fn ReceiptTable(
         (class, visible.saturating_sub(labels.len()))
     });
 
+    let selected = RwSignal::new(None::<cards::CardRowData>);
     let desktop = crate::ui::list_row::use_table_layout();
     let table = move || {
         desktop.get().then(|| {
             let header = header_row(tab, &desktop_order, &tiers, sort_order, on_sort);
-            let table_groups = groups.read().iter().map(|group| {
+            let table_groups = groups.read().iter().enumerate().map(|(group_index, group)| {
                 let summary = amounts::subtotal_display(tab, group.summary_values);
-                let header = group_header_row(group, &group_label_spans, &summary);
-                let rows = group.rows.iter().zip(&group.row_amounts).map(|(cells, &amounts)| {
+                let header = group_header_row(tab, group, &group_label_spans, &summary);
+                let rows = group.rows.iter().zip(&group.row_amounts).enumerate().map(|(index, (cells, &amounts))| {
+                    let content = desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
+                        receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
+                    }).collect_view();
                     view! {
-                        <tr>
-                            {desktop_order.iter().zip(&cell_classes).map(|(&i, class)| {
-                                receipt_cell(cells[i].clone(), columns[i].header, class, amounts)
-                            }).collect_view()}
-                        </tr>
+                        <DetailRow on_open=move || groups.with_untracked(|groups| {
+                            let group = &groups[group_index];
+                            selected.set(Some(cards::card_row_data(tab, &group.rows[index], fields, group.row_amounts[index])));
+                        })>{content}</DetailRow>
                     }
                 }).collect_view();
                 (header, rows)
@@ -173,6 +185,7 @@ pub fn ReceiptTable(
                     <div>{card_groups}</div>
                 </div>
             </ReceiptTableBody>
+            {move || selected.get().map(|card| cards::receipt_detail(tab, Signal::stored(card), ViewFnOnce::default(), move || selected.set(None)))}
         </div>
     }
 }
@@ -248,6 +261,7 @@ fn header_row(
 }
 
 fn group_header_row(
+    tab: ReceiptsTab,
     group: &TableGroup,
     spans: &[(&str, usize)],
     summary: &[AmountDisplay; 3],
@@ -267,7 +281,8 @@ fn group_header_row(
             }).collect_view()}
             {summary.iter().enumerate().map(|(i, amount)| {
                 let bold = if i == 2 { " font-bold" } else { "" };
-                self::amount_cell(amount, &format!(" receipts-table-group{bold}"))
+                let yen = group.summary_values[i];
+                self::amount_cell(amount, &format!(" receipts-table-group{bold}"), tab.summary_labels()[i], if i == 1 { -yen } else { yen })
             }).collect_view()}
         </tr>
     }
@@ -279,6 +294,13 @@ fn receipt_cell(
     align: &str,
     amounts: (Decimal, Decimal, Decimal),
 ) -> AnyView {
+    let yen = cell.yen().map(|value| {
+        if amounts::is_tax_label(header) {
+            -value
+        } else {
+            value
+        }
+    });
     match cell {
         ReceiptCell::SecurityCode(code) => {
             let title = code.clone();
@@ -299,7 +321,7 @@ fn receipt_cell(
             }
             .into_any()
         }
-        ReceiptCell::Text(value) => {
+        ReceiptCell::Text(value) | ReceiptCell::Money(value, _) => {
             let (text, tone, kind) = amounts::row_amount_display(header, &value, amounts);
             let extra_class = match header {
                 labels::AFTER_TAX => " font-bold",
@@ -311,7 +333,7 @@ fn receipt_cell(
             let content = if header == labels::ACCOUNT {
                 view! { <AccountBadge label=value /> }.into_any()
             } else {
-                view! { <Amount kind=kind text=text tone=tone /> }.into_any()
+                view! { <CopyAmount row=true label=header yen kind text tone /> }.into_any()
             };
             view! {
                 <td

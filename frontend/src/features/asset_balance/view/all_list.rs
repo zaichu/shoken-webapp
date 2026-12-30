@@ -7,7 +7,7 @@ use crate::features::asset_balance::format as balance_format;
 use crate::features::asset_balance::fund::FundSortKey;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::portfolio::SortOrder;
-use crate::ui::amount::{Amount, AmountKind, PnlPair};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount, PnlPair};
 use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
@@ -153,7 +153,7 @@ fn AssetMergedRow(
                     .dividend().map_or_else(|| view! { <AssetMarker text=labels::unavailable_text(labels::UnavailableKind::OutOfScope).to_string() /> }.into_any(), |dividend| {
                         holdings::dividend_marker_text(dividend).map_or_else(
                             || view! {
-                                <Amount text=holdings::format_dividend_per_share(
+                                <CopyAmount row=true label=labels::PER_SHARE_DIVIDEND yen=dividend.per_share.and_then(crate::ui::format::f64_to_decimal) text=holdings::format_dividend_per_share(
                                     dividend,
                                     dividend_decimals,
                                 ) />
@@ -177,7 +177,7 @@ fn AssetMergedRow(
                 }}
             </td>
             <td class="col-num font-bold text-text-deep">
-                <Amount
+                <CopyAmount row=true label=labels::MARKET_VALUE yen=row.market.map(shared::price::yen)
                     kind=AmountKind::Plain
                     text=balance_format::format_row_valuation_amount(row.market)
                 />
@@ -185,7 +185,7 @@ fn AssetMergedRow(
             <td class="col-num">
                 {if row.profit.is_some() {
                     view! {
-                        <PnlPair
+                        <PnlPair row=true yen=row.profit.map(shared::price::yen)
                             amount=pnl_text
                             amount_tone=pnl_tone
                             rate=row.rate.map_or_default(|_| rate_text.clone())

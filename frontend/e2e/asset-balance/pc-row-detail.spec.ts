@@ -1,3 +1,4 @@
+import { checkAmountCell, expectCopied } from '../support/amount-copy';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test, json, mockSession } from '../support/test';
 
@@ -54,10 +55,10 @@ const FUNDS = [
   },
 ];
 
-async function setupMocks(page: Page) {
+async function setupMocks(page: Page, stocks = STOCKS) {
   await mockSession(page);
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ data: STOCKS, total: STOCKS.length, page: 1, per_page: 1000 })),
+    route.fulfill(json({ data: stocks, total: stocks.length, page: 1, per_page: 1000 })),
   );
   await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json({ data: FUNDS, total: FUNDS.length, page: 1, per_page: 1000 })),
@@ -128,12 +129,45 @@ for (const tab of ['all', 'fund', 'stock']) {
   });
 }
 
-test('PCの国内株式の表は行を押すとスマホと同じ詳細ダイアログが出る', async ({ page }) => {
+for (const unit of ['sen', 'man']) {
+  test(`表示単位が ${unit} でも評価額合計は円単位でコピーする`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('setting_amount_unit', value), unit);
+    await setupMocks(page, STOCKS.map(stock => ({
+      ...stock, shares: 1, current_price: stock.current_price + 0.49,
+    })));
+    await page.goto('/assetbalance?tab=stock');
+    const total = page.getByTestId('list-total').getByRole('button', { name: /^評価額 / });
+    await expect(total).toContainText(unit === 'sen' ? '千円' : '万円');
+    await expectCopied(total, '5800');
+  });
+}
+
+test('金額のダブルクリックで書き込むのは一度だけで、行の金額はTabで飛ばせる', async ({ page }) => {
+  await openTab(page, 'stock', 'asset-holdings-table');
+  const clipboard = await page.evaluateHandle(() => {
+    const writes: string[] = [];
+    navigator.clipboard.writeText = async value => { writes.push(value); };
+    return writes;
+  });
+  const row = page.getByTestId('asset-table-row').filter({ hasText: '架空自動車' });
+  const button = row.getByRole('button', { name: /^評価額 / });
+  expect(await button.evaluate(el => el.tabIndex)).toBe(-1);
+  await button.dblclick();
+  expect(await clipboard.jsonValue()).toEqual(['260000']);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await row.press('Enter');
+  const detail = page.getByRole('dialog').getByRole('button', { name: /^評価額 / });
+  expect(await detail.evaluate(el => el.tabIndex)).toBe(0);
+  await detail.press('Space');
+  expect(await clipboard.jsonValue()).toEqual(['260000', '260000']);
+});
+
+test('PCの国内株式は評価額のコピー・文字選択・余白からの詳細を区別する', async ({ page }) => {
   await openTab(page, 'stock', 'asset-holdings-table');
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空自動車' });
-  await row.click();
+  await checkAmountCell(row.getByRole('cell').filter({ hasText: '260,000' }), '260000');
   const dialog = page.getByTestId('asset-holding-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('架空自動車');
@@ -178,7 +212,7 @@ test('PCの国内株式の表は詳細の中の銘柄リンクで検索へ進ん
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空自動車' });
-  await row.click();
+  await row.getByRole('cell').last().click({ position: { x: 2, y: 2 } });
   const dialog = page.getByTestId('asset-holding-dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('link', { name: /銘柄情報を見る/ }).click();
@@ -192,7 +226,7 @@ test('PCの投信の表は行を押すと詳細ダイアログが出る', async 
   const row = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空バランスファンドA号' });
-  await row.click();
+  await row.getByRole('cell').last().click({ position: { x: 2, y: 2 } });
   const dialog = page.getByTestId('asset-fund-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('架空バランスファンドA号');
@@ -215,7 +249,7 @@ test('PCのすべての表は行を押すと詳細ダイアログが出る', asy
   const stockRow = page
     .getByTestId('asset-table-row')
     .filter({ hasText: '架空自動車' });
-  await stockRow.click();
+  await stockRow.getByRole('cell').last().click({ position: { x: 2, y: 2 } });
   const stockDialog = page.getByTestId('asset-merged-dialog');
   await expect(stockDialog).toBeVisible();
   await expect(stockDialog).toContainText('架空自動車');

@@ -1,4 +1,4 @@
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::labels;
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -90,6 +90,7 @@ pub(crate) fn amount_digits(values: impl IntoIterator<Item = Decimal>) -> usize 
 pub fn SummaryItem(
     #[prop(into)] label: String,
     #[prop(into)] value: String,
+    yen: Option<Decimal>,
     #[prop(optional)] size: SummarySize,
     /// 数字の右に添える補足(率など)。値と同じ正負の色で出す
     #[prop(optional)]
@@ -117,14 +118,14 @@ pub fn SummaryItem(
     view! {
         <div class="summary-item" class:summary-wide=wide>
             <dt class="summary-label">
-                <span class="summary-label-text">{label}</span>
+                <span class="summary-label-text">{label.clone()}</span>
                 {(!label_note.is_empty())
                     .then(|| view! {
                         <span class="summary-label-note">{label_note}</span>
                     })}
             </dt>
             <dd class=format!("summary-value {size_class}")>
-                <Amount text=value kind=kind tone=tone />
+                <CopyAmount label yen text=value kind=kind tone=tone />
                 {(!note.is_empty())
                     .then(|| view! {
                         <span class="summary-note"
@@ -152,6 +153,7 @@ pub enum NoteVisibility {
 pub struct MetricRow {
     pub label: &'static str,
     pub value: String,
+    pub yen: Option<Decimal>,
     pub tone: SummaryTone,
     pub note: String,
     pub note_tone: SummaryTone,
@@ -167,9 +169,13 @@ impl MetricRow {
         }
     }
 
+    pub fn with_yen(self, yen: Option<Decimal>) -> Self {
+        Self { yen, ..self }
+    }
+
     fn item(self) -> impl IntoView {
         view! {
-            <SummaryItem label=self.label value=self.value tone=self.tone
+            <SummaryItem label=self.label yen=self.yen value=self.value tone=self.tone
                 note=self.note note_tone=self.note_tone note_visibility=self.note_visibility />
         }
     }
@@ -181,6 +187,7 @@ impl MetricRow {
 pub struct AuxLine {
     pub label: String,
     pub value: String,
+    pub yen: Option<Decimal>,
     pub rate: String,
     pub rate_tone: SummaryTone,
     pub tone: SummaryTone,
@@ -217,6 +224,7 @@ pub fn SummaryBand(
     children: Option<Children>,
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
+    primary_yen: Option<Decimal>,
     #[prop(optional)] primary_tone: SummaryTone,
     /// 補助1行(評価損益と率)
     #[prop(optional, into)]
@@ -239,7 +247,7 @@ pub fn SummaryBand(
                 {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
-                    value=primary_value
+                    value=primary_value yen=primary_yen
                     size=SummarySize::Primary
                     label_note=label_note
                     tone=primary_tone
@@ -247,7 +255,7 @@ pub fn SummaryBand(
                 {has_aux.then(|| view! {
                     <SummaryItem
                         label=aux.label
-                        value=aux.value
+                        value=aux.value yen=aux.yen
                         note=aux.rate
                         note_tone=aux.rate_tone
                         note_class="pnl-rate"

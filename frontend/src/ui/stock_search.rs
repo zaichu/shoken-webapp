@@ -1,4 +1,4 @@
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::badge::{self, Badge, BadgeVariant};
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::card::{self, CardVariant};
@@ -127,6 +127,8 @@ pub fn EmptySearch(title: &'static str) -> impl IntoView {
 }
 
 pub struct StockPrice {
+    pub current_yen: rust_decimal::Decimal,
+    pub change_yen: Option<rust_decimal::Decimal>,
     pub current: String,
     pub day_change: String,
     pub day_tone: SummaryTone,
@@ -179,9 +181,9 @@ pub fn StockHeading(
             {price.map(|price| view! {
                 <p class="mt-3 flex flex-wrap items-baseline gap-x-2.5 lg:mt-0 lg:shrink-0 lg:max-w-1/2 lg:justify-end font-bold text-text-deep" data-testid="stock-price">
                     <span class="sr-only">{labels::CURRENT_PRICE}</span>
-                    <Amount text=price.current class="text-summary-secondary" />
+                    <CopyAmount label=labels::CURRENT_PRICE yen=price.current_yen text=price.current class="text-summary-secondary" />
                     <span class="sr-only">{labels::DAY_CHANGE}</span>
-                    <Amount kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
+                    <CopyAmount label=labels::DAY_CHANGE yen=price.change_yen kind=AmountKind::Delta text=price.day_change tone=price.day_tone />
                     <span class="text-label font-normal text-text-soft">{price.as_of}</span>
                 </p>
             })}

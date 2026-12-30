@@ -209,6 +209,36 @@
     }
   }
 
+  .copy-amount {
+    user-select: text;
+    anchor-name: --copy-popup;
+    anchor-scope: --copy-popup;
+  }
+
+  @media screen and (width >= 64rem) and (hover: hover) {
+    .copy-amount:is(:hover, :focus-visible) {
+      position: relative;
+    }
+
+    .copy-amount:is(:hover, :focus-visible)::after {
+      @apply bg-current;
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      left: calc(50% - 6px);
+      bottom: calc(100% - 0.15em);
+      width: 12px;
+      height: 12px;
+      mask: url("/icons/copy.svg") center / contain;
+    }
+  }
+
+  @media print {
+    .copy-done-cursor {
+      display: none;
+    }
+  }
+
   .copyable-name {
     @apply inline-flex min-h-6 items-center gap-0.5 border-0 bg-transparent p-0 text-left text-inherit focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
     anchor-name: --copy-popup;
@@ -228,6 +258,7 @@
     position-anchor: --copy-popup;
     bottom: anchor(top);
     left: anchor(right);
+    position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
   }
 
   /* アンカー配置に未対応のブラウザーでは画面上部の中央に出す */

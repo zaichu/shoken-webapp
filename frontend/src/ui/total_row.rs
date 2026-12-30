@@ -1,6 +1,6 @@
 //! 一覧の先頭に置く合計。PC の表とスマホの一覧で同じものを出す
 
-use crate::ui::amount::{Amount, AmountKind};
+use crate::ui::amount::{Amount, AmountKind, CopyAmount};
 use crate::ui::summary::{MetricRow, SummaryTone};
 use leptos::prelude::*;
 
@@ -9,6 +9,7 @@ use leptos::prelude::*;
 pub fn ListTotal(
     name: &'static str,
     #[prop(into)] value: String,
+    yen: Option<rust_decimal::Decimal>,
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional, into)] note: String,
     items: Vec<MetricRow>,
@@ -29,7 +30,7 @@ pub fn ListTotal(
                         {(!note.is_empty()).then(|| view! { <span class="total-note">{note}</span> })}
                     </span>
                     <span class="list-total-value">
-                        <Amount kind=self::amount_kind(tone) text=value tone=tone />
+                        <CopyAmount label=name yen kind=self::amount_kind(tone) text=value tone=tone />
                     </span>
                 </div>
                 {self::metric_list("list-total-items", items)}
@@ -37,7 +38,7 @@ pub fn ListTotal(
             {extra.map(|item| view! {
                 <div class="list-total-extra">
                     <span class="list-total-label">{item.label}</span>
-                    <span class="list-total-value"><Amount text=item.value /></span>
+                    <span class="list-total-value"><CopyAmount label=item.label yen=item.yen text=item.value /></span>
                 </div>
             })}
         </section>
@@ -45,19 +46,19 @@ pub fn ListTotal(
 }
 
 #[component]
-pub fn OrderedTotal(items: [(String, String, SummaryTone); 3]) -> impl IntoView {
+pub fn OrderedTotal(items: [MetricRow; 3]) -> impl IntoView {
     let chars = items
         .iter()
-        .map(|(_, text, _)| text.chars().count())
+        .map(|item| item.value.chars().count())
         .sum::<usize>();
     view! {
         <div class="list-total" data-testid="list-total" style:--chars=chars.to_string()>
             <div class="list-total-row">
                 <dl class="list-total-items">
-                    {items.into_iter().enumerate().map(|(index, (label, text, tone))| view! {
+                    {items.into_iter().enumerate().map(|(index, MetricRow {label,value, tone, yen, ..})| view! {
                         <div>
                             <dt>{label}</dt>
-                            <dd class:list-total-value=index == 2><Amount kind=self::amount_kind(tone) text tone /></dd>
+                            <dd class:list-total-value=index == 2><CopyAmount label yen kind=self::amount_kind(tone) text=value tone /></dd>
                         </div>
                     }).collect_view()}
                 </dl>
@@ -84,7 +85,7 @@ pub fn metric_list(class: &'static str, items: Vec<MetricRow>) -> impl IntoView 
                     <div>
                         <dt>{item.label}</dt>
                         <dd>
-                            <Amount
+                            <CopyAmount label=item.label yen=item.yen
                                 kind=self::amount_kind(item.tone)
                                 text=item.value
                                 tone=item.tone

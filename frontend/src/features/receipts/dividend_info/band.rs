@@ -63,12 +63,14 @@ pub(crate) fn holding_details(
         |a| shared_format::format_number(a.total_shares, 2),
     );
     let mut details = vec![
-        MetricRow::new(labels::AVERAGE_PRICE, average_price_text),
+        MetricRow::new(labels::AVERAGE_PRICE, average_price_text)
+            .with_yen(asset.map(HoldingGroup::average_price)),
         MetricRow::new(labels::QUANTITY, shares_text),
         MetricRow::new(
             labels::PER_SHARE_DIVIDEND,
             per_share_display(per_share, per_share_loading),
-        ),
+        )
+        .with_yen(per_share.and_then(format::f64_to_decimal)),
     ];
     for (label, amount) in [
         (labels::GROSS_ACQUISITION_YIELD, gross),

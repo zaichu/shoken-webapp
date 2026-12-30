@@ -1,6 +1,7 @@
 use crate::ui::labels;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::*;
+use rust_decimal::Decimal;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum AmountKind {
@@ -56,15 +57,43 @@ pub fn Amount(
 }
 
 #[component]
+pub(crate) fn CopyAmount(
+    label: impl AsRef<str>,
+    #[prop(into)] yen: Option<Decimal>,
+    text: String,
+    #[prop(optional)] tone: SummaryTone,
+    #[prop(optional)] kind: AmountKind,
+    #[prop(optional, into)] class: String,
+    #[prop(optional)] row: bool,
+) -> impl IntoView {
+    let Some(yen) = yen.filter(|_| text.bytes().any(|byte| byte.is_ascii_digit())) else {
+        return view! { <Amount text tone kind class /> }.into_any();
+    };
+    let color = amount_color(kind, tone, &text);
+    let class = amount_classes(color, &class);
+    let aria_label = labels::copy_amount_label(label.as_ref(), yen);
+    view! {
+        <button type="button" class=format!("copy-amount {class}")
+            data-negative=amount_negative_attr(color)
+            aria-label=aria_label tabindex=row.then_some("-1")
+            on:click=move |event| crate::ui::security_link::copy_with_feedback(&event, yen.normalize().to_string())>
+            {display_text(&text)}
+        </button>
+    }.into_any()
+}
+
+#[component]
 pub fn FittedAmount(
     text: String,
+    #[prop(optional_no_strip)] copy: Option<(String, Decimal)>,
     #[prop(optional)] tone: SummaryTone,
     #[prop(optional)] kind: AmountKind,
 ) -> impl IntoView {
     let chars = text.chars().count();
+    let (label, yen) = copy.unzip();
     view! {
         <span class="fitted-amount" style:--chars=chars.to_string()>
-            <Amount text tone kind />
+            <CopyAmount label=label.unwrap_or_default() yen text tone kind />
         </span>
     }
 }
@@ -130,6 +159,8 @@ const fn amount_negative_attr(color: AmountColor) -> Option<&'static str> {
 #[component]
 pub fn PnlPair(
     #[prop(into)] amount: String,
+    #[prop(optional_no_strip)] yen: Option<Decimal>,
+    #[prop(optional)] row: bool,
     #[prop(optional)] amount_tone: SummaryTone,
     #[prop(optional, into)] rate: String,
     #[prop(optional)] rate_tone: SummaryTone,
@@ -151,7 +182,7 @@ pub fn PnlPair(
     };
     view! {
         <span class="pnl-pair">
-            <Amount
+            <CopyAmount label=labels::VALUATION_PROFIT_LOSS yen row
                 kind=AmountKind::Delta
                 text=amount
                 tone=amount_tone

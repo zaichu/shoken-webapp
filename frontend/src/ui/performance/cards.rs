@@ -14,6 +14,9 @@ pub(super) fn cards(
     let card = move |(row, picked): (Row, RwSignal<bool>)| {
         let mut items = super::breakdown(kind, row.unrealized, row.realized, row.dividends);
         items.push(super::delta_metric(total_label.get(), row.total));
+        for item in &mut items {
+            item.yen = None;
+        }
         let has_quantity = row.quantity().is_some();
         let meta = view! {
             <AccountBadge label=row.account.clone() />

@@ -794,7 +794,7 @@ fn holding_items(rows: Vec<super::holding::HoldingRow>) -> impl IntoView {
     rows.into_iter()
         .map(|row| {
             view! {
-                <SummaryItem
+                <SummaryItem yen=row.yen
                     label=row.label
                     label_note=row.label_note
                     value=row.value
