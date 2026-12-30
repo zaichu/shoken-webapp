@@ -6,7 +6,6 @@ use crate::features::asset_balance::fund::{FundSortKey, FundView};
 use crate::features::asset_balance::portfolio::SortOrder;
 use crate::features::dividend_per_share::DividendMaps;
 use crate::ui::amount::{Amount, AmountKind, CopyAmount, PnlPair};
-use crate::ui::asset_balance::AssetMarker;
 use crate::ui::badge::AccountBadge;
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
@@ -17,8 +16,7 @@ use crate::urls;
 use leptos::prelude::*;
 
 fn distribution(view: &FundView, maps: &DividendMaps) -> String {
-    view.distribution(maps)
-        .map_or_else(|| labels::MISSING.to_string(), format::format_whole_yen)
+    format::distribution_text(view.distribution(maps))
 }
 
 fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> {
@@ -41,7 +39,7 @@ fn sizing_row(views: &[FundView], maps: &DividendMaps) -> impl IntoView + use<> 
             <td class="col-text">
                 {accounts.into_iter().map(|label| view! { <div><AccountBadge label=label /></div> }).collect_view()}
             </td>
-            <td class="col-text">{longest(&|v| v.course.clone().unwrap_or_default())}</td>
+            <td class="col-text">{longest(&|v| format::text_or_missing(v.course.as_deref()).to_owned())}</td>
             <td class="col-num">{longest(&|v| labels::fund_units_label(&shared::format::format_number(v.shares, 2)))}</td>
             <td class="col-num">{longest(&|v| format::format_optional_price(v.base_price, decimals))}</td>
             <td class="col-num font-bold">
@@ -161,10 +159,7 @@ fn FundHoldingRow(
                 <AccountBadge label=view.account.clone() />
             </td>
             <td class="col-text text-text-soft">
-                {view.course.clone().map_or_else(
-                    || view! { <AssetMarker text=labels::FETCH_UNAVAILABLE.to_string() /> }.into_any(),
-                    |course| view! { {course} }.into_any(),
-                )}
+                {format::text_or_missing(view.course.as_deref()).to_owned()}
             </td>
             <td class="col-num text-text-soft">
                 <Amount kind=AmountKind::Plain text=shares_text />
@@ -204,21 +199,10 @@ fn FundHoldingRow(
             </td>
             <td class="col-num">
                 {move || {
-                    if !dividends.with(|maps| maps.responded) {
-                        return view! {
-                            <AssetMarker text=labels::unavailable_text(
-                                labels::UnavailableKind::Pending,
-                            )
-                                .to_string() />
-                        }
-                            .into_any();
-                    }
                     let annual = dividends.with(|maps| view.distribution(maps));
-                    let text = annual.map_or_else(|| labels::MISSING.to_string(), format::format_whole_yen);
                     view! {
-                        <CopyAmount row=true label=labels::DISTRIBUTION_AMOUNT yen=annual.and_then(format::f64_to_decimal) text=text />
+                        <CopyAmount row=true label=labels::DISTRIBUTION_AMOUNT yen=annual.ok().and_then(format::f64_to_decimal) text=format::distribution_text(annual) />
                     }
-                        .into_any()
                 }}
                 {detail_row::detail_hint()}
             </td>
@@ -317,8 +301,35 @@ mod tests {
     }
 
     #[test]
+    fn distribution_and_nav_states_match_list_and_detail() {
+        let mut view = sample_fund();
+        view.course = None;
+        view.price_as_of = None;
+        view.price_source = FundPriceSource::Csv;
+        view.is_nav_latest = false;
+        view.base_price_month_change = Some(dec!(50));
+        let mut maps = super::DividendMaps::default();
+        for kind in [
+            labels::UnavailableKind::Pending,
+            labels::UnavailableKind::Missing,
+        ] {
+            let (left, right) = asset_columns::fund_detail_cells(&view, view.distribution(&maps));
+            assert_eq!(left[1].value, labels::PENDING_UPDATE);
+            assert_eq!(left[1].yen, None);
+            assert_eq!(left[3].value, labels::MISSING);
+            assert_eq!(right[4].value, labels::MISSING);
+            assert_eq!(right[3].value, super::distribution(&view, &maps));
+            assert_eq!(right[3].value, labels::unavailable_text(kind));
+            maps.responded = true;
+        }
+        view.is_nav_latest = true;
+        assert_eq!(view.view_month_change(), Some(dec!(50)));
+    }
+
+    #[test]
     fn fund_dialog_preserves_order() {
-        let (left, right) = asset_columns::fund_detail_cells(&sample_fund(), None);
+        let (left, right) =
+            asset_columns::fund_detail_cells(&sample_fund(), Err(labels::UnavailableKind::Missing));
         let left_labels: Vec<&str> = left.iter().map(|cell| cell.label).collect();
         assert_eq!(
             left_labels,
@@ -345,7 +356,8 @@ mod tests {
     #[test]
     fn fund_dialog_uses_row_basis() {
         let view = sample_fund();
-        let (left, right) = asset_columns::fund_detail_cells(&view, None);
+        let (left, right) =
+            asset_columns::fund_detail_cells(&view, Err(labels::UnavailableKind::Missing));
         assert!(left[0].value.contains("11,000") || left[0].value.contains("11000"));
         assert!(right[2].value.contains("110,000") || right[2].value.contains("110000"));
         let sub = right[2].sub.as_ref().expect("評価額の内訳");
@@ -357,13 +369,15 @@ mod tests {
     fn fund_dialog_month_change_uses_delta_sign() {
         let mut view = sample_fund();
         view.base_price_month_change = Some(dec!(-30));
-        let (left, _) = asset_columns::fund_detail_cells(&view, None);
+        let (left, _) =
+            asset_columns::fund_detail_cells(&view, Err(labels::UnavailableKind::Missing));
         let month = &left[1];
         assert_eq!(month.kind, AmountKind::Delta);
         assert_eq!(month.tone, SummaryTone::Loss);
         assert!(month.value.starts_with('-'));
         view.base_price_month_change = Some(dec!(20));
-        let (left, _) = asset_columns::fund_detail_cells(&view, None);
+        let (left, _) =
+            asset_columns::fund_detail_cells(&view, Err(labels::UnavailableKind::Missing));
         let month = &left[1];
         assert_eq!(month.tone, SummaryTone::Gain);
         assert!(month.value.starts_with('+'));

@@ -173,7 +173,7 @@ fn HoldingDialog(
                 <DetailDialog
                     name=row.view.name
                     code=row.view.code
-                    account=row.view.account.unwrap_or_default()
+                    account=crate::ui::format::account_or_unassigned(row.view.account.as_deref()).to_owned()
                     left=left
                     right=right
                     on_close=move || selected.set(None)

@@ -88,11 +88,7 @@ pub(super) fn security_list(
             {month.securities.iter().enumerate().map(|(index, security)| {
                 let amounts = security.amounts;
                 let payment = &security.payments[0];
-                let code = if payment.security_code.is_empty() && payment.product == labels::MUTUAL_FUND {
-                    labels::FUND_SHORT.to_owned()
-                } else {
-                    payment.security_code.clone()
-                };
+                let code = payment.security_code.clone();
                 let name = normalize::normalize_display_name(&payment.security_name);
                 view! {
                     <li class="list-row-item">
@@ -183,7 +179,11 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
     let accounts = security
         .payments
         .iter()
-        .map(|payment| badge::account_display_name(payment.account.as_str()))
+        .map(|payment| {
+            badge::account_display_name(format::account_or_unassigned(Some(
+                payment.account.as_str(),
+            )))
+        })
         .collect::<BTreeSet<_>>()
         .into_iter()
         .map(str::to_owned)

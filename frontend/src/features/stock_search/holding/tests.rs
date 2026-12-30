@@ -379,24 +379,27 @@ fn holding_rows_keep_dividends_neutral_for_positive_values() {
 }
 
 #[test]
-fn holding_rows_collapse_zero_dividends_into_single_item() {
-    let group = tile_group(vec![tile_row("特定", dec!(100), dec!(250_000))]);
-    let zero = HoldingTilesData::total(&group, &zero_maps("9904"));
-    let rows = super::holding_rows(&zero, true);
-    assert_eq!(
-        rows.iter()
-            .filter(|row| row.value == labels::NO_DIVIDEND)
-            .count(),
-        1
-    );
-    assert!(
-        rows.iter()
-            .all(|row| row.label != labels::PER_SHARE_DIVIDEND)
-    );
-    assert!(
-        rows.iter()
-            .all(|row| row.label != labels::ACQUISITION_YIELD)
-    );
+fn holding_rows_keep_all_three_zero_dividend_fields_for_totals_and_accounts() {
+    let group = tile_group(vec![
+        tile_row("特定", dec!(100), dec!(250_000)),
+        tile_row("NISA成長", dec!(50), dec!(130_000)),
+    ]);
+    let data = super::holding_section_data(&group, &zero_maps("9904"));
+    for tiles in
+        std::iter::once(data.total).chain(data.accounts.into_iter().map(|(_, tiles)| tiles))
+    {
+        let rows = super::holding_rows(&tiles, true);
+        for label in [
+            labels::PER_SHARE_DIVIDEND,
+            labels::ANNUAL_EXPECTED_DIVIDEND,
+            labels::ACQUISITION_YIELD,
+        ] {
+            assert_eq!(
+                rows.iter().find(|row| row.label == label).unwrap().value,
+                labels::NO_DIVIDEND
+            );
+        }
+    }
 }
 
 #[test]
@@ -697,7 +700,7 @@ fn stock_price_shows_value_and_day_change() {
     assert_ne!(up.current, labels::MISSING);
     assert_ne!(up.day_change, labels::MISSING);
     assert_eq!(up.day_tone, SummaryTone::Gain);
-    assert_ne!(up.as_of, labels::FETCH_UNAVAILABLE);
+    assert_ne!(up.as_of, labels::MISSING);
 
     let down = super::stock_price_display(&priced_stock("2500", "2550", "2026-10-20")).unwrap();
     assert_eq!(down.day_tone, SummaryTone::Loss);

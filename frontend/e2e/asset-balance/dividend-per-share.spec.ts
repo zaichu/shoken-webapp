@@ -147,11 +147,10 @@ test('国内株式の表に1株配当の列があり、1株配当と年間予想
   const zero = table.getByRole('row', { name: /架空食品工業/ });
   await expect(zero.getByRole('cell').nth(perShareIndex)).toHaveText('無配');
 
-  // 取得失敗と、応答に無い銘柄は取得できないと出す
   const failed = table.getByRole('row', { name: /架空精密機器/ });
-  await expect(failed.getByRole('cell').nth(perShareIndex)).toHaveText('取得できません');
+  await expect(failed.getByRole('cell').nth(perShareIndex)).toHaveText('—');
   const missing = table.getByRole('row', { name: /架空総合化学/ });
-  await expect(missing.getByRole('cell').nth(perShareIndex)).toHaveText('取得できません');
+  await expect(missing.getByRole('cell').nth(perShareIndex)).toHaveText('—');
 
   // 合計は取得できた銘柄だけ(90×100 + 70×50)
   const kpi = listTotal(page);

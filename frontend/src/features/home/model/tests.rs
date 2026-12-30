@@ -778,6 +778,15 @@ fn account_share_uses_total_not_fund_total() {
 }
 
 #[test]
+fn zero_pnl_is_ranked_only_when_nothing_moves() {
+    let stocks = [stock("9901", "架空株", 100, 100, 10_000)];
+    let mut rows = holding_pnls(&stocks, &[]);
+    assert_eq!(pnl_extremes(&rows, 3, 2).0.len(), 1);
+    rows.extend(holding_pnls(&[], &[fund("架空投信", "特定", 8000, -2000)]));
+    assert!(pnl_extremes(&rows, 3, 2).0.is_empty());
+}
+
+#[test]
 fn pnl_extremes_pick_top_gains_and_losses() {
     let stocks = vec![
         stock("1", "Gain1", 100, 300, 10_000),  // +20,000

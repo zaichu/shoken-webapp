@@ -308,16 +308,19 @@ impl Row {
             .map(|_| self.holdings.iter().map(|h| h.purchase_amount).sum())
     }
 
-    pub fn missing_reason(&self) -> Option<&'static str> {
+    pub fn missing_price_reason(&self) -> Option<&'static str> {
         if self.holdings.iter().any(|h| h.is_stale) {
             Some(labels::HOLDING_OUTDATED)
         } else if !self.holdings.is_empty() && self.current_unrealized.is_none() {
             Some(labels::NO_PRICE)
-        } else if self.unknown_return {
-            Some(labels::RETURN_UNKNOWN)
         } else {
             None
         }
+    }
+
+    pub fn missing_reason(&self) -> Option<&'static str> {
+        self.missing_price_reason()
+            .or_else(|| self.unknown_return.then_some(labels::RETURN_UNKNOWN))
     }
 
     fn is_specific_loss(&self) -> bool {

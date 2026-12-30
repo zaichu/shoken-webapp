@@ -269,7 +269,7 @@ test('文字拡大時も外部リンクの名前が枠内に収まりTabで順�
   }
 });
 
-test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {
+test('無配の銘柄では配当の3項目を残す', async ({ page }) => {
   await mockSession(page);
   await page.route(ROUTES.stock, (route) =>
     route.fulfill({
@@ -303,9 +303,7 @@ test('無配の銘柄では無配が1つだけ出る', async ({ page }) => {
   await page.goto('/search?code=9905');
   const section = page.getByLabel('保有情報', { exact: true });
   await expect(section.locator('[data-testid="holding-rows"] dt', { hasText: '評価額' }).first()).toBeVisible();
-  await expect(section.getByText('無配', { exact: true })).toHaveCount(1);
-  await expect(section.getByText('1株配当')).toHaveCount(0);
-  await expect(section.getByText('取得額利回り')).toHaveCount(0);
+  await expect(section.getByText('無配', { exact: true })).toHaveCount(3);
 });
 
 test('資産管理の行から銘柄画面を開ける', async ({ page }) => {
@@ -1064,7 +1062,7 @@ test('持っている銘柄の株価は見出しだけに出て保有情報が�
 });
 
 for (const held of [false, true]) {
-  test(`共有株価がないときは${held ? '保有情報にCSVの株価を残す' : '株価の行を省く'}`, async ({ page }) => {
+  test(`共有株価がないときは${held ? '保有情報にCSVの株価を残す' : '株価の欄を残す'}`, async ({ page }) => {
     const rows = held ? [holdingRow('holding-1', '特定')] : [];
     await setupHoldingMocks(page, rows);
     await page.route(ROUTES.stock, (route) =>
@@ -1074,7 +1072,8 @@ for (const held of [false, true]) {
     );
     await page.goto('/search?code=9905');
     await expect(page.getByRole('heading', { name: /9905.*架空ゲーム/ })).toBeVisible();
-    await expect(page.getByTestId('stock-price')).toHaveCount(0);
+    await expect(page.getByTestId('stock-price')).toContainText('—');
+    await expect(page.getByTestId('stock-price').getByRole('button')).toHaveCount(0);
     if (held) {
       await expect(page.getByTestId('holding-rows').getByText('¥2,600')).toBeVisible();
     }

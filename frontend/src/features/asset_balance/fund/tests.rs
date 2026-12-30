@@ -45,7 +45,10 @@ fn distributions_require_all_courses_of_each_selected_account() {
         saved_row("Aファンド", "特定", Some("受取型"), "12000", "1999"),
         saved_row("Aファンド", "NISA", Some("受取型"), "10000", "100"),
     ];
-    let mut maps = DividendMaps::default();
+    let mut maps = DividendMaps {
+        responded: true,
+        ..DividendMaps::default()
+    };
     for (account, amount) in [("特定・一般", 1600), ("NISA", 400)] {
         let key = dividend_per_share::fund_distribution_key("Aファンド", account).unwrap();
         maps.fund_distributions
@@ -56,7 +59,11 @@ fn distributions_require_all_courses_of_each_selected_account() {
     assert_eq!(
         rows.each_ref()
             .map(|row| courses.view(row).distribution(&maps)),
-        [None, None, Some(400.0)]
+        [
+            Err(labels::UnavailableKind::Missing),
+            Err(labels::UnavailableKind::Missing),
+            Ok(400.0)
+        ]
     );
     assert_eq!(courses.distributions(&rows, &maps), Some(dec!(2000)));
     assert_eq!(courses.distributions(&rows[..2], &maps), Some(dec!(1600)));

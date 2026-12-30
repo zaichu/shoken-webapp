@@ -144,8 +144,8 @@
       "dividends_per_share": { "9904": 0, "9914": 0 },
       "expected": {
         "total_purchase_amount": 850000,
-        "total_annual_dividends": null,
-        "dividend_yield": null,
+        "total_annual_dividends": 0,
+        "dividend_yield": 0,
         "holdings_count": 2
       }
     },

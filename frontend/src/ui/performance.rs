@@ -225,8 +225,14 @@ fn detail(row: &Row, label: &'static str, open: RwSignal<Option<RowKey>>) -> imp
             note: row.price_date().map(format::format_iso_date),
             ..DetailCell::plain(
                 performance::Column::Price.heading(row_kind),
-                row.price()
-                    .map_or_else(|| labels::MISSING.to_owned(), format::format_single_price),
+                row.price().map_or_else(
+                    || {
+                        row.missing_price_reason()
+                            .unwrap_or(labels::MISSING)
+                            .to_owned()
+                    },
+                    format::format_single_price,
+                ),
             )
             .with_yen(row.price())
         },

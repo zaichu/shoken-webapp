@@ -69,15 +69,12 @@ pub fn AssetFundHoldingPage(id: String) -> impl IntoView {
 fn FundDetail(view: FundView) -> impl IntoView {
     let shares_text = labels::fund_units_label(&shared::format::format_number(view.shares, 2));
     let average_price_text = format::format_single_price(view.average_purchase_price);
-    let day_text = if view.nav_pending() {
-        labels::PENDING_UPDATE.to_string()
-    } else {
-        balance_format::format_signed_row_valuation_amount(view.base_price_day_change)
-    };
-    let as_of_text = view.price_as_of.map_or_else(
-        || labels::MISSING.to_string(),
-        |date| format::format_iso_date(&date),
-    );
+    let day_text = view.day_change_text();
+    let day_change = view.view_day_change();
+    let month_change = view.view_month_change();
+    let month_pending = view.month_pending();
+    let month_text = view.month_change_text();
+    let as_of_text = view.price_date_text();
     let optional_delta = |label: &'static str, amount: Option<rust_decimal::Decimal>| {
         amount.map(|value| {
             view! {
@@ -98,7 +95,7 @@ fn FundDetail(view: FundView) -> impl IntoView {
                 <h2 class="text-heading font-bold text-text">{view.name}</h2>
                 <FundDetailMeta>
                     <AccountBadge label=view.account />
-                    {view.course.map(|course| labels::course_with_dot(&course))}
+                    {labels::course_with_dot(format::text_or_missing(view.course.as_deref()))}
                 </FundDetailMeta>
             </FundDetailHeader>
             <FundDetailBody>
@@ -123,14 +120,18 @@ fn FundDetail(view: FundView) -> impl IntoView {
                         <CopyAmount label=labels::BASE_PRICE yen=view.base_price text=view.base_price.map_or_else(|| labels::MISSING.to_string(), format::format_single_price) />
                     </HoldingTile>
                     <HoldingTile label=labels::BASE_PRICE_DAY_CHANGE.to_string()>
-                        <CopyAmount label=labels::BASE_PRICE_DAY_CHANGE yen=view.base_price_day_change.map(shared::price::yen)
+                        <CopyAmount label=labels::BASE_PRICE_DAY_CHANGE yen=day_change.map(shared::price::yen)
                             kind=AmountKind::Delta
                             class="tabular-nums"
                             text=day_text
-                            tone=balance_format::valuation_tone(view.base_price_day_change)
+                            tone=balance_format::valuation_tone(day_change)
                         />
                     </HoldingTile>
-                    {optional_delta(labels::BASE_PRICE_MONTH_CHANGE, view.base_price_month_change)}
+                    {if month_pending {
+                        view! { <HoldingTile label=labels::BASE_PRICE_MONTH_CHANGE.to_string()>{month_text}</HoldingTile> }.into_any()
+                    } else {
+                        optional_delta(labels::BASE_PRICE_MONTH_CHANGE, month_change).into_any()
+                    }}
                     <HoldingTile label=labels::BASE_PRICE_DATE.to_string()>{as_of_text}</HoldingTile>
                     <HoldingTile label=labels::FUND_SHARES.to_string()>
                         <span class="tabular-nums">{shares_text}</span>

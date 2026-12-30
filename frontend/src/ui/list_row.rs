@@ -95,7 +95,7 @@ fn row_body(
 /// 銘柄の行の見出し。PC の表の列と同じく、コード・銘柄名の順に並べる
 pub fn security_name(code: Option<String>, name: String) -> impl IntoView {
     view! {
-        {code.map(|code| view! { <span class="list-row-code">{code}</span> })}
+        {code.filter(|code| !code.trim().is_empty()).map(|code| view! { <span class="list-row-code">{code}</span> })}
         {name}
     }
 }

@@ -80,7 +80,7 @@ pub(super) fn MergedDialog(
                 <DetailDialog
                     name=row.name
                     code=row.code.unwrap_or_default()
-                    account=row.account.unwrap_or_default()
+                    account=crate::ui::format::account_or_unassigned(row.account.as_deref()).to_owned()
                     left=left
                     right=right
                     on_close=move || {
@@ -133,20 +133,7 @@ fn AssetMergedRow(
                         .into_any())}
             </td>
             <td class="col-text text-text-soft">
-                {row.course.clone().map_or_else(
-                    || view! {
-                        <AssetMarker text=if row.kind == labels::MUTUAL_FUND {
-                            labels::FETCH_UNAVAILABLE.to_string()
-                        } else {
-                            labels::unavailable_text(
-                                labels::UnavailableKind::OutOfScope,
-                            )
-                            .to_string()
-                        } />
-                    }
-                        .into_any(),
-                    |course| view! { {course} }.into_any(),
-                )}
+                {crate::ui::format::text_or_missing(row.course.as_deref()).to_owned()}
             </td>
             <td class="col-num">
                 {row
@@ -225,7 +212,7 @@ pub fn AssetMergedList(
                     let rate_sizer = rate_sizer.clone();
                     let name = row.name.clone();
                     let code = row.code.clone();
-                    let account = row.account.clone();
+                    let account = crate::ui::format::account_or_unassigned(row.account.as_deref()).to_owned();
                     let quantity = row.quantity.clone();
                     let key = (row.kind, row.id);
                     view! {
@@ -238,14 +225,8 @@ pub fn AssetMergedList(
                                     <Amount kind=AmountKind::Plain text=market_text.clone() />
                                 }
                                 meta=move || view! {
-                                    {account
-                                        .clone()
-                                        .map(|account| {
-                                            view! {
-                                                <AccountBadge label=account />
-                                                {" · "}
-                                            }
-                                        })}
+                                    <AccountBadge label=account.clone() />
+                                    {" · "}
                                     <Amount kind=AmountKind::Plain text=quantity.clone() />
                                 }
                                 secondary=move || view! {

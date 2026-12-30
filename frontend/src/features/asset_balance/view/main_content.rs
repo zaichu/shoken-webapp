@@ -147,7 +147,7 @@ mod tests {
     }
 
     #[test]
-    fn stock_band_shows_no_dividend_only_as_no_dividend() {
+    fn stock_band_sums_known_zero_dividends() {
         let owner = Owner::new();
         owner.with(|| {
             let first = crate::testing::asset_balance::balance_row(9904);
@@ -158,12 +158,15 @@ mod tests {
                 responded: true,
                 ..DividendMaps::default()
             };
-            maps.status.insert("9904".to_string(), "zero".to_string());
-            maps.status.insert("9914".to_string(), "zero".to_string());
+            for view in &views {
+                maps.per_share.insert(view.code.clone(), 0.0);
+            }
             let forecast = summary::stock_forecast(&views, &maps);
-            assert_eq!(forecast.annual, crate::ui::labels::NO_DIVIDEND);
-            assert_eq!(forecast.yield_text, crate::ui::labels::NO_DIVIDEND);
-            assert!(summary::is_stock_views_no_dividend_only(&views, &maps));
+            assert_eq!(forecast.yen, Some(rust_decimal::Decimal::ZERO));
+            assert_eq!(
+                forecast.yield_text,
+                crate::ui::format::format_percentage_value(0.0)
+            );
         });
     }
 
@@ -180,27 +183,22 @@ mod tests {
             };
             let forecast = summary::stock_forecast(&views, &maps);
             assert_eq!(forecast.annual, crate::ui::labels::MISSING);
-            assert!(!summary::is_stock_views_no_dividend_only(&views, &maps));
         });
     }
 
     #[test]
-    fn all_band_shows_no_dividend_only_for_stock_only_rows() {
-        let no_dividend = summary::all_forecast(
-            None,
-            rust_decimal::Decimal::ZERO,
-            rust_decimal_macros::dec!(50000),
-            true,
+    fn all_band_distinguishes_known_zero_and_missing() {
+        let purchase = rust_decimal_macros::dec!(50000);
+        let zero = summary::all_forecast(Some(0.0), None, purchase);
+        assert_eq!(
+            zero,
+            summary::fund_forecast(rust_decimal::Decimal::ZERO, purchase)
         );
-        assert_eq!(no_dividend.annual, crate::ui::labels::NO_DIVIDEND);
-        assert_eq!(no_dividend.yield_text, crate::ui::labels::NO_DIVIDEND);
-        let missing = summary::all_forecast(
-            None,
-            rust_decimal::Decimal::ZERO,
-            rust_decimal_macros::dec!(50000),
-            false,
+        assert_eq!(zero.yen, Some(rust_decimal::Decimal::ZERO));
+        assert_eq!(
+            summary::all_forecast(None, None, purchase).annual,
+            crate::ui::labels::MISSING
         );
-        assert_eq!(missing.annual, crate::ui::labels::MISSING);
     }
 
     #[test]
@@ -217,9 +215,8 @@ mod tests {
         );
         let all = summary::all_forecast(
             Some(5000.0),
-            fund_total,
+            Some(fund_total),
             rust_decimal_macros::dec!(70000),
-            false,
         );
         let all_annual = all.annual;
         assert_eq!(all_annual, "¥12,000");
@@ -228,11 +225,6 @@ mod tests {
             all_yield,
             crate::ui::format::format_percentage_value(12000.0 / 70000.0 * 100.0)
         );
-        let empty_fund = summary::fund_forecast(rust_decimal::Decimal::ZERO, fund_purchase);
-        assert_eq!(empty_fund.annual, crate::ui::labels::MISSING);
-        let empty_all =
-            summary::all_forecast(None, rust_decimal::Decimal::ZERO, fund_purchase, false);
-        assert_eq!(empty_all.annual, crate::ui::labels::MISSING);
     }
 
     fn fund_maps() -> DividendMaps {
@@ -277,7 +269,7 @@ mod tests {
         let band = forecast.annual;
         assert_eq!(band, "¥7,000");
         let all =
-            summary::all_forecast(Some(5000.0), maps.fund_distributions.total, purchase, false);
+            summary::all_forecast(Some(5000.0), Some(maps.fund_distributions.total), purchase);
         let all_band = all.annual;
         assert_eq!(all_band, "¥12,000");
     }
@@ -339,16 +331,13 @@ mod tests {
         let total = |rows: &[(&str, &str)]| {
             dividend_per_share::filtered_fund_distributions(rows.iter().copied(), &maps)
         };
-        assert_eq!(total(&holdings), 7000.into());
-        assert_eq!(total(&holdings[..2]), 5000.into());
-        assert_eq!(total(&holdings[..3]), 5000.into());
-        assert_eq!(total(&holdings[2..3]), 5000.into());
-        assert_eq!(total(&holdings[3..]), 2000.into());
-        assert_eq!(total(&holdings[4..]), 2000.into());
-        assert_eq!(
-            total(&[("架空ファンドB", "特定")]),
-            rust_decimal::Decimal::ZERO
-        );
-        assert_eq!(total(&[]), rust_decimal::Decimal::ZERO);
+        assert_eq!(total(&holdings), Some(7000.into()));
+        assert_eq!(total(&holdings[..2]), Some(5000.into()));
+        assert_eq!(total(&holdings[..3]), Some(5000.into()));
+        assert_eq!(total(&holdings[2..3]), Some(5000.into()));
+        assert_eq!(total(&holdings[3..]), Some(2000.into()));
+        assert_eq!(total(&holdings[4..]), Some(2000.into()));
+        assert_eq!(total(&[("架空ファンドB", "特定")]), None);
+        assert_eq!(total(&[]), None);
     }
 }

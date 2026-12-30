@@ -433,12 +433,17 @@ fn glossary_builds_counts_and_placeholders() {
 
 #[test]
 fn unavailable_text_distinguishes_scenes() {
-    assert_eq!(unavailable_text(UnavailableKind::OutOfScope), "対象外");
+    for kind in [
+        UnavailableKind::Missing,
+        UnavailableKind::OutOfScope,
+        UnavailableKind::Unavailable,
+    ] {
+        assert_eq!(unavailable_text(kind), MISSING);
+    }
     assert_eq!(
-        unavailable_text(UnavailableKind::Unavailable),
-        "取得できません"
+        unavailable_text(UnavailableKind::Unassigned),
+        ACCOUNT_UNASSIGNED
     );
-    assert_eq!(unavailable_text(UnavailableKind::Unassigned), "未設定");
     assert_eq!(unavailable_text(UnavailableKind::NoDividend), "無配");
 }
 

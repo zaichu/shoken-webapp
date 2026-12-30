@@ -279,7 +279,7 @@ fn composition_sources_keep_fixed_sub_per_product() {
     let sources = composition_sources(&views, &funds);
     assert_eq!(sources[0].sub, "9936");
     assert_eq!(sources[1].sub, "再投資型");
-    assert_eq!(sources[2].sub, crate::ui::labels::FETCH_UNAVAILABLE);
+    assert_eq!(sources[2].sub, crate::ui::labels::MISSING);
     assert_ne!(sources[2].sub, "");
 }
 
@@ -506,18 +506,18 @@ fn composition_entries_put_zero_and_uncomputable_last() {
     );
     assert_eq!(entries.len(), 3);
     assert_eq!(entries[0].name, "A");
-    assert_eq!(entries[1].value, None);
+    assert_eq!(entries[1].value, Some(0.0));
     assert_eq!(entries[2].value, None);
 }
 
 #[test]
-fn composition_percentages_follow_the_existing_zero_and_total_rules() {
+fn composition_percentages_distinguish_zero_from_missing_unless_total_is_zero() {
     let (total, percentages) = composition_percentages(&[Some(150.0), Some(50.0), Some(0.0), None]);
     assert_eq!(total, 200.0);
     assert_eq!(percentages.len(), 4);
     assert!(percentages[0].is_some_and(|value| (value - 75.0).abs() < 1e-9));
     assert!(percentages[1].is_some_and(|value| (value - 25.0).abs() < 1e-9));
-    assert_eq!(percentages[2], None);
+    assert_eq!(percentages[2], Some(0.0));
     assert_eq!(percentages[3], None);
 
     let (total, percentages) = composition_percentages(&[Some(0.0), None]);

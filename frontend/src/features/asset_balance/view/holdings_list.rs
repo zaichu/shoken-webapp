@@ -41,7 +41,7 @@ pub fn HoldingsList(
                         labels::stock_shares_label(&shared::format::format_number(view.shares, 2));
                     let code = view.code.clone();
                     let name = view.name.clone();
-                    let account = view.account.clone();
+                    let account = crate::ui::format::account_or_unassigned(view.account.as_deref()).to_owned();
                     let open_row = row.view;
                     view! {
                         <li class="list-row-item" data-testid="asset-compact-row">
@@ -56,14 +56,8 @@ pub fn HoldingsList(
                                     />
                                 }
                                 meta=move || view! {
-                                    {account
-                                        .clone()
-                                        .map(|account| {
-                                            view! {
-                                                <AccountBadge label=account />
-                                                {" · "}
-                                            }
-                                        })}
+                                    <AccountBadge label=account.clone() />
+                                    {" · "}
                                     <Amount kind=AmountKind::Plain text=shares_text.clone() />
                                 }
                                 secondary=move || view! {

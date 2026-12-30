@@ -88,26 +88,21 @@ fn matched_forecast(
     dividends: &DividendMaps,
     purchase: Decimal,
 ) -> DividendForecast {
-    let Some(distributions) = courses.distributions(&matched.funds, dividends) else {
-        return DividendForecast::new(None, None);
-    };
     let views: Vec<_> = matched.stocks.iter().map(holdings::holding_view).collect();
+    if summary::forecast_pending(&views, dividends) {
+        return DividendForecast::pending();
+    }
+    if courses.is_partial(&matched.funds) {
+        return DividendForecast::new(None, None);
+    }
+    let distributions = courses.distributions(&matched.funds, dividends);
     let stock_total = summary::stock_kpi(&views, dividends).total_annual_dividends;
-    let no_dividend = stock_total.is_none()
-        && distributions == Decimal::ZERO
-        && matched.funds.is_empty()
-        && summary::is_stock_views_no_dividend_only(&views, dividends);
     let unknown_purchase: Decimal = views
         .iter()
         .filter(|view| !dividends.per_share.contains_key(&view.code))
         .map(|view| view.purchase)
         .sum();
-    summary::all_forecast(
-        stock_total,
-        distributions,
-        purchase - unknown_purchase,
-        no_dividend,
-    )
+    summary::all_forecast(stock_total, distributions, purchase - unknown_purchase)
 }
 
 #[component]

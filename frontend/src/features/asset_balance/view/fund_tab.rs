@@ -73,6 +73,9 @@ pub(super) fn FundContent(
         }
     });
     let forecast = Memo::new(move |_| {
+        if !dividends.with(|maps| maps.responded) {
+            return summary::DividendForecast::pending();
+        }
         let distributions = courses.with_value(|courses| {
             matched.with(|rows| dividends.with(|maps| courses.distributions(rows, maps)))
         });

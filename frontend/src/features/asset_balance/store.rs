@@ -448,6 +448,10 @@ impl Holdings {
                 },
             );
         }
+        if result.failed && result.stock_received {
+            self.dividends
+                .update(|maps| maps.status.retain(|_, status| status != "pending"));
+        }
         self.data_ops.update(|ops| {
             ops.polling = false;
             ops.dividend_failed = result.failed;

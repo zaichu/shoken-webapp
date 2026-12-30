@@ -112,6 +112,34 @@ fn apply_loaded_asset_balances_replaces_same_generation_list() {
 }
 
 #[test]
+fn exhausted_retries_end_pending_without_losing_known_estimates() {
+    Owner::new().with(|| {
+        let holdings = Holdings::default();
+        holdings.dividends.set(DividendMaps {
+            responded: true,
+            status: HashMap::from([
+                ("9904".into(), "pending".into()),
+                ("9905".into(), "zero".into()),
+            ]),
+            per_share: HashMap::from([("9905".into(), 0.0)]),
+            ..DividendMaps::default()
+        });
+        holdings.settle_dividends(
+            Generation::default(),
+            false,
+            dividend_per_share::DividendPollResult {
+                fund_distributions: dividend_per_share::FundDistributions::default(),
+                stock_received: true,
+                failed: true,
+            },
+        );
+        let maps = holdings.dividends.get_untracked();
+        assert!(!maps.status.contains_key("9904"));
+        assert_eq!(maps.per_share.get("9905"), Some(&0.0));
+    });
+}
+
+#[test]
 fn failed_stock_estimate_uses_funds_initially_and_keeps_the_displayed_forecast_on_refresh() {
     Owner::new().with(|| {
         let holdings = Holdings::default();

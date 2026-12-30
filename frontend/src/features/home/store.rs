@@ -248,7 +248,10 @@ impl HomeOverviewData {
             return Some(Fetched::Failed);
         }
         self.holdings.dividends.with(|maps| {
-            if maps.stock_failed && maps.fund_distributions.total.is_zero() {
+            if maps.stock_failed
+                && maps.fund_distributions.total.is_zero()
+                && maps.fund_distributions.by_account.is_empty()
+            {
                 Some(Fetched::Failed)
             } else {
                 maps.responded.then(|| Fetched::Loaded(maps.clone()))
