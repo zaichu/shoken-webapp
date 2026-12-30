@@ -216,20 +216,16 @@
   }
 
   @media screen and (width >= 64rem) and (hover: hover) {
-    .copy-amount:is(:hover, :focus-visible) {
-      position: relative;
+    .copy-amount:hover {
+      @apply rounded-sm;
+      --copy-hover: var(--color-accent-softer);
+      --copy-shadow: -3px 0 var(--copy-hover), 3px 0 var(--copy-hover);
+      background-color: var(--copy-hover);
+      box-shadow: var(--copy-shadow);
     }
 
-    .copy-amount:is(:hover, :focus-visible)::after {
-      @apply bg-current;
-      content: "";
-      position: absolute;
-      pointer-events: none;
-      left: calc(50% - 6px);
-      bottom: calc(100% - 0.15em);
-      width: 12px;
-      height: 12px;
-      mask: url("/icons/copy.svg") center / contain;
+    .sale-bar .copy-amount:hover {
+      --copy-hover: var(--color-surface);
     }
   }
 
