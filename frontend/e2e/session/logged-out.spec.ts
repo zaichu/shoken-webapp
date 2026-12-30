@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, json, paginated, mockSession } from '../support/test';
+import { dividends } from '../../scripts/ui-shots/data.mjs';
 
 const ROUTES = {
   authMe: /\/api\/v1\/session$/,
@@ -31,6 +32,9 @@ async function mockAuthenticated(page: Page) {
   await mockSession(page);
   await page.route(/\/api\/v1\/asset-balances(?:\?.*)?$/, (route) =>
     route.fulfill(json(paginated(ASSET_BALANCES))),
+  );
+  await page.route(/\/api\/v1\/dividends(?:\?.*)?$/, (route) =>
+    route.fulfill(json(paginated(dividends().rows))),
   );
 }
 

@@ -214,10 +214,9 @@ fn tab_label_shows_count_only_when_ready() {
             crate::ui::labels::count(33)
         )
     );
-    assert!(
-        ReceiptsTab::DomesticStock
-            .tab_label(Some(0))
-            .contains("0件")
+    assert_eq!(
+        ReceiptsTab::DomesticStock.tab_label(Some(0)),
+        ReceiptsTab::DomesticStock.label()
     );
 }
 

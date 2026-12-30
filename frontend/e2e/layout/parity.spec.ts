@@ -275,7 +275,7 @@ for (const width of [1440, 390]) {
     await expect(alert).toBeVisible();
     await expect(alert).not.toBeEmpty();
     await expect(page.getByRole('alert')).toHaveCount(1);
-    await expect(main).not.toContainText('資産管理データがありません');
+    await expect(main.getByTestId('empty-state')).toHaveCount(0);
     await expectNoPageOverflow(page, width);
   });
 }

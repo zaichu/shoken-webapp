@@ -735,7 +735,7 @@ test.describe('下線タブの横スワイプ', () => {
   test('取引明細で左スワイプすると次のタブに切り替わり検索ダイアログ中は動かない', async ({
     page,
   }) => {
-    await setupReceiptMocks(page);
+    await setupReceiptRichMocks(page);
     await page.goto('/receipts');
     await expect(page.getByRole('tab')).toHaveCount(3);
 

@@ -39,7 +39,7 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
                 let fund_rows = funds_of(funds.as_ref()).unwrap_or(&[]);
                 if stocks.is_empty() && fund_rows.is_empty() {
                     return view! {
-                        <EmptyState title=labels::HOME_NO_STOCKS />
+                        <EmptyState title=labels::ASSET_EMPTY_TITLE />
                     }
                         .into_any();
                 }

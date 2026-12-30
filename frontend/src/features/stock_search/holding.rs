@@ -177,7 +177,9 @@ impl HoldingTilesData {
             annual_yen: dividend.annual.and_then(format::f64_to_decimal),
             market: asset_balance::format_row_valuation_amount(valuation.market_value),
             pnl: asset_balance::format_signed_row_valuation_amount(valuation.profit_loss.amount),
-            pnl_rate: asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1),
+            pnl_rate: valuation.profit_loss.amount.map_or_default(|_| {
+                asset_balance::format_signed_valuation_rate(valuation.profit_loss.rate, 1)
+            }),
             pnl_tone: asset_balance::valuation_tone(valuation.profit_loss.amount),
             pnl_rate_tone: asset_balance::rate_tone(valuation.profit_loss.rate),
             current_price: format::format_current_price(input.current_price),
@@ -329,7 +331,7 @@ fn valuation_rows(data: &HoldingTilesData, show_price: bool) -> Vec<HoldingRow> 
             rate_tone: data.pnl_rate_tone,
         },
     ];
-    if show_price {
+    if show_price && data.current_yen.is_some() {
         rows.push(HoldingRow {
             yen: data.current_yen,
             label: labels::STOCK_PRICE.to_string(),

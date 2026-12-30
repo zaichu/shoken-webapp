@@ -23,8 +23,7 @@ pub(super) fn AssetTabFrame(
     let desktop = crate::ui::list_row::use_table_layout();
     view! {
         {empty.then(|| view! {
-            <div class="hidden lg:flex">{super::search_bar::composition_link("asset-composition-link-pc")}</div>
-            <CsvEmptyState title=labels::ASSET_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION />
+            <CsvEmptyState title=labels::ASSET_EMPTY_TITLE />
         })}
         <section id=section_id>
             {(!empty).then(|| view! {

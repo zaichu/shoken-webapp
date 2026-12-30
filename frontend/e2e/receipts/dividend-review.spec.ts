@@ -257,7 +257,7 @@ test('過去年を選んだまま年が変わっても、新年を候補に加�
   await expect(page.getByRole('button', { name: '翌年へ' })).toBeEnabled();
 });
 
-test('口座と銘柄を共有し、該当なしのときは今年の空表から明細に戻れる', async ({ page }) => {
+test('口座と銘柄を共有し、該当なしのときは今年の空表示から明細に戻れる', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openDividends(page);
   const search = page.getByTestId('receipts-search-input-inline');
@@ -280,8 +280,8 @@ test('口座と銘柄を共有し、該当なしのときは今年の空表か�
   await search.fill('該当なし');
   await entry.click();
   await expect(page.getByTestId('receipts-search-count-mobile')).toHaveText('0件');
-  await expect(page.getByRole('group', { name: '年計' })).toContainText(/—.*—.*—/);
-  await expect(page.locator('.trade-review li')).toHaveCount(12);
+  await expect(page.getByTestId('empty-state')).toBeVisible();
+  await expect(page.locator('.trade-review li')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '翌年へ' })).toBeDisabled();
   await page.getByRole('button', { name: '明細に戻る' }).click();
   await expect(search).toHaveValue('該当なし');

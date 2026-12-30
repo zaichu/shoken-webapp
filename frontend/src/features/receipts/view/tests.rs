@@ -1526,6 +1526,11 @@ fn incomplete_receipts_cannot_be_reviewed() {
         assert!(main_content::review_available(tab, &list(false)));
         assert!(!main_content::review_available(tab, &list(true)));
         assert!(!main_content::review_available(tab, &TabState::Loading));
+        let mut empty = list(false);
+        if let TabState::Ready(data) = &mut empty {
+            data.rows.clear();
+        }
+        assert!(!main_content::review_available(tab, &empty));
     }
     assert!(!main_content::review_available(
         ReceiptsTab::MutualFund,

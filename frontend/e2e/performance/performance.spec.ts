@@ -143,8 +143,8 @@ test('損益の合計は期間の有無にかかわらず表の金額列と同�
       await expect(terms).toHaveCount(4);
       const labels = await terms.allTextContents();
       await expect(page.getByRole('columnheader')).toContainText(period ? labels.slice(0, 3) : labels);
+      await expect(terms.nth(period ? 0 : 1)).toContainText('税引後');
       if (period) {
-        await expect(terms.first()).toContainText('税引後');
         await expect(terms.last()).toContainText('年間の税額(特定口座)');
       }
     }
@@ -1297,6 +1297,39 @@ for (const [realized, dividends, sum] of [
       expect(new Set(sizes).size).toBe(1);
       for (const figure of await figures.all()) await expectAmountFits(figure);
     }
+  });
+}
+
+for (const [width, unrealized, realized] of [
+  [390, 200000000, 0],
+  [320, 0, 200000000],
+] as const) {
+  test(`一部の損益だけ桁が多くても期間の解除・再選択で一覧の先頭が動かない（${width}px）`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openReport(page, [{
+      ...sold, gross_sales: realized + 100000, realized_pnl: realized, sale_taxes: 0, net_dividends: 0,
+      holdings: [holding('特定', 30000, 10000, unrealized)],
+    }]);
+    const first = page.getByTestId('list-row-button').first();
+    const top = async () => (await first.boundingBox())!.y;
+    await expect(first).toBeVisible();
+    const terms = listTotal(page).locator('dt');
+    const periodLabel = await terms.first().innerText();
+    const initial = await top();
+    await page.getByRole('button', { name: /期間 .*を解除/ }).click();
+    await expect(listTotal(page)).toContainText('通算損益');
+    expect(await terms.allInnerTexts()).toEqual(await first.locator('dt').allInnerTexts());
+    expect(await terms.nth(1).innerText()).not.toBe(periodLabel);
+    expect(await top()).toBe(initial);
+
+    await page.getByTestId('asset-search-sheet-entry').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: '年', exact: true }).click();
+    await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2026');
+    await dialog.getByRole('button', { name: 'この条件で表示' }).click();
+    await expect(listTotal(page)).toContainText('確定損益');
+    await expect(terms.first()).toHaveText(periodLabel);
+    expect(await top()).toBe(initial);
   });
 }
 

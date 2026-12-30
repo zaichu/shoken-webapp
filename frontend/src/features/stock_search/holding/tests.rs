@@ -189,6 +189,22 @@ fn total_valuation_uses_only_priced_accounts_in_either_order() {
 }
 
 #[test]
+fn missing_quote_does_not_duplicate_the_missing_price_or_profit() {
+    let mut row = tile_row("特定", dec!(100), dec!(250_000));
+    row.current_price = Decimal::ZERO;
+    let group = super::find_holding_group(&[row], "9904").unwrap();
+    let total = HoldingTilesData::total(&group, &DividendMaps::default());
+    let rows = valuation_rows(&total, true);
+    assert!(!rows.iter().any(|row| row.label == labels::STOCK_PRICE));
+    let pnl = rows
+        .iter()
+        .find(|row| row.label == labels::VALUATION_PROFIT_LOSS)
+        .unwrap();
+    assert!(pnl.yen.is_none());
+    assert_eq!(pnl.rate, "");
+}
+
+#[test]
 fn total_valuation_sums_each_accounts_own_price() {
     let first = self::tile_row("特定", dec!(100), dec!(250_000));
     let mut second = self::tile_row("NISA成長", dec!(50), dec!(130_000));

@@ -105,7 +105,7 @@ fn desktop_row(
             <td class="col-num">{super::delta(labels::VALUATION_PROFIT_LOSS, row.unrealized)}</td>
             <td class="col-num">{super::delta(labels::REALIZED_AFTER_TAX, row.realized)}</td>
             <td class="col-num">{super::delta(super::income_label(kind), Some(row.dividends))}</td>
-            <td class="col-num">{super::delta(total_label, row.total)}{asset_balance::detail_hint()}</td>
+            <td class="col-num font-bold">{super::delta(total_label, row.total)}{asset_balance::detail_hint()}</td>
         </DetailRow>
     }
 }

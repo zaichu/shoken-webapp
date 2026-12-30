@@ -89,7 +89,12 @@
     }
 
     .list-total dd {
-      --fitted-total: min(0.875rem, calc((100cqi - 2.25rem) / (var(--chars) * 0.63)));
+      --fitted-total: min(0.875rem, calc((100cqi - var(--total-reserve, 2.25rem)) / (var(--chars) * 0.63)));
+    }
+
+    /* 税額を2段目に置くときは、金額が短い列の見出しにも幅を残す */
+    .list-total:has(.list-total-extra) {
+      --total-reserve: 5rem;
     }
 
     /* 1つでも入りきらなければ全部の列が縮み、率は金額の下へそろって折り返す */
@@ -114,15 +119,26 @@
       .list-total-items .metric-note {
         @apply block;
       }
+    }
 
-      .list-total:has(.list-total-extra) .list-total-items,
-      .list-total-items:has(> :nth-child(4)) {
-        @apply flex-wrap gap-1 overflow-clip;
+    .list-total:has(.list-total-extra) .list-total-items,
+    .list-total-items:has(> :nth-child(4)) {
+      @apply flex-wrap gap-y-0.5 overflow-clip;
+    }
+
+    @container (width < 28rem) {
+      .list-total:has(.list-total-extra) .list-total-items {
+        @apply gap-x-1;
 
         & > div + div::before {
           @apply -left-0.5;
         }
       }
+    }
+
+    /* 4項目が折り返しても税額を表示する場合と同じ高さに収める */
+    .list-total-items:has(> :nth-child(4)) dd {
+      @apply leading-4;
     }
 
     @container (width < 20rem) {
@@ -145,11 +161,7 @@
   @media (width >= 64rem) {
     .list-total {
       @apply grid auto-cols-fr grid-flow-col px-0 py-3;
-    }
-
-    /* 期間の有無で金額の文字サイズが変わっても表の上端を保つ */
-    .list-total:has(+ .performance-table) {
-      @apply min-h-18 content-center;
+      container-type: inline-size;
     }
 
     .list-total-items {
@@ -165,28 +177,19 @@
       @apply border-l-0 pl-4;
     }
 
-    .list-total:has(.list-total-extra),
-    .list-total:not(:has(.list-total-extra)) .list-total-items > div {
-      container-type: inline-size;
-    }
-
     .list-total dt {
       @apply text-label font-medium;
     }
 
     .list-total dd {
       @apply leading-tight;
-      --fitted-even: min(1.375rem, 9cqi);
-
+      /* 4列のときの有効幅を基準にして、列数や期間で大きさを変えない */
+      --fitted-even: min(1.375rem, calc((25cqi - 2.5rem - 1px) * 0.09));
       font-size: var(--fitted-even);
     }
 
-    .list-total:has(.list-total-extra) dd {
-      --fitted-even: min(1.375rem, calc((20cqi - 2.5rem - 1px) * 0.09));
-    }
-
-    .list-total-items .metric-note {
-      @apply text-sm;
+    .list-total-items :is(.metric-note, .amount-note) {
+      @apply text-sm leading-tight;
     }
   }
 }

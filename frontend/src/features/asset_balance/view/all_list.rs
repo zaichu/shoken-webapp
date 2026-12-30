@@ -177,7 +177,6 @@ fn AssetMergedRow(
                             rate=row.rate.map_or_default(|_| rate_text.clone())
                             rate_tone=rate_tone
                             bold=true
-                            small_rate=true
                             rate_sizer=rate_sizer
                         />
                     }

@@ -265,7 +265,7 @@ pub(crate) fn day_change_rate_cell(rate: Option<f64>, date: Option<String>) -> i
             kind=AmountKind::Delta
             text=text
             tone=tone
-            class="font-bold"
+            class="font-bold amount-note"
         />
         {super::day_change::date_note(date)}
     }

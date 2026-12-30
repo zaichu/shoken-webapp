@@ -149,11 +149,10 @@ test('明細に戻ると期間・並べ替え・スクロール位置が戻り�
   await page.getByRole('button', { name: /2025年を振り返る/ }).click();
   await expect(page.locator('.review-head')).toContainText('2025年');
   await page.getByRole('button', { name: '前年へ' }).click();
-  await expect(page.locator('.review-head')).toContainText(/2023年.*2024年/);
-  await expect(page.getByTestId('review-security')).toHaveCount(0);
-  await expect(page.locator('.trade-review li')).toHaveCount(12);
-  await expect(page.locator('.trade-review button')).toHaveCount(0);
+  await expect(page.getByTestId('empty-state').getByRole('link')).toHaveAttribute('href', '/csv');
+  await expect(page.locator('.trade-review li')).toHaveCount(0);
   await page.getByRole('button', { name: '翌年へ' }).click();
+  await expect(page.getByTestId('review-security')).toBeVisible();
   await page.getByRole('button', { name: '明細に戻る' }).click();
   await page.getByRole('tab', { name: /国内株式/ }).click();
   await expect(page.getByRole('button', { name: /2025年を振り返る/ })).toBeVisible();

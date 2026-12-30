@@ -225,7 +225,10 @@ fn tab_totals_sum_stock_and_fund_and_wait_for_both() {
 #[test]
 fn tab_label_shows_count_only_when_ready() {
     assert_eq!(AssetKind::All.tab_label(Some(72)), "すべて 72件");
-    assert_eq!(AssetKind::Stock.tab_label(Some(0)), "国内株式 0件");
+    assert_eq!(
+        AssetKind::Stock.tab_label(Some(0)),
+        AssetKind::Stock.label()
+    );
     assert_eq!(AssetKind::Fund.tab_label(None), "投資信託");
     for kind in AssetKind::ALL {
         assert_eq!(kind.tab_label(None), kind.label());
