@@ -609,7 +609,7 @@ pub const TAX_DECREASE: &str = "戻る税金";
 pub const NET_PROCEEDS: &str = "手取り";
 pub const TOTAL_WITH_TAX: &str = "税金も入れた通算損益";
 pub const REALIZED_BEFORE_TAX: &str = "実現損益(税引前)";
-pub const ESTIMATED_TAX: &str = "税金の見込";
+pub const ESTIMATED_TAX: &str = "税金支払見込み";
 
 pub fn sale_title(count: usize) -> String {
     format!("選んだ{count}件を売った場合")

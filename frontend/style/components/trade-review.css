@@ -32,8 +32,12 @@
     @apply lg:py-3.25;
   }
 
-  #receipts-list .list-total :is(dt, .list-total-label) {
+  #receipts-list .list-total dt {
     @apply font-normal;
+  }
+
+  #receipts-list .list-total-items > div {
+    @apply lg:pl-4;
   }
 
   .fitted-amount {

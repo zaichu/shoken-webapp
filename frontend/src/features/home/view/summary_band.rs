@@ -9,7 +9,7 @@ use crate::ui::format;
 use crate::ui::labels;
 use crate::ui::summary;
 use crate::ui::summary::{
-    AuxLine, DateNote, MetricRow, NoteVisibility, SummaryBand as UiSummaryBand,
+    AuxLine, DateNote, MetricRow, NoteVisibility, SummaryBand as UiSummaryBand, SummaryItem,
 };
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -176,7 +176,6 @@ fn BandTiles(
             note_visibility: NoteVisibility::Mobile,
             ..MetricRow::new(labels::ANNUAL_EXPECTED_DIVIDEND, dividend_text)
         },
-        MetricRow::new(labels::TOTAL_ACQUISITION, purchase_text),
     ];
     let max_digits = summary::amount_digits(
         [market_value, purchase_value, pnl_amount, daily_value]
@@ -196,6 +195,8 @@ fn BandTiles(
                 tone: pnl_tone,
             }
             items=items
-        />
+        >
+            <SummaryItem label=labels::TOTAL_ACQUISITION value=purchase_text />
+        </UiSummaryBand>
     }
 }

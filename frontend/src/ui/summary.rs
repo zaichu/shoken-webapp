@@ -151,6 +151,7 @@ pub enum NoteVisibility {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MetricRow {
     pub label: &'static str,
+    pub label_note: &'static str,
     pub value: String,
     pub tone: SummaryTone,
     pub note: String,
@@ -169,7 +170,7 @@ impl MetricRow {
 
     fn item(self) -> impl IntoView {
         view! {
-            <SummaryItem label=self.label value=self.value tone=self.tone
+            <SummaryItem label=self.label label_note=self.label_note value=self.value tone=self.tone
                 note=self.note note_tone=self.note_tone note_visibility=self.note_visibility />
         }
     }
@@ -212,9 +213,7 @@ pub fn date_note_text(note: &DateNote) -> String {
     reason = "Leptos component props are owned by the view"
 )]
 pub fn SummaryBand(
-    /// 計算結果を主値として最後に置くときの内訳
-    #[prop(optional)]
-    children: Option<Children>,
+    #[prop(optional)] children: Option<Children>,
     #[prop(into)] primary_label: String,
     #[prop(into)] primary_value: String,
     #[prop(optional)] primary_tone: SummaryTone,
@@ -236,7 +235,6 @@ pub fn SummaryBand(
         <div class="summary-band-grid" data-testid=testid_band>
             <dl class="summary-band-items summary-band-rows"
                 style:--digits=max_digits.clamp(7, 12).to_string()>
-                {children.map(|items| items())}
                 <SummaryItem
                     label=primary_label
                     value=primary_value
@@ -244,6 +242,7 @@ pub fn SummaryBand(
                     label_note=label_note
                     tone=primary_tone
                 />
+                {children.map(|items| items())}
                 {has_aux.then(|| view! {
                     <SummaryItem
                         label=aux.label

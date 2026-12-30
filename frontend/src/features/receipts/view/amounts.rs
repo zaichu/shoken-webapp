@@ -64,8 +64,8 @@ pub(super) fn amount_display(label: &str, raw: &str, amount: Decimal) -> AmountD
             SummaryTone::Gain => (format!("-{raw}"), SummaryTone::Loss, AmountKind::Delta),
             SummaryTone::Loss => (
                 format!("+{} {}", raw.trim_start_matches('-'), labels::TAX_REFUND),
-                SummaryTone::Neutral,
-                AmountKind::Plain,
+                SummaryTone::Gain,
+                AmountKind::Delta,
             ),
             SummaryTone::Neutral => (raw.to_string(), SummaryTone::Neutral, AmountKind::Plain),
         };
