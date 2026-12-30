@@ -383,7 +383,7 @@ pub fn composition_entries(
 }
 
 /// `composition_entries` に行ごとの算出不可の理由を添える版。区分の理由は
-/// 行の理由を `combine_missing_causes` でまとめる。値がある区分の理由は `None`
+/// 行の理由を `combine_missing_causes` でまとめる。取得中の区分は部分合計を出さない
 pub fn composition_entries_with_causes(
     sources: &[CompositionSource],
     group: CompositionGroup,
@@ -467,6 +467,9 @@ pub fn composition_entries_with_causes(
         }
     }
     for (entry, causes) in entries.iter_mut().zip(member_causes.iter()) {
+        if causes.contains(&UnavailableKind::Pending) {
+            entry.value = None;
+        }
         if entry.value.is_none() && !causes.is_empty() {
             entry.missing = Some(combine_missing_causes(causes));
         } else if group == CompositionGroup::Holding

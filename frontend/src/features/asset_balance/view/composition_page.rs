@@ -390,7 +390,7 @@ fn CompositionResult(
         <SkeletonNote note=labels::composition_basis_note(basis.label())>
             <CopyAmount label=basis.label() yen text=text.clone() />
         </SkeletonNote>
-        {if total <= 0.0 {
+        {if total <= 0.0 && !pending {
             view! { <EmptyState title=labels::COMPOSITION_UNAVAILABLE /> }.into_any()
         } else {
             view! {

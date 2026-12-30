@@ -841,6 +841,46 @@ fn entries_with_causes_keep_reasons_for_each_holding() {
 }
 
 #[test]
+fn grouped_dividends_wait_for_pending_members_before_showing_zero() {
+    use CompositionProduct::{Fund, Stock};
+    use UnavailableKind::{NoDividend, Pending};
+    let sources = [
+        composition_source("架空自動車", "9904", Some("特定"), Stock, None),
+        composition_source("架空電機", "9914", Some("特定"), Stock, None),
+        composition_source("ファンドB", "", Some("NISA"), Fund, None),
+    ];
+    for group in [CompositionGroup::Product, CompositionGroup::Account] {
+        for known in [0.0, 50.0] {
+            let cause = (known == 0.0).then_some(NoDividend);
+            let entries = composition_entries_with_causes(
+                &sources,
+                group,
+                &[Some(known), None, Some(300.0)],
+                &[cause, Some(Pending), None],
+            );
+            let (total, rates) = composition_percentages(
+                &entries.iter().map(|entry| entry.value).collect::<Vec<_>>(),
+            );
+            assert_eq!(total, 300.0);
+            assert_eq!(entries[1].value, None);
+            assert_eq!(entries[1].missing, Some(Pending));
+            assert_eq!(rates[1], None);
+        }
+        let entries = composition_entries_with_causes(
+            &sources,
+            group,
+            &[Some(0.0), Some(0.0), Some(300.0)],
+            &[Some(NoDividend), Some(NoDividend), None],
+        );
+        let (_, rates) =
+            composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
+        assert_eq!(entries[1].value, Some(0.0));
+        assert_eq!(entries[1].missing, None);
+        assert_eq!(rates[1], Some(0.0));
+    }
+}
+
+#[test]
 fn entries_with_causes_combine_account_members() {
     use UnavailableKind::{NoDividend, OutOfScope, Unavailable};
     let (sources, basis) = mixed_sources();
