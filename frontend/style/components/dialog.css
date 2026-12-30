@@ -355,6 +355,10 @@
     @apply shrink-0 border-t border-border bg-surface px-4 pb-3.5 pt-2.5;
   }
 
+  .detail-dialog-footer .more-link {
+    @apply mb-3;
+  }
+
   .detail-dialog-close-button {
     @apply min-h-12 w-full;
   }
