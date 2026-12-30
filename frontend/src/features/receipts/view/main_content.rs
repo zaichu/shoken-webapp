@@ -42,7 +42,7 @@ pub(crate) const fn is_filtered_empty(total_len: usize, filtered_len: usize) -> 
 
 pub(super) const fn review_available(tab: ReceiptsTab, state: &TabState) -> bool {
     matches!(tab, ReceiptsTab::DomesticStock | ReceiptsTab::Dividend)
-        && matches!(state, TabState::Ready(data) if !data.truncated)
+        && matches!(state, TabState::Ready(data) if !data.truncated && !data.rows.is_empty())
 }
 
 fn track_accounts(store: ReceiptsStore, tab: ReceiptsTab, state: Memo<TabState>) {
@@ -145,7 +145,7 @@ pub fn ReceiptsMainContent(
                 ().into_any()
             }
         }}
-        <Show when=move || tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
+        <Show when=move || !is_empty.get() && tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
                 <ReceiptsSearchBar placeholder store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
                     <Show when=move || can_review.get()>
@@ -300,8 +300,8 @@ fn ReceiptsList(
                 }
                 .into_any()
             }
-            TabState::Ready(_) if is_empty.get() && !reviewing.get() => view! {
-                <CsvEmptyState title=labels::NO_DATA />
+            TabState::Ready(_) if is_empty.get() => view! {
+                <CsvEmptyState title=labels::RECEIPT_EMPTY_TITLE />
             }
             .into_any(),
             TabState::Ready(_) => view! {

@@ -8,6 +8,7 @@ use crate::support::period;
 use crate::ui::amount::{Amount, FittedAmount};
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::DetailListDialog;
+use crate::ui::empty_state::CsvEmptyState;
 use crate::ui::list_row::{self, ListGroupHeader, ListRowButtonWithDate};
 use crate::ui::{format, labels};
 use leptos::prelude::*;
@@ -205,7 +206,10 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
         let pc = desktop.get();
         let year = years.selected.get();
         let (first, header, rows) = data.rows(years);
-        let selected = RwSignal::new(first.filter(|_| pc));
+        let Some(first) = first else {
+            return view! { <CsvEmptyState title=labels::RECEIPT_EMPTY_TITLE /> }.into_any();
+        };
+        let selected = RwSignal::new(pc.then_some(first));
         let selected_item = RwSignal::new(None);
         let split = NodeRef::<leptos::html::Div>::new();
         let side = NodeRef::<leptos::html::Div>::new();
@@ -281,6 +285,6 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
                 {list}
                 {detail}
             </div>
-        }
+        }.into_any()
     }
 }

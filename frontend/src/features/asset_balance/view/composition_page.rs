@@ -19,7 +19,7 @@ use crate::ui::amount::{Amount, CopyAmount};
 use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
 use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
-use crate::ui::empty_state::EmptyState;
+use crate::ui::empty_state::{CsvEmptyState, EmptyState};
 use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
@@ -137,10 +137,6 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                                 .iter()
                                 .map(fund::fund_view)
                                 .collect();
-                            if views.is_empty() && fund_views.is_empty() {
-                                return view! { <EmptyState title=labels::NO_DATA /> }
-                                    .into_any();
-                            }
                             view! {
                                 <CompositionContent
                                     views=views.clone()
@@ -211,6 +207,7 @@ fn CompositionContent(
         Callback::new(move |next| group.set(next)),
         move || basis.get(),
     );
+    let empty = views.is_empty() && funds.is_empty();
     let dividend_funds = portfolio::dividend_funds(&funds);
     let cells = Memo::new(move |_| {
         let basis = basis.get();
@@ -229,15 +226,17 @@ fn CompositionContent(
         view! {
             <div class="comp-content">
                 <GroupTabs group current motion on_select />
-                <div class="comp-basis-row">
-                    <Segmented
-                        options=BASIS_OPTIONS
-                        value=Signal::derive(move || basis.get().value().to_string())
-                        on_change=move |value| basis.set(self::basis_of(&value))
-                        aria_label=labels::COMPOSITION_BASIS_LABEL
-                        testid="comp-basis"
-                    />
-                </div>
+                {(!empty).then(|| view! {
+                    <div class="comp-basis-row">
+                        <Segmented
+                            options=BASIS_OPTIONS
+                            value=Signal::derive(move || basis.get().value().to_string())
+                            on_change=move |value| basis.set(self::basis_of(&value))
+                            aria_label=labels::COMPOSITION_BASIS_LABEL
+                            testid="comp-basis"
+                        />
+                    </div>
+                })}
             </div>
         }
         .into_any()
@@ -251,11 +250,14 @@ fn CompositionContent(
                         <SwipeSlide index current motion>
                             <div class="comp-content">
                                 {move || {
+                                    if empty {
+                                        return view! { <CsvEmptyState title=labels::ASSET_EMPTY_TITLE /> }.into_any();
+                                    }
                                     let (entries, pending) = cells.with(|(sources, values, causes)| {
                                         (portfolio::composition_entries_with_causes(sources, group, values, causes),
                                          causes.contains(&Some(UnavailableKind::Pending)))
                                     });
-                                    view! { <CompositionResult entries group basis=basis.get() pending saved /> }
+                                    view! { <CompositionResult entries group basis=basis.get() pending saved /> }.into_any()
                                 }}
                             </div>
                         </SwipeSlide>

@@ -249,7 +249,7 @@ pub fn PerformancePage() -> impl IntoView {
                                 fallback=move || match state.get() {
                                     store::State::Loading => view! { <ListSkeleton variant=ListSkeletonVariant::Cards /> }.into_any(),
                                     store::State::Failed(message, _) => view! { <LoadRetry message=message on_retry=move || retry.notify() /> }.into_any(),
-                                    store::State::Ready(..) => view! { <CsvEmptyState title=labels::PERFORMANCE_EMPTY_TITLE description=labels::CSV_EMPTY_DESCRIPTION /> }.into_any(),
+                                    store::State::Ready(..) => view! { <CsvEmptyState title=labels::PERFORMANCE_EMPTY_TITLE /> }.into_any(),
                                 }>
                                 <KindList kind=kind all=rows display=display view=view tax=tax
                                     period=filter excludes_today=excludes_today />

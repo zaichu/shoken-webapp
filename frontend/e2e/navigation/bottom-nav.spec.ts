@@ -91,9 +91,8 @@ test('スマホではCSV管理は見出し帯に出ず空状態の取込リン�
       header.getByRole('link', { name: 'CSV管理', exact: true }),
     ).toHaveCount(0);
   }
-  // 0件の資産管理は空状態の「CSVを取り込む」から行ける
   await page.goto('/assetbalance');
-  const emptyCta = page.getByRole('link', { name: 'CSVを取り込む' });
+  const emptyCta = page.getByTestId('empty-state').getByRole('link');
   await expect(emptyCta).toBeVisible();
   await expect(emptyCta).toHaveAttribute('href', '/csv');
 });

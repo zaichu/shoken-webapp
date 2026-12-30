@@ -167,7 +167,7 @@ test('資産管理データがないとき EmptyState が表示される', async
 
   await gotoAssetBalancePage(page);
 
-  await expect(page.getByText('資産管理データがありません')).toBeVisible();
+  await expect(page.getByTestId('empty-state').getByRole('heading')).toBeVisible();
 });
 
 

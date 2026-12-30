@@ -358,7 +358,11 @@ pub fn filtering_count(filtered: usize, total: usize) -> String {
 
 /// タブの件数付き表示(「すべて 36件」)。設計書のタブ(件数付き)用
 pub fn tab_with_count(label: &str, total: usize) -> String {
-    format!("{label} {}", count(total))
+    if total == 0 {
+        label.to_owned()
+    } else {
+        format!("{label} {}", count(total))
+    }
 }
 
 /// 一部の基準価額・株価が最新でないときの小さな表示(帯のラベルの横に出す)
@@ -628,8 +632,7 @@ pub const CSV_MANAGE_LINK: &str = "CSV管理へ";
 pub const ALL: &str = "すべて";
 /// 集計(帯の領域名)
 pub const SUMMARY: &str = "集計";
-/// 空の表に出す文言
-pub const NO_DATA: &str = "データがありません";
+pub const RECEIPT_EMPTY_TITLE: &str = "取引明細がありません";
 /// 失敗表示の頭に付ける文言
 pub const ERROR_PREFIX: &str = "エラー:";
 /// 日付(日単位の絞り込みの見出し)
@@ -666,8 +669,6 @@ pub const YEN: &str = "円";
 pub const THOUSAND_YEN: &str = "千円";
 /// 万円(金額の表示単位)
 pub const TEN_THOUSAND_YEN: &str = "万円";
-/// CSVを取り込む操作
-pub const CSV_IMPORT: &str = "CSVを取り込む";
 /// 範囲の区切り
 pub const RANGE_SEPARATOR: &str = "〜";
 
@@ -829,9 +830,8 @@ pub fn back_to(title: &str) -> String {
     format!("{title}に戻る")
 }
 /// 資産管理: 空状態の見出し
-pub const ASSET_EMPTY_TITLE: &str = "資産管理データがありません";
+pub const ASSET_EMPTY_TITLE: &str = "保有データがありません";
 pub const PERFORMANCE_EMPTY_TITLE: &str = "損益データがありません";
-pub const CSV_EMPTY_DESCRIPTION: &str = "CSVファイルを取り込むか、データを登録してください。";
 /// 資産管理: ファンドが無いときの空表示
 pub const ASSET_FUND_NOT_FOUND: &str = "ファンドが見つかりません";
 /// 資産管理: 銘柄が無いときの空表示
@@ -991,14 +991,10 @@ pub const HOME_ASSET_FETCH_FAILED: &str = "資産の集計を取得できませ�
 pub const HOME_HOLDING_FETCH_FAILED: &str = "保有の集計を取得できませんでした";
 /// ホーム: 最近の配当の取得失敗
 pub const HOME_RECENT_FETCH_FAILED: &str = "配当・分配金を取得できませんでした";
-/// ホーム: 保有が無いときの空表示
-pub const HOME_NO_HOLDINGS: &str = "保有データがありません";
 /// ホーム: 評価額が無いときの空表示
 pub const HOME_NO_MARKET_VALUE: &str = "評価額がありません";
 /// ホーム: 最近の配当が無いときの空表示
 pub const HOME_NO_RECENT: &str = "まだ配当・分配金がありません";
-/// ホーム: 保有銘柄が無いときの空表示
-pub const HOME_NO_STOCKS: &str = "保有している銘柄がありません";
 /// ホーム: 損益を出せる銘柄が無いときの空表示
 pub const HOME_NO_PNL: &str = "評価損益を出せる銘柄がありません";
 /// ホーム: 含み損区切りの見出し

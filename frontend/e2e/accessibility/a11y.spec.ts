@@ -255,7 +255,7 @@ test('資産管理に moderate 以上の WCAG 違反がない', async ({ page })
     () => page.goto('/assetbalance'),
     true,
     () =>
-      expect(page.getByText('資産管理データがありません').first()).toBeVisible({
+      expect(page.getByTestId('empty-state').getByRole('heading').first()).toBeVisible({
         timeout: 10000,
       }),
   );
@@ -305,7 +305,7 @@ test('取引明細の3タブに moderate 以上の WCAG 違反がない', async 
   const tabs = [
     { label: '配当・分配金', id: 'tab-dividend', visible: DIVIDEND_ROW.security_name },
     { label: '国内株式', id: 'tab-domesticstock', visible: NEGATIVE_DOMESTIC_ROW.security_name },
-    { label: '投資信託', id: 'tab-mutualfund', visible: 'データがありません' },
+    { label: '投資信託', id: 'tab-mutualfund' },
   ];
   for (const [name, size] of [['PC', PC], ['mobile', MOBILE]] as const) {
     await page.setViewportSize(size);
@@ -315,13 +315,9 @@ test('取引明細の3タブに moderate 以上の WCAG 違反がない', async 
       // 見えている側のタブを押す(スマホは集計の下、PC はページ上部)
       await page.getByRole('tab', { name: tab.label }).click();
       await expect(page.getByRole('tab', { name: tab.label })).toHaveAttribute('aria-selected', 'true');
-      await expect(
-        page
-          .locator(`#tabpanel-${tab.id.replace('tab-', '')}`)
-          .getByText(tab.visible)
-          .filter({ visible: true })
-          .first(),
-      ).toBeVisible({ timeout: 10000 });
+      const panel = page.locator(`#tabpanel-${tab.id.replace('tab-', '')}`);
+      const content = tab.visible ? panel.getByText(tab.visible) : panel.getByTestId('empty-state');
+      await expect(content.filter({ visible: true }).first()).toBeVisible({ timeout: 10000 });
       await scanAxe(page, `取引明細${tab.label}(${name})`);
     }
   }

@@ -20,14 +20,11 @@ impl EmptyStateIcon {
 }
 
 #[component]
-pub fn CsvEmptyState(
-    title: &'static str,
-    #[prop(optional)] description: Option<&'static str>,
-) -> impl IntoView {
+pub fn CsvEmptyState(title: &'static str) -> impl IntoView {
     view! {
-        <EmptyState title=title description=description>
+        <EmptyState title=title>
             <LinkButton variant=ButtonVariant::Primary(ButtonSize::Md) href="/csv">
-                {labels::CSV_IMPORT}
+                {labels::CSV_MANAGE_LINK}
             </LinkButton>
         </EmptyState>
     }
