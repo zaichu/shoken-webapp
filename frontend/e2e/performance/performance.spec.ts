@@ -1182,7 +1182,7 @@ test('同じ年の取引明細と損益で実現損益と配当の税引後合�
     ...unpriced, gross_sales: 20000, realized_pnl: 2000, sale_taxes: 406,
   }]);
   const totals = listTotal(page);
-  await expect(totals).toContainText('+¥2,794');
+  await expect(totals).toContainText('確定損益+¥3,294');
   const amount = async (cell: Locator) => Number((await cell.innerText()).replace(/[¥,+]/g, ''));
   const realized = await amount(totals.locator('dd').nth(0));
   const dividends = await amount(totals.locator('dd').nth(1));
