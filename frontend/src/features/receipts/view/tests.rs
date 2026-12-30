@@ -590,7 +590,7 @@ fn tax_outflow_uses_inverted_sign() {
     assert_eq!(detail_value(&card, "実現損益").1, SummaryTone::Loss);
     let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥203 {}", labels::TAX_REFUND));
-    assert_eq!(refund_tone, SummaryTone::Neutral);
+    assert_eq!(refund_tone, SummaryTone::Gain);
 
     stock.taxes = rust_decimal::Decimal::from(203);
     let card = card_for(
@@ -606,7 +606,7 @@ fn tax_outflow_uses_inverted_sign() {
     dividend.taxes = rust_decimal::Decimal::from(-100);
     dividend.net_amount_received = rust_decimal::Decimal::from(-50);
     let card = card_for(ReceiptsTab::Dividend, &ReceiptItem::Dividend(dividend));
-    assert_eq!(detail_value(&card, "税額").1, SummaryTone::Neutral);
+    assert_eq!(detail_value(&card, "税額").1, SummaryTone::Gain);
     assert_eq!(detail_value(&card, "税引後").1, SummaryTone::Loss);
 }
 
@@ -627,8 +627,8 @@ fn row_amounts_follow_the_label_and_leave_other_columns_unchanged() {
         row_amount_display(labels::TAX, "-¥1", values),
         (
             format!("+¥1 {}", labels::TAX_REFUND),
-            SummaryTone::Neutral,
-            AmountKind::Plain
+            SummaryTone::Gain,
+            AmountKind::Delta
         )
     );
     assert_eq!(
@@ -971,7 +971,7 @@ fn tax_zero_uses_plain_and_refund_uses_plus() {
     );
     let (refund_text, refund_tone) = detail_value(&card, "税額");
     assert_eq!(refund_text, format!("+¥100 {}", labels::TAX_REFUND));
-    assert_eq!(refund_tone, SummaryTone::Neutral);
+    assert_eq!(refund_tone, SummaryTone::Gain);
 }
 
 #[test]
@@ -1294,11 +1294,11 @@ fn fund_acquisition_uses_per_10k_label_everywhere() {
 }
 
 #[test]
-fn tax_refund_shows_refund_word_and_stays_neutral() {
+fn tax_refund_shows_refund_word_and_uses_positive_tone() {
     let (text, tone, kind) = amount_display(labels::TAX, "-¥100", dec!(-100));
     assert!(text.contains(labels::TAX_REFUND));
-    assert_eq!(tone, SummaryTone::Neutral);
-    assert_eq!(kind, AmountKind::Plain);
+    assert_eq!(tone, SummaryTone::Gain);
+    assert_eq!(kind, AmountKind::Delta);
     let (paid_text, paid_tone, paid_kind) = amount_display(labels::TAX, "¥100", dec!(100));
     assert!(!paid_text.contains(labels::TAX_REFUND));
     assert_eq!(paid_tone, SummaryTone::Loss);
@@ -1336,7 +1336,7 @@ fn amount_display_sign_and_tax_rules() {
             labels::TAX,
             "-¥100",
             dec!(-100),
-            ("+¥100 還付", SummaryTone::Neutral, AmountKind::Plain),
+            ("+¥100 還付", SummaryTone::Gain, AmountKind::Delta),
         ),
         (
             labels::TAX,

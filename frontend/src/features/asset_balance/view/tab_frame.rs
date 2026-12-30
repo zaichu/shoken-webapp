@@ -31,7 +31,7 @@ pub(super) fn AssetTabFrame(
                 <SkeletonSearch>{children()}</SkeletonSearch>
                 <Show when=move || !no_match.get() fallback=move || view! { <EmptyFilteredSearch search=search /> }>
                     <div class="asset-list-surface">
-                        {move || total.with(|total| total.as_ref().map(AssetTotal::view))}
+                        {move || total.with(|total| total.as_ref().map(|total| total.view(desktop.get())))}
                         <div>{
                             let table = table.clone();
                             let list = list.clone();

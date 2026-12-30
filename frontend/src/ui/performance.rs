@@ -44,29 +44,53 @@ fn breakdown(
     unrealized: Option<Decimal>,
     realized: Option<Decimal>,
     dividends: Decimal,
+    result: MetricRow,
+    period_total: bool,
 ) -> Vec<MetricRow> {
-    vec![
-        self::delta_metric(labels::VALUATION_PROFIT_LOSS, unrealized),
-        self::delta_metric(labels::REALIZED_PROFIT_LOSS, realized),
+    let mut items = Vec::with_capacity(4);
+    if !period_total {
+        items.push(self::delta_metric(
+            labels::VALUATION_PROFIT_LOSS,
+            unrealized,
+        ));
+    }
+    let realized_label = if period_total {
+        labels::REALIZED_AFTER_TAX
+    } else {
+        labels::REALIZED_PROFIT_LOSS
+    };
+    items.extend([
+        self::delta_metric(realized_label, realized),
         self::delta_metric(self::income_label(kind), Some(dividends)),
-    ]
+        result,
+    ]);
+    items
 }
 
 fn total(
     kind: AssetKind,
     totals: &Totals,
-    label: &'static str,
+    period: bool,
     tax: Option<SettlementTax>,
 ) -> impl IntoView + use<> {
-    view! {
-        <ListTotal
-            name=label
-            extra=tax.map(|tax| MetricRow::new(labels::ESTIMATED_TAX,asset_balance::format_row_valuation_amount(Some(tax.amount()))))
-            value=self::signed(totals.total)
-            tone=asset_balance::valuation_tone(totals.total)
-            items=self::breakdown(kind, totals.unrealized, totals.realized, totals.dividends)
-        />
-    }
+    let items = self::breakdown(
+        kind,
+        totals.unrealized,
+        totals.realized,
+        totals.dividends,
+        self::delta_metric(
+            performance::Column::Total.label_in(kind, period),
+            totals.total,
+        ),
+        period,
+    );
+    let extra = period.then(|| {
+        MetricRow::new(
+            labels::ESTIMATED_TAX,
+            asset_balance::format_row_valuation_amount(tax.map(|tax| tax.amount())),
+        )
+    });
+    view! { <ListTotal items extra /> }
 }
 
 const fn income_label(kind: AssetKind) -> &'static str {
@@ -256,9 +280,9 @@ pub(crate) fn PerformanceList(
     losses: Memo<HashSet<RowKey>>,
     excludes_today: Memo<bool>,
 ) -> impl IntoView {
-    let total_label = Memo::new(move |_| {
-        performance::Column::Total.label_in(kind, !period.applied.read().is_empty())
-    });
+    let has_period = Memo::new(move |_| !period.applied.read().is_empty());
+    let total_label =
+        Memo::new(move |_| performance::Column::Total.label_in(kind, has_period.get()));
     let desktop = crate::ui::list_row::use_media_query(dialog::PC_WIDTH);
     let printing = crate::ui::list_row::use_printing();
     let search_count = RwSignal::new((0, 0));
@@ -269,7 +293,7 @@ pub(crate) fn PerformanceList(
         })
     });
     let statuses = Memo::new(move |_| Status::ALL.map(|status| status.label().to_owned()).to_vec());
-    let totals = Memo::new(move |_| rows.with(|rows| performance::totals(rows)));
+    let totals = Memo::new(move |_| rows.with(|rows| performance::totals(rows, has_period.get())));
     let empty = Memo::new(move |_| rows.with(Vec::is_empty));
     let open = RwSignal::new(None::<RowKey>);
     let opened = Memo::new(move |_| {
@@ -331,7 +355,7 @@ pub(crate) fn PerformanceList(
             </fieldset>
         }>
             <div class="asset-list-surface" data-testid="performance-rows">
-                {move || totals.with(|totals| self::total(kind, totals, total_label.get(), tax.get()))}
+                {move || totals.with(|totals| self::total(kind, totals, has_period.get(), tax.get()))}
                 // 印刷時だけ両方を用意し、画面と異なる用紙の幅で表示を選ぶ。
                 <Show when=move || desktop.get() || printing.get()>
                     {table::table(kind, display, visible, view, open, total_label)}
