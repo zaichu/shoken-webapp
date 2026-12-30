@@ -73,9 +73,9 @@ pub fn ReceiptsMainContent(
             let today = clock.year_month.get();
             if let TabState::Ready(data) = &*tab_state.read() {
                 dividend_review::monthly_dividends(&data.rows, &search.read(), year, today)
-                    .into_year(year, today)
+                    .into_year()
             } else {
-                dividend_review::Review::default().into_year(year, today)
+                dividend_review::Review::default().into_year()
             }
         }))
     } else {

@@ -108,7 +108,7 @@ test('メニューからの新しい訪問と利用者の切り替えでは比�
   await expect(year).toContainText('2026');
 });
 
-test('再取得で選択年だけ欠けても年を保って空の12か月を表示する', async ({ page }) => {
+test('再取得で選択年だけ欠けても年を保って前年だけの月を開ける', async ({ page }) => {
   const rows = await openDividends(page);
   await page.getByRole('button', { name: /年を振り返る/ }).click();
   const year = page.locator('.review-period:visible [role=status]');
@@ -118,8 +118,10 @@ test('再取得で選択年だけ欠けても年を保って空の12か月を表
     route.fulfill(json(paginated(rows.filter(row => !String(row.settlement_date).startsWith('2025'))))));
   await page.goBack();
   await expect(year).toContainText('2025');
-  await expect(page.locator('.trade-review li')).toHaveCount(12);
-  await expect(page.getByTestId('review-security')).toHaveCount(0);
+  await expect(page.locator('.stock-side li')).toHaveCount(12);
+  await expect(page.getByTestId('receipts-search-count')).toHaveText('0件');
+  await expect(page.getByRole('button', { name: /^10月/ })).toBeEnabled();
+  await expect(page.getByTestId('review-security')).toContainText('50');
 });
 
 test('配当の比較年を変えても明細の期間を保持し、再読み込みで振り返りを開く', async ({ page }) => {
@@ -202,7 +204,10 @@ rolloverTests(yearEnd => {
     await expect(picker).toContainText(yearEnd ? '2026' : '2027');
     const february = page.getByRole('button', { name: /^2月/ });
     const security = page.getByTestId('review-security').first();
-    if (!yearEnd) await expect(february).toHaveCount(0);
+    if (!yearEnd) {
+      await expect(february).toBeEnabled();
+      await expect(february).toContainText(/100.*—.*—/);
+    }
     const next = page.getByRole('button', { name: '翌年へ' });
     await expect(next).toBeDisabled();
     await crossMidnight(page);
@@ -213,7 +218,7 @@ rolloverTests(yearEnd => {
     await expect(picker).toContainText('2027');
     await expect(page.locator('.review-head')).toContainText('2027');
     await expect(security).toBeVisible();
-    if (!yearEnd) await expect(february).toBeEnabled();
+    if (!yearEnd) await expect(february).toContainText(/100.*100/);
     await page.reload();
     await expect(picker).toContainText('2027');
   });

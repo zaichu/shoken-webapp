@@ -85,7 +85,7 @@ pub(super) fn monthly_dividends(
         let Some((y, m, _)) = format::date_parts(&payment.settlement_date) else {
             continue;
         };
-        if !(year - 2..=year + 1).contains(&y) {
+        if !(year - 2..=year + 1).contains(&y) || (y, m) > today {
             continue;
         }
         let code = normalize::normalize_security_code(&payment.security_code);
@@ -133,9 +133,7 @@ pub(super) fn monthly_dividends(
                 (&b.settlement_date, b.net_amount_received)
                     .cmp(&(&a.settlement_date, a.net_amount_received))
             });
-            if current <= today {
-                review.count += b.map_or(0, Vec::len);
-            }
+            review.count += b.map_or(0, Vec::len);
             if current <= today && (a.is_none() || b.is_none()) {
                 let missing = if a.is_none() { previous } else { current };
                 if let Some((date, other)) = adjacent(missing)
@@ -172,13 +170,11 @@ pub(super) fn monthly_dividends(
 }
 
 impl Review {
-    pub fn into_year(self, year: i32, today: YearMonth) -> Year<Month> {
+    pub fn into_year(self) -> Year<Month> {
         let mut months = std::array::from_fn(|_| None);
         for month in self.months {
-            if month.amounts.current.is_some() && (year, month.number) <= today {
-                let index = month.number as usize - 1;
-                months[index] = Some(month);
-            }
+            let index = month.number as usize - 1;
+            months[index] = Some(month);
         }
         Year {
             months,
@@ -188,6 +184,17 @@ impl Review {
 }
 
 impl Year<Month> {
+    pub fn selected(&self, preferred: Option<usize>) -> Option<usize> {
+        preferred
+            .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
+            .or_else(|| {
+                self.months
+                    .iter()
+                    .rposition(|month| month.as_ref().is_some_and(|m| m.amounts.current.is_some()))
+            })
+            .or_else(|| self.months.iter().rposition(Option::is_some))
+    }
+
     pub fn totals(&self) -> Comparison {
         let sum = |get: fn(Comparison) -> Option<Decimal>| {
             self.months
@@ -196,14 +203,14 @@ impl Year<Month> {
                 .filter_map(|m| get(m.amounts))
                 .reduce(|a, b| a + b)
         };
-        let change = sum(|a| match a.change {
-            Change::Amount(value) => Some(value),
-            _ => None,
-        });
+        let previous = sum(|a| a.previous);
+        let current = sum(|a| a.current);
         Comparison {
-            previous: sum(|a| a.previous),
-            current: sum(|a| a.current),
-            change: change.map_or(Change::Missing, Change::Amount),
+            previous,
+            current,
+            change: previous.map_or(Change::Missing, |prior| {
+                Change::Amount(current.unwrap_or_default() - prior)
+            }),
         }
     }
 }

@@ -127,7 +127,10 @@ impl ReviewData {
     }
 
     fn total(self, year: i32) -> impl IntoView {
-        let delta = |label: String, amount: Decimal| {
+        let delta = |label: String, amount: Option<Decimal>| {
+            let Some(amount) = amount else {
+                return (label, labels::MISSING.into(), SummaryTone::Neutral);
+            };
             let (text, tone, _) = display_amount(amount);
             (label, text, tone)
         };
@@ -143,10 +146,7 @@ impl ReviewData {
                         labels::outcome_count(labels::LOSSES, totals.losses),
                         totals.loss,
                     ),
-                    delta(
-                        labels::REALIZED_BEFORE_TAX.into(),
-                        totals.profit + totals.loss,
-                    ),
+                    delta(labels::REALIZED_BEFORE_TAX.into(), totals.net),
                 ]
             }
             Self::Dividends(report) => {
@@ -164,16 +164,13 @@ impl ReviewData {
                 [
                     amount(year - 1, totals.previous),
                     amount(year, totals.current),
-                    match totals.change {
-                        dividend_review::Change::Amount(change) => {
-                            delta(labels::YEAR_OVER_YEAR.into(), change)
-                        }
-                        _ => (
-                            labels::YEAR_OVER_YEAR.into(),
-                            labels::MISSING.into(),
-                            SummaryTone::Neutral,
-                        ),
-                    },
+                    delta(
+                        labels::YEAR_OVER_YEAR.into(),
+                        match totals.change {
+                            dividend_review::Change::Amount(change) => Some(change),
+                            _ => None,
+                        },
+                    ),
                 ]
             }
         };

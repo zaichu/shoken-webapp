@@ -71,7 +71,7 @@ pub(super) struct Year<T> {
     pub count: usize,
 }
 
-impl<T> Year<T> {
+impl Year<Month> {
     pub fn selected(&self, preferred: Option<usize>) -> Option<usize> {
         preferred
             .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
@@ -118,24 +118,33 @@ pub(super) fn yearly_sales(rows: &[ReceiptRow], year: i32, today: (i32, u32)) ->
     result
 }
 
-#[derive(Default)]
 pub(super) struct SalesTotals {
     pub wins: usize,
     pub losses: usize,
-    pub profit: Decimal,
-    pub loss: Decimal,
+    pub profit: Option<Decimal>,
+    pub loss: Option<Decimal>,
+    pub net: Option<Decimal>,
 }
 
 impl Year<Month> {
     pub fn totals(&self) -> SalesTotals {
-        let mut totals = SalesTotals::default();
+        let mut wins = 0;
+        let mut losses = 0;
+        let mut profit = Decimal::ZERO;
+        let mut loss = Decimal::ZERO;
         for month in self.months.iter().flatten() {
-            totals.wins += month.wins;
-            totals.losses += month.sales.len() - month.wins;
-            totals.profit += month.profit;
-            totals.loss += month.loss;
+            wins += month.wins;
+            losses += month.sales.len() - month.wins;
+            profit += month.profit;
+            loss += month.loss;
         }
-        totals
+        SalesTotals {
+            wins,
+            losses,
+            profit: (wins > 0).then_some(profit),
+            loss: (losses > 0).then_some(loss),
+            net: (self.count > 0).then_some(profit + loss),
+        }
     }
 }
 

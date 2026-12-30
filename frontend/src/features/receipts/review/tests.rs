@@ -164,9 +164,9 @@ fn annual_sales_fill_the_calendar_and_only_total_visible_months() {
     assert_eq!(report.selected(Some(2)), Some(2));
     let total = report.totals();
     assert_eq!((total.wins, total.losses), (1, 1));
-    assert_eq!(total.profit + total.loss, dec!(170));
+    assert_eq!(total.net, Some(dec!(170)));
     assert_eq!(
-        total.profit + total.loss,
+        total.net.unwrap(),
         report
             .months
             .iter()
@@ -192,4 +192,31 @@ fn entry_uses_latest_match_or_chosen_year_within_bounds() {
     assert_eq!(entry_year(&rows, Some(2020), 2022, 2026), 2022);
     assert_eq!(entry_year(&rows, Some(2028), 2022, 2026), 2026);
     assert_eq!(entry_year(&[], Some(2023), 2022, 2026), 2026);
+}
+
+#[test]
+fn annual_sales_distinguish_missing_outcomes_from_break_even() {
+    let rows = [
+        row("2026-01-01", "9901", "特定", 100),
+        row("2026-02-01", "9902", "特定", -100),
+        row("2026-03-01", "9903", "特定", 0),
+    ];
+    let amounts = |rows: &[ReceiptRow]| {
+        let total = yearly_sales(rows, 2026, (2026, 11)).totals();
+        (total.profit, total.loss, total.net)
+    };
+    assert_eq!(amounts(&[]), (None, None, None));
+    assert_eq!(
+        amounts(&rows[..1]),
+        (Some(dec!(100)), None, Some(dec!(100)))
+    );
+    assert_eq!(
+        amounts(&rows[1..]),
+        (None, Some(dec!(-100)), Some(dec!(-100)))
+    );
+    assert_eq!(
+        amounts(&rows),
+        (Some(dec!(100)), Some(dec!(-100)), Some(dec!(0)))
+    );
+    assert_eq!(amounts(&rows[2..]), (None, None, Some(dec!(0))));
 }
