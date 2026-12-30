@@ -566,11 +566,13 @@ async function collectSmallTargets(page: Page, min: number): Promise<TargetOffen
         const range = document.createRange();
         range.selectNodeContents(h);
         const text = range.getBoundingClientRect();
+        // Range はフォントの上下の余白も含むため、縦は実際の行の高さを測る。
+        const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize);
         list.push({
           tag: h.tagName,
           coversText: text.width > 0 && text.height > 0 &&
             rect.left <= text.left + 1 && rect.right >= text.right - 1 &&
-            rect.top <= text.top + 1 && rect.bottom >= text.bottom - 1,
+            rect.height >= lineHeight - 1 && text.height < lineHeight * 2,
           name: (h.getAttribute('aria-label') ?? (h as HTMLElement).innerText ?? '').trim().slice(0, 32),
           testid: h.dataset.testid ?? '',
           cls: cls.slice(0, 80),
