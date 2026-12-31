@@ -161,6 +161,32 @@ test('PC: すべてで口座の条件を外す', async ({ page }) => {
   await expect(page.getByRole('button', { name: '口座 SBI証券' })).toHaveCount(0);
 });
 
+test('再読み込みで検索・期間・口座・商品・日付順を保つ', async ({ page }) => {
+  await gotoReceipts(page, 1280, 800);
+  const search = pcSearch(page);
+  await page.locator('#receipts-sort-dividend').click();
+  await search.getByRole('searchbox').fill('9904');
+  const dialog = page.getByRole('dialog');
+  await search.getByRole('button', { name: /^期間 / }).click();
+  await dialog.getByRole('button', { name: '年', exact: true }).click();
+  await dialog.getByRole('combobox', { name: '年', exact: true }).selectOption('2024');
+  await dialog.getByRole('button', { name: 'この期間で絞る' }).click();
+  for (const [key, value] of [['口座', 'SBI証券'], ['商品', '特定口座']]) {
+    await search.getByRole('button', { name: new RegExp('^' + key + ' ') }).click();
+    await dialog.getByRole('button', { name: value, exact: true }).click();
+    await page.keyboard.press('Escape');
+  }
+  await page.reload();
+  await expect(search.getByRole('searchbox')).toHaveValue('9904');
+  for (const value of ['2024', 'SBI証券', '特定口座']) await expect(search).toContainText(value);
+  await expect(page.getByRole('columnheader').filter({ has: page.locator('#receipts-sort-dividend') }))
+    .toHaveAttribute('aria-sort', 'ascending');
+  await search.getByRole('button', { name: '条件をクリア' }).click();
+  await page.reload();
+  await expect(page.getByRole('table')).toContainText('架空電信電話');
+  await expect(page.getByRole('table')).toContainText('架空自動車');
+});
+
 test('PC: 条件をクリアで全条件を外す', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 

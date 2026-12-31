@@ -474,6 +474,17 @@ test('ホームから損益と資産管理を往復しても再取得中の枠�
   expect(await row.evaluate(el => el.isConnected)).toBe(true);
 });
 
+test('損益の履歴の検索条件は同じ利用者だけに復元する', async ({ page }) => {
+  await openReport(page);
+  const search = page.getByRole('searchbox');
+  await search.fill('9902');
+  await page.reload();
+  await expect(search).toHaveValue('9902');
+  await mockSession(page, { ...MOCK_USER, id: '00000000-0000-0000-0000-000000000003' });
+  await page.reload();
+  await expect(search).toHaveValue('');
+});
+
 test('更新で行の順序と金額が変わっても検索・並べ替え・選択・スクロールを保つ', async ({ page }) => {
   await openReport(page, securities);
   await page.getByTestId('performance-rows').waitFor();

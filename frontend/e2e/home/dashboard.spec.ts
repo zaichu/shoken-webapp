@@ -274,6 +274,15 @@ test('ホームの今年と最近で配当明細に引き継ぐ期間が変わ�
   const table = page.getByRole('table');
   await expect(table).toContainText('架空自動車');
   await expect(table).not.toContainText('架空商事');
+  await page.getByRole('button', { name: '条件をクリア' }).click();
+  await page.reload();
+  await expect(table).toContainText('架空商事');
+  await page.getByRole('searchbox').fill('架空商事');
+  await page.goBack();
+  await page.getByTestId('home-dividend-card').getByRole('link').click();
+  await expect(page.getByRole('searchbox')).toHaveValue('');
+  await expect(table).toContainText('架空自動車');
+  await expect(table).not.toContainText('架空商事');
   await page.goBack();
   await page.getByTestId('home-recent-card').getByRole('link').click();
   await expect(table).toContainText('架空自動車');

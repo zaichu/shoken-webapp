@@ -111,6 +111,27 @@ async function setMarker(page: Page) {
   });
 }
 
+test('戻る・進むと再読み込みで資産管理と取引明細の検索を履歴ごとに復元する', async ({ page }) => {
+  await setupApiMocks(page, { session: 0, dividends: 0, assetBalances: 0 });
+  await page.goto('/assetbalance');
+  const search = page.getByRole('searchbox');
+  await search.fill('9904');
+  await nav(page, '取引明細').click();
+  await search.fill('架空');
+  await nav(page, '資産管理').click();
+  await search.fill('自動車');
+  await page.goBack();
+  await expect(search).toHaveValue('架空');
+  await page.goBack();
+  await expect(search).toHaveValue('9904');
+  await page.reload();
+  await expect(search).toHaveValue('9904');
+  await page.goForward();
+  await expect(search).toHaveValue('架空');
+  await page.goForward();
+  await expect(search).toHaveValue('自動車');
+});
+
 test('ナビ遷移はページリロードせず session も再取得しない', async ({ page }) => {
   const counts: ApiCounts = { session: 0, dividends: 0, assetBalances: 0 };
   await setupApiMocks(page, counts);

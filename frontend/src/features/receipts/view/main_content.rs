@@ -76,11 +76,10 @@ pub fn ReceiptsMainContent(
     track_accounts(store, tab, tab_state);
     let can_review = Memo::new(move |_| tab_state.with(|state| review_available(tab, state)));
     let reviewing = Memo::new(move |_| can_review.get() && review.get());
-    let filtered_rows = Memo::new(move |_| {
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => search.with(|s| s.filter_rows(tab, &data.rows)),
-            _ => Vec::new(),
-        })
+    let filtered_rows = Memo::new(move |_| match &*tab_state.read() {
+        TabState::Ready(data) if reviewing.get() => search.read().review_rows(tab, &data.rows),
+        TabState::Ready(data) => search.read().filter_rows(tab, &data.rows),
+        _ => Vec::new(),
     });
 
     let years = Years::new(tab_state, filtered_rows, reviewing);

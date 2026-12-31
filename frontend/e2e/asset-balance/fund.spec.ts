@@ -171,6 +171,24 @@ test('同じ口座の複数コースにまたがる分配金は全コースの�
   }
 });
 
+test('再読み込みで投信の検索と手動の並べ替えを保ち、解除した検索は戻さない', async ({ page }) => {
+  await setupMocks(page);
+  await page.goto('/assetbalance?tab=fund');
+  const shares = page.getByRole('columnheader', { name: /保有口数/ });
+  await shares.getByRole('button').click();
+  const search = page.getByRole('searchbox');
+  await search.fill(FUND_ROWS[1].fund_name);
+  const rows = page.getByTestId('asset-fund-table').locator('tbody tr');
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(search).toHaveValue(FUND_ROWS[1].fund_name);
+  await expect(rows).toHaveCount(1);
+  await expect(shares).toHaveAttribute('aria-sort', 'descending');
+  await search.clear();
+  await page.reload();
+  await expect(rows).toHaveCount(FUND_ROWS.length);
+});
+
 test('評価損益の設定を両タブに反映し、手動の並べ替えをタブごとに保持する', async ({ page }) => {
   await setupMocks(page);
   await page.route(ROUTES.fundBalances, (route) =>

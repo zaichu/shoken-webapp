@@ -14,8 +14,10 @@ pub use main_content::ReceiptsMainContent;
 pub use table::{ReceiptTable, ReceiptTotal};
 pub use tabs::{ReceiptsTabNav, TabPanel};
 
+use crate::app;
 use crate::features::receipts;
 use crate::features::receipts::ReceiptsTab;
+use crate::features::receipts::filter::{ReceiptSortOrder, SelectedQueries};
 use crate::session;
 use crate::ui::labels;
 use crate::ui::page_frame::PageFrame;
@@ -23,20 +25,51 @@ use crate::ui::page_skeleton::SkeletonTabs;
 use crate::ui::underline_tabs::{self, SwipeArea};
 use leptos::prelude::*;
 
-fn apply_entry_period(store: receipts::ReceiptsStore, url: &str) {
-    if crate::urls::tab_query_value(url, "period").as_deref() == Some("this-year")
-        && ReceiptsTab::url_tab() == Some(ReceiptsTab::Dividend)
-    {
-        let year = crate::support::clock::use_clock().year;
-        Effect::new(move |_| {
-            if store.session_generation.get().is_some() {
-                store.search.update(|s| {
-                    s.selected_queries.period =
-                        crate::support::period::Period::current_year(year.get_untracked());
-                });
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedView {
+    filters: SelectedQueries,
+    order: ReceiptSortOrder,
+    review: Option<years::SavedReview>,
+}
+
+fn track_view(store: receipts::ReceiptsStore, path: app::CurrentPath) {
+    let mut saved = app::restore_list_view::<SavedView>();
+    let review = years::provide_selection(saved.as_ref().and_then(|saved| saved.review));
+    let this_year = crate::urls::tab_query_value(&path.url.get_untracked(), "period").as_deref()
+        == Some("this-year")
+        && ReceiptsTab::url_tab() == Some(ReceiptsTab::Dividend);
+    let year = crate::support::clock::use_clock().year;
+    Effect::new(move |_| {
+        if store.session_generation.get().is_none() {
+            return;
+        }
+        if let Some(mut saved) = saved.take() {
+            if saved.filters.period.follows_current_year {
+                saved.filters.period =
+                    crate::support::period::Period::current_year(year.get_untracked());
+            } else {
+                saved.filters.period.normalize_range();
             }
-        });
-    }
+            store.search.update(|s| {
+                s.selected_queries = saved.filters;
+                s.rebuild_query();
+            });
+            store.sort_order.set(saved.order);
+        } else if this_year {
+            store.search.update(|s| {
+                s.selected_queries.period =
+                    crate::support::period::Period::current_year(year.get_untracked());
+            });
+        }
+    });
+    app::track_list_view(move || {
+        path.url.track();
+        SavedView {
+            filters: store.search.with(|s| s.selected_queries.clone()),
+            order: store.sort_order.get(),
+            review: review.get(),
+        }
+    });
 }
 
 #[component]
@@ -58,8 +91,7 @@ pub fn ReceiptsPage() -> impl IntoView {
             stock_review
         }
     };
-    years::provide_selection();
-    apply_entry_period(store, &path.url.get_untracked());
+    track_view(store, path);
     Effect::new(move |_| {
         let url = path.url.get();
         let tab = ReceiptsTab::url_tab().unwrap_or_else(|| {

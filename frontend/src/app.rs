@@ -483,6 +483,44 @@ pub(crate) fn list_state() -> Option<String> {
     HistoryEntry::current().list_state
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct ListViewState<T> {
+    owner: String,
+    #[serde(flatten)]
+    view: T,
+}
+
+pub(crate) fn restore_list_view<T: serde::de::DeserializeOwned>() -> Option<T> {
+    let saved: ListViewState<T> = serde_json::from_str(&self::list_state()?).ok()?;
+    (saved.owner == session::current_user_id()?).then_some(saved.view)
+}
+
+pub(crate) fn track_list_view<T: serde::Serialize>(snapshot: impl Fn() -> T + 'static) {
+    let Some(owner) = session::current_user_id() else {
+        return;
+    };
+    let path = expect_context::<CurrentPath>();
+    let page = path
+        .url
+        .with_untracked(|url| self::pathname_of(url).to_owned());
+    Effect::new(move |_| {
+        // 戻る・進むでは遷移元の Effect が破棄される前に履歴が切り替わる。
+        if path
+            .url
+            .with_untracked(|url| self::pathname_of(url) != page)
+        {
+            return;
+        }
+        let saved = ListViewState {
+            owner: owner.clone(),
+            view: snapshot(),
+        };
+        if let Ok(value) = serde_json::to_string(&saved) {
+            self::save_list_state(value);
+        }
+    });
+}
+
 pub(crate) fn save_list_state(list_state: String) {
     if let Some(history) = self::browser_history() {
         let current = HistoryEntry {
