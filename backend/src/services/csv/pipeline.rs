@@ -128,14 +128,14 @@ fn check_closed_quotes(content: &str) -> Result<(), CsvError> {
         }
         if let Some(start) = opening {
             if byte == b'"' && bytes.next_if_eq(&b'"').is_none() {
-                // 次の行の先頭セルの開き引用符を閉じ引用符と取り違えない。
-                if line != start
-                    && !matches!(
-                        bytes.peek(),
-                        None | Some(b',' | b'\r' | b'\n' | b' ' | b'\t')
-                    )
-                {
-                    break;
+                // 次の行の開き引用符を、空白が続く場合も閉じ引用符と取り違えない。
+                if line != start {
+                    while matches!(bytes.peek(), Some(b' ' | b'\t')) {
+                        bytes.next();
+                    }
+                    if !matches!(bytes.peek(), None | Some(b',' | b'\r' | b'\n')) {
+                        break;
+                    }
                 }
                 opening = None;
             }
@@ -433,6 +433,41 @@ mod tests {
             assert!(matches!(
                 result,
                 Err(ApiError::Csv(CsvError::RowRead(message))) if message.contains("5行目")
+            ));
+        }
+    }
+
+    #[test]
+    fn multiline_quote_allows_padding_before_a_delimiter_or_record_end() {
+        for (suffix, amount) in [(",100", "100"), ("\r\n", ""), ("", "")] {
+            let csv = format!("name,amount\n\"架空\n製作所\" \t {suffix}");
+            let table = parse_csv_with_config(csv.as_bytes(), &BASIC_CONFIG).unwrap();
+            let row = table.rows().next().unwrap();
+            assert_eq!(row.cell("name"), "架空\n製作所");
+            assert_eq!(row.cell("amount"), amount);
+        }
+    }
+
+    #[tokio::test]
+    async fn unclosed_name_cannot_merge_two_holdings_when_next_name_starts_with_space() {
+        for padding in [" ", "\t", " \t "] {
+            let csv = format!(
+                "■特定口座\n{}\n\
+                 9931,\"架空甲,100,0,100,0,1500,150000,1600,10,160000,6.67\n\
+                 9932,\"{padding}架空乙\",200,0,200,0,1800,360000,1900,15,380000,5.56",
+                csv_columns::ASSET_BALANCE_HEADER
+            );
+            let result = run_csv_upload(
+                csv.as_bytes(),
+                &AssetBalanceDomain::CSV_CONFIG,
+                AssetBalanceDomain::transform_rows,
+                AssetBalanceDomain::ensure_importable,
+                |_| async { panic!("保存処理に到達しました") },
+            )
+            .await;
+            assert!(matches!(
+                result,
+                Err(ApiError::Csv(CsvError::RowRead(message))) if message.contains("3行目")
             ));
         }
     }
