@@ -367,10 +367,7 @@ fn CompositionResult(
     let rows = portfolio::composition_rows(group, &entries, &percentages);
     let amount = format::f64_to_decimal(total).filter(|_| values.iter().any(Option::is_some));
     let (yen, text) = match basis {
-        CompositionBasis::MarketValue => (
-            amount.map(shared::price::yen),
-            balance_format::format_valuation_amount(amount),
-        ),
+        CompositionBasis::MarketValue => (amount, balance_format::format_valuation_amount(amount)),
         CompositionBasis::Dividend => (
             amount.filter(|_| !pending),
             format::forecast_text(amount, pending),

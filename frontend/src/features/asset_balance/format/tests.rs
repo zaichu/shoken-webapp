@@ -38,6 +38,24 @@ fn valuation_amount_formats_each_display_unit() {
 }
 
 #[test]
+fn valuation_totals_round_once_in_the_selected_unit() {
+    let owner = leptos::prelude::Owner::new();
+    owner.with(|| {
+        let unit = settings::amount_unit_signal();
+        unit.set(AmountUnit::Sen);
+        assert_eq!(
+            format_signed_valuation_amount(Some(dec!(91849.75))),
+            "+91.8千円"
+        );
+        assert_eq!(format_valuation_amount(Some(dec!(1249.75))), "1.2千円");
+        unit.set(AmountUnit::Man);
+        assert_eq!(format_valuation_amount(Some(dec!(12499.75))), "1.2万円");
+        unit.set(AmountUnit::Yen);
+        assert_eq!(format_valuation_amount(Some(dec!(1249.75))), "¥1,250");
+    });
+}
+
+#[test]
 fn row_amount_stays_in_yen_and_formats_signed_values() {
     assert_eq!(format_row_valuation_amount(Some(dec!(60000))), "¥60,000");
     assert_eq!(format_row_valuation_amount(Some(dec!(400))), "¥400");

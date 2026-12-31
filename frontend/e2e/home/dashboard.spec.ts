@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { crossMidnight, rolloverTests } from '../support/rollover';
 import { expect, test, json, paginated, mockSession } from '../support/test';
-import { expectAmountFits } from '../support/layout';
+import { expectAmountFits, listTotal } from '../support/layout';
 import { expectCopied } from '../support/amount-copy';
 
 const jst = new Date(Date.now() + 9 * 3600_000);
@@ -513,6 +513,40 @@ test('ホームの集計では評価額と評価損益の間から取得総額�
   await page.goto('/');
   const values = page.getByTestId('home-overview').getByRole('definition');
   await expectCopied(values.nth(1).getByRole('button', { name: /^取得総額 / }), '650000');
+});
+
+test('ホームと資産管理の千円表示から元の円未満までコピーできる', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(THIS_YEAR, 11, 15, 12));
+  await page.addInitScript(() => localStorage.setItem('setting_amount_unit', 'sen'));
+  await setupHomeMocks(page);
+  const fund = {
+    ...FUNDS[0], shares: 2500, average_purchase_price: 4999, total_purchase_amount: 1249.75,
+    base_price: 9998, base_price_day_change: 41, nav_is_latest: true,
+    market_value: 2499.5, profit_loss: 1249.75, profit_loss_rate: 100,
+  };
+  await page.route('**/api/v1/asset-balances*', route => route.fulfill(json(paginated([]))));
+  await page.route('**/api/v1/fund-balances*', route => route.fulfill(json(paginated([fund]))));
+  const payment = dividend('payment', `${THIS_YEAR}-03-10`, 1249.75, STOCKS[0].security_name);
+  await page.route('**/api/v1/dividends*', route => {
+    const year = new URL(route.request().url()).searchParams.get('year');
+    return route.fulfill(json(paginated(year === String(LAST_YEAR) ? [] : [payment])));
+  });
+  await page.goto('/');
+  const card = page.getByTestId('home-dividend-card');
+  await expectCopied(card.getByRole('button', { name: /^今年の配当・分配金/ }), '1249.75');
+  await expectCopied(card.getByRole('button', { name: /^今年の受取予想/ }), '1249.75');
+  const band = page.getByTestId('home-overview');
+  await expectCopied(band.getByRole('button', { name: /^取得総額 / }), '1249.75');
+  await expectCopied(band.getByRole('button', { name: /^前日比 / }), '10.25');
+  await expectCopied(band.getByRole('button', { name: /^評価額 / }), '2499.5');
+  await expectCopied(band.getByRole('button', { name: /^評価損益 / }), '1249.75');
+  const composition = page.getByTestId('home-composition-card');
+  await expectCopied(composition.getByRole('button', { name: /^合計 / }), '2499.5');
+  await page.goto('/assetbalance?tab=fund');
+  await expectCopied(listTotal(page).getByRole('button', { name: /^評価額 / }), '2499.5');
+  await expectCopied(listTotal(page).getByRole('button', { name: /^評価損益 / }), '1249.75');
+  await page.goto('/assetbalance/composition');
+  await expectCopied(page.getByRole('button', { name: /^評価額 / }), '2499.5');
 });
 
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {
