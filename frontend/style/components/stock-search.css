@@ -1,5 +1,5 @@
 @layer components {
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .stock-columns > div {
       @apply border-t border-border py-3.5 first:border-0;
     }
@@ -13,7 +13,7 @@
     }
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .stock-split {
       @apply grid items-start gap-5;
       grid-template-columns: minmax(0, 1fr);
@@ -124,7 +124,7 @@
     }
   }
 
-  @media (64rem <= width < 75rem) {
+  @media (60rem <= width < 75rem) {
     .stock-split {
       @apply gap-4;
     }

@@ -764,7 +764,7 @@ for (const width of [411, 1280]) {
     await openReport(page, securities);
     const main = page.getByRole('main');
     const check = checkbox(page, /架空銀行15 /);
-    const row = page.getByRole(width < 1024 ? 'listitem' : 'row').filter({ has: check });
+    const row = page.getByRole(width < 960 ? 'listitem' : 'row').filter({ has: check });
     const scrollTop = () => main.evaluate(el => el.scrollTop);
     for (const gap of [200, 10]) {
       const delta = (await bounds(row)).bottom - (await bounds(main)).bottom + gap;
@@ -967,7 +967,7 @@ for (const width of [360, 390, 1024, 1280]) {
     const apply = dialog.getByRole('button', { name: /この期間で絞る|この条件で表示/ });
     const stock = checkbox(page, /架空商事 特定/);
     const other = checkbox(page, /NISA/);
-    const list = width < 1024 ? page.getByTestId('list-row-button').first() : page.getByRole('table');
+    const list = width < 960 ? page.getByTestId('list-row-button').first() : page.getByRole('table');
     const positions = async () => (await boxes(page.getByRole('searchbox').or(listTotal(page)).or(list)))
       .map(({ x, y }) => ({ x, y }));
     await stock.waitFor();
@@ -1010,7 +1010,7 @@ for (const width of [360, 390, 1024, 1280]) {
     await dialog.getByRole('combobox', { name: '月', exact: true }).selectOption('05');
     await apply.click();
     await verifyPast();
-    if (width < 1024) await page.getByRole('button', { name: /期間 .*を解除/ }).click();
+    if (width < 960) await page.getByRole('button', { name: /期間 .*を解除/ }).click();
     else await clearPeriod(page);
     await verifyRestored();
   });

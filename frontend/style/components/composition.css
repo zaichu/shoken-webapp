@@ -4,7 +4,7 @@
     @apply mx-0;
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .comp-content {
       padding-inline: var(--page-gutter);
     }
@@ -23,7 +23,7 @@
   }
 
   /* PC は左にグラフと凡例、右に一覧。一覧を送ってもグラフを見比べられる */
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .comp-body {
       @apply grid items-start gap-8;
       grid-template-columns: 22rem minmax(0, 42rem);
@@ -67,7 +67,7 @@
     @apply relative w-2/5 max-w-56 shrink-0;
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .comp-donut-wrap {
       @apply w-56;
     }

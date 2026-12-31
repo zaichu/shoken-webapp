@@ -51,7 +51,7 @@ async function gotoReceipts(page: Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await mockReceipts(page);
   await page.goto('/receipts');
-  if (width >= 1024) {
+  if (width >= 960) {
     await expect(page.getByRole('table')).toBeVisible();
     await expect(pcSearch(page)).toContainText('2件 / 2件');
   } else {

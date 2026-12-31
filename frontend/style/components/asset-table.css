@@ -70,7 +70,7 @@
   }
 
   /* 絞り込んでも見出しと数値の位置を保つ。銘柄名には残り幅を使う */
-  @media screen and (width >= 64rem) {
+  @media screen and (width >= 60rem) {
     #assetbalance-stock-list th:nth-child(3),
     #assetbalance-all-list th:nth-child(4) {
       @apply min-w-24;
@@ -161,8 +161,8 @@
     word-break: keep-all;
   }
 
-  @media screen and (min-width: 1024px) and (max-width: 1279px) {
-    /* 名前列で率の固定枠分を吸収し1024pxに収める(省略より金額列優先) */
+  @media screen and (min-width: 60rem) and (max-width: 1279px) {
+    /* 名前列で率の固定枠分を吸収し960pxに収める(省略より金額列優先) */
     .asset-table td.asset-name-cell {
       min-width: 8.5em;
       max-width: 0;

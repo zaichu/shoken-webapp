@@ -168,7 +168,7 @@
     }
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .dividend-columns {
       grid-template-columns: minmax(0, 1fr) repeat(3, clamp(6.5rem, 9.375vw, 7.5rem));
     }
@@ -203,7 +203,7 @@
     }
   }
 
-  @media (64rem <= width <= 71.25rem) {
+  @media (60rem <= width <= 71.25rem) {
     .review-columns {
       @apply gap-x-2;
     }

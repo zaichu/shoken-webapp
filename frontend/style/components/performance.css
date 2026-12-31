@@ -41,7 +41,7 @@
     @apply px-1 xl:px-1.5;
   }
 
-  @media screen and (64rem <= width < 80rem) {
+  @media screen and (60rem <= width < 80rem) {
     .performance-table td.asset-name-cell {
       @apply min-w-0;
     }
@@ -185,7 +185,7 @@
 
   /* 一覧の行と同じ4列で、すべて右にそろえる。
      桁が増えても帯の高さが動かないよう、折り返さずに文字を縮める */
-  @media (20rem <= width < 64rem) {
+  @media (20rem <= width < 60rem) {
     .sale-bar-items {
       @apply flex-nowrap;
       container-type: inline-size;
@@ -207,7 +207,7 @@
     }
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .sale-bar-body {
       grid-template-columns: auto 1fr auto;
     }

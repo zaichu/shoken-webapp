@@ -49,7 +49,7 @@
 
   /* スマホは下へスクロールで隠し、上へ戻すと出す。表示中は transform を持たせない
      (子孫の fixed の基準になるため)。z-index は sticky の表見出し(z-10)より上、ダイアログより下 */
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .page-frame-head {
       @apply sticky top-0 z-20;
     }
@@ -70,7 +70,7 @@
     }
   }
 
-  @media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  @media (width < 60rem) and (prefers-reduced-motion: no-preference) {
     .page-frame-head {
       transition: transform 200ms ease;
     }
@@ -97,7 +97,7 @@
     margin-bottom: var(--space-search);
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .page-skeleton-note {
       margin-bottom: var(--space-table);
     }
@@ -111,7 +111,7 @@
     margin-bottom: var(--space-table);
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .page-skeleton-search {
       @apply px-4;
       /* タブ→検索は16px。共通トークンは PC の値のまま残し、スマホだけ別トークンを使う */
@@ -215,7 +215,7 @@
     anchor-scope: --copy-popup;
   }
 
-  @media screen and (width >= 64rem) and (hover: hover) {
+  @media screen and (width >= 60rem) and (hover: hover) {
     .copy-amount:hover {
       @apply rounded-sm;
       --copy-hover: var(--color-accent-softer);

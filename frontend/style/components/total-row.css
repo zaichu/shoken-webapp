@@ -35,7 +35,7 @@
     @apply text-xs font-normal;
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     /* 期間を外して税額の行が消えても損益の一覧を動かさない */
     .list-total:has(+ .performance-cards) {
       @apply min-h-22.5;
@@ -61,7 +61,7 @@
   }
 
   /* 一覧の行と同じ列の幅で、すべて右にそろえる。桁が増えても折り返さずに文字を縮める */
-  @media (20rem <= width < 64rem) {
+  @media (20rem <= width < 60rem) {
     .list-total-items {
       @apply flex-row justify-between gap-3 text-right;
     }
@@ -158,7 +158,7 @@
   }
 
   /* どの項目も同じ幅・同じ大きさ。桁が変わっても位置が動かない */
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .list-total {
       @apply grid auto-cols-fr grid-flow-col px-0 py-3;
       container-type: inline-size;

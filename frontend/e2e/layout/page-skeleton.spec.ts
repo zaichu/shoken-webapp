@@ -147,7 +147,7 @@ for (const width of [390, 1280]) {
     await page.route('**/security-performance*', route => route.fulfill(json(securityPerformance('2026'))));
     await page.route('**/domestic-stock-transactions*', route =>
       route.fulfill(json(paginated(domesticStockTransactions().rows))));
-    const mobile = width < 1024;
+    const mobile = width < 960;
     for (const path of ['/assetbalance', '/receipts', '/performance']) {
       await page.goto(path);
       const search = page.getByRole('search');
@@ -357,7 +357,7 @@ for (const width of [390, 1280]) {
       const area = (await empty.boundingBox())!;
       const button = (await link.boundingBox())!;
       expect(button.x).toBe(area.x);
-      if (width >= 1024) expect(button.width).toBeLessThan(area.width);
+      if (width >= 960) expect(button.width).toBeLessThan(area.width);
       else expect(button.width).toBe(area.width);
       await expect(page.getByRole('tab', { selected: true })).toBeVisible();
       await expect(page.getByRole('search')).toHaveCount(0);

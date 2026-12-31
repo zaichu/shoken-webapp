@@ -54,7 +54,7 @@
     @apply mx-auto w-full;
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .content-gutter {
       max-width: var(--container-page);
       padding-inline: clamp(1rem, 3.5vw, 3rem);
