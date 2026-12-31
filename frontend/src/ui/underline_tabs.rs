@@ -85,7 +85,6 @@ pub const SWIPE_SETTLE_GUARD_EXTRA_MS: f64 = 150.0;
 pub const SWIPE_SETTLE_GUARD_MS: f64 = SWIPE_SETTLE_MS + SWIPE_SETTLE_GUARD_EXTRA_MS;
 /// 速度の計算に使う直近の時間幅(ms)
 pub const SWIPE_VELOCITY_WINDOW_MS: f64 = 100.0;
-const MOBILE_MAX_WIDTH_PX: f64 = 1024.0;
 
 /// 動いている間の入力無視が必要か。動きを減らす設定では動きが無いため今のまま受け付ける
 pub const fn swipe_should_ignore_input(settling: bool, reduced_motion: bool) -> bool {
@@ -306,10 +305,6 @@ pub fn has_open_dialog() -> bool {
         .is_some()
 }
 
-fn is_mobile_width() -> bool {
-    viewport_width().is_some_and(|width| width < MOBILE_MAX_WIDTH_PX)
-}
-
 pub fn prefers_reduced_motion() -> bool {
     web_sys::window()
         .and_then(|window| {
@@ -524,7 +519,7 @@ impl SwipeController {
     }
 
     fn touch_move(&self, event: &web_sys::TouchEvent) {
-        if !is_mobile_width() {
+        if crate::ui::dialog::is_pc_width() {
             return;
         }
         if self.gesture.borrow().settle.is_some() {
@@ -610,7 +605,7 @@ impl SwipeController {
         if cancelled
             || suppressed
             || has_open_dialog()
-            || !is_mobile_width()
+            || crate::ui::dialog::is_pc_width()
             || viewport_width().is_none_or(|viewport| is_edge_start(start_x, viewport))
         {
             self.reset_view();

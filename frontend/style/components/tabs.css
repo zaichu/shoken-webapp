@@ -7,7 +7,7 @@
     position: relative;
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .page-tab-list {
       @apply px-4;
     }
@@ -38,7 +38,7 @@
     inset-inline: 0;
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .page-tab-list-counted .page-tab {
       @apply w-42 px-0 tabular-nums;
     }
@@ -93,7 +93,7 @@
 
   /* 帯は面の外に1つだけ置く。隣の面が帯より上にはみ出さないよう、
      帯側を不透明の地色と面より上の重ね順で受ける */
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .tab-swipe-tabs {
       position: relative;
       z-index: 2;
@@ -147,7 +147,7 @@
     }
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .tab-swipe-ink {
       display: none;
     }

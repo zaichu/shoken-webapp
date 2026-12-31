@@ -297,15 +297,15 @@ test('条件のクリアは閉じると捨て、確定すると一覧の検索�
   await expect(rows.first()).toBeVisible();
 });
 
-test('1023px ではモバイル表示、1024px でPC表示に切り替わる', async ({ page }) => {
-  await page.setViewportSize({ width: 1023, height: 844 });
+test('959px ではモバイル表示、960px でPC表示に切り替わる', async ({ page }) => {
+  await page.setViewportSize({ width: 959, height: 844 });
   await gotoAssetBalance(page);
 
   await expect(listTotal(page)).toBeVisible();
   await expect(page.getByTestId('asset-compact-row').first()).toBeVisible();
   await expect(page.getByTestId('asset-holdings-table')).toBeHidden();
 
-  await page.setViewportSize({ width: 1024, height: 844 });
+  await page.setViewportSize({ width: 960, height: 844 });
 
   await expect(listTotal(page)).toBeVisible();
   await expect(page.getByTestId('asset-compact-row').first()).toBeHidden();

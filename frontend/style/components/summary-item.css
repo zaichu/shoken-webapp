@@ -40,7 +40,7 @@
     @apply font-normal text-cell;
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .summary-value-primary {
       @apply text-summary-primary-compact;
     }
@@ -50,15 +50,15 @@
     }
   }
 
-  @media (width >= 64rem) {
+  @media (width >= 60rem) {
     .summary-label,
     .summary-label-note {
       @apply text-label;
     }
   }
 
-  /* 項目が6つある資産管理でも、1024px で本文の幅に収める */
-  @media (64rem <= width < 80rem) {
+  /* 項目が6つある資産管理でも、960px で本文の幅に収める */
+  @media (60rem <= width < 80rem) {
     .summary-value-primary {
       @apply text-summary-primary-narrow;
     }

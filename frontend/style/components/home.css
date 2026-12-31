@@ -10,7 +10,7 @@
     gap: var(--space-card);
   }
 
-  @media (width < 64rem) {
+  @media (width < 60rem) {
     .home-card-grid {
       @apply px-0;
       margin-top: 0;

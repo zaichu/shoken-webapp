@@ -1,4 +1,6 @@
 @theme {
+  --breakpoint-lg: 60rem;
+
   --color-design-header: var(--color-white);
   --color-design-header-text: #111827;
   --color-design-header-muted: #4b5563;

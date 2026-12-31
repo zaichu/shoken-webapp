@@ -410,15 +410,34 @@ test('下部ナビは検索欄より下にありリンクで遷移できる', as
 
 
 
-test('1024px境界で明細の一覧と表が切り替わる', async ({ page }) => {
+test.describe('スマホのデスクトップ用サイト', () => {
+  test.use({ isMobile: true, hasTouch: true, viewport: { width: 393, height: 760 } });
+
+  test('viewport 指定が効かないときに明細をPCの表で表示する', async ({ page }) => {
+    await mockApi(page);
+    await page.route('**/receipts', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/<meta\s+name="viewport"[^>]*>/i, '');
+      await route.fulfill({ response, body });
+    });
+    await page.goto('/receipts');
+
+    expect(await page.evaluate(() => document.documentElement.clientWidth)).toBe(980);
+    await expect(page.getByRole('table')).toBeVisible();
+    await expect(page.getByTestId('receipt-card-list')).toBeHidden();
+    await expect(page.locator('.app-bottom-nav')).toBeHidden();
+  });
+});
+
+test('960px境界で明細の一覧と表が切り替わる', async ({ page }) => {
   await mockApi(page);
-  await page.setViewportSize({ width: 1023, height: 844 });
+  await page.setViewportSize({ width: 959, height: 844 });
   await page.goto('/receipts');
   await expect(page.getByTestId('receipt-card-list')).toBeVisible();
   await expect(page.getByRole('table')).toBeHidden();
   await expect(page.locator('.app-bottom-nav')).toBeVisible();
 
-  await page.setViewportSize({ width: 1024, height: 844 });
+  await page.setViewportSize({ width: 960, height: 844 });
   await expect(page.getByRole('table')).toBeVisible();
   await expect(page.getByTestId('receipt-card-list')).toBeHidden();
   await expect(page.locator('.app-bottom-nav')).toBeHidden();
