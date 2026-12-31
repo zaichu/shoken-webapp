@@ -107,8 +107,8 @@ fn HomeDashboard(data: HomeOverviewData) -> impl IntoView {
                         (!failed.is_empty()).then(|| {
                             let names: Vec<&str> =
                                 failed.iter().map(|kind| kind.label()).collect();
-                            let retry = matches!(data.funds(generation), Some(Fetched::Failed))
-                                .then(|| Callback::new(move |()| data.retry_funds()));
+                            let retry = failed.iter().any(|kind| matches!(kind, store::SummaryKind::Assets | store::SummaryKind::Funds))
+                                .then(|| Callback::new(move |()| data.retry_balances(generation)));
                             view! {
                                 <HomePartialError message=labels::home_partial_error(&names) on_retry=retry />
                             }

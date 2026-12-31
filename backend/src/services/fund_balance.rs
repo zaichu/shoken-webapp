@@ -54,7 +54,7 @@ fn bulk_columns(items: &[CreateFundBalanceRequest], user_id: UserId) -> Vec<Bulk
     ]
 }
 
-const FUND_CSV_HEADER: &str = "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],(内訳　通常数量[口]),(内訳　積立数量[口]),平均取得価額[円],取得総額[円],基準価額[円],基準価額(前日比)[円],基準価額(前月比)[円],時価評価額[円],評価損益[円],評価損益[％],トータルリターン[円],通貨単位,未収分配金,参考為替レート,時価評価額[外貨],合計額[円]";
+pub(super) const FUND_CSV_HEADER: &str = "投資信託種別,口座区分,ファンド,分配金コース,保有数量[口],(内訳　通常数量[口]),(内訳　積立数量[口]),平均取得価額[円],取得総額[円],基準価額[円],基準価額(前日比)[円],基準価額(前月比)[円],時価評価額[円],評価損益[円],評価損益[％],トータルリターン[円],通貨単位,未収分配金,参考為替レート,時価評価額[外貨],合計額[円]";
 
 const PRICE_DATES: &[&str] = &["基準価額基準日", "基準価額日", "基準日"];
 
@@ -452,10 +452,13 @@ mod tests {
     fn trailing_empty_columns_allow_details_and_totals() {
         let (items, errors) = transform(&[
             &format!("{ROW_A},, "),
+            "投資信託,特定,架空投信,受取型,10000,-,-,10000,10000,11000,0,0,11000,1000",
             &format!("{ACCOUNT_TOTAL_ROW},,"),
             &format!("{TOTAL_ROW},,"),
         ]);
-        assert_eq!(items.len(), 1);
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[1].profit_loss, dec!(1000));
+        assert_eq!(items[1].profit_loss_rate, None);
         assert!(errors.is_empty(), "{errors:?}");
     }
 

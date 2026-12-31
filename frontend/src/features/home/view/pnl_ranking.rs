@@ -28,10 +28,10 @@ pub(super) fn PnlRankingCard(data: HomeOverviewData) -> impl IntoView {
             />
             {move || {
                 let (assets, funds) = card();
-                if assets.is_none() && funds.is_none() {
+                if assets.is_none() || funds.is_none() {
                     return view! { <HomeCardSkeleton /> }.into_any();
                 }
-                if matches!(assets, Some(Fetched::Failed)) && matches!(funds, Some(Fetched::Failed)) {
+                if matches!(assets, Some(Fetched::Failed)) || matches!(funds, Some(Fetched::Failed)) {
                     return view! { <HomeCardError message=labels::HOME_HOLDING_FETCH_FAILED.to_string() /> }
                         .into_any();
                 }

@@ -37,7 +37,7 @@ pub(crate) trait SortTarget: Copy + PartialEq + Send + Sync + 'static {
 }
 
 /// 並べ替えの指標。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SortKey {
     MarketValue,
     ProfitLoss,
@@ -80,7 +80,7 @@ impl SortTarget for SortKey {
 }
 
 /// 並べ替えの方向。
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SortOrder {
     Desc,
     Asc,

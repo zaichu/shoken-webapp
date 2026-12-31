@@ -13,7 +13,7 @@ pub enum SearchKey {
     Date,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SelectedQueries {
     pub securities: String,
     pub years: String,
@@ -167,7 +167,7 @@ impl ReceiptSearch {
 
 /// 並べ替え順。資産管理の SortOrder と同じ考え方で、
 /// 新しい順が Desc、古い順が Asc に対応する
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ReceiptSortOrder {
     #[default]
     Newest,

@@ -25,6 +25,13 @@ pub(crate) enum RowKind {
 
 pub(crate) fn classify_row(row: &CsvRowView<'_>) -> RowKind {
     let code = row.cell(csv_columns::SECURITY_CODE);
+    if code.is_empty() {
+        let quantity = row.cell("保有数量[株]");
+        if !quantity.is_empty() && !quantity.starts_with('■') && !quantity.contains("口座合計")
+        {
+            return RowKind::Holding;
+        }
+    }
     // ■始まり銘柄名の保有行を欠落させないため、コード空の独立行のみ全列から見出しを探す
     if code.trim().starts_with('■')
         || (code.trim().is_empty() && row.values().any(|value| value.trim().starts_with('■')))

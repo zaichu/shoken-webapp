@@ -50,8 +50,7 @@ impl ListView {
     }
 
     fn restore(kind: AssetKind, year: i32) -> Self {
-        let saved =
-            app::list_state().and_then(|state| serde_json::from_str::<SavedView>(&state).ok());
+        let saved = app::restore_list_view::<SavedView>();
         let key = saved.as_ref().and_then(|saved| {
             Column::ALL
                 .into_iter()
@@ -84,16 +83,11 @@ impl ListView {
             },
             selected: RwSignal::new(selected),
         };
-        Effect::new(move |_| {
-            let saved = SavedView {
-                search: view.search.get(),
-                key: view.sort.key.get().value().to_owned(),
-                order: view.sort.order.get().value().to_owned(),
-                selected: view.selected.get(),
-            };
-            if let Ok(saved) = serde_json::to_string(&saved) {
-                app::save_list_state(saved);
-            }
+        app::track_list_view(move || SavedView {
+            search: view.search.get(),
+            key: view.sort.key.get().value().to_owned(),
+            order: view.sort.order.get().value().to_owned(),
+            selected: view.selected.get(),
         });
         view
     }
