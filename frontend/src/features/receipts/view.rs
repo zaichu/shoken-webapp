@@ -61,14 +61,14 @@ fn track_view(store: receipts::ReceiptsStore, path: app::CurrentPath) {
                     crate::support::period::Period::current_year(year.get_untracked());
             });
         }
-    });
-    app::track_list_view(move || {
-        path.url.track();
-        SavedView {
-            filters: store.search.with(|s| s.selected_queries.clone()),
-            order: store.sort_order.get(),
-            review: review.get(),
-        }
+        app::track_list_view(move || {
+            path.url.track();
+            SavedView {
+                filters: store.search.with(|s| s.selected_queries.clone()),
+                order: store.sort_order.get(),
+                review: review.get(),
+            }
+        });
     });
 }
 
