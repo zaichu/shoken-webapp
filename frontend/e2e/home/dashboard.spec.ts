@@ -1075,23 +1075,50 @@ test('価格のない投信は取得総額にだけ残し、ホームと資産�
   await expect(page.getByTestId('list-total')).not.toContainText('¥');
 });
 
-test('一部の取得が失敗しても、取れた集計で帯とカードを出す', async ({ page }) => {
+for (const failure of ['株式', '投信', '両方']) {
+  test(`残高の取得失敗（${failure}）では合計を出さず再読み込みで復旧する`, async ({ page }) => {
+    await setupHomeMocks(page);
+    let failed = true;
+    for (const [kind, path] of [['株式', 'asset'], ['投信', 'fund']]) {
+      await page.route(`**/api/v1/${path}-balances**`, route => {
+        if (!failed) return route.fallback();
+        if (failure === kind || failure === '両方') return route.fulfill(json({}, 429));
+        return failure === '株式' ? route.fulfill(json(paginated([]))) : route.fallback();
+      });
+    }
+    await page.goto('/');
+    const band = page.getByTestId('home-overview');
+    await expect(band).toHaveAttribute('aria-busy', 'false');
+    await expect(band).not.toContainText('¥');
+    const notice = page.getByRole('status').filter({ hasText: /国内株式|投資信託/ });
+    await expect(notice.getByRole('button')).toBeVisible();
+    const retry = (card: string) => page.getByTestId(card).getByRole('button', { name: '再読み込み' });
+    await expect(retry('home-composition-card')).toBeVisible();
+    await expect(retry('home-pnl-card')).toBeVisible();
+    failed = false;
+    if (failure === '両方') await notice.getByRole('button').click();
+    else await retry('home-composition-card').click();
+    await expect(band).toContainText('¥650,000');
+    await expect(notice).toBeHidden();
+    await expect(page.getByTestId('home-pnl-list')).toBeVisible();
+  });
+}
+
+test('片方の残高が応答待ちの間は保有なしと判定しない', async ({ page }) => {
   await setupHomeMocks(page);
-  await page.route(/\/api\/v1\/fund-balances(?:\?.*)?$/, (route) =>
-    route.fulfill(json({ message: 'error' }, 500)),
-  );
-
+  const gate = Promise.withResolvers<void>();
+  await page.route('**/api/v1/asset-balances**', async route => {
+    await gate.promise;
+    await route.fallback();
+  });
+  await page.route('**/api/v1/fund-balances**', route => route.fulfill(json(paginated([]))));
+  const funds = page.waitForResponse('**/api/v1/fund-balances**');
   await page.goto('/');
-
-  await expect(page.getByText('一部の集計を取得できませんでした')).toBeVisible();
-
-  const band = page.getByTestId('home-overview');
-  // 投信の取得に失敗した分は株式だけの集計に倒れる
-  await expect(band).toContainText('¥360,000');
-
-  // 内訳カードも株式側は出る
-  const composition = page.getByTestId('home-composition-card');
-  await expect(composition).toContainText('国内株式');
+  await (await funds).finished();
+  await expect(page.getByTestId('home-overview')).toHaveAttribute('aria-busy', 'true');
+  await expect(page.getByText('保有データがありません')).toHaveCount(0);
+  gate.resolve();
+  await expect(page.getByTestId('home-overview')).toContainText('¥400,000');
 });
 
 test('評価額のそばに取り込み日は出さない', async ({ page }) => {
