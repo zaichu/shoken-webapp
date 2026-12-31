@@ -144,6 +144,7 @@
     }
 
     .performance-card .list-row-items dd {
+      @apply flex justify-end;
       --fitted-amount: clamp(0.75rem, round(var(--column) / (var(--longest) * 0.59), 1px), 0.875rem);
       font-size: var(--fitted-amount);
       line-height: 1.25rem;
