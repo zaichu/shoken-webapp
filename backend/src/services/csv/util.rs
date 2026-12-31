@@ -111,6 +111,7 @@ pub struct HeaderIndex {
     map: HashMap<String, usize>,
     names: Vec<String>,
     duplicates: HashSet<String>,
+    min_width: usize,
 }
 
 fn normalize_header(header: &str) -> String {
@@ -126,6 +127,27 @@ impl HeaderIndex {
                 index.duplicates.insert(name.clone());
             }
             index.names.push(name);
+            if !header.trim().is_empty() {
+                index.min_width = index.names.len();
+            }
+        }
+        // 楽天の残高CSVは最後の必須列より後の空欄が省かれることがある。
+        for (header, last_required) in [
+            (shared::csv_columns::ASSET_BALANCE_HEADER, "時価評価額[円]"),
+            (
+                crate::services::fund_balance::FUND_CSV_HEADER,
+                "評価損益[円]",
+            ),
+        ] {
+            if index.names[..index.min_width]
+                .iter()
+                .map(String::as_str)
+                .eq(header.split(',').map(normalize_header))
+                && let Some(position) = index.get(last_required)
+            {
+                index.min_width = position + 1;
+                break;
+            }
         }
         index
     }
@@ -179,6 +201,12 @@ impl<'a> CsvRowView<'a> {
     }
 
     pub fn validate_width(&self, row_num: RowNumber) -> Result<(), CsvRowError> {
+        if self.record.len() < self.index.min_width {
+            return Err(cell_error(
+                row_num,
+                "見出しより列数が少ないため、区切りを確認してください".to_string(),
+            ));
+        }
         if self.has_extra_values() {
             return Err(cell_error(
                 row_num,

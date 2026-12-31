@@ -56,6 +56,7 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
     }
 
     let content = util::decode_bytes(bytes);
+    check_closed_quotes(&content)?;
     let stripped: std::borrow::Cow<'_, str> = match config.header_marker {
         Some(marker) => match find_header_offset(&content, marker) {
             Some(offset) if config.restore_pre_header_heading => find_pre_header_heading(
@@ -113,6 +114,44 @@ pub fn parse_csv_with_config(bytes: &[u8], config: &CsvParserConfig) -> Result<C
     }
 
     Ok(CsvTable { index, records })
+}
+
+// csv::Reader は引用符が閉じないまま EOF に達しても残りを1セルとして返す。
+fn check_closed_quotes(content: &str) -> Result<(), CsvError> {
+    let mut bytes = content.bytes().peekable();
+    let mut field_start = true;
+    let mut opening = None;
+    let mut line = 1;
+    while let Some(byte) = bytes.next() {
+        if byte == b'\n' || (byte == b'\r' && bytes.peek() != Some(&b'\n')) {
+            line += 1;
+        }
+        if let Some(start) = opening {
+            if byte == b'"' && bytes.next_if_eq(&b'"').is_none() {
+                // 次の行の先頭セルの開き引用符を閉じ引用符と取り違えない。
+                if line != start
+                    && !matches!(
+                        bytes.peek(),
+                        None | Some(b',' | b'\r' | b'\n' | b' ' | b'\t')
+                    )
+                {
+                    break;
+                }
+                opening = None;
+            }
+        } else {
+            if field_start && byte == b'"' {
+                opening = Some(line);
+            }
+            field_start = matches!(byte, b',' | b'\n' | b'\r');
+        }
+    }
+    if let Some(start) = opening {
+        return Err(CsvError::RowRead(format!(
+            "{start}行目の引用符が閉じていません"
+        )));
+    }
+    Ok(())
 }
 
 fn check_columns(count: usize) -> Result<(), ApiError> {
@@ -373,9 +412,31 @@ mod tests {
         table.rows().collect()
     }
 
-    // csv::Reader へ渡す入力は常にメモリ上の UTF-8 バイト列で、flexible(true) も相まって
-    // ヘッダー/レコード読み取りエラーはユニットテストで再現できなかったため、
-    // 空入力の境界のみここで固定する。
+    #[tokio::test]
+    async fn unclosed_quote_aborts_upload_at_the_opening_line() {
+        let config = CsvParserConfig {
+            header_marker: Some("name"),
+            ..BASIC_CONFIG
+        };
+        for next_row in ["baz,300", "\"baz\",\"300\""] {
+            let csv = format!(
+                "表紙\r\nname,note\r\nfoo,\"前行の\"\"注記\"\"\r\n続き\"\r\nbar,\"未完\r\n{next_row}"
+            );
+            let result = run_csv_upload(
+                csv.as_bytes(),
+                &config,
+                collect_names,
+                |_, _| Ok(()),
+                |_| async { panic!("保存処理に到達しました") },
+            )
+            .await;
+            assert!(matches!(
+                result,
+                Err(ApiError::Csv(CsvError::RowRead(message))) if message.contains("5行目")
+            ));
+        }
+    }
+
     #[test]
     fn test_parse_csv_empty_bytes() {
         let result = parse_csv_with_config(b"", &BASIC_CONFIG);

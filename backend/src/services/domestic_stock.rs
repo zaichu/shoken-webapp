@@ -290,6 +290,22 @@ mod tests {
     }
 
     #[test]
+    fn missing_proceeds_rejects_only_the_shifted_row() {
+        let loss =
+            "2026/10/06,2026/10/08,9902,架空製作所,旧NISA,-,売付,200,480.5,96100,500.25,-3950,200";
+        let shifted = loss.replace(",96100", "");
+        let preview = preview_with_header(
+            &format!("{HEADER},手数料"),
+            &format!("{BASIC_ROW},\n{loss}\n{shifted}"),
+        );
+        assert_eq!(preview.valid_rows, 2);
+        assert_eq!(preview.errors.len(), 1);
+        assert_eq!(preview.errors[0].row, 3);
+        assert!(preview.errors[0].message.contains("列数"));
+        assert_eq!(preview.rows[1].realized_profit_and_loss, dec!(-3950));
+    }
+
+    #[test]
     fn preview_preserves_both_occurrences_with_the_same_normalized_values() {
         let row = "2026/03/02,2026/03/04,9904,架空株,特定,-,売付,100,1500,150000,1490,1000";
         let other =
