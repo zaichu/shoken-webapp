@@ -125,7 +125,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
         <HomeCompositionTop>
             <div class="home-composition-total">
                 <span class="text-text-muted">{labels::HOME_COMPOSITION_TOTAL}</span>
-                <CopyAmount label=labels::HOME_COMPOSITION_TOTAL class="font-bold" yen=format::f64_to_decimal(product_total).map(shared::price::yen) text=asset_balance::format_valuation_amount(format::f64_to_decimal(product_total)) />
+                <CopyAmount label=labels::HOME_COMPOSITION_TOTAL class="font-bold" yen=format::f64_to_decimal(product_total) text=asset_balance::format_valuation_amount(format::f64_to_decimal(product_total)) />
             </div>
             <HomeStackedBar>{bar}</HomeStackedBar>
             <HomeCompositionRows>{rows}</HomeCompositionRows>

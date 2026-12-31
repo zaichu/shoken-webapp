@@ -159,7 +159,7 @@ fn BandTiles(
     let items = vec![
         MetricRow {
             tone: daily_tone,
-            yen: daily_value.map(shared::price::yen),
+            yen: daily_value,
             note: daily_rate_text,
             note_tone: asset_balance::rate_tone(daily_rate_value),
             ..MetricRow::new(labels::DAY_CHANGE, daily_text)
@@ -177,19 +177,19 @@ fn BandTiles(
     view! {
         <UiSummaryBand max_digits=max_digits
             primary_label=labels::MARKET_VALUE
-            primary_value=market_text primary_yen=market_value.map(shared::price::yen)
+            primary_value=market_text primary_yen=market_value
             date_note=DateNote { show_pending }
             aux=AuxLine {
                 label: labels::VALUATION_PROFIT_LOSS.to_string(),
                 value: profit_text,
-                yen: pnl_amount.map(shared::price::yen),
+                yen: pnl_amount,
                 rate: profit_rate,
                 rate_tone: asset_balance::rate_tone(profit_rate_value),
                 tone: pnl_tone,
             }
             items=items
         >
-            <SummaryItem label=labels::TOTAL_ACQUISITION value=purchase_text yen=purchase_value.map(shared::price::yen) />
+            <SummaryItem label=labels::TOTAL_ACQUISITION value=purchase_text yen=purchase_value />
         </UiSummaryBand>
     }
 }

@@ -68,7 +68,7 @@ fn format_valuation_with(amount: Option<Decimal>, format_yen: fn(Decimal) -> Str
 }
 
 pub(crate) fn format_valuation_amount(amount: Option<Decimal>) -> String {
-    format_valuation_with(amount, crate::settings::format_amount)
+    format::format_rounded_total(amount)
 }
 
 /// 明細の行用。表示単位を適用せず1円単位で出す

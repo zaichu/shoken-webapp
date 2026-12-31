@@ -65,12 +65,12 @@ impl AssetTotal {
         let mut items = vec![
             MetricRow {
                 label_note: self.note(),
-                yen: self.valuation.market.map(shared::price::yen),
+                yen: self.valuation.market,
                 ..MetricRow::new(labels::MARKET_VALUE, self.market_text())
             },
             MetricRow {
                 tone: balance_format::valuation_tone(profit),
-                yen: profit.map(shared::price::yen),
+                yen: profit,
                 note: rate.map_or_default(|rate| {
                     balance_format::format_signed_valuation_rate(Some(rate), 1)
                 }),

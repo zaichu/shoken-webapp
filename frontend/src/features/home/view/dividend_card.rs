@@ -98,9 +98,9 @@ fn dividend_progress(model: &model::DividendCardModel) -> impl IntoView {
     let progress = model::progress_display(model.progress);
     view! {
         <HomeDividendHead
-            received_text=received received_yen=received_value.map(shared::price::yen)
+            received_text=received received_yen=received_value
             received_tone=asset_balance::valuation_tone(received_value)
-            forecast_text=asset_balance::format_valuation_amount(forecast) forecast_yen=forecast.map(shared::price::yen)
+            forecast_text=asset_balance::format_valuation_amount(forecast) forecast_yen=forecast
             progress_text=progress.text
         />
         <div class="home-progress">
