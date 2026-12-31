@@ -146,6 +146,20 @@ test('PC: 口座を選ぶと一覧・件数・集計が同じ対象に絞られ�
   await page.keyboard.press('Escape');
 });
 
+test('PC: 口座を選びブラウザーの戻るで閉じても再読み込み後に明細の絞り込みと合計を保つ', async ({ page }) => {
+  await gotoReceipts(page, 1280, 800);
+  await pcSearch(page).getByRole('button', { name: /^口座 / }).click();
+  const dialog = page.getByRole('dialog', { name: '口座を選ぶ' });
+  await dialog.getByRole('button', { name: 'SBI証券', exact: true }).click();
+  await expect(listTotal(page)).toContainText('2,391');
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(pcSearch(page)).toContainText('1件 / 2件');
+  await expect(page.getByRole('table')).toContainText('架空自動車');
+  await expect(listTotal(page)).toContainText('2,391');
+});
+
 test('PC: すべてで口座の条件を外す', async ({ page }) => {
   await gotoReceipts(page, 1280, 800);
 

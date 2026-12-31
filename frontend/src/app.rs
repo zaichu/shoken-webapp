@@ -516,6 +516,12 @@ pub(crate) fn track_list_view<T: serde::Serialize>(snapshot: impl Fn() -> T + 's
             view: snapshot(),
         };
         if let Ok(value) = serde_json::to_string(&saved) {
+            // ブラウザーの「戻る」でパネルを閉じると、元の履歴に戻った後でしか通知されない。
+            path.dialog.update_value(|dialog| {
+                if let Some(dialog) = dialog {
+                    dialog.list_state = Some(value.clone());
+                }
+            });
             self::save_list_state(value);
         }
     });
@@ -703,7 +709,8 @@ fn follow_browser_history(path: CurrentPath) {
         {
             if let Some(close) = dialog.close {
                 close();
-            } else if let Some(state) = dialog.list_state {
+            }
+            if let Some(state) = dialog.list_state {
                 self::save_list_state(state);
             }
             return;

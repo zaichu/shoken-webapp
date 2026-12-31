@@ -156,19 +156,40 @@ test('同じ口座の複数コースにまたがる分配金は全コースの�
   });
   const rows = page.getByTestId('asset-fund-table').locator('tbody tr');
   const total = listTotal(page);
+  await page.goto('/assetbalance?tab=fund');
+  await expect(total).toContainText('1,600');
+  await expect(total).toContainText('8.00%');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator('td:last-child')).toHaveText([/—/, /—/]);
+  await page.getByTestId('asset-condition-course').click();
+  const dialog = page.getByRole('dialog');
   for (const fund of funds) {
-    await page.goto('/assetbalance?tab=fund');
-    await expect(total).toContainText('1,600');
-    await expect(total).toContainText('8.00%');
-    await expect(rows).toHaveCount(2);
-    await expect(rows.locator('td:last-child')).toHaveText([/—/, /—/]);
-    await page.getByTestId('asset-condition-course').click();
-    await page.getByRole('button', { name: fund.dividends_course }).click();
+    await dialog.getByRole('button', { name: fund.dividends_course }).click();
     await expect(rows).toHaveCount(1);
     await expect(rows.locator('td:last-child')).toContainText('—');
     await expect(total).toContainText('—');
     await expect(total).not.toContainText('1,600');
+    await dialog.getByRole('button', { name: 'すべて' }).click();
+    await expect(rows).toHaveCount(2);
+    await expect(total).toContainText('1,600');
   }
+});
+
+test('口座を選びブラウザーの戻るで閉じても再読み込み後に投信の絞り込みと合計を保つ', async ({ page }) => {
+  await setupMocks(page);
+  await page.goto('/assetbalance?tab=fund');
+  const rows = page.getByTestId('asset-fund-table').locator('tbody tr');
+  await expect(rows).toHaveCount(2);
+  await page.getByTestId('asset-condition-account').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'NISA' }).click();
+  await expect(listTotal(page)).toContainText('196,000');
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText(FUND_ROWS[1].fund_name);
+  await expect(listTotal(page)).toContainText('196,000');
 });
 
 test('再読み込みで投信の検索と手動の並べ替えを保ち、解除した検索は戻さない', async ({ page }) => {
