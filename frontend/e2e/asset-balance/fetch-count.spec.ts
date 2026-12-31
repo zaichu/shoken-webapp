@@ -189,7 +189,7 @@ test('ホームの再訪では取得中の年次配当を共有し、取得済�
   expect(counts).toEqual({ current: 1, previous: 2, recent: 2 });
 });
 
-test('ホームと資産管理を往復すると一覧を各1回更新し、投信の更新失敗時は前の残高を残す', async ({ page }) => {
+test('ホームと資産管理を往復すると一覧を各1回更新し、投信の更新失敗時は前の合計を出さない', async ({ page }) => {
   const { counts, failing, reset } = await setup(page);
   const band = page.getByTestId('home-overview');
   await page.goto('/');
@@ -203,9 +203,15 @@ test('ホームと資産管理を往復すると一覧を各1回更新し、投�
   reset();
   failing.fund = true;
   await openLink(page, '/');
-  await expect(page.getByRole('status').filter({ hasText: '投資信託' })).toBeVisible();
-  await expect(band).toContainText('370,000');
+  const notice = page.getByRole('status').filter({ hasText: '投資信託' });
+  await expect(notice).toBeVisible();
+  await expect(band.getByRole('definition').first()).toContainText('—');
+  await expect(band).not.toContainText('¥');
   expect(counts).toEqual({ stock: 1, fund: 1 });
+  failing.fund = false;
+  await notice.getByRole('button').click();
+  await expect(band).toContainText('370,000');
+  await expect(notice).toBeHidden();
 });
 
 test('前回の株式配当と保有口座の分配金だけをホームと資産管理の年間予想に含める', async ({ page }) => {

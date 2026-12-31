@@ -40,7 +40,10 @@ pub(super) fn SummaryBand(data: HomeOverviewData) -> impl IntoView {
             {move || {
                 let (assets, funds, estimates) = state();
                 let loading = assets.is_none() || funds.is_none();
-                let (merged, daily, pending, kpi) = if loading {
+                let (merged, daily, pending, kpi) = if loading
+                    || matches!(assets, Some(Fetched::Failed))
+                    || matches!(funds, Some(Fetched::Failed))
+                {
                     (None, None, false, None)
                 } else {
                     let stock_summary = assets.as_ref().and_then(Fetched::loaded).map(|loaded| {

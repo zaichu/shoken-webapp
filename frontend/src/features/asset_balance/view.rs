@@ -144,7 +144,33 @@ pub(crate) struct AssetBalanceState {
     pub(crate) kind: RwSignal<AssetKind>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct SavedView {
+    search: AssetSearch,
+    stock: (SortKey, SortOrder),
+    all: (FundSortKey, SortOrder),
+    fund: (FundSortKey, SortOrder),
+}
+
 impl AssetBalanceState {
+    fn track_view(self) {
+        if let Some(saved) = crate::app::restore_list_view::<SavedView>() {
+            self.search.set(saved.search);
+            self.sort_key.set(saved.stock.0);
+            self.sort_order.set(saved.stock.1);
+            self.all_sort_key.set(saved.all.0);
+            self.all_sort_order.set(saved.all.1);
+            self.fund_sort_key.set(saved.fund.0);
+            self.fund_sort_order.set(saved.fund.1);
+        }
+        crate::app::track_list_view(move || SavedView {
+            search: self.search.get(),
+            stock: (self.sort_key.get(), self.sort_order.get()),
+            all: (self.all_sort_key.get(), self.all_sort_order.get()),
+            fund: (self.fund_sort_key.get(), self.fund_sort_order.get()),
+        });
+    }
+
     pub(crate) const fn balances(&self) -> RwSignal<BalanceSlot> {
         self.holdings.balances
     }
@@ -189,16 +215,14 @@ pub(crate) fn use_asset_balance_state(
 fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> AssetBalanceState {
     let search = RwSignal::new(AssetSearch::default());
     let reset_search = search;
+    let configured_sort = crate::settings::try_use_settings().asset_sort;
     let sort_key = RwSignal::new(SortKey::MarketValue);
     let sort_order = RwSignal::new(SortOrder::Desc);
     let all_sort_key = RwSignal::new(FundSortKey::MarketValue);
     let all_sort_order = RwSignal::new(SortOrder::Desc);
     let fund_sort_key = RwSignal::new(FundSortKey::MarketValue);
     let fund_sort_order = RwSignal::new(SortOrder::Desc);
-    // 初期の並び順は設定から。設定が変わったら並び順に反映する(ユーザーの手動選択は設定変更まで保持)
-    let configured_sort = crate::settings::try_use_settings().asset_sort;
-    Effect::new(move |_| {
-        let sort = configured_sort.get();
+    let apply_sort = move |sort: crate::settings::AssetSort| {
         sort_key.set(sort.key);
         sort_order.set(sort.order);
         let common_key = match sort.key {
@@ -210,7 +234,13 @@ fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> Asset
         all_sort_order.set(sort.order);
         fund_sort_key.set(common_key);
         fund_sort_order.set(sort.order);
-    });
+    };
+    apply_sort(configured_sort.get_untracked());
+    Effect::watch(
+        move || configured_sort.get(),
+        move |sort, _, _| apply_sort(*sort),
+        false,
+    );
     let kind = RwSignal::new(AssetKind::All);
     let state = AssetBalanceState {
         holdings,
@@ -226,6 +256,11 @@ fn build_asset_balance_state(session: SessionStore, holdings: Holdings) -> Asset
     Effect::new(move |_| {
         if session.user.get().is_none() {
             reset_search.set(AssetSearch::default());
+            all_sort_key.set(FundSortKey::MarketValue);
+            all_sort_order.set(SortOrder::Desc);
+            fund_sort_key.set(FundSortKey::MarketValue);
+            fund_sort_order.set(SortOrder::Desc);
+            apply_sort(configured_sort.get_untracked());
         }
     });
     state
@@ -343,6 +378,7 @@ pub fn AssetBalancePage() -> impl IntoView {
     let state = self::use_asset_balance_state(session, BalancePage::Assets);
     let holdings = state.holdings;
     select_kind(state, AssetKind::url_kind().unwrap_or_default());
+    state.track_view();
     track_accounts(state, session);
     let busy = move || {
         !session.loaded.get()

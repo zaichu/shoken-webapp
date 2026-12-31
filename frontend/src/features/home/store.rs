@@ -232,10 +232,16 @@ pub(crate) struct HomeOverviewData {
 
 impl HomeOverviewData {
     pub(crate) fn assets(&self, generation: Generation) -> Option<Fetched<LoadedAssetBalances>> {
+        if self.holdings.failed(generation, BalanceKind::Stock) {
+            return Some(Fetched::Failed);
+        }
         self::current_balance(self.holdings.balances, generation)
     }
 
     pub(crate) fn funds(&self, generation: Generation) -> Option<Fetched<LoadedFundBalances>> {
+        if self.holdings.failed(generation, BalanceKind::Fund) {
+            return Some(Fetched::Failed);
+        }
         self::current_balance(self.holdings.funds, generation)
     }
 
@@ -268,8 +274,13 @@ impl HomeOverviewData {
         })
     }
 
-    pub(crate) fn retry_funds(&self) {
-        self.holdings.invalidate_funds();
+    pub(crate) fn retry_balances(&self, generation: Generation) {
+        if self.holdings.failed(generation, BalanceKind::Stock) {
+            self.holdings.invalidate_stocks();
+        }
+        if self.holdings.failed(generation, BalanceKind::Fund) {
+            self.holdings.invalidate_funds();
+        }
     }
 
     pub(crate) fn invalidate_dividends(&self) {

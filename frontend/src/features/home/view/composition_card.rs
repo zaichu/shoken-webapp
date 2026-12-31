@@ -39,16 +39,16 @@ pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
             <HomeCardHead title=labels::HOME_COMPOSITION_TITLE href="/assetbalance/composition" link_label=labels::COMPOSITION_VIEW_LINK />
             {move || {
                 let (assets, funds) = card();
-                if assets.is_none() && funds.is_none() {
+                if assets.is_none() || funds.is_none() {
                     return view! { <HomeCardSkeleton /> }.into_any();
                 }
-                if matches!(assets, Some(Fetched::Failed)) && matches!(funds, Some(Fetched::Failed)) {
+                if matches!(assets, Some(Fetched::Failed)) || matches!(funds, Some(Fetched::Failed)) {
                     return view! { <HomeCardError message=labels::HOME_ASSET_FETCH_FAILED.to_string() /> }
                         .into_any();
                 }
                 let empty_holdings = stocks_of(assets.as_ref()).is_none_or(<[_]>::is_empty)
                     && funds_of(funds.as_ref()).is_none_or(<[_]>::is_empty);
-                if matches!((&assets, &funds), (Some(_), Some(_))) && empty_holdings {
+                if empty_holdings {
                     return view! {
                         <EmptyState title=labels::ASSET_EMPTY_TITLE>
                             <MoreLink

@@ -6,19 +6,18 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
-struct SavedReview {
+pub(super) struct SavedReview {
     scope: u64,
     year: i32,
     month: Option<usize>,
     manual: bool,
 }
 
-pub(super) fn provide_selection() {
+pub(super) fn provide_selection(saved: Option<SavedReview>) -> RwSignal<Option<SavedReview>> {
     let scope = crate::session::use_session().history_scope;
-    let saved = app::list_state()
-        .and_then(|value| serde_json::from_str::<SavedReview>(&value).ok())
-        .filter(|saved| saved.scope == scope.get_untracked());
-    provide_context(RwSignal::new(saved));
+    let choice = RwSignal::new(saved.filter(|saved| saved.scope == scope.get_untracked()));
+    provide_context(choice);
+    choice
 }
 
 #[derive(Clone, Copy)]
@@ -92,9 +91,6 @@ impl Years {
             manual,
         };
         self.choice.set(Some(saved));
-        if let Ok(value) = serde_json::to_string(&saved) {
-            app::save_list_state(value);
-        }
     }
 }
 

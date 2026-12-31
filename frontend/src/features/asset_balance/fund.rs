@@ -346,7 +346,7 @@ pub(crate) fn fund_courses(rows: &[FundBalanceRow]) -> Vec<String> {
 }
 
 /// ファンド一覧の並べ替えキー
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FundSortKey {
     MarketValue,
     ProfitLoss,
