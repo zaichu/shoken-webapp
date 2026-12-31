@@ -562,6 +562,27 @@ mod tests {
     }
 
     #[test]
+    fn missing_code_with_quantity_is_not_a_heading_or_summary() {
+        for (name, note) in [("■架空製作所", ""), ("架空製作所", "対象口座合計")]
+        {
+            let csv = format!(
+                "■特定口座\n{HEADER},備考\n{TEST_ROW_1},\n\
+                 ,{name},1000,0,1000,0,220,220000,207.5,-1,207500,-5.68,{note}\n{ACCOUNT_SUMMARY_ROW}"
+            );
+            let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+            assert_eq!(preview.valid_rows, 1);
+            assert_eq!(preview.errors.len(), 1);
+            assert_eq!(preview.errors[0].row, 3);
+            assert!(
+                preview.errors[0]
+                    .message
+                    .contains(csv_columns::SECURITY_CODE)
+            );
+            assert!(AssetBalanceDomain::ensure_importable(&preview.rows, &preview.errors).is_err());
+        }
+    }
+
+    #[test]
     fn optional_amounts_reject_invalid_numbers() {
         assert_row_error("9931,テスト,1,-,10,10,11,N/A,11,10", "前日比");
         assert_row_error("9931,テスト,1,-,10,10,11,1,11,不明", "評価損益");
@@ -569,6 +590,12 @@ mod tests {
         assert!(errors.is_empty(), "unexpected errors: {errors:?}");
         assert_eq!(items[0].daily_change, Decimal::ZERO);
         assert_eq!(items[0].profit_loss_rate, Decimal::ZERO);
+
+        let csv = make_asset_balance_csv(&["9931,架空水産,100,0,100,0,500,50000,600,5,60000"]);
+        let preview = AssetBalanceDomain::preview_csv(csv.as_bytes()).unwrap();
+        assert_eq!(preview.errors, []);
+        assert_eq!(preview.rows[0].market_value, dec!(60000));
+        assert_eq!(preview.rows[0].profit_loss_rate, Decimal::ZERO);
     }
 
     /// 置換型のため、エラー行・有効行0件のCSVは DB に触れる前に拒否する。
