@@ -11,7 +11,7 @@ pub(super) fn cards(
     open: RwSignal<Option<RowKey>>,
     total_label: Memo<&'static str>,
 ) -> impl IntoView {
-    let card = move |(row, picked): (Row, RwSignal<bool>)| {
+    let card = move |(row, picked): (Row, RwSignal<bool>), longest: &mut usize| {
         let mut items = super::breakdown(
             kind,
             row.unrealized,
@@ -22,6 +22,7 @@ pub(super) fn cards(
             super::signed,
         );
         for item in &mut items {
+            *longest = (*longest).max(item.value.chars().count());
             item.yen = None;
         }
         let has_quantity = row.quantity().is_some();
@@ -43,11 +44,14 @@ pub(super) fn cards(
             </li>
         }
     };
-    view! {
-        <div class="performance-cards print:lg:hidden">
-            <ul class="compact-list">
-                {move || rows.get().into_iter().map(card).collect_view()}
-            </ul>
-        </div>
-    }
+    let list = move || {
+        let mut longest = 1;
+        let cards = rows
+            .get()
+            .into_iter()
+            .map(|row| card(row, &mut longest))
+            .collect_view();
+        view! { <ul class="compact-list" style:--longest=longest.to_string()>{cards}</ul> }
+    };
+    view! { <div class="performance-cards print:lg:hidden">{list}</div> }
 }

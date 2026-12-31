@@ -786,6 +786,26 @@ for (const width of [411, 1280]) {
 test.describe('スマホの損益', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test('桁数や欠測が混在しても4項目が同じ段に並び、銘柄間で右端と文字サイズがそろう', async ({ page }) => {
+    await openReport(page, [specific, unpriced, {
+      ...sold, realized_pnl: 1534200, sale_taxes: 0, net_dividends: 531260,
+      holdings: [holding('特定', 10000, 1000, -2680000)],
+    }]);
+    const cards = page.getByTestId('list-row-button');
+    await expect(cards).toHaveCount(3);
+    const rows = await cards.evaluateAll(nodes => nodes.map(node =>
+      Array.from(node.querySelectorAll('dd .numerals'), amount => {
+        const { top, right } = amount.getBoundingClientRect();
+        return { top, right, size: getComputedStyle(amount).fontSize };
+      })));
+    for (const row of rows) {
+      expect(row).toHaveLength(4);
+      expect(row.every(amount => amount.top === row[0].top)).toBe(true);
+      expect(row.map(amount => amount.right)).toEqual(rows[0].map(amount => amount.right));
+      expect(row.every(amount => amount.size === rows[0][0].size)).toBe(true);
+    }
+  });
+
   test('幅を往復しても試算の選択と開いた内訳を保つ', async ({ page }) => {
     await openReport(page, securities);
     const check = checkbox(page, /架空銀行3 /);

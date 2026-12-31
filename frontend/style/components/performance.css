@@ -124,6 +124,33 @@
     @apply mt-0.5 whitespace-nowrap text-sm font-bold;
   }
 
+  @media (20rem <= width < 60rem) {
+    .performance-card .list-row-action {
+      container-type: inline-size;
+    }
+
+    .performance-card .list-row-items {
+      /* 12px の符号・円記号・桁区切り込みで1文字あたり約7px */
+      --min-amount: calc(var(--longest) * 0.4375rem);
+      --gap: clamp(0.25rem, (100cqi - 4 * var(--min-amount)) / 3, 0.75rem);
+      --column: calc((100cqi - 3 * var(--gap)) / 4);
+      column-gap: var(--gap);
+    }
+
+    .performance-card .list-row-items > div {
+      /* 4列に収まらないときは3列を飛ばして全行を2列にする */
+      min-width: min(100%, var(--min-amount));
+      flex-basis: max(20%, round(up, var(--min-amount) - var(--column), 45%));
+    }
+
+    .performance-card .list-row-items dd {
+      @apply flex justify-end;
+      --fitted-amount: clamp(0.75rem, round(var(--column) / (var(--longest) * 0.59), 1px), 0.875rem);
+      font-size: var(--fitted-amount);
+      line-height: 1.25rem;
+    }
+  }
+
   .performance-reason {
     @apply block text-xs text-text-muted;
   }
