@@ -226,19 +226,18 @@ CSV本文は表示用の状態に含めず、タスクと件数激減の確認�
 multipartは、ファイルをフォームの一部としてAPIへ送る形式。
 文字コードは文字とバイトの対応規則で、ここではUTF-8を試し、必要に応じてShift-JISとして読む。
 
-この図で分かること: 行のメニューで選んだファイルが、自動取得と共通の安全装置に入る流れ。
-確認が必要なときは、本文と残りの処理を保持して回答を待つ。
+手動取り込みも自動取得と同じ検査を行い、確認が必要なときは本文と残りの処理を保持して回答を待つ。
 
 ```mermaid
 sequenceDiagram
     actor User as 利用者
-    participant Row as CSV種類の行
+    participant View as CSV管理
     participant Store as CsvSyncStore
     participant Import as csv_sync/import
     participant Flow as support/csv_flow
     participant Api as バックエンドAPI
-    User->>Row: メニューからファイル取り込み・ファイル選択
-    Row->>Store: import_file（種類・File）
+    User->>View: 上部の「CSVファイルから取り込み」で種類を選び、ファイルを指定
+    View->>Store: import_file（種類・File）
     Note over Store: 実行中ならここで終了
     Store->>Store: running=true・実行番号とセッション世代を取得
     Store->>Import: import_single_file
@@ -263,12 +262,12 @@ sequenceDiagram
     Flow->>Api: POST 取り込みAPI（種類により分割）
     Api-->>Import: 挿入・スキップ・行エラー
     Import->>Store: 結果更新・成功した一覧を再取得
-    Store-->>Row: 完了表示・統計の再取得へ
+    Store-->>View: 完了表示・統計の再取得へ
 ```
 
 根拠:
 
-- [row_menu.rs](../../frontend/src/ui/csv_page/row_menu.rs) の `CsvRowMenu`・`take_file` が選択ファイルを [csv_sync.rs](../../frontend/src/features/csv_sync.rs) の `import_file` に渡す。確認待ちと回答は `hold_confirm`・`answer_confirm` が扱う。
+- [kind_menu.rs](../../frontend/src/ui/csv_page/kind_menu.rs) の `CsvKindMenu` が選んだ種類のファイル入力を開き、`CsvFileInput` が選択ファイルを [csv_sync.rs](../../frontend/src/features/csv_sync.rs) の `import_file` に渡す。確認待ちと回答は `hold_confirm`・`answer_confirm` が扱う。
 - [import.rs](../../frontend/src/features/csv_sync/import.rs) の `import_single_file` は `read_file_text` で読み、共通の `import_with_file` に渡す。`saved_total` は [api.rs](../../frontend/src/api.rs) の `fetch_csv_kind_stats` から対象の件数を得る。
 - [csv_flow.rs](../../frontend/src/support/csv_flow.rs) の `decode_csv_bytes`・`preview_csv`・`upload_csv_while_with_progress` が文字コード判定・検証・取り込みを担う。
 

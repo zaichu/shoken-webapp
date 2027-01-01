@@ -217,8 +217,6 @@ pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Ve
 }
 
 pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategories {
-    let mut sorted = rows.to_vec();
-    sorted.sort_by(|a, b| b.date().cmp(a.date()));
     let to_options = |values: Vec<String>| {
         values
             .into_iter()
@@ -230,7 +228,9 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
     };
     SearchCategories {
         products: if tab.product_category() {
-            to_options(list_search::get_unique_values(&sorted, ReceiptRow::product))
+            let mut sorted: Vec<_> = rows.iter().collect();
+            sorted.sort_by_key(|row| std::cmp::Reverse(row.date()));
+            to_options(list_search::get_unique_values(&sorted, |row| row.product()))
         } else {
             vec![]
         },
@@ -241,7 +241,7 @@ pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategor
         } else {
             vec![]
         },
-        years: list_search::create_year_options(&sorted, ReceiptRow::date),
+        years: list_search::create_year_options(rows, ReceiptRow::date),
         dates: true,
     }
 }

@@ -1,3 +1,4 @@
+use super::action_bar::condition;
 use super::years::{ReviewLink, Years};
 use crate::features::receipts::dividend_info;
 use crate::features::receipts::dividend_info::DividendInfoStore;
@@ -74,6 +75,7 @@ pub fn ReceiptsMainContent(
     // 判定・集計・件数・表がそれぞれ複製・再実行しないようにする
     let tab_state = Memo::new(move |_| store.tab_state(tab));
     track_accounts(store, tab, tab_state);
+    let categories = condition::search_category_memos(tab, tab_state);
     let can_review = Memo::new(move |_| tab_state.with(|state| review_available(tab, state)));
     let reviewing = Memo::new(move |_| can_review.get() && review.get());
     let filtered_rows = Memo::new(move |_| match &*tab_state.read() {
@@ -97,12 +99,8 @@ pub fn ReceiptsMainContent(
         }))
     } else {
         review::ReviewData::Sales(Memo::new(move |_| {
-            if let TabState::Ready(data) = &*tab_state.read() {
-                let rows = search.read().review_rows(tab, &data.rows);
-                receipts::review::yearly_sales(&rows, years.selected.get(), clock.year_month.get())
-            } else {
-                receipts::review::Year::default()
-            }
+            let year = years.selected.get();
+            receipts::review::yearly_sales(&filtered_rows.read(), year, clock.year_month.get())
         }))
     };
     let count = Memo::new(move |_| {
@@ -146,13 +144,13 @@ pub fn ReceiptsMainContent(
         }}
         <Show when=move || !is_empty.get() && tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
             <SkeletonSearch>
-                <ReceiptsSearchBar placeholder store=store tab=Signal::stored(tab) count=count reviewing review_years=years>
+                <ReceiptsSearchBar placeholder store=store categories count=count reviewing review_years=years>
                     <Show when=move || can_review.get()>
                         <ReviewLink tab years reviewing />
                     </Show>
                 </ReceiptsSearchBar>
                 <div class="receipts-mobile-search">
-                    <ReceiptsMobileSearchEntry placeholder store=store count=count reviewing review_years=years>
+                    <ReceiptsMobileSearchEntry placeholder store=store categories count=count reviewing review_years=years>
                         <Show when=move || can_review.get()>
                             <ReviewLink tab years reviewing />
                         </Show>
@@ -165,7 +163,7 @@ pub fn ReceiptsMainContent(
             tab=tab
             tab_state=tab_state
             filtered_rows=filtered_rows
-            is_empty=is_empty
+            categories
             details=details
             reviewing
             data
@@ -242,7 +240,7 @@ fn ReceiptsList(
     tab: ReceiptsTab,
     tab_state: Memo<TabState>,
     filtered_rows: Memo<Vec<ReceiptRow>>,
-    is_empty: Memo<bool>,
+    categories: condition::SearchCategories,
     details: Memo<Option<Vec<MetricRow>>>,
     reviewing: Memo<bool>,
     data: review::ReviewData,
@@ -282,12 +280,8 @@ fn ReceiptsList(
             .is_some_and(|(filtered, total)| is_filtered_empty(total, filtered))
     });
     let clear_filtered = move || {
-        let has_years = tab_state.with_untracked(|state| {
-            matches!(state, TabState::Ready(data) if !filter::search_categories(tab, &data.rows).years.is_empty())
-        });
-        search.update(|state| {
-            state.clear(has_years);
-        });
+        let has_years = !categories.years.read_untracked().is_empty();
+        search.update(|state| state.clear(has_years));
     };
 
     move || {
@@ -299,7 +293,7 @@ fn ReceiptsList(
                 }
                 .into_any()
             }
-            TabState::Ready(_) if is_empty.get() => view! {
+            TabState::Ready(data) if data.rows.is_empty() => view! {
                 <CsvEmptyState title=labels::RECEIPT_EMPTY_TITLE />
             }
             .into_any(),

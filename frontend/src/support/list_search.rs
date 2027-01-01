@@ -359,7 +359,7 @@ pub fn get_unique_values<T>(data: &[T], getter: impl Fn(&T) -> &str) -> Vec<Stri
     for item in data {
         let value = getter(item);
         let trimmed = value.trim_matches(is_js_whitespace);
-        if !trimmed.is_empty() && seen.insert(value.to_string()) {
+        if !trimmed.is_empty() && seen.insert(value) {
             result.push(value.to_string());
         }
     }

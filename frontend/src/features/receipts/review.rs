@@ -13,7 +13,7 @@ pub(super) struct Month {
     pub loss: Decimal,
 }
 
-pub(super) fn monthly_sales(rows: &[ReceiptRow]) -> Vec<Month> {
+pub(super) fn monthly_sales<'a>(rows: impl IntoIterator<Item = &'a ReceiptRow>) -> Vec<Month> {
     let mut sales = BTreeMap::<_, (DomesticStock, Decimal)>::new();
     for row in rows {
         if let ReceiptRow::DomesticStock(stock) = row {
@@ -100,21 +100,14 @@ pub(super) fn entry_year(
 
 pub(super) fn yearly_sales(rows: &[ReceiptRow], year: i32, today: (i32, u32)) -> Year<Month> {
     let mut result = Year::default();
-    for month in monthly_sales(rows) {
-        let Some((y, m, _)) = shared::format::date_parts(month.sales[0].trade_date.as_str()) else {
-            continue;
-        };
-        if y == year && (y, m) <= today {
+    let selected = rows.iter().filter(|row| {
+        shared::format::date_parts(row.date()).is_some_and(|(y, m, _)| y == year && (y, m) <= today)
+    });
+    for month in monthly_sales(selected.inspect(|_| result.count += 1)) {
+        if let Some((_, m, _)) = shared::format::date_parts(&month.sales[0].trade_date) {
             result.months[m as usize - 1] = Some(month);
         }
     }
-    result.count = rows
-        .iter()
-        .filter(|row| {
-            shared::format::date_parts(row.date())
-                .is_some_and(|(y, m, _)| y == year && (y, m) <= today)
-        })
-        .count();
     result
 }
 
