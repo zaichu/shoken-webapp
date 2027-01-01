@@ -1,8 +1,8 @@
 use super::super::years::{ReviewYear, Years};
-use super::condition::{ConditionControls, ConditionKind, SearchCategories, search_category_memos};
+use super::condition::{ConditionControls, ConditionKind, SearchCategories};
 use super::search_row::{ClearAllButton, ReceiptSearchCount, SecuritiesInput};
+use crate::features::receipts::ReceiptsStore;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
-use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
 use crate::support::list_search::SearchOption;
 use crate::support::period::Period;
 use crate::ui::labels;
@@ -136,7 +136,7 @@ fn ConditionButtons(
 pub fn ReceiptsSearchBar(
     placeholder: &'static str,
     store: ReceiptsStore,
-    #[prop(into)] tab: Signal<ReceiptsTab>,
+    categories: SearchCategories,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
     review_years: Years,
@@ -147,8 +147,8 @@ pub fn ReceiptsSearchBar(
         years,
         products,
         accounts,
-    } = search_category_memos(store, tab);
-    let has_years = move || !years.get().is_empty();
+    } = categories;
+    let has_years = move || categories.has_years();
 
     let controls = ConditionControls::new();
     let on_close = move |kind: ConditionKind| controls.finish(kind);

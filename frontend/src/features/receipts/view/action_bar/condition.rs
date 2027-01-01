@@ -1,6 +1,6 @@
 use crate::features::receipts::filter;
 use crate::features::receipts::filter::ReceiptSearch;
-use crate::features::receipts::{ReceiptsStore, ReceiptsTab, TabState};
+use crate::features::receipts::{ReceiptsTab, TabState};
 use crate::support::list_search::SearchOption;
 use crate::ui::labels;
 use leptos::prelude::*;
@@ -79,19 +79,15 @@ pub(crate) struct SearchCategories {
 
 impl SearchCategories {
     pub(crate) fn has_years(&self) -> bool {
-        !self.years.get().is_empty()
+        !self.years.read().is_empty()
     }
 }
 
-pub(crate) fn search_category_memos(
-    store: ReceiptsStore,
-    tab: Signal<ReceiptsTab>,
-) -> SearchCategories {
-    let display_rows = Memo::new(move |_| match store.tab_state(tab.get()) {
-        TabState::Ready(data) => data.rows.clone(),
-        _ => Vec::new(),
+pub(crate) fn search_category_memos(tab: ReceiptsTab, state: Memo<TabState>) -> SearchCategories {
+    let categories = Memo::new(move |_| match &*state.read() {
+        TabState::Ready(data) => filter::search_categories(tab, &data.rows),
+        _ => filter::SearchCategories::default(),
     });
-    let categories = Memo::new(move |_| filter::search_categories(tab.get(), &display_rows.get()));
     SearchCategories {
         years: Memo::new(move |_| categories.with(|c| c.years.clone())),
         products: Memo::new(move |_| categories.with(|c| c.products.clone())),

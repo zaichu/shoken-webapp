@@ -1,5 +1,5 @@
 use super::super::years::{ReviewYear, Years};
-use super::condition::search_category_memos;
+use super::condition::SearchCategories;
 use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
 use crate::features::receipts::{ReceiptsStore, ReceiptsTab};
@@ -123,6 +123,7 @@ fn ReceiptSearchDialog(
 pub fn ReceiptsMobileSearchEntry(
     placeholder: &'static str,
     store: ReceiptsStore,
+    categories: SearchCategories,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
     review_years: Years,
@@ -133,7 +134,6 @@ pub fn ReceiptsMobileSearchEntry(
     let sort_order = store.sort_order;
     let open = RwSignal::new(false);
 
-    let categories = search_category_memos(store, tab.into());
     let years = categories.years;
     let products = categories.products;
     let accounts = categories.accounts;
