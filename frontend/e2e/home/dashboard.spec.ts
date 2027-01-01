@@ -559,6 +559,7 @@ test('ホームと資産管理の千円表示から元の円未満までコピ�
 });
 
 test('帯は5項目で株式と投信を合算し、カード群が埋まる', async ({ page }) => {
+  await mockDecember(page);
   await setupHomeMocks(page);
 
   await page.goto('/');
@@ -1064,6 +1065,7 @@ test.describe('タッチ操作 360', () => {
 });
 
 test('各月の丸はその月の目盛りの文字の真上にある', async ({ page }) => {
+  await mockDecember(page);
   await setupHomeMocks(page);
   await page.goto('/');
 
