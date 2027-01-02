@@ -98,15 +98,15 @@
   --color-info-border: #a9bff4;
   --color-info-focus: #1d4ed8;
 
-  --color-badge-specific: #fdebb8;
+  --color-badge-specific: #fdebb0;
   --color-badge-specific-text: #7a4b00;
-  --color-chart-specific: #ba8405;
-  --color-badge-general: #f1ddcb;
-  --color-badge-general-text: #6b3f1d;
-  --color-chart-general: #9a5b2c;
-  --color-badge-specific-general: #f7e4c0;
-  --color-badge-specific-general-text: #6f4c16;
-  --color-chart-specific-general: #b98232;
+  --color-chart-specific: #d29400;
+  --color-badge-general: #e6d3c5;
+  --color-badge-general-text: #5a3720;
+  --color-chart-general: #70401f;
+  --color-badge-specific-general: #ffd9b8;
+  --color-badge-specific-general-text: #85400c;
+  --color-chart-specific-general: #c8641b;
   --color-badge-nisa-growth: #e7dcfd;
   --color-badge-nisa-growth-text: #5b21b6;
   --color-chart-nisa-growth: #7c3aed;
@@ -115,15 +115,15 @@
   --color-chart-nisa-tsumitate: #d03ba4;
   --color-badge-nisa: #e2dafb;
   --color-badge-nisa-text: #4c1d95;
-  --color-chart-nisa: #5b21b6;
+  --color-chart-nisa: #4c1d95;
   --color-badge-old-nisa: #e7e3ee;
   --color-badge-old-nisa-text: #55496b;
-  --color-chart-old-nisa: #8d7fa6;
+  --color-chart-old-nisa: #63547a;
   --color-badge-unknown: #eceef1;
   --color-badge-unknown-text: #5f6b7a;
-  --color-chart-unknown: #888e99;
-  --color-chart-stock: #2a78d6;
-  --color-chart-fund: #6c91bb;
+  --color-chart-unknown: #918d82;
+  --color-chart-stock: #1b56b0;
+  --color-chart-fund: #4390e8;
 
   /* グラフの系列色は面・部品の色と別に持ち、商品・口座ごとに固定で割り当てる。
      前年の棒は系列ではなく比較の基準として落ち着いた色にする */
