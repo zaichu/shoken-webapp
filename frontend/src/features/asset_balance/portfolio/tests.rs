@@ -200,6 +200,7 @@ fn composition_source(
         account: account.map(str::to_string),
         product,
         href: href.map(str::to_string),
+        valuation: None,
     }
 }
 
@@ -291,6 +292,104 @@ fn composition_amounts_use_integer_yen_like_other_totals() {
     assert!(total.contains("51,387,876"));
     let row = crate::features::asset_balance::format_row_valuation_amount(Some(dec!(12_345.67)));
     assert!(!row.contains('.'));
+}
+
+#[test]
+fn composition_profit_matches_filtered_totals_and_the_whole_portfolio() {
+    use crate::features::asset_balance::{fund, model, search, store};
+    use crate::testing::asset_balance as fixtures;
+
+    let stock = |code, account: &str, price| {
+        let mut row = fixtures::balance_row(code);
+        row.account = Some(account.try_into().unwrap());
+        row.current_price = price;
+        row.total_purchase_amount = dec!(250000.49);
+        row
+    };
+    let stocks = [
+        stock(9901, "特定・一般", dec!(2501)),
+        stock(9902, "特定・一般", dec!(2501)),
+        stock(9903, "一般", dec!(0)),
+        stock(9904, "特定", dec!(2500)),
+        stock(9905, "旧NISA", dec!(0)),
+    ];
+    let fund = |account: &str, market, profit| {
+        let mut row = fixtures::fund_row(market, profit, None);
+        row.account = account.try_into().unwrap();
+        row.fund_name = "架空の複数口座投信".into();
+        row
+    };
+    let mut missing = fund("特定・一般", "0", "-1000");
+    missing.base_price = Decimal::ZERO;
+    let funds = [
+        fund("特定・一般", "1100", "100"),
+        fund("一般", "800", "-200"),
+        missing,
+    ];
+    let sources = super::market_sources(
+        &stocks,
+        &funds,
+        &store::all_portfolio_views(&stocks),
+        &funds.iter().map(fund::fund_view).collect::<Vec<_>>(),
+    );
+    let basis = sources
+        .iter()
+        .map(|source| {
+            source
+                .valuation
+                .unwrap()
+                .market
+                .as_ref()
+                .map(asset_balance::dec_to_f64)
+        })
+        .collect::<Vec<_>>();
+    let filtered = |accounts| {
+        let search = fund::AssetSearch {
+            accounts,
+            ..Default::default()
+        };
+        model::stock_summary(&search::filter_asset_balances(&stocks, &search), None).combine(
+            model::fund_summary(&fund::filter_fund_rows(&funds, &search), None),
+        )
+    };
+    let overall = filtered(vec![]);
+    let accounts = composition_entries(&sources, CompositionGroup::Account, &basis);
+    let products = composition_entries(&sources, CompositionGroup::Product, &basis);
+    for entries in [&accounts, &products] {
+        let sum = entries
+            .iter()
+            .map(|entry| entry.valuation.unwrap())
+            .reduce(model::ValuationTotals::combine)
+            .unwrap();
+        assert_eq!(sum.profit, overall.profit);
+        assert_eq!(sum.profit_rate(), overall.profit_rate());
+    }
+    for entry in &accounts {
+        let expected = filtered(vec![entry.name.clone()]);
+        let actual = entry.valuation.unwrap();
+        assert_eq!(actual.profit, expected.profit);
+        assert_eq!(actual.profit_rate(), expected.profit_rate());
+    }
+    let profit = |name| {
+        accounts
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap()
+            .valuation
+            .unwrap()
+            .profit
+    };
+    assert_eq!(profit("特定・一般"), Some(dec!(300)));
+    assert_eq!(profit("一般"), Some(dec!(-200)));
+    assert_eq!(profit("特定"), Some(Decimal::ZERO));
+    assert_eq!(profit("旧NISA"), None);
+    assert_eq!(products[0].valuation.unwrap().profit, Some(dec!(200)));
+    assert_eq!(products[1].valuation.unwrap().profit, Some(dec!(-100)));
+    assert!(
+        composition_entries(&sources, CompositionGroup::Holding, &basis)
+            .iter()
+            .all(|entry| entry.valuation.is_none())
+    );
 }
 
 #[test]
