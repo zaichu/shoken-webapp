@@ -93,6 +93,11 @@
     @apply pl-8;
   }
 
+  /* 札の左右に足した余白を行末で吸収し、口座と数量の折り返し位置を保つ */
+  .performance-card .list-row-meta:has(.badge-account:not(.account-unassigned)) {
+    @apply -mr-3;
+  }
+
   /* 入りきらないときは、銘柄名を折り返す前に口座と数量を次の行へ送る */
   .list-row-heading {
     @apply flex flex-wrap items-baseline gap-x-2.5;

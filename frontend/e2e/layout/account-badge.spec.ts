@@ -89,9 +89,7 @@ test('連結した口座は1つの札になり、全画面で同じ見た目で�
   expect(await badgeColors(homeJoined)).toBe(joinedColors);
   expect(await badgeColors(homeGeneral)).toBe(generalColors);
 
-  // 口座札は口座区分によらず同じ無彩色
-  expect(joinedColors).toBe(generalColors);
-  expect(specificColors).toBe(joinedColors);
+  expect(new Set([joinedColors, generalColors, specificColors]).size).toBe(3);
 });
 
 test('スマホの取引明細では連結した口座を詳細に1つの札で表示する', async ({ page }) => {

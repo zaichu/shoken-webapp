@@ -1,5 +1,6 @@
 use crate::support::list_search::SearchOption;
 use crate::support::period;
+use crate::ui::badge::AccountKind;
 use crate::ui::button::{Button, ButtonSize, ButtonVariant};
 use crate::ui::dialog;
 use crate::ui::focus;
@@ -429,7 +430,7 @@ pub fn MultiChoicePanel(
 ) -> impl IntoView {
     view! {
         <ConditionPanel title=labels::pick_title(label) on_close nested>
-            <ConditionOptionList options selected on_toggle />
+            <ConditionOptionList options selected on_toggle accounts=label == labels::ACCOUNT />
             <div class="condition-panel-actions">
                 <Button variant=ButtonVariant::Secondary(ButtonSize::Md) on_click=move |_| on_close()>
                     {labels::DIALOG_CLOSE}
@@ -478,12 +479,13 @@ pub fn DialogMultiChoice(
 /// 単一選択(選んだら閉じる)・複数選択(その場で切り替え)のどちらの条件にも使える
 #[component]
 pub fn ConditionOptionList(
+    #[prop(optional)] accounts: bool,
     options: Memo<Vec<SearchOption>>,
     selected: Memo<Vec<String>>,
     on_toggle: impl Fn(String) + Copy + 'static + Send + Sync,
 ) -> impl IntoView {
     view! {
-        <div class="condition-option-list">
+        <div class="condition-option-list" class:account-options=accounts>
             <Button
                 variant=ButtonVariant::ConditionOption
                 aria_pressed=move || selected.read().is_empty().to_string()
@@ -506,7 +508,11 @@ pub fn ConditionOptionList(
                                 }
                                 on_click=move |_| on_toggle(click_value.clone())
                             >
-                                {option.label.clone()}
+                                {accounts.then(|| {
+                                    let mark = AccountKind::of(&option.label).mark_class();
+                                    view! { <span class=format!("account-mark {mark}") aria-hidden="true" /> }
+                                })}
+                                {option.label}
                             </Button>
                         }
                     })

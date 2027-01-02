@@ -5,6 +5,7 @@ pub(crate) mod avatar;
 pub(crate) mod badge;
 pub(crate) mod button;
 pub(crate) mod card;
+pub(crate) mod composition;
 pub(crate) mod confirm_modal;
 pub(crate) mod csv_page;
 pub(crate) mod csv_sync;

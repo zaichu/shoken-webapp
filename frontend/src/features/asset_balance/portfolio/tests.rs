@@ -1,15 +1,16 @@
 use super::{
     CompositionBasis, CompositionGroup, CompositionProduct, CompositionRow, CompositionSource,
-    SortInput, SortKey, SortOrder, combine_missing_causes, composition_color, composition_entries,
-    composition_entries_with_causes, composition_fill_class, composition_legend_split,
-    composition_percentages, composition_rows, composition_slice_class, composition_sources, donut,
-    sort_holdings,
+    SortInput, SortKey, SortOrder, combine_missing_causes, composition_entries,
+    composition_entries_with_causes, composition_legend_split, composition_percentages,
+    composition_rows, composition_sources, donut, sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance;
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model::ValuationInput;
+use crate::ui::badge::AccountKind;
+use crate::ui::composition::ChartColor;
 use crate::ui::labels::UnavailableKind;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -717,57 +718,47 @@ fn holdings_in_the_legend_have_distinct_colors_and_neighbors_never_match() {
     let entries = composition_entries(&sources, CompositionGroup::Holding, &basis);
     let (_, percentages) =
         composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
-    let colors: Vec<usize> = composition_rows(CompositionGroup::Holding, &entries, &percentages)
+    let colors: Vec<_> = composition_rows(CompositionGroup::Holding, &entries, &percentages)
         .iter()
         .map(|row| row.color)
         .collect();
-    let mut top = colors[..5].to_vec();
-    top.sort_unstable();
-    top.dedup();
-    assert_eq!(top.len(), 5);
+    let top = &colors[..5];
+    assert!(
+        top.iter()
+            .enumerate()
+            .all(|(i, color)| !top[..i].contains(color))
+    );
     assert!(colors.windows(2).all(|pair| pair[0] != pair[1]));
     assert!(colors[5..].iter().all(|color| !top.contains(color)));
-    assert!(
-        colors[5..]
-            .iter()
-            .all(|color| composition_fill_class(*color) == "bg-chart-rest")
-    );
+    assert_eq!(colors[5], colors[7]);
 }
 
 #[test]
-fn composition_color_fallback_matches_home_for_unknown_account() {
-    assert_eq!(composition_color("NISA"), 2);
-    for key in ["NISA", "外国株式", "9920", "テスト口座"] {
-        assert_ne!(composition_color(key), 3, "{key}");
-    }
-}
-
-#[test]
-fn composition_classes_give_each_index_its_own_token() {
-    let fills: Vec<&str> = (0..6).map(composition_fill_class).collect();
-    let mut ordered = fills.clone();
-    ordered.sort_unstable();
-    ordered.dedup();
-    assert_eq!(ordered.len(), fills.len());
-    let slices: Vec<&str> = (0..6).map(composition_slice_class).collect();
-    let mut ordered = slices.clone();
-    ordered.sort_unstable();
-    ordered.dedup();
-    assert_eq!(ordered.len(), slices.len());
-    for color in 0..6 {
-        let fill_number: usize = composition_fill_class(color)
-            .rsplit('-')
-            .next()
-            .unwrap_or("")
-            .parse()
-            .unwrap();
-        let slice_number: usize = composition_slice_class(color)
-            .rsplit('-')
-            .next()
-            .unwrap_or("")
-            .parse()
-            .unwrap();
-        assert_eq!(fill_number, slice_number + 1, "{color}");
+fn composition_uses_the_account_kind_even_when_amounts_change_order() {
+    let sources = ["新NISA", "架空口座"].map(|account| {
+        composition_source(
+            "架空株式",
+            "9901",
+            Some(account),
+            CompositionProduct::Stock,
+            Some("1"),
+        )
+    });
+    for basis in [[Some(1.0), Some(2.0)], [Some(2.0), Some(1.0)]] {
+        let entries = composition_entries(&sources, CompositionGroup::Account, &basis);
+        let (_, percentages) =
+            composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
+        let rows = composition_rows(CompositionGroup::Account, &entries, &percentages);
+        assert_eq!(rows.len(), 2);
+        for (row, slice) in rows.iter().zip(donut::donut_slices(&rows)) {
+            let kind = if row.name == "NISA" {
+                AccountKind::Nisa
+            } else {
+                AccountKind::Unknown
+            };
+            assert_eq!(row.color, ChartColor::Account(kind));
+            assert_eq!(slice.color, row.color);
+        }
     }
 }
 
@@ -951,7 +942,7 @@ fn donut_row(percentage: f64) -> CompositionRow {
         percentage,
         display_percentage: percentage,
         computable: percentage > 0.0,
-        color: 0,
+        color: ChartColor::Holding(0),
         holdings: 1,
         href: None,
     }

@@ -4,7 +4,7 @@ use super::{fund_market, funds_of, stock_market, stocks_of};
 use crate::features::asset_balance;
 use crate::session;
 use crate::ui::amount::{Amount, CopyAmount};
-use crate::ui::badge;
+use crate::ui::composition::ChartColor;
 use crate::ui::empty_state::EmptyState;
 use crate::ui::format;
 use crate::ui::home::{
@@ -14,16 +14,6 @@ use crate::ui::home::{
 use crate::ui::labels;
 use crate::ui::more_link::MoreLink;
 use leptos::prelude::*;
-
-pub(super) fn product_chart_swatch(label: &str) -> &'static str {
-    asset_balance::composition_fill_class(asset_balance::composition_color(label))
-}
-
-pub(super) fn account_chart_swatch(label: &str) -> &'static str {
-    asset_balance::composition_fill_class(asset_balance::composition_color(
-        badge::account_display_name(label),
-    ))
-}
 
 #[component]
 pub(super) fn CompositionCard(data: HomeOverviewData) -> impl IntoView {
@@ -99,7 +89,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
             view! {
                 <CompositionRow
                     label=slice.label.clone()
-                    swatch=product_chart_swatch(&slice.label)
+                    swatch=ChartColor::product(&slice.label).class()
                     amount=slice.amount
                     detail_rate=pct
                     detail_suffix=labels::count(slice.item_count)
@@ -111,7 +101,7 @@ fn ProductDonut(products: Vec<ProductCompositionSlice>) -> impl IntoView {
         .iter()
         .map(|slice| {
             let width = slice.amount / product_total * 100.0;
-            let class = product_chart_swatch(&slice.label);
+            let class = ChartColor::product(&slice.label).class();
             view! {
                 <span
                     class=format!("block h-full {class}")
@@ -139,7 +129,7 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>, total: f64) -> impl IntoView 
         .iter()
         .map(|slice| {
             let width = model::account_share_percent(slice.amount, total);
-            let class = account_chart_swatch(&slice.label);
+            let class = ChartColor::account(&slice.label).class();
             view! {
                 <span
                     class=format!("block h-full {class}")
@@ -156,7 +146,7 @@ fn AccountFundBar(accounts: Vec<CompositionSlice>, total: f64) -> impl IntoView 
             view! {
                 <CompositionRow
                     label=slice.label.clone()
-                    swatch=account_chart_swatch(&slice.label)
+                    swatch=ChartColor::account(&slice.label).class()
                     amount=slice.amount
                     detail_rate=pct
                     detail_suffix=String::new()

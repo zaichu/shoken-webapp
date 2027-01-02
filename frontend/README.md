@@ -152,7 +152,7 @@ src/
 | `Card`(`ui/card.rs`) | カード状の面 | Panel・Collapsible・Item・Group・Sunken・GroupLabel |
 | `DisclosureToggle` / `ChevronIcon` / `DisclosureHint`(`ui/disclosure.rs`) | 開閉トリガーと回る山形 | GroupCard・HeaderFlat・SummaryBand。`hint=true` で末尾に「開く/閉じる」 |
 | `EmptyState`(`ui/empty_state.rs`) | データが空の画面 | `icon`・`framed`・children(次の行動)を持つ |
-| `Badge` / `AccountBadge`(`ui/badge.rs`) | 押せない小さなバッジ | Positive・Info・Accent・Danger・AccountSpecific・AccountGeneral・AccountNisa・AccountOldNisa・Count |
+| `Badge` / `AccountBadge`(`ui/badge.rs`) | 押せない小さなバッジ | Positive・Info・Accent・Danger。口座は `AccountKind` で札・グラフ・検索条件の色を統一 |
 | `Segmented`(`ui/segmented.rs`) | 少数択一の横並び | 選択肢は `ButtonVariant::Segmented`(`segment-option`) |
 | `ListRow`・`ListRowButton`・`ListRowLink`・`ListRowStatic`・`ListGroupHeader`(`ui/list_row.rs`) | 一覧の2行の行とグループ見出し | 行全体がボタンなら `ButtonVariant::RowButton`、遷移なら `ListRowLink` |
 | `SummaryBand`・`SummaryItem`(`ui/summary.rs`) | 集計の紺帯 | 大きさは `SummarySize::Primary`・`Secondary`、色は `SummaryTone::Neutral`・`Gain`・`Loss` |

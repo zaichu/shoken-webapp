@@ -148,6 +148,22 @@
     @apply rounded border border-negative-border bg-negative-soft px-1.5 py-0.5 font-bold text-negative-vivid;
   }
 
+  .badge-account {
+    @apply cursor-default rounded -my-px px-1.5 py-px font-medium leading-4.5;
+    overflow-wrap: anywhere;
+  }
+
+  @media screen {
+    td .badge-account {
+      @apply block my-0 px-2 py-0.5 text-left whitespace-normal;
+      width: var(--width-account);
+    }
+  }
+
+  .badge-account.account-unassigned {
+    @apply my-0 p-0 font-normal;
+  }
+
   .security-code-link {
     @apply inline-flex min-h-6 items-center text-info underline-offset-2 hover:text-info-strong hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-info-focus;
   }

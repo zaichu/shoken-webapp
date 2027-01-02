@@ -100,6 +100,14 @@
     @apply border-brand bg-brand font-bold text-text-inverse;
   }
 
+  .account-options .condition-option[aria-pressed="true"] {
+    @apply font-normal;
+  }
+
+  .account-mark {
+    @apply mr-1.5 size-2.5 shrink-0 outline outline-surface;
+  }
+
   /* ダークでは紺の選択色が面に溶けるため、segment-option と同じ
      明るい塗り+反転文字で選択状態を示す */
   @media screen {
