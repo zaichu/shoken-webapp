@@ -44,3 +44,4 @@ pub(crate) mod stock_search;
 pub(crate) mod summary;
 pub(crate) mod total_row;
 pub(crate) mod underline_tabs;
+pub(crate) mod year_chart;

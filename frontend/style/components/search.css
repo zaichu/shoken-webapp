@@ -85,17 +85,8 @@
     @apply flex-nowrap gap-2;
   }
 
-  .pc-list-search .add-condition-button,
-  .pc-list-search .review-period {
+  .pc-list-search .add-condition-button {
     @apply h-9.5 min-h-0 w-44 shrink-0;
-  }
-
-  .pc-list-search .review-period {
-    @apply justify-between;
-  }
-
-  .pc-list-search .review-step {
-    @apply h-full min-h-0;
   }
 
   .pc-list-search .losses-button {

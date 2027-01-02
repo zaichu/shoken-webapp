@@ -1,27 +1,102 @@
 @layer components {
-  .review-link,
-  .review-step {
-    @apply min-h-11 font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent;
-  }
-
   .review-link {
+    @apply min-h-11 font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent;
     @apply ml-auto whitespace-nowrap lg:text-body;
   }
 
-  .review-period {
-    @apply inline-flex h-11 items-center rounded-lg border border-border-strong bg-surface text-body font-bold tabular-nums text-text-deep;
+  .review-years {
+    @apply border-y border-border bg-surface lg:mb-4 lg:grid lg:rounded-xl lg:border;
+    overflow: clip;
   }
 
-  .review-step {
-    @apply w-10 text-xl disabled:text-border-strong disabled:opacity-40;
+  .year-chart {
+    @apply grid grid-cols-5 items-end gap-1.5 border-b border-border px-3 pt-2.5 lg:border-r lg:border-b-0;
   }
 
-  .search-meta-row .review-period {
-    @apply min-w-26 max-w-max flex-1 whitespace-nowrap;
+  .year-column {
+    @apply rounded-t-md pt-6 text-center text-label leading-7 tabular-nums text-text-soft;
   }
 
-  .review-period-space > button {
-    @apply invisible lg:hidden;
+  .year-column:last-child {
+    @apply bg-accent-softer font-bold text-accent-text;
+  }
+
+  .year-plot {
+    @apply relative h-28 lg:h-49;
+  }
+
+  .year-plot::after {
+    @apply absolute -inset-x-0.75 h-px bg-border-strong;
+    content: "";
+    top: var(--zero);
+  }
+
+  .year-value {
+    @apply absolute inset-x-0 -translate-y-full text-xs font-bold leading-4.5 text-text-deep;
+    top: var(--start);
+  }
+
+  .year-bar {
+    @apply absolute inset-x-[22%] rounded-t-sm bg-positive;
+    top: var(--start);
+    height: var(--height);
+  }
+
+  .year-dividend .year-bar {
+    @apply bg-chart-1;
+  }
+
+  .year-bar.year-loss {
+    @apply rounded-t-none rounded-b-sm bg-negative;
+  }
+
+  .year-column:not(:last-child) .year-bar {
+    opacity: 0.45;
+  }
+
+  .year-table {
+    @apply w-full table-fixed border-separate border-spacing-0 text-right text-label whitespace-nowrap tabular-nums lg:text-sm;
+  }
+
+  .year-table :is(th, td) {
+    @apply h-9.5 border-b border-border-faint pr-2 pl-0.5 lg:h-8.5 lg:pr-4 lg:pl-2;
+  }
+
+  .year-table th:first-child {
+    @apply w-16 pl-2 text-left lg:w-24 lg:pl-4;
+  }
+
+  .year-table thead th {
+    @apply sticky top-0 z-10 border-border-strong bg-surface-sunken text-xs text-text-muted lg:top-14;
+  }
+
+  .year-table tbody tr {
+    @apply relative;
+  }
+
+  .year-table tbody th {
+    @apply font-normal;
+  }
+
+  .year-table .year-selected {
+    @apply bg-accent-softer;
+  }
+
+  .year-selected .review-year {
+    @apply font-bold text-accent-text;
+  }
+
+  .review-year::after {
+    @apply absolute inset-0;
+    content: "";
+  }
+
+  .year-table .copy-amount {
+    @apply relative;
+  }
+
+  .year-table tfoot :is(th, td) {
+    @apply border-t border-b-0 border-border-strong bg-surface-sunken font-bold;
   }
 
   .fitted-amount {
@@ -181,8 +256,13 @@
       @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
     }
 
+    .review-years,
     .trade-review.stock-split:has(.stock-side) {
-      grid-template-columns: 26.5rem minmax(0, 1fr);
+      grid-template-columns: 27rem minmax(0, 1fr);
+    }
+
+    .trade-review.stock-split:has(.stock-side) {
+      @apply gap-4;
       scroll-margin-top: 3.5rem;
     }
 
@@ -208,6 +288,7 @@
       @apply gap-x-2;
     }
 
+    .review-years,
     .trade-review.stock-split:has(.stock-side) {
       grid-template-columns: 24.125rem minmax(0, 1fr);
     }

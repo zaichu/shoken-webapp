@@ -1,5 +1,5 @@
 use super::fills::Sale;
-use super::{ReceiptRow, fills, model};
+use super::{ReceiptRow, ReceiptsTab, fills, model};
 use rust_decimal::Decimal;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -54,6 +54,64 @@ impl Year<Month> {
             .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
             .or_else(|| self.months.iter().rposition(Option::is_some))
     }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(super) struct Annual {
+    pub count: usize,
+    pub amounts: [Decimal; 3],
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct History {
+    pub years: BTreeMap<i32, Annual>,
+    pub total: Annual,
+}
+
+impl History {
+    pub fn new(tab: ReceiptsTab, rows: &[ReceiptRow], current: i32) -> Self {
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for row in rows {
+            if let Some((year, _, _)) = shared::format::date_parts(row.date())
+                && year <= current
+            {
+                groups.entry(year).or_default().push(row.clone());
+            }
+        }
+        let mut history = Self::default();
+        for (year, rows) in groups {
+            let count = if tab == ReceiptsTab::DomesticStock {
+                fills::count(&rows)
+            } else {
+                rows.len()
+            };
+            let amounts = tab.client_summary_triple(&rows);
+            history.years.insert(year, Annual { count, amounts });
+            history.total.count += count;
+            for (sum, value) in history.total.amounts.iter_mut().zip(amounts) {
+                *sum += value;
+            }
+        }
+        history
+    }
+
+    pub fn window(&self, year: i32) -> [Option<Decimal>; 5] {
+        [4, 3, 2, 1, 0].map(|offset| self.net(year - offset))
+    }
+
+    pub fn net(&self, year: i32) -> Option<Decimal> {
+        self.years.get(&year).map(|a| a.amounts[2])
+    }
+}
+
+pub(super) fn percentage(value: Option<Decimal>, total: Option<Decimal>) -> Option<Decimal> {
+    value?
+        .checked_div(total?)?
+        .checked_mul(Decimal::ONE_HUNDRED)
+}
+
+pub(super) fn growth(value: Option<Decimal>, previous: Option<Decimal>) -> Option<Decimal> {
+    Some(percentage(value, previous)? - Decimal::ONE_HUNDRED)
 }
 
 pub(super) fn entry_year(

@@ -234,3 +234,49 @@ fn annual_sales_distinguish_missing_outcomes_from_break_even() {
     );
     assert_eq!(amounts(&rows[2..]), (None, None, Some(dec!(0))));
 }
+
+#[test]
+fn annual_history_uses_receipt_tax_without_filtering_and_keeps_gaps() {
+    let rows = [
+        row("2018-12-01", "9901", "特定", 100),
+        row("2023-06-02", "9901", "特定", 200),
+        row("2026-01-01", "9902", "NISA", 300),
+        row("2026-01-01", "9902", "NISA", -150),
+        row("2026-01-02", "9901", "特定", -25),
+    ];
+    let tab = ReceiptsTab::DomesticStock;
+    let history = History::new(tab, &rows, 2026);
+    assert_eq!(history.years[&2026].count, 2);
+    assert_eq!(history.total.count, 4);
+    assert_eq!(history.total.amounts, tab.client_summary_triple(&rows));
+    assert_eq!(
+        history.years[&2026].amounts,
+        tab.client_summary_triple(&rows[2..])
+    );
+    let first = history.net(2018);
+    let prior = history.net(2023);
+    assert_eq!(
+        history.window(2026),
+        [None, prior, None, None, history.net(2026)]
+    );
+    assert_eq!(history.window(2022), [first, None, None, None, None]);
+    let mut search = ReceiptSearch::default();
+    search.select_quick(SearchKey::Accounts, "NISA".into());
+    let filtered = search.review_rows(tab, &rows);
+    assert_eq!(yearly_sales(&filtered, 2026, (2026, 12)).count, 1);
+    assert_eq!(history.years[&2026].amounts[0], dec!(125));
+}
+
+#[test]
+fn single_year_and_missing_base() {
+    let tab = ReceiptsTab::Dividend;
+    let rows = receipts::dividends();
+    let history = History::new(tab, &rows[..1], 9999);
+    assert_eq!(history.years.len(), 1);
+    assert_eq!(history.total.amounts, tab.client_summary_triple(&rows[..1]));
+    assert_eq!(history.total.count, 1);
+    assert_eq!(growth(Some(dec!(10)), None), None);
+    assert_eq!(growth(Some(dec!(10)), Some(dec!(0))), None);
+    assert_eq!(growth(Some(dec!(0)), Some(dec!(10))), Some(dec!(-100)));
+    assert_eq!(growth(Some(dec!(30)), Some(dec!(20))), Some(dec!(50)));
+}

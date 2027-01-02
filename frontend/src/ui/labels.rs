@@ -557,8 +557,7 @@ pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const BACK_TO_RECEIPTS: &str = "明細に戻る";
-pub const PREVIOUS_YEAR: &str = "前年へ";
-pub const NEXT_YEAR: &str = "翌年へ";
+pub const RECEIPT_COUNT: &str = "件数";
 
 pub fn review_year(year: i32) -> String {
     format!("{year}年を振り返る")
