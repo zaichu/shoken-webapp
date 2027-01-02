@@ -1,4 +1,23 @@
+use super::{labels, list_row};
 use leptos::prelude::*;
+
+pub(crate) fn fill_badge(count: usize) -> impl IntoView {
+    (count > 1)
+        .then(|| view! { <span class="receipt-fill-count">{labels::fill_count(count)}</span> })
+}
+
+pub(crate) fn sale_name(code: Option<String>, name: String, count: usize) -> AnyView {
+    if count < 2 {
+        return list_row::security_name(code, name).into_any();
+    }
+    view! {
+        <span class="flex min-w-0 items-baseline">
+            <span class="truncate">{list_row::security_name(code,name)}</span>
+            {fill_badge(count)}
+        </span>
+    }
+    .into_any()
+}
 
 #[component]
 pub fn PeriodNativeSelect(

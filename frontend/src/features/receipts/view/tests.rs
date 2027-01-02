@@ -309,7 +309,10 @@ fn monthly_subtotal_uses_the_same_fractional_yen_format_as_its_row() {
         ReceiptsTab::Dividend.table_groups(&rows, &rows, "", filter::ReceiptSortOrder::Newest);
     let group = &groups[0];
     let [_, _, net] = subtotal_display(ReceiptsTab::Dividend, group.summary_values);
-    assert_eq!(format!("+{}", group.rows[0].last().unwrap().text()), net.0);
+    assert_eq!(
+        format!("+{}", group.rows[0].cells.last().unwrap().text()),
+        net.0
+    );
 }
 
 // 表示単位は合計欄(グループ小計)だけに使い、明細の行は1円単位のまま出す
@@ -396,7 +399,10 @@ fn mutual_fund_name_groups_and_domestic_monthly_groups() {
     );
     assert_eq!(groups[0].label, "2024年3月");
     assert_eq!(groups[0].summary_values, [dec!(1000), dec!(888), dec!(112)]);
-    assert_eq!(groups[0].row_amounts[0], (dec!(1000), dec!(888), dec!(112)));
+    assert_eq!(
+        groups[0].rows[0].amounts,
+        (dec!(1000), dec!(888), dec!(112))
+    );
 }
 
 #[test]
@@ -460,7 +466,8 @@ fn domestic_monthly_summary_groups_by_month() {
     );
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].label, "2024年3月");
-    assert_eq!(groups[0].rows.len(), 3);
+    assert_eq!(groups[0].rows.len(), 2);
+    assert_eq!(groups[0].rows[1].fills.len(), 2);
     assert_eq!(
         groups[0].summary_values,
         [dec!(3000), dec!(2664), dec!(336)]
@@ -699,8 +706,11 @@ fn table_groups_keep_cells_in_date_order() {
         "",
         crate::features::receipts::filter::ReceiptSortOrder::Newest,
     );
-    assert_eq!(groups[0].rows, [rows[1].cells(), rows[2].cells()]);
-    assert_eq!(groups[1].rows, [rows[0].cells()]);
+    assert_eq!(
+        groups[0].rows.iter().map(|r| &r.cells).collect::<Vec<_>>(),
+        [&rows[1].cells(), &rows[2].cells()]
+    );
+    assert_eq!(groups[1].rows[0].cells, rows[0].cells());
 }
 
 #[test]
@@ -1071,11 +1081,11 @@ fn domestic_month_sums_same_day_refunds_and_excludes_nisa_from_tax() {
         groups[0].summary_values,
         tab.client_summary_triple(&rows[..5])
     );
-    assert!(
-        groups[0]
-            .row_amounts
-            .contains(&(dec!(10000), dec!(1828), dec!(8172)))
-    );
+    assert_eq!(groups[0].rows.len(), 3);
+    let closed = &groups[0].rows[1];
+    assert_eq!(closed.amounts, (dec!(0), dec!(0), dec!(0)));
+    assert_eq!(closed.fills[0].taxes, dec!(1828));
+    assert_eq!(closed.fills[1].taxes, dec!(-1828));
     let subset = tab.table_groups(&rows[..2], &rows, "", filter::ReceiptSortOrder::Oldest);
     assert_eq!(subset[0].summary_values, [Decimal::ZERO; 3]);
 }

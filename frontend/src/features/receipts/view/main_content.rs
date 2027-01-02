@@ -103,18 +103,18 @@ pub fn ReceiptsMainContent(
             receipts::review::yearly_sales(&filtered_rows.read(), year, clock.year_month.get())
         }))
     };
+    let groups = table_groups(tab, store, tab_state, filtered_rows);
+    let total_count = Memo::new(move |_| store.count(tab));
     let count = Memo::new(move |_| {
-        tab_state.with(|state| match state {
-            TabState::Ready(list) => Some((
-                if reviewing.get() {
-                    data.count()
-                } else {
-                    filtered_rows.with(Vec::len)
-                },
-                list.total.unwrap_or(list.rows.len()),
-            )),
-            _ => None,
-        })
+        let total = total_count.get()?;
+        let shown = if reviewing.get() {
+            data.count()
+        } else if tab == ReceiptsTab::DomesticStock {
+            groups.read().iter().map(|group| group.rows.len()).sum()
+        } else {
+            filtered_rows.with(Vec::len)
+        };
+        Some((shown, total))
     });
 
     let placeholder = labels::security_search_target(tab == ReceiptsTab::MutualFund);
@@ -164,6 +164,7 @@ pub fn ReceiptsMainContent(
             tab_state=tab_state
             filtered_rows=filtered_rows
             categories
+            groups
             details=details
             reviewing
             data
@@ -171,6 +172,32 @@ pub fn ReceiptsMainContent(
             count
         />
     }
+}
+
+fn table_groups(
+    tab: ReceiptsTab,
+    store: ReceiptsStore,
+    tab_state: Memo<TabState>,
+    filtered_rows: Memo<Vec<ReceiptRow>>,
+) -> Memo<Vec<kind::TableGroup>> {
+    let search = store.search;
+    let query = Memo::new(move |_| match tab {
+        ReceiptsTab::DomesticStock => String::new(),
+        ReceiptsTab::Dividend | ReceiptsTab::MutualFund => {
+            search.with(|s| s.selected_queries.securities.clone())
+        }
+    });
+    Memo::new(move |_| {
+        tab_state.with(|state| match state {
+            TabState::Ready(data) => tab.table_groups(
+                &filtered_rows.read(),
+                &data.rows,
+                &query.read(),
+                store.sort_order.get(),
+            ),
+            _ => Vec::new(),
+        })
+    })
 }
 
 fn dividend_details(
@@ -240,6 +267,7 @@ fn ReceiptsList(
     tab: ReceiptsTab,
     tab_state: Memo<TabState>,
     filtered_rows: Memo<Vec<ReceiptRow>>,
+    groups: Memo<Vec<kind::TableGroup>>,
     categories: condition::SearchCategories,
     details: Memo<Option<Vec<MetricRow>>>,
     reviewing: Memo<bool>,
@@ -255,23 +283,6 @@ fn ReceiptsList(
                 amounts: summary::header_summary(tab, rows, data.summary.as_ref(), filtering),
             }),
             _ => ReceiptTotal::default(),
-        })
-    });
-    let query = Memo::new(move |_| match tab {
-        ReceiptsTab::DomesticStock => String::new(),
-        ReceiptsTab::Dividend | ReceiptsTab::MutualFund => {
-            search.with(|s| s.selected_queries.securities.clone())
-        }
-    });
-    let groups = Memo::new(move |_| {
-        tab_state.with(|state| match state {
-            TabState::Ready(data) => tab.table_groups(
-                &filtered_rows.read(),
-                &data.rows,
-                &query.read(),
-                store.sort_order.get(),
-            ),
-            _ => Vec::new(),
         })
     });
     let filtered_empty = Memo::new(move |_| {

@@ -2,7 +2,7 @@
   @apply flex w-fit max-w-full min-w-0;
 }
 
-.receipt-instrument-cell .copyable-name > span {
+.receipt-instrument-cell .copyable-name > span:first-child {
   @apply min-w-0 whitespace-normal break-words line-clamp-2;
 }
 

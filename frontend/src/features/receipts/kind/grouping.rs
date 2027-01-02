@@ -3,22 +3,61 @@ use std::collections::HashMap;
 use rust_decimal::Decimal;
 use shared::normalize::normalize_display_name;
 
-use crate::api::dto::DividendSummary;
+use crate::api::dto::{DividendSummary, DomesticStock};
+use crate::features::receipts::fills;
 use crate::features::receipts::model;
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::support::list_search::group_key;
 use crate::support::list_search::group_key::GroupKeyRule;
 use crate::support::list_search::support;
+use crate::ui::labels;
 
-use super::ReceiptRow;
+use super::{ReceiptRow, ReceiptRowData};
+
+#[derive(Debug, PartialEq)]
+pub(crate) struct TableRow {
+    pub cells: Vec<ReceiptCell>,
+    pub amounts: (Decimal, Decimal, Decimal),
+    pub fills: Vec<DomesticStock>,
+}
+
+impl TableRow {
+    pub(crate) fn new(row: &impl ReceiptRowData) -> Self {
+        Self {
+            cells: row.cells(),
+            amounts: row.summary_amounts(),
+            fills: Vec::new(),
+        }
+    }
+
+    pub(crate) fn sale(sale: fills::Sale) -> Self {
+        let mut row = Self::new(&sale.total);
+        if sale
+            .fills
+            .iter()
+            .any(|fill| fill.purchase_price != sale.total.purchase_price)
+        {
+            for (cell, column) in row
+                .cells
+                .iter_mut()
+                .zip(ReceiptsTab::DomesticStock.columns())
+            {
+                if column.header == labels::ACQUISITION_PRICE {
+                    *cell = ReceiptCell::Text(labels::MULTIPLE_PRICES.to_owned());
+                }
+            }
+        }
+        row.fills = sale.fills;
+        row
+    }
+}
 
 #[derive(PartialEq)]
 pub(crate) struct TableGroup {
     pub(crate) label: String,
     pub(crate) has_year: bool,
     pub(crate) summary_values: [Decimal; 3],
-    pub(crate) rows: Vec<Vec<ReceiptCell>>,
-    pub(crate) row_amounts: Vec<(Decimal, Decimal, Decimal)>,
+    pub(crate) rows: Vec<TableRow>,
 }
 
 pub(crate) use crate::support::period::group_label;
@@ -55,26 +94,22 @@ pub(super) fn summarize_groups(
         table_group(
             &summary.filter,
             std::array::from_fn(|i| summary.values[i]),
-            summary.rows.into_iter().map(|index| &sorted[index]),
+            summary
+                .rows
+                .into_iter()
+                .map(|index| TableRow::new(&sorted[index]))
+                .collect(),
         )
     })
     .collect()
 }
 
-fn table_group<'a>(
-    key: &str,
-    summary_values: [Decimal; 3],
-    items: impl Iterator<Item = &'a ReceiptRow>,
-) -> TableGroup {
-    let (rows, row_amounts) = items
-        .map(|row| (row.cells(), row.summary_amounts()))
-        .unzip();
+fn table_group(key: &str, summary_values: [Decimal; 3], rows: Vec<TableRow>) -> TableGroup {
     TableGroup {
         label: group_label(key),
         has_year: crate::support::period::is_date_group_key(key),
         summary_values,
         rows,
-        row_amounts,
     }
 }
 
@@ -173,7 +208,10 @@ pub(super) fn domestic_table_groups(
             table_group(
                 &model::create_year_month_key(month[0].date()),
                 totals,
-                month.iter(),
+                fills::merge(month)
+                    .into_iter()
+                    .map(TableRow::sale)
+                    .collect(),
             )
         })
         .collect()
