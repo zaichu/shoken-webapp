@@ -25,6 +25,21 @@
     @apply relative h-28 lg:h-49;
   }
 
+  @media (width >= 60rem) {
+    .year-chart {
+      contain: size;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .year-column {
+      @apply flex h-full max-h-62 flex-col;
+    }
+
+    .year-plot {
+      @apply min-h-0 flex-1;
+    }
+  }
+
   .year-plot::after {
     @apply absolute -inset-x-0.75 h-px bg-border-strong;
     content: "";
@@ -64,6 +79,10 @@
 
   .year-table th:first-child {
     @apply w-16 pl-2 text-left lg:w-24 lg:pl-4;
+  }
+
+  .year-table thead th:nth-child(2) {
+    @apply w-22;
   }
 
   .year-table thead th {
@@ -198,6 +217,63 @@
 
   .dividend-name .list-row-code {
     @apply -ml-9.75 mr-0 inline-block w-9.75 leading-none lg:-ml-9 lg:w-9;
+  }
+
+  .year-securities {
+    @apply max-lg:mt-3;
+  }
+
+  .year-securities .security-columns {
+    @apply grid items-center gap-x-2 gap-y-1 px-4 text-right text-sm tabular-nums;
+    grid-template-columns: minmax(0, 1fr) 3.5rem 8rem;
+  }
+
+  .year-securities .security-columns > :not(:first-child) {
+    @apply text-right;
+  }
+
+  .year-securities .list-group-header {
+    @apply text-xs font-bold text-text-muted;
+  }
+
+  .year-securities .list-group-title {
+    @apply text-left;
+  }
+
+  .year-table td:nth-child(6) .numerals,
+  .dividend-review .year-securities .security-columns > :nth-child(4) .numerals {
+    --fitted-size: min(1em, calc(100cqi / (var(--chars) * 0.71)));
+  }
+
+  .year-securities .list-row-action {
+    @apply min-h-13.5;
+  }
+
+  .dividend-review .security-columns {
+    grid-template-columns: minmax(0, 1fr) 5.4rem 5.4rem 4.6rem 3.8rem;
+  }
+
+  @media (width < 60rem) {
+    .year-securities .security-columns {
+      @apply px-3;
+    }
+
+    .year-securities .dividend-name {
+      @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
+    }
+
+    .dividend-review .year-securities .security-columns {
+      @apply gap-x-1;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.8fr) minmax(0, 0.65fr);
+    }
+
+    .dividend-review .year-securities :is(.dividend-name, .list-group-title) {
+      @apply col-span-full;
+    }
+
+    .dividend-review .year-securities .list-group-header {
+      @apply py-2;
+    }
   }
 
   .dividend-comparison {

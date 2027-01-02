@@ -55,6 +55,9 @@ for (const [unit, amount] of [['yen', '¥12,345'], ['sen', '12.3千円'], ['man'
       const annual = page.getByRole('group', { name: '年計' });
       await expect(annual).toContainText(signed);
       await expect(page.getByRole('button', { name: /^3月/ })).toContainText(signed);
+      await expect(page.locator('.year-table tbody tr').first()).toContainText(signed);
+      await expect(page.getByTestId('annual-security')).toContainText('¥12,345');
+      await page.getByRole('button', { name: /^3月/ }).click();
       await expect(page.getByTestId(tab === 'stock' ? 'review-sale' : 'review-security')).toContainText('¥12,345');
       await expectCopied(annual.getByRole('button', { name: /12,345円をコピー/ }).first(), String(yen));
     }

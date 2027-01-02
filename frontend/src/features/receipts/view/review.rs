@@ -1,9 +1,10 @@
 use super::years::Years;
 use super::{amounts, cards, dividends};
 use crate::features::receipts::ReceiptsTab;
-use crate::features::receipts::dividend_review;
+use crate::features::receipts::fills::Sale;
 use crate::features::receipts::kind::{ReceiptRowData, TableRow};
 use crate::features::receipts::review::{Month, Year};
+use crate::features::receipts::{dividend_review, review};
 use crate::support::period;
 use crate::ui::amount::{Amount, FittedAmount};
 use crate::ui::button::{Button, ButtonVariant};
@@ -49,10 +50,13 @@ fn month_row(month: &Month) -> impl IntoView + use<> {
     }
 }
 
-fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl IntoView + use<> {
+pub(super) fn sale_list(
+    sales: &[Sale],
+    selected_sale: RwSignal<Option<usize>>,
+) -> impl IntoView + use<> {
     view! {
         <ul class="receipt-compact-list">
-            {month.sales.iter().enumerate().map(|(index, sale)| view! {
+            {sales.iter().enumerate().map(|(index, sale)| view! {
                 <li class="list-row-item">
                     <ListRowButtonWithDate
                         date=format::format_short_date(sale.total.date())
@@ -79,14 +83,13 @@ fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl Into
 
 #[derive(Clone, Copy)]
 pub(super) enum ReviewData {
-    Sales(Memo<Year<Month>>),
-    Dividends(Memo<Year<dividend_review::Month>>),
+    Sales(Memo<Year<Month, review::Security>>),
+    Dividends(Memo<Year<dividend_review::Month, dividend_review::Security>>),
 }
 
 impl ReviewData {
-    fn rows(self, years: Years) -> (Option<usize>, AnyView, [Option<AnyView>; 12]) {
+    fn rows(self, years: Years) -> (AnyView, [Option<AnyView>; 12]) {
         let year = years.selected.get();
-        let preferred = years.month();
         match self {
             Self::Sales(report) => {
                 let report = report.read();
@@ -97,7 +100,6 @@ impl ReviewData {
                     <span class="max-sm:tracking-tighter">{labels::REALIZED_BEFORE_TAX}</span>
                 };
                 (
-                    report.selected(preferred),
                     header.into_any(),
                     report
                         .months
@@ -112,7 +114,6 @@ impl ReviewData {
                     {dividends::columns(year)}
                 };
                 (
-                    report.selected(preferred),
                     header.into_any(),
                     report.months.each_ref().map(|m| {
                         m.as_ref()
@@ -120,6 +121,14 @@ impl ReviewData {
                     }),
                 )
             }
+        }
+    }
+
+    fn selected(self, years: Years) -> Option<usize> {
+        let preferred = years.month();
+        match self {
+            Self::Sales(report) => report.read().selected(preferred),
+            Self::Dividends(report) => report.read().selected(preferred),
         }
     }
 
@@ -159,7 +168,7 @@ impl ReviewData {
                 let month = months.months.get(index)?.as_ref()?;
                 let heading =
                     labels::group_count(&period::group_label(&month.key), month.sales.len());
-                let list = sale_list(month, selected_item);
+                let list = sale_list(&month.sales, selected_item);
                 let body = view! {
                     {pc.then(|| view! { <ListGroupHeader label=heading.clone() summary=None /> })}
                     {list}
@@ -207,11 +216,18 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
     move || {
         let pc = desktop.get();
         let year = years.selected.get();
-        let (first, header, rows) = data.rows(years);
-        let Some(first) = first else {
+        let (header, rows) = data.rows(years);
+        if rows.iter().all(Option::is_none) && data.count() == 0 {
             return view! { <CsvEmptyState title=labels::RECEIPT_EMPTY_TITLE /> }.into_any();
-        };
-        let selected = RwSignal::new(pc.then_some(first));
+        }
+        let mobile = RwSignal::new(None);
+        let selected = Memo::new(move |_| {
+            if pc {
+                data.selected(years)
+            } else {
+                mobile.get()
+            }
+        });
         let selected_item = RwSignal::new(None);
         let split = NodeRef::<leptos::html::Div>::new();
         let side = NodeRef::<leptos::html::Div>::new();
@@ -222,8 +238,11 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
             {
                 split.scroll_into_view();
             }
-            years.save(year, Some(index), false);
-            selected.set(Some(index));
+            let next = (selected.get_untracked() != Some(index)).then_some(index);
+            years.save(year, next, false);
+            if !pc {
+                mobile.set(next);
+            }
         };
         let rows = (1..=12).zip(rows).enumerate().map(|(index, (number, row))| {
                 let label = labels::receipt_month_label(number);
@@ -264,7 +283,7 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
                 .into_any()
             } else {
                 view! {
-                    <DetailListDialog title=heading on_close=move || selected.set(None)>
+                    <DetailListDialog title=heading on_close=move || mobile.set(None)>
                         {list}
                     </DetailListDialog>
                 }
@@ -284,6 +303,9 @@ pub(super) fn TradeReview(data: ReviewData, years: Years) -> impl IntoView {
                         <ul>{rows}</ul>
                     </div>
                 </div>
+                <Show when=move || !pc || selected.get().is_none()>
+                    <super::securities::AnnualSecurities data year />
+                </Show>
                 {list}
                 {detail}
             </div>

@@ -53,6 +53,7 @@ test('年計は同日の同一銘柄・口座をまとめた勝敗と実現損�
 test('明細と絞り込みを共有し、投信を経由しても一度で明細へ戻る', async ({ page }) => {
   await page.goto('/');
   await openReceipts(page);
+  await page.getByRole('button', { name: /^12月/ }).click();
   const sales = page.getByTestId('review-sale');
   await expect(sales).toHaveCount(2);
   await expect(sales.first()).toContainText('9902');
@@ -137,7 +138,7 @@ test('明細に戻ると期間・並べ替え・スクロール位置が戻り�
   const next = page.getByRole('button', { name: '2026年', exact: true });
   await next.press('Enter');
   await expect(next).toHaveAttribute('aria-current', 'true');
-  await expect(page.getByTestId('review-sale')).toHaveCount(2);
+  await expect(page.getByTestId('annual-security')).toHaveCount(2);
   await page.getByRole('button', { name: '明細に戻る' }).click();
   await expect(page.getByRole('button', { name: /期間 2025年/ })).toBeVisible();
   await expect(page.locator('th[aria-sort]')).toHaveAttribute('aria-sort', 'ascending');
@@ -153,7 +154,7 @@ test('明細に戻ると期間・並べ替え・スクロール位置が戻り�
   await expect(page.getByTestId('empty-state').getByRole('link')).toHaveAttribute('href', '/csv');
   await expect(page.locator('.trade-review li')).toHaveCount(0);
   await page.getByRole('button', { name: '2025年', exact: true }).click();
-  await expect(page.getByTestId('review-security')).toBeVisible();
+  await expect(page.getByTestId('annual-security')).toBeVisible();
   await page.getByRole('button', { name: '明細に戻る' }).click();
   await page.getByRole('tab', { name: /国内株式/ }).click();
   await expect(page.getByRole('button', { name: /2025年を振り返る/ })).toBeVisible();
@@ -192,4 +193,32 @@ test('スマホでも期間の有無にかかわらず振り返りのグラフ�
   }
   await expect(page.getByRole('button', { name: /期間 2025年/ })).toBeVisible();
   await expect(page.getByTestId('receipt-card-group').first()).toContainText('2025年1月');
+});
+
+test('年をキーボードで選べ、税引前の大きい順に銘柄から年内の分割約定へ進める', async ({ page }) => {
+  await openReceipts(page);
+  const current = page.getByRole('button', { name: '2026年', exact: true });
+  const previous = page.getByRole('button', { name: '2025年', exact: true });
+  await expect(page.locator('.year-table tbody tr').first()).toContainText(/13件.*115,000.*28,000.*87,000/);
+  await expect(page.locator('.year-chart .year-column').last()).toContainText('87,000');
+  await page.getByRole('tab', { name: /国内株式/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(current).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(previous).toHaveAttribute('aria-current', 'true');
+  const securities = page.getByTestId('annual-security');
+  await expect(securities).toHaveCount(1);
+  await current.press('Enter');
+  await expect(current).toBeFocused();
+  await expect(securities.first()).toContainText(/9901.*12件.*105,000/);
+  await expect(securities.last()).toContainText(/9902.*1件.*10,000/);
+  await securities.first().click();
+  const sales = page.getByTestId('review-sale');
+  await expect(sales).toHaveCount(12);
+  await sales.filter({ hasText: '2約定' }).click();
+  await expect(page.getByTestId('receipt-detail-dialog')).toContainText('5,000');
+  await page.getByTestId('detail-dialog-close').click();
+  await expect(sales).toHaveCount(12);
 });

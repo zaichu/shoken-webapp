@@ -82,6 +82,7 @@ pub(super) struct Month {
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Review {
     pub months: Vec<Month>,
+    pub securities: Vec<Security>,
     pub count: usize,
 }
 
@@ -208,11 +209,42 @@ pub(super) fn monthly_dividends(
             securities,
         });
     }
+    review.securities = history
+        .into_values()
+        .filter_map(|months| annual_security(months, year))
+        .collect();
+    review
+        .securities
+        .sort_by_key(|security| Reverse(security.amounts.current));
     review
 }
 
+fn annual_security(months: BTreeMap<YearMonth, Vec<Dividend>>, year: i32) -> Option<Security> {
+    let sum = |y| {
+        months
+            .range((y, 1)..=(y, 12))
+            .flat_map(|(_, payments)| payments)
+            .map(|p| p.net_amount_received)
+            .reduce(|a, b| a + b)
+    };
+    let current = sum(year)?;
+    let previous = sum(year - 1);
+    let amounts = Comparison {
+        previous,
+        current: Some(current),
+        change: previous.map_or(Change::Missing, |prior| Change::Amount(current - prior)),
+    };
+    let payments = months
+        .into_iter()
+        .rev()
+        .filter(|((y, _), _)| (year - 1..=year).contains(y))
+        .flat_map(|(_, payments)| payments)
+        .collect();
+    Some(Security { amounts, payments })
+}
+
 impl Review {
-    pub fn into_year(self) -> Year<Month> {
+    pub fn into_year(self) -> Year<Month, Security> {
         let mut months = std::array::from_fn(|_| None);
         for month in self.months {
             let index = month.number as usize - 1;
@@ -221,22 +253,12 @@ impl Review {
         Year {
             months,
             count: self.count,
+            securities: self.securities,
         }
     }
 }
 
-impl Year<Month> {
-    pub fn selected(&self, preferred: Option<usize>) -> Option<usize> {
-        preferred
-            .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
-            .or_else(|| {
-                self.months
-                    .iter()
-                    .rposition(|month| month.as_ref().is_some_and(|m| m.amounts.current.is_some()))
-            })
-            .or_else(|| self.months.iter().rposition(Option::is_some))
-    }
-
+impl Year<Month, Security> {
     pub fn totals(&self) -> Comparison {
         let sum = |get: fn(Comparison) -> Option<Decimal>| {
             self.months

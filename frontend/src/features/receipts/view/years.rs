@@ -50,11 +50,13 @@ impl Years {
         let selected = Memo::new(move |_| {
             let saved = choice.get().filter(|saved| saved.scope == scope.get());
             let history = history.read();
-            let mut dates = history.years.keys();
-            let first = dates.next().copied().unwrap_or_else(|| current.get());
-            let last = dates.next_back().copied().unwrap_or(first);
+            let last = history.current;
+            let first = history.first();
             if reviewing.get() {
-                return saved.map_or(last, |s| s.year.clamp(first, last));
+                return saved.map_or_else(
+                    || history.years.keys().next_back().copied().unwrap_or(last),
+                    |s| s.year.clamp(first, last),
+                );
             }
             let manual = saved.filter(|s| s.manual).map(|s| s.year);
             review::entry_year(&filtered.read(), manual, first, last)
@@ -70,8 +72,8 @@ impl Years {
 
     pub(super) fn month(self) -> Option<usize> {
         self.choice
-            .get_untracked()
-            .filter(|s| s.scope == self.scope.get_untracked())
+            .get()
+            .filter(|s| s.scope == self.scope.get())
             .and_then(|s| s.month)
     }
 
@@ -149,7 +151,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
     let chart = move || {
         let year = years.selected.get();
         let history = years.history.read();
-        let first = history.years.keys().next().copied().unwrap_or(year);
+        let first = history.first();
         view! {
             <YearChart year first dividend values=history.window(year)
                 format=amounts::format_subtotal on_select=select />
@@ -157,9 +159,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
     };
     let table = move || {
         let history = years.history.read();
-        let (&first, _) = history.years.first_key_value()?;
-        let (&last, _) = history.years.last_key_value()?;
-        let rows = (first..=last).rev().map(|year| {
+        let rows = (history.first()..=history.current).rev().map(|year| {
             let active = move || years.selected.get() == year;
             view! {
                 <tr class:year-selected=active>
@@ -174,7 +174,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
                 </tr>
             }
         }).collect_view();
-        Some(view! {
+        view! {
             <table class="year-table">
                 <thead><tr>
                     <th>{labels::PERIOD_YEAR}</th>
@@ -190,7 +190,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
                     {cells(Some(history.total),dividend,None,true)}
                 </tr></tfoot>
             </table>
-        })
+        }
     };
     view! { <div class="review-years">{chart}{table}</div> }
 }
@@ -211,7 +211,11 @@ pub(super) fn ReviewLink(tab: ReceiptsTab, years: Years, reviewing: Memo<bool>) 
         } else {
             let url = tab.href(true);
             app::push_url(&url, Some(app::current_location()));
-            years.save(years.selected.get_untracked(), years.month(), false);
+            years.save(
+                years.selected.get_untracked(),
+                untrack(|| years.month()),
+                false,
+            );
             path.url.set(url);
         }
     };

@@ -390,8 +390,8 @@ fn yearly_totals_keep_previous_payments_even_for_future_months() {
     assert_eq!(december.amounts.current, None);
     assert_eq!(december.amounts.change, Change::Missing);
     assert_eq!(december.securities[0].payments.len(), 1);
-    assert_eq!(report.selected(None), Some(6));
-    assert_eq!(report.selected(Some(3)), Some(6));
+    assert_eq!(report.selected(None), None);
+    assert_eq!(report.selected(Some(3)), None);
     assert_eq!(report.selected(Some(11)), Some(11));
     let total = report.totals();
     assert_eq!(total.previous, Some(dec!(270.25)));
@@ -416,7 +416,7 @@ fn annual_difference_requires_previous_records_and_distinguishes_empty_years() {
     );
     let prior_only = review(rows.clone(), 2026).into_year();
     assert_eq!(prior_only.count, 0);
-    assert_eq!(prior_only.selected(None), Some(8));
+    assert_eq!(prior_only.selected(None), None);
     assert_eq!(
         prior_only.months[8].as_ref().unwrap().amounts.change,
         Change::Missing
@@ -439,5 +439,38 @@ fn annual_difference_requires_previous_records_and_distinguishes_empty_years() {
             current: None,
             change: Change::Missing,
         }
+    );
+}
+
+#[test]
+fn annual_securities_combine_months_and_compare_the_whole_previous_year() {
+    let report = review(
+        vec![
+            payment("2025-01-02", "9902", dec!(20)),
+            payment("2025-12-02", "9903", dec!(10)),
+            payment("2026-03-01", "9901", dec!(30)),
+            payment("2026-04-02", "9902", dec!(15)),
+            payment("2026-06-02", "9902", dec!(55)),
+        ],
+        2026,
+    )
+    .into_year();
+    assert_eq!(report.securities.len(), 2);
+    let first = &report.securities[0];
+    assert_eq!(first.amounts.previous, Some(dec!(20)));
+    assert_eq!(first.amounts.current, Some(dec!(70)));
+    assert_eq!(first.payments.len(), 3);
+    let total = report.totals().current;
+    assert_eq!(
+        report
+            .securities
+            .iter()
+            .filter_map(|s| s.amounts.current)
+            .sum::<Decimal>(),
+        total.unwrap()
+    );
+    assert_eq!(
+        crate::features::receipts::review::percentage(first.amounts.current, total),
+        Some(dec!(70))
     );
 }

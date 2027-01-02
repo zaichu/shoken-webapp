@@ -97,6 +97,24 @@ fn split_sale_keeps_the_common_purchase_price_and_sums_receipt_amounts() {
 }
 
 #[test]
+fn new_year_extends_the_calendar_without_new_receipts() {
+    let rows = [
+        row("2025-02-01", "9901", "特定", 100),
+        row("2026-11-01", "9902", "特定", 400),
+    ];
+    let history = |year| History::new(ReceiptsTab::DomesticStock, &rows, year);
+    let previous = history(2026);
+    let current = history(2027);
+    assert_ne!(previous, current);
+    assert_eq!(current.first(), 2025);
+    assert_eq!(current.current, 2027);
+    assert_eq!(current.total, previous.total);
+    assert_eq!(current.window(2025), previous.window(2025));
+    assert_eq!(current.window(2027)[3], previous.net(2026));
+    assert_eq!(current.window(2027)[4], None);
+}
+
+#[test]
 fn split_sale_keeps_each_purchase_price() {
     let months = monthly_sales(&[
         fill(100, dec!(1200), 150_000, 30_000, 6_000, 24_000).into(),
@@ -171,8 +189,8 @@ fn annual_sales_fill_the_calendar_and_only_total_visible_months() {
     assert_eq!(report.months.len(), 12);
     assert_eq!(report.count, 2);
     assert!(report.months[11].is_none());
-    assert_eq!(report.selected(None), Some(10));
-    assert_eq!(report.selected(Some(1)), Some(10));
+    assert_eq!(report.selected(None), None);
+    assert_eq!(report.selected(Some(1)), None);
     assert_eq!(report.selected(Some(2)), Some(2));
     let total = report.totals();
     assert_eq!((total.wins, total.losses), (1, 1));
@@ -279,4 +297,24 @@ fn single_year_and_missing_base() {
     assert_eq!(growth(Some(dec!(10)), Some(dec!(0))), None);
     assert_eq!(growth(Some(dec!(0)), Some(dec!(10))), Some(dec!(-100)));
     assert_eq!(growth(Some(dec!(30)), Some(dec!(20))), Some(dec!(50)));
+}
+
+#[test]
+fn securities_count_merged_sales_including_zero_and_sum_to_annual_profit() {
+    let rows = [
+        row("2025-01-02", "9901", "特定", 600),
+        row("2026-01-02", "9901", "特定", 100),
+        row("2026-01-02", "9901", "特定", -150),
+        row("2026-02-02", "9901", "NISA", 0),
+        row("2026-02-03", "9902", "特定", 300),
+    ];
+    let report = yearly_sales(&rows, 2026, (2026, 12));
+    assert_eq!(report.securities.len(), 2);
+    assert_eq!(report.securities[0].profit, dec!(300));
+    assert_eq!(report.securities[1].sales.len(), 2);
+    assert_eq!(report.securities[1].sales[0].fills.len(), 2);
+    assert_eq!(
+        report.securities.iter().map(|s| s.profit).sum::<Decimal>(),
+        report.totals().net.unwrap()
+    );
 }
