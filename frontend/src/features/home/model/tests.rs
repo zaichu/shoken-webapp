@@ -601,6 +601,41 @@ fn calendar_forecast_uses_current_split_despite_prior_change() {
 }
 
 #[test]
+fn renamed_fund_forecast_matches_previous_payments_once() {
+    use shared::fund_name;
+    let funds = [fund(&fund_name::WITH_NICKNAME, "特定", 100_000, 0)];
+    let previous = [dividend_for(
+        "",
+        "投資信託",
+        fund_name::PREVIOUS,
+        "2025-06-15",
+        4000,
+        5000,
+        1000,
+    )];
+    let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, "特定").unwrap();
+    let mut maps = DividendMaps::default();
+    maps.fund_distributions.by_account.insert(key, dec!(5000));
+    assert_eq!(
+        super::annual_dividend_forecast(&[], &funds, &maps).total_annual_dividends,
+        Some(5000.0)
+    );
+    let card = build_dividend_card(&[], Some(&previous), &[], &funds, Some(&maps), 1);
+    assert_eq!(card.forecast_net, Some(4000.0));
+    let paid = [dividend_for(
+        "",
+        "投資信託",
+        fund_name::CURRENT,
+        "2026-06-15",
+        3200,
+        4000,
+        800,
+    )];
+    let card = build_dividend_card(&paid, Some(&previous), &[], &funds, Some(&maps), 6);
+    assert_eq!(card.forecast_net, Some(3200.0));
+}
+
+#[test]
 fn calendar_forecast_funds_use_prior_same_month() {
     let funds = vec![fund("架空ファンドA", "特定", 100_000, 0)];
     let previous = vec![

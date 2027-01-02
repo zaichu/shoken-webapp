@@ -244,7 +244,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
     let base_price = shared::price::available(row.base_price);
     FundView {
         id: Some(row.id.to_string()),
-        name: row.fund_name.clone(),
+        name: shared::fund_name::current(&row.fund_name).to_owned(),
         account: row.account.as_str().to_string(),
         course: row.dividends_course.clone(),
         multiple_courses: false,
@@ -308,7 +308,10 @@ pub(crate) fn filter_fund_rows<'a>(
             if !query.is_empty() {
                 let name = row.fund_name.to_lowercase();
                 let account = row.account.as_str().to_lowercase();
-                if !(name.contains(&query) || account.contains(&query)) {
+                if !(name.contains(&query)
+                    || account.contains(&query)
+                    || shared::fund_name::matches_alias(&row.fund_name, &query))
+                {
                     return false;
                 }
             }

@@ -4,6 +4,54 @@ use crate::support::period::{DateInputs, DateSegment};
 use crate::testing::receipts;
 
 #[test]
+fn renamed_fund_filters_and_subtotals_keep_original_detail_names() {
+    use rust_decimal::Decimal;
+    use shared::fund_name;
+    let other = "楽天・高配当株式・米国ＶＹＭファンド(四半期決算型)";
+    for tab in [ReceiptsTab::Dividend, ReceiptsTab::MutualFund] {
+        let rows = [fund_name::PREVIOUS, &*fund_name::WITH_NICKNAME, other].map(|name| {
+            if tab == ReceiptsTab::Dividend {
+                let ReceiptItem::Dividend(mut row) = receipts::dividends().remove(0) else {
+                    unreachable!()
+                };
+                row.product = "投資信託".into();
+                row.security_code.clear();
+                row.security_name = name.into();
+                ReceiptItem::Dividend(row)
+            } else {
+                let ReceiptItem::MutualFund(mut row) = receipts::funds().remove(0) else {
+                    unreachable!()
+                };
+                row.fund_name = name.into();
+                ReceiptItem::MutualFund(row)
+            }
+        });
+        for query in [fund_name::PREVIOUS, fund_name::CURRENT, "SCHD"] {
+            let filtered = filter_receipts(tab, &rows, query);
+            assert_eq!(filtered, rows[..2]);
+            let groups = tab.table_groups(&filtered, &rows, query, ReceiptSortOrder::Newest);
+            assert_eq!(groups.len(), 1);
+            assert_eq!(groups[0].label, fund_name::CURRENT);
+            assert_eq!(
+                groups[0].summary_values[2],
+                Decimal::from(if tab == ReceiptsTab::Dividend {
+                    800
+                } else {
+                    1800
+                })
+            );
+            assert!(
+                groups[0]
+                    .rows
+                    .iter()
+                    .flatten()
+                    .any(|cell| cell.text() == fund_name::PREVIOUS)
+            );
+        }
+    }
+}
+
+#[test]
 fn dividend_filter_uses_exact_fields_and_all_amount_fields() {
     let rows = receipts::dividends();
     for query in [

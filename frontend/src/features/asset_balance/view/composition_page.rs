@@ -662,6 +662,23 @@ mod tests {
     }
 
     #[test]
+    fn renamed_fund_distribution_is_counted_once_in_composition() {
+        use shared::fund_name;
+        let rows = [fund(fund_name::PREVIOUS), fund(&fund_name::WITH_NICKNAME)];
+        let mut maps = maps_with(&[], &[]);
+        let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, &rows[0].account)
+            .unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(400));
+        let funds = portfolio::dividend_funds(&rows);
+        assert_eq!(funds.len(), 1);
+        assert_eq!(funds[0].name, fund_name::CURRENT);
+        assert_eq!(
+            basis_cells(&[], &funds, CompositionBasis::Dividend, &maps),
+            [(Some(400.0), None)]
+        );
+    }
+
+    #[test]
     fn zero_distribution_is_a_record_and_missing_is_not() {
         let funds = [fund("架空A"), fund("架空B")];
         let mut maps = maps_with(&[], &[]);

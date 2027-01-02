@@ -464,48 +464,106 @@ async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiE
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
-async fn renamed_fund_stays_separate_when_only_the_current_name_has_a_code() -> TestResult {
-    let (pool, _node) = common::start_test_pool().await;
-    let user = common::create_test_user(&pool).await;
-    let old_name = "架空投信プラス";
-    let current_name = "架空投信";
-    db::query(
-        "INSERT INTO fund_codes SELECT fund_name_normalize($1), '90000001', $1",
-        vec![Bind::from(current_name)],
-    )
-    .execute(&pool)
-    .await?;
-    let limit = RowLimit::new(10);
-    let mut receipt = common::make_dividend_item("");
-    receipt.product = "投資信託".into();
-    receipt.security_name = old_name.into();
-    dividend::bulk_create(&pool, user, &[receipt], limit).await?;
-    let sale = common::make_mutualfund_item(old_name);
-    mutualfund::bulk_create(&pool, user, &[sale], limit).await?;
-    import_fund(&pool, user, "2024/04/01").await?;
+async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> TestResult {
+    use shared::fund_name;
 
-    let report = security_performance::list(&pool, user).await?;
-    assert_eq!(report.account_rows.len(), 2);
-    for row in &report.account_rows {
-        assert_eq!(row.account.as_ref().map(Account::as_str), Some("特定"));
-        assert_eq!(row.performance.kind, SecurityKind::MutualFund);
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    let other = "楽天・高配当株式・米国ＶＹＭファンド(四半期決算型)";
+    let limit = RowLimit::new(10);
+    let mut sales = Vec::new();
+    let mut receipts = Vec::new();
+    for (name, account, year, amount) in [
+        (fund_name::PREVIOUS, "特定", 2024, dec!(100)),
+        (fund_name::CURRENT, "特定", 2025, dec!(200)),
+        (fund_name::PREVIOUS, "NISA", 2024, dec!(400)),
+        (other, "特定", 2025, dec!(800)),
+    ] {
+        let mut receipt = common::make_dividend_item("");
+        receipt.product = "投資信託".into();
+        receipt.security_name = name.into();
+        receipt.account = account.parse()?;
+        receipt.settlement_date = Date::from_calendar_date(year, Month::March, 25)?;
+        receipt.dividends_before_tax = amount;
+        receipt.net_amount_received = amount;
+        receipt.taxes = Decimal::ZERO;
+        let mut sale = common::make_mutualfund_item(name);
+        sale.account = account.parse()?;
+        sale.trade_date = receipt.settlement_date;
+        sale.settlement_date = receipt.settlement_date;
+        sale.cancellation_amount_yen = amount * dec!(10);
+        sale.realized_profit_and_loss = amount;
+        sales.push(sale);
+        receipts.push(receipt);
     }
-    let find = |name: &str| {
-        report
-            .account_rows
-            .iter()
-            .map(|row| &row.performance)
-            .find(|fund| fund.security_name == name)
-    };
-    let old = find(old_name).ok_or("旧名の取引がない")?;
-    assert_eq!(old.holdings, [] as [Holding; 0]);
-    assert_eq!(old.net_dividends, dec!(797));
-    assert_eq!(old.gross_sales, Some(dec!(12000000)));
-    let current = find(current_name).ok_or("新名の保有がない")?;
-    assert_eq!(current.holdings.len(), 1);
-    assert_eq!(current.holdings[0].market_value, Some(dec!(950000)));
-    assert_eq!(current.net_dividends, dec!(0));
-    assert_eq!(current.gross_sales, None);
+    dividend::bulk_create(&pool, user, &receipts, limit).await?;
+    mutualfund::bulk_create(&pool, user, &sales, limit).await?;
+    for (name, market) in [
+        (fund_name::PREVIOUS, dec!(11000)),
+        (fund_name::WITH_NICKNAME.as_str(), dec!(12000)),
+        (other, dec!(13000)),
+    ] {
+        common::insert_fund_row(
+            &pool,
+            user,
+            name,
+            dec!(10000),
+            dec!(10000),
+            market,
+            None,
+            market,
+            market - dec!(10000),
+            macros::date!(2025 - 04 - 01),
+            OffsetDateTime::now_utc(),
+        )
+        .await;
+    }
+
+    let json = get_json(
+        &app,
+        session,
+        "security-performance?year=2024",
+        StatusCode::OK,
+    )
+    .await?;
+    let report: SecurityPerformanceResponse = serde_json::from_value(json)?;
+    assert_eq!(report.account_rows.len(), 3);
+    let mut totals = [Decimal::ZERO; 4];
+    for row in &report.account_rows {
+        let fund = &row.performance;
+        assert_eq!(fund.kind, SecurityKind::MutualFund);
+        let (amount, market, period) = match (
+            fund.security_name.as_str(),
+            row.account.as_ref().map(Account::as_str),
+        ) {
+            (fund_name::CURRENT, Some("特定")) => {
+                (dec!(300), dec!(23000), Some((dec!(100), Some(dec!(80)))))
+            }
+            (fund_name::CURRENT, Some("NISA")) => {
+                (dec!(400), dec!(0), Some((dec!(400), Some(dec!(400)))))
+            }
+            (name, Some("特定")) if name == other => (dec!(800), dec!(13000), None),
+            key => panic!("想定外の銘柄・口座 {key:?}"),
+        };
+        assert_eq!(fund.holdings.len(), usize::from(!market.is_zero()));
+        let values = [
+            fund.holdings.iter().filter_map(|h| h.market_value).sum(),
+            fund.net_dividends,
+            fund.gross_sales.ok_or("解約額なし")?,
+            fund.realized_pnl,
+        ];
+        assert_eq!(values, [market, amount, amount * dec!(10), amount]);
+        assert_eq!(
+            row.period
+                .as_ref()
+                .map(|p| (p.net_dividends, p.realized_pnl_after_tax)),
+            period
+        );
+        for (total, value) in totals.iter_mut().zip(values) {
+            *total += value;
+        }
+    }
+    assert_eq!(totals, [dec!(36000), dec!(1500), dec!(15000), dec!(1500)]);
     Ok(())
 }
 

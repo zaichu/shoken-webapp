@@ -5,8 +5,8 @@ use crate::services::domain::{search, search_filters};
 use shared::security_performance::{
     AccountPerformance, SecurityPerformanceResponse, SettlementTax,
 };
-use shared::tax;
 use shared::value::UserId;
+use shared::{fund_name, tax};
 use tokio_postgres::types::Json;
 
 impl FromRow for SecurityPerformanceResponse {
@@ -59,26 +59,35 @@ pub async fn list_for_period(
     let period = search_filters::DateAxisFilter::try_from(params)?;
     let mut qb = QueryBuilder::new("");
     search::push_taxed_trades(&mut qb, user_id);
-    qb.push(", this_year AS (
+    qb.push(", fund_aliases AS (
+        SELECT DISTINCT fund_name_normalize(alias) AS alias_key, ")
+        .push_bind(fund_name::CURRENT)
+        .push(" AS current_name FROM unnest(")
+        .push_bind(fund_name::aliases().map(str::to_owned).to_vec())
+        .push(") AS names(alias)
+    ), this_year AS (
         SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year, ")
         .push_bind(Bind::opt(calendar_year(&period)))
         .push("::int AS selected_year
     ), sales AS (
-        SELECT kind, COALESCE(security_code, fund_name_normalize(fund_name)) AS key,
-               COALESCE(security_name, fund_name) AS security_name,
+        SELECT kind, COALESCE(security_code, fund_name_normalize(COALESCE(current_name, fund_name))) AS key,
+               COALESCE(security_name, current_name, fund_name) AS security_name,
                regexp_replace(account, '口座$', '') AS account_key, trade_date, tax_date, tax_group,
                COALESCE(proceeds, cancellation_amount_yen) AS gross_sales, realized_profit_and_loss, taxes
         FROM taxed
+        LEFT JOIN fund_aliases ON alias_key = fund_name_normalize(fund_name)
     ), receipts AS (
         SELECT CASE product WHEN '投資信託' THEN 'mutual_fund' WHEN '国内株式' THEN 'domestic_stock' END AS kind,
-               CASE WHEN product = '投資信託' THEN fund_name_normalize(security_name)
+               CASE WHEN product = '投資信託' THEN fund_name_normalize(COALESCE(current_name, security_name))
                     ELSE security_code END AS key,
-               security_name, regexp_replace(account, '口座$', '') AS account_key,
+               COALESCE(current_name, security_name) AS security_name, regexp_replace(account, '口座$', '') AS account_key,
                settlement_date, dividends_before_tax, taxes, net_amount_received,
                POSITION(")
         .push_bind(tax::SPECIFIC_ACCOUNT_KEYWORD)
         .push(" IN account) > 0 AS is_specific
-        FROM dividends WHERE user_id = ")
+        FROM dividends
+        LEFT JOIN fund_aliases ON product = '投資信託' AND alias_key = fund_name_normalize(security_name)
+        WHERE user_id = ")
         .push_bind(user_id)
         .push("), rate AS (SELECT ")
         .push_bind(tax::TAX_RATE)
@@ -106,11 +115,14 @@ pub async fn list_for_period(
         .push_bind(user_id)
         .push(format!("
         UNION ALL
-        SELECT 'mutual_fund', fund_name_normalize(fund_name), fund_name, account, shares,
+        SELECT 'mutual_fund', fund_name_normalize(COALESCE(current_name, fund_name)),
+               COALESCE(current_name, fund_name), account, shares,
                total_purchase_amount, confirmed_price_as_of, balance_as_of, created_at,
                CASE WHEN {priced} THEN base_price END,
                CASE WHEN {priced} THEN market_value END
-        FROM fund_balances_view WHERE user_id = ", priced = shared::price::available_sql("base_price")))
+        FROM fund_balances_view
+        LEFT JOIN fund_aliases ON alias_key = fund_name_normalize(fund_name)
+        WHERE user_id = ", priced = shared::price::available_sql("base_price")))
         .push_bind(user_id)
         .push(POSITIONS)
         .push_bind(period != search_filters::DateAxisFilter::default());
