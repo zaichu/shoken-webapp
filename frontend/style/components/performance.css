@@ -38,7 +38,7 @@
   }
 
   .performance-table :is(th, td):not(:first-child, :last-child, :nth-child(2)) {
-    @apply px-1 xl:px-1.5;
+    @apply px-0.75 xl:px-1.5;
   }
 
   @media screen and (60rem <= width < 80rem) {
@@ -47,7 +47,11 @@
     }
 
     .performance-table :is(th, td):nth-child(2) {
-      @apply px-1;
+      @apply px-0.75;
+    }
+
+    .performance-table :is(th, td):last-child {
+      @apply pl-1;
     }
 
     .performance-check > label {

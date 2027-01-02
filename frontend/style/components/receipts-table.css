@@ -105,6 +105,10 @@
       @apply w-26;
     }
 
+    .receipts-table:has(th.receipt-tier-wide) .col-num:not(:last-child) {
+      @apply px-1.5;
+    }
+
     .receipts-table td.receipt-instrument-cell {
       min-width: 10em;
     }
