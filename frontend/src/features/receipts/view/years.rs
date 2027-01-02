@@ -27,7 +27,6 @@ pub(super) fn provide_selection(saved: Option<SavedReview>) -> RwSignal<Option<S
 #[derive(Clone, Copy)]
 pub(crate) struct Years {
     pub selected: Memo<i32>,
-    pub current: Memo<i32>,
     history: Memo<review::History>,
     choice: RwSignal<Option<SavedReview>>,
     scope: Memo<u64>,
@@ -63,7 +62,6 @@ impl Years {
         });
         Self {
             selected,
-            current: clock.year,
             history,
             choice,
             scope,
@@ -133,7 +131,7 @@ fn cells(
                 view! { <FittedAmount text tone kind copy=Some((format!("{period} {label}"),yen)) /> }
             });
             view! {
-                <td class:font-bold=(i==2)>
+                <td class:font-bold=(i==2 && value.is_some()) class:review-note=value.is_none()>
                     {amount}
                     {value.is_none().then_some(labels::MISSING)}
                 </td>
@@ -141,7 +139,7 @@ fn cells(
         })
         .collect_view();
     view! {
-        <td class="max-lg:hidden">{count}</td>
+        <td class="max-lg:hidden" class:review-note=annual.is_none()>{count}</td>
         {values}
         {dividend.then(||view! {
             <td class="font-bold">{year.is_some().then(|| rate(review::growth(annual.map(|a|a.amounts[2]),previous),true))}</td>

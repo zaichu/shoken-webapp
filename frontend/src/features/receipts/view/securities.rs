@@ -50,7 +50,7 @@ fn rows(data: ReviewData, selected: RwSignal<Option<usize>>) -> (usize, AnyView)
                         ||view! {<span class="review-note">{labels::MISSING}</span>}.into_any(),
                         |v|view! {<FittedAmount text=shared::format::format_row_amount(v) />}.into_any(),
                     ))}
-                    <span class="font-bold">{years::rate(model::growth(a.current,a.previous),true)}</span>
+                    <span class="font-bold">{years::rate(a.growth(),true)}</span>
                     {years::rate(model::percentage(a.current,total),false)}
                 };
                 row(i,&payment.security_code,&payment.security_name,cells.into_any())

@@ -10,17 +10,15 @@ use std::collections::{BTreeMap, BTreeSet};
 type YearMonth = (i32, u32);
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub(super) enum Change {
-    Amount(Decimal),
-    Missing,
-    Shifted(YearMonth),
-}
-
-#[derive(Debug, PartialEq, Clone, Copy)]
 pub(super) struct Comparison {
     pub previous: Option<Decimal>,
     pub current: Option<Decimal>,
-    pub change: Change,
+}
+
+impl Comparison {
+    pub fn growth(self) -> Option<Decimal> {
+        super::review::growth(self.current, self.previous)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -149,20 +147,7 @@ pub(super) fn monthly_dividends(
     for number in (1..=12).rev() {
         let previous = (year - 1, number);
         let current = (year, number);
-        let compare = |a: Option<Decimal>, b: Option<Decimal>| {
-            let change = if current > today || current > last || (a.is_none() && first >= previous)
-            {
-                Change::Missing
-            } else {
-                Change::Amount(b.unwrap_or_default() - a.unwrap_or_default())
-            };
-            Comparison {
-                previous: a,
-                current: b,
-                change,
-            }
-        };
-        let mut securities = Vec::new();
+        let mut ranked = Vec::new();
         for months in history.values() {
             let a = months.get(&previous);
             let b = months.get(&current);
@@ -171,38 +156,45 @@ pub(super) fn monthly_dividends(
             }
             let sum =
                 |payments: &Vec<Dividend>| payments.iter().map(|p| p.net_amount_received).sum();
-            let mut amounts = compare(a.map(sum), b.map(sum));
+            let amounts = Comparison {
+                previous: a.map(sum),
+                current: b.map(sum),
+            };
             let mut payments: Vec<_> = b.into_iter().chain(a).flatten().cloned().collect();
             payments.sort_by(|a, b| {
                 (&b.settlement_date, b.net_amount_received)
                     .cmp(&(&a.settlement_date, a.net_amount_received))
             });
             review.count += b.map_or(0, Vec::len);
-            if current <= today && (a.is_none() || b.is_none()) {
-                let missing = if a.is_none() { previous } else { current };
-                if let Some(date) = adjacent(missing)
-                    .into_iter()
-                    .find(|date| months.contains_key(date))
-                {
-                    amounts.change = Change::Shifted(date);
-                }
-            }
-            securities.push(Security { amounts, payments });
+            // 月ずれと未取込分は従来どおり金額差による並べ替えの対象外にする。
+            let shifted = [(a, previous), (b, current)]
+                .into_iter()
+                .any(|(payments, date)| {
+                    payments.is_none() && adjacent(date).iter().any(|d| months.contains_key(d))
+                });
+            let diff = (current <= today
+                && current <= last
+                && (a.is_some() || first < previous)
+                && !shifted)
+                .then(|| {
+                    (amounts.current.unwrap_or_default() - amounts.previous.unwrap_or_default())
+                        .abs()
+                });
+            let key = Reverse((diff, amounts.previous.max(amounts.current)));
+            ranked.push((key, Security { amounts, payments }));
         }
-        if securities.is_empty() {
+        if ranked.is_empty() {
             continue;
         }
-        securities.sort_by_key(|s| {
-            let diff = match s.amounts.change {
-                Change::Amount(value) => Some(value.abs()),
-                _ => None,
-            };
-            Reverse((diff, s.amounts.previous.max(s.amounts.current)))
-        });
+        ranked.sort_by_key(|(key, _)| *key);
+        let securities: Vec<_> = ranked.into_iter().map(|(_, security)| security).collect();
         let total = |get: fn(&Security) -> Option<Decimal>| {
             securities.iter().filter_map(get).reduce(|a, b| a + b)
         };
-        let amounts = compare(total(|s| s.amounts.previous), total(|s| s.amounts.current));
+        let amounts = Comparison {
+            previous: total(|s| s.amounts.previous),
+            current: total(|s| s.amounts.current),
+        };
         review.months.push(Month {
             number,
             amounts,
@@ -232,7 +224,6 @@ fn annual_security(months: BTreeMap<YearMonth, Vec<Dividend>>, year: i32) -> Opt
     let amounts = Comparison {
         previous,
         current: Some(current),
-        change: previous.map_or(Change::Missing, |prior| Change::Amount(current - prior)),
     };
     let payments = months
         .into_iter()
@@ -267,14 +258,9 @@ impl Year<Month, Security> {
                 .filter_map(|m| get(m.amounts))
                 .reduce(|a, b| a + b)
         };
-        let previous = sum(|a| a.previous);
-        let current = sum(|a| a.current);
         Comparison {
-            previous,
-            current,
-            change: previous.map_or(Change::Missing, |prior| {
-                Change::Amount(current.unwrap_or_default() - prior)
-            }),
+            previous: sum(|a| a.previous),
+            current: sum(|a| a.current),
         }
     }
 }

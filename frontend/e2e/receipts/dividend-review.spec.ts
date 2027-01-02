@@ -29,15 +29,19 @@ async function openDividends(page: Page, includeDecember = false) {
 }
 
 for (const width of [1280, 390]) {
-  test(`年計は前年だけの月も含めた両年の配当と差額を示す (${width})`, async ({ page }) => {
+  test(`年計は前年だけの月も含めた両年の配当と年別表と同じ前年比を示す (${width})`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 800 });
     await openDividends(page, true);
     await page.getByRole('button', { name: /年を振り返る/ }).click();
     const annual = page.getByRole('group', { name: '年計' });
-    await expect(annual).toContainText(/800.*1,900.*\+¥1,100/);
-    await expect(annual.getByRole('button', { name: /円をコピー/ })).toHaveCount(3);
+    const selected = page.locator('.year-table tbody tr').filter({ has: page.locator('[aria-current]') });
+    await expect(annual).toContainText(/800.*1,900.*\+137\.5%/);
+    await expect(selected).toContainText('+137.5%');
+    await expect(annual.getByRole('button', { name: /円をコピー/ })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /^12月/ })).toContainText('−100.0%');
     await page.getByRole('button', { name: '2025年', exact: true }).click();
-    await expect(annual).toContainText(/50.*800.*\+¥750/);
+    await expect(annual).toContainText(/50.*800.*\+1500\.0%/);
+    await expect(selected).toContainText('+1500.0%');
   });
 
   test(`銘柄情報から戻ると比較年と10月の金額を保ち、再読み込みでは今年に戻る (${width})`, async ({ page }) => {
@@ -89,6 +93,7 @@ for (const width of [1280, 390]) {
     await expect(table.getByRole('columnheader')).toHaveText([/2025/, /2026/]);
     const cells = (name: string) => table.getByRole('row', { name: new RegExp(name) }).getByRole('cell');
     await expect(cells('税引後')).toHaveText(amounts.slice(0, 2).map(amount => '+' + amount));
+    await expect(cells('前年比')).toHaveText('+1200.0%');
     await expect(cells('入金日').last()).toContainText(/2026.10.08.*2026.10.09/);
     await expect(cells('数量')).toHaveText(['100', '200']);
     await expect(cells('1株配当').last()).toContainText(/¥5.*¥8/);
@@ -144,7 +149,9 @@ test('再取得で選択年だけ欠けても年を保って前年だけの月�
   await expect(page.getByTestId('receipts-search-count')).toHaveText('0件');
   await expect(page.getByRole('button', { name: /^10月/ })).toBeEnabled();
   await page.getByRole('button', { name: /^10月/ }).click();
-  await expect(page.getByTestId('review-security')).toContainText('50');
+  await expect(page.getByTestId('review-security')).toContainText(/50.*−100\.0%/);
+  await expect(page.getByRole('group', { name: '年計' })).toContainText('−100.0%');
+  await expect(page.locator('.year-table tbody tr').filter({ hasText: '2025年' })).toContainText('−100.0%');
 });
 
 test('配当の比較年を変えても明細の期間を保持し、再読み込みで振り返りを開く', async ({ page }) => {
@@ -184,18 +191,19 @@ test('月ずれの入金は詳細の金額に含めず、閉じると選択月�
   await expect(dialog.getByRole('button', { name: '年月' })).toHaveCount(0);
   await page.getByTestId('search-dialog-close').click();
   const october = page.getByRole('button', { name: /^10月/ });
-  await expect(october).toContainText('1,800');
+  await expect(october).toContainText('+1800.0%');
   await october.click();
-  await expect(dialog).toContainText('1,800');
+  await expect(dialog).toContainText('+1800.0%');
   const securities = page.getByTestId('review-security');
-  await expect(securities.filter({ hasText: '架空電機' })).toContainText('1,200');
+  await expect(securities.filter({ hasText: '架空電機' })).toContainText('+1200.0%');
   const railway = securities.filter({ hasText: '架空鉄道' });
-  await expect(railway).toContainText('前年9月');
+  await expect(railway).toContainText(/—.*600.*—/);
   await railway.click();
   const rows = dialog.getByRole('table').locator('tbody tr');
   await expect(rows.locator('td:first-of-type')).toHaveText(Array(6).fill('—'));
   await expect(rows.locator('td:first-of-type').getByRole('button')).toHaveCount(0);
   await expect(rows.last().getByRole('cell').last()).toContainText('600');
+  await expect(dialog.getByRole('row', { name: /前年比/ })).toContainText('—');
   await page.goBack();
   await securities.filter({ hasText: '架空電機' }).click();
   const link = dialog.getByRole('link');
@@ -235,7 +243,7 @@ rolloverTests(yearEnd => {
     const security = page.getByTestId('annual-security').first();
     if (!yearEnd) {
       await expect(february).toBeEnabled();
-      await expect(february).toContainText(/100.*—.*—/);
+      await expect(february).toContainText(/100.*—.*−100\.0%/);
     }
     const next = page.getByRole('button', { name: '2027年', exact: true });
     if (yearEnd) await expect(next).toHaveCount(0);
@@ -249,7 +257,7 @@ rolloverTests(yearEnd => {
     await expectHistory(yearEnd ? 100 : 200, yearEnd ? 300 : 400);
     await expect(page.locator('.review-head')).toContainText('2027');
     await expect(security).toBeVisible();
-    if (!yearEnd) await expect(february).toContainText(/100.*100/);
+    if (!yearEnd) await expect(february).toContainText(/100.*100.*0\.0%/);
     await page.reload();
     await expect(picker).toContainText('2027');
   });
@@ -349,6 +357,7 @@ test('スマホは12月の後に銘柄別が続き、年の明細は月をまた
   await rows.filter({ hasText: '9902' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('row', { name: /税引後/ })).toContainText(/700.*600/);
+  await expect(dialog.getByRole('row', { name: /前年比/ })).toContainText('−14.3%');
   await expect(dialog.getByRole('row', { name: /入金日/ })).toContainText(/09.30.*12.10.*10.01/);
   await page.goBack();
   await expect(dialog).toHaveCount(0);

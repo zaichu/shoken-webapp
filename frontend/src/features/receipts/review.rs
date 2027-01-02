@@ -124,7 +124,7 @@ pub(super) fn percentage(value: Option<Decimal>, total: Option<Decimal>) -> Opti
 }
 
 pub(super) fn growth(value: Option<Decimal>, previous: Option<Decimal>) -> Option<Decimal> {
-    Some(percentage(value, previous)? - Decimal::ONE_HUNDRED)
+    Some(percentage(Some(value.unwrap_or_default()), previous)? - Decimal::ONE_HUNDRED)
 }
 
 pub(super) fn entry_year(
