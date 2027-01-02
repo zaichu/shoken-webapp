@@ -2319,7 +2319,6 @@ dependencies = [
  "serde",
  "serde_json",
  "time",
- "unicode-normalization",
  "utoipa",
  "uuid",
  "validator",

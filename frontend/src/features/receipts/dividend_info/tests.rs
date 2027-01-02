@@ -7,6 +7,7 @@ use rust_decimal_macros::dec;
 
 fn dividend(code: &str, name: &str) -> ReceiptRow {
     ReceiptItem::Dividend(Dividend {
+        current_fund_name: None,
         id: "id".to_string().into(),
         settlement_date: "2024-03-01".to_string(),
         product: "特定口座".to_string(),

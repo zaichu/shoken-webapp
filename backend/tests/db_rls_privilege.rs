@@ -80,6 +80,7 @@ async fn force_rls_blocks_remaining_owner_paths_but_keeps_app_restricted_paths()
         "public.dividend_per_share_cache",
         "public.market_data_provider_rate_control",
         "public.fund_codes",
+        "public.fund_aliases",
         "public.fund_prices",
     ] {
         let readable = db::query_scalar::<bool>(
@@ -1653,6 +1654,7 @@ async fn supabase_roles_revoked_including_future_objects() {
         ("app_restricted", "public.users", "INSERT"),
         ("app_worker", "public.stock", "SELECT"),
         ("app_worker", "public.fund_codes", "SELECT"),
+        ("app_worker", "public.fund_aliases", "SELECT"),
     ] {
         assert!(
             has_table_privilege(&super_admin, role, object, privilege).await,

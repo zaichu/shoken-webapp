@@ -220,10 +220,11 @@ fn trade_query<D: TaxedTrade>(
     user_id: UserId,
     filter: &SearchFilter,
     select: &str,
+    from: &str,
 ) -> QueryBuilder {
     let mut qb = QueryBuilder::new("");
     self::push_taxed_trades(&mut qb, user_id);
-    qb.push(format!(" SELECT {select} FROM taxed"));
+    qb.push(format!(" SELECT {select} FROM {from}"));
     D::push_filters(&mut qb, user_id, filter);
     qb.push(" AND kind = ").push_bind(D::KIND);
     qb
@@ -237,6 +238,7 @@ pub(crate) fn trade_rows<D: TaxedTrade>(user_id: UserId, filter: &SearchFilter) 
             "{}, taxes, realized_profit_and_loss - taxes AS realized_profit_and_loss_after_tax",
             D::COLUMNS
         ),
+        D::FROM,
     )
 }
 
@@ -251,6 +253,7 @@ pub(crate) async fn trade_summary<D: TaxedTrade>(
         "COALESCE(SUM(realized_profit_and_loss), 0) AS total_realized_profit_and_loss,
          COALESCE(SUM(taxes), 0) AS total_taxes,
          COALESCE(SUM(realized_profit_and_loss - taxes), 0) AS total_realized_profit_and_loss_after_tax",
+        "taxed",
     );
     Ok(qb.build_query_as::<D::Summary>().fetch_one(tx).await?)
 }

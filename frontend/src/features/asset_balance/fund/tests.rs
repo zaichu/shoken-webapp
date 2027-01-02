@@ -40,23 +40,24 @@ fn saved_row(
 
 #[test]
 fn renamed_balances_in_one_course_share_only_the_total_distribution() {
-    use shared::fund_name;
+    let current = "架空成長投信(青空)";
     let balance = |name, account| saved_row(name, account, Some("再投資型"), "12000", "2000");
-    let rows = [
-        balance(fund_name::PREVIOUS, "特定"),
-        balance(fund_name::CURRENT, "特定"),
-        balance(fund_name::CURRENT, "NISA"),
-    ];
+    let mut old = balance("架空旧投信", "特定");
+    old.current_fund_name = Some(current.into());
+    let rows = [old, balance(current, "特定"), balance(current, "NISA")];
+    for (query, count) in [("架空旧投信", 1), ("青空", 3)] {
+        let search = AssetSearch {
+            text: query.into(),
+            ..AssetSearch::default()
+        };
+        assert_eq!(filter_fund_rows(&rows, &search).len(), count);
+    }
     let mut maps = DividendMaps {
         responded: true,
         ..DividendMaps::default()
     };
-    for (name, account, amount) in [
-        (fund_name::PREVIOUS, "特定", 100),
-        (fund_name::WITHOUT_NICKNAME, "特定", 200),
-        (fund_name::CURRENT, "NISA", 400),
-    ] {
-        let key = dividend_per_share::fund_distribution_key(name, account).unwrap();
+    for (account, amount) in [("特定", 300), ("NISA", 400)] {
+        let key = dividend_per_share::fund_distribution_key(current, account).unwrap();
         *maps.fund_distributions.by_account.entry(key).or_default() += Decimal::from(amount);
     }
     let courses = FundCourses::new(&rows);

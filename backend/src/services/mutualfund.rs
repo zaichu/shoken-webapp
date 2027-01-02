@@ -113,7 +113,9 @@ impl Search for MutualfundDomain {
     type Params = MutualfundSearchQueryParams;
     type Summary = MutualfundSummary;
 
-    const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, fund_name, dividends, \
+    const FROM: &'static str =
+        "taxed LEFT JOIN fund_aliases ON alias_key = fund_name_normalize(fund_name)";
+    const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, fund_name, current_name AS current_fund_name, dividends, \
         account, shares, exchange_rate, cancellation_unit_price_yen, cancellation_amount_yen, \
         average_acquisition_price_yen, realized_profit_and_loss, created_at";
     const ORDER_BY: &'static str = " ORDER BY trade_date DESC, id DESC";

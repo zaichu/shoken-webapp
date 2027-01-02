@@ -116,8 +116,9 @@ impl Search for FundBalanceDomain {
     type Params = FundBalanceSearchQueryParams;
     type Summary = FundBalanceSummary;
 
-    const FROM: &'static str = "fund_balances_view";
-    const COLUMNS: &'static str = "id, user_id, fund_name, account, dividends_course, shares, \
+    const FROM: &'static str = "fund_balances_view \
+        LEFT JOIN fund_aliases ON alias_key = fund_name_normalize(fund_name)";
+    const COLUMNS: &'static str = "id, user_id, fund_name, current_name AS current_fund_name, account, dividends_course, shares, \
         average_purchase_price, total_purchase_amount, base_price, base_price_day_change, \
         base_price_month_change, market_value, profit_loss, profit_loss_rate, total_return, \
         price_as_of, confirmed_price_as_of, price_source, nav_is_latest, expected_nav_date, created_at";

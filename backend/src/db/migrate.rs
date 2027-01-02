@@ -212,6 +212,10 @@ const MIGRATION_FILES: &[(&str, &str)] = &[
         "0148_stock_split_balance_date",
         include_str!("../../migrations/0148_stock_split_balance_date.sql"),
     ),
+    (
+        "0149_fund_aliases",
+        include_str!("../../migrations/0149_fund_aliases.sql"),
+    ),
 ];
 
 /// 土台に畳んだ旧 migration(`migrations/archive`)の最後の版

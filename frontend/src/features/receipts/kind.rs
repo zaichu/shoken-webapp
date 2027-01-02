@@ -26,6 +26,18 @@ use shared::format::{format_number, format_row_amount};
 /// 取引明細の一覧行。保存済み(DB の行)を包む。
 pub type ReceiptRow = ReceiptItem;
 
+pub(super) fn renamed_funds(rows: &[ReceiptRow]) -> impl Fn(&ReceiptRow) -> bool + '_ {
+    // 旧名だけが登録されていると、現名称の行には追加項目がない。
+    let names: std::collections::HashSet<_> = rows
+        .iter()
+        .filter_map(ReceiptRow::current_fund_name)
+        .collect();
+    move |row| {
+        row.current_fund_name().is_some()
+            || (row.product().trim() == labels::MUTUAL_FUND && names.contains(row.name()))
+    }
+}
+
 impl ReceiptItem {
     pub(crate) fn date(&self) -> &str {
         ReceiptRowData::date(self)
@@ -36,9 +48,12 @@ impl ReceiptItem {
     pub(crate) fn name(&self) -> &str {
         ReceiptRowData::name(self)
     }
-    pub(crate) fn fund_alias_matches(&self, token: &str) -> bool {
-        (matches!(self, Self::MutualFund(_)) || self.product().trim() == labels::MUTUAL_FUND)
-            && shared::fund_name::matches_alias(self.name(), token)
+    fn current_fund_name(&self) -> Option<&str> {
+        match self {
+            Self::Dividend(row) => row.current_fund_name.as_deref(),
+            Self::MutualFund(row) => row.current_fund_name.as_deref(),
+            Self::DomesticStock(_) => None,
+        }
     }
     pub(crate) fn account(&self) -> &str {
         ReceiptRowData::account(self)
@@ -637,7 +652,9 @@ impl ReceiptsTab {
         let kind = self.kind();
         FilterConfig {
             string_fields: Some(kind.string_fields.to_vec()),
-            partial_string_fields: Some(vec![ReceiptRow::code, ReceiptRow::name]),
+            partial_string_fields: Some(vec![ReceiptRow::code, ReceiptRow::name, |row| {
+                row.current_fund_name().unwrap_or_default()
+            }]),
             date_field: Some(ReceiptRow::date),
             date_matches: DateMatch::ALL.to_vec(),
             amount_fields: (!kind.search_amounts.is_empty()).then(|| kind.search_amounts.to_vec()),

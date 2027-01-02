@@ -19,6 +19,7 @@ impl crate::db::FromRow for Mutualfund {
             trade_date: row.try_get("trade_date")?,
             settlement_date: row.try_get("settlement_date")?,
             fund_name: row.try_get("fund_name")?,
+            current_fund_name: row.try_get("current_fund_name")?,
             dividends: row.try_get("dividends")?,
             account: row.try_get("account")?,
             shares: row.try_get::<_, crate::db::Numeric>("shares")?.0,

@@ -3813,6 +3813,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "current_fund_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dividends_before_tax": {
             "type": "number",
             "format": "double"
@@ -4175,6 +4181,12 @@
             "type": "string",
             "format": "date-time"
           },
+          "current_fund_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dividends_course": {
             "type": [
               "string",
@@ -4504,6 +4516,12 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "current_fund_name": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "dividends": {
             "type": [
@@ -4869,6 +4887,12 @@
                   "type": "string",
                   "format": "date-time"
                 },
+                "current_fund_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "dividends_before_tax": {
                   "type": "number",
                   "format": "double"
@@ -5158,6 +5182,12 @@
                   "type": "string",
                   "format": "date-time"
                 },
+                "current_fund_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "dividends_course": {
                   "type": [
                     "string",
@@ -5341,6 +5371,12 @@
                 "created_at": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "current_fund_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "dividends": {
                   "type": [

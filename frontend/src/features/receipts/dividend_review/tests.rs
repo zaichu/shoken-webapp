@@ -21,22 +21,24 @@ fn review(rows: Vec<Dividend>, year: i32) -> Review {
 
 #[test]
 fn renamed_fund_compares_both_years_under_current_name() {
-    use shared::fund_name;
+    let previous = "架空旧投信";
+    let current = "架空成長投信(青空)";
     let rows = [
-        (fund_name::PREVIOUS, "2025-03-01", dec!(300)),
-        (fund_name::CURRENT, "2026-03-01", dec!(500)),
+        (previous, "2025-03-01", dec!(300)),
+        (current, "2026-03-01", dec!(500)),
     ]
     .map(|(name, date, amount)| Dividend {
         product: "投資信託".into(),
         security_name: name.into(),
-        ..payment(date, "", amount)
+        current_fund_name: (name == previous).then(|| current.into()),
+        ..payment(date, "9901", amount)
     });
     let result = review(rows.into(), 2026);
     let securities = &result.months[0].securities;
     assert_eq!(securities.len(), 1);
     assert_eq!(securities[0].amounts.change, Change::Amount(dec!(200)));
-    assert_eq!(securities[0].name(), fund_name::CURRENT);
-    assert_eq!(securities[0].payments[1].security_name, fund_name::PREVIOUS);
+    assert_eq!(securities[0].name(), current);
+    assert_eq!(securities[0].payments[1].security_name, previous);
 }
 
 #[test]

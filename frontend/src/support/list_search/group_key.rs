@@ -1,7 +1,7 @@
 use crate::support::list_search;
 
 pub struct GroupKeyRule<'a, T> {
-    pub test: fn(&T, &str) -> bool,
+    pub test: &'a dyn Fn(&T, &str) -> bool,
     pub key_fn: &'a dyn Fn(&T) -> String,
 }
 

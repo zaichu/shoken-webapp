@@ -41,7 +41,7 @@ pub(super) struct PaymentTotal<'a> {
 impl Security {
     pub fn name(&self) -> String {
         let payment = &self.payments[0];
-        normalize::normalize_display_name(confirmed_name(payment).unwrap_or(&payment.security_name))
+        normalize::normalize_display_name(payment.display_name())
     }
 
     pub fn totals(&self, year: i32) -> [Option<PaymentTotal<'_>>; 2] {
@@ -116,14 +116,6 @@ fn payment_range(rows: &[ReceiptRow]) -> Option<(YearMonth, YearMonth)> {
     }))
 }
 
-fn confirmed_name(payment: &Dividend) -> Option<&'static str> {
-    if payment.product.trim() == crate::ui::labels::MUTUAL_FUND {
-        shared::fund_name::confirmed(&payment.security_name)
-    } else {
-        None
-    }
-}
-
 pub(super) fn monthly_dividends(
     rows: &[ReceiptRow],
     search: &ReceiptSearch,
@@ -133,8 +125,10 @@ pub(super) fn monthly_dividends(
     let Some((first, last)) = payment_range(rows) else {
         return Review::default();
     };
+    let is_renamed = super::kind::renamed_funds(rows);
     let mut history = BTreeMap::new();
     for row in search.review_rows(ReceiptsTab::Dividend, rows) {
+        let by_name = is_renamed(&row);
         let ReceiptRow::Dividend(payment) = row else {
             continue;
         };
@@ -144,15 +138,14 @@ pub(super) fn monthly_dividends(
         if !(year - 2..=year + 1).contains(&y) || (y, m) > today {
             continue;
         }
-        let (code, name) = if let Some(current) = confirmed_name(&payment) {
-            (String::new(), Some(current.to_owned()))
+        let code = if by_name {
+            String::new()
         } else {
-            let code = normalize::normalize_security_code(&payment.security_code);
-            let name = code
-                .is_empty()
-                .then(|| normalize::normalize_display_name(payment.security_name.trim()));
-            (code, name)
+            normalize::normalize_security_code(&payment.security_code)
         };
+        let name = code
+            .is_empty()
+            .then(|| normalize::normalize_display_name(payment.display_name().trim()));
         let key = (payment.product.clone(), code, name);
         history
             .entry(key)

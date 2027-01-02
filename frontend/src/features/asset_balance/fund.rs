@@ -87,7 +87,7 @@ impl FundCourses {
         };
         for row in rows {
             if let Some(key) =
-                dividend_per_share::fund_distribution_key(&row.fund_name, row.account.as_str())
+                dividend_per_share::fund_distribution_key(row.display_name(), row.account.as_str())
             {
                 *courses.rows_by_account.entry(key).or_default() += 1;
             }
@@ -127,7 +127,7 @@ impl FundCourses {
         dividend_per_share::filtered_fund_distributions(
             selected
                 .iter()
-                .map(|row| (row.fund_name.as_str(), row.account.as_str())),
+                .map(|row| (row.display_name(), row.account.as_str())),
             maps,
         )
     }
@@ -239,7 +239,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
     let base_price = shared::price::available(row.base_price);
     FundView {
         id: Some(row.id.to_string()),
-        name: shared::fund_name::current(&row.fund_name).to_owned(),
+        name: row.display_name().to_owned(),
         account: row.account.as_str().to_string(),
         course: row.dividends_course.clone(),
         multiple_balances: false,
@@ -305,7 +305,10 @@ pub(crate) fn filter_fund_rows<'a>(
                 let account = row.account.as_str().to_lowercase();
                 if !(name.contains(&query)
                     || account.contains(&query)
-                    || shared::fund_name::matches_alias(&row.fund_name, &query))
+                    || row
+                        .current_fund_name
+                        .as_ref()
+                        .is_some_and(|name| name.to_lowercase().contains(&query)))
                 {
                     return false;
                 }

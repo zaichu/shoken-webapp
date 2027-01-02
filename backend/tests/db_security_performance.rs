@@ -462,22 +462,19 @@ async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiE
     Ok(())
 }
 
-#[tokio::test]
-#[ignore = "requires Docker to run Postgres container"]
-async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> TestResult {
-    use shared::fund_name;
+const PREVIOUS: &str = "架空　投信Ａ";
+const CURRENT: &str = "架空成長投信(青空)";
+const SIMILAR: &str = "架空　投信Ａ別コース";
 
-    let (pool, _node) = common::start_test_pool().await;
-    let (app, user, session) = common::csv_test_app(&pool).await;
-    let other = "楽天・高配当株式・米国ＶＹＭファンド(四半期決算型)";
+async fn seed_renamed_fund(pool: &db::Db, user: UserId) -> TestResult {
     let limit = RowLimit::new(10);
     let mut sales = Vec::new();
     let mut receipts = Vec::new();
     for (name, account, year, amount) in [
-        (fund_name::PREVIOUS, "特定", 2024, dec!(100)),
-        (fund_name::WITHOUT_NICKNAME, "特定", 2025, dec!(200)),
-        (fund_name::PREVIOUS, "NISA", 2024, dec!(400)),
-        (other, "特定", 2025, dec!(800)),
+        (PREVIOUS, "特定", 2024, dec!(100)),
+        (CURRENT, "特定", 2025, dec!(200)),
+        (PREVIOUS, "NISA", 2024, dec!(400)),
+        (SIMILAR, "特定", 2025, dec!(800)),
     ] {
         let mut receipt = common::make_dividend_item("");
         receipt.product = "投資信託".into();
@@ -496,15 +493,15 @@ async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> 
         sales.push(sale);
         receipts.push(receipt);
     }
-    dividend::bulk_create(&pool, user, &receipts, limit).await?;
-    mutualfund::bulk_create(&pool, user, &sales, limit).await?;
+    dividend::bulk_create(pool, user, &receipts, limit).await?;
+    mutualfund::bulk_create(pool, user, &sales, limit).await?;
     for (name, market) in [
-        (fund_name::PREVIOUS, dec!(11000)),
-        (fund_name::CURRENT, dec!(12000)),
-        (other, dec!(13000)),
+        (PREVIOUS, dec!(11000)),
+        (CURRENT, dec!(12000)),
+        (SIMILAR, dec!(13000)),
     ] {
         common::insert_fund_row(
-            &pool,
+            pool,
             user,
             name,
             dec!(10000),
@@ -517,6 +514,60 @@ async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> 
             OffsetDateTime::now_utc(),
         )
         .await;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
+async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let (app, user, session) = common::csv_test_app(&pool).await;
+    seed_renamed_fund(&pool, user).await?;
+    db::query("DELETE FROM fund_aliases", vec![])
+        .execute(&pool)
+        .await?;
+    let separate = security_performance::list(&pool, user).await?;
+    assert_eq!(separate.account_rows.len(), 4);
+
+    for registered in [false, true] {
+        if registered {
+            db::query(
+                "INSERT INTO fund_aliases (alias_key, current_name, source_url)
+                 VALUES (fund_name_normalize('架空投信a'), $1, 'https://example.com/fund')",
+                vec![Bind::from(CURRENT)],
+            )
+            .execute(&pool)
+            .await?;
+            let mut tx = pool.begin_with_user(user).await?;
+            let name = db::query_scalar::<String>(
+                "SELECT current_name FROM fund_aliases WHERE current_user = 'app_restricted'",
+                vec![],
+            )
+            .fetch_one(&mut tx)
+            .await?;
+            assert_eq!(name, CURRENT);
+            tx.rollback().await?;
+        }
+        for (path, field, expected) in [
+            ("fund-balances", "fund_name", 3),
+            ("dividends", "security_name", 4),
+            ("mutual-fund-transactions", "fund_name", 4),
+        ] {
+            let json = get_json(&app, session, path, StatusCode::OK).await?;
+            let rows = json["data"].as_array().ok_or("一覧なし")?;
+            assert_eq!(rows.len(), expected, "{path}");
+            assert!(rows.iter().any(|row| row[field] == PREVIOUS));
+            assert!(rows.iter().any(|row| row[field] == SIMILAR));
+            for row in rows {
+                let mapped = registered && row[field] == PREVIOUS;
+                assert_eq!(
+                    row["current_fund_name"].as_str(),
+                    mapped.then_some(CURRENT),
+                    "{path}"
+                );
+            }
+        }
     }
 
     let json = get_json(
@@ -536,13 +587,11 @@ async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> 
             fund.security_name.as_str(),
             row.account.as_ref().map(Account::as_str),
         ) {
-            (fund_name::CURRENT, Some("特定")) => {
+            (CURRENT, Some("特定")) => {
                 (dec!(300), dec!(23000), Some((dec!(100), Some(dec!(80)))))
             }
-            (fund_name::CURRENT, Some("NISA")) => {
-                (dec!(400), dec!(0), Some((dec!(400), Some(dec!(400)))))
-            }
-            (name, Some("特定")) if name == other => (dec!(800), dec!(13000), None),
+            (CURRENT, Some("NISA")) => (dec!(400), dec!(0), Some((dec!(400), Some(dec!(400))))),
+            (SIMILAR, Some("特定")) => (dec!(800), dec!(13000), None),
             key => panic!("想定外の銘柄・口座 {key:?}"),
         };
         assert_eq!(fund.holdings.len(), usize::from(!market.is_zero()));

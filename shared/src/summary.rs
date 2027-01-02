@@ -200,6 +200,7 @@ mod tests {
     fn dividend(before_tax: Decimal, taxes: Decimal) -> Dividend {
         Dividend {
             id: RecordId::default(),
+            current_fund_name: None,
             #[cfg(feature = "typed")]
             user_id: UserId::default(),
             settlement_date: {
@@ -237,6 +238,7 @@ mod tests {
     fn mutualfund(pnl: Decimal, taxes: Decimal) -> Mutualfund {
         Mutualfund {
             id: RecordId::default(),
+            current_fund_name: None,
             #[cfg(feature = "typed")]
             user_id: UserId::default(),
             trade_date: {

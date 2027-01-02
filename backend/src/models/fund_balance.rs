@@ -16,6 +16,7 @@ impl crate::db::FromRow for FundBalance {
             id: row.try_get("id")?,
             user_id: row.try_get("user_id")?,
             fund_name: row.try_get("fund_name")?,
+            current_fund_name: row.try_get("current_fund_name")?,
             account: row.try_get("account")?,
             dividends_course: row.try_get("dividends_course")?,
             shares: row.try_get::<_, crate::db::Numeric>("shares")?.0,
@@ -220,6 +221,7 @@ mod tests {
 
     fn balance(price_source: FundPriceSource) -> FundBalance {
         FundBalance {
+            current_fund_name: None,
             id: RecordId::from(uuid::Uuid::nil()),
             user_id: UserId::from(uuid::Uuid::nil()),
             fund_name: "テストファンド".to_string(),

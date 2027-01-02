@@ -51,12 +51,11 @@ fn sell(report: &SecurityPerformanceResponse, date: &str, closed: bool, ids: &[u
 }
 
 #[test]
-fn renamed_fund_is_found_in_fund_tab_by_previous_name() {
-    use shared::fund_name;
+fn renamed_fund_is_found_in_fund_tab_by_current_name() {
     let mut data = report();
-    data.account_rows[FUND].performance.security_name = fund_name::CURRENT.into();
+    data.account_rows[FUND].performance.security_name = "架空成長投信(青空)".into();
     let rows = account_rows(&data);
-    let query = search(fund_name::PREVIOUS, &[]);
+    let query = search("青空", &[]);
     let filtered = matching(&rows, &query)
         .filter(|row| in_kind(row, AssetKind::Fund))
         .collect::<Vec<_>>();
