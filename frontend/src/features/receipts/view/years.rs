@@ -153,8 +153,9 @@ fn cells(
 pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
     let select = Callback::new(move |y| years.save(y, None, true));
     let chart = move || {
-        let year = years.selected.get();
+        // 選択年が変わらない月替わりも検知できるよう、選択年の依存元を先に読む。
         let history = years.history.read();
+        let year = years.selected.get();
         let first = history.first();
         view! {
             <YearChart year first dividend values=history.window(year)
