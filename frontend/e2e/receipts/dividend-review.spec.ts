@@ -308,6 +308,31 @@ test('口座と銘柄を共有し、該当なしのときは今年の空表示�
   await expect(search).toHaveValue('該当なし');
 });
 
+test('改名前の年を選んでも投信の年別一覧・比較詳細・月別一覧に現名称が出る', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-15T03:00:00Z'));
+  await mockSession(page);
+  const previous = '楽天・高配当株式・米国ファンド(四半期決算型)';
+  const current = '楽天・シュワブ・高配当株式・米国ファンド(四半期決算型)(楽天・SCHD)';
+  const rows = [current, previous].map((security_name, i) => ({
+    id: String(i), settlement_date: `${2026 - i}-03-10`, product: '投資信託', account: '特定',
+    security_code: '', security_name, unit_price: 100, shares: 10000, dividends_before_tax: 100,
+    taxes: 20, net_amount_received: 80, created_at: `${2026 - i}-03-10T00:00:00Z`,
+  }));
+  await page.route(/\/api\/v1\/dividends/, route => route.fulfill(json(paginated(rows))));
+  await page.route(/\/api\/v1\/(domestic-stock-transactions|mutual-fund-transactions)/,
+    route => route.fulfill(json(paginated([]))));
+  await page.goto('/receipts?tab=dividend');
+  await page.getByRole('button', { name: /年を振り返る/ }).click();
+  await page.getByRole('button', { name: '2025年', exact: true }).click();
+  const annual = page.getByTestId('annual-security');
+  await expect(annual).toContainText(current);
+  await annual.click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName(current);
+  await page.getByTestId('detail-dialog-close').click();
+  await page.getByRole('button', { name: /^3月/ }).click();
+  await expect(page.getByTestId('review-security')).toContainText(current);
+});
+
 test('棒と年の行で切り替え、検索中も上段の金額を保ち、月から銘柄別に戻る', async ({ page }) => {
   await openDividends(page);
   await page.getByRole('button', { name: /年を振り返る/ }).click();

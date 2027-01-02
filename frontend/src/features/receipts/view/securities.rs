@@ -11,11 +11,8 @@ use leptos::prelude::*;
 use shared::normalize;
 
 fn rows(data: ReviewData, selected: RwSignal<Option<usize>>) -> (usize, AnyView) {
-    let row = |index, code: &str, name: &str, cells: AnyView| {
-        let name = list_row::security_name(
-            Some(code.to_owned()),
-            normalize::normalize_display_name(name),
-        );
+    let row = |index, code: &str, name: String, cells: AnyView| {
+        let name = list_row::security_name(Some(code.to_owned()), name);
         view! {
             <li class="list-row-item">
                 <Button variant=ButtonVariant::RowButton class="security-columns"
@@ -35,7 +32,8 @@ fn rows(data: ReviewData, selected: RwSignal<Option<usize>>) -> (usize, AnyView)
                     <span>{labels::count(security.sales.len())}</span>
                     <span class="font-bold">{review::money(security.profit,None,shared::format::format_row_amount)}</span>
                 };
-                row(i,stock.security_code.as_str(),&stock.security_name,cells.into_any())
+                let name = normalize::normalize_display_name(&stock.security_name);
+                row(i, stock.security_code.as_str(), name, cells.into_any())
             }).collect_view();
             (report.securities.len(), rows.into_any())
         }
@@ -53,7 +51,7 @@ fn rows(data: ReviewData, selected: RwSignal<Option<usize>>) -> (usize, AnyView)
                     <span class="font-bold">{years::rate(a.growth(),true)}</span>
                     {years::rate(model::percentage(a.current,total),false)}
                 };
-                row(i,&payment.security_code,&payment.security_name,cells.into_any())
+                row(i, &payment.security_code, security.name(), cells.into_any())
             }).collect_view();
             (report.securities.len(), rows.into_any())
         }
