@@ -1,4 +1,4 @@
-use crate::features::receipts::kind::{CardFields, CardRole, ReceiptRowData};
+use crate::features::receipts::kind::{CardRole, ReceiptRowData, TableRow};
 use crate::features::receipts::{ReceiptCell, ReceiptsTab};
 use crate::ui::detail_dialog::{self, DetailCell};
 use crate::ui::labels;
@@ -22,20 +22,19 @@ pub(crate) struct CardRowData {
     pub(crate) date: String,
     pub(crate) account: String,
     pub(crate) details: Vec<CardDetail>,
+    pub(crate) fills: Vec<crate::api::dto::DomesticStock>,
 }
 
 pub(crate) fn card_for(tab: ReceiptsTab, row: &impl ReceiptRowData) -> CardRowData {
-    self::card_row_data(tab, &row.cells(), tab.card_fields(), row.summary_amounts())
+    self::card_row_data(tab, &TableRow::new(row))
 }
 
 // 見出し(銘柄コード・銘柄名・日付・口座)を除き、
 // 役割のない列を表の列順で全部出す
-pub(crate) fn card_row_data(
-    tab: ReceiptsTab,
-    cells: &[ReceiptCell],
-    fields: CardFields,
-    amounts: (Decimal, Decimal, Decimal),
-) -> CardRowData {
+pub(crate) fn card_row_data(tab: ReceiptsTab, row: &TableRow) -> CardRowData {
+    let fields = tab.card_fields();
+    let cells = &row.cells;
+    let amounts = row.amounts;
     let text = |index: usize| {
         cells
             .get(index)
@@ -55,6 +54,7 @@ pub(crate) fn card_row_data(
             .code
             .map(|index| crate::features::receipts::model::normalize_security_code(&text(index))),
         date: text(fields.date),
+        fills: row.fills.clone(),
         account: text(fields.account),
         details: tab
             .columns()

@@ -2,8 +2,8 @@ use crate::features::receipts::ReceiptsTab;
 use crate::ui::amount::{Amount, AmountKind};
 use crate::ui::detail_dialog::DetailDialog;
 use crate::ui::format;
-use crate::ui::labels;
-use crate::ui::list_row::{self, GroupSummary, ListGroupHeader, ListRowButtonWithDate};
+use crate::ui::list_row::{GroupSummary, ListGroupHeader, ListRowButtonWithDate};
+use crate::ui::{labels, receipts};
 use leptos::prelude::*;
 
 use super::super::amounts::AmountDisplay;
@@ -15,8 +15,17 @@ pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
     on_close: F,
 ) -> impl IntoView + use<F> {
     let (left, right) = data::receipt_detail_cells(tab, &card);
+    let fills = card
+        .fills
+        .iter()
+        .map(|fill| {
+            let (left, right) = data::receipt_detail_cells(tab, &data::card_for(tab, fill));
+            left.into_iter().skip(1).chain(right).collect()
+        })
+        .collect();
     view! {
         <DetailDialog
+            fills
             name=card.name
             code=card.code.unwrap_or_default()
             product=data::compact_value(&card.details, labels::PRODUCT).0
@@ -33,7 +42,7 @@ pub(crate) fn receipt_detail<F: Fn() + Clone + Send + 'static>(
 fn CompactReceiptRow(has_year: bool, tab: ReceiptsTab, card: CardRowData) -> impl IntoView {
     let (hero_value, hero_tone) = data::compact_value(&card.details, labels::AFTER_TAX);
     let row_code = card.code.clone().filter(|code| !code.is_empty());
-    let row_name = list_row::security_name(row_code, card.name.clone());
+    let row_name = receipts::sale_name(row_code, card.name.clone(), card.fills.len());
     let date = if has_year {
         format::format_short_date(&card.date)
     } else {

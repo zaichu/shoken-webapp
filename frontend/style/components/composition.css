@@ -51,6 +51,15 @@
     @apply px-0;
   }
 
+  /* 1銘柄だけの区分では、行全体の詳細リンクよりコピー操作を手前に置く */
+  .comp-list .list-row-action .copy-amount {
+    position: relative;
+  }
+
+  .comp-list .pnl-rate {
+    @apply items-baseline;
+  }
+
   .comp-account-meta {
     @apply flex flex-wrap items-center gap-2;
   }
@@ -85,38 +94,6 @@
 
   .comp-donut-track {
     stroke: var(--color-segment);
-  }
-
-  .comp-slice-0 {
-    stroke: var(--color-chart-1);
-  }
-
-  .comp-slice-1 {
-    stroke: var(--color-chart-2);
-  }
-
-  .comp-slice-2 {
-    stroke: var(--color-chart-3);
-  }
-
-  .comp-slice-3 {
-    stroke: var(--color-chart-4);
-  }
-
-  .comp-slice-4 {
-    stroke: var(--color-chart-5);
-  }
-
-  .comp-slice-5 {
-    stroke: var(--color-chart-6);
-  }
-
-  .comp-slice-rest {
-    stroke: var(--color-chart-rest);
-  }
-
-  .comp-slice-rest-alt {
-    stroke: var(--color-chart-rest-alt);
   }
 
   .comp-slice-gap {

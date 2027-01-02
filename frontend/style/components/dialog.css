@@ -100,6 +100,14 @@
     @apply border-brand bg-brand font-bold text-text-inverse;
   }
 
+  .account-options .condition-option[aria-pressed="true"] {
+    @apply font-normal;
+  }
+
+  .account-mark {
+    @apply mr-1.5 size-2.5 shrink-0 outline outline-surface;
+  }
+
   /* ダークでは紺の選択色が面に溶けるため、segment-option と同じ
      明るい塗り+反転文字で選択状態を示す */
   @media screen {
@@ -261,6 +269,71 @@
   .detail-dialog-body {
     @apply min-h-0 flex-1 overflow-y-auto px-4 py-3;
     overscroll-behavior: contain;
+  }
+
+  .receipt-fills {
+    @apply mt-3 w-full text-right text-sm tabular-nums;
+
+    caption {
+      @apply border-b border-border py-2 text-left font-bold;
+    }
+
+    th {
+      @apply py-2 text-xs text-text-soft;
+    }
+
+    tbody tr {
+      @apply border-t border-border-faint;
+    }
+
+    td {
+      @apply py-1;
+    }
+
+    td:last-child {
+      @apply font-bold;
+    }
+
+    td > span:first-child {
+      @apply hidden;
+    }
+  }
+
+  @media (width >= 60rem) {
+    .search-dialog-panel:has(.receipt-fills) {
+      @apply max-w-4xl;
+
+      .detail-dialog-row {
+        @apply flex-row items-baseline justify-between py-1.5;
+      }
+    }
+  }
+
+  @media (width < 60rem) {
+    .receipt-fills {
+      @apply block text-xs;
+
+      caption,
+      tbody {
+        @apply block;
+      }
+
+      thead {
+        @apply sr-only;
+      }
+
+      tbody tr {
+        @apply grid grid-flow-col grid-cols-2 grid-rows-3 gap-x-2 py-1;
+      }
+
+      td {
+        @apply flex items-baseline justify-between gap-0.5 py-1;
+      }
+
+      td > span:first-child {
+        @apply block font-normal text-text-soft;
+      }
+    }
   }
 
   .detail-dialog-grid {

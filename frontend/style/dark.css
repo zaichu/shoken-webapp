@@ -104,18 +104,32 @@
       --color-warn-ink: #f2c066;
       --color-nisa-soft: #33260f;
 
-      --color-badge-specific: transparent;
-      --color-badge-specific-text: #b4b4ba;
-      --color-badge-specific-border: #71717a;
-      --color-badge-general: transparent;
-      --color-badge-general-text: #b4b4ba;
-      --color-badge-general-border: #71717a;
-      --color-badge-nisa: transparent;
-      --color-badge-nisa-text: #b4b4ba;
-      --color-badge-nisa-border: #71717a;
-      --color-badge-old-nisa: transparent;
-      --color-badge-old-nisa-text: #b4b4ba;
-      --color-badge-old-nisa-border: #71717a;
+      --color-badge-specific: #4a3a06;
+      --color-badge-specific-text: #ffd873;
+      --color-chart-specific: #f0bd1a;
+      --color-badge-general: #3a2b21;
+      --color-badge-general-text: #dcb79c;
+      --color-chart-general: #a5673c;
+      --color-badge-specific-general: #552d10;
+      --color-badge-specific-general-text: #ffbd8a;
+      --color-chart-specific-general: #e07f35;
+      --color-badge-nisa-growth: #382463;
+      --color-badge-nisa-growth-text: #cdb4ff;
+      --color-chart-nisa-growth: #a677ff;
+      --color-badge-nisa-tsumitate: #4c1a3d;
+      --color-badge-nisa-tsumitate-text: #ffb0e4;
+      --color-chart-nisa-tsumitate: #e35bbb;
+      --color-badge-nisa: #2f2058;
+      --color-badge-nisa-text: #d9ccff;
+      --color-chart-nisa: #7354d0;
+      --color-badge-old-nisa: #37313f;
+      --color-badge-old-nisa-text: #cfc6dd;
+      --color-chart-old-nisa: #cdc0e0;
+      --color-badge-unknown: #2b2e33;
+      --color-badge-unknown-text: #aab2bd;
+      --color-chart-unknown: #7a8591;
+      --color-chart-stock: #3987e5;
+      --color-chart-fund: #a3ccff;
     }
   }
 }

@@ -46,7 +46,7 @@ fn DonutChart(slices: Vec<DonutSlice>) -> impl IntoView {
             {slices
                 .into_iter()
                 .map(|slice| {
-                    let class = portfolio::composition_slice_class(slice.color);
+                    let class = slice.color.class();
                     if slice.percentage >= 100.0 {
                         view! {
                             <circle
@@ -91,7 +91,7 @@ fn DonutLegend(rows: Vec<CompositionRow>) -> impl IntoView {
                 .into_iter()
                 .take(visible)
                 .map(|row| {
-                    let fill = portfolio::composition_fill_class(row.color);
+                    let fill = row.color.class();
                     let rate = super::rate_text(&row);
                     view! {
                         <li class="comp-legend-item" data-testid="comp-legend-item">

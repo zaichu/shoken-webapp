@@ -7,6 +7,14 @@
     @apply overflow-clip bg-surface lg:rounded-lg lg:border lg:border-border;
   }
 
+  .receipt-fill-count {
+    @apply shrink-0 whitespace-nowrap rounded bg-border-subtle px-1 text-eyebrow font-medium leading-5 text-text-soft;
+  }
+
+  .receipts-table .receipt-fill-count {
+    @apply mr-1.5;
+  }
+
   .receipts-table {
     @apply w-full table-auto border-collapse text-sm;
   }
@@ -105,6 +113,14 @@
       @apply w-26;
     }
 
+    .receipts-table:has(th.receipt-tier-wide) .col-num:not(:last-child) {
+      @apply px-1.5;
+    }
+
+    .receipts-table tr:has(.receipt-fill-count) td.col-num:last-child {
+      @apply pl-1;
+    }
+
     .receipts-table td.receipt-instrument-cell {
       min-width: 10em;
     }
@@ -117,7 +133,7 @@
 
     .receipts-table th.receipt-account-col,
     .receipts-table td.receipt-account-col {
-      @apply w-28 max-w-28;
+      @apply w-28 max-w-28 px-0.75;
       overflow: hidden;
     }
   }
@@ -170,29 +186,5 @@
   .asset-compact-list,
   .receipt-compact-list {
     @apply list-none m-0 p-0;
-  }
-
-  /* 口座区分の札。枠と背景を持つとボタンに見えて押せると誤解されるため、
-     枠なし・背景なしにし、区分は文字色だけで表す(押せない情報表示) */
-  .badge-account {
-    @apply px-0 text-badge-general-text;
-    line-height: 18px;
-  }
-
-  /* PC の表ではバッジを折り返さず1行で出す(列は内容に合わせて広がる) */
-  .receipts-table .badge-account {
-    @apply whitespace-nowrap;
-  }
-
-  .badge-account-specific {
-    @apply text-badge-specific-text;
-  }
-
-  .badge-account-nisa {
-    @apply text-badge-nisa-text;
-  }
-
-  .badge-account-old-nisa {
-    @apply text-badge-old-nisa-text;
   }
 }

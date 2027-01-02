@@ -1,8 +1,13 @@
 use super::*;
+use crate::api::dto::DomesticStock;
 use crate::features::receipts::ReceiptsTab;
 use crate::features::receipts::filter::{ReceiptSearch, SearchKey};
 use crate::testing::receipts;
 use rust_decimal_macros::dec;
+
+fn monthly_sales(rows: &[ReceiptRow]) -> Vec<Month> {
+    super::monthly_sales(fills::merge(rows))
+}
 
 fn row(date: &str, code: &str, account: &str, amount: i32) -> ReceiptRow {
     let ReceiptRow::DomesticStock(mut stock) = receipts::domestic().remove(0) else {
@@ -39,7 +44,7 @@ fn groups_by_trade_date_code_and_account_before_counting() {
         january
             .sales
             .iter()
-            .map(|sale| sale.realized_profit_and_loss)
+            .map(|sale| sale.total.realized_profit_and_loss)
             .collect::<Vec<_>>(),
         [100, 50, -50, -300].map(Decimal::from)
     );
@@ -73,7 +78,9 @@ fn fill(
 fn single_sale_keeps_the_receipt_including_a_tax_refund() {
     let stock = fill(100, dec!(2100.5), 200_000, -10_050, -2_000, -8_050);
     let months = monthly_sales(&[ReceiptRow::DomesticStock(stock.clone())]);
-    assert_eq!(months[0].sales, [stock]);
+    assert_eq!(months[0].sales.len(), 1);
+    assert_eq!(months[0].sales[0].total, stock);
+    assert_eq!(months[0].sales[0].fills, [] as [DomesticStock; 0]);
 }
 
 #[test]
@@ -82,21 +89,26 @@ fn split_sale_keeps_the_common_purchase_price_and_sums_receipt_amounts() {
         fill(100, dec!(1800.5), 200_000, 19_950, 4_000, 15_950).into(),
         fill(200, dec!(1800.5), 350_000, -10_100, -2_000, -8_100).into(),
     ]);
+    assert_eq!(months[0].sales.len(), 1);
     assert_eq!(
-        months[0].sales,
-        [fill(300, dec!(1800.5), 550_000, 9_850, 2_000, 7_850)]
+        months[0].sales[0].total,
+        fill(300, dec!(1800.5), 550_000, 9_850, 2_000, 7_850)
     );
 }
 
 #[test]
-fn split_sale_weights_purchase_prices_by_shares() {
+fn split_sale_keeps_each_purchase_price() {
     let months = monthly_sales(&[
         fill(100, dec!(1200), 150_000, 30_000, 6_000, 24_000).into(),
         fill(300, dec!(1400), 480_000, 60_000, 12_000, 48_000).into(),
     ]);
     assert_eq!(
-        months[0].sales,
-        [fill(400, dec!(1350), 630_000, 90_000, 18_000, 72_000)]
+        months[0].sales[0]
+            .fills
+            .iter()
+            .map(|fill| fill.purchase_price)
+            .collect::<Vec<_>>(),
+        [dec!(1200), dec!(1400)]
     );
 }
 
@@ -157,7 +169,7 @@ fn annual_sales_fill_the_calendar_and_only_total_visible_months() {
     ];
     let report = yearly_sales(&rows, 2026, (2026, 11));
     assert_eq!(report.months.len(), 12);
-    assert_eq!(report.count, 3);
+    assert_eq!(report.count, 2);
     assert!(report.months[11].is_none());
     assert_eq!(report.selected(None), Some(10));
     assert_eq!(report.selected(Some(1)), Some(10));

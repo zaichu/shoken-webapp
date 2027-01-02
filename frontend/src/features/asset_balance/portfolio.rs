@@ -3,12 +3,14 @@
 pub mod donut;
 
 use crate::features::asset_balance::AssetKind;
-use crate::features::asset_balance::fund::FundView;
+use crate::features::asset_balance::csv::AssetBalanceRow;
+use crate::features::asset_balance::fund::{FundBalanceRow, FundView};
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::ValuationInput;
-use crate::ui::badge;
+use crate::features::asset_balance::model::{ValuationInput, ValuationTotals};
+use crate::support::list_search;
+use crate::ui::composition::ChartColor;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
 use crate::urls;
@@ -271,6 +273,7 @@ pub struct CompositionSource {
     pub account: Option<String>,
     pub product: CompositionProduct,
     pub href: Option<String>,
+    valuation: Option<ValuationTotals>,
 }
 
 /// 国内株式と投資信託の保有行を構成比の入力にそろえる。
@@ -284,6 +287,7 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             account: view.account.clone(),
             product: CompositionProduct::Stock,
             href: Some(holdings::holding_stock_href(&view.code)),
+            valuation: None,
         })
         .chain(funds.iter().map(|view| CompositionSource {
             name: view.name.clone(),
@@ -291,8 +295,26 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             account: Some(view.account.clone()),
             product: CompositionProduct::Fund,
             href: view.id.as_ref().map(urls::fund_holding_href),
+            valuation: None,
         }))
         .collect()
+}
+
+pub(super) fn market_sources(
+    stocks: &[AssetBalanceRow],
+    funds: &[FundBalanceRow],
+    views: &[HoldingView],
+    fund_views: &[FundView],
+) -> Vec<CompositionSource> {
+    let mut sources = composition_sources(views, fund_views);
+    let totals = stocks
+        .iter()
+        .map(|row| model::stock_summary(&[row], None))
+        .chain(funds.iter().map(|row| model::fund_summary(&[row], None)));
+    for (source, total) in sources.iter_mut().zip(totals) {
+        source.valuation = Some(total);
+    }
+    sources
 }
 
 pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
@@ -337,7 +359,6 @@ pub struct FundAccount {
 /// `missing` は算出不可の理由。値がある行は `None`
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionEntry {
-    pub color_key: String,
     pub name: String,
     pub sub: String,
     pub value: Option<f64>,
@@ -345,6 +366,7 @@ pub struct CompositionEntry {
     pub holdings: usize,
     pub href: Option<String>,
     pub fund_accounts: Vec<FundAccount>,
+    pub(super) valuation: Option<ValuationTotals>,
     display_percentage: f64,
 }
 
@@ -407,13 +429,8 @@ pub fn composition_entries_with_causes(
         .zip(basis.iter().copied())
         .zip(causes.iter().copied().chain(std::iter::repeat(None)))
     {
-        let account_label = || {
-            source.account.as_deref().map_or_else(
-                || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
-                |account| badge::account_display_name(account).to_string(),
-            )
-        };
-        let color_key = match group {
+        let account_label = || list_search::account_name(source.account.as_deref()).to_string();
+        let group_key = match group {
             CompositionGroup::Holding => match source.product {
                 CompositionProduct::Stock => source.sub.clone(),
                 CompositionProduct::Fund => source.name.clone(),
@@ -423,25 +440,22 @@ pub fn composition_entries_with_causes(
         };
         let (key, name, sub) = match group {
             CompositionGroup::Holding => (
-                (color_key.clone(), source.sub.clone()),
+                (group_key.clone(), source.sub.clone()),
                 source.name.clone(),
                 source.sub.clone(),
             ),
-            CompositionGroup::Product => (
-                (color_key.clone(), String::new()),
-                color_key.clone(),
-                String::new(),
-            ),
+            CompositionGroup::Product => {
+                ((group_key.clone(), String::new()), group_key, String::new())
+            }
             CompositionGroup::Account => (
                 (source.account.clone().unwrap_or_default(), String::new()),
-                color_key.clone(),
+                group_key,
                 String::new(),
             ),
         };
         let position = *positions.entry(key).or_insert(entries.len());
         if position == entries.len() {
             entries.push(CompositionEntry {
-                color_key,
                 name,
                 sub,
                 value: None,
@@ -449,11 +463,17 @@ pub fn composition_entries_with_causes(
                 holdings: 0,
                 href: source.href.clone(),
                 fund_accounts: Vec::new(),
+                valuation: None,
                 display_percentage: 0.0,
             });
             member_causes.push(Vec::new());
         }
         let entry = &mut entries[position];
+        if group != CompositionGroup::Holding
+            && let Some(total) = source.valuation
+        {
+            entry.valuation = Some(entry.valuation.map_or(total, |sum| sum.combine(total)));
+        }
         if group == CompositionGroup::Holding && source.product == CompositionProduct::Fund {
             entry.fund_accounts.push(FundAccount {
                 account: account_label(),
@@ -548,54 +568,6 @@ pub fn composition_percentages(values: &[Option<f64>]) -> (f64, Vec<Option<f64>>
 /// 残りは「ほか N 件」にまとめる
 pub const COMPOSITION_LEGEND_MAX: usize = 5;
 
-const COMPOSITION_REST_COLOR: usize = 6;
-const COMPOSITION_REST_ALT_COLOR: usize = 7;
-
-/// 商品と口座の色。ホームと同じ色になるよう名前に固定する
-const FALLBACK_CHART_COLORS: [usize; 5] = [0, 1, 2, 4, 5];
-pub fn composition_color(key: &str) -> usize {
-    match key {
-        labels::DOMESTIC_STOCK | labels::ACCOUNT_SPECIFIC => 0,
-        labels::MUTUAL_FUND | labels::ACCOUNT_NISA_GROWTH => 1,
-        labels::ACCOUNT_OLD_NISA => 2,
-        labels::ACCOUNT_SPECIFIC_GENERAL => 3,
-        labels::ACCOUNT_NISA_TSUMITATE => 4,
-        labels::ACCOUNT_GENERAL => 5,
-        _ => {
-            let index = key.bytes().fold(2_166_136_261_u32, |hash, byte| {
-                (hash ^ u32::from(byte)).wrapping_mul(16_777_619)
-            }) as usize
-                % FALLBACK_CHART_COLORS.len();
-            FALLBACK_CHART_COLORS[index]
-        }
-    }
-}
-
-pub const fn composition_fill_class(color: usize) -> &'static str {
-    match color {
-        0 => "bg-chart-1",
-        1 => "bg-chart-2",
-        2 => "bg-chart-3",
-        3 => "bg-chart-4",
-        4 => "bg-chart-5",
-        5 => "bg-chart-6",
-        _ => "bg-chart-rest",
-    }
-}
-
-pub const fn composition_slice_class(color: usize) -> &'static str {
-    match color {
-        0 => "comp-slice-0",
-        1 => "comp-slice-1",
-        2 => "comp-slice-2",
-        3 => "comp-slice-3",
-        4 => "comp-slice-4",
-        5 => "comp-slice-5",
-        COMPOSITION_REST_COLOR => "comp-slice-rest",
-        _ => "comp-slice-rest-alt",
-    }
-}
-
 /// 構成比の表示1行。割合は未丸めで、算出不可の行は `computable` が false
 #[derive(Clone, Debug, PartialEq)]
 pub struct CompositionRow {
@@ -607,7 +579,7 @@ pub struct CompositionRow {
     /// 小数1桁に丸め、全行の合計が 100% になるようにした割合
     pub display_percentage: f64,
     pub computable: bool,
-    pub color: usize,
+    pub color: ChartColor,
     pub holdings: usize,
     pub href: Option<String>,
 }
@@ -634,12 +606,13 @@ pub fn composition_rows(
             display_percentage: entry.display_percentage,
             computable: percentage.is_some(),
             color: match group {
-                CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => index,
-                CompositionGroup::Holding if index % 2 == 1 => COMPOSITION_REST_COLOR,
-                CompositionGroup::Holding => COMPOSITION_REST_ALT_COLOR,
-                CompositionGroup::Product | CompositionGroup::Account => {
-                    composition_color(&entry.color_key)
+                CompositionGroup::Holding if index < COMPOSITION_LEGEND_MAX => {
+                    ChartColor::Holding(index)
                 }
+                CompositionGroup::Holding if index % 2 == 1 => ChartColor::Rest,
+                CompositionGroup::Holding => ChartColor::RestAlt,
+                CompositionGroup::Product => ChartColor::product(&entry.name),
+                CompositionGroup::Account => ChartColor::account(&entry.name),
             },
             holdings: entry.holdings,
             href: entry.href.clone(),

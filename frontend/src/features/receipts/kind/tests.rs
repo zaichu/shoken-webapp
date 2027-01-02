@@ -460,7 +460,6 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
         ["2024-06", "2024-05"].map(kind::group_label)
     );
     assert_eq!(newest[0].rows.len(), 2);
-    assert_eq!(newest[0].row_amounts.len(), 2);
     let oldest =
         ReceiptsTab::DomesticStock.table_groups(&rows, &rows, "", ReceiptSortOrder::Oldest);
     assert_eq!(
@@ -472,9 +471,8 @@ fn domestic_table_groups_keep_totals_and_sorted_order() {
     );
     for groups in [&newest, &oldest] {
         for group in groups {
-            let profit: Decimal = group.row_amounts.iter().map(|amount| amount.0).sum();
+            let profit: Decimal = group.rows.iter().map(|row| row.amounts.0).sum();
             assert_eq!(group.summary_values, [profit, Decimal::ZERO, profit]);
-            assert_eq!(group.rows.len(), group.row_amounts.len());
         }
         let mut total = (Decimal::ZERO, Decimal::ZERO, Decimal::ZERO);
         for group in groups {

@@ -46,6 +46,7 @@ impl ReceiptItem {
     pub(crate) fn product(&self) -> &str {
         ReceiptRowData::product(self)
     }
+    #[cfg(test)]
     pub(crate) fn cells(&self) -> Vec<ReceiptCell> {
         ReceiptRowData::cells(self)
     }
@@ -491,7 +492,7 @@ pub(crate) struct CardFields {
 
 #[cfg(test)]
 pub(crate) use grouping::group_label;
-pub(crate) use grouping::{TableGroup, dividend_totals};
+pub(crate) use grouping::{TableGroup, TableRow, dividend_totals};
 
 /// 保存済み行を `shared::summary` の日次集計にそのまま渡せるようにする。
 impl DomesticDailyRow for ReceiptItem {

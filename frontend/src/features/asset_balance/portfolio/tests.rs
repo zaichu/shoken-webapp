@@ -1,15 +1,16 @@
 use super::{
     CompositionBasis, CompositionGroup, CompositionProduct, CompositionRow, CompositionSource,
-    SortInput, SortKey, SortOrder, combine_missing_causes, composition_color, composition_entries,
-    composition_entries_with_causes, composition_fill_class, composition_legend_split,
-    composition_percentages, composition_rows, composition_slice_class, composition_sources, donut,
-    sort_holdings,
+    SortInput, SortKey, SortOrder, combine_missing_causes, composition_entries,
+    composition_entries_with_causes, composition_legend_split, composition_percentages,
+    composition_rows, composition_sources, donut, sort_holdings,
 };
 use crate::api::dto::FundPriceSource;
 use crate::features::asset_balance;
 use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model::ValuationInput;
+use crate::ui::badge::AccountKind;
+use crate::ui::composition::ChartColor;
 use crate::ui::labels::UnavailableKind;
 use rust_decimal::Decimal;
 use rust_decimal_macros::dec;
@@ -199,6 +200,7 @@ fn composition_source(
         account: account.map(str::to_string),
         product,
         href: href.map(str::to_string),
+        valuation: None,
     }
 }
 
@@ -290,6 +292,104 @@ fn composition_amounts_use_integer_yen_like_other_totals() {
     assert!(total.contains("51,387,876"));
     let row = crate::features::asset_balance::format_row_valuation_amount(Some(dec!(12_345.67)));
     assert!(!row.contains('.'));
+}
+
+#[test]
+fn composition_profit_matches_filtered_totals_and_the_whole_portfolio() {
+    use crate::features::asset_balance::{fund, model, search, store};
+    use crate::testing::asset_balance as fixtures;
+
+    let stock = |code, account: &str, price| {
+        let mut row = fixtures::balance_row(code);
+        row.account = Some(account.try_into().unwrap());
+        row.current_price = price;
+        row.total_purchase_amount = dec!(250000.49);
+        row
+    };
+    let stocks = [
+        stock(9901, "特定・一般", dec!(2501)),
+        stock(9902, "特定・一般", dec!(2501)),
+        stock(9903, "一般", dec!(0)),
+        stock(9904, "特定", dec!(2500)),
+        stock(9905, "旧NISA", dec!(0)),
+    ];
+    let fund = |account: &str, market, profit| {
+        let mut row = fixtures::fund_row(market, profit, None);
+        row.account = account.try_into().unwrap();
+        row.fund_name = "架空の複数口座投信".into();
+        row
+    };
+    let mut missing = fund("特定・一般", "0", "-1000");
+    missing.base_price = Decimal::ZERO;
+    let funds = [
+        fund("特定・一般", "1100", "100"),
+        fund("一般", "800", "-200"),
+        missing,
+    ];
+    let sources = super::market_sources(
+        &stocks,
+        &funds,
+        &store::all_portfolio_views(&stocks),
+        &funds.iter().map(fund::fund_view).collect::<Vec<_>>(),
+    );
+    let basis = sources
+        .iter()
+        .map(|source| {
+            source
+                .valuation
+                .unwrap()
+                .market
+                .as_ref()
+                .map(asset_balance::dec_to_f64)
+        })
+        .collect::<Vec<_>>();
+    let filtered = |accounts| {
+        let search = fund::AssetSearch {
+            accounts,
+            ..Default::default()
+        };
+        model::stock_summary(&search::filter_asset_balances(&stocks, &search), None).combine(
+            model::fund_summary(&fund::filter_fund_rows(&funds, &search), None),
+        )
+    };
+    let overall = filtered(vec![]);
+    let accounts = composition_entries(&sources, CompositionGroup::Account, &basis);
+    let products = composition_entries(&sources, CompositionGroup::Product, &basis);
+    for entries in [&accounts, &products] {
+        let sum = entries
+            .iter()
+            .map(|entry| entry.valuation.unwrap())
+            .reduce(model::ValuationTotals::combine)
+            .unwrap();
+        assert_eq!(sum.profit, overall.profit);
+        assert_eq!(sum.profit_rate(), overall.profit_rate());
+    }
+    for entry in &accounts {
+        let expected = filtered(vec![entry.name.clone()]);
+        let actual = entry.valuation.unwrap();
+        assert_eq!(actual.profit, expected.profit);
+        assert_eq!(actual.profit_rate(), expected.profit_rate());
+    }
+    let profit = |name| {
+        accounts
+            .iter()
+            .find(|entry| entry.name == name)
+            .unwrap()
+            .valuation
+            .unwrap()
+            .profit
+    };
+    assert_eq!(profit("特定・一般"), Some(dec!(300)));
+    assert_eq!(profit("一般"), Some(dec!(-200)));
+    assert_eq!(profit("特定"), Some(Decimal::ZERO));
+    assert_eq!(profit("旧NISA"), None);
+    assert_eq!(products[0].valuation.unwrap().profit, Some(dec!(200)));
+    assert_eq!(products[1].valuation.unwrap().profit, Some(dec!(-100)));
+    assert!(
+        composition_entries(&sources, CompositionGroup::Holding, &basis)
+            .iter()
+            .all(|entry| entry.valuation.is_none())
+    );
 }
 
 #[test]
@@ -717,57 +817,47 @@ fn holdings_in_the_legend_have_distinct_colors_and_neighbors_never_match() {
     let entries = composition_entries(&sources, CompositionGroup::Holding, &basis);
     let (_, percentages) =
         composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
-    let colors: Vec<usize> = composition_rows(CompositionGroup::Holding, &entries, &percentages)
+    let colors: Vec<_> = composition_rows(CompositionGroup::Holding, &entries, &percentages)
         .iter()
         .map(|row| row.color)
         .collect();
-    let mut top = colors[..5].to_vec();
-    top.sort_unstable();
-    top.dedup();
-    assert_eq!(top.len(), 5);
+    let top = &colors[..5];
+    assert!(
+        top.iter()
+            .enumerate()
+            .all(|(i, color)| !top[..i].contains(color))
+    );
     assert!(colors.windows(2).all(|pair| pair[0] != pair[1]));
     assert!(colors[5..].iter().all(|color| !top.contains(color)));
-    assert!(
-        colors[5..]
-            .iter()
-            .all(|color| composition_fill_class(*color) == "bg-chart-rest")
-    );
+    assert_eq!(colors[5], colors[7]);
 }
 
 #[test]
-fn composition_color_fallback_matches_home_for_unknown_account() {
-    assert_eq!(composition_color("NISA"), 2);
-    for key in ["NISA", "外国株式", "9920", "テスト口座"] {
-        assert_ne!(composition_color(key), 3, "{key}");
-    }
-}
-
-#[test]
-fn composition_classes_give_each_index_its_own_token() {
-    let fills: Vec<&str> = (0..6).map(composition_fill_class).collect();
-    let mut ordered = fills.clone();
-    ordered.sort_unstable();
-    ordered.dedup();
-    assert_eq!(ordered.len(), fills.len());
-    let slices: Vec<&str> = (0..6).map(composition_slice_class).collect();
-    let mut ordered = slices.clone();
-    ordered.sort_unstable();
-    ordered.dedup();
-    assert_eq!(ordered.len(), slices.len());
-    for color in 0..6 {
-        let fill_number: usize = composition_fill_class(color)
-            .rsplit('-')
-            .next()
-            .unwrap_or("")
-            .parse()
-            .unwrap();
-        let slice_number: usize = composition_slice_class(color)
-            .rsplit('-')
-            .next()
-            .unwrap_or("")
-            .parse()
-            .unwrap();
-        assert_eq!(fill_number, slice_number + 1, "{color}");
+fn composition_uses_the_account_kind_even_when_amounts_change_order() {
+    let sources = ["新NISA", "架空口座"].map(|account| {
+        composition_source(
+            "架空株式",
+            "9901",
+            Some(account),
+            CompositionProduct::Stock,
+            Some("1"),
+        )
+    });
+    for basis in [[Some(1.0), Some(2.0)], [Some(2.0), Some(1.0)]] {
+        let entries = composition_entries(&sources, CompositionGroup::Account, &basis);
+        let (_, percentages) =
+            composition_percentages(&entries.iter().map(|entry| entry.value).collect::<Vec<_>>());
+        let rows = composition_rows(CompositionGroup::Account, &entries, &percentages);
+        assert_eq!(rows.len(), 2);
+        for (row, slice) in rows.iter().zip(donut::donut_slices(&rows)) {
+            let kind = if row.name == "NISA" {
+                AccountKind::Nisa
+            } else {
+                AccountKind::Unknown
+            };
+            assert_eq!(row.color, ChartColor::Account(kind));
+            assert_eq!(slice.color, row.color);
+        }
     }
 }
 
@@ -951,7 +1041,7 @@ fn donut_row(percentage: f64) -> CompositionRow {
         percentage,
         display_percentage: percentage,
         computable: percentage > 0.0,
-        color: 0,
+        color: ChartColor::Holding(0),
         holdings: 1,
         href: None,
     }
