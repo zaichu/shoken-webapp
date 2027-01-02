@@ -291,7 +291,12 @@ for (const width of [1024, 1280]) {
       if (path === '/receipts') {
         await page.getByRole('button', { name: /年を振り返る/ }).click();
         await expect(page.getByRole('button', { name: '明細に戻る' })).toBeVisible();
-        expect(await searchPosition(page)).toEqual(position);
+        const band = (await page.locator('.review-years').boundingBox())!;
+        const review = await searchPosition(page);
+        expect(review.x).toBe(position.x);
+        expect(review.left).toBe(position.left);
+        expect(review.y).toBeGreaterThanOrEqual(band.y + band.height);
+        expect(review.top - review.y).toBe(position.top - position.y);
         await page.getByRole('button', { name: '明細に戻る' }).click();
       }
       for (const name of ['国内株式', '投資信託']) {

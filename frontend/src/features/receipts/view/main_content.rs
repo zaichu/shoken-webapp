@@ -84,7 +84,7 @@ pub fn ReceiptsMainContent(
         _ => Vec::new(),
     });
 
-    let years = Years::new(tab_state, filtered_rows, reviewing);
+    let years = Years::new(tab, tab_state, filtered_rows, reviewing);
     let clock = crate::support::clock::use_clock();
     let data = if tab == ReceiptsTab::Dividend {
         review::ReviewData::Dividends(Memo::new(move |_| {
@@ -143,14 +143,17 @@ pub fn ReceiptsMainContent(
             }
         }}
         <Show when=move || !is_empty.get() && tab_state.with(|state| !matches!(state, TabState::Failed(_)))>
+            <Show when=move || reviewing.get()>
+                <super::years::ReviewYears years dividend=tab == ReceiptsTab::Dividend />
+            </Show>
             <SkeletonSearch>
-                <ReceiptsSearchBar placeholder store=store categories count=count reviewing review_years=years>
+                <ReceiptsSearchBar placeholder store=store categories count=count reviewing>
                     <Show when=move || can_review.get()>
                         <ReviewLink tab years reviewing />
                     </Show>
                 </ReceiptsSearchBar>
                 <div class="receipts-mobile-search">
-                    <ReceiptsMobileSearchEntry placeholder store=store categories count=count reviewing review_years=years>
+                    <ReceiptsMobileSearchEntry placeholder store=store categories count=count reviewing>
                         <Show when=move || can_review.get()>
                             <ReviewLink tab years reviewing />
                         </Show>

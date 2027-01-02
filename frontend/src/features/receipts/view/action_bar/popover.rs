@@ -1,4 +1,3 @@
-use super::super::years::{ReviewYear, Years};
 use super::condition::{ConditionControls, ConditionKind, SearchCategories};
 use super::search_row::{ClearAllButton, ReceiptSearchCount, SecuritiesInput};
 use crate::features::receipts::ReceiptsStore;
@@ -139,7 +138,6 @@ pub fn ReceiptsSearchBar(
     categories: SearchCategories,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
-    review_years: Years,
     children: Children,
 ) -> impl IntoView {
     let search = store.search;
@@ -163,7 +161,6 @@ pub fn ReceiptsSearchBar(
             clear=move || view! { <ClearAllButton reviewing search=search has_years=has_years /> }
             link=children
         >
-            <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
             <ConditionButtons search reviewing accounts=accounts products=products controls=controls />
             {move || {
                 controls.open.get().filter(|kind| *kind != ConditionKind::Period || !reviewing.get()).map(|kind| {

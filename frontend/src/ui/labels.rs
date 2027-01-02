@@ -557,8 +557,8 @@ pub const REALIZED_AFTER_TAX: &str = "実現損益(税引後)";
 /// 取引明細の画面名
 pub const RECEIPTS_TITLE: &str = "取引明細";
 pub const BACK_TO_RECEIPTS: &str = "明細に戻る";
-pub const PREVIOUS_YEAR: &str = "前年へ";
-pub const NEXT_YEAR: &str = "翌年へ";
+pub const PROPORTION: &str = "割合";
+pub const RECEIPT_COUNT: &str = "件数";
 
 pub fn review_year(year: i32) -> String {
     format!("{year}年を振り返る")
@@ -569,21 +569,20 @@ pub const TRADE_MONTH: &str = "約定月";
 pub const PAYMENT_MONTH: &str = "入金月";
 pub const YEAR_OVER_YEAR: &str = "前年比";
 
+pub fn annual_heading(year: i32, securities: usize) -> String {
+    format!(
+        "{} {}",
+        receipt_year_label(&year.to_string()),
+        group_count_suffix(&composition_total(securities))
+    )
+}
+
 pub fn dividend_heading(month: u32, securities: usize) -> String {
     format!(
         "{} {}",
         receipt_month_label(month),
         group_count_suffix(&composition_total(securities))
     )
-}
-
-pub fn shifted_payment(year: i32, month: u32, selected_year: i32, current_year: i32) -> String {
-    let prefix = match (selected_year == current_year, selected_year - year) {
-        (true, 0) => "今年".to_owned(),
-        (true, 1) => "前年".to_owned(),
-        _ => receipt_year_label(&year.to_string()),
-    };
-    format!("{prefix}{month}月入金")
 }
 
 pub const WINS: &str = "勝ち";
@@ -1024,6 +1023,9 @@ pub const AXIS_HUNDRED_MILLION: &str = "億";
 /// きりのよい値だけを渡す前提で短く書く
 pub fn axis_yen_short(value: f64) -> String {
     let rounded = value.round();
+    if rounded < 0.0 {
+        return format!("−{}", axis_yen_short(-rounded));
+    }
     if rounded == 0.0 {
         return "0".to_string();
     }

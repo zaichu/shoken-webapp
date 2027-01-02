@@ -4,6 +4,7 @@ pub(crate) mod cards;
 mod dividends;
 pub(crate) mod main_content;
 mod review;
+mod securities;
 pub(crate) mod summary;
 mod table;
 mod tabs;

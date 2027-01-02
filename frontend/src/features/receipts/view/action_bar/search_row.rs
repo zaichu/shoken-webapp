@@ -27,10 +27,10 @@ pub(crate) fn ConditionTags(
     view! {
         <ConditionFields
             period=move || view! {
-                <div class="contents" class:review-period-space=move || reviewing.get()>
+                <Show when=move || !reviewing.get()>
                     <SearchTag label=labels::PERIOD value=date_value
                         on_clear=move || search.update(|s| s.clear_key(SearchKey::Date, has_years())) />
-                </div>
+                </Show>
             }
             account=move || view! {
                 <SearchTag label=labels::ACCOUNT value=accounts_value

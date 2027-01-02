@@ -1,5 +1,5 @@
 use super::fills::Sale;
-use super::{ReceiptRow, fills, model};
+use super::{ReceiptRow, ReceiptsTab, fills, model};
 use rust_decimal::Decimal;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -43,17 +43,88 @@ fn monthly_sales(sales: Vec<Sale>) -> Vec<Month> {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Year<T> {
-    pub months: [Option<T>; 12],
-    pub count: usize,
+pub(super) struct Security {
+    pub sales: Vec<Sale>,
+    pub profit: Decimal,
 }
 
-impl Year<Month> {
+#[derive(Debug, PartialEq)]
+pub(super) struct Year<T, S> {
+    pub months: [Option<T>; 12],
+    pub count: usize,
+    pub securities: Vec<S>,
+}
+
+impl<T, S> Year<T, S> {
     pub fn selected(&self, preferred: Option<usize>) -> Option<usize> {
-        preferred
-            .filter(|&i| self.months.get(i).is_some_and(Option::is_some))
-            .or_else(|| self.months.iter().rposition(Option::is_some))
+        preferred.filter(|&i| self.months.get(i).is_some_and(Option::is_some))
     }
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub(super) struct Annual {
+    pub count: usize,
+    pub amounts: [Decimal; 3],
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct History {
+    pub current: i32,
+    pub years: BTreeMap<i32, Annual>,
+    pub total: Annual,
+}
+
+impl History {
+    pub fn new(tab: ReceiptsTab, rows: &[ReceiptRow], today: (i32, u32)) -> Self {
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for row in rows {
+            if let Some((year, month, _)) = shared::format::date_parts(row.date())
+                && (year, month) <= today
+            {
+                groups.entry(year).or_default().push(row.clone());
+            }
+        }
+        let mut history = Self {
+            current: today.0,
+            ..Self::default()
+        };
+        for (year, rows) in groups {
+            let count = if tab == ReceiptsTab::DomesticStock {
+                fills::count(&rows)
+            } else {
+                rows.len()
+            };
+            let amounts = tab.client_summary_triple(&rows);
+            history.years.insert(year, Annual { count, amounts });
+            history.total.count += count;
+            for (sum, value) in history.total.amounts.iter_mut().zip(amounts) {
+                *sum += value;
+            }
+        }
+        history
+    }
+
+    pub fn first(&self) -> i32 {
+        self.years.keys().next().copied().unwrap_or(self.current)
+    }
+
+    pub fn window(&self, year: i32) -> [Option<Decimal>; 5] {
+        [4, 3, 2, 1, 0].map(|offset| self.net(year - offset))
+    }
+
+    pub fn net(&self, year: i32) -> Option<Decimal> {
+        self.years.get(&year).map(|a| a.amounts[2])
+    }
+}
+
+pub(super) fn percentage(value: Option<Decimal>, total: Option<Decimal>) -> Option<Decimal> {
+    value?
+        .checked_div(total?)?
+        .checked_mul(Decimal::ONE_HUNDRED)
+}
+
+pub(super) fn growth(value: Option<Decimal>, previous: Option<Decimal>) -> Option<Decimal> {
+    Some(percentage(Some(value.unwrap_or_default()), previous)? - Decimal::ONE_HUNDRED)
 }
 
 pub(super) fn entry_year(
@@ -75,13 +146,33 @@ pub(super) fn entry_year(
         .clamp(first.min(current), current)
 }
 
-pub(super) fn yearly_sales(rows: &[ReceiptRow], year: i32, today: (i32, u32)) -> Year<Month> {
-    let mut result = Year::default();
+pub(super) fn yearly_sales(
+    rows: &[ReceiptRow],
+    year: i32,
+    today: (i32, u32),
+) -> Year<Month, Security> {
     let selected = rows.iter().filter(|row| {
         shared::format::date_parts(row.date()).is_some_and(|(y, m, _)| y == year && (y, m) <= today)
     });
     let sales = fills::merge(selected);
-    result.count = sales.len();
+    let mut groups = BTreeMap::new();
+    for sale in &sales {
+        let stock = &sale.total;
+        let code = shared::normalize::normalize_security_code(stock.security_code.as_str());
+        let name = code
+            .is_empty()
+            .then(|| shared::normalize::normalize_display_name(stock.security_name.trim()));
+        let security = groups.entry((code, name)).or_insert_with(Security::default);
+        security.profit += stock.realized_profit_and_loss;
+        security.sales.push(sale.clone());
+    }
+    let mut securities: Vec<_> = groups.into_values().collect();
+    securities.sort_by_key(|security| Reverse(security.profit));
+    let mut result = Year {
+        count: sales.len(),
+        months: std::array::from_fn(|_| None),
+        securities,
+    };
     for month in monthly_sales(sales) {
         if let Some((_, m, _)) = shared::format::date_parts(&month.sales[0].total.trade_date) {
             result.months[m as usize - 1] = Some(month);
@@ -98,7 +189,7 @@ pub(super) struct SalesTotals {
     pub net: Option<Decimal>,
 }
 
-impl Year<Month> {
+impl Year<Month, Security> {
     pub fn totals(&self) -> SalesTotals {
         let mut wins = 0;
         let mut losses = 0;

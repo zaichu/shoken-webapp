@@ -1,27 +1,152 @@
 @layer components {
-  .review-link,
-  .review-step {
-    @apply min-h-11 font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent;
-  }
-
   .review-link {
+    @apply min-h-11 font-bold text-accent-text focus-visible:outline-2 focus-visible:outline-accent;
     @apply ml-auto whitespace-nowrap lg:text-body;
   }
 
-  .review-period {
-    @apply inline-flex h-11 items-center rounded-lg border border-border-strong bg-surface text-body font-bold tabular-nums text-text-deep;
+  .review-years {
+    @apply border-y border-border bg-surface lg:mb-4 lg:grid lg:rounded-xl lg:border;
+    overflow: clip;
   }
 
-  .review-step {
-    @apply w-10 text-xl disabled:text-border-strong disabled:opacity-40;
+  .year-chart {
+    @apply grid items-end border-b border-border px-3 pt-2.5 lg:border-r lg:border-b-0;
   }
 
-  .search-meta-row .review-period {
-    @apply min-w-26 max-w-max flex-1 whitespace-nowrap;
+  .year-graph {
+    @apply relative ml-12 grid grid-cols-5 gap-1;
   }
 
-  .review-period-space > button {
-    @apply invisible lg:hidden;
+  .year-axis {
+    @apply pointer-events-none absolute inset-x-0 top-6 bottom-7;
+  }
+
+  .year-tick {
+    @apply absolute inset-x-0 h-px bg-border;
+    top: var(--position);
+  }
+
+  .year-tick span {
+    @apply absolute right-full mr-2 -translate-y-1/2 text-eyebrow leading-none whitespace-nowrap tabular-nums text-text-muted;
+  }
+
+  .year-tick.year-zero {
+    @apply bg-border-strong;
+  }
+
+  .year-column {
+    @apply rounded-t-md pt-6 text-center text-label leading-7 tabular-nums text-text-soft;
+  }
+
+  .year-column:last-child {
+    @apply bg-accent-softer font-bold text-accent-text;
+  }
+
+  .year-plot {
+    @apply relative h-28 lg:h-49;
+  }
+
+  @media (width >= 60rem) {
+    .year-chart {
+      contain: size;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .year-graph {
+      @apply h-full max-h-62;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
+    .year-column {
+      @apply flex h-full flex-col;
+    }
+
+    .year-plot {
+      @apply min-h-0 flex-1;
+    }
+  }
+
+  .year-value {
+    @apply absolute inset-x-0 -translate-y-full text-xs font-bold leading-4.5 text-text-deep;
+    top: var(--start);
+  }
+
+  .year-value :is(.numerals, .review-note) {
+    @apply rounded-xs bg-surface;
+  }
+
+  .year-column:last-child .year-value :is(.numerals, .review-note) {
+    @apply bg-accent-softer;
+  }
+
+  .year-bar {
+    @apply absolute inset-x-[22%] rounded-t-sm;
+    --color-year-bar: var(--color-positive);
+    background: var(--color-year-bar);
+    top: var(--start);
+    height: var(--height);
+  }
+
+  .year-dividend .year-bar {
+    --color-year-bar: var(--color-chart-1);
+  }
+
+  .year-bar.year-loss {
+    @apply rounded-t-none rounded-b-sm;
+    --color-year-bar: var(--color-negative);
+  }
+
+  .year-column:not(:last-child) .year-bar {
+    background: color-mix(in srgb, var(--color-year-bar) 45%, var(--color-surface));
+  }
+
+  .year-table {
+    @apply w-full table-fixed border-separate border-spacing-0 text-right text-label whitespace-nowrap tabular-nums lg:text-sm;
+  }
+
+  .year-table :is(th, td) {
+    @apply h-9.5 border-b border-border-faint pr-2 pl-0.5 lg:h-8.5 lg:pr-4 lg:pl-2;
+  }
+
+  .year-table th:first-child {
+    @apply w-16 pl-2 text-left lg:w-24 lg:pl-4;
+  }
+
+  .year-table thead th:nth-child(2) {
+    @apply w-22;
+  }
+
+  .year-table thead th {
+    @apply sticky top-0 z-10 border-border-strong bg-surface-sunken text-xs text-text-muted lg:top-14;
+  }
+
+  .year-table tbody tr {
+    @apply relative;
+  }
+
+  .year-table tbody th {
+    @apply font-normal;
+  }
+
+  .year-table .year-selected {
+    @apply bg-accent-softer;
+  }
+
+  .year-selected .review-year {
+    @apply font-bold text-accent-text;
+  }
+
+  .review-year::after {
+    @apply absolute inset-0;
+    content: "";
+  }
+
+  .year-table .copy-amount {
+    @apply relative;
+  }
+
+  .year-table tfoot :is(th, td) {
+    @apply border-t border-b-0 border-border-strong bg-surface-sunken font-bold;
   }
 
   .fitted-amount {
@@ -125,6 +250,63 @@
     @apply -ml-9.75 mr-0 inline-block w-9.75 leading-none lg:-ml-9 lg:w-9;
   }
 
+  .year-securities {
+    @apply max-lg:mt-3;
+  }
+
+  .year-securities .security-columns {
+    @apply grid items-center gap-x-2 gap-y-1 px-4 text-right text-sm tabular-nums;
+    grid-template-columns: minmax(0, 1fr) 3.5rem 8rem;
+  }
+
+  .year-securities .security-columns > :not(:first-child) {
+    @apply text-right;
+  }
+
+  .year-securities .list-group-header {
+    @apply text-xs font-bold text-text-muted;
+  }
+
+  .year-securities .list-group-title {
+    @apply text-left;
+  }
+
+  .year-table td:nth-child(6) .numerals,
+  .dividend-review .year-securities .security-columns > :nth-child(4) .numerals {
+    --fitted-size: min(1em, calc(100cqi / (var(--chars) * 0.71)));
+  }
+
+  .year-securities .list-row-action {
+    @apply min-h-13.5;
+  }
+
+  .dividend-review .security-columns {
+    grid-template-columns: minmax(0, 1fr) 5.4rem 5.4rem 4.6rem 3.8rem;
+  }
+
+  @media (width < 60rem) {
+    .year-securities .security-columns {
+      @apply px-3;
+    }
+
+    .year-securities .dividend-name {
+      @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
+    }
+
+    .dividend-review .year-securities .security-columns {
+      @apply gap-x-1;
+      grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 0.8fr) minmax(0, 0.65fr);
+    }
+
+    .dividend-review .year-securities :is(.dividend-name, .list-group-title) {
+      @apply col-span-full;
+    }
+
+    .dividend-review .year-securities .list-group-header {
+      @apply py-2;
+    }
+  }
+
   .dividend-comparison {
     @apply w-full table-fixed border-separate border-spacing-0 text-right font-numerals text-sm tabular-nums;
   }
@@ -181,8 +363,13 @@
       @apply col-span-1 line-clamp-2 leading-5 whitespace-normal;
     }
 
+    .review-years,
     .trade-review.stock-split:has(.stock-side) {
-      grid-template-columns: 26.5rem minmax(0, 1fr);
+      grid-template-columns: 27rem minmax(0, 1fr);
+    }
+
+    .trade-review.stock-split:has(.stock-side) {
+      @apply gap-4;
       scroll-margin-top: 3.5rem;
     }
 
@@ -208,6 +395,7 @@
       @apply gap-x-2;
     }
 
+    .review-years,
     .trade-review.stock-split:has(.stock-side) {
       grid-template-columns: 24.125rem minmax(0, 1fr);
     }

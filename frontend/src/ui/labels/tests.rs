@@ -11,18 +11,6 @@ fn cumulative_slider_valuetext_reads_month_dividend_and_total() {
 }
 
 #[test]
-fn shifted_payment_identifies_the_actual_year_for_past_comparisons() {
-    for (year, month) in [(2024, 12), (2025, 9), (2026, 1)] {
-        let label = shifted_payment(year, month, 2025, 2026);
-        assert!(label.contains(&year.to_string()));
-        assert!(label.contains(&receipt_month_label(month)));
-    }
-    assert!(shifted_payment(2025, 9, 2026, 2026).contains("前年"));
-    assert!(shifted_payment(2026, 1, 2026, 2026).contains("今年"));
-    assert!(shifted_payment(2024, 12, 2026, 2026).contains("2024"));
-}
-
-#[test]
 fn previous_cumulative_label_includes_the_period() {
     assert_eq!(cumulative_previous_label(1), "前年(1月まで)");
     assert_eq!(cumulative_previous_label(12), "前年(12月まで)");

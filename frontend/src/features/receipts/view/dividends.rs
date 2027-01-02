@@ -1,8 +1,6 @@
 use super::years::Years;
-use super::{amounts, review};
-use crate::features::receipts::dividend_review::{
-    Change, Comparison, Month, PaymentTotal, Security,
-};
+use super::{amounts, years};
+use crate::features::receipts::dividend_review::{Comparison, Month, PaymentTotal, Security};
 use crate::ui::amount::FittedAmount;
 use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::DetailDialogShell;
@@ -30,30 +28,17 @@ fn comparison(
     copy: bool,
     format: fn(Decimal) -> String,
 ) -> impl IntoView {
-    let note = |text| view! { <span class="review-note">{text}</span> }.into_any();
     let year = years.selected.get();
     let amount = |value: Option<Decimal>, year: i32| {
         value.map_or_else(
-            || note(labels::MISSING.to_owned()),
+            || view! { <span class="review-note">{labels::MISSING}</span> }.into_any(),
             |v| view! { <FittedAmount copy=copy.then(|| (labels::receipt_year_label(&year.to_string()), v)) text=format(v) /> }.into_any(),
         )
-    };
-    let change = match amounts.change {
-        Change::Amount(value) => {
-            review::money(value, copy.then_some(labels::YEAR_OVER_YEAR), format).into_any()
-        }
-        Change::Missing => note(labels::MISSING.to_owned()),
-        Change::Shifted((year, month)) => note(labels::shifted_payment(
-            year,
-            month,
-            years.selected.get(),
-            years.current.get(),
-        )),
     };
     view! {
         {amount(amounts.previous, year - 1)}
         {amount(amounts.current, year)}
-        <span class="font-bold">{change}</span>
+        <span class="font-bold">{years::rate(amounts.growth(), true)}</span>
     }
 }
 
@@ -197,6 +182,7 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
         labels::TAX,
         labels::AFTER_TAX,
     ];
+    let growth = security.amounts.growth();
     let totals = security.totals(year);
     let prices: Vec<_> = totals
         .iter()
@@ -238,6 +224,12 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
                     </tr>
                 </thead>
                 <tbody>{rows}</tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row" class="detail-dialog-label text-left">{labels::YEAR_OVER_YEAR}</th>
+                        <td colspan="2" class="font-bold">{years::rate(growth, true)}</td>
+                    </tr>
+                </tfoot>
             </table>
         </DetailDialogShell>
     }

@@ -1,4 +1,3 @@
-use super::super::years::{ReviewYear, Years};
 use super::condition::SearchCategories;
 use super::search_row::{ClearAllButton, ConditionTags, ReceiptSearchCount};
 use crate::features::receipts::filter::{ReceiptSearch, ReceiptSortOrder, SearchKey};
@@ -126,7 +125,6 @@ pub fn ReceiptsMobileSearchEntry(
     categories: SearchCategories,
     count: Memo<Option<(usize, usize)>>,
     reviewing: Memo<bool>,
-    review_years: Years,
     children: Children,
 ) -> impl IntoView {
     let tab = store.active_tab;
@@ -154,7 +152,6 @@ pub fn ReceiptsMobileSearchEntry(
             <SearchMetaRow clear=move || view! {
                 <ClearAllButton reviewing search has_years />
             }>
-                <Show when=move || reviewing.get()><ReviewYear years=review_years /></Show>
                 <ReceiptSearchCount count=count reviewing testid="receipts-search-count-mobile" />
                 {children()}
             </SearchMetaRow>
