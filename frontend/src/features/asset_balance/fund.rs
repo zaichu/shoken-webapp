@@ -11,7 +11,7 @@ use crate::support::list_search;
 use crate::ui::{format, labels};
 use rust_decimal::Decimal;
 use shared::value::Account;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub const FUND_LIST_PATH: &str = "/api/v1/fund-balances";
 pub const FUND_PREVIEW_PATH: &str = "/api/v1/fund-balance-import-validations";
@@ -75,25 +75,21 @@ impl AssetKind {
 pub(crate) type FundBalanceRow = FundBalance;
 
 pub(super) struct FundCourses {
-    by_account: HashMap<(String, Account), HashSet<Option<String>>>,
+    rows_by_account: HashMap<(String, Account), usize>,
     total_rows: usize,
 }
 
 impl FundCourses {
     pub(super) fn new(rows: &[FundBalanceRow]) -> Self {
         let mut courses = Self {
-            by_account: HashMap::new(),
+            rows_by_account: HashMap::new(),
             total_rows: rows.len(),
         };
         for row in rows {
             if let Some(key) =
                 dividend_per_share::fund_distribution_key(&row.fund_name, row.account.as_str())
             {
-                courses
-                    .by_account
-                    .entry(key)
-                    .or_default()
-                    .insert(row.dividends_course.clone());
+                *courses.rows_by_account.entry(key).or_default() += 1;
             }
         }
         courses
@@ -101,10 +97,10 @@ impl FundCourses {
 
     pub(super) fn view(&self, row: &FundBalanceRow) -> FundView {
         let mut view = self::fund_view(row);
-        view.multiple_courses =
+        view.multiple_balances =
             dividend_per_share::fund_distribution_key(&view.name, &view.account)
-                .and_then(|key| self.by_account.get(&key))
-                .is_some_and(|courses| courses.len() > 1);
+                .and_then(|key| self.rows_by_account.get(&key))
+                .is_some_and(|&count| count > 1);
         view
     }
 
@@ -114,11 +110,10 @@ impl FundCourses {
 
     pub(super) fn is_partial(&self, selected: &[FundBalanceRow]) -> bool {
         selected.len() < self.total_rows
-            && Self::new(selected).by_account.iter().any(|(key, courses)| {
-                self.by_account
-                    .get(key)
-                    .is_some_and(|all| courses.len() < all.len())
-            })
+            && Self::new(selected)
+                .rows_by_account
+                .iter()
+                .any(|(key, count)| self.rows_by_account.get(key).is_some_and(|all| count < all))
     }
 
     pub(super) fn distributions(
@@ -145,7 +140,7 @@ pub(crate) struct FundView {
     pub name: String,
     pub account: String,
     pub course: Option<String>,
-    pub multiple_courses: bool,
+    pub multiple_balances: bool,
     pub shares: Decimal,
     pub average_purchase_price: Decimal,
     pub purchase: Decimal,
@@ -164,7 +159,7 @@ pub(crate) struct FundView {
 
 impl FundView {
     pub(super) fn distribution(&self, maps: &DividendMaps) -> Result<f64, labels::UnavailableKind> {
-        let amount = (!self.multiple_courses)
+        let amount = (!self.multiple_balances)
             .then(|| dividend_per_share::fund_distribution_for(&self.name, &self.account, maps))
             .flatten();
         format::distribution_value(amount, maps.responded)
@@ -247,7 +242,7 @@ pub(crate) fn fund_view(row: &FundBalanceRow) -> FundView {
         name: shared::fund_name::current(&row.fund_name).to_owned(),
         account: row.account.as_str().to_string(),
         course: row.dividends_course.clone(),
-        multiple_courses: false,
+        multiple_balances: false,
         shares: row.shares,
         average_purchase_price: row.average_purchase_price,
         purchase: row.total_purchase_amount,

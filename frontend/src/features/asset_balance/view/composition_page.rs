@@ -600,7 +600,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
-            multiple_courses: false,
+            multiple_balances: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
