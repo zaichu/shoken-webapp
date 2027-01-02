@@ -464,6 +464,53 @@ async fn import_fund(pool: &db::Db, user: UserId, date: &str) -> Result<(), ApiE
 
 #[tokio::test]
 #[ignore = "requires Docker to run Postgres container"]
+async fn renamed_fund_stays_separate_when_only_the_current_name_has_a_code() -> TestResult {
+    let (pool, _node) = common::start_test_pool().await;
+    let user = common::create_test_user(&pool).await;
+    let old_name = "架空投信プラス";
+    let current_name = "架空投信";
+    db::query(
+        "INSERT INTO fund_codes SELECT fund_name_normalize($1), '90000001', $1",
+        vec![Bind::from(current_name)],
+    )
+    .execute(&pool)
+    .await?;
+    let limit = RowLimit::new(10);
+    let mut receipt = common::make_dividend_item("");
+    receipt.product = "投資信託".into();
+    receipt.security_name = old_name.into();
+    dividend::bulk_create(&pool, user, &[receipt], limit).await?;
+    let sale = common::make_mutualfund_item(old_name);
+    mutualfund::bulk_create(&pool, user, &[sale], limit).await?;
+    import_fund(&pool, user, "2024/04/01").await?;
+
+    let report = security_performance::list(&pool, user).await?;
+    assert_eq!(report.account_rows.len(), 2);
+    for row in &report.account_rows {
+        assert_eq!(row.account.as_ref().map(Account::as_str), Some("特定"));
+        assert_eq!(row.performance.kind, SecurityKind::MutualFund);
+    }
+    let find = |name: &str| {
+        report
+            .account_rows
+            .iter()
+            .map(|row| &row.performance)
+            .find(|fund| fund.security_name == name)
+    };
+    let old = find(old_name).ok_or("旧名の取引がない")?;
+    assert_eq!(old.holdings, [] as [Holding; 0]);
+    assert_eq!(old.net_dividends, dec!(797));
+    assert_eq!(old.gross_sales, Some(dec!(12000000)));
+    let current = find(current_name).ok_or("新名の保有がない")?;
+    assert_eq!(current.holdings.len(), 1);
+    assert_eq!(current.holdings[0].market_value, Some(dec!(950000)));
+    assert_eq!(current.net_dividends, dec!(0));
+    assert_eq!(current.gross_sales, None);
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires Docker to run Postgres container"]
 async fn performance_return_of_capital_is_not_profit_held_or_sold() {
     let (pool, _node) = common::start_test_pool().await;
     for sold in [false, true] {
