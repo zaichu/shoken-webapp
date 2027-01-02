@@ -157,6 +157,11 @@ pub(super) fn dividend_table_groups(
         }
     }
     let security_key = |row: &ReceiptRow| {
+        if row.product().trim() == crate::ui::labels::MUTUAL_FUND
+            && let Some(current) = shared::fund_name::confirmed(row.name())
+        {
+            return current.to_owned();
+        }
         let name = latest
             .get(row.code())
             .map_or_else(|| row.name().to_string(), |(_, name)| (*name).to_string());
@@ -168,6 +173,7 @@ pub(super) fn dividend_table_groups(
             test: |row: &ReceiptRow, token| {
                 row.code().to_lowercase() == token
                     || normalize_display_name(row.name()).to_lowercase() == token
+                    || row.fund_alias_matches(token)
             },
             key_fn: &security_key,
         },
@@ -228,9 +234,10 @@ pub(super) fn mutual_fund_table_groups(
             normalize_display_name(row.name())
                 .to_lowercase()
                 .contains(token)
+                || row.fund_alias_matches(token)
         },
         // 見出しは半角化して出すのでキーも揃え、全角・半角だけ違う名をまとめる
-        key_fn: &|row: &ReceiptRow| normalize_display_name(row.name()),
+        key_fn: &|row: &ReceiptRow| normalize_display_name(shared::fund_name::current(row.name())),
     }];
     let key = group_key::create_group_key_fn(
         query,

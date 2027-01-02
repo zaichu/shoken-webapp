@@ -600,7 +600,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
-            multiple_courses: false,
+            multiple_balances: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
@@ -683,6 +683,23 @@ mod tests {
         assert_eq!(
             portfolio::composition_percentages(&values),
             (400.0, vec![Some(60.0), Some(40.0)])
+        );
+    }
+
+    #[test]
+    fn renamed_fund_distribution_is_counted_once_in_composition() {
+        use shared::fund_name;
+        let rows = [fund(fund_name::PREVIOUS), fund(fund_name::CURRENT)];
+        let mut maps = maps_with(&[], &[]);
+        let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, &rows[0].account)
+            .unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(400));
+        let funds = portfolio::dividend_funds(&rows);
+        assert_eq!(funds.len(), 1);
+        assert_eq!(funds[0].name, fund_name::CURRENT);
+        assert_eq!(
+            basis_cells(&[], &funds, CompositionBasis::Dividend, &maps),
+            [(Some(400.0), None)]
         );
     }
 

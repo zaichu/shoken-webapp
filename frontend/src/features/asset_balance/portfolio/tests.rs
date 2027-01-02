@@ -169,7 +169,7 @@ fn composition_fund(name: &str, account: &str, course: Option<&str>) -> FundView
         name: name.to_string(),
         account: account.to_string(),
         course: course.map(str::to_string),
-        multiple_courses: false,
+        multiple_balances: false,
         shares: dec!(10000),
         average_purchase_price: dec!(10000),
         purchase: dec!(100_000),

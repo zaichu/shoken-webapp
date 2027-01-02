@@ -280,7 +280,7 @@ mod tests {
             name: "架空ファンド".to_string(),
             account: "特定".to_string(),
             course: Some("受取型".to_string()),
-            multiple_courses: false,
+            multiple_balances: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
