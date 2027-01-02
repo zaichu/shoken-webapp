@@ -7,15 +7,16 @@ use crate::features::asset_balance::fund::FundView;
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::HoldingView;
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::ValuationInput;
+use crate::features::asset_balance::model::{ValuationInput, ValuationTotals};
 use crate::features::asset_balance::portfolio;
 use crate::features::asset_balance::portfolio::{
-    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow, FundAccount,
+    CompositionBasis, CompositionEntry, CompositionGroup, CompositionRow, CompositionSource,
+    FundAccount,
 };
 use crate::features::asset_balance::store;
 use crate::features::dividend_per_share::{self, DividendMaps};
 use crate::session;
-use crate::ui::amount::{Amount, CopyAmount};
+use crate::ui::amount::{Amount, CopyAmount, PnlPair};
 use crate::ui::asset_balance::{AssetPageError, CompositionFrame};
 use crate::ui::button::TabButton;
 use crate::ui::disclosure::{DisclosureHint, DisclosureStyle, DisclosureToggle};
@@ -137,9 +138,11 @@ pub fn AssetBalanceCompositionPage() -> impl IntoView {
                                 .iter()
                                 .map(fund::fund_view)
                                 .collect();
+                            let market_sources = portfolio::market_sources(&view.rows, &fund_data.rows, &views, &fund_views);
                             view! {
                                 <CompositionContent
-                                    views=views.clone()
+                                    market_sources
+                                    views=views
                                     funds=fund_views
                                     dividends=dividends
                                 />
@@ -180,6 +183,7 @@ impl SavedAccounts {
 /// 構成比。国内株式と投資信託の両方を区分に入れる
 #[component]
 fn CompositionContent(
+    market_sources: Vec<CompositionSource>,
     views: Vec<HoldingView>,
     funds: Vec<FundView>,
     dividends: RwSignal<DividendMaps>,
@@ -215,7 +219,10 @@ fn CompositionContent(
             CompositionBasis::MarketValue => &funds,
             CompositionBasis::Dividend => &dividend_funds,
         };
-        let sources = portfolio::composition_sources(&views, funds);
+        let sources = match basis {
+            CompositionBasis::MarketValue => market_sources.clone(),
+            CompositionBasis::Dividend => portfolio::composition_sources(&views, funds),
+        };
         let (values, causes) = dividends
             .with(|maps| self::basis_cells(&views, funds, basis, maps))
             .into_iter()
@@ -394,7 +401,7 @@ fn CompositionResult(
                             .zip(entries)
                             .enumerate()
                             .map(|(index, (row, entry))| view! {
-                                <CompositionListItem row index group basis accounts=entry.fund_accounts saved />
+                                <CompositionListItem row index group basis accounts=entry.fund_accounts valuation=entry.valuation saved />
                             })
                             .collect_view()}
                     </ul>
@@ -442,6 +449,7 @@ fn CompositionListItem(
     group: CompositionGroup,
     basis: CompositionBasis,
     accounts: Vec<FundAccount>,
+    valuation: Option<ValuationTotals>,
     saved: StoredValue<SavedAccounts>,
 ) -> impl IntoView {
     let amount = self::row_amount(basis, group, row.value, row.missing);
@@ -468,15 +476,26 @@ fn CompositionListItem(
         };
         (expanded, toggle)
     });
-    let meta = match &disclosure {
-        Some((expanded, _)) => view! {
+    let meta = match (&disclosure, valuation) {
+        (Some((expanded, _)), _) => view! {
             <span class="comp-account-meta">
                 <span>{row.sub}{labels::TAG_SEPARATOR}{labels::composition_accounts(accounts.len())}</span>
                 <DisclosureHint expanded=*expanded />
             </span>
         }.into_any(),
-        None => row.sub.into_any(),
+        (None, Some(total)) => view! {
+            <span class="whitespace-nowrap">
+                {(!row.sub.is_empty()).then(|| view! { {row.sub}{labels::STOCK_META_SEPARATOR} })}
+                {labels::VALUATION_PROFIT_LOSS}" "
+                <PnlPair yen=total.profit
+                    amount=balance_format::format_signed_valuation_amount(total.profit)
+                    rate=total.profit_rate().map_or_default(|rate| balance_format::format_signed_valuation_rate(Some(rate), 1))
+                />
+            </span>
+        }.into_any(),
+        (None, None) => row.sub.into_any(),
     };
+    let link_label = row.name.clone();
     let body = view! {
         <ListRow name=row.name primary=amount meta secondary=rate />
         <div class="comp-bar" aria-hidden="true">
@@ -501,6 +520,12 @@ fn CompositionListItem(
                         </div>
                     }.into_any()
                 }
+                (_, Some(href)) if valuation.is_some() => view! {
+                    <div class="list-row-action relative">
+                        <a href=href aria-label=link_label class="absolute inset-0"></a>
+                        {body}
+                    </div>
+                }.into_any(),
                 (_, Some(href)) => view! { <a href=href class="list-row-action">{body}</a> }.into_any(),
                 _ => view! { <div class="list-row-action-static">{body}</div> }.into_any(),
             }}
@@ -575,7 +600,7 @@ mod tests {
             name: name.to_string(),
             account: "特定".to_string(),
             course: None,
-            multiple_courses: false,
+            multiple_balances: false,
             shares: dec!(10000),
             average_purchase_price: dec!(10000),
             purchase: dec!(100_000),
@@ -658,6 +683,23 @@ mod tests {
         assert_eq!(
             portfolio::composition_percentages(&values),
             (400.0, vec![Some(60.0), Some(40.0)])
+        );
+    }
+
+    #[test]
+    fn renamed_fund_distribution_is_counted_once_in_composition() {
+        use shared::fund_name;
+        let rows = [fund(fund_name::PREVIOUS), fund(fund_name::CURRENT)];
+        let mut maps = maps_with(&[], &[]);
+        let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, &rows[0].account)
+            .unwrap();
+        maps.fund_distributions.by_account.insert(key, dec!(400));
+        let funds = portfolio::dividend_funds(&rows);
+        assert_eq!(funds.len(), 1);
+        assert_eq!(funds[0].name, fund_name::CURRENT);
+        assert_eq!(
+            basis_cells(&[], &funds, CompositionBasis::Dividend, &maps),
+            [(Some(400.0), None)]
         );
     }
 

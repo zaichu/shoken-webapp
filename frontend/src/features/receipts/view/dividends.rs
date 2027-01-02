@@ -74,7 +74,7 @@ pub(super) fn security_list(
                 let amounts = security.amounts;
                 let payment = &security.payments[0];
                 let code = payment.security_code.clone();
-                let name = normalize::normalize_display_name(&payment.security_name);
+                let name = security.name();
                 view! {
                     <li class="list-row-item">
                         <Button variant=ButtonVariant::RowButton class="dividend-columns dividend-security"
@@ -208,7 +208,7 @@ pub(super) fn comparison_detail<F: Fn() + Clone + Send + 'static>(
         .collect_view();
     view! {
         <DetailDialogShell
-            name=normalize::normalize_display_name(&latest.security_name)
+            name=security.name()
             code=normalize::normalize_security_code(&latest.security_code)
             product=latest.product.clone()
             accounts

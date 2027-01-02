@@ -434,7 +434,7 @@ pub(crate) fn holding_pnls(stocks: &[AssetBalance], funds: &[FundBalance]) -> Ve
         .filter(|row| shared::price::available(row.base_price).is_some())
         .map(|row| HoldingPnl {
             code: String::new(),
-            name: asset_balance::normalize_display_name(&row.fund_name),
+            name: asset_balance::normalize_display_name(shared::fund_name::current(&row.fund_name)),
             href: urls::fund_holding_href(&row.id),
             profit_loss: row.profit_loss,
             rate: asset_balance::profit_rate(row.profit_loss, row.total_purchase_amount),

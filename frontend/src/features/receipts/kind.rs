@@ -36,6 +36,10 @@ impl ReceiptItem {
     pub(crate) fn name(&self) -> &str {
         ReceiptRowData::name(self)
     }
+    pub(crate) fn fund_alias_matches(&self, token: &str) -> bool {
+        (matches!(self, Self::MutualFund(_)) || self.product().trim() == labels::MUTUAL_FUND)
+            && shared::fund_name::matches_alias(self.name(), token)
+    }
     pub(crate) fn account(&self) -> &str {
         ReceiptRowData::account(self)
     }

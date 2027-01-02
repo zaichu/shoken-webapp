@@ -61,7 +61,10 @@ pub(crate) fn grouped_dividend_account(holding: &str) -> Option<&'static str> {
 
 pub(crate) fn fund_distribution_key(name: &str, account: &str) -> Option<(String, Account)> {
     let account = Account::try_from(self::account_name(account)).ok()?;
-    Some((normalize::normalize_display_name(name.trim()), account))
+    Some((
+        normalize::normalize_display_name(shared::fund_name::current(name.trim())),
+        account,
+    ))
 }
 
 pub(crate) fn fund_distribution_keys_for_holding(

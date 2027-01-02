@@ -3,12 +3,13 @@
 pub mod donut;
 
 use crate::features::asset_balance::AssetKind;
-use crate::features::asset_balance::fund::FundView;
+use crate::features::asset_balance::csv::AssetBalanceRow;
+use crate::features::asset_balance::fund::{FundBalanceRow, FundView};
 use crate::features::asset_balance::holdings;
 use crate::features::asset_balance::holdings::{HoldingDividend, HoldingView};
 use crate::features::asset_balance::model;
-use crate::features::asset_balance::model::ValuationInput;
-use crate::ui::badge;
+use crate::features::asset_balance::model::{ValuationInput, ValuationTotals};
+use crate::support::list_search;
 use crate::ui::composition::ChartColor;
 use crate::ui::labels;
 use crate::ui::labels::UnavailableKind;
@@ -272,6 +273,7 @@ pub struct CompositionSource {
     pub account: Option<String>,
     pub product: CompositionProduct,
     pub href: Option<String>,
+    valuation: Option<ValuationTotals>,
 }
 
 /// 国内株式と投資信託の保有行を構成比の入力にそろえる。
@@ -285,6 +287,7 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             account: view.account.clone(),
             product: CompositionProduct::Stock,
             href: Some(holdings::holding_stock_href(&view.code)),
+            valuation: None,
         })
         .chain(funds.iter().map(|view| CompositionSource {
             name: view.name.clone(),
@@ -292,8 +295,26 @@ pub fn composition_sources(views: &[HoldingView], funds: &[FundView]) -> Vec<Com
             account: Some(view.account.clone()),
             product: CompositionProduct::Fund,
             href: view.id.as_ref().map(urls::fund_holding_href),
+            valuation: None,
         }))
         .collect()
+}
+
+pub(super) fn market_sources(
+    stocks: &[AssetBalanceRow],
+    funds: &[FundBalanceRow],
+    views: &[HoldingView],
+    fund_views: &[FundView],
+) -> Vec<CompositionSource> {
+    let mut sources = composition_sources(views, fund_views);
+    let totals = stocks
+        .iter()
+        .map(|row| model::stock_summary(&[row], None))
+        .chain(funds.iter().map(|row| model::fund_summary(&[row], None)));
+    for (source, total) in sources.iter_mut().zip(totals) {
+        source.valuation = Some(total);
+    }
+    sources
 }
 
 pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
@@ -301,7 +322,9 @@ pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
         .iter()
         .map(|view| {
             (
-                shared::normalize::normalize_display_name(view.name.trim()),
+                shared::normalize::normalize_display_name(shared::fund_name::current(
+                    view.name.trim(),
+                )),
                 crate::features::dividend_per_share::account_name(&view.account),
                 view,
             )
@@ -313,7 +336,7 @@ pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
         let first = fund[0].2;
         for account in fund.chunk_by(|a, b| a.1 == b.1) {
             let mut view = account[0].2.clone();
-            view.name.clone_from(&first.name);
+            shared::fund_name::current(&first.name).clone_into(&mut view.name);
             if account.iter().any(|(_, _, row)| row.course != view.course) {
                 view.course = Some(labels::FUND_COURSE_TOTAL.to_string());
                 view.id = None;
@@ -343,6 +366,7 @@ pub struct CompositionEntry {
     pub holdings: usize,
     pub href: Option<String>,
     pub fund_accounts: Vec<FundAccount>,
+    pub(super) valuation: Option<ValuationTotals>,
     display_percentage: f64,
 }
 
@@ -405,12 +429,7 @@ pub fn composition_entries_with_causes(
         .zip(basis.iter().copied())
         .zip(causes.iter().copied().chain(std::iter::repeat(None)))
     {
-        let account_label = || {
-            source.account.as_deref().map_or_else(
-                || labels::unavailable_text(UnavailableKind::Unassigned).to_string(),
-                |account| badge::account_display_name(account).to_string(),
-            )
-        };
+        let account_label = || list_search::account_name(source.account.as_deref()).to_string();
         let group_key = match group {
             CompositionGroup::Holding => match source.product {
                 CompositionProduct::Stock => source.sub.clone(),
@@ -444,11 +463,17 @@ pub fn composition_entries_with_causes(
                 holdings: 0,
                 href: source.href.clone(),
                 fund_accounts: Vec::new(),
+                valuation: None,
                 display_percentage: 0.0,
             });
             member_causes.push(Vec::new());
         }
         let entry = &mut entries[position];
+        if group != CompositionGroup::Holding
+            && let Some(total) = source.valuation
+        {
+            entry.valuation = Some(entry.valuation.map_or(total, |sum| sum.combine(total)));
+        }
         if group == CompositionGroup::Holding && source.product == CompositionProduct::Fund {
             entry.fund_accounts.push(FundAccount {
                 account: account_label(),

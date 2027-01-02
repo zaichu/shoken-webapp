@@ -401,10 +401,12 @@ fn matching<'a>(data: &'a [Row], search: &'a AssetSearch) -> impl Iterator<Item 
         amount_fields: None,
     };
     let chosen = |list: &[String], value: &str| list.is_empty() || list.iter().any(|v| v == value);
-    list_search::filter_by_config(data, &search.text, &config)
-        .into_iter()
-        .filter(move |row| chosen(&search.accounts, &row.account))
-        .filter(move |row| chosen(&search.statuses, row.status.label()))
+    list_search::filter_by_config_with(data, &search.text, &config, |row, token| {
+        !row.key.domestic && shared::fund_name::matches_alias(&row.name, token)
+    })
+    .into_iter()
+    .filter(move |row| chosen(&search.accounts, &row.account))
+    .filter(move |row| chosen(&search.statuses, row.status.label()))
 }
 
 /// 条件に合う行を並べる。値の無い行は昇降どちらでも末尾

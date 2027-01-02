@@ -273,6 +273,15 @@ fn matches_token<T>(item: &T, token: &str, config: &FilterConfig<T>) -> bool {
 }
 
 pub fn filter_by_config<'a, T>(data: &'a [T], query: &str, config: &FilterConfig<T>) -> Vec<&'a T> {
+    filter_by_config_with(data, query, config, |_, _| false)
+}
+
+pub(crate) fn filter_by_config_with<'a, T>(
+    data: &'a [T],
+    query: &str,
+    config: &FilterConfig<T>,
+    matches_alias: impl Fn(&T, &str) -> bool,
+) -> Vec<&'a T> {
     let trimmed = query.trim_matches(is_js_whitespace);
     if trimmed.is_empty() {
         return data.iter().collect();
@@ -287,7 +296,7 @@ pub fn filter_by_config<'a, T>(data: &'a [T], query: &str, config: &FilterConfig
         .filter(|item| {
             tokens
                 .iter()
-                .all(|token| matches_token(*item, token, config))
+                .all(|token| matches_token(*item, token, config) || matches_alias(*item, token))
         })
         .collect()
 }
