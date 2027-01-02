@@ -51,6 +51,15 @@
     @apply px-0;
   }
 
+  /* 1銘柄だけの区分では、行全体の詳細リンクよりコピー操作を手前に置く */
+  .comp-list .list-row-action .copy-amount {
+    position: relative;
+  }
+
+  .comp-list .pnl-rate {
+    @apply items-baseline;
+  }
+
   .comp-account-meta {
     @apply flex flex-wrap items-center gap-2;
   }
