@@ -1,7 +1,7 @@
-use super::composition_card::{account_chart_swatch, product_chart_swatch};
 use crate::api::dto::Dividend;
 use crate::features::receipts::{self, ReceiptsTab};
 use crate::ui::amount::AmountKind;
+use crate::ui::composition::ChartColor;
 use crate::ui::summary::SummaryTone;
 use leptos::prelude::Set;
 use rust_decimal_macros::dec;
@@ -50,18 +50,15 @@ fn test_dividend(code: &str, net: i64, before: i64, tax: i64) -> Dividend {
 }
 
 #[test]
-fn product_chart_swatch_matches_the_same_product_on_the_account_side() {
-    assert_eq!(
-        product_chart_swatch("国内株式"),
-        account_chart_swatch("特定")
-    );
-    assert_eq!(
-        product_chart_swatch("投資信託"),
-        account_chart_swatch("NISA成長")
+fn products_and_accounts_use_separate_series() {
+    assert_ne!(ChartColor::product("国内株式"), ChartColor::account("特定"));
+    assert_ne!(
+        ChartColor::product("投資信託"),
+        ChartColor::account("NISA成長")
     );
     assert_ne!(
-        product_chart_swatch("国内株式"),
-        product_chart_swatch("投資信託")
+        ChartColor::product("国内株式"),
+        ChartColor::product("投資信託")
     );
 }
 
@@ -75,8 +72,8 @@ fn account_chart_swatch_normalizes_csv_names() {
         ("一般口座", "一般"),
     ] {
         assert_eq!(
-            account_chart_swatch(input),
-            account_chart_swatch(canonical),
+            ChartColor::account(input),
+            ChartColor::account(canonical),
             "{input}"
         );
     }
@@ -88,13 +85,10 @@ fn account_chart_swatch_normalizes_csv_names() {
         "NISAつみたて",
         "一般",
     ];
-    let mut swatches: Vec<&str> = kinds
-        .iter()
-        .map(|kind| account_chart_swatch(kind))
-        .collect();
-    swatches.sort_unstable();
-    swatches.dedup();
-    assert_eq!(swatches.len(), kinds.len());
+    let swatches = kinds.map(ChartColor::account);
+    for (i, swatch) in swatches.iter().enumerate() {
+        assert!(!swatches[..i].contains(swatch));
+    }
 }
 
 fn dividend_cells(

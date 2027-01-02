@@ -451,7 +451,7 @@ fn CompositionListItem(
     } else {
         rate.into_any()
     };
-    let fill = portfolio::composition_fill_class(row.color);
+    let fill = row.color.class();
     let disclosure = (accounts.len() > 1).then(|| {
         let key = (row.name.clone(), row.sub.clone());
         let expanded = RwSignal::new(saved.with_value(|state| state.expanded.contains(&key)));
@@ -532,7 +532,7 @@ fn account_link(
     };
     view! {
         <a href=account.href class="comp-account-link" node_ref=link on:click=remember>
-            <span>{account.account}</span>
+            <crate::ui::badge::AccountBadge label=account.account />
             {self::row_amount(basis, CompositionGroup::Holding, account.value, account.missing)}
         </a>
     }

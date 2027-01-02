@@ -7,10 +7,6 @@ fn badge_variant_classes_are_distinguishable() {
         BadgeVariant::Info,
         BadgeVariant::Accent,
         BadgeVariant::Danger,
-        BadgeVariant::AccountSpecific,
-        BadgeVariant::AccountGeneral,
-        BadgeVariant::AccountNisa,
-        BadgeVariant::AccountOldNisa,
     ];
     let classes: Vec<&str> = variants.iter().map(|variant| variant.class()).collect();
     for (i, class) in classes.iter().enumerate() {
@@ -48,45 +44,28 @@ fn account_display_name_keeps_unknown_labels() {
 }
 
 #[test]
-fn account_badge_color_distinguishes_kinds() {
-    let general = account_badge_variant("一般");
-    let specific = account_badge_variant("特定");
-    let nisa = account_badge_variant("NISA");
-    let old_nisa = account_badge_variant("旧NISA");
-
-    // 単独の口座名は種類ごとに色が変わる
-    for (left, right) in [
-        (specific, general),
-        (nisa, general),
-        (old_nisa, general),
-        (nisa, old_nisa),
+fn account_kind_uses_the_same_categories_for_csv_and_display_names() {
+    for (label, kind) in [
+        ("特定", AccountKind::Specific),
+        ("特定口座", AccountKind::Specific),
+        ("一般", AccountKind::General),
+        ("一般口座", AccountKind::General),
+        ("特定・一般", AccountKind::SpecificGeneral),
+        ("NISA成長", AccountKind::NisaGrowth),
+        ("NISA成長投資枠", AccountKind::NisaGrowth),
+        ("NISAつみたて", AccountKind::NisaTsumitate),
+        ("NISAつみたて投資枠", AccountKind::NisaTsumitate),
+        ("NISA", AccountKind::Nisa),
+        ("新NISA", AccountKind::Nisa),
+        ("NISA口座", AccountKind::Nisa),
+        ("旧NISA", AccountKind::OldNisa),
+        ("未設定", AccountKind::Unassigned),
+        ("口座未確定", AccountKind::Unassigned),
+        ("", AccountKind::Unassigned),
+        ("架空証券", AccountKind::Unknown),
+        ("不明なNISA口座", AccountKind::Unknown),
+        ("nisa", AccountKind::Unknown),
     ] {
-        assert_ne!(left, right);
+        assert_eq!(AccountKind::of(label), kind, "{label}");
     }
-
-    // NISA 系は同じ種類として同じ色になる
-    for label in ["新NISA", "NISA成長", "NISAつみたて"] {
-        assert_eq!(account_badge_variant(label), nisa, "{label}");
-    }
-
-    // 対応表にない口座名は一般と同じ中立色
-    for label in ["SBI証券", "nisa", ""] {
-        assert_eq!(account_badge_variant(label), general, "{label}");
-    }
-}
-
-#[test]
-fn joined_account_is_one_badge_with_the_general_color() {
-    // 連結した口座名(「特定・一般」)は分割せず1つの札にする
-    assert_eq!(account_display_name("特定・一般"), "特定・一般");
-    // 単独の口座ではないので一般と同じ中立色
-    assert_eq!(
-        account_badge_variant("特定・一般"),
-        account_badge_variant("一般")
-    );
-    // 単独の「特定」とは区別される
-    assert_ne!(
-        account_badge_variant("特定"),
-        account_badge_variant("特定・一般")
-    );
 }

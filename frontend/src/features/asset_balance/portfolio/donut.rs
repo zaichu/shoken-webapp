@@ -1,4 +1,5 @@
 use super::CompositionRow;
+use crate::ui::composition::ChartColor;
 
 pub const CENTER: f64 = 110.0;
 const STROKE: f64 = 30.0;
@@ -14,7 +15,7 @@ pub const RADIUS: f64 = 70.0;
 pub struct DonutSlice {
     pub start: f64,
     pub percentage: f64,
-    pub color: usize,
+    pub color: ChartColor,
 }
 
 impl DonutSlice {

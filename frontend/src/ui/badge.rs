@@ -13,14 +13,6 @@ pub enum BadgeVariant {
     Accent,
     /// 失敗・危険の赤
     Danger,
-    /// 口座の特定
-    AccountSpecific,
-    /// 口座の一般・対応表にない中立
-    AccountGeneral,
-    /// 口座のNISA系
-    AccountNisa,
-    /// 口座の旧NISA
-    AccountOldNisa,
 }
 
 impl BadgeVariant {
@@ -30,10 +22,6 @@ impl BadgeVariant {
             Self::Info => "badge badge-info",
             Self::Accent => "badge badge-accent",
             Self::Danger => "badge badge-danger",
-            Self::AccountSpecific => "badge badge-account badge-account-specific",
-            Self::AccountGeneral => "badge badge-account",
-            Self::AccountNisa => "badge badge-account badge-account-nisa",
-            Self::AccountOldNisa => "badge badge-account badge-account-old-nisa",
         }
     }
 }
@@ -84,8 +72,62 @@ pub fn account_display_name(value: &str) -> &str {
     }
 }
 
-/// 口座区分のバッジ。配色は tokens.css の --color-badge-* トークンで決まる。
-/// 対応表にない口座名は一般と同じ中立色にする
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AccountKind {
+    Specific,
+    General,
+    SpecificGeneral,
+    NisaGrowth,
+    NisaTsumitate,
+    Nisa,
+    OldNisa,
+    Unknown,
+    Unassigned,
+}
+
+impl AccountKind {
+    pub(crate) fn of(label: &str) -> Self {
+        match account_display_name(label.trim()) {
+            labels::ACCOUNT_SPECIFIC => Self::Specific,
+            labels::ACCOUNT_GENERAL => Self::General,
+            labels::ACCOUNT_SPECIFIC_GENERAL => Self::SpecificGeneral,
+            labels::ACCOUNT_NISA_GROWTH => Self::NisaGrowth,
+            labels::ACCOUNT_NISA_TSUMITATE => Self::NisaTsumitate,
+            csv_input::ACCOUNT_NISA_SHORT => Self::Nisa,
+            labels::ACCOUNT_OLD_NISA => Self::OldNisa,
+            labels::ACCOUNT_UNASSIGNED | labels::ACCOUNT_UNDECIDED | "" => Self::Unassigned,
+            _ => Self::Unknown,
+        }
+    }
+
+    const fn badge_class(self) -> &'static str {
+        match self {
+            Self::Specific => "bg-badge-specific text-badge-specific-text",
+            Self::General => "bg-badge-general text-badge-general-text",
+            Self::SpecificGeneral => "bg-badge-specific-general text-badge-specific-general-text",
+            Self::NisaGrowth => "bg-badge-nisa-growth text-badge-nisa-growth-text",
+            Self::NisaTsumitate => "bg-badge-nisa-tsumitate text-badge-nisa-tsumitate-text",
+            Self::Nisa => "bg-badge-nisa text-badge-nisa-text",
+            Self::OldNisa => "bg-badge-old-nisa text-badge-old-nisa-text",
+            Self::Unknown => "bg-badge-unknown text-badge-unknown-text",
+            Self::Unassigned => "account-unassigned text-text-muted",
+        }
+    }
+
+    pub(crate) const fn mark_class(self) -> &'static str {
+        match self {
+            Self::Specific => "bg-chart-specific stroke-chart-specific",
+            Self::General => "bg-chart-general stroke-chart-general",
+            Self::SpecificGeneral => "bg-chart-specific-general stroke-chart-specific-general",
+            Self::NisaGrowth => "bg-chart-nisa-growth stroke-chart-nisa-growth",
+            Self::NisaTsumitate => "bg-chart-nisa-tsumitate stroke-chart-nisa-tsumitate",
+            Self::Nisa => "bg-chart-nisa stroke-chart-nisa",
+            Self::OldNisa => "bg-chart-old-nisa stroke-chart-old-nisa",
+            Self::Unknown | Self::Unassigned => "bg-chart-unknown stroke-chart-unknown",
+        }
+    }
+}
+
 #[component]
 #[expect(
     clippy::needless_pass_by_value,
@@ -93,20 +135,9 @@ pub fn account_display_name(value: &str) -> &str {
 )]
 pub fn AccountBadge(#[prop(into)] label: String) -> impl IntoView {
     let label = account_display_name(&label).to_string();
-    let variant = account_badge_variant(&label);
+    let class = AccountKind::of(&label).badge_class();
     let title = labels::account_note(&label).to_string();
-    view! { <span class=variant.class() title=title>{label}</span> }
-}
-
-/// 口座名の配色。連結した口座名(「特定・一般」)は単独の口座名ではないので
-/// 一般と同じ中立色になる
-fn account_badge_variant(label: &str) -> BadgeVariant {
-    match label {
-        labels::ACCOUNT_SPECIFIC => BadgeVariant::AccountSpecific,
-        labels::ACCOUNT_OLD_NISA => BadgeVariant::AccountOldNisa,
-        _ if label.contains("NISA") => BadgeVariant::AccountNisa,
-        _ => BadgeVariant::AccountGeneral,
-    }
+    view! { <span class=format!("badge badge-account {class}") title=title>{label}</span> }
 }
 
 #[cfg(test)]
