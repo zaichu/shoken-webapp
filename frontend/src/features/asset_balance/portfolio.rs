@@ -322,9 +322,7 @@ pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
         .iter()
         .map(|view| {
             (
-                shared::normalize::normalize_display_name(shared::fund_name::current(
-                    view.name.trim(),
-                )),
+                shared::normalize::normalize_display_name(view.name.trim()),
                 crate::features::dividend_per_share::account_name(&view.account),
                 view,
             )
@@ -336,7 +334,7 @@ pub(super) fn dividend_funds(funds: &[FundView]) -> Vec<FundView> {
         let first = fund[0].2;
         for account in fund.chunk_by(|a, b| a.1 == b.1) {
             let mut view = account[0].2.clone();
-            shared::fund_name::current(&first.name).clone_into(&mut view.name);
+            view.name.clone_from(&first.name);
             if account.iter().any(|(_, _, row)| row.course != view.course) {
                 view.course = Some(labels::FUND_COURSE_TOTAL.to_string());
                 view.id = None;

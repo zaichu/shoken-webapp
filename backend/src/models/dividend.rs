@@ -19,6 +19,7 @@ impl crate::db::FromRow for Dividend {
             account: row.try_get("account")?,
             security_code: row.try_get("security_code")?,
             security_name: row.try_get("security_name")?,
+            current_fund_name: row.try_get("current_fund_name")?,
             unit_price: row.try_get::<_, crate::db::Numeric>("unit_price")?.0,
             shares: row.try_get::<_, crate::db::Numeric>("shares")?.0,
             dividends_before_tax: row

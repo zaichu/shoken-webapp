@@ -602,18 +602,21 @@ fn calendar_forecast_uses_current_split_despite_prior_change() {
 
 #[test]
 fn renamed_fund_forecast_matches_previous_payments_once() {
-    use shared::fund_name;
-    let funds = [fund(fund_name::CURRENT, "特定", 100_000, 0)];
-    let previous = [dividend_for(
+    let current = "架空成長投信(青空)";
+    let mut holding = fund("架空成長投信", "特定", 100_000, 0);
+    holding.current_fund_name = Some(current.into());
+    let funds = [holding];
+    let mut previous = [dividend_for(
         "",
         "投資信託",
-        fund_name::PREVIOUS,
+        "架空旧投信",
         "2025-06-15",
         4000,
         5000,
         1000,
     )];
-    let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, "特定").unwrap();
+    previous[0].current_fund_name = Some(current.into());
+    let key = dividend_per_share::fund_distribution_key(current, "特定").unwrap();
     let mut maps = DividendMaps::default();
     maps.fund_distributions.by_account.insert(key, dec!(5000));
     assert_eq!(
@@ -625,7 +628,7 @@ fn renamed_fund_forecast_matches_previous_payments_once() {
     let paid = [dividend_for(
         "",
         "投資信託",
-        fund_name::WITHOUT_NICKNAME,
+        current,
         "2026-06-15",
         3200,
         4000,

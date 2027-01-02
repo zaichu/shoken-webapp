@@ -270,8 +270,10 @@ impl Search for DividendDomain {
     type Params = DividendSearchQueryParams;
     type Summary = DividendSummary;
 
+    const FROM: &'static str = "dividends LEFT JOIN fund_aliases \
+        ON product = '投資信託' AND alias_key = fund_name_normalize(security_name)";
     const COLUMNS: &'static str = "id, user_id, settlement_date, product, account, security_code, \
-        security_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
+        security_name, current_name AS current_fund_name, unit_price, shares, dividends_before_tax, taxes, net_amount_received, \
         created_at";
     const ORDER_BY: &'static str = " ORDER BY settlement_date DESC, id DESC";
     const DATE_COLUMN: Option<&'static str> = Some("settlement_date");

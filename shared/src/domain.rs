@@ -139,6 +139,8 @@ pub struct Dividend {
     // 配当の銘柄コードは空文字を許容する既存仕様のため String のまま
     pub security_code: String,
     pub security_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_fund_name: Option<String>,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
     pub unit_price: Decimal,
     #[cfg_attr(feature = "utoipa", schema(value_type = f64))]
@@ -154,6 +156,14 @@ pub struct Dividend {
     pub created_at: OffsetDateTime,
     #[cfg(not(feature = "typed"))]
     pub created_at: String,
+}
+
+impl Dividend {
+    pub fn display_name(&self) -> &str {
+        self.current_fund_name
+            .as_deref()
+            .unwrap_or(&self.security_name)
+    }
 }
 
 /// 配当金 検索条件全体の集計
@@ -184,6 +194,8 @@ pub struct Mutualfund {
     #[cfg_attr(feature = "typed", serde(with = "date_serde"))]
     pub settlement_date: NaiveDate,
     pub fund_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_fund_name: Option<String>,
     pub dividends: Option<String>,
     #[cfg_attr(feature = "utoipa", schema(value_type = String))]
     #[serde(deserialize_with = "crate::value::unchecked::account")]
@@ -336,6 +348,8 @@ pub struct FundBalance {
     #[serde(default, skip_serializing)]
     pub user_id: UserId,
     pub fund_name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub current_fund_name: Option<String>,
     #[cfg_attr(feature = "utoipa", schema(value_type = String))]
     #[serde(deserialize_with = "crate::value::unchecked::account")]
     pub account: Account,
@@ -395,6 +409,10 @@ pub struct FundBalance {
 }
 
 impl FundBalance {
+    pub fn display_name(&self) -> &str {
+        self.current_fund_name.as_deref().unwrap_or(&self.fund_name)
+    }
+
     pub const fn price_date(&self) -> Option<&NaiveDate> {
         match self.price_source {
             FundPriceSource::Api => Some(&self.price_as_of),

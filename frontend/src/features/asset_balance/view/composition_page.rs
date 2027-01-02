@@ -688,15 +688,19 @@ mod tests {
 
     #[test]
     fn renamed_fund_distribution_is_counted_once_in_composition() {
-        use shared::fund_name;
-        let rows = [fund(fund_name::PREVIOUS), fund(fund_name::CURRENT)];
+        let current = "架空成長投信(青空)";
+        let mut old = asset_balance::fund_row("1200", "200", None);
+        old.current_fund_name = Some(current.into());
+        let mut new = asset_balance::fund_row("1500", "500", None);
+        new.fund_name = current.into();
+        let balances = [old, new];
+        let rows = FundCourses::new(&balances).views(&balances);
         let mut maps = maps_with(&[], &[]);
-        let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, &rows[0].account)
-            .unwrap();
+        let key = dividend_per_share::fund_distribution_key(current, &rows[0].account).unwrap();
         maps.fund_distributions.by_account.insert(key, dec!(400));
         let funds = portfolio::dividend_funds(&rows);
         assert_eq!(funds.len(), 1);
-        assert_eq!(funds[0].name, fund_name::CURRENT);
+        assert_eq!(funds[0].name, current);
         assert_eq!(
             basis_cells(&[], &funds, CompositionBasis::Dividend, &maps),
             [(Some(400.0), None)]

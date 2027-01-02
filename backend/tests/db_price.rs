@@ -1560,7 +1560,7 @@ async fn fund_nav_view_marks_latest_and_pending_by_expected_date() {
         .await
         .unwrap();
     let rows: Vec<FundBalance> = db::query(
-        "SELECT * FROM fund_balances_view WHERE user_id = $1",
+        "SELECT *, NULL::text AS current_fund_name FROM fund_balances_view WHERE user_id = $1",
         vec![Bind::from(user_id)],
     )
     .fetch_all::<FundBalance, _>(&mut tx)

@@ -28,6 +28,7 @@ shoken-webapp の DB スキーマ(テーブル一覧・外部キー・ER 図)
 | [public.operation_logs](public.operation_logs.md) | 6 | 重要な操作の記録。金額・銘柄・IP の生の値は保存しない | BASE TABLE |
 | [public.asset_balances_view](public.asset_balances_view.md) | 14 | 保有残高と共有株価の合成。取込日より古い共有終値は、残高基準日から分割をまたぐ場合、CSVの現在値がない場合、現在値と前日比が一致する場合に使う | VIEW |
 | [public.fund_balances_view](public.fund_balances_view.md) | 22 | 投信の保有残高と共有基準価額の合成(読み取りビュー)。price_source / nav_is_latest は出どころの判定 | VIEW |
+| [public.fund_aliases](public.fund_aliases.md) | 3 | 投資信託の集計用の名称対応表(共有) | BASE TABLE |
 
 ## Relations
 
@@ -290,6 +291,11 @@ erDiagram
   date expected_nav_date
   date balance_as_of
   date confirmed_price_as_of
+}
+"public.fund_aliases" {
+  text alias_key
+  text current_name
+  text source_url
 }
 ```
 

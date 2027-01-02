@@ -55,7 +55,10 @@ fn fund_distributions_match_holdings_by_normalized_name() {
         .unwrap()
     };
     let rows = [
-        row("架空ファンドＡ", "投資信託", "2026-06-15", 5000),
+        Dividend {
+            current_fund_name: Some("架空ファンドＡ".into()),
+            ..row("架空旧投信", "投資信託", "2026-06-15", 5000)
+        },
         Dividend {
             account: " ＮＩＳＡ口座 ".parse().unwrap(),
             ..row("架空ファンドA", "投資信託", "2026-06-15", 2000)

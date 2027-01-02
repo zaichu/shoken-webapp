@@ -878,6 +878,7 @@ fn dividend(
 ) -> Dividend {
     Dividend {
         id: RecordId::default(),
+        current_fund_name: None,
         settlement_date: "2024-03-01".into(),
         product: String::new(),
         account: "-".parse().unwrap(),
@@ -909,6 +910,7 @@ fn mutual_fund(
 ) -> Mutualfund {
     Mutualfund {
         id: RecordId::default(),
+        current_fund_name: None,
         trade_date: "2024-03-01".into(),
         settlement_date: "2024-03-05".into(),
         fund_name: String::new(),

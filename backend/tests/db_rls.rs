@@ -1692,6 +1692,7 @@ async fn app_restricted_role_has_least_privilege() {
         "dividend_per_share_cache",
         "market_data_provider_rate_control",
         "fund_codes",
+        "fund_aliases",
         "fund_prices",
         "asset_balances_view",
         "fund_balances_view",

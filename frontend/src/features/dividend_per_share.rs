@@ -61,10 +61,7 @@ pub(crate) fn grouped_dividend_account(holding: &str) -> Option<&'static str> {
 
 pub(crate) fn fund_distribution_key(name: &str, account: &str) -> Option<(String, Account)> {
     let account = Account::try_from(self::account_name(account)).ok()?;
-    Some((
-        normalize::normalize_display_name(shared::fund_name::current(name.trim())),
-        account,
-    ))
+    Some((normalize::normalize_display_name(name.trim()), account))
 }
 
 pub(crate) fn fund_distribution_keys_for_holding(
@@ -88,7 +85,7 @@ fn fund_distributions(rows: &[Dividend], from: &str, to: &str) -> FundDistributi
         {
             continue;
         }
-        if let Some(key) = self::fund_distribution_key(&row.security_name, row.account.as_str()) {
+        if let Some(key) = self::fund_distribution_key(row.display_name(), row.account.as_str()) {
             *by_account.entry(key).or_default() += row.dividends_before_tax;
         } else {
             unassigned += row.dividends_before_tax;
@@ -205,7 +202,7 @@ pub(crate) fn portfolio_kpi_with_forecast(
     let distributions = self::filtered_fund_distributions(
         funds
             .iter()
-            .map(|row| (row.fund_name.as_str(), row.account.as_str())),
+            .map(|row| (row.display_name(), row.account.as_str())),
         maps,
     );
     kpi.total_annual_dividends =

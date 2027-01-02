@@ -30,11 +30,11 @@ fn product_key_fn(item: &TestItem) -> String {
 
 const RULES: &[GroupKeyRule<'static, TestItem>] = &[
     GroupKeyRule {
-        test: test_rule,
+        test: &test_rule,
         key_fn: &test_key_fn,
     },
     GroupKeyRule {
-        test: product_rule,
+        test: &product_rule,
         key_fn: &product_key_fn,
     },
 ];
@@ -87,7 +87,7 @@ fn and_query_first_match_wins() {
 #[test]
 fn partial_match_rule_works() {
     let partial_rules = &[GroupKeyRule {
-        test: |item: &TestItem, t: &str| item.name.to_lowercase().contains(t),
+        test: &|item: &TestItem, t: &str| item.name.to_lowercase().contains(t),
         key_fn: &|item: &TestItem| item.name.clone(),
     }];
     let fn_ = create_group_key_fn("架空", date_key_fn, partial_rules);

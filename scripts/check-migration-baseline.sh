@@ -108,6 +108,8 @@ dump_db() {
         run_psql "${name}" postgres -At -c "
             SELECT 'fund_codes', normalized_name, association_fund_cd, fund_name
               FROM public.fund_codes ORDER BY normalized_name;
+            SELECT 'fund_aliases', alias_key, current_name, source_url
+              FROM public.fund_aliases ORDER BY alias_key;
             SELECT 'market_data_provider_rate_control', provider
               FROM public.market_data_provider_rate_control ORDER BY provider;"
     } | grep -vE '^\\(un)?restrict ' >"${out}"

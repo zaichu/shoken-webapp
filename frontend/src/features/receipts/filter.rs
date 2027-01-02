@@ -210,15 +210,10 @@ pub(crate) struct SearchCategories {
 }
 
 pub fn filter_receipts(tab: ReceiptsTab, rows: &[ReceiptRow], query: &str) -> Vec<ReceiptRow> {
-    list_search::filter_by_config_with(
-        rows,
-        query,
-        &tab.filter_config(),
-        ReceiptRow::fund_alias_matches,
-    )
-    .into_iter()
-    .cloned()
-    .collect()
+    list_search::filter_by_config(rows, query, &tab.filter_config())
+        .into_iter()
+        .cloned()
+        .collect()
 }
 
 pub fn search_categories(tab: ReceiptsTab, rows: &[ReceiptRow]) -> SearchCategories {

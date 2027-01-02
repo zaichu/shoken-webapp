@@ -156,11 +156,10 @@ pub(super) fn dividend_table_groups(
             _ => {}
         }
     }
+    let is_renamed = super::renamed_funds(all_rows);
     let security_key = |row: &ReceiptRow| {
-        if row.product().trim() == crate::ui::labels::MUTUAL_FUND
-            && let Some(current) = shared::fund_name::confirmed(row.name())
-        {
-            return current.to_owned();
+        if is_renamed(row) {
+            return normalize_display_name(row.current_fund_name().unwrap_or_else(|| row.name()));
         }
         let name = latest
             .get(row.code())
@@ -170,21 +169,21 @@ pub(super) fn dividend_table_groups(
     };
     let rules = [
         GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
+            test: &|row: &ReceiptRow, token| {
                 row.code().to_lowercase() == token
                     || normalize_display_name(row.name()).to_lowercase() == token
-                    || row.fund_alias_matches(token)
+                    || (is_renamed(row) && security_key(row).to_lowercase().contains(token))
             },
             key_fn: &security_key,
         },
         GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
+            test: &|row: &ReceiptRow, token| {
                 normalize_display_name(row.product()).to_lowercase() == token
             },
             key_fn: &|row: &ReceiptRow| normalize_display_name(row.product()),
         },
         GroupKeyRule {
-            test: |row: &ReceiptRow, token| {
+            test: &|row: &ReceiptRow, token| {
                 normalize_display_name(row.account()).to_lowercase() == token
             },
             key_fn: &|row: &ReceiptRow| normalize_display_name(row.account()),
@@ -230,14 +229,18 @@ pub(super) fn mutual_fund_table_groups(
 ) -> Vec<TableGroup> {
     let sorted = sorted_rows(rows, order);
     let rules = [GroupKeyRule {
-        test: |row: &ReceiptRow, token| {
+        test: &|row: &ReceiptRow, token| {
             normalize_display_name(row.name())
                 .to_lowercase()
                 .contains(token)
-                || row.fund_alias_matches(token)
+                || row
+                    .current_fund_name()
+                    .is_some_and(|name| normalize_display_name(name).to_lowercase().contains(token))
         },
         // 見出しは半角化して出すのでキーも揃え、全角・半角だけ違う名をまとめる
-        key_fn: &|row: &ReceiptRow| normalize_display_name(shared::fund_name::current(row.name())),
+        key_fn: &|row: &ReceiptRow| {
+            normalize_display_name(row.current_fund_name().unwrap_or_else(|| row.name()))
+        },
     }];
     let key = group_key::create_group_key_fn(
         query,

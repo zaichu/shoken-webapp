@@ -105,6 +105,7 @@ impl Search for DomesticStockDomain {
     type Params = DomesticStockSearchQueryParams;
     type Summary = DomesticStockSummary;
 
+    const FROM: &'static str = "taxed";
     const COLUMNS: &'static str = "id, user_id, trade_date, settlement_date, security_code, \
         security_name, account, shares, asked_price, proceeds, purchase_price, \
         realized_profit_and_loss, created_at";

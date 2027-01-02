@@ -572,7 +572,7 @@ pub async fn insert_fund_row(
 
 pub async fn view_fund_row(pool: &Db, user_id: UserId) -> FundBalance {
     db::query(
-        "SELECT * FROM fund_balances_view WHERE user_id = $1",
+        "SELECT *, NULL::text AS current_fund_name FROM fund_balances_view WHERE user_id = $1",
         vec![Bind::from(user_id)],
     )
     .fetch_one::<FundBalance, _>(pool)

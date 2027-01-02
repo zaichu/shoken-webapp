@@ -5,8 +5,8 @@ use crate::services::domain::{search, search_filters};
 use shared::security_performance::{
     AccountPerformance, SecurityPerformanceResponse, SettlementTax,
 };
+use shared::tax;
 use shared::value::UserId;
-use shared::{fund_name, tax};
 use tokio_postgres::types::Json;
 
 impl FromRow for SecurityPerformanceResponse {
@@ -59,13 +59,7 @@ pub async fn list_for_period(
     let period = search_filters::DateAxisFilter::try_from(params)?;
     let mut qb = QueryBuilder::new("");
     search::push_taxed_trades(&mut qb, user_id);
-    qb.push(", fund_aliases AS (
-        SELECT DISTINCT fund_name_normalize(alias) AS alias_key, ")
-        .push_bind(fund_name::CURRENT)
-        .push(" AS current_name FROM unnest(")
-        .push_bind(fund_name::aliases().map(str::to_owned).to_vec())
-        .push(") AS names(alias)
-    ), this_year AS (
+    qb.push(", this_year AS (
         SELECT EXTRACT(YEAR FROM now() AT TIME ZONE 'Asia/Tokyo') AS year, ")
         .push_bind(Bind::opt(calendar_year(&period)))
         .push("::int AS selected_year
