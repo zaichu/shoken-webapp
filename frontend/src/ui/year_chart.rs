@@ -1,18 +1,42 @@
 use super::amount::{AmountKind, FittedAmount};
-use super::labels;
+use super::{cumulative_chart, labels};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
 
-fn scale(values: [Option<Decimal>; 5]) -> (f64, [f64; 5]) {
-    let values = values.map(|v| v.unwrap_or_default().to_f64().unwrap_or_default());
-    let max = values.into_iter().fold(0.0, f64::max);
-    let min = values.into_iter().fold(0.0, f64::min);
-    if max <= min {
-        return (100.0, [0.0; 5]);
+struct Scale {
+    top: f64,
+    bottom: f64,
+    ticks: Vec<f64>,
+}
+
+impl Scale {
+    fn new(values: [f64; 5]) -> Self {
+        let max = values.into_iter().fold(0.0, f64::max);
+        let min = values.into_iter().fold(0.0, f64::min);
+        let steps = cumulative_chart::axis_ticks(max - min);
+        let limit = steps[steps.len() - 1];
+        // 損益が混在するときは最大損失で止め、下端を目盛りまで広げない。
+        let bottom = if max == 0.0 && min < 0.0 { -limit } else { min };
+        let top = if min < 0.0 {
+            steps.iter().copied().find(|&v| v >= max).unwrap_or(limit)
+        } else {
+            limit
+        };
+        let ticks = steps
+            .iter()
+            .skip(1)
+            .rev()
+            .map(|v| -v)
+            .chain(steps.iter().copied())
+            .filter(|&v| v >= bottom && v <= top)
+            .collect();
+        Self { top, bottom, ticks }
     }
-    let percent = |v: f64| v / (max - min) * 100.0;
-    (percent(max), values.map(percent))
+
+    fn percent(&self, amount: f64) -> f64 {
+        amount / (self.top - self.bottom) * 100.0
+    }
 }
 
 #[component]
@@ -24,7 +48,18 @@ pub(crate) fn YearChart(
     format: fn(Decimal) -> String,
     on_select: Callback<i32>,
 ) -> impl IntoView {
-    let (zero, heights) = scale(values);
+    let amounts = values.map(|v| v.unwrap_or_default().to_f64().unwrap_or_default());
+    let scale = Scale::new(amounts);
+    let zero = scale.percent(scale.top);
+    let heights = amounts.map(|value| scale.percent(value));
+    let ticks = scale.ticks.iter().map(|&value| {
+        let position = zero - scale.percent(value);
+        view! {
+            <div class="year-tick" class:year-zero=(value == 0.0) style:--position=format!("{position}%")>
+                <span>{labels::axis_yen_short(value)}</span>
+            </div>
+        }
+    }).collect_view();
     let columns = (year-4..=year).zip(values).zip(heights).map(|((y, value), height)| {
         let label = value.map_or_else(
             || view! { <span class="review-note">{labels::MISSING}</span> }.into_any(),
@@ -47,8 +82,11 @@ pub(crate) fn YearChart(
         }
     }).collect_view();
     view! {
-        <div class="year-chart" class:year-dividend=dividend aria-hidden="true" style:--zero=format!("{zero}%")>
-            {columns}
+        <div class="year-chart" class:year-dividend=dividend aria-hidden="true">
+            <div class="year-graph">
+                <div class="year-axis">{ticks}</div>
+                {columns}
+            </div>
         </div>
     }
 }

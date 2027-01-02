@@ -10,7 +10,28 @@
   }
 
   .year-chart {
-    @apply grid grid-cols-5 items-end gap-1.5 border-b border-border px-3 pt-2.5 lg:border-r lg:border-b-0;
+    @apply grid items-end border-b border-border px-3 pt-2.5 lg:border-r lg:border-b-0;
+  }
+
+  .year-graph {
+    @apply relative ml-12 grid grid-cols-5 gap-1;
+  }
+
+  .year-axis {
+    @apply pointer-events-none absolute inset-x-0 top-6 bottom-7;
+  }
+
+  .year-tick {
+    @apply absolute inset-x-0 h-px bg-border;
+    top: var(--position);
+  }
+
+  .year-tick span {
+    @apply absolute right-full mr-2 -translate-y-1/2 text-eyebrow leading-none whitespace-nowrap tabular-nums text-text-muted;
+  }
+
+  .year-tick.year-zero {
+    @apply bg-border-strong;
   }
 
   .year-column {
@@ -31,8 +52,13 @@
       grid-template-rows: minmax(0, 1fr);
     }
 
+    .year-graph {
+      @apply h-full max-h-62;
+      grid-template-rows: minmax(0, 1fr);
+    }
+
     .year-column {
-      @apply flex h-full max-h-62 flex-col;
+      @apply flex h-full flex-col;
     }
 
     .year-plot {
@@ -40,33 +66,38 @@
     }
   }
 
-  .year-plot::after {
-    @apply absolute -inset-x-0.75 h-px bg-border-strong;
-    content: "";
-    top: var(--zero);
-  }
-
   .year-value {
     @apply absolute inset-x-0 -translate-y-full text-xs font-bold leading-4.5 text-text-deep;
     top: var(--start);
   }
 
+  .year-value :is(.numerals, .review-note) {
+    @apply rounded-xs bg-surface;
+  }
+
+  .year-column:last-child .year-value :is(.numerals, .review-note) {
+    @apply bg-accent-softer;
+  }
+
   .year-bar {
-    @apply absolute inset-x-[22%] rounded-t-sm bg-positive;
+    @apply absolute inset-x-[22%] rounded-t-sm;
+    --color-year-bar: var(--color-positive);
+    background: var(--color-year-bar);
     top: var(--start);
     height: var(--height);
   }
 
   .year-dividend .year-bar {
-    @apply bg-chart-1;
+    --color-year-bar: var(--color-chart-1);
   }
 
   .year-bar.year-loss {
-    @apply rounded-t-none rounded-b-sm bg-negative;
+    @apply rounded-t-none rounded-b-sm;
+    --color-year-bar: var(--color-negative);
   }
 
   .year-column:not(:last-child) .year-bar {
-    opacity: 0.45;
+    background: color-mix(in srgb, var(--color-year-bar) 45%, var(--color-surface));
   }
 
   .year-table {

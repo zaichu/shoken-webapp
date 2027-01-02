@@ -1,5 +1,7 @@
 mod geometry;
 
+pub(super) use geometry::axis_ticks;
+
 use crate::ui::amount::Amount;
 use crate::ui::format;
 use crate::ui::labels;
@@ -266,7 +268,7 @@ pub fn CumulativeChart(
     let months = chart_months(&current, previous.as_ref(), current_month);
     let current_values = values_of(&months, |month| month.cumulative.as_ref());
     let previous_values = values_of(&months, |month| month.previous_cumulative.as_ref());
-    let ticks = geometry::axis_ticks(geometry::max_value(&current_values, &previous_values));
+    let ticks = axis_ticks(geometry::max_value(&current_values, &previous_values));
     let top = ticks.last().copied().unwrap_or(0.0);
     let chart_ref = NodeRef::<leptos::html::Div>::new();
     dismiss_on_outside_press_or_scroll(selected, chart_ref);

@@ -1023,6 +1023,9 @@ pub const AXIS_HUNDRED_MILLION: &str = "億";
 /// きりのよい値だけを渡す前提で短く書く
 pub fn axis_yen_short(value: f64) -> String {
     let rounded = value.round();
+    if rounded < 0.0 {
+        return format!("−{}", axis_yen_short(-rounded));
+    }
     if rounded == 0.0 {
         return "0".to_string();
     }
