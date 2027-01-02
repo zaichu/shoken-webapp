@@ -11,7 +11,7 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
+use crate::ui::receipts::{self, ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::MetricRow;
@@ -331,7 +331,7 @@ fn receipt_cell(
             let code = code.unwrap_or_default();
             view! {
                 <td class=format!("{align} receipt-instrument-cell") title=title>
-                    <CopyableInstrumentName name=name code=code fill_count />
+                    <CopyableInstrumentName name=name code=code />
                 </td>
             }
             .into_any()
@@ -355,6 +355,7 @@ fn receipt_cell(
                     class=format!("{align}{extra_class}")
                     title=title
                 >
+                    {(header == labels::QUANTITY).then(|| receipts::fill_badge(fill_count))}
                     {content}
                 </td>
             }

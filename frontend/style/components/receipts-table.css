@@ -8,7 +8,11 @@
   }
 
   .receipt-fill-count {
-    @apply ml-1 shrink-0 whitespace-nowrap rounded bg-border-subtle px-1 text-eyebrow font-medium leading-5 text-text-soft;
+    @apply shrink-0 whitespace-nowrap rounded bg-border-subtle px-1 text-eyebrow font-medium leading-5 text-text-soft;
+  }
+
+  .receipts-table .receipt-fill-count {
+    @apply mr-1.5;
   }
 
   .receipts-table {

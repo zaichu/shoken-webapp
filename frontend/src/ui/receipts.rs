@@ -11,7 +11,7 @@ pub(crate) fn sale_name(code: Option<String>, name: String, count: usize) -> Any
         return list_row::security_name(code, name).into_any();
     }
     view! {
-        <span class="flex min-w-0 items-baseline">
+        <span class="flex min-w-0 items-baseline gap-1">
             <span class="truncate">{list_row::security_name(code,name)}</span>
             {fill_badge(count)}
         </span>

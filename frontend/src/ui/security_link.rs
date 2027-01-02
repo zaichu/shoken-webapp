@@ -193,7 +193,6 @@ pub(crate) fn copy_with_feedback(event: &web_sys::MouseEvent, text: String) {
 pub(crate) fn CopyableInstrumentName(
     #[prop(into)] name: String,
     #[prop(optional)] code: Option<String>,
-    #[prop(optional)] fill_count: usize,
     #[prop(into, optional)] class: Option<String>,
 ) -> impl IntoView {
     let display = display_text(&name);
@@ -208,7 +207,6 @@ pub(crate) fn CopyableInstrumentName(
             on_click=move |event| self::copy_with_feedback(&event, copy_text.clone())
         >
             <span>{display}</span>
-            {super::receipts::fill_badge(fill_count)}
             <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="12"
