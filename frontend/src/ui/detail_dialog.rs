@@ -188,6 +188,32 @@ pub fn DetailListDialog(
     }
 }
 
+fn fill_breakdown(rows: Vec<Vec<DetailCell>>) -> impl IntoView {
+    let headers = rows
+        .first()?
+        .iter()
+        .map(|cell| view! { <th scope="col">{cell.label}</th> })
+        .collect_view();
+    Some(view! {
+        <table class="receipt-fills">
+            <caption>{labels::FILL_BREAKDOWN}</caption>
+            <thead><tr>{headers}</tr></thead>
+            <tbody>
+                {rows.into_iter().map(|row| view! {
+                    <tr>
+                        {row.into_iter().map(|cell|view!{
+                            <td>
+                                <span aria-hidden="true">{cell.label}</span>
+                                <CopyAmount label=cell.label yen=cell.yen kind=cell.kind text=cell.value tone=cell.tone />
+                            </td>
+                        }).collect_view()}
+                    </tr>
+                }).collect_view()}
+            </tbody>
+        </table>
+    })
+}
+
 #[component]
 pub fn DetailDialog(
     #[prop(into)] name: String,
@@ -196,6 +222,7 @@ pub fn DetailDialog(
     left: Vec<DetailCell>,
     right: Vec<DetailCell>,
     #[prop(optional)] stacked: bool,
+    #[prop(optional)] fills: Vec<Vec<DetailCell>>,
     on_close: impl Fn() + Clone + Send + 'static,
     #[prop(optional)] testid: Option<&'static str>,
     #[prop(into, optional)] product: String,
@@ -208,6 +235,7 @@ pub fn DetailDialog(
                 {detail_column(left)}
                 {detail_column(right)}
             </div>
+            {fill_breakdown(fills)}
         </DetailDialogShell>
     }
 }

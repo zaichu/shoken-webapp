@@ -241,7 +241,7 @@ test('行の日付は月/日で出す', async ({ page }) => {
   await expect(card.locator('.list-row-meta')).toContainText('3/1');
 });
 
-test('国内株式は月単位でまとめ、日ごとの見出しは出さない', async ({ page }) => {
+test('国内株式は分割約定をまとめた件数を月に出し、小計には全約定を含める', async ({ page }) => {
   await mockApi(page);
   await page.route(/\/api\/v1\/domestic-stock-transactions(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -257,12 +257,19 @@ test('国内株式は月単位でまとめ、日ごとの見出しは出さな�
   await page.goto('/receipts');
   await page.getByRole('tab', { name: /国内株式/ }).click();
   const list = page.getByTestId('receipt-card-list');
-  await expect(list.getByTestId('receipt-card')).toHaveCount(3);
+  const cards = list.getByTestId('receipt-card');
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText('7,968');
+  await cards.first().getByRole('button').click();
+  const dialog = page.getByTestId('receipt-detail-dialog');
+  await expect(dialog.locator('tbody tr')).toHaveCount(2);
+  await expect(dialog.locator('tbody tr').first()).toContainText('3,984');
+  await dialog.getByTestId('detail-dialog-close').click();
 
   const groups = list.getByTestId('receipt-card-group');
   await expect(groups).toHaveCount(1);
   await expect(groups.first()).toContainText('2024年2月');
-  await expect(groups.first()).toContainText('3件');
+  await expect(groups.first()).toContainText('2件');
   await expect(groups.first()).not.toContainText('2024年2月1日');
   await expect(groups.first()).not.toContainText('2024年2月2日');
 

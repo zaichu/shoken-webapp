@@ -7,6 +7,14 @@
     @apply overflow-clip bg-surface lg:rounded-lg lg:border lg:border-border;
   }
 
+  .receipt-fill-count {
+    @apply shrink-0 whitespace-nowrap rounded bg-border-subtle px-1 text-eyebrow font-medium leading-5 text-text-soft;
+  }
+
+  .receipts-table .receipt-fill-count {
+    @apply mr-1.5;
+  }
+
   .receipts-table {
     @apply w-full table-auto border-collapse text-sm;
   }
@@ -107,6 +115,10 @@
 
     .receipts-table:has(th.receipt-tier-wide) .col-num:not(:last-child) {
       @apply px-1.5;
+    }
+
+    .receipts-table tr:has(.receipt-fill-count) td.col-num:last-child {
+      @apply pl-1;
     }
 
     .receipts-table td.receipt-instrument-cell {

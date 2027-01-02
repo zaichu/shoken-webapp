@@ -2,7 +2,7 @@ use super::years::Years;
 use super::{amounts, cards, dividends};
 use crate::features::receipts::ReceiptsTab;
 use crate::features::receipts::dividend_review;
-use crate::features::receipts::kind::ReceiptRowData;
+use crate::features::receipts::kind::{ReceiptRowData, TableRow};
 use crate::features::receipts::review::{Month, Year};
 use crate::support::period;
 use crate::ui::amount::{Amount, FittedAmount};
@@ -10,6 +10,7 @@ use crate::ui::button::{Button, ButtonVariant};
 use crate::ui::detail_dialog::DetailListDialog;
 use crate::ui::empty_state::CsvEmptyState;
 use crate::ui::list_row::{self, ListGroupHeader, ListRowButtonWithDate};
+use crate::ui::receipts;
 use crate::ui::{format, labels};
 use leptos::prelude::*;
 use rust_decimal::Decimal;
@@ -54,13 +55,14 @@ fn sale_list(month: &Month, selected_sale: RwSignal<Option<usize>>) -> impl Into
             {month.sales.iter().enumerate().map(|(index, sale)| view! {
                 <li class="list-row-item">
                     <ListRowButtonWithDate
-                        date=format::format_short_date(sale.date())
-                        name=list_row::security_name(
-                            Some(sale.code().to_owned()),
-                            shared::normalize::normalize_display_name(sale.name()),
+                        date=format::format_short_date(sale.total.date())
+                        name=receipts::sale_name(
+                            Some(sale.total.code().to_owned()),
+                            shared::normalize::normalize_display_name(sale.total.name()),
+                            sale.fills.len(),
                         )
                         primary={
-                            let value = sale.realized_profit_and_loss;
+                            let value = sale.total.realized_profit_and_loss;
                             let (text, tone, kind) = amounts::amount_display(
                                 labels::REALIZED_PROFIT_LOSS, &shared::format::format_row_amount(value), value,
                             );
@@ -186,7 +188,7 @@ impl ReviewData {
                 let months = months.read();
                 let sale = months.months.get(index)?.as_ref()?.sales.get(item)?;
                 let tab = ReceiptsTab::DomesticStock;
-                let card = cards::card_for(tab, sale);
+                let card = cards::card_row_data(tab, &TableRow::sale(sale.clone()));
                 cards::receipt_detail(tab, card, close).into_any()
             }
             Self::Dividends(report) => {

@@ -11,7 +11,7 @@ use crate::ui::badge::AccountBadge;
 use crate::ui::focus;
 use crate::ui::format;
 use crate::ui::labels;
-use crate::ui::receipts::{ReceiptTableBody, ReceiptTableGroupCount};
+use crate::ui::receipts::{self, ReceiptTableBody, ReceiptTableGroupCount};
 use crate::ui::search_controls::SortColumnButton;
 use crate::ui::security_link::{CopyableInstrumentName, TableSecurityCode};
 use crate::ui::summary::MetricRow;
@@ -85,12 +85,12 @@ fn price_digits(groups: &[TableGroup], column: usize, header: &str) -> Option<u3
             | labels::UNIT_PRICE
     )
     .then(|| {
-        format::price_decimals(
-            groups
-                .iter()
-                .flat_map(|group| &group.rows)
-                .filter_map(|row| row[column].yen()),
-        )
+        format::price_decimals(groups.iter().flat_map(|group| &group.rows).flat_map(|row| {
+            row.cells[column]
+                .yen()
+                .into_iter()
+                .chain(row.fills.iter().map(|fill| fill.purchase_price))
+        }))
     })
 }
 
@@ -104,7 +104,6 @@ pub fn ReceiptTable(
     on_sort: Callback<()>,
 ) -> impl IntoView {
     let columns = tab.columns();
-    let fields = tab.card_fields();
     let labels = tab.summary_labels();
     let desktop_order: Vec<usize> = columns
         .iter()
@@ -146,18 +145,18 @@ pub fn ReceiptTable(
             let table_groups = data.iter().enumerate().map(|(group_index, group)| {
                 let summary = amounts::subtotal_display(tab, group.summary_values);
                 let header = group_header_row(tab, group, &group_label_spans, &summary);
-                let rows = group.rows.iter().zip(&group.row_amounts).enumerate().map(|(index, (cells, &amounts))| {
+                let rows = group.rows.iter().enumerate().map(|(index, row)| {
                     let content = display_columns.iter().map(|&(i, class, header, digits)| {
-                        let cell = match (&cells[i], digits) {
+                        let cell = match (&row.cells[i], digits) {
                             (ReceiptCell::Money(_, price), Some(digits)) => ReceiptCell::Money(format::format_price(*price, digits), *price),
                             (cell, _) => cell.clone(),
                         };
-                        receipt_cell(cell, header, class, amounts)
+                        receipt_cell(cell, header, class, row.amounts, row.fills.len())
                     }).collect_view();
                     view! {
                         <DetailRow on_open=move || groups.with_untracked(|groups| {
                             let group = &groups[group_index];
-                            selected.set(Some(cards::card_row_data(tab, &group.rows[index], fields, group.row_amounts[index])));
+                            selected.set(Some(cards::card_row_data(tab, &group.rows[index])));
                         })>{content}</DetailRow>
                     }
                 }).collect_view();
@@ -184,8 +183,7 @@ pub fn ReceiptTable(
                 let cards = group
                     .rows
                     .iter()
-                    .zip(&group.row_amounts)
-                    .map(|(cells, &amounts)| cards::card_row_data(tab, cells, fields, amounts))
+                    .map(|row| cards::card_row_data(tab, row))
                     .collect();
                 view! { <CompactReceiptGroup has_year=group.has_year tab=tab label=label net=net cards=cards /> }
             })
@@ -309,6 +307,7 @@ fn receipt_cell(
     header: &str,
     align: &str,
     amounts: (Decimal, Decimal, Decimal),
+    fill_count: usize,
 ) -> AnyView {
     let yen = cell.yen().map(|value| {
         if amounts::is_tax_label(header) {
@@ -356,6 +355,7 @@ fn receipt_cell(
                     class=format!("{align}{extra_class}")
                     title=title
                 >
+                    {(header == labels::QUANTITY).then(|| receipts::fill_badge(fill_count))}
                     {content}
                 </td>
             }

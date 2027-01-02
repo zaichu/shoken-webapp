@@ -57,11 +57,14 @@ impl ReceiptsStore {
         })
     }
 
-    /// 保存済みの件数。未取得・失敗は0件と区別して `None` にする
+    /// 明細の表示件数。未取得・失敗は0件と区別して `None` にする
     pub fn count(&self, tab: ReceiptsTab) -> Option<usize> {
         let generation = self.session.generation.get();
         self.tabs.with(|map| match tab_list(map, generation, tab) {
-            Some(TabState::Ready(data)) => Some(data.total.unwrap_or(data.rows.len())),
+            Some(TabState::Ready(data)) => Some(match tab {
+                ReceiptsTab::DomesticStock => super::fills::count(&data.rows),
+                _ => data.total.unwrap_or(data.rows.len()),
+            }),
             _ => None,
         })
     }

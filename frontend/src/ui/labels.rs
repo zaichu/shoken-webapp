@@ -51,6 +51,12 @@ pub const DIVIDEND_AND_DISTRIBUTION_AFTER_TAX: &str = "配当・分配金(税引
 pub const PAYMENT_DATE: &str = "入金日";
 /// 約定日(売買・解約の成立日)
 pub const TRADE_DATE: &str = "約定日";
+pub const MULTIPLE_PRICES: &str = "複数";
+pub const FILL_BREAKDOWN: &str = "約定の内訳";
+
+pub fn fill_count(count: usize) -> String {
+    format!("{count}約定")
+}
 /// ファンド名
 pub const FUND_NAME: &str = "ファンド名";
 /// 売却単価

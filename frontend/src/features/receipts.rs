@@ -1,6 +1,7 @@
 mod csv;
 mod dividend_info;
 mod dividend_review;
+mod fills;
 mod filter;
 mod kind;
 mod model;
