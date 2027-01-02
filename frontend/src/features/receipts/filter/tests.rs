@@ -44,7 +44,7 @@ fn renamed_fund_filters_and_subtotals_keep_original_detail_names() {
                 groups[0]
                     .rows
                     .iter()
-                    .flatten()
+                    .flat_map(|row| &row.cells)
                     .any(|cell| cell.text() == fund_name::PREVIOUS)
             );
         }
