@@ -75,17 +75,17 @@ pub(super) struct History {
 }
 
 impl History {
-    pub fn new(tab: ReceiptsTab, rows: &[ReceiptRow], current: i32) -> Self {
+    pub fn new(tab: ReceiptsTab, rows: &[ReceiptRow], today: (i32, u32)) -> Self {
         let mut groups = BTreeMap::<_, Vec<_>>::new();
         for row in rows {
-            if let Some((year, _, _)) = shared::format::date_parts(row.date())
-                && year <= current
+            if let Some((year, month, _)) = shared::format::date_parts(row.date())
+                && (year, month) <= today
             {
                 groups.entry(year).or_default().push(row.clone());
             }
         }
         let mut history = Self {
-            current,
+            current: today.0,
             ..Self::default()
         };
         for (year, rows) in groups {

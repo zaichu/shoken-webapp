@@ -223,6 +223,14 @@ rolloverTests(yearEnd => {
     await page.getByRole('button', { name: /年を振り返る/ }).click();
     const picker = page.locator('.year-table button[aria-current]');
     await expect(picker).toContainText(yearEnd ? '2026' : '2027');
+    const expectHistory = async (net: number, total: number) => {
+      await expect(page.locator('.year-chart .year-value').last()).toContainText(String(net));
+      const annual = page.locator('.year-table tbody tr').first().getByRole('button', { name: /税引後/ });
+      const cumulative = page.locator('.year-table tfoot').getByRole('button', { name: /税引後/ });
+      await expect(annual).toContainText(String(net));
+      await expect(cumulative).toContainText(String(total));
+    };
+    await expectHistory(100, yearEnd ? 200 : 300);
     const february = page.getByRole('button', { name: /^2月/ });
     const security = page.getByTestId('annual-security').first();
     if (!yearEnd) {
@@ -238,6 +246,7 @@ rolloverTests(yearEnd => {
       await next.click();
     }
     await expect(picker).toContainText('2027');
+    await expectHistory(yearEnd ? 100 : 200, yearEnd ? 300 : 400);
     await expect(page.locator('.review-head')).toContainText('2027');
     await expect(security).toBeVisible();
     if (!yearEnd) await expect(february).toContainText(/100.*100/);
@@ -306,7 +315,8 @@ test('棒と年の行で切り替え、検索中も上段の金額を保ち、�
   await expect(securities.first()).toContainText(/9902.*400/);
   const row = page.getByRole('row').filter({ hasText: '2026年' });
   const top = (await row.boundingBox())!.y;
-  await expectCopied(row.getByRole('button', { name: /税引後.*1,900円をコピー/ }), '1900');
+  await expectCopied(row.getByRole('button', { name: /2026年.*税引後.*1,900円をコピー/ }), '1900');
+  await expectCopied(page.getByRole('button', { name: /累計.*税引後.*2,450円をコピー/ }), '2450');
   await expect(selected).toHaveText('2025年');
   const count = (await row.getByRole('cell').first().boundingBox())!;
   await page.mouse.click(count.x + count.width / 2, count.y + count.height / 2);

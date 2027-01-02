@@ -42,9 +42,9 @@ impl Years {
     ) -> Self {
         let choice = expect_context::<RwSignal<Option<SavedReview>>>();
         let scope = crate::session::use_session().history_scope;
-        let current = crate::support::clock::use_clock().year;
+        let clock = crate::support::clock::use_clock();
         let history = Memo::new(move |_| match &*state.read() {
-            TabState::Ready(data) => review::History::new(tab, &data.rows, current.get()),
+            TabState::Ready(data) => review::History::new(tab, &data.rows, clock.year_month.get()),
             _ => review::History::default(),
         });
         let selected = Memo::new(move |_| {
@@ -63,7 +63,7 @@ impl Years {
         });
         Self {
             selected,
-            current,
+            current: clock.year,
             history,
             choice,
             scope,
@@ -114,8 +114,12 @@ fn cells(
     annual: Option<review::Annual>,
     dividend: bool,
     previous: Option<Decimal>,
-    total: bool,
+    year: Option<i32>,
 ) -> impl IntoView {
+    let period = year.map_or_else(
+        || labels::DIVIDEND_CUMULATIVE.to_owned(),
+        |year| labels::receipt_year_label(&year.to_string()),
+    );
     let count = annual.map_or_else(|| labels::MISSING.to_owned(), |a| labels::count(a.count));
     let values = [labels::BEFORE_TAX, labels::TAX, labels::AFTER_TAX]
         .into_iter()
@@ -126,7 +130,7 @@ fn cells(
                 let (text, tone, kind) =
                     amounts::amount_display(label, &amounts::format_subtotal(v), v);
                 let yen = if amounts::is_tax_label(label) { -v } else { v };
-                view! { <FittedAmount text tone kind copy=Some((label.to_owned(),yen)) /> }
+                view! { <FittedAmount text tone kind copy=Some((format!("{period} {label}"),yen)) /> }
             });
             view! {
                 <td class:font-bold=(i==2)>
@@ -140,7 +144,7 @@ fn cells(
         <td class="max-lg:hidden">{count}</td>
         {values}
         {dividend.then(||view! {
-            <td class="font-bold">{(!total).then(|| rate(review::growth(annual.map(|a|a.amounts[2]),previous),true))}</td>
+            <td class="font-bold">{year.is_some().then(|| rate(review::growth(annual.map(|a|a.amounts[2]),previous),true))}</td>
         })}
     }
 }
@@ -170,7 +174,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
                             {labels::receipt_year_label(&year.to_string())}
                         </Button>
                     </th>
-                    {cells(history.years.get(&year).copied(), dividend, history.net(year-1),false)}
+                    {cells(history.years.get(&year).copied(), dividend, history.net(year-1),Some(year))}
                 </tr>
             }
         }).collect_view();
@@ -187,7 +191,7 @@ pub(super) fn ReviewYears(years: Years, dividend: bool) -> impl IntoView {
                 <tbody>{rows}</tbody>
                 <tfoot><tr>
                     <th scope="row">{labels::DIVIDEND_CUMULATIVE}</th>
-                    {cells(Some(history.total),dividend,None,true)}
+                    {cells(Some(history.total),dividend,None,None)}
                 </tr></tfoot>
             </table>
         }

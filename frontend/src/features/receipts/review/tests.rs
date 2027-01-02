@@ -102,7 +102,7 @@ fn new_year_extends_the_calendar_without_new_receipts() {
         row("2025-02-01", "9901", "特定", 100),
         row("2026-11-01", "9902", "特定", 400),
     ];
-    let history = |year| History::new(ReceiptsTab::DomesticStock, &rows, year);
+    let history = |year| History::new(ReceiptsTab::DomesticStock, &rows, (year, 12));
     let previous = history(2026);
     let current = history(2027);
     assert_ne!(previous, current);
@@ -263,7 +263,7 @@ fn annual_history_uses_receipt_tax_without_filtering_and_keeps_gaps() {
         row("2026-01-02", "9901", "特定", -25),
     ];
     let tab = ReceiptsTab::DomesticStock;
-    let history = History::new(tab, &rows, 2026);
+    let history = History::new(tab, &rows, (2026, 12));
     assert_eq!(history.years[&2026].count, 2);
     assert_eq!(history.total.count, 4);
     assert_eq!(history.total.amounts, tab.client_summary_triple(&rows));
@@ -286,10 +286,34 @@ fn annual_history_uses_receipt_tax_without_filtering_and_keeps_gaps() {
 }
 
 #[test]
+fn annual_history_includes_receipts_through_the_current_month() {
+    let rows = [
+        row("2026-12-31", "9901", "特定", 50),
+        row("2027-01-31", "9901", "特定", 100),
+        row("2027-02-01", "9901", "特定", 200),
+        row("2028-01-01", "9901", "特定", 400),
+    ];
+    let tab = ReceiptsTab::DomesticStock;
+    for month in [1, 2] {
+        let history = History::new(tab, &rows, (2027, month));
+        let end = month as usize;
+        let amounts = tab.client_summary_triple(&rows[1..=end]);
+        assert_eq!(history.years[&2027].amounts, amounts);
+        assert_eq!(history.window(2027)[4], Some(amounts[2]));
+        assert_eq!(history.total.count, end + 1);
+        assert_eq!(
+            history.total.amounts,
+            tab.client_summary_triple(&rows[..=end])
+        );
+        assert_eq!(history.net(2028), None);
+    }
+}
+
+#[test]
 fn single_year_and_missing_base() {
     let tab = ReceiptsTab::Dividend;
     let rows = receipts::dividends();
-    let history = History::new(tab, &rows[..1], 9999);
+    let history = History::new(tab, &rows[..1], (9999, 12));
     assert_eq!(history.years.len(), 1);
     assert_eq!(history.total.amounts, tab.client_summary_triple(&rows[..1]));
     assert_eq!(history.total.count, 1);
