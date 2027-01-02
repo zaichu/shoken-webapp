@@ -477,6 +477,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fund_balance_uses_original_name_until_api_supplies_current_name() {
+        let mut value = serde_json::json!({
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "fund_name": "架空旧投信", "account": "特定", "shares": 10000,
+            "average_purchase_price": 10000, "total_purchase_amount": 10000,
+            "base_price": 11000, "market_value": 11000, "profit_loss": 1000,
+            "price_as_of": "2026-01-05", "created_at": "2026-01-05T00:00:00Z"
+        });
+        let old: FundBalance = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(old.display_name(), old.fund_name);
+        value["current_fund_name"] = "架空成長投信(青空)".into();
+        let new: FundBalance = serde_json::from_value(value).unwrap();
+        assert_eq!(new.display_name(), "架空成長投信(青空)");
+        assert_eq!(new.fund_name, old.fund_name);
+    }
+
+    #[test]
+    fn dividend_keeps_original_name_with_or_without_current_name() {
+        let mut value = serde_json::json!({
+            "id": "550e8400-e29b-41d4-a716-446655440000",
+            "product": "投資信託", "account": "特定", "security_code": "",
+            "security_name": "架空旧投信", "unit_price": 100, "shares": 10000,
+            "dividends_before_tax": 100, "taxes": 20, "net_amount_received": 80,
+            "settlement_date": "2026-01-05", "created_at": "2026-01-05T00:00:00Z"
+        });
+        let old: Dividend = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(old.display_name(), old.security_name);
+        value["current_fund_name"] = "架空成長投信(青空)".into();
+        let new: Dividend = serde_json::from_value(value).unwrap();
+        assert_eq!(new.display_name(), "架空成長投信(青空)");
+        assert_eq!(new.security_name, old.security_name);
+    }
+
+    #[test]
     fn date_serde_helpers_keep_iso_date_wire_format() {
         #[derive(Deserialize)]
         struct DateField {
