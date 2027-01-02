@@ -44,7 +44,7 @@ fn renamed_balances_in_one_course_share_only_the_total_distribution() {
     let balance = |name, account| saved_row(name, account, Some("再投資型"), "12000", "2000");
     let rows = [
         balance(fund_name::PREVIOUS, "特定"),
-        balance(&fund_name::WITH_NICKNAME, "特定"),
+        balance(fund_name::CURRENT, "特定"),
         balance(fund_name::CURRENT, "NISA"),
     ];
     let mut maps = DividendMaps {
@@ -53,7 +53,7 @@ fn renamed_balances_in_one_course_share_only_the_total_distribution() {
     };
     for (name, account, amount) in [
         (fund_name::PREVIOUS, "特定", 100),
-        (fund_name::CURRENT, "特定", 200),
+        (fund_name::WITHOUT_NICKNAME, "特定", 200),
         (fund_name::CURRENT, "NISA", 400),
     ] {
         let key = dividend_per_share::fund_distribution_key(name, account).unwrap();

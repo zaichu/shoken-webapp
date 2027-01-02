@@ -475,7 +475,7 @@ async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> 
     let mut receipts = Vec::new();
     for (name, account, year, amount) in [
         (fund_name::PREVIOUS, "特定", 2024, dec!(100)),
-        (fund_name::CURRENT, "特定", 2025, dec!(200)),
+        (fund_name::WITHOUT_NICKNAME, "特定", 2025, dec!(200)),
         (fund_name::PREVIOUS, "NISA", 2024, dec!(400)),
         (other, "特定", 2025, dec!(800)),
     ] {
@@ -500,7 +500,7 @@ async fn renamed_fund_combines_holdings_distributions_and_sales_by_account() -> 
     mutualfund::bulk_create(&pool, user, &sales, limit).await?;
     for (name, market) in [
         (fund_name::PREVIOUS, dec!(11000)),
-        (fund_name::WITH_NICKNAME.as_str(), dec!(12000)),
+        (fund_name::CURRENT, dec!(12000)),
         (other, dec!(13000)),
     ] {
         common::insert_fund_row(

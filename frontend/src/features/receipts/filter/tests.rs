@@ -9,7 +9,7 @@ fn renamed_fund_filters_and_subtotals_keep_original_detail_names() {
     use shared::fund_name;
     let other = "楽天・高配当株式・米国ＶＹＭファンド(四半期決算型)";
     for tab in [ReceiptsTab::Dividend, ReceiptsTab::MutualFund] {
-        let rows = [fund_name::PREVIOUS, &*fund_name::WITH_NICKNAME, other].map(|name| {
+        let rows = [fund_name::PREVIOUS, fund_name::CURRENT, other].map(|name| {
             if tab == ReceiptsTab::Dividend {
                 let ReceiptItem::Dividend(mut row) = receipts::dividends().remove(0) else {
                     unreachable!()
@@ -26,7 +26,12 @@ fn renamed_fund_filters_and_subtotals_keep_original_detail_names() {
                 ReceiptItem::MutualFund(row)
             }
         });
-        for query in [fund_name::PREVIOUS, fund_name::CURRENT, "SCHD"] {
+        for query in [
+            fund_name::PREVIOUS,
+            fund_name::WITHOUT_NICKNAME,
+            fund_name::CURRENT,
+            "SCHD",
+        ] {
             let filtered = filter_receipts(tab, &rows, query);
             assert_eq!(filtered, rows[..2]);
             let groups = tab.table_groups(&filtered, &rows, query, ReceiptSortOrder::Newest);

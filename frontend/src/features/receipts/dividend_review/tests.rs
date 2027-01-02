@@ -24,7 +24,7 @@ fn renamed_fund_compares_both_years_under_current_name() {
     use shared::fund_name;
     let rows = [
         (fund_name::PREVIOUS, "2025-03-01", dec!(300)),
-        (&*fund_name::WITH_NICKNAME, "2026-03-01", dec!(500)),
+        (fund_name::CURRENT, "2026-03-01", dec!(500)),
     ]
     .map(|(name, date, amount)| Dividend {
         product: "投資信託".into(),

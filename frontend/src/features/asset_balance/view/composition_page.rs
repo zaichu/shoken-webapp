@@ -689,7 +689,7 @@ mod tests {
     #[test]
     fn renamed_fund_distribution_is_counted_once_in_composition() {
         use shared::fund_name;
-        let rows = [fund(fund_name::PREVIOUS), fund(&fund_name::WITH_NICKNAME)];
+        let rows = [fund(fund_name::PREVIOUS), fund(fund_name::CURRENT)];
         let mut maps = maps_with(&[], &[]);
         let key = dividend_per_share::fund_distribution_key(fund_name::PREVIOUS, &rows[0].account)
             .unwrap();

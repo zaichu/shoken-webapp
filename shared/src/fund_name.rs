@@ -3,11 +3,11 @@ use unicode_normalization::UnicodeNormalization;
 
 // https://www.rakuten-sec.co.jp/web/info/info20250523-02.html
 pub const PREVIOUS: &str = "楽天・高配当株式・米国ファンド(四半期決算型)";
-pub const CURRENT: &str = "楽天・シュワブ・高配当株式・米国ファンド(四半期決算型)";
-pub static WITH_NICKNAME: LazyLock<String> = LazyLock::new(|| format!("{CURRENT}(楽天・SCHD)"));
+pub const WITHOUT_NICKNAME: &str = "楽天・シュワブ・高配当株式・米国ファンド(四半期決算型)";
+pub const CURRENT: &str = "楽天・シュワブ・高配当株式・米国ファンド(四半期決算型)(楽天・SCHD)";
 
-pub fn aliases() -> [&'static str; 3] {
-    [PREVIOUS, CURRENT, &WITH_NICKNAME]
+pub const fn aliases() -> [&'static str; 3] {
+    [PREVIOUS, WITHOUT_NICKNAME, CURRENT]
 }
 
 fn normalized(name: &str) -> String {
@@ -43,7 +43,10 @@ mod tests {
         for name in aliases() {
             assert_eq!(current(name), CURRENT);
         }
-        let variant = WITH_NICKNAME.replace("(楽天・SCHD)", "　（楽天・Ｓｃｈｄ）");
+        let csv_name = format!("{WITHOUT_NICKNAME}(楽天・SCHD)");
+        assert_eq!(current(&csv_name), csv_name);
+        assert_eq!(current(PREVIOUS), csv_name);
+        let variant = csv_name.replace("(楽天・SCHD)", "　（楽天・Ｓｃｈｄ）");
         assert_eq!(current(&variant), CURRENT);
         for name in [
             "楽天・高配当株式・米国ＶＹＭファンド(四半期決算型)",

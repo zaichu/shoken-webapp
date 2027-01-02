@@ -603,7 +603,7 @@ fn calendar_forecast_uses_current_split_despite_prior_change() {
 #[test]
 fn renamed_fund_forecast_matches_previous_payments_once() {
     use shared::fund_name;
-    let funds = [fund(&fund_name::WITH_NICKNAME, "特定", 100_000, 0)];
+    let funds = [fund(fund_name::CURRENT, "特定", 100_000, 0)];
     let previous = [dividend_for(
         "",
         "投資信託",
@@ -625,7 +625,7 @@ fn renamed_fund_forecast_matches_previous_payments_once() {
     let paid = [dividend_for(
         "",
         "投資信託",
-        fund_name::CURRENT,
+        fund_name::WITHOUT_NICKNAME,
         "2026-06-15",
         3200,
         4000,
