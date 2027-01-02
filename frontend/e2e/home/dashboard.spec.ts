@@ -1308,7 +1308,7 @@ test.describe('UTC端末', () => {
     await expect(page.locator('.review-head')).toContainText(/2026年.*2027年/);
     await expect(page.getByTestId('receipts-search-count')).toHaveText('0件');
     await expect(january).toBeEnabled();
-    await expect(january).toContainText(/1,200.*—.*—/);
+    await expect(january).toContainText(/1,200.*—.*−100\.0%/);
     await january.click();
     await expect(page.getByTestId('review-security')).toContainText('架空自動車');
   });
